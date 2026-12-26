@@ -2,6 +2,7 @@
     package import Package_Manager_Model
     package import Rule
     internal import SwiftParser
+    internal import SwiftSyntax
     package import Version
 
     extension Rule.Composition {
@@ -35,7 +36,7 @@
             }
         }
 
-        package static func taken(in manifest: Swift.String) -> [Self] {
+        package static func taken(in manifest: Swift.String) -> [Rule.Composition.Taken] {
             let visitor = Visitor()
             visitor.walk(Parser.parse(source: manifest))
             return visitor.taken

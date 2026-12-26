@@ -1,6 +1,7 @@
 #if Command
     package import Rule
     internal import SwiftParser
+    internal import SwiftSyntax
 
     extension Rule.Composition {
         package struct Imported: Swift.Sendable, Swift.Hashable {

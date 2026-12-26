@@ -7,7 +7,7 @@
             case shown
             case exported
 
-            package static func < (left: Self, right: Self) -> Swift.Bool { left.rawValue < right.rawValue }
+            package static func < (left: Rule.Composition.Imported.Reach, right: Rule.Composition.Imported.Reach) -> Swift.Bool { left.rawValue < right.rawValue }
         }
     }
 #endif

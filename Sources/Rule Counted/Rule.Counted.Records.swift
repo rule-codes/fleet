@@ -1,5 +1,5 @@
 #if Command
-    package import Rule
+    internal import Rule
     import SwiftParser
     import SwiftSyntax
 

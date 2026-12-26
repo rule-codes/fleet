@@ -529,7 +529,8 @@
         private func objection(to after: [Swift.UInt8], in before: [Swift.UInt8]) -> ((Swift.String) -> Swift.String)? {
             if Rule.Source.Literals.altered(before, to: after) { return Self.altering(rule:) }
             if Rule.Source.Imports.lost(from: before, to: after) { return Self.unimporting(rule:) }
-            return changes(before, to: after) ? Self.kept(rule:) : nil
+            guard changes(before, to: after) else { return nil }
+            return Self.kept(rule:)
         }
 
         private func refusal(

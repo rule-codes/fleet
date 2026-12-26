@@ -2,6 +2,7 @@
     internal import Git
     internal import Package_Manager_Model
     internal import Rule
+    internal import SwiftParser
     internal import SwiftSyntax
     internal import Version
 

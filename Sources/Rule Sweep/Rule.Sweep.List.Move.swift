@@ -1,5 +1,7 @@
 #if Command
+    internal import Git
     package import Rule
+    internal import Version
 
     extension Rule.Sweep.List {
         package struct Move: Swift.Sendable, Swift.Equatable {

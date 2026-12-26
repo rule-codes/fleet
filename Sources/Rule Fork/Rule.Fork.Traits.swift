@@ -1,7 +1,7 @@
 #if Command
     package import JSON
     import Product_Macro
-    package import Rule
+    internal import Rule
     import Rule_Composition
 
     extension Rule.Fork {

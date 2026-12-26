@@ -2,6 +2,7 @@
     import Product_Macro
     package import Path
     package import Rule
+    package import Rule_Reason
 
     extension Rule.Conformance {
         @Memberwise
@@ -17,12 +18,18 @@
             package let inhabited: Swift.Bool
             @Default(nil)
             package let condition: Swift.String?
+            @Default(nil)
+            package let clause: Swift.Int?
+            @Default(nil)
+            package let nested: Swift.String?
             @Default(false)
             package let holdsWeakly: Swift.Bool
             @Default(false)
             package let deinitializes: Swift.Bool
             package var declared: Swift.Set<Swift.String> = []
             package var sendableWritten: Swift.Bool = false
+            package var written: [Swift.String] = []
+            package var secret: Swift.String?
         }
     }
 
@@ -34,7 +41,11 @@
         }
 
         package func asks(_ conformance: Rule.Conformance.Name) -> Swift.Bool {
-            !(holdsWeakly || deinitializes) || conformance == .sendable
+            !(holdsWeakly || deinitializes || secret != nil) || conformance == .sendable
+        }
+
+        package var place: Rule.Reason.Place {
+            .init([file.description, key, "declared Sendable"], code: written.sorted())
         }
 
         package func declares(_ conformance: Rule.Conformance.Name) -> Swift.Bool {
@@ -53,8 +64,5 @@
             while text.hasPrefix("Swift.") { text.removeFirst(6) }
             return text
         }
-    }
-
-    extension Rule.Conformance.Subject {
     }
 #endif

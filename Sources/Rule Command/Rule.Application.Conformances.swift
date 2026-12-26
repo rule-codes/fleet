@@ -9,15 +9,23 @@
     package import Rule
     import Rule_Conformance
     import Rule_Counted
+    import Rule_Reason
 
     extension Rule.Application {
         package struct Conformances: Sendable, Command::Command.`Protocol` {
             package var build: Swift.String
             package var json: Swift.Bool
             package var write: Swift.Bool
+            package var reasons: Swift.String
 
-            package init(build: Swift.String = ".build", json: Swift.Bool = false, write: Swift.Bool = false) {
+            package init(
+                build: Swift.String = ".build",
+                json: Swift.Bool = false,
+                write: Swift.Bool = false,
+                reasons: Swift.String = Rule::Rule.Reason.file
+            ) {
                 self.build = build
+                self.reasons = reasons
                 self.json = json
                 self.write = write
             }
@@ -39,13 +47,22 @@
                     not judged, and the package is then not green. A type with a stored weak or unowned property is not asked \
                     Equatable or Hashable: a weak reference turns nil, so its hash would change, and an unowned one traps \
                     once its object is gone. Nor is a type with a deinit: \
-                    it is a unique handle, and equality of what it stores does not fit it. A conformance that holds is declared when the type's declaration or an extension in the \
+                    it is a unique handle, and equality of what it stores does not fit it. Nor is a type that holds a \
+                    secret, one whose own code gives a property it stores to CPU.Secret.mark: the equality the compiler \
+                    writes stops at the first difference, so its time tells the secret. A type that stores a SwiftSyntax \
+                    node, directly or through a type of the package without its own ==, gets no Equatable or Hashable \
+                    either: a node is compared by its identity, so two equal sources would be unequal. A scratch copy asks \
+                    the compiler which stored types conform to SyntaxProtocol. Each of these two is named as left out, with \
+                    the reason, unless the type declares the conformance. A conformance that holds is declared when the type's declaration or an extension in the \
                     target names it (Hashable declares Equatable), and inferred otherwise. For each that does not \
                     hold, a scratch copy of the package adds it, conditional on every generic parameter in scope, at \
-                    the end of the file that declares the type, and is built: when it builds, the finding is \
+                    the end of the file that declares the type, or of the `#if` in that file that holds the \
+                    declaration, and is built with every trait and with the default traits: when it builds, the finding is \
                     \"possible and missing\". For each type that writes Sendable without a condition, a second copy \
                     takes that out and the compiler is asked again: when the type is still Sendable, the finding is \
-                    \"declared and inferred\". A Sendable written under another `#if`, such as a trait's, has a condition \
+                    \"declared and inferred\", and its place and digest follow. A recorded reason with the claim toolchain \
+                    takes that finding away, and --write then leaves the declaration, while an issue the reason names as \
+                    owner/name#number or by its URL is open: a compiler fault needs the declaration. A Sendable written under another `#if`, such as a trait's, has a condition \
                     and is not asked: the trait's code may need it. A type under `#if os(...)` or `#if canImport(...)` whose condition does \
                     not hold here is absent and not asked. Nothing is written into this package. It prints, per \
                     target, each finding and each conformance that could not be asked, and a last line with the \
@@ -55,13 +72,15 @@
                     frozen, generic, finding, message) and last the package's state with its totals. --write writes each finding into this \
                     package: it takes each declared Sendable the compiler infers out of the declaration and its \
                     extensions, and appends each missing conformance that built in the copy to the file of the type's \
-                    declaration, as the copy did. A change is kept only when the package then builds and its tests pass \
+                    declaration, as the copy did. A change is kept only when the package then builds with its default traits and its tests pass with every trait \
                     (it builds, when it has no tests): all changes are tried at once, and when that fails, by halves down \
                     to each conformance, which is left out with the reason. When the package does not pass before the \
                     change, nothing is written. A conformance that could not be asked is left alone. It prints each \
                     change, written or not written with its reason; --json gives each finding's line a field written, \
                     and unwritten with the reason. The exit status is 0 when green or empty, 1 when red, and 2 when it \
                     could not run; with --write, red means a finding was not written.
+
+                    \(Rule.Application.Reasons.help)
                     """
             )
         }
@@ -84,6 +103,12 @@
                     name: .long(.literal("write")),
                     help: .init(abstract: "Write each finding into the package where it then builds and its tests pass.")
                 )
+                Command::Command.Option(
+                    \.reasons,
+                    name: .long(.literal("reasons")),
+                    placeholder: "file",
+                    help: .init(abstract: "The recorded reasons (default: \(Rule::Rule.Reason.file), when it is there).")
+                )
             }
         }
 
@@ -105,6 +130,14 @@
             )
             guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
             var targets: [Target] = []
+            var whole = Rule::Rule.Conformance.Reading()
+            var syntactic: [File.Path] = []
+            for file in try Rule.Application.Allocations.swiftFiles(under: "\(root)/Sources") {
+                let path = try Rule.Application.Compose.path(Swift.String(file.dropFirst(root.count + 1)))
+                let reading = Rule::Rule.Conformance.Reading(try Rule.Application.Rename.text(at: Rule.Application.Compose.path(file)), file: path)
+                if reading.importsSyntax { syntactic.append(path) }
+                whole.merge(reading)
+            }
             for library in manifest.libraries {
                 var reading = Rule::Rule.Conformance.Reading()
                 let prefix = "\(root)/"
@@ -149,19 +182,29 @@
             let modules = targets.map(\.module)
             answers = try await Self.ask(questions, dependency: root, products: products, modules: modules, probe: "\(scratch)/probe")
 
-            let missing = questions.filter { answers[$0] == .missing }
+            let traited = try await !Self.traits(of: root).isEmpty
+            var left: [Rule::Rule.Conformance.Question: Swift.String] = [:]
+            var missing = questions.filter { answers[$0] == .missing }
             var possible: Swift.Set<Rule::Rule.Conformance.Question> = []
             var impossible: [Rule::Rule.Conformance.Question: Swift.String] = [:]
             var added: [Rule::Rule.Conformance.Question: Rule::Rule.Conformance.Addition] = [:]
             if !missing.isEmpty {
                 let copy = "\(scratch)/added/\(package)"
                 try await Self.copy(root, to: copy, build: build)
+                if !syntactic.isEmpty, missing.contains(where: { $0.conformance != .sendable }) {
+                    let nodes = try await Nodes(copy: copy, files: syntactic).found()
+                    for question in missing where question.conformance != .sendable {
+                        guard let holding = whole.node(of: question.subject, among: nodes) else { continue }
+                        left[question] = "\(holding.owner) stores \(holding.type): \(Rule::Rule.Conformance.Holding.marker), so two equal sources would be unequal"
+                    }
+                    missing.removeAll { left[$0] != nil }
+                }
                 let additions = missing.compactMap { question -> (Rule::Rule.Conformance.Question, Rule::Rule.Conformance.Addition)? in
                     guard let parameters = owners[question]?.reading.parameters(of: question.subject)
                     else { return nil }
                     return (question, .init(subject: question.subject, conformance: question.conformance, parameters: parameters))
                 }
-                let failed = try await Self.add(additions.map(\.1), copy: copy)
+                let failed = try await Self.add(additions.map(\.1), copy: copy, traited: traited)
                 for (question, addition) in additions {
                     if let message = failed[addition] { impossible[question] = message } else { possible.insert(question) }
                     added[question] = addition
@@ -183,13 +226,26 @@
                 )
             }
 
+            let judged = Rule::Rule.Reason.Judged(
+                try Rule.Application.Reasons.read(reasons, in: root, claims: Rule::Rule.Reason.Claim.conformances),
+                at: Swift.Set(candidates.map(\.subject.place))
+            )
+            var told: [Rule::Rule.Conformance.Question: Swift.String] = [:]
+            var reasoned: Swift.Set<Rule::Rule.Conformance.Question> = []
+            for question in inferred {
+                told[question] = judged.said(at: question.subject.place)
+                guard let reason = judged.reason(at: question.subject.place) else { continue }
+                if let fault = await Rule.Application.Reasons.fault(in: reason) { told[question] = fault } else { reasoned.insert(question) }
+            }
+            inferred.subtract(reasoned)
+
             var unwritten: [Rule::Rule.Conformance.Question: Swift.String] = [:]
             if write {
                 let changes =
                     questions.filter(inferred.contains).map(Rule::Rule.Conformance.Change.removal)
                     + questions.filter(possible.contains).compactMap { added[$0].map(Rule::Rule.Conformance.Change.addition) }
                 if !changes.isEmpty {
-                    let refused = try await Self.written(changes, root: root, files: targets.flatMap(\.files))
+                    let refused = try await Self.written(changes, root: root, files: targets.flatMap(\.files), traited: traited)
                     var asked: [Rule::Rule.Conformance.Subject: [Rule::Rule.Conformance.Name: Rule::Rule.Conformance.Question]] = [:]
                     for question in questions { asked[question.subject, default: [:]][question.conformance] = question }
                     for change in changes {
@@ -208,6 +264,7 @@
             var unjudged = 0
             var unknown = 0
             var absent = 0
+            var withheld = left.count
             for target in targets {
                 let own = questions.filter { owners[$0]?.library.target == target.library.target }
                 var lines: [Swift.String] = []
@@ -223,7 +280,8 @@
 
                     case .missing:
                         if possible.contains(question) { finding = "possible and missing" }
-                        message = impossible[question]
+                        if left[question] != nil { state = "left out" }
+                        message = left[question] ?? impossible[question]
 
                     case .absent:
                         absent += 1
@@ -246,10 +304,21 @@
                             fields.append(("written", .bool(unwritten[question] == nil)))
                             if let why = unwritten[question] { fields.append(("unwritten", .string(why))) }
                         }
+                        if let told = told[question] {
+                            fields += [
+                                ("place", .string(question.subject.place.name)), ("digest", .string(question.subject.place.digest.description)),
+                                ("reason", .string(told)),
+                            ]
+                        }
                         if let message { fields.append(("message", .string(message))) }
                         print(JSON.object(fields).serialize())
                     } else if let finding {
-                        lines.append("    \(finding)\t\(question.subject.name)\t\(question.conformance.spelled)")
+                        let place = told[question].map { "\t\(question.subject.place.name)\t\(question.subject.place.digest)\t\($0)" } ?? ""
+                        lines.append("    \(finding)\t\(question.subject.name)\t\(question.conformance.spelled)\(place)")
+                    } else if let why = left[question] {
+                        lines.append("    left out\t\(question.subject.name)\t\(question.conformance.spelled)\t\(why)")
+                    } else if reasoned.contains(question), let why = told[question] {
+                        lines.append("    declared with a reason\t\(question.subject.name)\t\(question.conformance.spelled)\t\(why)")
                     } else if case .unknown(let why) = answer {
                         lines.append("    \(blind ? "not judged" : "unknown")\t\(question.subject.name)\t\(question.conformance.spelled)\t\(why)")
                     }
@@ -268,6 +337,23 @@
                         lines.append("    unknown\t\(entry.subject.name)\t\(why)")
                     }
                 }
+                for subject in target.reading.resolved {
+                    guard let secret = subject.secret else { continue }
+                    for name in Rule::Rule.Conformance.Name.allCases where !subject.asks(name) && !subject.declares(name) {
+                        let why = "it holds a secret, \(secret), and the equality the compiler writes stops at the first difference"
+                        withheld += 1
+                        if json {
+                            print(
+                                JSON.object([
+                                    ("target", .string(target.library.target)), ("type", .string(subject.name)), ("conformance", .string(name.spelled)),
+                                    ("state", .string("left out")), ("message", .string(why)),
+                                ]).serialize()
+                            )
+                        } else {
+                            lines.append("    left out\t\(subject.name)\t\(name.spelled)\t\(why)")
+                        }
+                    }
+                }
                 if !json {
                     let types = Swift.Set(own.map(\.subject.name)).count
                     print("\(target.library.target): \(types) public structs and enums with a value")
@@ -275,21 +361,25 @@
                 }
             }
             let types = Swift.Set(questions.map(\.subject.name)).count + unasked.count
-            let left = write ? unwritten.count : findings
-            let state = left > 0 || unjudged > 0 ? "red" : "green"
+            let remaining = write ? unwritten.count : findings
+            let state = remaining > 0 || unjudged > 0 ? "red" : "green"
             let missed = possible.count
             let redundant = inferred.count
+            if !judged.counted.isEmpty || !judged.refused.isEmpty { for line in Rule.Application.Reasons.lines(judged, json: json) { print(line) } }
             if json {
                 var fields: [(Swift.String, JSON)] = [
                     ("package", .string(package)), ("state", .string(state)), ("types", .number(types)),
                     ("possible and missing", .number(missed)), ("declared and inferred", .number(redundant)),
                     ("unknown", .number(unknown)), ("not judged", .number(unjudged)), ("absent", .number(absent)),
+                    ("left out", .number(withheld)), ("declared with a reason", .number(reasoned.count)),
                 ]
                 if write { fields += [("written", .number(findings - unwritten.count)), ("unwritten", .number(unwritten.count))] }
                 print(JSON.object(fields).serialize())
             } else {
                 let written = write ? "; \(findings - unwritten.count) written, \(unwritten.count) not written" : ""
-                let asked = "\(unknown) not asked (\(unjudged) not judged behind a class constraint), \(absent) absent on this platform"
+                let asked =
+                    "\(unknown) not asked (\(unjudged) not judged behind a class constraint), \(absent) absent on this platform, "
+                    + "\(withheld) left out, \(reasoned.count) declared with a reason"
                 print("\(state): \(types) types; \(missed) possible and missing, \(redundant) declared and inferred, \(asked)\(written)")
             }
             return state == "red" ? 1 : 0
@@ -358,7 +448,7 @@
             return result.answers
         }
 
-        static func add(_ additions: [Rule::Rule.Conformance.Addition], copy: Swift.String) async throws(Rule::Rule.Error) -> [Rule::Rule.Conformance.Addition: Swift.String] {
+        static func add(_ additions: [Rule::Rule.Conformance.Addition], copy: Swift.String, traited: Swift.Bool) async throws(Rule::Rule.Error) -> [Rule::Rule.Conformance.Addition: Swift.String] {
             var originals: [File.Path: Swift.String] = [:]
             for file in Swift.Set(additions.map(\.subject.file)) {
                 originals[file] = try Rule.Application.Rename.text(at: Rule.Application.Compose.path("\(copy)/\(file)"))
@@ -381,7 +471,8 @@
                     placed[file] = written.lines
                     try Rule.Application.Rename.write(written.text, to: Rule.Application.Compose.path("\(copy)/\(file)"))
                 }
-                let build = try await Rule.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy, "--enable-all-traits"])
+                var build = try await Rule.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy, "--enable-all-traits"])
+                if build.code == 0, traited { build = try await Rule.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy]) }
                 var attributed = false
                 var unattributed: [Rule::Rule.Conformance.Diagnostic] = []
                 for diagnostic in Rule::Rule.Conformance.Diagnostic.all(in: build.out + "\n" + build.err) {

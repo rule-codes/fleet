@@ -777,6 +777,7 @@ let package = Package(
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .target(name: "Rule"),
                 .target(name: "Rule Counted"),
+                .target(name: "Rule Reason"),
                 .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
                 .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
@@ -787,6 +788,7 @@ let package = Package(
             dependencies: [
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Conformance"),
+                .target(name: "Rule Reason"),
                 .target(name: "Rule"),
             ]
         ),

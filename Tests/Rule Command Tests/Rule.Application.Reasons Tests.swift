@@ -26,5 +26,23 @@
                     == ["reason that does not count\tp\tab\tno other job read it\tr", "reasons that count: 0; that do not: 1 (1: no other job read it)"]
             )
         }
+
+        @Test(arguments: [
+            ("a compiler fault: rule-codes/toolchain-issues#139", nil),
+            ("a compiler fault: https://github.com/rule-codes/toolchain-issues/issues/139", nil),
+            ("a compiler fault: rule-codes/toolchain-issues#7", "its reason names rule-codes/toolchain-issues#7, which is no open issue"),
+            ("a compiler fault: rule-codes/toolchain-issues#8", nil),
+            ("a compiler fault", "its reason names no issue as owner/name#number or its URL"),
+        ]) func `a reason that waits on an issue stands until the issue is closed`(_ text: Swift.String, _ fault: Swift.String?) async throws {
+            let reason = Rule::Rule.Reason(place: .init(name: "p", digest: "ab"), claim: .toolchain, text: text, writer: try #require(.init(1)), reader: .init(2))
+            let found = await Rule.Application.Reasons.fault(in: reason) { issue in
+                switch issue.number {
+                case "139": .open
+                case "7": .closed
+                default: .unread
+                }
+            }
+            #expect(found == fault)
+        }
     }
 #endif

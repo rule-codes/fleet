@@ -8,6 +8,7 @@
             package let type: Swift.String
             package let protocols: Swift.Set<Swift.String>
             package let sendableWritten: Swift.Bool
+            package let written: Swift.String
         }
     }
 #endif

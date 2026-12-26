@@ -88,7 +88,12 @@
             var heads: [Swift.String: Head] = [:]
             for head in try read(file).array ?? [] {
                 let owner = Swift.String(head["owner"])
-                heads[Swift.String(head["name"])] = Head(sha: Swift.String(head["sha"]), owner: owner.isEmpty ? Rule.organization : owner)
+                heads[Swift.String(head["name"])] = Head(
+                    sha: Swift.String(head["sha"]),
+                    owner: owner.isEmpty ? Rule.organization : owner,
+                    former: (head["former"].array ?? []).map { Swift.String($0) },
+                    isUnreadable: Swift.Bool(head["unreadable"]) == true
+                )
             }
             return heads
         }
@@ -96,6 +101,14 @@
         static func graph(_ file: Swift.String) throws(Rule::Rule.Error) -> [Rule::Rule.Composition.Plan.Node] {
             (try read(file).array ?? []).map(Rule::Rule.Composition.Plan.Node.init(json:))
         }
+        static func renames(in heads: [Swift.String: Head]) -> Rule::Rule.Sweep.Renames {
+            var present: [Swift.String: Rule::Rule.Repository.Slug] = [:]
+            for (name, head) in heads {
+                for former in head.former { present[former] = .init(owner: head.owner, name: name) }
+            }
+            return .init(present)
+        }
+
 
         static let tries = 4
 

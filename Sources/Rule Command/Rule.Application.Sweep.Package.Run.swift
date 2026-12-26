@@ -533,9 +533,10 @@
             }
             let failed = await Rule.Application.Sweep.fetch(plan.members, heads: heads, into: fleet)
             var unfetched = Swift.Dictionary(failed.map { ($0.name, $0.error) }, uniquingKeysWith: { first, _ in first })
+            let renames = Rule.Application.Sweep.renames(in: heads)
             for name in plan.members where unfetched[name] == nil {
                 do throws(Rule::Rule.Error) {
-                    try Rule.Application.Sweep.Form.apply(to: "\(fleet)/\(name)")
+                    try Rule.Application.Sweep.Form.apply(to: "\(fleet)/\(name)", renames: renames)
                 } catch {
                     unfetched[name] = "\(error)"
                 }
@@ -562,6 +563,10 @@
                 attempts = []
                 if t0 >= end {
                     say(name, .notrun, "the part's time ran out before this package")
+                    continue
+                }
+                if heads[name]?.isUnreadable == true {
+                    say(name, .notrun, Rule::Rule.Sweep.Outage.beyond, since: t0, kind: .failed)
                     continue
                 }
                 if !devices.isEmpty, try reuse(name) { continue }

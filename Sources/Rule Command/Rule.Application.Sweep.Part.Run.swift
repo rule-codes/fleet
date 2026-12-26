@@ -788,9 +788,15 @@
                 say(failure.name, .notrun, "its checkout could not be fetched at the sweep's head")
                 remove(failure.name, because: "its checkout could not be fetched")
             }
+            for name in plan.members where heads[name]?.isUnreadable == true {
+                removed.insert(name)
+                attempts[name] = [.init(kind: .failed, detail: Rule::Rule.Sweep.Outage.beyond)]
+                say(name, .notrun, Rule::Rule.Sweep.Outage.beyond)
+            }
+            let renames = Rule.Application.Sweep.renames(in: heads)
             for name in plan.members where !failed.contains(where: { $0.name == name }) {
                 do throws(Rule::Rule.Error) {
-                    try Rule.Application.Sweep.Form.apply(to: "\(fleet)/\(name)")
+                    try Rule.Application.Sweep.Form.apply(to: "\(fleet)/\(name)", renames: renames)
                 } catch {
                     print("release form failed: \(name): \(error)")
                     say(name, .notrun, "its release form could not be derived")

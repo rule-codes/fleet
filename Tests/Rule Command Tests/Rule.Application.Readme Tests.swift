@@ -39,6 +39,13 @@
                 }
             }
 
+            @Test func `a repository the inventory has no entry for is named in one line, with the option that gives another`() {
+                let line = Rule.Application.Readme.unlisted(.init(owner: "private-owner", name: "ledger"))
+                #expect(!line.contains("\n"))
+                #expect(line.contains("private-owner/ledger"))
+                #expect(line.contains("--inventory"))
+            }
+
             @Test func `the families are the letters and the exemption that the inventory may state`() {
                 #expect(Rule.CI.Validation.Readme.Family.allCases.map(\.description) == ["A", "C", "E", "F", "G", "vendored-upstream"])
             }

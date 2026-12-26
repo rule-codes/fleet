@@ -47,22 +47,27 @@
             let counted = Swift.Int(package["counted"]) ?? 0
             let over = Swift.Int(package["over"]) ?? 0
             let absent = Swift.Int(package["absent"]) ?? 0
+            let uncounted = causes.hand.count + causes.failed + causes.written
             let summary =
                 "\(counted) calls counted, \(over) over, \(causes.hand.count) to count by hand, \(causes.failed) the tool failed on"
                 + (causes.written > 0 ? ", \(causes.written) with a hand-written call and no count" : "")
+                + (uncounted > 0 ? ", \(uncounted) not counted without a recorded reason" : "")
+                + (causes.recorded > 0 ? ", \(causes.recorded) with a recorded reason" : "")
                 + (absent > 0 ? ", \(absent) not on the platform of the count" : "")
                 + (Swift.String(package["compared"]).isEmpty ? "" : "; \(Swift.String(package["compared"]))")
             var detail: Swift.String
             switch (said, absent) {
-            case (.empty, _) where !causes.hand.isEmpty: detail = "no public call the tool can count; " + summary
+            case (.empty, _) where causes.recorded > 0: detail = "no public call the tool can count; " + summary
             case (.empty, 0): detail = "no public call"
             case (.empty, _): detail = "no public call on the platform of the count, \(absent) on others"
             case (.notbuilt, _): detail = first(error)
-            case (.notrun, _) where causes.failed > 0: detail = "the tool failed on \(causes.failed) declarations (\(causes.text)); " + summary
             case (.notrun, _): detail = first(error).isEmpty ? summary : first(error)
             default: detail = summary
             }
-            if said == .red || (said == .notrun && causes.failed > 0), !first(error).isEmpty { detail += "; \(first(error))" }
+            if said == .red {
+                if causes.failed > 0 { detail += " (\(causes.text))" }
+                if !first(error).isEmpty { detail += "; \(first(error))" }
+            }
             return line(said, detail, tally: (over: Cardinal(UInt(clamping: over)), remaining: Cardinal(UInt(clamping: causes.hand.count)), failed: Cardinal(UInt(clamping: causes.failed))))
         }
 

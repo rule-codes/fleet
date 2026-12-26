@@ -3,6 +3,7 @@
     import Git
     import Rule
     import Rule_Counted
+    import Rule_Reason
     import Testing
 
     @testable import Rule_Command
@@ -58,16 +59,77 @@
         }
 
         @Test
-        func `a count is red only with a call over, and declarations to count by hand change no state`() {
+        func `a count is red with a call over or a declaration neither counted nor explained`() {
             var tally = Rule.Application.Allocations.Tally()
-            tally.hand = 2
             #expect(tally.verdict(.ran) == "empty")
             tally.counted = 3
             #expect(tally.verdict(.ran) == "green")
-            #expect(tally.verdict(.stopped("the hand-written counted call \"a\" stopped the run")) == "red")
+            tally.take(uncounted: "no value for a parameter of type Kit.Handle", recorded: false)
+            #expect(tally.verdict(.ran) == "red")
+            #expect(tally.summary(.ran, package: "kit", revision: nil).contains("1 public declarations not counted without a recorded reason"))
+            var failing = Rule.Application.Allocations.Tally()
+            failing.counted = 3
+            failing.take(uncounted: "its call printed no count", recorded: false)
+            #expect(failing.verdict(.ran) == "red")
+            var over = Rule.Application.Allocations.Tally()
+            over.counted = 3
+            over.over = 1
+            #expect(over.verdict(.ran) == "red")
+            #expect(over.verdict(.stopped("the hand-written counted call \"a\" stopped the run")) == "red")
+        }
+
+        @Test
+        func `a declaration with a recorded reason that another job read is not held against the package`() throws {
+            let job = try #require(Rule::Rule.Reason.Job(1))
+            let counting = Self.counting("public enum Kit { public static func run(_ value: inout Int) {} }", recorded: [])
+            let declaration = try #require(counting.uncounted.first).declaration
+            let place = try #require(counting.places[declaration])
+            func judged(reader: Swift.Int?, at digest: Rule::Rule.Reason.Digest) -> Rule::Rule.Reason.Judged {
+                let reason = Rule::Rule.Reason(
+                    place: .init(name: place.name, digest: digest),
+                    claim: .uncounted,
+                    text: "it needs a device",
+                    writer: job,
+                    reader: reader.flatMap { Rule::Rule.Reason.Job($0) }
+                )
+                return .init([reason], at: Swift.Set(counting.places.values))
+            }
+            #expect(judged(reader: 2, at: place.digest).reason(at: place) != nil)
+            #expect(judged(reader: 1, at: place.digest).reason(at: place) == nil)
+            #expect(judged(reader: nil, at: place.digest).reason(at: place) == nil)
+            #expect(judged(reader: 2, at: "0000000000000000").reason(at: place) == nil)
+            var tally = Rule.Application.Allocations.Tally()
+            tally.take(uncounted: "takes inout", recorded: true)
+            #expect(tally.verdict(.ran) == "empty")
+            tally.counted = 1
+            #expect(tally.verdict(.ran) == "green")
+        }
+
+        @Test
+        func `a change of a declaration's code ends the reason written for it`() throws {
+            let before = Self.counting("public enum Kit { public static func run(_ value: inout Int) {} }", recorded: [])
+            let after = Self.counting("public enum Kit { public static func run(_ value: inout Int) { value += 1 } }", recorded: [])
+            let name = try #require(before.uncounted.first).declaration
+            #expect(before.places[name]?.name == after.places[name]?.name)
+            #expect(before.places[name]?.digest != after.places[name]?.digest)
+        }
+
+        @Test
+        func `removing a hand-written counted call that was over leaves its declaration uncounted, and red`() {
+            let source = "public enum Kit { public static func run(_ value: inout Int) {} }"
+            var written = Self.counting(source, recorded: ["Kit.run(_:)"])
+            written.take(counted: ["Kit.run(_:)": 9], expected: ["Kit.run(_:)": 0])
+            #expect(written.uncounted.isEmpty)
+            var tally = Rule.Application.Allocations.Tally()
+            tally.counted = 1
             tally.over = 1
             #expect(tally.verdict(.ran) == "red")
-            #expect(tally.verdict(.stopped("the hand-written counted call \"a\" stopped the run")) == "red")
+            let removed = Self.counting(source, recorded: [])
+            #expect(removed.uncounted.map(\.declaration) == ["Kit.run(_:)"])
+            var after = Rule.Application.Allocations.Tally()
+            after.counted = 1
+            for missing in removed.uncounted { after.take(uncounted: missing.reason, recorded: false) }
+            #expect(after.verdict(.ran) == "red")
         }
 
         @Test

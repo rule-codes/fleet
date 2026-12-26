@@ -8,9 +8,14 @@
             var hand: [Swift.String] = []
             var reasons: [Swift.String: Swift.Int] = [:]
             var written = 0
+            var recorded = 0
 
             init(_ lines: [Sweep::Sweep.Allocations.Line]) {
                 for case .uncounted(let line) in lines where line.reason != Rule.Counted.Refusal.same {
+                    guard line.recorded == nil else {
+                        recorded += 1
+                        continue
+                    }
                     let cause = Rule.Counted.Refusal.Cause(rawValue: line.cause) ?? .init(reason: line.reason)
                     switch cause {
                     case .hand: hand.append(line.declaration)

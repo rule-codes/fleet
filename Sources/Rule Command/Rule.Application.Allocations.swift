@@ -11,6 +11,7 @@
     import Product_Macro
     package import Rule
     import Rule_Counted
+    import Rule_Reason
     internal import Package
 
     extension Rule.Application {
@@ -88,11 +89,16 @@
                     hand, written call failed when its hand-written call gave no count, tool failed when the compiler refused the tool's call, its run \
                     stopped or it printed no count; count by hand when its call timed out, as one that blocks until another thread stops it does), and last the package's state with its totals; each line names the \
                     counted commit, and with --path whether the checkout has uncommitted changes. The totals: calls over, \
-                    declarations to count by hand and declarations the tool failed on. The state is red when a call is over \
-                    or a hand-written call gave no count (its file does not compile, or it printed no count, timed out or \
-                    stopped the run; the compiler's first error or the call is named on standard error), else notrun when the tool failed on declarations, its \
-                    scratch package does not build, else green when a call was \
-                    counted, and empty when none was. A declaration to count by hand is listed and changes no state. A declaration under `#if os(...)`, `#if canImport(...)` or a custom compilation condition, or under a trait's \
+                    and the declarations neither counted nor excused by a recorded reason, of them those to count by hand and \
+                    those the tool failed on. A package passes only when every public call is counted or has a recorded \
+                    reason, and every count holds. The state is red when a call is over, a declaration is not counted and has \
+                    no reason that counts, or a hand-written call gave no count (its file does not compile, or it printed no \
+                    count, timed out or stopped the run; the compiler's first error or the call is named on standard error); \
+                    else notrun when its scratch package does not build or run; else green when a call was counted, and \
+                    empty when none was. So removing a hand-written call leaves its declaration uncounted, and red, unless \
+                    the tool can write the call itself. A reason has the claim uncounted, and the place and digest that \
+                    --json prints beside its declaration; the digest is made of the declaration's code. A reason that does \
+                    not count is named on standard error. \(Rule.Application.Reasons.help) A declaration under `#if os(...)`, `#if canImport(...)` or a custom compilation condition, or under a trait's \
                     condition, which reads every trait as enabled, exists here when the compiler that builds the \
                     scratch package says its condition holds; the package's line counts the \
                     ones that do not as `absent`. The exit status is 0 when green or empty, 1 when red or \
@@ -319,18 +325,19 @@
             if settled.isRun { baseline = await self.baseline(of: countings, source: source) }
             var tally = Tally()
             tally.unwritten = source.unread
+            let judged = Rule::Rule.Reason.Judged(
+                try Rule.Application.Reasons.read(Rule::Rule.Reason.file, in: source.checkout ?? ".", claims: Rule::Rule.Reason.Claim.allocations),
+                at: Swift.Set(countings.flatMap { $0.places.values })
+            )
             for counting in countings where settled.isRun {
                 tally.absent += counting.absent.count
                 let results = counting.results
                 if case .ran = settled { tally.unwritten += counting.failures }
                 let missing = counting.uncounted
                 tally.counted += results.count
-                for (_, reason, _) in missing where reason != Rule::Rule.Counted.Refusal.same {
-                    switch Rule::Rule.Counted.Refusal.Cause(reason: reason) {
-                    case .hand: tally.hand += 1
-                    case .written: tally.written += 1
-                    case .tool: tally.failed[reason, default: 0] += 1
-                    }
+                let places = counting.places
+                for (declaration, reason, _) in missing where reason != Rule::Rule.Counted.Refusal.same {
+                    tally.take(uncounted: reason, recorded: places[declaration].flatMap(judged.reason(at:)) != nil)
                 }
                 if !json {
                     print(
@@ -376,7 +383,9 @@
                 }
                 if json {
                     for (declaration, reason, message) in missing {
-                        print(Self.line(target: counting.library.target, declaration: declaration, reason: reason, message: message, revision: revision))
+                        let place = places[declaration]
+                        let recorded = place.flatMap(judged.reason(at:))?.text
+                        print(Self.line(target: counting.library.target, declaration: declaration, reason: reason, message: message, place: place, recorded: recorded, revision: revision))
                     }
                 } else {
                     var reasons: [Swift.String: Swift.Int] = [:]
@@ -401,14 +410,18 @@
                 break
             }
             for failure in tally.unwritten { Console.Output.error(failure + "\n") }
+            for (reason, fault) in judged.refused {
+                Console.Output.error("reason that does not count\t\(reason.place.name)\t\(reason.place.digest)\t\(fault.spelled)\n")
+            }
             let verdict = tally.verdict(settled)
             if json {
                 print(
                     JSON.object(
                         [
                             ("package", .string(package)), ("state", .string(verdict)), ("counted", .number(tally.counted)),
-                            ("over", .number(tally.over)), ("not counted", .number(tally.hand + tally.toolFailed + tally.written)),
-                            ("to count", .number(tally.hand)), ("failed", .number(tally.toolFailed)), ("absent", .number(tally.absent)),
+                            ("over", .number(tally.over)), ("not counted", .number(tally.uncounted)),
+                            ("to count", .number(tally.hand)), ("failed", .number(tally.toolFailed)), ("recorded", .number(tally.recorded)),
+                            ("absent", .number(tally.absent)),
                         ] + (baseline.map { [("compared", .string(tally.comparison($0)))] } ?? []) + (revision?.fields ?? [])
                     ).serialize()
                 )
@@ -503,6 +516,8 @@
             declaration: Swift.String,
             reason: Swift.String,
             message: Swift.String? = nil,
+            place: Rule::Rule.Reason.Place? = nil,
+            recorded: Swift.String? = nil,
             revision: Revision? = nil
         ) -> Swift.String {
             let cause = "\(Rule::Rule.Counted.Refusal.Cause(reason: reason))"
@@ -510,6 +525,10 @@
                 ("target", .string(target)), ("declaration", .string(declaration)), ("reason", .string(reason)), ("cause", .string(cause)),
             ]
             if let message { fields.append(("message", .string(message))) }
+            if let place {
+                fields += [("place", .string(place.name)), ("digest", .string(place.digest.description))]
+            }
+            if let recorded { fields.append(("recorded", .string(recorded))) }
             return JSON.object(fields + (revision?.fields ?? [])).serialize()
         }
 

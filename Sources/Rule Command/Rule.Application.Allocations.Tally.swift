@@ -11,6 +11,7 @@
             var failed: [Swift.String: Swift.Int] = [:]
             var absent = 0
             var written = 0
+            var recorded = 0
             var unwritten: [Swift.String] = []
             var compared = 0
             var lacking = 0
@@ -20,6 +21,20 @@
 
     extension Rule.Application.Allocations.Tally {
         var toolFailed: Swift.Int { failed.values.reduce(0, +) }
+
+        var uncounted: Swift.Int { hand + toolFailed + written }
+
+        mutating func take(uncounted reason: Swift.String, recorded isRecorded: Swift.Bool) {
+            guard !isRecorded else {
+                recorded += 1
+                return
+            }
+            switch Rule::Rule.Counted.Refusal.Cause(reason: reason) {
+            case .hand: hand += 1
+            case .written: written += 1
+            case .tool: failed[reason, default: 0] += 1
+            }
+        }
 
         mutating func take(_ original: Rule::Rule.Counted.Original?) {
             switch original {
@@ -41,7 +56,7 @@
             case .failed: "notrun"
             case .stopped: "red"
             case .notbuilt: "notbuilt"
-            case .ran: unwritten.isEmpty ? "\(Rule::Rule.Counted.State(counted: counted, over: over, failed: toolFailed))" : "red"
+            case .ran: unwritten.isEmpty ? "\(Rule::Rule.Counted.State(counted: counted, over: over, uncounted: uncounted))" : "red"
             }
         }
 
@@ -62,20 +77,21 @@
                 line = "notbuilt: \(package) depends on \(broken.joined(separator: ", ")), which does not compile"
 
             case .ran:
+                let reasoned = recorded == 0 ? "" : ", \(recorded) with a recorded reason"
                 switch verdict(settled) {
                 case "green":
-                    line = "green: \(counted) calls counted in a release build, every count held; \(hand) public declarations are to count by hand, \(absent) are not on this platform"
+                    line = "green: \(counted) calls counted in a release build, every count held\(reasoned), \(absent) public declarations are not on this platform"
 
                 case "empty":
-                    line = "empty: no public call of \(package) was counted; \(hand) public declarations are to count by hand, \(absent) are not on this platform"
-
-                case "notrun":
-                    let reasons = failed.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
-                    line = "notrun: the tool failed on \(toolFailed) public declarations (\(reasons)); \(counted) calls counted, none over"
+                    line = "empty: no public call of \(package) was counted\(reasoned), \(absent) public declarations are not on this platform"
 
                 default:
+                    let reasons = failed.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
+                    let tool = toolFailed == 0 ? "" : " (\(reasons))"
                     let lost = unwritten.isEmpty ? "" : ", \(written) with a hand-written call and no count (\(unwritten[0]))"
-                    line = "red: \(counted) calls counted, \(over) over, \(hand) public declarations to count by hand, \(toolFailed) the tool failed on\(lost)"
+                    line =
+                        "red: \(counted) calls counted, \(over) over, \(uncounted) public declarations not counted without a recorded reason: "
+                        + "\(hand) to count by hand, \(toolFailed) the tool failed on\(tool)\(lost)\(reasoned)"
                 }
             }
             return revision.map { "\(line); \(package) \($0.text)" } ?? line

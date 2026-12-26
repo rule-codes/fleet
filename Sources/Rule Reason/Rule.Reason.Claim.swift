@@ -16,6 +16,7 @@
             case caller
             case unnoticeable
             case toolchain
+            case uncounted
         }
     }
 
@@ -25,6 +26,7 @@
         package static let traps: Swift.Set<Self> = [.safe, .precondition]
         package static let breaks: Swift.Set<Self> = [.unnoticeable]
         package static let conformances: Swift.Set<Self> = [.toolchain]
-        package static let waivers = Swift.Set(allCases).subtracting(traps).subtracting(breaks).subtracting(conformances)
+        package static let allocations: Swift.Set<Self> = [.uncounted]
+        package static let waivers = Swift.Set(allCases).subtracting(traps).subtracting(breaks).subtracting(conformances).subtracting(allocations)
     }
 #endif

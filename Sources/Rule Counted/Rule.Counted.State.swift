@@ -6,17 +6,14 @@
             case green
             case red
             case empty
-            case notrun
         }
     }
 
     extension Rule.Counted.State {
-        package init(counted: Swift.Int, over: Swift.Int, failed: Swift.Int) {
+        package init(counted: Swift.Int, over: Swift.Int, uncounted: Swift.Int) {
             self =
-                if over > 0 {
+                if over > 0 || uncounted > 0 {
                     .red
-                } else if failed > 0 {
-                    .notrun
                 } else if counted > 0 {
                     .green
                 } else {

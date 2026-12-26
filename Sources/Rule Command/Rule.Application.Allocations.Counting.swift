@@ -1,6 +1,7 @@
 #if Command
     package import Rule
     import Rule_Counted
+    import Rule_Reason
     internal import Package
 
     extension Rule.Application.Allocations {
@@ -114,6 +115,14 @@
 
         var names: Swift.String {
             Rule::Rule.Counted.Suite.names(shadowed, module: module, imports: imports, guarded: guarded + plan.imports)
+        }
+
+        var places: [Swift.String: Rule::Rule.Reason.Place] {
+            let names = Rule::Rule.Counted.Names(declarations)
+            let counted = declarations.filter { $0.kind != .enumCase && !$0.stored }
+            return Swift.Dictionary(grouping: counted, by: names.name(of:)).reduce(into: [:]) { places, entry in
+                places[entry.key] = .init([library.target, entry.key], code: entry.value.map(\.code).sorted())
+            }
         }
 
         var conditions: [Swift.String] { Swift.Set(declarations.compactMap(\.condition)).sorted() }

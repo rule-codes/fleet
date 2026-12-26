@@ -228,6 +228,16 @@
             }
 
             @Test
+            func `a chunk run in batches cuts only a repository that a batch left without a result`() {
+                let chunk = [(name: "lens", modules: ["Lens_Tests"]), (name: "prism", modules: ["Prism_Tests"])]
+                let listed = ["Lens_Tests.Suite/a()", "Prism_Tests.Suite/b()", "Prism_Tests.Suite/c()"]
+                let first = #"<testsuites><testcase classname="Lens_Tests.Suite" name="a()"/><testcase classname="Prism_Tests.Suite" name="b()"/></testsuites>"#
+                let second = #"<testsuites><testcase classname="Prism_Tests.Suite" name="c()"><failure message="no"/></testcase></testsuites>"#
+                #expect(Run.cut(chunk, listed: listed, reports: [first, second]).isEmpty)
+                #expect(Run.cut(chunk, listed: listed, reports: [first]) == ["prism"])
+            }
+
+            @Test
             func `the sweep finds the runner of a repository with a dot in its name as the composition names it`() {
                 #expect(Run.suite(of: "groue-GRDB.swift") == "groue-grdb-swift (package)")
                 #expect(Run.suite(of: "lens") == "lens (package)")

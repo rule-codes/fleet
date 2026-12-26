@@ -174,7 +174,7 @@
                 print("chunk \(number): \(chunk.count) repositories, \(run.status) after \((Swift.ContinuousClock.now - started).components.seconds) s")
                 reports += run.reports
                 if run.status != .exited(code: 0) {
-                    partial.formUnion(run.batches > 1 ? names : Self.cut(chunk, listed: listed, reports: run.reports))
+                    partial.formUnion(Self.cut(chunk, listed: listed, reports: run.reports))
                 }
                 if case .exited(code: 0) = run.status {
                     let keys = Swift.Set(chunk.flatMap(\.modules))
@@ -493,7 +493,7 @@
             events: Swift.String,
             in composed: File.Directory,
             timeout: Swift.Int
-        ) async throws(Rule::Rule.Error) -> (status: Process.Status, text: Swift.String, reports: [Swift.String], batches: Swift.Int) {
+        ) async throws(Rule::Rule.Error) -> (status: Process.Status, text: Swift.String, reports: [Swift.String]) {
             let started = Swift.ContinuousClock.now
             var status = Process.Status.exited(code: 0)
             var texts: [Swift.String] = []
@@ -520,7 +520,7 @@
                     break
                 }
             }
-            return (status, texts.joined(separator: "\n"), reports, filters.count)
+            return (status, texts.joined(separator: "\n"), reports)
         }
 
         func lines(of name: Swift.String, in composed: File.Directory, logs: Swift.String) async throws(Rule::Rule.Error) -> [Swift.String] {

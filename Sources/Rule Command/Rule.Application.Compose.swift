@@ -924,10 +924,7 @@
 
         static let unnested = ["/usr/bin/env", "-u", "_", "-u", "SHLVL"]
 
-        static let watchdog = """
-            s=$1; t=$2; w=$3; shift 3
-            if command -v setsid > /dev/null; then setsid "$@" >> "$0" 2>&1 & else set -m; "$@" >> "$0" 2>&1 & set +m; fi
-            p=$!
+        static let below = """
             below() {
               if [ -r /proc/self/stat ]; then
                 for f in /proc/[0-9]*/stat; do
@@ -938,6 +935,13 @@
                 awk -v root="$p" '{ up[$1] = $2 }
                   END { for (q in up) { a = up[q]; for (n = 0; n < 64 && a > 1; n++) { if (a == root) { print q; break }; a = up[a] } } }'
             }
+            """
+
+        static let watchdog = """
+            s=$1; t=$2; w=$3; shift 3
+            if command -v setsid > /dev/null; then setsid "$@" >> "$0" 2>&1 & else set -m; "$@" >> "$0" 2>&1 & set +m; fi
+            p=$!
+            \(Self.below)
             record() {
               for q in $d; do
                 if [ -r "/proc/$q/cmdline" ]; then tr '\\0' ' ' < "/proc/$q/cmdline"; else ps -o command= -p "$q"; fi

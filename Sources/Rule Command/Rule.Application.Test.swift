@@ -41,6 +41,11 @@
                     writes its output line by line, so a test that hangs leaves a line that names it. The exit status is \
                     that of the first step that fails, or 0.
 
+                    The tests of a package may take \(Rule::Rule.Limits.tests.components.seconds / 60) minutes, counted apart from the build. When that time ends, \
+                    the test processes are stopped, each test that had begun and not ended is named, and the exit status is \
+                    \(Run.late). A test program that ends before its tests did, by a signal for instance, is named with the \
+                    tests that had begun and not ended.
+
                     On Windows it uses SwiftPM's native build system and the short build folders C:/b and C:/t, because \
                     paths and the linker's command are limited there, and it resolves first, again when SwiftPM crashes \
                     (rule-codes/toolchain-issues#90).
@@ -175,6 +180,11 @@
         }
 
         private static func code(of arguments: [Swift.String], in directory: Swift.String) async throws(Rule::Rule.Error) -> Swift.Int32 {
+            if arguments.first == "test" {
+                let run = try await Run.tests(arguments, in: directory)
+                for line in run.lines { Console.Output.error("rule codes test: \(line)\n") }
+                return run.code
+            }
             var code = try await Self.swift(arguments, in: directory)
             guard arguments.starts(with: Self.resolve) else { return code }
             for attempt in 2...4 where Self.crashed(code) {

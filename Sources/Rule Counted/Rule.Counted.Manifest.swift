@@ -87,6 +87,7 @@
             }
             var named: [Swift.String] = []
             var products: [Swift.String: Swift.String] = [:]
+            var dynamic: Swift.Set<Swift.String> = []
             let declared = calls.filter { Self.member($0) == "library" }
             for call in declared.filter({ !Self.isDynamic($0) }) + declared.filter(Self.isDynamic) {
                 guard let product = Self.argument(call, "name").flatMap(Self.literal),
@@ -97,6 +98,7 @@
                     else { continue }
                     named.append(name)
                     products[name] = product
+                    if Self.isDynamic(call) { dynamic.insert(name) }
                 }
             }
             let declarations = Dictionary(
@@ -113,7 +115,7 @@
                 for setting in shared + own where !settings.contains(setting) { settings.append(setting) }
                 let location = Git.Path(rawValue: Self.trimmed(path ?? "Sources/\(name)"))
                 guard let location else { return nil }
-                return .init(product: .init(_unchecked: products[name] ?? name), target: name, path: location, settings: settings)
+                return .init(product: .init(_unchecked: products[name] ?? name), target: name, path: location, settings: settings, dynamic: dynamic.contains(name))
             }
         }
 

@@ -12,7 +12,7 @@
     extension Rule.Counted.Refusal.Cause {
         package init(reason: Swift.String) {
             let tool: Swift.Set<Swift.String> = [
-                Rule.Counted.Refusal.unprinted, Rule.Counted.Refusal.refused, Rule.Counted.Refusal.stopped,
+                Rule.Counted.Refusal.unprinted, Rule.Counted.Refusal.refused, Rule.Counted.Refusal.stopped, Rule.Counted.Refusal.unlinked,
             ]
             let written: Swift.Set<Swift.String> = [Rule.Counted.Refusal.silent, Rule.Counted.Refusal.unbuilt]
             self = tool.contains(reason) ? .tool : written.contains(reason) ? .written : .hand

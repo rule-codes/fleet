@@ -111,6 +111,10 @@
             plain(output).split(separator: "\n").contains { $0.contains("/Tests/\(test)/\(Rule.Counted.Suite.names):") && $0.contains(": error: ") }
         }
 
+        package static func unlinked(_ output: Swift.String) -> Swift.Bool {
+            plain(output).split(separator: "\n").contains { $0.contains("error: module name \"") && $0.hasSuffix("\" is not a valid identifier") }
+        }
+
         static func ambiguous(_ line: Swift.Substring) -> Swift.String? {
             guard let start = line.firstRange(of: ": error: '"), let end = line.firstRange(of: "' is ambiguous for type lookup in this context"),
                 start.upperBound < end.lowerBound

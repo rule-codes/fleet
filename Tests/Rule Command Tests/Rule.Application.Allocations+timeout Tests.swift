@@ -31,6 +31,27 @@
             """
 
         @Test
+        func `only a dynamic library is left out, with its reason, when a package it links gets a module name with a space`() {
+            let failed = "\u{1B}[0merror: module name \"Standard Library Extensions Span\" is not a valid identifier\nerror: Build failed\n"
+            for (dynamic, output, unlinked) in [(true, failed, true), (false, failed, false), (true, "error: Build failed\n", false)] {
+                var counting = Rule.Application.Allocations.Counting(
+                    library: .init(product: "Gate", target: "Gate", path: "Sources/Gate", dynamic: dynamic),
+                    declarations: Rule.Counted.declarations(in: Self.gate),
+                    types: Rule.Counted.types(in: Self.gate),
+                    written: [],
+                    recorded: []
+                )
+                let taken = counting.take(unlinked: output)
+                #expect(taken == unlinked)
+                #expect(counting.live == !unlinked)
+                #expect(counting.uncounted.contains { $0.declaration == "Gate.run()" && $0.reason == Rule.Counted.Refusal.unlinked } == unlinked)
+                let again = counting.take(unlinked: output)
+                #expect(!again)
+            }
+            #expect(Rule.Counted.Refusal.Cause(reason: Rule.Counted.Refusal.unlinked) == .tool)
+        }
+
+        @Test
         func `a timed-out call is taken out of the plan and not counted, as timed out`() {
             let library = Rule.Counted.Manifest.Library(product: "Gate", target: "Gate", path: "Sources/Gate")
             var counting = Rule.Application.Allocations.Counting(

@@ -24,6 +24,7 @@
         package static let threw = "no value to call it with: the one built for it threw"
         package static let silent = "its hand-written call printed no count"
         package static let unbuilt = "its hand-written file does not compile"
+        package static let unlinked = "its dynamic library does not build: SwiftPM gives a package it links there a module name with a space"
         package static let unbound = "its owner is generic in a way the tool cannot read, so no type fills a generic parameter of its call"
     }
 

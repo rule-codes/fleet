@@ -543,6 +543,8 @@
                 ])
                 if build.code != 0 {
                     var removed = false
+                    for index in countings.indices where countings[index].take(unlinked: build.err + "\n" + build.out) { removed = true }
+                    if removed { continue }
                     for index in countings.indices where countings[index].live {
                         let name = try Self.component(Self.basename(countings[index].file))
                         let outcome = Rule::Rule.Counted.Outcome.build(build.out + build.err, file: name, suite: countings[index].suite)

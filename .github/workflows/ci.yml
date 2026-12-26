@@ -27,3 +27,6 @@ jobs:
     if: ${{ !github.event.repository.private }}
     name: ci / matrix
     uses: rule-codes/.github/.github/workflows/swift-ci.yml@main
+    with:
+      parts: "[1, 2, 3]"
+      cached: true

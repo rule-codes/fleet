@@ -35,5 +35,28 @@
             let source = Lint.Source.parsed(from: "enum Version6 {}", file: "Sources/Census Schema/Census_Schema.Version6.swift")
             #expect(Lint.SQL.Migration.lock(beside: source) == nil)
         }
+
+        @Test(arguments: [
+            ("ALTER TABLE a ADD COLUMN b TEXT NOT NULL", true, true),
+            ("ALTER TABLE a ADD COLUMN b TEXT NOT NULL ON CONFLICT REPLACE DEFAULT ''", false, true),
+            ("ALTER TABLE a ADD COLUMN b TEXT NOT NULL DEFAULT ''", true, false),
+            ("ALTER TABLE a ADD COLUMN b TEXT", false, false),
+        ])
+        func `a required column carries the clause that every engine of its schema can read`(
+            statement: Swift::String,
+            alone: Swift::Bool,
+            both: Swift::Bool
+        ) throws {
+            let file = "Sources/Census Schema/V2.swift"
+            let source = "let v2 = Version { db in try #sql(\"\(statement)\").execute(db) }"
+            let server = "let package = Package(dependencies: [.package(url: \"https://github.com/rule-codes/postgresql\", branch: \"main\")])"
+            for (manifest, isFound) in [("let package = Package(name: \"census-server\")", alone), (server, both)] {
+                let fixture = try Lint.Source.Fixture(files: [
+                    "Package.swift": "let package = Package(name: \"census\")", "census-server/Package.swift": manifest, file: source,
+                ])
+                let findings = Lint.Rule.`schema migration`.observe(fixture.parsed(file), .warning).findings
+                #expect(findings.count == (isFound ? 1 : 0), "\(manifest)")
+            }
+        }
     }
 #endif

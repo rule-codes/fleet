@@ -10,6 +10,11 @@
     }
 
     extension Rule.Fork.Difference.Platform {
+        package init?(_ name: Swift.String) {
+            guard let platform = Self.allCases.first(where: { $0.rawValue.lowercased() == name.lowercased() }) else { return nil }
+            self = platform
+        }
+
         package static var current: Rule.Fork.Difference.Platform {
             #if os(Windows)
                 .windows

@@ -5,11 +5,12 @@
         public static var `toolbar condition`: Self {
             Self(
                 "toolbar condition",
-                statement: "A toolbar builder includes or omits an item on a flag of the feature's state, never on an optional it unwraps or "
-                    + "compares with `nil`.",
+                statement: "A toolbar builder includes or omits an item on a flag of the state's mode, such as selecting or searching, never on an "
+                    + "optional it unwraps or compares with `nil`.",
                 reason: nil,
                 basis: .judgement("T2"),
-                fix: "give the state a flag, `canShare`, and test it.",
+                fix: "for a mode, use a flag of the state, such as `isSelecting`; for a selection, always declare the item and disable it while nothing is "
+                    + "picked.",
                 applies: .always,
                 check: .detector(
                     sees: "conditions in a view's `.toolbar` closure that unwrap an optional or compare with `nil`",
@@ -32,12 +33,15 @@
                         """
                     ),
                     .passes(
-                        "a state flag",
+                        "a flag of a mode, and an item that a selection disables",
                         at: "Controls/ToolbarConditionFlag.swift",
                         """
                         struct Detail: View {
                           var body: some View {
-                            List { }.toolbar { if store.canShare { ToolbarItem { Button("Share") { } } } }
+                            List { }.toolbar {
+                              if store.isSelecting { ToolbarItem { Button("Done") { } } }
+                              ToolbarItem { Button("Share") { }.disabled(store.note == nil) }
+                            }
                           }
                         }
                         """

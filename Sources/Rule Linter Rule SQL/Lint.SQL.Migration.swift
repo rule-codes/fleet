@@ -1,4 +1,5 @@
 #if Command
+    internal import File_System
     internal import Lint
     public import Lint_Place
     internal import Lint_Rule_Scope
@@ -23,6 +24,22 @@
             let path = source.path.portable
             guard let slash = path.lastIndex(of: "/") else { return nil }
             return Lint.Rule.Scope.File.text(at: root + "/" + path[..<slash] + "/" + lock)
+        }
+
+        internal static func isShared(_ source: borrowing Lint.Source.Parsed) -> Swift::Bool {
+            guard let root = Lint.Rule.Scope.File.root(of: source) else { return false }
+            let directory: File.Directory
+            do { directory = try File.Directory(validating: root) } catch { return false }
+            let folders = Lint.Rule.Scope.File.entries(in: directory).filter { name in
+                !Lint.Rule.Scope.File.skipped.contains(name) && Lint.Rule.Scope.File.isDirectory(root + "/" + name)
+            }
+            return ([root] + folders.map { root + "/" + $0 }).contains { folder in
+                Lint.Rule.Scope.File.text(at: folder + "/Package.swift").map(namesPostgreSQL) ?? false
+            }
+        }
+
+        internal static func namesPostgreSQL(_ manifest: Swift::String) -> Swift::Bool {
+            manifest.contains("/postgresql\"") || manifest.contains("/postgresql.git\"") || manifest.contains("package: \"postgresql\"")
         }
 
         private static func version(of file: Swift::String) -> Swift::Substring? {

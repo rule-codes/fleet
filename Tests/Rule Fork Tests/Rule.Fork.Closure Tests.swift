@@ -8,6 +8,11 @@
         typealias Closure = Rule.Fork.Closure
         typealias Upstream = Closure.Upstream
 
+        static let mit = """
+            Permission is hereby granted, free of charge, to any person obtaining a copy of this software.
+            The above copyright notice and this permission notice shall be included in all copies.
+            """
+
         static let root = """
             // swift-tools-version: 6.0
             import PackageDescription
@@ -101,6 +106,22 @@
             a.licence = bsd
             let closure = try Self.closure(["root": Self.package("root", library: ["a"], "@_exported import A"), "a": a])
             #expect(closure.report.contains("outside/a: to fork as rule-forks/a:"))
+        }
+
+        @Test func `a package to fork whose licence rules it out is named, and the upstream then does not qualify`() throws {
+            let mozilla = "Mozilla Public License Version 2.0\n1.12. GNU General Public License, Version 2.0"
+            for (licence, isOut) in [(mozilla, true), ("GNU GENERAL PUBLIC LICENSE\nVersion 3", true), (Self.mit, false)] {
+                var a = Self.package("a", "")
+                a.licence = licence
+                let closure = try Self.closure(["root": Self.package("root", library: ["a"], "@_exported import A"), "a": a])
+                #expect(closure.wanted.map(\.upstream.name) == ["a"])
+                #expect(closure.report.contains("outside/root does not qualify: its users can notice outside/a") == isOut)
+                #expect(closure.report.contains("outside/a: may not be forked") == isOut)
+                let forked = try Self.closure(forked: ["a"], ["root": Self.package("root", library: ["a"], "@_exported import A"), "a": a])
+                #expect(forked.wanted.isEmpty)
+                let inner = try Self.closure(["root": Self.package("root", library: ["a"], "internal import A"), "a": a])
+                #expect(!inner.report.contains("does not qualify"))
+            }
         }
 
         @Test(arguments: ["apple-swift-nio", "swift-nio"])

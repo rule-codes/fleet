@@ -17,5 +17,18 @@
             #expect(found.unmeasured.map(\.suite) == ["b", "c"])
             #expect(found.unmeasured.map(\.reason).allSatisfy { $0.contains("the time was up") })
         }
+
+        @Test
+        func `a load that gave no measure always says why`() {
+            typealias Eval = Rule.Application.Fork.Eval
+            let found = Eval.Found([("a", .success(.init()), .success(.init())), ("b", .success(.init()), .success(.init()))])
+            #expect(found.measures.isEmpty)
+            #expect(found.unmeasured.map(\.suite) == ["a", "b"])
+            #expect(found.reason(under: .tests) == nil)
+            #expect(Eval.said(found.unmeasured).hasPrefix("a and 1 more: no count of it"))
+            let absent = Eval.Found(absent: "the original has no benchmarks")
+            #expect(absent.reason(under: .benchmarks)?.reason == "the original has no benchmarks")
+            #expect(Eval.Found().reason(under: .package)?.reason.isEmpty == false)
+        }
     }
 #endif

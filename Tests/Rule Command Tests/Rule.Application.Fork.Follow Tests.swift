@@ -97,6 +97,10 @@
             #expect(lines.contains("  target New: added"))
             #expect(lines.contains("  Sources/Box/A.swift"))
             #expect(lines.contains { $0.contains("state \(tagged) in census as the baseline of the version 1.1.0") })
+            let matched = lines.firstIndex { $0.contains("state 1.1.0 in census as the version the fork matches") }
+            let pushed = lines.firstIndex { $0.contains("push") }
+            #expect(matched != nil)
+            if let matched, let pushed { #expect(matched < pushed) }
             let after = try await fixture.git(["rev-parse", "HEAD"], at: fixture.fork)
             #expect(try await fixture.follow("v1.1.0").contains { $0.hasSuffix("no commit was made") })
             #expect(try await fixture.git(["rev-parse", "HEAD"], at: fixture.fork) == after)

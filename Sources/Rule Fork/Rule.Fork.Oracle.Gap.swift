@@ -19,6 +19,12 @@
     }
 
     extension Rule.Fork.Oracle.Gap {
+        package var place: Self {
+            var place = self
+            (place.message, place.round) = (kind == .run ? message : "", 0)
+            return place
+        }
+
         package func json(of subject: Rule.Fork.Oracle.Subject, in review: Rule.Fork.Review<Self> = .init()) -> JSON {
             .object([
                 ("repository", .string(subject.repository.description)),

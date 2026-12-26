@@ -39,6 +39,7 @@
         static let yielding: Swift.Set<Swift.String> = ["task sleep"]
         static let conforming: Swift.Set<Swift.String> = ["AvoidRetroactiveConformances"]
         static let overriding: Swift.Set<Swift.String> = ["unneeded_override"]
+        static let mapping: Swift.Set<Swift.String> = ["architecture foundation type"]
         static let spelling: Swift.Set<Swift.String> = [
             "NoVoidReturnOnFunctionSignature", "ReturnVoidInsteadOfEmptyTuple", "redundant_void_return", "syntactic_sugar", "void_return",
         ]
@@ -61,6 +62,7 @@
             if Self.conforming.contains(rule) { return conforms(at: position, in: upstream) }
             guard Self.importing.contains(rule) else {
                 if walker.declarations.contains(where: { $0.passes(at: position, in: upstream) }) { return true }
+                if Self.mapping.contains(rule) { return Rule.Source.Surface.Unchanged.passes(at: position, in: tree, upstream: upstream.unchanged) }
                 if Self.yielding.contains(rule) { return yields(at: position, in: upstream) }
                 if Self.naming.contains(rule) {
                     return names(at: position, among: walker.declarations, in: upstream) || unexposed(at: position, in: upstream)

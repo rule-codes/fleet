@@ -16,6 +16,7 @@
             let directory: Swift.String
             let logs: Swift.String
             let silence: Swift.Int
+            var traits: [Swift.String] = []
             var isLaid: Swift.Bool = false
             var pins: Rule.Application.Fork.Pins = .absent
             var isStopped: Swift.Bool = false
@@ -34,6 +35,7 @@
                 try Oracle.lay(upstream, at: version, to: directory).isEmpty
             }
             if isBare { try await Oracle.adopt(targets, of: checkout, into: directory) }
+            try await Oracle.enable(traits, in: directory)
             if pins == .removed {
                 Rule.Application.Sweep.remove("\(directory)/\(Rule.Application.Fork.Pins.file)")
             } else {

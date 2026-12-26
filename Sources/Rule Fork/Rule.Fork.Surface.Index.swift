@@ -13,6 +13,7 @@
             var parents: [Swift.String: Swift.String] = [:]
             var protocols: [Swift.String: Swift.String] = [:]
             var supertypes: [Swift.String: [Swift.String]] = [:]
+            var implemented: [Swift.String: Swift.String] = [:]
             var passing: Swift.Set<Swift.String> = []
 
             init(_ graphs: [Compiler.Symbol.Graph]) {
@@ -27,6 +28,7 @@
                         if !relationship.fallback.isEmpty { fallbacks[relationship.target] = relationship.fallback }
                         if relationship.kind == "memberOf" { parents[relationship.source] = relationship.target }
                         if relationship.kind == "requirementOf" { protocols[relationship.source] = relationship.target }
+                        if relationship.kind == "defaultImplementationOf" { implemented[relationship.source] = relationship.target }
                         if relationship.kind == "conformsTo" || relationship.kind == "extensionTo" {
                             supertypes[relationship.source, default: []].append(relationship.target)
                         }
@@ -155,8 +157,21 @@
         }
 
         func isIsolatedToItsActor(_ symbol: Compiler.Symbol) -> Swift.Bool {
-            guard let parent = parents[symbol.identifier] ?? protocols[symbol.identifier], isActor(parent) else { return false }
+            guard let owner = owner(of: symbol.identifier), isActor(owner) else { return false }
             return !symbol.declaration.split(whereSeparator: { !$0.isLetter }).contains { $0 == "nonisolated" || $0 == "static" }
+        }
+
+        func owner(of identifier: Swift.String) -> Swift.String? {
+            if let owner = parents[identifier] ?? protocols[identifier] { return owner }
+            guard let requirement = implemented[identifier] else { return nil }
+            return extended(by: identifier) ?? protocols[requirement]
+        }
+
+        private func extended(by identifier: Swift.String) -> Swift.String? {
+            identifier.indices.reversed().lazy
+                .filter { identifier[$0] == "P" }
+                .map { Swift.String(identifier[...$0]) }
+                .first { symbols[$0]?.symbol.kind == "protocol" }
         }
 
         func isActor(_ identifier: Swift.String) -> Swift.Bool {

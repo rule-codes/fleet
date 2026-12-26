@@ -9,9 +9,9 @@
 
     extension Lint.Seam {
 
-        package static let engines: Swift::Set<Swift::String> = ["SQLite", "SQLite_SQL", "GRDB", "ISO_9075_Call_Level_Interface"]
+        package static let engines: Swift::Set<Swift::String> = ["SQLite", "SQLite_SQL", "GRDB", "ISO_9075_3"]
 
-        package static let executors: Swift::Set<Swift::String> = ["SQLite", "GRDB", "ISO_9075_Call_Level_Interface"]
+        package static let executors: Swift::Set<Swift::String> = ["SQLite", "GRDB", "ISO_9075_3"]
 
         package static let interfaces: Swift::Set<Swift::String> = ["SwiftUI", "AppKit", "UIKit"]
 
@@ -24,7 +24,7 @@
         ]
 
         package static let storage: Swift::Set<Swift::String> = [
-            "SQL", "SQLite", "GRDB", "ISO_9075_Call_Level_Interface", "SQLiteData", "StructuredQueries", "StructuredQueriesSQLite",
+            "SQL", "SQLite", "GRDB", "ISO_9075_3", "SQLiteData", "StructuredQueries", "StructuredQueriesSQLite",
         ]
 
         package static let unrelated: Swift::Set<Swift::String> = ["Command_Schema"]

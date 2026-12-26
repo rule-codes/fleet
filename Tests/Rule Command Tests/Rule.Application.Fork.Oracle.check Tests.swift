@@ -65,6 +65,22 @@
                 #expect(found.isWhole)
             }
 
+            @Test
+            func `a test behind a trait that is off by default runs too, and its gap and a trait the fork lacks are named`() async throws {
+                let test = "import Testing\nimport M\n@Test func plain() {}\n#if Unstable\n@Test func behind() { #expect(!M.shared) }\n#endif\n"
+                let declared = Self.manifest.replacing("// swift-tools-version: 6.0", with: "// swift-tools-version: 6.2")
+                    .replacing("    targets: [", with: "    traits: [.trait(name: \"Unstable\")],\n    targets: [")
+                let tests = ["M.Tests/T.swift": test]
+                let same = try await Self.check(original: "false", fork: "false", tests: tests, manifests: (declared, declared))
+                #expect(!same.failed)
+                let other = try await Self.check(original: "false", fork: "true", tests: tests, manifests: (declared, declared))
+                #expect(other.failed)
+                #expect(other.gaps.map(\.symbol) == ["M_Tests.behind()"])
+                #expect(other.gaps.allSatisfy { $0.message.contains("with the traits Unstable on") })
+                let lacking = try await Self.check(original: "false", fork: "false", tests: tests, manifests: (declared, Self.manifest))
+                #expect(lacking.gaps.map(\.symbol) == ["Unstable"])
+            }
+
             #if !os(Windows)
                 @Test
                 func `a Swift Testing test that never ends is named by the gap of the run`() async throws {
@@ -249,7 +265,8 @@
                 fork: Swift.String,
                 tests: [Swift.String: Swift.String],
                 replaced: [Swift.String: Swift.String]? = nil,
-                silence: Swift.Int = 600
+                silence: Swift.Int = 600,
+                manifests: (upstream: Swift.String, fork: Swift.String)? = nil
             ) async throws -> (
                 failed: Swift.Bool,
                 gaps: [(kind: Swift.String, file: Swift.String, symbol: Swift.String, message: Swift.String)],
@@ -264,7 +281,10 @@
                 for (side, value, files) in [(upstream, original, tests), (checkout, fork, ours)] {
                     try Rule.Application.Compose.make("\(side)/Sources/M")
                     try Rule.Application.Compose.make("\(side)/Tests/M.Tests")
-                    try Rule.Application.Compose.write(Self.manifest, at: "\(side)/Package.swift")
+                    try Rule.Application.Compose.write(
+                        (side == upstream ? manifests?.upstream : manifests?.fork) ?? Self.manifest,
+                        at: "\(side)/Package.swift"
+                    )
                     try Rule.Application.Compose.write("public enum M { public static let shared = \(value) }\n", at: "\(side)/Sources/M/M.swift")
                     for (file, text) in files { try Rule.Application.Compose.write(text, at: "\(side)/Tests/\(file)") }
                     for arguments in Test.commits { try Test.git(arguments, at: side) }

@@ -53,7 +53,9 @@
                     package is printed once, with its strongest use and after what must be forked before it, and is \
                     marked forked when rule.codes' inventory states a fork of it, whatever its name. The name printed for a new \
                     fork is <owner>-<name>, and <name> alone when Apple owns the upstream or its licence is BSD-3. A package that cannot be \
-                    read is not judged. The exit status is 0 when nothing is left to fork or to judge, 1 otherwise.
+                    read is not judged. An upstream without a fork is refused when its licence is not MIT, Apache 2.0, BSD, ISC, zlib, Unlicense or CC0 \
+                    (F1): GPL, LGPL, AGPL and no licence are never forked, and MPL 2.0 or a custom text is a question for Coen. A package to fork with such a \
+                    licence may not be forked, and the output then says that the upstream does not qualify either. The exit status is 0 when nothing is left to fork or to judge, 1 otherwise.
                     """
             )
         }
@@ -105,6 +107,9 @@
             let closure = try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
                 guard let root = Self.package(upstream, in: work) else {
                     throw .repository("cannot clone \(upstream.address) and read its Package.swift")
+                }
+                if forks[upstream] == nil, let refusal = Rule::Rule.Fork.Licence(text: root.licence).refusal {
+                    throw .configuration("\(upstream.repository) does not qualify as an upstream: \(refusal)")
                 }
                 return Rule::Rule.Fork.Closure(
                     upstream: upstream,

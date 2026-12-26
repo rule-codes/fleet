@@ -21,7 +21,7 @@
                         at: Lint.Place(
                             "Package.swift",
                             beside: Lint.Place.Surroundings(files: [
-                                "Sources/Dossier/Access.Error.swift": "public import ISO_9075_Call_Level_Interface"
+                                "Sources/Dossier/Access.Error.swift": "public import ISO_9075_3"
                             ])
                         ),
                         #"let package = Package(name: "dossier", targets: [.target(name: "Dossier"), .target(name: "Dossier SQL")])"#
@@ -41,7 +41,7 @@
                             "Package.swift",
                             beside: Lint.Place.Surroundings(files: [
                                 "Sources/Dossier/Reading.swift": "import Foundation\nimport Dependencies",
-                                "Sources/Dossier Store/Store.swift": "import ISO_9075_Call_Level_Interface\nimport SQL",
+                                "Sources/Dossier Store/Store.swift": "import ISO_9075_3\nimport SQL",
                             ])
                         ),
                         #"let package = Package(name: "dossier", targets: [.target(name: "Dossier"), .target(name: "Dossier Store")])"#

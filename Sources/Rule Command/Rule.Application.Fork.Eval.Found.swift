@@ -6,6 +6,7 @@
         struct Found: Sendable {
             var measures: [Rule::Rule.Fork.Eval.Measure] = []
             var unmeasured: [Rule::Rule.Fork.Eval.Unmeasured] = []
+            var absent: Swift.String? = nil
         }
     }
 
@@ -24,6 +25,15 @@
                 }
             }
             measures = Rule::Rule.Fork.Eval.Measure.all(before: before, after: after)
+            let measured = Swift.Set(measures.map(\.suite))
+            unmeasured += before.keys.sorted().filter { !measured.contains($0) }.map { suite in
+                .init(suite: suite, reason: "no count of it stands above that of a run of nothing on both sides")
+            }
+        }
+
+        func reason(under load: Rule::Rule.Fork.Eval.Load) -> Rule::Rule.Fork.Eval.Unmeasured? {
+            guard measures.isEmpty, unmeasured.isEmpty else { return nil }
+            return .init(suite: load.said, reason: absent ?? "it gave no measure and no reason")
         }
 
         mutating func add(_ other: Self) {

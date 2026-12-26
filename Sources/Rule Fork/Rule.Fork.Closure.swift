@@ -56,7 +56,11 @@
                     case .tested, .bringing: standing = fork(node).map(Standing.forked) ?? .wanted
                     }
                 }
-                entries.append(Entry(upstream: node, use: use, standing: standing, fork: node.fork(under: search.read(node)?.licence)))
+                let licence = search.read(node)?.licence
+                let refusal = standing == .wanted ? licence.flatMap { Rule.Fork.Licence(text: $0).refusal } : nil
+                entries.append(
+                    Entry(upstream: node, use: use, standing: refusal.map { .ruled(out: $0) } ?? standing, fork: node.fork(under: licence))
+                )
             }
             self.init(upstream: upstream, entries: entries)
         }
@@ -71,7 +75,11 @@
         }
 
         package var wanted: [Entry] {
-            entries.filter { $0.standing == .wanted || $0.standing == .unread }
+            entries.filter { $0.standing == .wanted || $0.standing == .unread } + ruled
+        }
+
+        package var ruled: [Entry] {
+            entries.filter { if case .ruled = $0.standing { true } else { false } }
         }
 
         package var report: Swift.String {
@@ -90,6 +98,13 @@
                     + "\(count { if case .replaced = $0 { true } else { false } }) not forked, "
                     + "\(count { $0 == .unread }) not judged"
             )
+            if !ruled.isEmpty {
+                let named = ruled.map(\.upstream.repository.description).joined(separator: ", ")
+                lines.append(
+                    "rule codes fork closure: \(upstream.repository) does not qualify: its users can notice \(named), which F1 rules out; "
+                        + "record it in the issue and take the next upstream"
+                )
+            }
             return lines.joined(separator: "\n")
         }
     }

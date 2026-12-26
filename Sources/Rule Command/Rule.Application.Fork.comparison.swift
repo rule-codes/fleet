@@ -39,6 +39,7 @@
 
         static func failure(of clone: Swift.String, log: Swift.String) async throws(Rule::Rule.Error) -> Swift.String? {
             let run = try await Rule.Application.Compose().swift(["build"], in: File.Directory(try Rule.Application.Compose.path(clone)), log: log)
+            tell(run.text)
             if case .exited(code: 0) = run.status { return nil }
             return run.text
         }

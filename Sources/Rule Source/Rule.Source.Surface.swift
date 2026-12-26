@@ -26,6 +26,7 @@
                 var whole = Walker(every: true)
                 whole.walk(tree.statements, in: .file)
                 upstream.unexposed.formUnion(whole.declarations.map(\.key))
+                upstream.unchanged.formUnion(Unchanged(of: Syntax(tree)).keys)
                 upstream.requirements.formUnion(walker.requirements)
                 upstream.parameters.formUnion(Parameters(of: Syntax(tree)).keys)
                 for declaration in walker.declarations {

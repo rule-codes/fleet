@@ -27,7 +27,7 @@
                         """
                         import SQL
                         extension Letters {
-                          public init<Database: ISO.`9075`.Database>(_ database: @escaping @Sendable () async -> Database?) {
+                          public init<Database: ISO.`9075`.`3`.Database>(_ database: @escaping @Sendable () async -> Database?) {
                             self.init(
                               count: { _ in
                                 guard let database = await database() else { throw .unavailable }
@@ -60,7 +60,7 @@
                         """
                         import SQL
                         extension Letters: SQL.Interface {
-                          public init<Database: ISO.`9075`.Database>(_ database: @escaping @Sendable () async -> Database?) {
+                          public init<Database: ISO.`9075`.`3`.Database>(_ database: @escaping @Sendable () async -> Database?) {
                             self.init(over: SQL.Awaited(database))
                           }
                         }

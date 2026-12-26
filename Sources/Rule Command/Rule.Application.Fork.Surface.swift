@@ -57,7 +57,10 @@
                     declaration the fork lacks, declares otherwise or without a relationship is a gap of its own \
                     kind (spi), named with its SPI group, read from the `@_spi` attribute in the source; SPI is API \
                     that the upstream's other packages use. The version that introduces a symbol, `@diagnose` and \
-                    an attribute the graph does not print are not compared. On macOS the original is compared as it is at the minimum \
+                    an attribute the graph does not print are not compared. Without a choice of traits the dump turns every trait of a \
+                    package on. Where the original declares traits that are off by default, both packages are therefore compared twice, with every trait on and \
+                    with the default ones alone; a gap of either counts, and one line names the traits. The revision that each package was \
+                    resolved at is printed as SwiftPM prints it. On macOS the original is compared as it is at the minimum \
                     version of macOS the fork declares: a declaration that it obsoletes at or below that version, which \
                     the compiler refuses there in the original too, is not missing when the fork's graph lacks it. One line \
                     names each such declaration, with their count, to check the fork's README against. Where the original \
@@ -70,16 +73,20 @@
                     differences under a heading `## What differs from …`, one item each, that starts with the gap's \
                     kind and the symbol in code, with or without its module: "- missing `Box.value`: reason". For a \
                     module the fork leaves out, "- missing `Box.*`: reason" lists every gap of that kind in it. An \
-                    item whose symbol is followed by "on Linux", "on macOS" or "on Windows", as in "- different \
+                    item whose symbol is followed by "on Linux", "on macOS" or "on Windows", in any case of letters, as in "- different \
                     `Box.value` on Linux: reason", holds on that platform alone, for a symbol that exists only there. A \
                     gap that an item lists is written with `listed`; an item of these kinds without a gap is a \
-                    finding of kind `listed`; an item of no gap kind is written as `unchecked`. An input that the fork still sends to the \
+                    finding of kind `listed`. An item that starts with another word before its code span, or that names another platform, \
+                    accepts nothing and is a finding of kind `unread` that names its line and the word; other text under the heading is written as \
+                    `unchecked`. Two kinds state what this command does not judge, and are no gap and no finding: \
+                    "- slower `Module.name`: the factor, the cause and its share" for speed, and "- behaviour `Module.name`: what \
+                    differs" for what no declaration and no test shows. An input that the fork still sends to the \
                     upstream's engine, or to a framework the upstream used, because a rule.codes package cannot take it yet, \
                     is an item "- fallback `Module.name`: the input, and the issue" under the same heading. It is no gap and no \
                     accepted difference: it is written with the kind `fallback`, and a line says that the fork is not finished and \
                     names each such item. The issue is an open one of a rule.codes package, as owner/name#number or its URL; \
                     an item without one is a finding. The exit status is 0 \
-                    when every gap that is missing, different, relationship or spi is listed, every listed item has a gap \
+                    when every gap that is missing, different, relationship or spi is listed, every listed item has a gap, every item is read \
                     and every fallback names its open issue, 1 otherwise, 2 when a fork could not be compared. Where \
                     the original does not compile on this platform, and census does not state that it does, nothing is \
                     compared, the output says so, and only the fallbacks can fail the command.
@@ -150,6 +157,8 @@
     extension Rule.Application.Fork.Surface {
         static let left: Swift.Set<Swift.String> = [".build", ".git", ".source", ".swiftpm", "Package.resolved"]
 
+        static let usual = ["--traits", Rule::Rule.Fork.Traits.usual]
+
         static let dump = ["dump-symbol-graph", "--minimum-access-level", "public", "--skip-synthesized-members"]
 
         func check(_ directory: Swift.String) async throws(Rule::Rule.Error) -> (lines: Swift.String, work: Swift.String, failed: Swift.Bool) {
@@ -179,31 +188,46 @@
                     }
                 }
             }
-            var sides = try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
+            let sides = try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
                 (upstream: try Self.side(of: clone, roots: [clone]), fork: try Self.side(of: package, roots: [package, checkout]))
             }
-            let theirs: [Compiler.Symbol.Graph]
+            let hasTraits = try await Rule.Application.Fork.declares(clone)
+            let traits = hasTraits ? Rule::Rule.Fork.Traits(dump: try await Rule.Application.Fork.dumped(clone)) : nil
+            let all: Compared
             do throws(Rule::Rule.Error) {
-                theirs = try await original(at: clone, side: sides.upstream, logs: logs)
+                all = try await compare(clone, with: package, on: sides, named: "", options: [], logs: logs)
             } catch {
                 guard !(await Rule.Application.Fork.compiles(subject.repository.description, matching: subject.matches, comparison: "")),
                     let uncompiled = try await Rule.Application.Fork.uncompiled(clone, log: "\(logs)/original.log")
                 else { throw error }
                 return try await uncompared(subject, of: checkout, work: work, reason: uncompiled)
             }
-            let ours = try await graphs(of: package, named: "fork", side: sides.fork, logs: logs)
-            sides.upstream.groups = Rule::Rule.Fork.Surface.groups(of: theirs, text: Self.text)
-            sides.fork.groups = Rule::Rule.Fork.Surface.groups(of: ours, text: Self.text)
-            let version = try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in try Self.minimum(of: package) }
-            let offered = version.map { Rule::Rule.Fork.Surface.Offered(of: theirs, beside: ours, at: $0) }
-            if let line = offered?.line { print("rule codes fork surface: \(subject.repository): \(line)") }
-            let gaps = Rule::Rule.Fork.Surface.gaps(upstream: offered?.graphs ?? theirs, fork: ours, sides: sides)
+            var gaps = all.gaps
+            var lines = [all.line]
+            if let traits, !traits.off.isEmpty {
+                var usual: Compared?
+                do throws(Rule::Rule.Error) {
+                    usual = try await compare(clone, with: package, on: sides, named: "-default", options: Self.usual, logs: logs)
+                } catch {
+                    guard let uncompiled = try await Rule.Application.Fork.uncompiled(clone, log: "\(logs)/original-default.log") else { throw error }
+                    print("rule codes fork surface: \(subject.repository): the original does not build with its default traits alone (\(uncompiled))")
+                }
+                let known = Swift.Set(gaps)
+                gaps += usual?.gaps.filter { !known.contains($0) } ?? []
+                lines.append(usual?.line)
+                let on = traits.enabled.isEmpty ? "none" : traits.enabled.joined(separator: ", ")
+                let alone = usual.map { ", and with the default traits alone (\($0.symbols) upstream symbols; on: \(on))" } ?? " alone"
+                print(
+                    "rule codes fork surface: \(subject.repository): compared with every trait of each package on, as `swift package dump-symbol-graph` "
+                        + "has it (\(all.symbols) upstream symbols; off by default: \(traits.off.joined(separator: ", ")))\(alone)"
+                )
+            }
+            for line in Swift.Set(lines.compactMap { $0 }).sorted() { print("rule codes fork surface: \(subject.repository): \(line)") }
             var counts: [Rule::Rule.Fork.Surface.Gap.Kind: Swift.Int] = [:]
             for gap in gaps { counts[gap.kind, default: 0] += 1 }
-            let symbols = Swift.Set(theirs.flatMap { $0.symbols.filter { !$0.isSynthesized }.map(\.identifier) }).count
             print(
                 "rule codes fork surface: \(subject.repository)@\(subject.revision.description.prefix(12)) against \(subject.upstream) "
-                    + "\(subject.tag): \(symbols) upstream symbols, \(counts[.missing] ?? 0) missing, "
+                    + "\(subject.tag): \(all.symbols) upstream symbols, \(counts[.missing] ?? 0) missing, "
                     + "\(counts[.different] ?? 0) different, \(counts[.relationship] ?? 0) relationships missing, "
                     + "\(counts[.added] ?? 0) added, \(counts[.spi] ?? 0) SPI"
             )
@@ -213,11 +237,33 @@
             let unfinished = try await Rule.Application.Fork.unfinished(accepted, of: subject, inventory: inventory, tool: "surface")
             print(
                 "rule codes fork surface: \(subject.repository): \(review.unlisted.count) gaps not listed in the README, "
-                    + "\(review.stale.count) listed without a gap, \(accepted.unchecked.count) README differences not checked"
+                    + "\(review.stale.count) listed without a gap, \(accepted.faulty.count) not read, \(accepted.unchecked.count) README differences not checked"
             )
-            let failed = review.unlisted.contains { $0.kind != .added } || !review.stale.isEmpty || unfinished.failed
+            let failed = review.unlisted.contains { $0.kind != .added } || !review.stale.isEmpty || !accepted.faulty.isEmpty || unfinished.failed
             let written = gaps.map { $0.json(of: subject, in: review).serialize() + "\n" }.joined()
             return (written + readme + unfinished.lines, work, failed)
+        }
+
+        private typealias Compared = (gaps: [Rule::Rule.Fork.Surface.Gap], symbols: Swift.Int, line: Swift.String?)
+
+        private func compare(
+            _ clone: Swift.String,
+            with package: Swift.String,
+            on sides: (upstream: Rule::Rule.Fork.Surface.Side, fork: Rule::Rule.Fork.Surface.Side),
+            named suffix: Swift.String,
+            options: [Swift.String],
+            logs: Swift.String
+        ) async throws(Rule::Rule.Error) -> Compared {
+            var sides = sides
+            let theirs = try await original(at: clone, named: "upstream\(suffix)", side: sides.upstream, options: options, logs: logs)
+            let ours = try await graphs(of: package, named: "fork\(suffix)", side: sides.fork, options: options, logs: logs)
+            sides.upstream.groups = Rule::Rule.Fork.Surface.groups(of: theirs, text: Self.text)
+            sides.fork.groups = Rule::Rule.Fork.Surface.groups(of: ours, text: Self.text)
+            let version = try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in try Self.minimum(of: package) }
+            let offered = version.map { Rule::Rule.Fork.Surface.Offered(of: theirs, beside: ours, at: $0) }
+            let gaps = Rule::Rule.Fork.Surface.gaps(upstream: offered?.graphs ?? theirs, fork: ours, sides: sides)
+            let symbols = Swift.Set(theirs.flatMap { $0.symbols.filter { !$0.isSynthesized }.map(\.identifier) }).count
+            return (gaps, symbols, offered?.line)
         }
 
         private func uncompared(
@@ -357,18 +403,20 @@
 
         private func original(
             at clone: Swift.String,
+            named name: Swift.String,
             side: Rule::Rule.Fork.Surface.Side,
+            options: [Swift.String],
             logs: Swift.String
         ) async throws(Rule::Rule.Error) -> [Compiler.Symbol.Graph] {
             var pins = try Rule.Application.Fork.Pins(of: clone)
             do throws(Rule::Rule.Error) {
-                return try await graphs(of: clone, named: "upstream", side: side, logs: logs)
+                return try await graphs(of: clone, named: name, side: side, options: options, logs: logs)
             } catch {
                 guard pins == .kept else { throw error }
                 pins.remove(from: clone, after: "\(error)")
                 let logs = "\(logs)/unpinned"
                 try Rule.Application.Compose.make(logs)
-                return try await graphs(of: clone, named: "upstream", side: side, logs: logs)
+                return try await graphs(of: clone, named: name, side: side, options: options, logs: logs)
             }
         }
 
@@ -376,9 +424,10 @@
             of directory: Swift.String,
             named name: Swift.String,
             side: Rule::Rule.Fork.Surface.Side,
+            options: [Swift.String],
             logs: Swift.String
         ) async throws(Rule::Rule.Error) -> [Compiler.Symbol.Graph] {
-            let dumped = try await graphs(of: directory, named: name, logs: logs)
+            let dumped = try await graphs(of: directory, named: name, options: options, logs: logs)
             let written = "\(logs)/\(name)-spi"
             try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in try Rule.Application.Compose.make(written) }
             let products = Self.products(in: "\(directory)/.build")
@@ -406,15 +455,18 @@
         private func graphs(
             of directory: Swift.String,
             named name: Swift.String,
+            options: [Swift.String],
             logs: Swift.String
         ) async throws(Rule::Rule.Error) -> [Compiler.Symbol.Graph] {
             let log = "\(logs)/\(name).log"
+            let hasTraits = options.isEmpty ? false : try await Rule.Application.Fork.declares(directory)
             let run = try await Rule.Application.Compose().swift(
-                ["package"] + Self.dump,
+                ["package"] + (hasTraits ? options : []) + Self.dump,
                 in: File.Directory(try Rule.Application.Compose.path(directory)),
                 log: log,
                 timeout: .seconds(3600)
             )
+            Rule.Application.Fork.tell(run.text)
             guard case .exited(code: 0) = run.status else {
                 let cause = Rule::Rule.Fork.Surface.cause(in: run.text)
                 throw .process("the compiler wrote no symbol graphs of the \(name)\(cause.isEmpty ? "" : " (\(cause))"); see \(log)")
@@ -423,7 +475,10 @@
             guard let line = run.text.split(separator: "\n").last(where: { $0.hasPrefix(marker) }) else {
                 throw .process("the output of the \(name)'s dump names no directory; see \(log)")
             }
-            return try await Self.read(Swift.String(line.dropFirst(marker.count)))
+            let written = Swift.String(line.dropFirst(marker.count))
+            let graphs = try await Self.read(written)
+            Rule.Application.Sweep.remove(written)
+            return graphs
         }
 
         static func read(_ written: Swift.String) async throws(Rule::Rule.Error) -> [Compiler.Symbol.Graph] {

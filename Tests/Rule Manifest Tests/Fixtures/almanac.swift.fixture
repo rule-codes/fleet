@@ -3,7 +3,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "guestbook",
+    name: "almanac",
     platforms: [
         .macOS(.v27),
         .iOS(.v27),
@@ -12,16 +12,16 @@ let package = Package(
         .visionOS(.v27),
     ],
     products: [
-        .library(name: "Guestbook", targets: ["Guestbook"]),
-        .library(name: "Guestbook Words", targets: ["Guestbook Words"]),
-        .library(name: "Guestbook SQL", targets: ["Guestbook SQL"]),
-        .library(name: "Guestbook Schema", targets: ["Guestbook Schema"]),
-        .library(name: "Guestbook Store", targets: ["Guestbook Store"]),
-        .library(name: "Guestbook API", targets: ["Guestbook API"]),
-        .library(name: "Guestbook MCP", targets: ["Guestbook MCP"]),
-        .library(name: "Guestbook Dependency", targets: ["Guestbook Dependency"]),
-        .library(name: "Guestbook Feature", targets: ["Guestbook Feature"]),
-        .library(name: "Guestbook Test Support", targets: ["Guestbook Test Support"]),
+        .library(name: "Almanac", targets: ["Almanac"]),
+        .library(name: "Almanac Words", targets: ["Almanac Words"]),
+        .library(name: "Almanac SQL", targets: ["Almanac SQL"]),
+        .library(name: "Almanac Schema", targets: ["Almanac Schema"]),
+        .library(name: "Almanac Store", targets: ["Almanac Store"]),
+        .library(name: "Almanac API", targets: ["Almanac API"]),
+        .library(name: "Almanac MCP", targets: ["Almanac MCP"]),
+        .library(name: "Almanac Dependency", targets: ["Almanac Dependency"]),
+        .library(name: "Almanac Feature", targets: ["Almanac Feature"]),
+        .library(name: "Almanac Test Support", targets: ["Almanac Test Support"]),
     ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/interface", branch: "main"),
@@ -40,7 +40,7 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "Guestbook",
+            name: "Almanac",
             dependencies: [
                 .product(name: "Interface", package: "interface"),
                 .product(name: "JSON", package: "json"),
@@ -48,21 +48,21 @@ let package = Package(
             ]
         ),
         .target(
-            name: "Guestbook Words",
+            name: "Almanac Words",
             dependencies: [
-                .target(name: "Guestbook")
+                .target(name: "Almanac")
             ]
         ),
         .target(
-            name: "Guestbook SQL",
+            name: "Almanac SQL",
             dependencies: [
-                .target(name: "Guestbook"),
+                .target(name: "Almanac"),
                 .product(name: "SQL", package: "sql"),
                 .product(name: "SQL Macros", package: "sql"),
             ]
         ),
         .target(
-            name: "Guestbook Schema",
+            name: "Almanac Schema",
             dependencies: [
                 .product(name: "SQL", package: "sql"),
                 .product(name: "SQL Macros", package: "sql"),
@@ -72,19 +72,19 @@ let package = Package(
             exclude: ["Migrations.lock"]
         ),
         .target(
-            name: "Guestbook Store",
+            name: "Almanac Store",
             dependencies: [
-                .target(name: "Guestbook"),
-                .target(name: "Guestbook SQL"),
+                .target(name: "Almanac"),
+                .target(name: "Almanac SQL"),
                 .product(name: "SQL", package: "sql"),
                 .product(name: "SQL Interface", package: "sql"),
                 .product(name: "ISO 9075-3", package: "iso-9075-3"),
             ]
         ),
         .target(
-            name: "Guestbook API",
+            name: "Almanac API",
             dependencies: [
-                .target(name: "Guestbook"),
+                .target(name: "Almanac"),
                 .product(name: "HTTP", package: "http"),
                 .product(name: "HTTP Router", package: "http-router"),
                 .product(name: "HTTP Router Interface", package: "http-router"),
@@ -93,56 +93,56 @@ let package = Package(
             ]
         ),
         .target(
-            name: "Guestbook MCP",
+            name: "Almanac MCP",
             dependencies: [
-                .target(name: "Guestbook"),
+                .target(name: "Almanac"),
                 .product(name: "Model Context Protocol Server", package: "model-context-protocol"),
                 .product(name: "Model Context Protocol Interface", package: "model-context-protocol"),
             ]
         ),
         .target(
-            name: "Guestbook Dependency",
+            name: "Almanac Dependency",
             dependencies: [
-                .target(name: "Guestbook"),
+                .target(name: "Almanac"),
                 .product(name: "Dependency", package: "dependency"),
                 .product(name: "Environment Interface", package: "environment"),
                 .product(name: "Interface", package: "interface"),
             ]
         ),
         .target(
-            name: "Guestbook Feature",
+            name: "Almanac Feature",
             dependencies: [
-                .target(name: "Guestbook"),
-                .target(name: "Guestbook Dependency"),
+                .target(name: "Almanac"),
+                .target(name: "Almanac Dependency"),
                 .product(name: "Dependency", package: "dependency"),
                 .product(name: "Feature", package: "feature"),
                 .product(name: "Feature Interface", package: "feature"),
             ]
         ),
         .target(
-            name: "Guestbook Test Support",
+            name: "Almanac Test Support",
             dependencies: [
-                .target(name: "Guestbook"),
+                .target(name: "Almanac"),
                 .product(name: "SQL Test Support", package: "sql"),
             ]
         ),
         .testTarget(
-            name: "Guestbook Tests",
+            name: "Almanac Tests",
             dependencies: [
-                .target(name: "Guestbook")
+                .target(name: "Almanac")
             ]
         ),
         .testTarget(
-            name: "Guestbook Words Tests",
+            name: "Almanac Words Tests",
             dependencies: [
-                .target(name: "Guestbook"),
-                .target(name: "Guestbook Words"),
+                .target(name: "Almanac"),
+                .target(name: "Almanac Words"),
             ]
         ),
         .testTarget(
-            name: "Guestbook Schema Tests",
+            name: "Almanac Schema Tests",
             dependencies: [
-                .target(name: "Guestbook Schema"),
+                .target(name: "Almanac Schema"),
                 .product(name: "SQL", package: "sql"),
                 .product(name: "SQL Migrations", package: "sql"),
                 .product(name: "SQL Test Support", package: "sql"),
@@ -150,24 +150,24 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "Guestbook Store Tests",
+            name: "Almanac Store Tests",
             dependencies: [
-                .target(name: "Guestbook"),
-                .target(name: "Guestbook Schema"),
-                .target(name: "Guestbook Store"),
-                .target(name: "Guestbook Test Support"),
+                .target(name: "Almanac"),
+                .target(name: "Almanac Schema"),
+                .target(name: "Almanac Store"),
+                .target(name: "Almanac Test Support"),
                 .product(name: "ISO 9075-3", package: "iso-9075-3"),
                 .product(name: "SQLite", package: "sqlite"),
                 .product(name: "SQLite SQL", package: "sqlite"),
             ]
         ),
         .testTarget(
-            name: "Guestbook API Tests",
+            name: "Almanac API Tests",
             dependencies: [
-                .target(name: "Guestbook"),
-                .target(name: "Guestbook API"),
-                .target(name: "Guestbook Schema"),
-                .target(name: "Guestbook Store"),
+                .target(name: "Almanac"),
+                .target(name: "Almanac API"),
+                .target(name: "Almanac Schema"),
+                .target(name: "Almanac Store"),
                 .product(name: "HTTP", package: "http"),
                 .product(name: "HTTP Router", package: "http-router"),
                 .product(name: "HTTP Router Interface", package: "http-router"),
@@ -177,25 +177,25 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "Guestbook MCP Tests",
+            name: "Almanac MCP Tests",
             dependencies: [
-                .target(name: "Guestbook"),
-                .target(name: "Guestbook MCP"),
-                .target(name: "Guestbook Schema"),
-                .target(name: "Guestbook Store"),
+                .target(name: "Almanac"),
+                .target(name: "Almanac MCP"),
+                .target(name: "Almanac Schema"),
+                .target(name: "Almanac Store"),
                 .product(name: "Model Context Protocol Server", package: "model-context-protocol"),
                 .product(name: "SQLite", package: "sqlite"),
                 .product(name: "SQLite SQL", package: "sqlite"),
             ]
         ),
         .testTarget(
-            name: "Guestbook Feature Tests",
+            name: "Almanac Feature Tests",
             dependencies: [
-                .target(name: "Guestbook"),
-                .target(name: "Guestbook Dependency"),
-                .target(name: "Guestbook Feature"),
-                .target(name: "Guestbook Schema"),
-                .target(name: "Guestbook Store"),
+                .target(name: "Almanac"),
+                .target(name: "Almanac Dependency"),
+                .target(name: "Almanac Feature"),
+                .target(name: "Almanac Schema"),
+                .target(name: "Almanac Store"),
                 .product(name: "Dependency", package: "dependency"),
                 .product(name: "Feature", package: "feature"),
                 .product(name: "Feature Test Support", package: "feature"),

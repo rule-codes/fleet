@@ -36,6 +36,31 @@
                 }
             #endif
 
+            @Test(.timeLimit(.minutes(10)))
+            func `a package with a trait that is off by default is compared with it on, and with the default traits alone`() async throws {
+                typealias Repository = Rule.Application.Fork.Oracle.Test
+                let anchor = try File.Path.Temporary.deterministic(prefix: "rule-fork-surface-tests", key: "", suffix: "")
+                let root = File.Directory(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-fork-surface-traits-"))
+                defer { try? root.delete.recursive() }
+                let (upstream, checkout) = ("\(root.path)/upstream", "\(root.path)/fork")
+                let source = "#if Unstable\npublic struct New {}\npublic struct Newer {}\n#else\npublic struct Old {}\n#endif\n"
+                for (side, source) in [(upstream, source), (checkout, "#if Unstable\npublic struct New {}\n#endif\n")] {
+                    try Rule.Application.Compose.make("\(side)/Sources/M")
+                    try Rule.Application.Compose.write(
+                        "// swift-tools-version: 6.2\nimport PackageDescription\nlet package = Package(name: \"m\", "
+                            + "products: [.library(name: \"M\", targets: [\"M\"])], traits: [.trait(name: \"Unstable\")], targets: [.target(name: \"M\")])\n",
+                        at: "\(side)/Package.swift"
+                    )
+                    try Rule.Application.Compose.write(source, at: "\(side)/Sources/M/M.swift")
+                    for arguments in Repository.commits { try Repository.git(arguments, at: side) }
+                }
+                let inventory = try Rule.Application.Fork.Pins.Test.stated(upstream, of: checkout, in: "\(root.path)")
+                let checked = try await Rule.Application.Fork.Surface(work: "\(root.path)/work", inventory: inventory).check(checkout)
+                let gaps = try checked.lines.split(separator: "\n").map { try JSON.parse(Swift.String($0)) }
+                #expect(checked.failed)
+                #expect(gaps.map { Swift.String($0["symbol"]) } == ["Newer", "Old"])
+            }
+
             @Test
             func `the module map of a C target at the package's root is found`() throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-fork-surface-tests", key: "", suffix: "")

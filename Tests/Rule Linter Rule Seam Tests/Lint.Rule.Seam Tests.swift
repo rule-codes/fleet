@@ -68,7 +68,7 @@
         }
 
         @Test(arguments: [
-            "import SQLite", "public import SQLite_SQL", "import GRDB", "public import ISO_9075_Call_Level_Interface",
+            "import SQLite", "public import SQLite_SQL", "import GRDB", "public import ISO_9075_3",
             "import SwiftUI", "import AppKit", "import UIKit", "import PDFKit", "import Vision", "import FoundationModels",
             "import CloudKit", "import CryptoKit", "import Security", "import WebKit", "import struct PDFKit.PDFDocument",
         ])
@@ -128,7 +128,7 @@
             )
         }
 
-        @Test(arguments: ["public import SQLite", "import GRDB", "import ISO_9075_Call_Level_Interface"])
+        @Test(arguments: ["public import SQLite", "import GRDB", "import ISO_9075_3"])
         func `a SQL target imports no engine that executes`(source: Swift::String) {
             #expect(Self.sql(source).count == 1, "\(source)")
         }

@@ -3,7 +3,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "guestbook-server",
+    name: "almanac-server",
     platforms: [
         .macOS(.v27),
         .iOS(.v27),
@@ -12,11 +12,11 @@ let package = Package(
         .visionOS(.v27),
     ],
     products: [
-        .library(name: "Guestbook Server", targets: ["Guestbook Server"]),
-        .executable(name: "guestbook-server", targets: ["guestbook-server"]),
+        .library(name: "Almanac Server", targets: ["Almanac Server"]),
+        .executable(name: "almanac-server", targets: ["almanac-server"]),
     ],
     dependencies: [
-        .package(name: "guestbook", path: ".."),
+        .package(name: "almanac", path: ".."),
         .package(url: "https://github.com/rule-codes/http-server", branch: "main", traits: ["Socket"]),
         .package(url: "https://github.com/rule-codes/http", branch: "main"),
         .package(url: "https://github.com/rule-codes/http-router", branch: "main", traits: ["Bearer", "Interface", "JSON"]),
@@ -41,13 +41,13 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "Guestbook Server",
+            name: "Almanac Server",
             dependencies: [
-                .product(name: "Guestbook", package: "guestbook"),
-                .product(name: "Guestbook API", package: "guestbook"),
-                .product(name: "Guestbook MCP", package: "guestbook"),
-                .product(name: "Guestbook Schema", package: "guestbook"),
-                .product(name: "Guestbook Store", package: "guestbook"),
+                .product(name: "Almanac", package: "almanac"),
+                .product(name: "Almanac API", package: "almanac"),
+                .product(name: "Almanac MCP", package: "almanac"),
+                .product(name: "Almanac Schema", package: "almanac"),
+                .product(name: "Almanac Store", package: "almanac"),
                 .product(name: "HTTP Server", package: "http-server"),
                 .product(name: "HTTP Server Socket", package: "http-server"),
                 .product(name: "HTTP", package: "http"),
@@ -71,22 +71,22 @@ let package = Package(
             ]
         ),
         .executableTarget(
-            name: "guestbook-server",
+            name: "almanac-server",
             dependencies: [
-                .target(name: "Guestbook Server"),
+                .target(name: "Almanac Server"),
                 .product(name: "Command", package: "command"),
-                .product(name: "Guestbook", package: "guestbook"),
+                .product(name: "Almanac", package: "almanac"),
             ],
             linkerSettings: [.unsafeFlags(["-Xlinker", "-z", "-Xlinker", "stack-size=2097152"], .when(platforms: [.linux]))]
         ),
         .testTarget(
-            name: "Guestbook Server Tests",
+            name: "Almanac Server Tests",
             dependencies: [
-                .target(name: "Guestbook Server"),
-                .product(name: "Guestbook", package: "guestbook"),
-                .product(name: "Guestbook Schema", package: "guestbook"),
-                .product(name: "Guestbook Store", package: "guestbook"),
-                .product(name: "Guestbook Test Support", package: "guestbook"),
+                .target(name: "Almanac Server"),
+                .product(name: "Almanac", package: "almanac"),
+                .product(name: "Almanac Schema", package: "almanac"),
+                .product(name: "Almanac Store", package: "almanac"),
+                .product(name: "Almanac Test Support", package: "almanac"),
                 .product(name: "PostgreSQL", package: "postgresql"),
                 .product(name: "PostgreSQL Wire", package: "postgresql"),
                 .product(name: "PostgreSQL Test Support", package: "postgresql"),

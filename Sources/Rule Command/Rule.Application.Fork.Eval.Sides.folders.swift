@@ -14,7 +14,7 @@
 
         func benchmarks(_ counter: Counter, reached: Reached) async throws(Rule::Rule.Error) -> Found {
             let folders = Self.folders(of: original)
-            guard !folders.isEmpty else { return Found() }
+            guard !folders.isEmpty else { return Found(absent: "the original has no benchmarks that this command can run") }
             for top in Swift.Set(folders.compactMap { $0.split(separator: "/").first.map(Swift.String.init) }) {
                 Rule.Application.Sweep.remove("\(fork)/\(top)")
                 try await Rule.Application.Conformances.copy("\(original)/\(top)", to: "\(fork)/\(top)", build: ".build")
@@ -27,7 +27,7 @@
             if Rule.CI.Command.text(atPath: "\(fork)/Benchmarks/Package.swift") == nil { return try await input(counter) }
             guard Rule.CI.Command.text(atPath: "\(original)/Benchmarks/Package.swift") == nil,
                 Rule.CI.Command.text(atPath: "\(fork)/Benchmarks/Package.swift") != nil
-            else { return Found() }
+            else { return Found(absent: "the original has a package in Benchmarks too, and its benchmarks gave no measure") }
             try await Rule.Application.Conformances.copy("\(fork)/Benchmarks", to: "\(original)/Benchmarks", build: ".build")
             return try await measured(["Benchmarks"], counter, reached: reached)
         }

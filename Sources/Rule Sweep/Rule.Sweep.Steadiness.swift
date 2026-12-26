@@ -29,7 +29,11 @@
             let attempts = result.attempts ?? []
             let trailing = Rule.Sweep.Outage.trailing(attempts)
             var entry = earlier ?? Entry(name: name)
-            if result.origin == nil, !attempts.isEmpty { entry.outages = trailing == attempts.count ? entry.outages + trailing : trailing }
+            if result.state == .offplatform || result.state == .empty {
+                entry.outages = 0
+            } else if result.origin == nil, !attempts.isEmpty {
+                entry.outages = trailing == attempts.count ? entry.outages + trailing : trailing
+            }
             guard result.state == .green || result.state == .red, let measurement = result.measurement, !measurement.outside.contains("@unresolved") else {
                 if earlier != nil || entry.outages > 0 { entries[name] = entry }
                 return result

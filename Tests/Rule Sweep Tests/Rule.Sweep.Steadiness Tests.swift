@@ -82,6 +82,16 @@
             #expect(steadiness.outage(among: []) == nil)
         }
 
+        @Test func `a repository that is for another platform ends the count of outages, also after a build that was killed`() {
+            for attempts in [[], [Self.network]] {
+                var steadiness = Rule.Sweep.Steadiness()
+                _ = steadiness.settle(Self.result(.notrun, [Self.network, Self.network, Self.network]))
+                #expect(steadiness.outage(among: []) != nil)
+                _ = steadiness.settle(Self.result(.offplatform, attempts))
+                #expect(steadiness.outage(among: []) == nil)
+            }
+        }
+
         @Test func `two lines of one repository, kept from two sweeps at once, are read as one`() {
             var one = Rule.Sweep.Steadiness()
             _ = one.settle(Self.result(.red, [Self.failed]))

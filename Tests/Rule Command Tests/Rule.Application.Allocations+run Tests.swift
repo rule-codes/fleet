@@ -52,6 +52,7 @@
         static let written = """
             #if (os(macOS) || os(Linux)) && !DEBUG
                 import Benchmark
+                import Dispatch
                 import Gate
                 import Testing
 
@@ -63,7 +64,7 @@
 
                     @Test
                     func `Gate.kept() waits before it is counted`() {
-                        while Gate.kept() == 1 {}
+                        DispatchSemaphore(value: 0).wait()
                         Self.record("Gate.kept()", expected: 0) { Benchmark.consume(Gate.kept()) }
                     }
                 }

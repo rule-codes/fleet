@@ -23,7 +23,8 @@
                 @Test func hangs() async throws { try await Task.sleep(for: .seconds(900)) }
                 @Test func dies() async throws {
                     try await Task.sleep(for: .seconds(1))
-                    raise(SIGKILL)
+                    _ = kill(getpid(), SIGKILL)
+                    try await Task.sleep(for: .seconds(900))
                 }
                 """
 

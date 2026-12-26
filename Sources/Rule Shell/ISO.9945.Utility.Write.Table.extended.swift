@@ -21,7 +21,7 @@
             )
             table.rules["install"] = .init(.operands(.destination()), values: ["-m", "-o", "-g"])
             table.rules["swift-format"] = .init(
-                .operands(.every(.changed, script: [])),
+                .operands(.every(.changed)),
                 values: ["--configuration", "--assume-filename"],
                 required: ["-i", "--in-place"]
             )

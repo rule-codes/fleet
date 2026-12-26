@@ -94,7 +94,7 @@
         }
 
         @Test func `a new fork keeps the owner in its name, unless Apple owns the upstream or its licence is BSD-3`() throws {
-            let bsd = "Redistributions of source\n  code must retain this notice.\nNeither the name\nof the owner may be used."
+            let bsd = "Redistributions of source\n  code must retain this notice.\nRedistributions in binary form must reproduce it.\nNeither the name\nof the owner may be used."
             let apple = try #require(Upstream("apple/swift-nio"))
             let other = try #require(Upstream("outside/box"))
             #expect(apple.fork == "rule-forks/swift-nio")

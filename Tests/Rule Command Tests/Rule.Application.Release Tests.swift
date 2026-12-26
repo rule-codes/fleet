@@ -102,12 +102,12 @@
                 let steps = try Release.Step.steps(at: "\(root)/plan.json")
                 #expect(steps.map(\.name) == ["low", "middle", "top"])
                 let make = Release.Make(into: root, remote: copies)
-                try Self.hook("exit 1", in: "\(copies)/rule-codes/top")
+                try await Self.hook("exit 1", in: "\(copies)/rule-codes/top")
                 await #expect(throws: Rule::Rule.Error.self) { try await make.made() }
                 #expect(try Release.Step.steps(at: "\(root)/made.json").map(\.name) == ["low", "middle"])
                 #expect(try await Self.tag("top", in: copies) == "")
 
-                try Self.hook("exit 0", in: "\(copies)/rule-codes/top")
+                try await Self.hook("exit 0", in: "\(copies)/rule-codes/top")
                 let resumed = try await make.made()
                 #expect(resumed.new == 1)
                 #expect(resumed.held == 2)
@@ -124,7 +124,7 @@
         func `a remote at its limit is waited for, and its tag is then made`() async throws {
             try await Self.release { root, copies in
                 try await Self.plan(in: root)
-                try Self.hook("[ -e limited ] && exit 0; touch limited; echo 'You have exceeded a secondary rate limit' >&2; exit 1", in: "\(copies)/rule-codes/low")
+                try await Self.hook("[ -e limited ] && exit 0; touch limited; echo 'You have exceeded a secondary rate limit' >&2; exit 1", in: "\(copies)/rule-codes/low")
                 let clock = Immediate()
                 let made = try await Release.Make(into: root, remote: copies).made(clock: clock)
                 #expect(made.new == 3)
@@ -247,11 +247,12 @@
             #expect(planned)
         }
 
-        static func hook(_ body: Swift.String, in repository: Swift.String) throws {
+        static func hook(_ body: Swift.String, in repository: Swift.String) async throws {
             let hook = try Rule.Application.Compose.path("\(repository)/hooks/pre-receive")
             try Rule.Application.Compose.make("\(repository)/hooks")
             try Rule.Application.Compose.write("#!/bin/sh\n\(body)\n", at: "\(hook)")
             try File.System.Metadata.Permissions.set(.executable, at: hook)
+            _ = try await Release.Derived.git(["-C", repository, "config", "core.hooksPath", "\(repository)/hooks"])
         }
 
         static func tag(_ name: Swift.String, in copies: Swift.String) async throws -> Swift.String {

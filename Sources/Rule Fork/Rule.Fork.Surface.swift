@@ -338,6 +338,17 @@
     }
 
     extension Rule.Fork.Surface {
+        package static func open(of graphs: [Compiler.Symbol.Graph]) -> [Compiler.Symbol.Graph] {
+            graphs.map { graph in
+                let hidden = Swift.Set(graph.symbols.filter(\.spi).map(\.identifier))
+                return Compiler.Symbol.Graph(
+                    module: graph.module,
+                    symbols: graph.symbols.filter { !$0.spi },
+                    relationships: graph.relationships.filter { !hidden.contains($0.source) && !hidden.contains($0.target) }
+                )
+            }
+        }
+
         package static func spi(of graphs: [Compiler.Symbol.Graph], on side: Rule.Fork.Surface.Side) -> [Compiler.Symbol.Graph] {
             graphs.compactMap { graph in
                 let symbols = graph.symbols.filter { $0.spi && !$0.isSynthesized && side.declares($0) }

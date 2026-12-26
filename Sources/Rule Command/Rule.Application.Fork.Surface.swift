@@ -57,9 +57,9 @@
                     declaration the fork lacks, declares otherwise or without a relationship is a gap of its own \
                     kind (spi), named with its SPI group, read from the `@_spi` attribute in the source; SPI is API \
                     that the upstream's other packages use. The version that introduces a symbol, `@diagnose` and \
-                    an attribute the graph does not print are not compared. Without a choice of traits the dump turns every trait of a \
+                    an attribute the graph does not print are not compared. The dump turns every trait of a \
                     package on. Where the original declares traits that are off by default, both packages are therefore compared twice, with every trait on and \
-                    with the default ones alone; a gap of either counts, and one line names the traits. The revision that each package was \
+                    with the default ones alone, from a build with these; a gap of either counts, and one line names the traits. The revision that each package was \
                     resolved at is printed as SwiftPM prints it. On macOS the original is compared as it is at the minimum \
                     version of macOS the fork declares: a declaration that it obsoletes at or below that version, which \
                     the compiler refuses there in the original too, is not missing when the fork's graph lacks it. One line \
@@ -195,7 +195,7 @@
             let traits = hasTraits ? Rule::Rule.Fork.Traits(dump: try await Rule.Application.Fork.dumped(clone)) : nil
             let all: Compared
             do throws(Rule::Rule.Error) {
-                all = try await compare(clone, with: package, on: sides, named: "", options: [], logs: logs)
+                all = try await compare(clone, with: package, on: sides, named: "", logs: logs)
             } catch {
                 guard !(await Rule.Application.Fork.compiles(subject.repository.description, matching: subject.matches, comparison: "")),
                     let uncompiled = try await Rule.Application.Fork.uncompiled(clone, log: "\(logs)/original.log")
@@ -207,7 +207,7 @@
             if let traits, !traits.off.isEmpty {
                 var usual: Compared?
                 do throws(Rule::Rule.Error) {
-                    usual = try await compare(clone, with: package, on: sides, named: "-default", options: Self.usual, logs: logs)
+                    usual = try await compare(clone, with: package, on: sides, named: "-default", modules: all.modules, logs: logs)
                 } catch {
                     guard let uncompiled = try await Rule.Application.Fork.uncompiled(clone, log: "\(logs)/original-default.log") else { throw error }
                     print("rule codes fork surface: \(subject.repository): the original does not build with its default traits alone (\(uncompiled))")
@@ -244,26 +244,28 @@
             return (written + readme + unfinished.lines, work, failed)
         }
 
-        private typealias Compared = (gaps: [Rule::Rule.Fork.Surface.Gap], symbols: Swift.Int, line: Swift.String?)
+        private typealias Modules = (upstream: Swift.Set<Swift.String>, fork: Swift.Set<Swift.String>)
+
+        private typealias Compared = (gaps: [Rule::Rule.Fork.Surface.Gap], symbols: Swift.Int, line: Swift.String?, modules: Modules)
 
         private func compare(
             _ clone: Swift.String,
             with package: Swift.String,
             on sides: (upstream: Rule::Rule.Fork.Surface.Side, fork: Rule::Rule.Fork.Surface.Side),
             named suffix: Swift.String,
-            options: [Swift.String],
+            modules: Modules? = nil,
             logs: Swift.String
         ) async throws(Rule::Rule.Error) -> Compared {
             var sides = sides
-            let theirs = try await original(at: clone, named: "upstream\(suffix)", side: sides.upstream, options: options, logs: logs)
-            let ours = try await graphs(of: package, named: "fork\(suffix)", side: sides.fork, options: options, logs: logs)
+            let theirs = try await original(at: clone, named: "upstream\(suffix)", side: sides.upstream, modules: modules?.upstream, logs: logs)
+            let ours = try await graphs(of: package, named: "fork\(suffix)", side: sides.fork, modules: modules?.fork, logs: logs)
             sides.upstream.groups = Rule::Rule.Fork.Surface.groups(of: theirs, text: Self.text)
             sides.fork.groups = Rule::Rule.Fork.Surface.groups(of: ours, text: Self.text)
             let version = try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in try Self.minimum(of: package) }
             let offered = version.map { Rule::Rule.Fork.Surface.Offered(of: theirs, beside: ours, at: $0) }
             let gaps = Rule::Rule.Fork.Surface.gaps(upstream: offered?.graphs ?? theirs, fork: ours, sides: sides)
             let symbols = Swift.Set(theirs.flatMap { $0.symbols.filter { !$0.isSynthesized }.map(\.identifier) }).count
-            return (gaps, symbols, offered?.line)
+            return (gaps, symbols, offered?.line, (.init(theirs.map(\.module)), .init(ours.map(\.module))))
         }
 
         private func uncompared(
@@ -405,18 +407,18 @@
             at clone: Swift.String,
             named name: Swift.String,
             side: Rule::Rule.Fork.Surface.Side,
-            options: [Swift.String],
+            modules: Swift.Set<Swift.String>?,
             logs: Swift.String
         ) async throws(Rule::Rule.Error) -> [Compiler.Symbol.Graph] {
             var pins = try Rule.Application.Fork.Pins(of: clone)
             do throws(Rule::Rule.Error) {
-                return try await graphs(of: clone, named: name, side: side, options: options, logs: logs)
+                return try await graphs(of: clone, named: name, side: side, modules: modules, logs: logs)
             } catch {
                 guard pins == .kept else { throw error }
                 pins.remove(from: clone, after: "\(error)")
                 let logs = "\(logs)/unpinned"
                 try Rule.Application.Compose.make(logs)
-                return try await graphs(of: clone, named: name, side: side, options: options, logs: logs)
+                return try await graphs(of: clone, named: name, side: side, modules: modules, logs: logs)
             }
         }
 
@@ -424,10 +426,15 @@
             of directory: Swift.String,
             named name: Swift.String,
             side: Rule::Rule.Fork.Surface.Side,
-            options: [Swift.String],
+            modules: Swift.Set<Swift.String>?,
             logs: Swift.String
         ) async throws(Rule::Rule.Error) -> [Compiler.Symbol.Graph] {
-            let dumped = try await graphs(of: directory, named: name, options: options, logs: logs)
+            var dumped: [Compiler.Symbol.Graph] = []
+            if modules == nil {
+                dumped = try await graphs(of: directory, named: name, logs: logs)
+            } else {
+                try await build(directory, named: name, logs: logs)
+            }
             let written = "\(logs)/\(name)-spi"
             try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in try Rule.Application.Compose.make(written) }
             let products = Self.products(in: "\(directory)/.build")
@@ -436,7 +443,7 @@
             let includes = products.flatMap { ["-I", $0] } + Self.clang(of: directory, build: build, targets: targets)
             let importable = Swift.Set(products.flatMap { Self.entries(of: $0) })
             let sdk = try await Self.sdk(in: File.Directory(try Rule.Application.Compose.path(directory)), logs: logs)
-            for module in Swift.Set(dumped.map(\.module)).sorted() where importable.contains("\(module).swiftmodule") {
+            for module in (modules ?? .init(dumped.map(\.module))).sorted() where importable.contains("\(module).swiftmodule") {
                 let log = "\(logs)/\(name)-spi-\(module).log"
                 let run = try await Rule.Application.Compose().swift(
                     Self.extract + ["-module-name", module, "-output-dir", written] + sdk + includes,
@@ -449,19 +456,34 @@
                     throw .process("the compiler wrote no SPI symbol graph of the \(name)'s \(module)\(cause.isEmpty ? "" : " (\(cause))"); see \(log)")
                 }
             }
-            return dumped + Rule::Rule.Fork.Surface.spi(of: try await Self.read(written), on: side)
+            let extracted = try await Self.read(written)
+            if modules != nil { dumped = Rule::Rule.Fork.Surface.open(of: extracted) }
+            return dumped + Rule::Rule.Fork.Surface.spi(of: extracted, on: side)
+        }
+
+        private func build(_ directory: Swift.String, named name: Swift.String, logs: Swift.String) async throws(Rule::Rule.Error) {
+            let log = "\(logs)/\(name).log"
+            let hasTraits = try await Rule.Application.Fork.declares(directory)
+            let run = try await Rule.Application.Compose().swift(
+                ["build"] + (hasTraits ? Self.usual : []),
+                in: File.Directory(try Rule.Application.Compose.path(directory)),
+                log: log,
+                timeout: .seconds(3600)
+            )
+            guard case .exited(code: 0) = run.status else {
+                let cause = Rule::Rule.Fork.Surface.cause(in: run.text)
+                throw .process("the \(name) does not build\(cause.isEmpty ? "" : " (\(cause))"); see \(log)")
+            }
         }
 
         private func graphs(
             of directory: Swift.String,
             named name: Swift.String,
-            options: [Swift.String],
             logs: Swift.String
         ) async throws(Rule::Rule.Error) -> [Compiler.Symbol.Graph] {
             let log = "\(logs)/\(name).log"
-            let hasTraits = options.isEmpty ? false : try await Rule.Application.Fork.declares(directory)
             let run = try await Rule.Application.Compose().swift(
-                ["package"] + (hasTraits ? options : []) + Self.dump,
+                ["package"] + Self.dump,
                 in: File.Directory(try Rule.Application.Compose.path(directory)),
                 log: log,
                 timeout: .seconds(3600)

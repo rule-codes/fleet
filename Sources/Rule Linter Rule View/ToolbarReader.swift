@@ -131,13 +131,22 @@
         private mutating func read(_ node: InfixOperatorExprSyntax) {
             let operation = node.operator.trimmedDescription
             if operation == "==" || operation == "!=",
-                node.rightOperand.is(NilLiteralExprSyntax.self) || node.leftOperand.is(NilLiteralExprSyntax.self)
+                node.rightOperand.is(NilLiteralExprSyntax.self) || node.leftOperand.is(NilLiteralExprSyntax.self), !Self.isDisabling(node)
             {
                 conditions.append(Syntax(node))
             }
         }
 
+        private static func isDisabling(_ node: some SyntaxProtocol) -> Swift::Bool {
+            var current = Syntax(node).parent
+            while let ancestor = current, ancestor.as(FunctionCallExprSyntax.self) == nil, !ancestor.is(CodeBlockItemSyntax.self) {
+                current = ancestor.parent
+            }
+            return current?.as(FunctionCallExprSyntax.self)?.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "disabled"
+        }
+
         private mutating func read(_ node: SequenceExprSyntax) {
+            guard !Self.isDisabling(node) else { return }
             let elements = Swift::Array(node.elements)
             for (index, element) in elements.enumerated() {
                 guard let operation = element.as(BinaryOperatorExprSyntax.self)?.operator.text, operation == "==" || operation == "!="

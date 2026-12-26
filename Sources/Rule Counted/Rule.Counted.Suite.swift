@@ -58,7 +58,7 @@
                 }
                 line("    /// Ends the process when a test takes longer than its counted calls may, wherever in the test it waits, and")
                 line("    /// notes the name of each test before it runs in the file the environment names, which a killed run leaves.")
-                line("    private struct Watched: Testing::SuiteTrait, Testing::TestScoping {")
+                line("    private struct Watched: Testing::SuiteTrait, Testing::TestTrait, Testing::TestScoping {")
                 line("        var isRecursive: Swift.Bool { true }")
                 line("")
                 line("        @concurrent")

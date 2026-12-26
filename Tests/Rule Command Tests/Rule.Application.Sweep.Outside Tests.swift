@@ -26,7 +26,11 @@
                 _ = try await `Rule.Application.Sweep.Form Tests`.package(name, taking: "", in: directory)
                 let manifest = "\(directory)/\(name)/Package.swift"
                 let text = try Rule::Rule.Composition.text(at: File.Path(manifest))
-                try Rule.Application.Compose.write(text.replacing("dependencies: [],\n", with: "dependencies: [\(others.joined(separator: ", "))],\n"), at: manifest)
+                let taken = others.compactMap { $0.split(separator: "\"").dropFirst().first?.split(separator: "/").last }
+                let products = taken.map { ".product(name: \"\($0)_module\", package: \"\($0)\")" }.joined(separator: ", ")
+                let written = text.replacing("dependencies: [],\n", with: "dependencies: [\(others.joined(separator: ", "))],\n")
+                    .replacing("dependencies: [])", with: "dependencies: [\(products)])")
+                try Rule.Application.Compose.write(written, at: manifest)
                 try Rule.Application.Compose.write("public let taken = \(others.count)\n", at: "\(directory)/\(name)/Sources/\(name)_module/taken.swift")
                 return try await `Rule.Application.Sweep.Pinned Tests`.commit(in: "\(directory)/\(name)")
             }

@@ -226,7 +226,7 @@
                 Symbol(identifier: "s:1E\(name.count)\(name)P", kind: "protocol", components: [name], declaration: declaration, signature: declaration)
             }
             func method(_ identifier: Swift.String, _ declaration: Swift.String = "func f() async") -> Symbol {
-                Symbol(identifier: identifier, kind: "method", components: ["f()"], declaration: declaration, signature: declaration)
+                Symbol(identifier: identifier, kind: "method", components: ["f()"], declaration: declaration, location: "file:///box/Sources/E/E.swift", signature: declaration)
             }
             func gaps(_ extended: Swift.String, _ actors: [Swift.String], _ declaration: Swift.String = "func f() async") -> [Swift.String] {
                 let requirement = "s:1E4BaseP1fyyYaF"

@@ -75,7 +75,10 @@
         @Test
         func `a package takes what its manifest names, also behind a condition`() {
             let manifest = """
-                dependencies: [.package(url: "https://github.com/rule-codes/Low.git", branch: "main"), .package(path: "../near")]
+                let package = Package(
+                    name: "top",
+                    dependencies: [.package(url: "https://github.com/rule-codes/Low.git", branch: "main"), .package(path: "../near")]
+                )
                 #if os(Windows)
                     package.dependencies.append(.package(url: "https://github.com/rule-interfaces/other", from: "0.1.0"))
                 #endif

@@ -1,6 +1,9 @@
 #if Command && !os(Windows)
+    import File_System
     import Guidance
     import JSON
+    import Kernel
+    import Path
     import Rule
     @testable import Rule_Delivery
     import Rule_Hook

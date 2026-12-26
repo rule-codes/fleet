@@ -1,6 +1,7 @@
 #if Command && !os(Windows)
     import File_System
     import Guidance
+    import Kernel
     import Rule
     import Rule_Checkout
     import Rule_Checkout_Answer

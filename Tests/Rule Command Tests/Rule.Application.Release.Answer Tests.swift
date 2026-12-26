@@ -1,6 +1,6 @@
 #if Command
     import Rule
-    import Rule_Composition
+    @testable import Rule_Composition
     import Testing
     import Version
 

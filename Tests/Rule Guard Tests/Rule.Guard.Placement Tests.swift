@@ -1,9 +1,12 @@
 #if Command && !os(Windows)
     import Byte
+    import File_System
+    import Git
     import Git_Client
     import Path
     import Rule
     import Rule_Guard
+    import Rule_Hook
     import Rule_Shell
     import Rule_Shell_Test_Support
     import Testing

@@ -154,7 +154,7 @@
         static func present(
             of former: [Swift.String],
             at heads: [Swift.String: Rule.Application.Sweep.Head],
-            asking: @Sendable (Swift.String) async -> Answer = Self.answer
+            asking: @escaping @Sendable (Swift.String) async -> Answer = Self.answer
         ) async -> (present: [Swift.String: Rule::Rule.Repository.Slug], refused: Swift.Set<Swift.String>) {
             let answers: [Answer] = await Async.Fanout(jobs: 8).map(former) { await asking($0) }
             var present: [Swift.String: Rule::Rule.Repository.Slug] = [:]

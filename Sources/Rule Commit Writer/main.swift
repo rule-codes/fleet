@@ -15,6 +15,7 @@ if !arguments[0].isEmpty {
             .init(
                 executable: "git",
                 arguments: ["-c", "safe.directory=*", "-C", arguments[1], "ls-tree", "-r", arguments[0], "--", "Sources", "Package.swift"],
+                stdin: .null,
                 stdout: .pipe,
                 stderr: .pipe
             )

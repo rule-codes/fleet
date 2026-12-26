@@ -175,6 +175,7 @@
         "unfailing test",
         "ambient input",
         "test run trait",
+        "real clock",
         "recorded reference",
         "partial rendering",
         "untyped throws",

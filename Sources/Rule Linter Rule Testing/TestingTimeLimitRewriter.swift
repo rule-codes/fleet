@@ -8,23 +8,38 @@
             guard ["Test", "Suite", "Testing.Test", "Testing.Suite"].contains(node.attributeName.trimmedDescription),
                 case .argumentList(let arguments) = node.arguments
             else { return node }
-            var kept = arguments.filter { argument in
-                argument.label != nil || `Testing Run Trait`.trait(argument.expression)?.name != "timeLimit"
+            var hangs = arguments.contains { Self.names($0, "hang") }
+            var kept: [LabeledExprSyntax] = []
+            var replaced = false
+            for argument in arguments {
+                guard Self.names(argument, "timeLimit") else {
+                    kept.append(argument)
+                    continue
+                }
+                replaced = true
+                guard !hangs else { continue }
+                hangs = true
+                var argument = argument
+                argument.expression = ExprSyntax(
+                    MemberAccessExprSyntax(declName: DeclReferenceExprSyntax(baseName: .identifier("hang")))
+                        .with(\.leadingTrivia, argument.expression.leadingTrivia)
+                        .with(\.trailingTrivia, argument.expression.trailingTrivia)
+                )
+                kept.append(argument)
             }
-            guard kept.count < arguments.count else { return node }
+            guard replaced else { return node }
             changed = true
-            guard let last = kept.indices.last else {
-                return node.with(\.leftParen, nil).with(\.arguments, nil).with(\.rightParen, nil)
-                    .with(\.trailingTrivia, node.trailingTrivia)
+            if let original = arguments.first { kept[0].leadingTrivia = original.leadingTrivia }
+            if arguments.last?.trailingComma == nil, var last = kept.popLast() {
+                last.trailingComma = nil
+                last.trailingTrivia = arguments.last?.trailingTrivia ?? []
+                kept.append(last)
             }
-            if let first = kept.indices.first, let original = arguments.first {
-                kept[first].leadingTrivia = original.leadingTrivia
-            }
-            if arguments.last?.trailingComma == nil {
-                kept[last].trailingComma = nil
-                kept[last].trailingTrivia = arguments.last?.trailingTrivia ?? []
-            }
-            return node.with(\.arguments, .argumentList(kept))
+            return node.with(\.arguments, .argumentList(LabeledExprListSyntax(kept)))
+        }
+
+        private static func names(_ argument: LabeledExprSyntax, _ trait: Swift::String) -> Swift::Bool {
+            argument.label == nil && `Testing Run Trait`.trait(argument.expression)?.name == trait
         }
     }
 #endif

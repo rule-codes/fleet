@@ -40,6 +40,13 @@
             self.sources = Self.sources(of: target, in: graph, among: source.index.imports.keys.map(\.portable))
         }
 
+        package func takes(product: Swift::String, in source: borrowing Lint.Source.Parsed) -> Swift::Bool {
+            let graph = Lint.Rule.Scope.File.root(of: source).flatMap(ManifestPackageSources.graph(root:))
+            return graph?.target(named: target)?.edges.contains { edge in
+                if case .product(let name, package: _) = edge.reference { name == product } else { false }
+            } ?? false
+        }
+
         package var live: Swift::Bool { target.hasSuffix(" Live Tests") }
 
         package var front: Swift::Bool { live || target.hasSuffix(" Journeys") }

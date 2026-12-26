@@ -15,7 +15,7 @@
             var found: [Lint.Rule.Site] = []
             for call in Lint.Syntax.collect(FunctionCallExprSyntax.self, in: tree) {
                 guard call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text == "withKnownIssue",
-                    !Self.linksIssue(call.arguments.trimmedDescription), !testNamesIssue(Syntax(call)), !suitesNameIssue(Syntax(call))
+                    !Self.linksIssue(call.arguments.trimmedDescription), !Self.linksIssue(around: Syntax(call))
                 else { continue }
                 found.append(Lint.Rule.Site(call, case: "known issue", severity: .note))
             }
@@ -38,7 +38,7 @@
                 found.append(Lint.Rule.Site(node.name, case: "uncompiled", ["name": name, "conditions": conditions]))
             }
             if let attribute = Self.attribute(node.attributes, named: "Test"), Self.disables(attribute),
-                !Self.names(attribute), !suitesNameIssue(Syntax(node))
+                !Self.names(attribute), !Self.suitesNameIssue(Syntax(node))
             {
                 found.append(
                     Lint.Rule.Site(node.name, case: "disabled test", ["name": name], severity: Self.files(attribute) ? .note : nil)
@@ -49,7 +49,7 @@
 
         private func suite(_ attributes: AttributeListSyntax, name: TokenSyntax) -> Lint.Rule.Site? {
             guard let attribute = Self.attribute(attributes, named: "Suite"), Self.disables(attribute), !Self.names(attribute),
-                !suitesNameIssue(Syntax(attribute))
+                !Self.suitesNameIssue(Syntax(attribute))
             else { return nil }
             return Lint.Rule.Site(
                 name,
@@ -96,7 +96,11 @@
             }.joined(separator: " in ")
         }
 
-        private func testNamesIssue(_ node: Syntax) -> Swift::Bool {
+        static func linksIssue(around node: Syntax) -> Swift::Bool {
+            testNamesIssue(node) || suitesNameIssue(node)
+        }
+
+        private static func testNamesIssue(_ node: Syntax) -> Swift::Bool {
             var current = node.parent
             while let candidate = current {
                 if let function = candidate.as(FunctionDeclSyntax.self),
@@ -109,7 +113,7 @@
             return false
         }
 
-        private func suitesNameIssue(_ node: Syntax) -> Swift::Bool {
+        private static func suitesNameIssue(_ node: Syntax) -> Swift::Bool {
             var current = node.parent
             while let candidate = current {
                 let attributes = Lint.Scope.Declaration.nominal(candidate)?.attributes

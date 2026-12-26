@@ -28,7 +28,7 @@
                 applies: .always,
                 check: .detector(
                     sees: "`Task.sleep` and `Thread.sleep` in sources, and `Task.yield` in sources and tests; a timed wait in a test, "
-                        + "live tests and a yield on a preferred executor are passed over",
+                        + "which the rule `real clock` names, live tests and a yield on a preferred executor are passed over",
                     repair: .cheap
                 ),
                 examples: [

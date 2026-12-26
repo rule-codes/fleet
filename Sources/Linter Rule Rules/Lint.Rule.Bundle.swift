@@ -174,6 +174,7 @@
                 .enable(.`unfailing test`),
                 .enable(.`ambient input in tests`),
                 .enable(.`test run trait`),
+                .enable(.`real clock`),
                 .enable(.`recorded reference`),
                 .enable(.`partial rendering`),
                 .enable(.`closure typed throws annotation`),

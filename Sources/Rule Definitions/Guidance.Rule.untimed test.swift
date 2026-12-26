@@ -13,8 +13,9 @@
                     .init(
                         "no time limit",
                         "the test `‹name›` ‹signal› and has no time limit, so a deadlock in it, or an awaited task that never "
-                            + "finishes, hangs the run until the runner stops it. Add `.timeLimit(.minutes(1))` to its `@Test`, or to an "
-                            + "enclosing `@Suite` in this file."
+                            + "finishes, hangs the run until the runner stops it. Add `.hang` to its `@Test`, or to an enclosing "
+                            + "`@Suite` in this file; it is in the product `Standard Library Extensions Test Support` of "
+                            + "rule-codes/standard-library-extensions."
                     )
                 ],
                 applies: .always,
@@ -32,13 +33,13 @@
                     .passes(
                         "socket with its own limit",
                         at: "Tests/Fixture Tests/Fixture Tests.swift",
-                        "@Test(.timeLimit(.minutes(1))) func `echoes`() async throws {\n"
+                        "@Test(.hang) func `echoes`() async throws {\n"
                             + "    let listener = try await Socket.TCP.Listener.bind(port: 0)\n}"
                     ),
                     .passes(
                         "socket with a limit on its suite",
                         at: "Tests/Fixture Tests/Fixture Tests.swift",
-                        "@Suite(.timeLimit(.minutes(1))) struct Echo {\n    @Test func `echoes`() async throws {\n"
+                        "@Suite(.hang) struct Echo {\n    @Test func `echoes`() async throws {\n"
                             + "        let listener = try await Socket.TCP.Listener.bind(port: 0)\n    }\n}"
                     ),
                     .breach(
@@ -49,7 +50,7 @@
                     .passes(
                         "async with a limit on its suite",
                         at: "Tests/Fixture Tests/Fixture Tests.swift",
-                        "@Suite(.timeLimit(.minutes(1))) struct Store {\n    @Test func `writes`() async throws {\n"
+                        "@Suite(.hang) struct Store {\n    @Test func `writes`() async throws {\n"
                             + "        try await Task { try await database.insert(row) }.value\n    }\n}"
                     ),
                     .passes(

@@ -56,27 +56,27 @@
             func `a server or app leaf that opens the database over its driver composes the store`() {
                 let server = Lint.Rule.`shell store`.findings(
                     """
-                    let package = Package(name: "guestbook-server", dependencies: [.package(name: "guestbook", path: "..")], targets: [
-                        .target(name: "Guestbook Server", dependencies: [
-                            .product(name: "Guestbook Store", package: "guestbook"),
+                    let package = Package(name: "almanac-server", dependencies: [.package(name: "almanac", path: "..")], targets: [
+                        .target(name: "Almanac Server", dependencies: [
+                            .product(name: "Almanac Store", package: "almanac"),
                             .product(name: "PostgreSQL", package: "postgresql"),
                         ]),
-                        .executableTarget(name: "guestbook-server", dependencies: [.target(name: "Guestbook Server")]),
+                        .executableTarget(name: "almanac-server", dependencies: [.target(name: "Almanac Server")]),
                     ])
                     """,
-                    at: "guestbook-server/Package.swift"
+                    at: "almanac-server/Package.swift"
                 )
                 let app = Lint.Rule.`shell store`.findings(
                     """
-                    let package = Package(name: "guestbook-app", dependencies: [.package(name: "guestbook", path: "..")], targets: [
-                        .target(name: "Guestbook App", dependencies: [
-                            .product(name: "Guestbook Store", package: "guestbook"),
+                    let package = Package(name: "almanac-app", dependencies: [.package(name: "almanac", path: "..")], targets: [
+                        .target(name: "Almanac App", dependencies: [
+                            .product(name: "Almanac Store", package: "almanac"),
                             .product(name: "SQLite", package: "sqlite"),
                         ]),
-                        .target(name: "Guestbook SwiftUI", dependencies: [.product(name: "Guestbook Store", package: "guestbook")]),
+                        .target(name: "Almanac SwiftUI", dependencies: [.product(name: "Almanac Store", package: "almanac")]),
                     ])
                     """,
-                    at: "guestbook-app/Package.swift"
+                    at: "almanac-app/Package.swift"
                 )
                 #expect(server.isEmpty)
                 #expect(app.map(\.location.line) == [6])

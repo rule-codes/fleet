@@ -116,20 +116,20 @@
                     ),
                     .passes(
                         "app scene body",
-                        at: "Hosts/Guestbook/App.swift",
+                        at: "Hosts/Almanac/App.swift",
                         "import SwiftUI\n@main struct App: SwiftUI.App { let book = 0\n"
                             + "    var body: some Scene { WindowGroup { Text(\"\") } } }"
                     ),
                     .breach(
                         "app other member",
-                        at: "Hosts/Guestbook/App.swift",
+                        at: "Hosts/Almanac/App.swift",
                         count: 2,
                         "import SwiftUI\n@main struct App: SwiftUI.App { var body: some Scene { WindowGroup { Text(title) } }\n"
                             + "    var title: String { \"\" }\n    func launch() {} }"
                     ),
                     .breach(
                         "scene body outside the entry point",
-                        at: "Sources/Guestbook SwiftUI/Window.swift",
+                        at: "Sources/Almanac SwiftUI/Window.swift",
                         "import SwiftUI\nstruct Window: Scene { var body: some Scene { WindowGroup { Text(\"\") } } }"
                     ),
                 ]

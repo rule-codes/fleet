@@ -3,7 +3,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "guestbook-app",
+    name: "almanac-app",
     platforms: [
         .macOS(.v27),
         .iOS(.v27),
@@ -12,11 +12,11 @@ let package = Package(
         .visionOS(.v27),
     ],
     products: [
-        .library(name: "Guestbook App", targets: ["Guestbook App"]),
-        .library(name: "Guestbook SwiftUI", targets: ["Guestbook SwiftUI"]),
+        .library(name: "Almanac App", targets: ["Almanac App"]),
+        .library(name: "Almanac SwiftUI", targets: ["Almanac SwiftUI"]),
     ],
     dependencies: [
-        .package(name: "guestbook", path: ".."),
+        .package(name: "almanac", path: ".."),
         .package(url: "https://github.com/rule-codes/feature", branch: "main"),
         .package(url: "https://github.com/rule-codes/dependency", branch: "main"),
         .package(url: "https://github.com/rule-codes/sqlite", branch: "main", traits: ["SQL"]),
@@ -29,14 +29,14 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "Guestbook App",
+            name: "Almanac App",
             dependencies: [
-                .product(name: "Guestbook", package: "guestbook"),
-                .product(name: "Guestbook Feature", package: "guestbook"),
-                .product(name: "Guestbook Schema", package: "guestbook"),
-                .product(name: "Guestbook API", package: "guestbook"),
-                .product(name: "Guestbook Store", package: "guestbook"),
-                .product(name: "Guestbook Words", package: "guestbook"),
+                .product(name: "Almanac", package: "almanac"),
+                .product(name: "Almanac Feature", package: "almanac"),
+                .product(name: "Almanac Schema", package: "almanac"),
+                .product(name: "Almanac API", package: "almanac"),
+                .product(name: "Almanac Store", package: "almanac"),
+                .product(name: "Almanac Words", package: "almanac"),
                 .product(name: "Dependency", package: "dependency"),
                 .product(name: "Feature", package: "feature"),
                 .product(name: "Feature Interface", package: "feature"),
@@ -54,22 +54,22 @@ let package = Package(
             ]
         ),
         .target(
-            name: "Guestbook SwiftUI",
+            name: "Almanac SwiftUI",
             dependencies: [
-                .product(name: "Guestbook", package: "guestbook"),
-                .product(name: "Guestbook Feature", package: "guestbook"),
-                .product(name: "Guestbook Words", package: "guestbook"),
+                .product(name: "Almanac", package: "almanac"),
+                .product(name: "Almanac Feature", package: "almanac"),
+                .product(name: "Almanac Words", package: "almanac"),
                 .product(name: "Feature", package: "feature"),
             ]
         ),
         .testTarget(
-            name: "Guestbook App Tests",
+            name: "Almanac App Tests",
             dependencies: [
-                .target(name: "Guestbook App"),
-                .product(name: "Guestbook", package: "guestbook"),
-                .product(name: "Guestbook Schema", package: "guestbook"),
-                .product(name: "Guestbook Store", package: "guestbook"),
-                .product(name: "Guestbook Words", package: "guestbook"),
+                .target(name: "Almanac App"),
+                .product(name: "Almanac", package: "almanac"),
+                .product(name: "Almanac Schema", package: "almanac"),
+                .product(name: "Almanac Store", package: "almanac"),
+                .product(name: "Almanac Words", package: "almanac"),
                 .product(name: "Feature Test Support", package: "feature"),
                 .product(name: "File System", package: "file-system"),
                 .product(name: "SQLite", package: "sqlite"),

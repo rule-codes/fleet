@@ -9,31 +9,17 @@
     package import Rule
     import Rule_Composition
     import Rule_Fork
+    import Product_Macro
 
     extension Rule.Application.Fork {
+        @Memberwise
         package struct Issues: Sendable, Command::Command.`Protocol` {
-            package var grew: Swift.String
-            package var compared: Swift.String
-            package var marks: Swift.String
-            package var work: Swift.String
-            package var run: Swift.String
-            package var summary: Swift.String
-
-            package init(
-                grew: Swift.String = "work/grew.txt",
-                compared: Swift.String = "work/compared.txt",
-                marks: Swift.String = "work/compared",
-                work: Swift.String = "work",
-                run: Swift.String = "",
-                summary: Swift.String = ""
-            ) {
-                self.grew = grew
-                self.compared = compared
-                self.marks = marks
-                self.work = work
-                self.run = run
-                self.summary = summary
-            }
+            package var grew: Swift.String = "work/grew.txt"
+            package var compared: Swift.String = "work/compared.txt"
+            package var marks: Swift.String = "work/compared"
+            package var work: Swift.String = "work"
+            package var run: Swift.String = ""
+            package var summary: Swift.String = ""
         }
     }
 

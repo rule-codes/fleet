@@ -1,21 +1,18 @@
 #if Command
     package import Rule
+    import Product_Macro
 
     extension Rule.Counted {
+        @Memberwise
         package struct Shape: Sendable, Hashable {
             package let parameters: [Swift.String]
             package let requirements: [Requirement]
+            @Default(false)
             package let isClass: Swift.Bool
+            @Default(false)
             package let isHeldNowhere: Swift.Bool
+            @Default(false)
             package let isNonescapable: Swift.Bool
-
-            package init(parameters: [Swift.String], requirements: [Requirement], isClass: Swift.Bool = false, isHeldNowhere: Swift.Bool = false, isNonescapable: Swift.Bool = false) {
-                self.parameters = parameters
-                self.requirements = requirements
-                self.isClass = isClass
-                self.isHeldNowhere = isHeldNowhere
-                self.isNonescapable = isNonescapable
-            }
         }
     }
 #endif

@@ -333,6 +333,7 @@ let package = Package(
             dependencies: [
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
+                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
                 .target(name: "Rule"),
             ]
         ),

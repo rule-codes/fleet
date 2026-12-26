@@ -9,28 +9,16 @@
     package import Rule
     import Rule_Composition
     import Rule_Limits
+    import Product_Macro
 
     extension Rule.Application {
+        @Memberwise
         package struct Test: Sendable, Command::Command.`Protocol` {
-            package var required: Swift.Bool
-            package var limits: Swift.Bool
-            package var json: Swift.Bool
-            package var built: Swift.String
-            package var part: Swift.String
-
-            package init(
-                required: Swift.Bool = false,
-                limits: Swift.Bool = false,
-                json: Swift.Bool = false,
-                built: Swift.String = "",
-                part: Swift.String = ""
-            ) {
-                self.required = required
-                self.limits = limits
-                self.json = json
-                self.built = built
-                self.part = part
-            }
+            package var required: Swift.Bool = false
+            package var limits: Swift.Bool = false
+            package var json: Swift.Bool = false
+            package var built: Swift.String = ""
+            package var part: Swift.String = ""
         }
     }
 

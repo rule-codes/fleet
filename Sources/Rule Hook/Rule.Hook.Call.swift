@@ -2,8 +2,10 @@
     package import Byte
     package import JSON
     internal import Rule
+    import Product_Macro
 
     extension Rule.Hook {
+        @Memberwise
         package struct Call {
             package let session: Swift.String?
             package let agent: Swift.String?
@@ -11,22 +13,6 @@
             package let tool: Swift.String
             package let input: JSON
             package let folder: Swift.String?
-
-            package init(
-                session: Swift.String?,
-                agent: Swift.String?,
-                event: Swift.String?,
-                tool: Swift.String,
-                input: JSON,
-                folder: Swift.String?
-            ) {
-                self.session = session
-                self.agent = agent
-                self.event = event
-                self.tool = tool
-                self.input = input
-                self.folder = folder
-            }
         }
     }
 

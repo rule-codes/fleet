@@ -2,22 +2,18 @@
     package import Git
     package import Package
     internal import Rule
+    import Product_Macro
 
     extension Rule.Counted.Manifest {
+        @Memberwise
         package struct Library: Sendable, Hashable {
             package let product: Package::Package.Product.Name
             package let target: Swift.String
             package let path: Git.Path
+            @Default([])
             package let settings: [Swift.String]
+            @Default(false)
             package let dynamic: Swift.Bool
-
-            package init(product: Package::Package.Product.Name, target: Swift.String, path: Git.Path, settings: [Swift.String] = [], dynamic: Swift.Bool = false) {
-                self.product = product
-                self.target = target
-                self.path = path
-                self.settings = settings
-                self.dynamic = dynamic
-            }
         }
     }
 #endif

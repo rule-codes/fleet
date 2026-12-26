@@ -221,6 +221,33 @@
             #expect(gaps("memberOf", of: engine, actor, "static func sleep() async") == ["the declaration differs"])
         }
 
+        @Test func `a default implementation of an async requirement runs on the actor when the protocol its extension names refines Actor`() {
+            func type(_ name: Swift.String, _ declaration: Swift.String) -> Symbol {
+                Symbol(identifier: "s:1E\(name.count)\(name)P", kind: "protocol", components: [name], declaration: declaration, signature: declaration)
+            }
+            func method(_ identifier: Swift.String, _ declaration: Swift.String = "func f() async") -> Symbol {
+                Symbol(identifier: identifier, kind: "method", components: ["f()"], declaration: declaration, signature: declaration)
+            }
+            func gaps(_ extended: Swift.String, _ actors: [Swift.String], _ declaration: Swift.String = "func f() async") -> [Swift.String] {
+                let requirement = "s:1E4BaseP1fyyYaF"
+                let given = method("s:1E\(extended.count)\(extended)PAAE1fyyYaF", declaration)
+                var relationships = [
+                    Symbol.Relationship(kind: "requirementOf", source: requirement, target: "s:1E4BaseP"),
+                    Symbol.Relationship(kind: "defaultImplementationOf", source: given.identifier, target: requirement),
+                    Symbol.Relationship(kind: "conformsTo", source: "s:1E3SubP", target: "s:1E4BaseP"),
+                ]
+                relationships += actors.map { Symbol.Relationship(kind: "conformsTo", source: "s:1E\($0.count)\($0)P", target: "s:ScA") }
+                let types = [type("Base", "protocol Base"), type("Sub", "protocol Sub : Base")]
+                let graphs = [Self.graph(types + [given], relationships, module: "E")]
+                return Surface.gaps(upstream: graphs, fork: graphs, sides: Self.mixed).map(\.message)
+            }
+            #expect(gaps("Base", ["Base"]).isEmpty)
+            #expect(gaps("Base", []) == ["the declaration differs"])
+            #expect(gaps("Sub", ["Sub"]).isEmpty)
+            #expect(gaps("Base", ["Sub"]) == ["the declaration differs"])
+            #expect(gaps("Base", ["Base"], "nonisolated func f() async") == ["the declaration differs"])
+        }
+
         @Test func `a function that takes or returns an async function is not async itself`() {
             for declaration in [
                 "func use(_ body: @Sendable (Int) async throws -> Int) throws",

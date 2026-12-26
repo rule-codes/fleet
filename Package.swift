@@ -25,6 +25,10 @@ let package = Package(
             name: "guidance-delivery",
             targets: ["Rule Delivery CLI"]
         ),
+        .executable(
+            name: "write-guard",
+            targets: ["Rule Guard CLI"]
+        ),
         .library(
             name: "Linter Rule Rules",
             targets: ["Linter Rule Rules"]
@@ -384,6 +388,48 @@ let package = Package(
                 .product(name: "Thread", package: "thread", condition: .when(traits: ["Command"])),
                 .target(name: "Rule"),
                 .target(name: "Rule Delivery"),
+                .target(name: "Rule Hook"),
+            ]
+        ),
+        .target(
+            name: "Rule Guard",
+            dependencies: [
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
+                .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
+                .product(name: "Git Command", package: "git", condition: .when(traits: ["Command"])),
+                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
+                .product(name: "Package Manager Model", package: "package-manager", condition: .when(traits: ["Command"])),
+                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
+                .target(name: "Rule"),
+                .target(name: "Rule Hook"),
+                .target(name: "Rule Shell"),
+            ]
+        ),
+        .testTarget(
+            name: "Rule Guard Tests",
+            dependencies: [
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
+                .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
+                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
+                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
+                .target(name: "Rule"),
+                .target(name: "Rule Guard"),
+                .target(name: "Rule Hook"),
+                .target(name: "Rule Shell"),
+                .target(name: "Rule Shell Test Support"),
+            ]
+        ),
+        .executableTarget(
+            name: "Rule Guard CLI",
+            dependencies: [
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
+                .product(name: "Console", package: "console", condition: .when(traits: ["Command"])),
+                .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
+                .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
+                .product(name: "Process Current", package: "process", condition: .when(traits: ["Command"])),
+                .target(name: "Rule"),
+                .target(name: "Rule Guard"),
                 .target(name: "Rule Hook"),
             ]
         ),

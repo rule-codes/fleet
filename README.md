@@ -24,6 +24,7 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 
 - `rule` (executable)
 - `guidance-delivery` (executable)
+- `write-guard` (executable)
 - `Linter Rule Rules` (library)
 - `Linter Product Rules` (library)
 - `Rule Linter Rule Architecture` (library)

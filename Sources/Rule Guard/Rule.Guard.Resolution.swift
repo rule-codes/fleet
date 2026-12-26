@@ -1,0 +1,36 @@
+#if Command && !os(Windows)
+    import Byte
+    import Package_Manager_Model
+    package import Rule
+    import Rule_Shell
+
+    extension Rule.Guard {
+        package enum Resolution {}
+    }
+
+    extension Rule.Guard.Resolution {
+        static let advice =
+            "Resolve with a full `swift package update` or `swift package resolve` (Xcode: Update to Latest Package Versions); "
+            + "to drop local changes to the file, `git restore Package.resolved`. "
+            + "If an update breaks on a package, fix that package upstream, or file it, and update again."
+        static let written = "Package.resolved is written by SwiftPM, never by hand. " + advice
+        static let pinned = "a revision: or exact: requirement pins a dependency. Depend on a branch or a version range. " + advice
+
+        package static func reason(path: Swift.String, old: Swift.String, new: Swift.String) -> Swift.String? {
+            if isOutput(path) { return nil }
+            let name = Rule.Shell.name(of: path)
+            if name == "Package.resolved" { return written }
+            return Package.Manifest.isFileName(name) && pins(from: old, to: new) ? pinned : nil
+        }
+
+        static func isOutput(_ path: Swift.String) -> Swift.Bool { path.split(separator: "/").contains(".build") }
+
+        private static func pins(from old: Swift.String, to new: Swift.String) -> Swift.Bool {
+            do throws(Package.Dependency.Declaration.Parser.Error) {
+                return try Package.Manifest.pins(from: old.utf8.map(Byte.init(bitPattern:)), to: new.utf8.map(Byte.init(bitPattern:)))
+            } catch {
+                return Substitution.pins(in: new) > Substitution.pins(in: old)
+            }
+        }
+    }
+#endif

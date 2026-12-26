@@ -1,6 +1,7 @@
 #if Command
     import File_System
     import Product_Macro
+    import Process
     import Rule
     import Rule_Composition
     import Rule_Fork
@@ -175,7 +176,7 @@
             gaps += run.gaps
             for test in run.apart.ended { print("ends the process of the tests, so it ran apart: \(test.suite).\(test.name)") }
             var ended = false
-            if case .exited(code: let code) = run.whole.status { ended = Rule::Rule.Composition.Log.ended(exit: code, run.whole.text) }
+            if case .exited(let code) = run.whole.status { ended = Rule::Rule.Composition.Log.ended(exit: code, run.whole.text) }
             if let names = run.whole.hung, run.whole.hang == nil {
                 let hung = names.isEmpty ? "tests that cannot be told" : names.joined(separator: ", ")
                 print("the Swift Testing half ran one test at a time, because with its tests beside each other these hung: \(hung)")

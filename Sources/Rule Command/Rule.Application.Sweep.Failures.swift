@@ -58,7 +58,7 @@
         package static func lines(_ log: Swift.String) -> [Swift.String] {
             var kept: [Swift.String] = []
             var after = 0
-            for line in log.split(separator: "\n", omittingEmptySubsequences: false) {
+            for line in log.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
                 if isFailure(line) { after = 4 }
                 guard after > 0 else { continue }
                 after -= 1
@@ -79,7 +79,7 @@
                         let text = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path(file))
                         let lines = Self.lines(text)
                         if isWhole {
-                            let all = text.split(separator: "\n", omittingEmptySubsequences: false).map { Swift.String($0.prefix(400)) }
+                            let all = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map { Swift.String($0.prefix(400)) }
                             Self.group(file, all)
                         }
                         guard !lines.isEmpty, file.hasSuffix(".log") else { continue }

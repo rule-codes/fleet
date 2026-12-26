@@ -365,8 +365,8 @@
         mutating func part(beside manifests: [Swift.String], among members: [Rule::Rule.Composition.Member]) -> Swift.Bool {
             let named = manifests.flatMap { Sweep::Sweep.Manifests.repositories(namedIn: $0) }.map { $0.lowercased() }
             let outside = named.filter { address in !Rule.organizations.contains { address.hasPrefix("\($0)/") } }
-            let originals = Swift.Set(outside.compactMap { $0.split(separator: "/").last.map(Swift.String.init) })
-            return part(members, because: "another package takes the original of the same name", where: originals.contains)
+            let originals = outside.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion(Rule::Rule.Composition.Plan.Division.twins(at: $1)) }
+            return part(members, because: "another package takes its original", where: originals.contains)
         }
 
         private mutating func part(

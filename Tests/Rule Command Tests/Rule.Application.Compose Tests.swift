@@ -310,6 +310,20 @@
             #expect(!none)
         }
 
+        @Test
+        func `an original that another takes by its upstream address is built apart, and the others keep their results`() {
+            let members = [
+                Self.fork("pointfreeco-swift-issue-reporting"), Self.fork("pointfreeco-swift-custom-dump"), Self.fork("swift-log"),
+            ]
+            let taking = #".package(url: "https://github.com/pointfreeco/swift-issue-reporting", from: "1.2.2")"#
+            var build = Rule.Application.Compose.Build()
+            let left = build.part(beside: [taking], among: members)
+            #expect(left)
+            #expect(build.kept(members).map(\.name) == ["pointfreeco-swift-custom-dump", "swift-log"])
+            #expect(build.verdicts.map(\.member) == ["pointfreeco-swift-issue-reporting"])
+            #expect(build.verdicts.allSatisfy { $0.detail.hasPrefix(Rule.Application.Compose.apart) })
+        }
+
         #if !os(Windows)
             @Test(.timeLimit(.minutes(1)))
             func `the tests of a suite that extends the library's type are chosen with the package's own`() async throws {

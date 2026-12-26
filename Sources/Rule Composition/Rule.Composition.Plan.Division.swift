@@ -55,12 +55,15 @@
         }
 
         func twins(of names: Swift.Set<Swift.String>) -> Swift.Set<Swift.String> {
-            outside(names).reduce(into: []) { found, address in
-                let parts = address.lowercased().split(separator: "/").map(Swift.String.init)
-                guard let owner = parts.first, let name = parts.last, parts.count == 2 else { return }
-                found.formUnion([name, "\(owner)-\(name)"])
-                if owner == Rule.forks, name.hasPrefix("apple-") { found.insert(Swift.String(name.dropFirst("apple-".count))) }
-            }
+            outside(names).reduce(into: []) { $0.formUnion(Self.twins(at: $1)) }
+        }
+
+        package static func twins(at address: Swift.String) -> Swift.Set<Swift.String> {
+            let parts = address.lowercased().split(separator: "/").map(Swift.String.init)
+            guard let owner = parts.first, let name = parts.last, parts.count == 2 else { return [] }
+            var found: Swift.Set<Swift.String> = [name, "\(owner)-\(name)"]
+            if owner == Rule.forks, name.hasPrefix("apple-") { found.insert(Swift.String(name.dropFirst("apple-".count))) }
+            return found
         }
 
         func clash(_ one: Swift.Set<Swift.String>, _ other: Swift.Set<Swift.String>) -> Swift.Bool {

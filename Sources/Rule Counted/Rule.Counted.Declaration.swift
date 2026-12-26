@@ -21,6 +21,7 @@
             package var condition: Swift.String?
             package var module: Swift.String?
             package var isGated = false
+            package var code = ""
 
             package init(
                 kind: Kind,
@@ -80,6 +81,7 @@
             copy.condition = condition
             copy.module = module
             copy.isGated = isGated
+            copy.code = code
             return copy
         }
 

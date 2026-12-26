@@ -67,7 +67,7 @@
         }
 
         @Test func `each claim belongs to one command`() {
-            let all = [Rule.Reason.Claim.traps, Rule.Reason.Claim.waivers, Rule.Reason.Claim.breaks]
+            let all = [Rule.Reason.Claim.traps, Rule.Reason.Claim.waivers, Rule.Reason.Claim.breaks, Rule.Reason.Claim.allocations]
             #expect(all.reduce(0) { $0 + $1.count } == Rule.Reason.Claim.allCases.count)
             #expect(Swift.Set(all.joined()) == Swift.Set(Rule.Reason.Claim.allCases))
         }

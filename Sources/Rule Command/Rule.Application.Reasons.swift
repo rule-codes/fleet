@@ -11,7 +11,7 @@
     extension Rule.Application.Reasons {
         static let help = """
             A recorded reason is a last resort. It is an entry of the JSON array in \(Rule::Rule.Reason.file), one file for \
-            traps, waivers and break: {"place": …, "digest": …, "claim": …, "reason": …, "writer": 7835, "reader": 7840}. \
+            traps, waivers, break and allocations: {"place": …, "digest": …, "claim": …, "reason": …, "writer": 7835, "reader": 7840}. \
             Place and digest are copied from this command's output; the digest is made of the code the reason speaks \
             about, so a change of that code ends the reason. Writer is the number of the coordination job that wrote the \
             reason, reader that of the job that read it and agreed. A reason does not count while no other job read it, \

@@ -1849,11 +1849,12 @@
             #expect(Rule.Counted.Refusal.Cause(reason: "no value for a parameter of type Kit.Handle") == .hand)
         }
 
-        @Test func `a call over is red, then a tool's failure is notrun, and a count with neither is green, or empty without a call`() {
-            #expect(Rule.Counted.State(counted: 3, over: 0, failed: 2) == .notrun)
-            #expect(Rule.Counted.State(counted: 3, over: 1, failed: 2) == .red)
-            #expect(Rule.Counted.State(counted: 3, over: 0, failed: 0) == .green)
-            #expect(Rule.Counted.State(counted: 0, over: 0, failed: 0) == .empty)
+        @Test func `a call over or a declaration not counted is red, and a count with neither is green, or empty without a call`() {
+            #expect(Rule.Counted.State(counted: 3, over: 0, uncounted: 2) == .red)
+            #expect(Rule.Counted.State(counted: 3, over: 1, uncounted: 0) == .red)
+            #expect(Rule.Counted.State(counted: 0, over: 0, uncounted: 1) == .red)
+            #expect(Rule.Counted.State(counted: 3, over: 0, uncounted: 0) == .green)
+            #expect(Rule.Counted.State(counted: 0, over: 0, uncounted: 0) == .empty)
         }
     }
 

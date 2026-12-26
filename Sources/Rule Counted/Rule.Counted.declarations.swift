@@ -207,6 +207,12 @@
 
         var requirements: [Rule.Counted.Requirement] { scopes.flatMap(\.requirements) }
 
+        func append(from node: some SyntaxProtocol, _ declaration: Rule.Counted.Declaration) {
+            var declaration = declaration
+            declaration.code = node.trimmedDescription
+            found.append(declaration)
+        }
+
         func push(
             name: Swift.String,
             modifiers: DeclModifierListSyntax,
@@ -437,7 +443,8 @@
             let result = node.signature.returnClause.map { resolved(Self.cleaned($0.type).trimmedDescription) }
             let parameters = parameters(node.signature.parameterClause)
             guard !Self.never(result), !parameters.contains(where: { Self.never($0.type) }) else { return .skipChildren }
-            found.append(
+            append(
+                from: node,
                 .init(
                     kind: kind,
                     owner: owner,
@@ -467,7 +474,8 @@
             let (generics, own) = Self.generics(node.genericParameterClause)
             var refusal = Self.genericRefusal(node.genericParameterClause)
             if refusal == nil, scopes.last?.isNonescapable == true { refusal = "makes a nonescapable value, which a count cannot keep" }
-            found.append(
+            append(
+                from: node,
                 .init(
                     kind: .initializer,
                     owner: owner,
@@ -507,7 +515,8 @@
                     refusal = "lends a value of what it mutates, which a count cannot keep"
                 }
                 let effects = binding.accessorBlock.map(Self.effects) ?? (throwing: false, async: false)
-                found.append(
+                append(
+                    from: node,
                     .init(
                         kind: isStatic ? .staticProperty : .instanceProperty,
                         owner: owner,
@@ -552,7 +561,8 @@
                 let label = parameter.secondName == nil || parameter.firstName.text == "_" ? nil : parameter.firstName.text
                 return self.parameter(label: label, type: parameter.type, defaulted: parameter.defaultValue != nil)
             }
-            found.append(
+            append(
+                from: node,
                 .init(
                     kind: isStatic ? .staticSubscript : .instanceSubscript,
                     owner: owner,

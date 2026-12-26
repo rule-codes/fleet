@@ -289,18 +289,21 @@
             #expect(Rule.Sweep.Checks.offplatform(name: "kit", owner: "stack", sha: sha, platforms: ["linux", "apple"], os: "linux") == nil)
         }
 
-        @Test func `a count whose only uncounted declarations are the tool's failures is notrun`() {
+        @Test func `a count whose only uncounted declarations are the tool's failures is red`() {
             let output = """
                 {"target":"Kit","call":"Kit.a()","count":0,"expected":0,"verdict":"held","written":"generated"}
                 {"target":"Kit","call":"Kit.b()","count":0,"expected":0,"verdict":"held","written":"generated"}
                 {"target":"Kit","call":"Kit.c()","count":1,"expected":1,"verdict":"held","written":"generated"}
                 {"target":"Kit","declaration":"Kit.d()","reason":"its call printed no count","cause":"tool failed"}
                 {"target":"Kit","declaration":"Kit.e()","reason":"its call printed no count","cause":"tool failed"}
-                {"package":"kit","state":"notrun","counted":3,"over":0,"not counted":2}
+                {"package":"kit","state":"red","counted":3,"over":0,"not counted":2}
                 """
-            let checked = Rule.Sweep.Checks.allocations(name: "kit", owner: "stack", sha: sha, status: 2, output: output, error: "")
-            #expect(checked.state == .notrun)
-            #expect(checked.detail.hasPrefix("the tool failed on 2 declarations (its call printed no count 2)"))
+            let checked = Rule.Sweep.Checks.allocations(name: "kit", owner: "stack", sha: sha, status: 1, output: output, error: "")
+            #expect(checked.state == .red)
+            #expect(
+                checked.detail
+                    == "3 calls counted, 0 over, 0 to count by hand, 2 the tool failed on, 2 not counted without a recorded reason (its call printed no count 2)"
+            )
             #expect(checked.over == 0)
             #expect(checked.remaining == 0)
             #expect(checked.failed == 2)
@@ -331,29 +334,29 @@
             #expect(checked.failed == 1)
         }
 
-        @Test func `a count with no call over and a declaration to count by hand is green and keeps its line`() {
+        @Test func `a count with no call over and a declaration neither counted nor explained is red and keeps its line`() {
             let output = """
                 {"target":"Kit","call":"Kit.a()","count":0,"expected":0,"verdict":"held","written":"generated"}
                 {"target":"Kit","declaration":"Kit.run(_:)","reason":"no value for a parameter of type Kit.Handle","cause":"count by hand"}
-                {"package":"kit","state":"green","counted":1,"over":0,"not counted":1,"to count":1,"failed":0}
+                {"package":"kit","state":"red","counted":1,"over":0,"not counted":1,"to count":1,"failed":0}
                 """
-            let checked = Rule.Sweep.Checks.allocations(name: "kit", owner: "stack", sha: sha, status: 0, output: output, error: "")
-            #expect(checked.state == .green)
-            #expect(checked.detail == "1 calls counted, 0 over, 1 to count by hand, 0 the tool failed on")
+            let checked = Rule.Sweep.Checks.allocations(name: "kit", owner: "stack", sha: sha, status: 1, output: output, error: "")
+            #expect(checked.state == .red)
+            #expect(checked.detail == "1 calls counted, 0 over, 1 to count by hand, 0 the tool failed on, 1 not counted without a recorded reason")
             #expect(checked.remaining == 1)
             #expect(checked.lines.count == 2)
         }
 
-        @Test func `a count of only declarations to count by hand is empty and says so`() {
+        @Test func `a count whose only declarations have a recorded reason is empty and says so`() {
             let output = """
-                {"target":"Kit","declaration":"Kit.run(_:)","reason":"no value for a parameter of type Kit.Handle","cause":"count by hand"}
-                {"package":"kit","state":"empty","counted":0,"over":0,"not counted":1,"to count":1,"failed":0}
+                {"target":"Kit","declaration":"Kit.run(_:)","reason":"no value for a parameter of type Kit.Handle","cause":"count by hand","recorded":"needs a device"}
+                {"package":"kit","state":"empty","counted":0,"over":0,"not counted":0,"to count":0,"failed":0,"recorded":1}
                 """
             let checked = Rule.Sweep.Checks.allocations(name: "kit", owner: "stack", sha: sha, status: 0, output: output, error: "")
             #expect(checked.state == .empty)
             #expect(
                 checked.detail
-                    == "no public call the tool can count; 0 calls counted, 0 over, 1 to count by hand, 0 the tool failed on"
+                    == "no public call the tool can count; 0 calls counted, 0 over, 0 to count by hand, 0 the tool failed on, 1 with a recorded reason"
             )
         }
 
@@ -378,7 +381,7 @@
                 """
             let red = Rule.Sweep.Checks.allocations(name: "kit", owner: "stack", sha: sha, status: 1, output: output, error: "")
             #expect(red.state == .red)
-            #expect(red.detail == "1 calls counted, 1 over, 1 to count by hand, 0 the tool failed on")
+            #expect(red.detail == "1 calls counted, 1 over, 1 to count by hand, 0 the tool failed on, 1 not counted without a recorded reason")
             #expect(red.lines.count == 2)
             let empty = Rule.Sweep.Checks.allocations(
                 name: "kit",

@@ -16,6 +16,8 @@
 
         package static let elsewhere = Self.builds(because: "each of its test files compiles on another platform only")
 
+        package static let gated = Self.builds(because: "each of its tests stands behind a trait its manifest does not enable by default, or another condition that is false here")
+
         package init?(log: Swift.String) {
             guard let counted = Rule.Composition.Log.tests(in: log), counted > 0 else { return nil }
             let events = Rule.Composition.Log.plain(log).split(separator: "\n").compactMap { Rule.Sweep.Reason.test(Swift.String($0)) }

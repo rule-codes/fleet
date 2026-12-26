@@ -8,10 +8,12 @@
         package struct Platform: Sendable, Hashable {
             let system: Swift.String
             let architecture: Swift.String
+            let flags: [Swift.String: Swift.Bool]
 
-            package init(system: Swift.String, architecture: Swift.String) {
+            package init(system: Swift.String, architecture: Swift.String, flags: [Swift.String: Swift.Bool] = [:]) {
                 self.system = system
                 self.architecture = architecture
+                self.flags = flags
             }
         }
     }
@@ -25,11 +27,14 @@
 
         package init() { self.init(system: "Linux") }
 
-        package init(system: Swift.String) { self.init(system: system, architecture: Self.machine) }
+        package init(system: Swift.String, flags: [Swift.String: Swift.Bool] = [:]) { self.init(system: system, architecture: Self.machine, flags: flags) }
 
         private static let libraries = [
             "Darwin": "macOS", "Glibc": "Linux", "Musl": "Linux", "Android": "Android", "Bionic": "Android", "WinSDK": "Windows", "ucrt": "Windows",
-            "CRT": "Windows", "WASILibc": "WASI",
+            "CRT": "Windows", "WASILibc": "WASI", "AppKit": "macOS", "AVFoundation": "macOS", "Cocoa": "macOS", "Combine": "macOS", "CoreData": "macOS",
+            "CoreGraphics": "macOS", "CoreImage": "macOS", "CoreLocation": "macOS", "CoreText": "macOS", "CryptoKit": "macOS", "Metal": "macOS",
+            "Network": "macOS", "QuartzCore": "macOS", "Security": "macOS", "SwiftData": "macOS", "SwiftUI": "macOS", "UIKit": "macOS", "WatchKit": "macOS",
+            "WebKit": "macOS",
         ]
 
         private static let machines: Swift.Set<Swift.String> = ["simulator", "macCatalyst"]
@@ -48,6 +53,44 @@
             let tree = OperatorTable.standardOperators.foldAll(Parser.parse(source: text)) { _ in }
             guard let file = tree.as(SourceFileSyntax.self) else { return true }
             return holds(file.statements)
+        }
+
+        package func tests(in text: Swift.String) -> (declared: Swift.Int, compiled: Swift.Int) {
+            let tree = OperatorTable.standardOperators.foldAll(Parser.parse(source: text)) { _ in }
+            let every = Tests { Swift.Array($0.clauses) }
+            every.walk(tree)
+            let some = Tests(compiled)
+            some.walk(tree)
+            return (every.count, some.count)
+        }
+
+        private final class Tests: SyntaxVisitor {
+            var count = 0
+            let clauses: (IfConfigDeclSyntax) -> [IfConfigClauseSyntax]
+
+            init(_ clauses: @escaping (IfConfigDeclSyntax) -> [IfConfigClauseSyntax]) {
+                self.clauses = clauses
+                super.init(viewMode: .sourceAccurate)
+            }
+
+            override func visit(_ node: IfConfigDeclSyntax) -> SyntaxVisitorContinueKind {
+                for clause in clauses(node) { walk(clause) }
+                return .skipChildren
+            }
+
+            override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+                let attributed = node.attributes.contains { element in
+                    guard let name = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription else { return false }
+                    return name == "Test" || name.hasSuffix(".Test") || name.hasSuffix("::Test")
+                }
+                if attributed { count += 1 }
+                return .visitChildren
+            }
+
+            override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
+                if node.inheritanceClause?.inheritedTypes.contains(where: { $0.type.trimmedDescription.hasSuffix("XCTestCase") }) == true { count += 1 }
+                return .visitChildren
+            }
         }
 
         private func holds(_ items: CodeBlockItemListSyntax) -> Swift.Bool {
@@ -71,6 +114,7 @@
                 if sides.contains(deciding) { return deciding }
                 return sides.contains(nil) ? nil : !deciding
             }
+            if let flag = condition.as(DeclReferenceExprSyntax.self) { return flags[flag.baseName.text] }
             guard let call = condition.as(FunctionCallExprSyntax.self), let given = call.arguments.first?.expression.trimmedDescription else { return nil }
             switch call.calledExpression.trimmedDescription {
             case "os": return given == system

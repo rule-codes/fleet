@@ -340,7 +340,7 @@
 
         @Test func `a file whose every statement stands behind another platform compiles to nothing`() {
             let linux = Rule.Break.Platform()
-            for condition in ["os(Windows)", "Glob && os(Windows)", "canImport(WinSDK)", "os(Windows) || os(macOS)"] {
+            for condition in ["os(Windows)", "Glob && os(Windows)", "canImport(WinSDK)", "os(Windows) || os(macOS)", "canImport(SwiftUI)"] {
                 #expect(!linux.compiles("// a note\n#if \(condition)\n    import Testing\n#endif\n"), "\(condition)")
             }
             for condition in ["Glob", "os(Linux)", "!os(Windows)", "os(Windows) || Glob"] {

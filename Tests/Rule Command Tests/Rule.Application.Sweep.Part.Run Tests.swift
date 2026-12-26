@@ -3,6 +3,7 @@
     import JSON
     import Rule
     import Rule_Composition
+    import Rule_Sweep
     import Sweep
     import Testing
 
@@ -73,18 +74,59 @@
                 #expect(results.mapValues(\.detail) == ["alpha": "a", "beta": "its sources do not compile: beta"])
             }
 
-            @Test
-            func `a package whose every test file is for another platform has that as its reason`() throws {
-                let root = "/tmp/rule-sweep-elsewhere-\(Swift.Int.random(in: 0..<1_000_000_000))"
+            static func absent(
+                _ files: [Swift.String: Swift.String],
+                manifest: Swift.String,
+                on platform: Swift.String = "linux",
+                traits: Swift.Bool = true
+            ) throws
+                -> Rule.Sweep.Proof?
+            {
+                let root = "/tmp/rule-sweep-absent-\(Swift.Int.random(in: 0..<1_000_000_000))"
                 defer { Rule.Application.Sweep.remove(root) }
                 try Rule.Application.Compose.make("\(root)/Tests/Box Tests")
-                try Rule.Application.Compose.write(#".testTarget(name: "Box Tests")"#, at: "\(root)/Package.swift")
-                #expect(try !Rule.Application.Sweep.Part.Run.isElsewhere(root, on: "linux"))
-                try Rule.Application.Compose.write("#if os(Windows)\n    import Testing\n#endif\n", at: "\(root)/Tests/Box Tests/Box Tests.swift")
-                #expect(try Rule.Application.Sweep.Part.Run.isElsewhere(root, on: "linux"))
-                #expect(try !Rule.Application.Sweep.Part.Run.isElsewhere(root, on: "windows"))
-                try Rule.Application.Compose.write("import Testing\n", at: "\(root)/Tests/Box Tests/Lid Tests.swift")
-                #expect(try !Rule.Application.Sweep.Part.Run.isElsewhere(root, on: "linux"))
+                try Rule.Application.Compose.write(manifest, at: "\(root)/Package.swift")
+                for (name, text) in files { try Rule.Application.Compose.write(text, at: "\(root)/Tests/Box Tests/\(name)") }
+                return try Rule.Application.Sweep.Part.Run.absent(root, on: platform, traits: traits)
+            }
+
+            static let manifest = """
+                let package = Package(
+                    name: "box",
+                    traits: [.trait(name: "Lid"), .trait(name: "On", enabledTraits: ["Inner"]), .trait(name: "Inner"), .default(enabledTraits: ["On"])],
+                    targets: [.testTarget(name: "Box Tests")]
+                )
+                """
+
+            static func test(behind condition: Swift.String) -> Swift.String {
+                "import Testing\n#if \(condition)\n    @Test func holds() {}\n#endif\n"
+            }
+
+            @Test
+            func `a package whose every test file is for another platform has that as its reason`() throws {
+                let windows = ["A.swift": Self.test(behind: "os(Windows)"), "B.swift": Self.test(behind: "Lid && os(Windows)")]
+                #expect(try Self.absent(windows, manifest: Self.manifest) == .elsewhere)
+                #expect(try Self.absent(["A.swift": Self.test(behind: "canImport(SwiftUI)")], manifest: Self.manifest) == .elsewhere)
+                #expect(try Self.absent(windows, manifest: Self.manifest, on: "windows") == nil)
+                #expect(try Self.absent(windows.merging(["C.swift": "import Testing\n@Test func runs() {}\n"]) { $1 }, manifest: Self.manifest) == nil)
+            }
+
+            @Test(arguments: ["Lid", "Lid && !os(Windows)", "Lid && !DEBUG", "Lid || os(Windows)"])
+            func `tests that all stand behind a trait off by default have that as their reason`(condition: Swift.String) throws {
+                #expect(try Self.absent(["A.swift": Self.test(behind: condition)], manifest: Self.manifest) == .gated)
+            }
+
+            @Test(arguments: ["On", "Inner", "!Lid", "Custom", "os(Linux)"])
+            func `tests that should run and did not are given no reason`(condition: Swift.String) throws {
+                let files = ["A.swift": Self.test(behind: "Lid"), "B.swift": Self.test(behind: condition)]
+                #expect(try Self.absent(files, manifest: Self.manifest) == nil)
+            }
+
+            @Test
+            func `test files that declare no test, and a sweep of every trait, give no reason`() throws {
+                #expect(try Self.absent(["A.swift": "import Testing\n#if Lid\n    let a = 1\n#endif\n"], manifest: Self.manifest) == nil)
+                #expect(try Self.absent(["A.swift": Self.test(behind: "Lid")], manifest: Self.manifest, traits: false) == nil)
+                #expect(try Self.absent([:], manifest: Self.manifest) == nil)
             }
         }
     }

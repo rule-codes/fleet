@@ -68,7 +68,8 @@
             @Test
             func `a test behind a trait that is off by default runs too, and its gap and a trait the fork lacks are named`() async throws {
                 let test = "import Testing\nimport M\n@Test func plain() {}\n#if Unstable\n@Test func behind() { #expect(!M.shared) }\n#endif\n"
-                let declared = Self.manifest.replacing("// swift-tools-version: 6.0", with: "// swift-tools-version: 6.2")
+                let plain = Self.manifest(testing: ["M.Tests"])
+                let declared = plain.replacing("// swift-tools-version: 6.0", with: "// swift-tools-version: 6.2")
                     .replacing("    targets: [", with: "    traits: [.trait(name: \"Unstable\")],\n    targets: [")
                 let tests = ["M.Tests/T.swift": test]
                 let same = try await Self.check(original: "false", fork: "false", tests: tests, manifests: (declared, declared))
@@ -77,7 +78,7 @@
                 #expect(other.failed)
                 #expect(other.gaps.map(\.symbol) == ["M_Tests.behind()"])
                 #expect(other.gaps.allSatisfy { $0.message.contains("with the traits Unstable on") })
-                let lacking = try await Self.check(original: "false", fork: "false", tests: tests, manifests: (declared, Self.manifest))
+                let lacking = try await Self.check(original: "false", fork: "false", tests: tests, manifests: (declared, plain))
                 #expect(lacking.gaps.map(\.symbol) == ["Unstable"])
             }
 
@@ -100,7 +101,7 @@
 
                 @Test
                 func `tests that hang only beside each other are no gap where the original's do too, and one where they do not`() async throws {
-                    let tests = ["M.Tests/B.swift": Self.meeting]
+                    let tests = ["M.Tests/B.swift": Self.meeting, "N.Tests/N.swift": "import Testing\n@Test func other() {}\n"]
                     let both = try await Self.check(original: "true", fork: "true", tests: tests, silence: 20)
                     #expect(!both.failed)
                     #expect(both.gaps.isEmpty)
@@ -110,6 +111,14 @@
                     #expect(fork.gaps.allSatisfy { $0.message.contains("beside each other") && $0.message.contains("first()") })
                 }
             #endif
+
+            @Test
+            func `with several test targets a test that hangs alone beside others that hang only together stays a gap`() async throws {
+                let tests = ["M.Tests/B.swift": Self.meeting, "N.Tests/H.swift": Self.endless]
+                let found = try await Self.check(original: "false", fork: "true", tests: tests, silence: 15)
+                #expect(found.failed)
+                #expect(found.gaps.contains { $0.message.contains("time limit") && $0.message.contains("endless()") })
+            }
 
             #if os(Linux)
                 @Test
@@ -192,13 +201,21 @@
                 import Testing
                 import M
 
-                nonisolated(unsafe) var present = 0
+                actor Present {
+                    var count = 0
+                    func add(_ more: Int) -> Int {
+                        count += more
+                        return count
+                    }
+                }
+
+                let present = Present()
 
                 func meet() async throws {
-                    present += 1
+                    _ = await present.add(1)
                     try await Task.sleep(nanoseconds: 2_000_000_000)
-                    if M.shared, present > 1 { try await Task.sleep(nanoseconds: 100_000_000_000_000) }
-                    present -= 1
+                    if M.shared, await present.add(0) > 1 { try await Task.sleep(nanoseconds: 100_000_000_000_000) }
+                    _ = await present.add(-1)
                 }
 
                 @Test func first() async throws { try await meet() }
@@ -248,17 +265,20 @@
 
                 """
 
-            static let manifest = """
-                // swift-tools-version: 6.0
-                import PackageDescription
+            static func manifest(testing targets: [Swift.String]) -> Swift.String {
+                let tests = targets.map { #".testTarget(name: "\#($0)", dependencies: ["M"])"# }.joined(separator: ", ")
+                return """
+                    // swift-tools-version: 6.0
+                    import PackageDescription
 
-                let package = Package(
-                    name: "m",
-                    products: [.library(name: "M", targets: ["M"])],
-                    targets: [.target(name: "M"), .testTarget(name: "M.Tests", dependencies: ["M"])]
-                )
+                    let package = Package(
+                        name: "m",
+                        products: [.library(name: "M", targets: ["M"])],
+                        targets: [.target(name: "M"), \(tests)]
+                    )
 
-                """
+                    """
+            }
 
             static func check(
                 original: Swift.String,
@@ -280,9 +300,10 @@
                 let ours = replaced ?? tests
                 for (side, value, files) in [(upstream, original, tests), (checkout, fork, ours)] {
                     try Rule.Application.Compose.make("\(side)/Sources/M")
-                    try Rule.Application.Compose.make("\(side)/Tests/M.Tests")
+                    let targets = Swift.Set(tests.keys.compactMap { $0.split(separator: "/").first.map(Swift.String.init) }).sorted()
+                    for target in targets { try Rule.Application.Compose.make("\(side)/Tests/\(target)") }
                     try Rule.Application.Compose.write(
-                        (side == upstream ? manifests?.upstream : manifests?.fork) ?? Self.manifest,
+                        (side == upstream ? manifests?.upstream : manifests?.fork) ?? Self.manifest(testing: targets),
                         at: "\(side)/Package.swift"
                     )
                     try Rule.Application.Compose.write("public enum M { public static let shared = \(value) }\n", at: "\(side)/Sources/M/M.swift")

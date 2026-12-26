@@ -134,7 +134,9 @@
                     judge(name, step: "test", run: test, since: t0)
                     return nil
                 }
-                return (Rule::Rule.Composition.Log.note("", test.text), .init(log: test.text), nil)
+                var proof = Rule::Rule.Sweep.Proof(log: test.text)
+                if proof == nil { proof = try Rule.Application.Sweep.Part.Run.absent(root, on: command.platform, traits: command.platform == Rule::Rule.Sweep.defaults) }
+                return (Rule::Rule.Composition.Log.note("", test.text), proof, nil)
 
             default:
                 let toolset = "\(work)/embedded-toolset.json"

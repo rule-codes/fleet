@@ -8,7 +8,9 @@
     package import Rule
     import Rule_Break
     import Rule_Composition
+    import Rule_Manifest
     import Rule_Sweep
+    import SwiftParser
     import Sweep
     internal import Package
 
@@ -130,7 +132,7 @@
                 guard !found.isEmpty else {
                     let root = "\(fleet)/\(name)"
                     let proof: Rule::Rule.Sweep.Proof? =
-                        if try !Self.declares(test: root) { .undeclared } else { try Self.isElsewhere(root, on: platform) ? .elsewhere : nil }
+                        if try !Self.declares(test: root) { .undeclared } else { try Self.absent(root, on: platform, traits: false) }
                     say(name, .green, "it builds; no test of it was found", proof: proof)
                     continue
                 }
@@ -609,23 +611,43 @@
             return false
         }
 
-        static func isElsewhere(_ root: Swift.String, on platform: Swift.String) throws(Rule::Rule.Error) -> Swift.Bool {
-            guard platform.hasPrefix("linux") || platform.hasPrefix("macos") else { return false }
-            guard try !Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(root)/Package.swift")).contains("path:") else { return false }
-            let path = try Rule.Application.Compose.path("\(root)/Tests")
-            guard File(path).stat.isDirectory else { return false }
-            let system = Rule::Rule.Break.Platform(system: platform.hasPrefix("linux") ? "Linux" : "macOS")
-            var files: [File.Path] = []
-            do {
-                try File.Directory(path).walk.files { file in
-                    if "\(file.path)".hasSuffix(".swift") { files.append(file.path) }
-                    return .continue
-                }
-            } catch {
-                return false
+        static func absent(_ root: Swift.String, on platform: Swift.String, traits: Swift.Bool) throws(Rule::Rule.Error) -> Rule::Rule.Sweep.Proof? {
+            let system = platform.hasPrefix("linux") ? "Linux" : platform.hasPrefix("macos") ? "macOS" : platform == "windows" ? "Windows" : nil
+            guard let system else { return nil }
+            let manifest = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(root)/Package.swift"))
+            let graph = Manifest.Graph(tree: Parser.parse(source: manifest))
+            var flags = ["DEBUG": true]
+            let other = Rule::Rule.Break.Platform(system: system)
+            if traits {
+                let enabled = graph.defaultTraits
+                for trait in graph.traits where trait != "default" { flags[trait] = enabled.contains(trait) }
             }
-            for file in files where system.compiles(try Rule::Rule.Composition.text(at: file)) { return false }
-            return !files.isEmpty
+            let own = Rule::Rule.Break.Platform(system: system, flags: flags)
+            var declared = 0
+            var elsewhere = true
+            for target in graph.targets where target.kind == .test {
+                guard let folder = target.directory else { return nil }
+                let path = try Rule.Application.Compose.path("\(root)/\(folder.path)")
+                guard File(path).stat.isDirectory else { return nil }
+                var files: [File.Path] = []
+                do {
+                    try File.Directory(path).walk.files { file in
+                        if "\(file.path)".hasSuffix(".swift") { files.append(file.path) }
+                        return .continue
+                    }
+                } catch {
+                    return nil
+                }
+                for file in files {
+                    let text = try Rule::Rule.Composition.text(at: file)
+                    let tests = own.tests(in: text)
+                    guard tests.compiled == 0 else { return nil }
+                    declared += tests.declared
+                    if other.tests(in: text).compiled > 0 { elsewhere = false }
+                }
+            }
+            guard declared > 0 else { return nil }
+            return elsewhere ? .elsewhere : .gated
         }
 
         static func silent(_ text: Swift.String) -> Swift.Bool {

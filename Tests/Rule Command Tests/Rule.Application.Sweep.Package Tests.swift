@@ -175,14 +175,27 @@
                         targets: [.target(name: "C", dependencies: [.product(name: "A", package: "a")])]
                     )
                     """,
+                    "d": """
+                    // swift-tools-version: 6.1
+                    import PackageDescription
+
+                    let package = Package(
+                        name: "d",
+                        traits: [.trait(name: "Extra")],
+                        targets: [.target(name: "D"), .testTarget(name: "DTests", dependencies: ["D"])]
+                    )
+                    """,
                 ]
                 let sources = [
                     "a": "public func plain() -> Int { 1 }\n#if Extra\npublic func extra() -> Int { 2 }\n#endif\n",
                     "b": "import A\n\npublic func both() -> Int { plain() + extra() }\n",
                     "c": "import A\n\npublic func both() -> Int { plain() + extra() }\n",
+                    "d": "public enum D {}\n",
                 ]
                 var heads: [Swift.String] = []
-                for name in ["a", "b", "c"] {
+                try Rule.Application.Compose.make("\(fleet)/d/Tests/DTests")
+                try Rule.Application.Compose.write("#if Extra\n    import Testing\n    @Test func holds() {}\n#endif\n", at: "\(fleet)/d/Tests/DTests/DTests.swift")
+                for name in ["a", "b", "c", "d"] {
                     let root = "\(fleet)/\(name)"
                     try Rule.Application.Compose.make("\(root)/Sources/\(name.uppercased())")
                     try Rule.Application.Compose.write(manifests[name] ?? "", at: "\(root)/Package.swift")
@@ -197,14 +210,15 @@
                 try Rule.Application.Compose.write("[\(heads.joined(separator: ", "))]\n", at: "\(work)/heads.json")
                 try Rule.Application.Compose.write("[]\n", at: "\(work)/graph.json")
                 try Rule.Application.Compose.write(
-                    #"{"parts": [{"id": "linux-default-01", "tested": ["a", "b", "c"], "members": ["a", "b", "c"], "files": 3}]}"#,
+                    #"{"parts": [{"id": "linux-default-01", "tested": ["a", "b", "c", "d"], "members": ["a", "b", "c", "d"], "files": 4}]}"#,
                     at: "\(work)/plan.json"
                 )
 
                 var run = try Run(.init(platform: "linux-default", part: "linux-default-01", work: work, deadline: 1800))
                 try await run.go()
                 let states = Swift.Dictionary(uniqueKeysWithValues: run.results.map { ($0.name, $0.state) })
-                #expect(states == ["a": .green, "b": .red, "c": .green])
+                #expect(states == ["a": .green, "b": .red, "c": .green, "d": .green])
+                #expect(run.results.first { $0.name == "d" }?.untested?.contains("behind a trait") == true)
                 let detail = run.results.first { $0.name == "b" }?.detail ?? ""
                 #expect(detail.contains("extra"))
                 #expect(run.results.allSatisfy { $0.platform == "linux-default" })

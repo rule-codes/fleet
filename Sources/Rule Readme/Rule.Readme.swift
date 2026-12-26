@@ -3,6 +3,8 @@
     package import Rule
     package import Rule_Laws
     internal import Markdown
+    internal import Sweep
+    package import Version
 
     extension Rule {
         package enum Readme {}
@@ -22,7 +24,8 @@
             clashes: [Clash] = [],
             carried: [Clash] = [],
             existing: Swift.String? = nil,
-            earlier: Swift.String? = nil
+            earlier: Swift.String? = nil,
+            released version: Version.Semantic? = nil
         ) -> Swift.String {
             let name = repository.name
             var lines: [Swift.String] = ["# \(name)", ""]
@@ -34,7 +37,7 @@
                 lines += [section.rawValue, ""] + items.map { "- \($0)" } + [""]
             }
             if row?.visibility != "private" { lines += [licence(offer), ""] }
-            section(.install, install(repository: repository, package: name, manifest: manifest))
+            section(.install, install(repository: repository, package: name, manifest: manifest, released: version))
             var said: Swift.Set<Clash> = []
             for clash in clashes + carried where said.insert(clash).inserted {
                 lines += beside(clash, repository: repository, package: name, manifest: manifest)
@@ -162,10 +165,16 @@
             "\(later.follows ? "Follows" : "Does not follow") \(later.document): \(later.reason)"
         }
 
-        package static func install(repository: Rule.Repository.Slug, package: Swift.String, manifest: Manifest) -> [Swift.String] {
+        package static func install(
+            repository: Rule.Repository.Slug,
+            package: Swift.String,
+            manifest: Manifest,
+            released version: Version.Semantic? = nil
+        ) -> [Swift.String] {
             let libraries = manifest.libraries
             guard !libraries.isEmpty else { return [] }
-            return [code(".package(url: \"https://github.com/\(repository)\", branch: \"main\")")]
+            let requirement = version.map(Sweep::Sweep.Release.requirement) ?? "branch: \"main\""
+            return [code(".package(url: \"https://github.com/\(repository)\", \(requirement))")]
                 + libraries.map { library in
                     let product = code(".product(name: \"\(library)\", package: \"\(package)\")")
                     guard let trait = manifest.trait(of: library) else { return product }

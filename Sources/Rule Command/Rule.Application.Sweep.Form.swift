@@ -4,6 +4,7 @@
     import Git_Client
     import Rule
     import Rule_Composition
+    import Rule_Readme
     import Sweep
     import Version
 
@@ -38,10 +39,10 @@
         static func apply(to root: Swift.String) throws(Rule::Rule.Error) -> Git.Object.ID {
             let path = try Rule.Application.Compose.path(root)
             let release = Sweep::Sweep.Release.measured
-            let version: Swift.String
+            let version: Version.Semantic
             var changed: [Swift.String] = []
             do throws(Sweep::Sweep.Release.Error) {
-                version = try release.version(of: Swift.String(root.split(separator: "/").last ?? "")).description
+                version = try release.version(of: Swift.String(root.split(separator: "/").last ?? ""))
             } catch {
                 throw .configuration("\(root) has no release form: \(error)")
             }
@@ -58,6 +59,7 @@
                 try Rule.Application.Compose.write(released, at: file)
                 changed.append(name)
             }
+            if try readme(of: root, as: version) { changed.append("README.md") }
             let head: Git.Object.ID
             do throws(Git.Client.Error) {
                 let client = Git.Client()
@@ -91,7 +93,27 @@
             }
         }
 
-        private static func manifests(in root: Swift.String) throws(Rule::Rule.Error) -> [Swift.String] {
+        private static func readme(of root: Swift.String, as version: Version.Semantic) throws(Rule::Rule.Error) -> Swift.Bool {
+            let file = "\(root)/README.md"
+            guard File.System.Stat.exists(at: try Rule.Application.Compose.path(file)) else { return false }
+            let text = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path(file))
+            let manifest = Rule::Rule.Readme.Manifest(try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(root)/Package.swift")))
+            let name = Swift.String(root.split(separator: "/").last ?? "")
+            for owner in Rule.organizations {
+                let released: Swift.String
+                do throws(Rule::Rule.Error) {
+                    released = try Rule::Rule.Readme.released(text, as: version, repository: .init(owner: owner, name: name), manifest: manifest)
+                } catch {
+                    continue
+                }
+                guard released != text else { return false }
+                try Rule.Application.Compose.write(released, at: file)
+                return true
+            }
+            return false
+        }
+
+        static func manifests(in root: Swift.String) throws(Rule::Rule.Error) -> [Swift.String] {
             var names = try Rule.Application.Sweep.Graph.entries(of: root)
                 .filter { $0.hasPrefix("Package") && $0.hasSuffix(".swift") }
                 .sorted()

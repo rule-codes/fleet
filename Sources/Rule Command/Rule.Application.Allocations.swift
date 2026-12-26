@@ -657,7 +657,10 @@
             try Self.create(progress)
             try Rule.Application.Rename.write("", to: Rule.Application.Compose.path("\(progress)/tests"))
             let run = try await Rule.Application.Compose().run(
-                ["\(Rule::Rule.Counted.Suite.progress)=\(progress)/tests", "SWIFT_BACKTRACE=enable=no", "SWT_SWIFT_ERROR_BACKTRACING_ENABLED=0", "swift", "test", "-c", "release", "--skip-build", "--no-parallel"]
+                [
+                    "\(Rule::Rule.Counted.Suite.progress)=\(progress)/tests", "SWIFT_BACKTRACE=enable=no", "SWT_SWIFT_ERROR_BACKTRACING_ENABLED=0", "swift", "test", "-c", "release", "--skip-build",
+                    "--no-parallel",
+                ]
                     + halted.flatMap { ["--skip", $0.pattern] },
                 shown: "swift test -c release --skip-build --no-parallel",
                 in: File.Directory(folder),
@@ -976,7 +979,8 @@
             if listed { try Self.mirror(from: versions, to: "\(scratch)/\(Rule.Application.Sweep.Pinned.resolved)") }
             let resolved = try await Rule.Application.Sweep.Lint.run(["swift", "package", listed ? "resolve" : "update", "--package-path", scratch])
             guard resolved.code == 0 else {
-                return .failed(Swift.Array(Rule::Rule.Counted.Outcome.errors(resolved.err + "\n" + resolved.out).prefix(1)))
+                let errors = Rule::Rule.Counted.Outcome.errors(resolved.err + "\n" + resolved.out)
+                return .failed(Rule::Rule.Counted.Outcome.cause(errors).map { [$0] } ?? [])
             }
             if let edit {
                 let edited = try await Rule.Application.Sweep.Lint.run(edit.edit)

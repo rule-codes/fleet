@@ -108,6 +108,10 @@
             return lines.isEmpty ? all.filter { !$0.allSatisfy(\.isWhitespace) }.suffix(20).map { $0 } : lines
         }
 
+        package static func cause(_ lines: [Swift.String]) -> Swift.String? {
+            lines.first { $0.contains(": error: ") } ?? lines.first
+        }
+
         package static func written(_ output: Swift.String, test: Swift.String) -> Swift.String? {
             let folder = "/Tests/\(test)/Written/"
             let target = test.hasSuffix(" Allocations") ? Swift.String(test.dropLast(12)) : test

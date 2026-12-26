@@ -330,6 +330,30 @@
         }
 
         @Test
+        func `a setting built in a loop over macros is not copied into the scratch package, and a literal one is`() {
+            let manifest = #"""
+                let package = Package(
+                    name: "kit",
+                    products: [.library(name: "Kit", targets: ["Kit"])],
+                    targets: [.target(name: "Kit")]
+                )
+                for target in package.targets {
+                    target.swiftSettings = macros.map { name, value in
+                        .enableExperimentalFeature("AvailabilityMacro=\(name): \(value)")
+                    } + [.enableUpcomingFeature("ExistentialAny")]
+                }
+                """#
+            #expect(Rule.Counted.Manifest(manifest).libraries.map(\.settings) == [[#".enableUpcomingFeature("ExistentialAny")"#]])
+        }
+
+        @Test
+        func `the cause of a failed build is its first compiler error`() {
+            let lines = ["error: 'kit': Invalid manifest", "/kit/Package.swift:27:65: error: cannot find 'name' in scope"]
+            #expect(Rule.Counted.Outcome.cause(lines) == lines[1])
+            #expect(Rule.Counted.Outcome.cause(["error: no network"]) == "error: no network")
+        }
+
+        @Test
         func `a library in the Test Support role is not counted`() {
             let manifest = """
                 let package = Package(

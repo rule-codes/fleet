@@ -55,7 +55,9 @@
             originals = originals.filter { targets.contains($0.library.target) }
             let settled = try await settled(&originals, source: read, scratch: "\(build)/comparisons")
             guard case .ran = settled else {
-                return .init(commit: object, unavailable: "the original at \(commit) does not build or run here")
+                let reason = "the original at \(commit) does not build or run here" + (settled.cause.map { ": \($0)" } ?? "")
+                Console.Output.error("rule codes allocations: \(reason)\n")
+                return .init(commit: object, unavailable: reason)
             }
             var found = Rule::Rule.Counted.Baseline(commit: object)
             for counting in originals {

@@ -195,7 +195,8 @@
         static let left: Swift.Set<Swift.String> = ["\"MemberImportVisibility\""]
 
         static func isConstant(_ expression: ExprSyntax) -> Swift.Bool {
-            if expression.is(StringLiteralExprSyntax.self) || expression.is(BooleanLiteralExprSyntax.self) { return true }
+            if let text = expression.as(StringLiteralExprSyntax.self) { return text.segments.allSatisfy { $0.is(StringSegmentSyntax.self) } }
+            if expression.is(BooleanLiteralExprSyntax.self) { return true }
             if let access = expression.as(MemberAccessExprSyntax.self) {
                 return access.base.map { $0.is(DeclReferenceExprSyntax.self) || isConstant($0) } ?? true
             }

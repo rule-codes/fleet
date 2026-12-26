@@ -1,5 +1,6 @@
 #if Command
     import Rule
+    import Rule_Counted
 
     extension Rule.Application.Allocations {
         enum Settled {
@@ -11,6 +12,14 @@
     }
 
     extension Rule.Application.Allocations.Settled {
+        var cause: Swift.String? {
+            switch self {
+            case .ran: nil
+            case .stopped(let reason): reason
+            case .failed(let reasons), .notbuilt(_, let reasons): Rule::Rule.Counted.Outcome.cause(reasons)
+            }
+        }
+
         var isRun: Swift.Bool {
             switch self {
             case .ran, .stopped: true

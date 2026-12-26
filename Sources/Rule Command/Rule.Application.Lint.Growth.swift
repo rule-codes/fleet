@@ -51,17 +51,19 @@
                 throw .unmeasured("cannot read the Git checkout at \(root): \(error)")
             }
             let changed = comparison.files + comparison.deleted
+            let judgeable = changed.filter { target(of: $0) != nil }
+            let based = try lines(of: judgeable, at: comparison.base, prefix: prefix, root: root, git: git)
+            let committed = try lines(of: judgeable, at: head, prefix: prefix, root: root, git: git)
             var grown: [Swift.String: Swift.Int] = [:]
             var uncommitted: [Swift.String: Swift.Int] = [:]
             var existed: Swift.Set<Swift.String> = []
-            for file in changed {
+            for file in judgeable {
                 guard let target = target(of: file) else { continue }
                 let now = lines(of: file, in: root)
-                let before = lines(of: file, at: comparison.base, prefix: prefix, root: root, git: git)
+                let before = based[file]
                 if before != nil { existed.insert(target) }
                 grown[target, default: 0] += (now ?? 0) - (before ?? 0)
-                uncommitted[target, default: 0] +=
-                    (now ?? 0) - (lines(of: file, at: head, prefix: prefix, root: root, git: git) ?? 0)
+                uncommitted[target, default: 0] += (now ?? 0) - (committed[file] ?? 0)
             }
             let over = grown.filter { $0.value > Allowance.push.lines }.keys.sorted()
             var result = Self()
@@ -139,18 +141,14 @@
         }
 
         private static func lines(
-            of file: Swift.String,
+            of files: [Swift.String],
             at commit: Git.Object.ID,
             prefix: Swift.String,
             root: File.Path,
             git: Git.Client
-        ) -> Swift.Int? {
-            guard let path = Git.Path(rawValue: prefix + file) else { return nil }
-            do throws(Git.Client.Error) {
-                return try git.contents(of: path, at: commit, in: root).map(count)
-            } catch {
-                return nil
-            }
+        ) throws(Rule::Rule.Error) -> [Swift.String: Swift.Int] {
+            let contents = try Rule.Application.Lint.Comparison.contents(of: files, at: commit, prefix: prefix, in: root, git: git)
+            return contents.mapValues(count)
         }
 
         static func growing(in patch: [Swift.UInt8], prefix: Swift.String) -> Swift.Set<Swift.String> {

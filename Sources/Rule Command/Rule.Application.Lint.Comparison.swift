@@ -84,14 +84,33 @@
     }
 
     extension Rule.Application.Lint.Comparison {
-        package func empty(subject: Swift.String, messages: Swift.Int = 0) -> Swift.String {
+        package func empty(subject: Swift.String, messages: Swift.Int = 0, counts: Swift.Int = 0) -> Swift.String {
             let commit = "\(base)".prefix(12)
             let selection =
                 removed
                 ? "no Swift file that differs from origin/main at \(commit) is left to lint"
                 : "no Swift file differs from origin/main at \(commit)"
-            let outcome = messages == 0 ? "(exit 0)" : "\(messages) errors in commit messages (exit 1)"
+            let errors = (messages > 0 ? ["\(messages) errors in commit messages"] : []) + (counts > 0 ? ["\(counts) errors in hand-written counts"] : [])
+            let outcome = errors.isEmpty ? "(exit 0)" : "\(errors.joined(separator: ", ")) (exit 1)"
             return "rule codes lint: \(subject), changed files: \(selection); nothing was linted \(outcome)"
+        }
+
+        static func contents(
+            of files: [Swift.String],
+            at commit: Git.Object.ID,
+            prefix: Swift.String,
+            in root: File.Path,
+            git: Git.Client
+        ) throws(Rule::Rule.Error) -> [Swift.String: [Swift.UInt8]] {
+            do throws(Git.Client.Error) {
+                let contents = try git.contents(of: files.compactMap { Git.Path(rawValue: prefix + $0) }, at: commit, in: root)
+                return Swift.Dictionary(
+                    contents.map { (Swift.String($0.key.rawValue.dropFirst(prefix.count)), $0.value) },
+                    uniquingKeysWith: { first, _ in first }
+                )
+            } catch {
+                throw .unmeasured("cannot read the changed files as they were at \("\(commit)".prefix(12)): \(error)")
+            }
         }
 
         static func pending(

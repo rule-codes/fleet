@@ -70,7 +70,7 @@
         package func less(_ floor: Self, over passes: Swift.Int = 1) -> Self {
             var left: [Rule.Fork.Eval.Metric: Swift.Int] = [:]
             for (metric, value) in values {
-                guard let least = floor.values[metric] else { continue }
+                guard let least = floor.values[metric], metric != .allocations || value >= least else { continue }
                 left[metric] = Swift.max(0, value - least) / passes
             }
             return .init(left)

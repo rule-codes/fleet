@@ -104,6 +104,16 @@
         }
 
         @Test
+        func `allocations below what a run of nothing makes are no count, and as many are a count of none`() {
+            let floor = Amounts([.allocations: 900, .cpu: 10])
+            let below = Amounts([.allocations: 880, .cpu: 48]).less(floor)
+            #expect(below.values == [.cpu: 38])
+            #expect(Measure.all(before: ["a": below], after: ["a": below]).map(\.metric) == [.cpu])
+            let level = Amounts([.allocations: 900, .cpu: 48]).less(floor)
+            #expect(Measure.all(before: ["a": level], after: ["a": level]).map(\.metric) == [.allocations, .cpu])
+        }
+
+        @Test
         func `valgrind's counts of a program and its children are added`() {
             let said = "==7== I refs:        194,071\n==5== D refs: 9\n==5== I   refs:      68,180\n"
             #expect(Amounts.instructions(valgrind: said) == 262_251)

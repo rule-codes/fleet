@@ -26,6 +26,7 @@
             case words(Rule::Rule.Application.Words)
             case readme(Rule::Rule.Application.Readme)
             case tag(Rule::Rule.Application.Tag)
+            case release(Rule::Rule.Application.Release)
             case traits(Rule::Rule.Application.Traits)
             case libraries(Rule::Rule.Application.Libraries)
             case context(Rule::Rule.Application.Context)
@@ -182,6 +183,12 @@
                         map: Self.tag
                     )
                     Command::Command.Subcommand.Case(
+                        "release",
+                        help: .init(abstract: "Work out, check, make and try out versions of packages, on this machine alone."),
+                        initial: { .check(.init()) },
+                        map: Self.release
+                    )
+                    Command::Command.Subcommand.Case(
                         "traits",
                         help: .init(abstract: "Write the derived trait set into the manifest in the current directory."),
                         initial: { .init() },
@@ -322,6 +329,10 @@
             case .tag(var command):
                 try await command.run()
                 self = .tag(command)
+
+            case .release(var command):
+                try await command.run()
+                self = .release(command)
 
             case .traits(var command):
                 try await command.run()

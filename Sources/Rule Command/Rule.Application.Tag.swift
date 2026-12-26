@@ -52,8 +52,11 @@
                     repository that keeps it open. For each row it writes the manifests its tag gets to \
                     <directory>/manifests/<name>: in each .package(…) that names a repository of rule-codes, \
                     branch: "…" becomes its version (.upToNextMinor(from:) below 1.0.0, from: after), and SwiftPM \
-                    must read the result with no branch or revision left for rule-codes; a dependency without any version \
-                    is named and holds the row. With --closed the command \
+                    must read the result. A dependency the result names by a branch, a revision or a path, or by a version \
+                    that no tag has and no row gets, is named with what the manifest says and holds the row, also when \
+                    it is from outside rule-codes, behind a trait, a platform condition or a value of the environment; \
+                    and so does a README.md whose install lines are not those rule codes readme writes, because the \
+                    tag's README names the version (<directory>/manifests/<name>/README.md). With --closed the command \
                     stops there. Otherwise it fetches the snapshot's commits into <directory>/fleet and checks them \
                     together once: one composition, in <directory>/composition, is built and each row's tests run, \
                     as rule codes compose --test does; a repository that is no row is built without its tests. Each \

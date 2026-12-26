@@ -71,5 +71,41 @@
             #expect(throws: Rule.Error.self) { try Self.released(written) }
             #expect(throws: Rule.Error.self) { try Self.released("# store\n") }
         }
+
+        @Test
+        func `the project of a README takes its version, its products and the trait one of them needs`() throws {
+            let step = try Rule.Readme.Step(readme: Self.readme(released: Self.first))
+            #expect(step.takesVersion)
+            #expect(
+                Rule.Readme.Step.project(taking: [step]) == """
+                    // swift-tools-version: 6.2
+                    import PackageDescription
+
+                    let package = Package(
+                        name: "first",
+                        platforms: [.macOS("27.0"), .iOS("26.0")],
+                        dependencies: [
+                            .package(url: "https://github.com/rule-codes/store", .upToNextMinor(from: "0.1.0"), traits: ["SQL"]),
+                        ],
+                        targets: [
+                            .executableTarget(
+                                name: "First",
+                                dependencies: [
+                                    .product(name: "Store", package: "store"),
+                                    .product(name: "Store SQL", package: "store"),
+                                ]
+                            )
+                        ]
+                    )
+
+                    """
+            )
+        }
+
+        @Test
+        func `a README whose line names main takes no version, and one without a line has no project`() throws {
+            #expect(try !Rule.Readme.Step(readme: Self.readme()).takesVersion)
+            #expect(throws: Rule.Error.self) { try Rule.Readme.Step(readme: "# store\n\n## Install\n\nTake it.\n") }
+        }
     }
 #endif

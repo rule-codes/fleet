@@ -36,7 +36,7 @@
             print("snapshot: \(snapshot.count) commits, \(release.names.count) of the set, in \(root)/snapshot.json")
             let rowNames = Swift.Set(snapshot.lazy.filter { $0.role == .row }.map(\.name))
             let rows = members.filter { rowNames.contains("\($0.name)") }
-            let manifests = try await Release.check(rows, as: Release.form(of: snapshot), in: fleet, into: "\(root)/manifests")
+            let manifests = try await Release.check(rows, as: Release.form(of: snapshot), known: try Release.known(snapshot), in: fleet, into: "\(root)/manifests")
             return .init(
                 snapshot: snapshot,
                 members: members,

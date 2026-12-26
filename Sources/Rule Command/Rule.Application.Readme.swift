@@ -379,7 +379,7 @@
             return try await fetched(Rule::Rule.Readme.Interface.location(of: repository), what: "the interface record")
         }
 
-        private static func fetched(_ location: Swift.String, what: Swift.String) async throws(Rule::Rule.Error) -> Swift.String? {
+        static func fetched(_ location: Swift.String, what: Swift.String) async throws(Rule::Rule.Error) -> Swift.String? {
             try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) -> Swift.String? in
                 let output: Process.Output
                 do throws(Process.Error) {

@@ -5,6 +5,7 @@
     import Package_Manager_Model
     import Rule
     import Rule_Composition
+    import Rule_Readme
     import Rule_Sweep
     import Sweep
     import Version
@@ -72,18 +73,26 @@
             }
             return .init(organization: Rule.organization, releasing: versions(.row), released: versions(.released))
         }
+
+        static func known(_ snapshot: [Rule.Application.Tag.Pin]) throws(Rule::Rule.Error) -> [Swift.String: [Version.Semantic]] {
+            try Rule.Application.Release.known(
+                form(of: snapshot),
+                releasing: snapshot.filter { $0.role != .outside && $0.version != nil }.map(\.name)
+            )
+        }
     }
 
     extension Rule.Application.Tag.Release {
         static func check(
             _ rows: [Rule::Rule.Composition.Member],
             as form: Sweep::Sweep.Release,
+            known: [Swift.String: [Version.Semantic]],
             in fleet: Swift.String,
             into directory: Swift.String
         ) async throws(Rule::Rule.Error) -> [Swift.String: [Swift.String]] {
             Rule.Application.Sweep.remove(directory)
             try Rule.Application.Compose.make(directory)
-            let found: [Swift.Result<[Swift.String], Rule::Rule.Error>] = await Async.Fanout().map(rows) { row in
+            let found: [Swift.Result<Form, Rule::Rule.Error>] = await Async.Fanout().map(rows) { row in
                 do throws(Rule::Rule.Error) {
                     return .success(
                         try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
@@ -94,14 +103,15 @@
                     return .failure(error)
                 }
             }
-            var reasons: [Swift.String: [Swift.String]] = [:]
+            var forms: [Swift.String: Form] = [:]
             for (row, result) in zip(rows, found) {
                 switch result {
-                case .success(let found): reasons["\(row.name)"] = found
+                case .success(let found): forms["\(row.name)"] = found
                 case .failure(let error): throw error
                 }
             }
-            return reasons
+            let versions = await Rule.Application.Release.tagged(forms.values.flatMap(\.taken), known: known)
+            return forms.mapValues { $0.reasons + Rule.Application.Release.refusals(of: $0.taken, versions: versions) }
         }
 
         private static func check(
@@ -109,43 +119,50 @@
             as form: Sweep::Sweep.Release,
             in checkout: Swift.String,
             into directory: Swift.String
-        ) throws(Rule::Rule.Error) -> [Swift.String] {
+        ) throws(Rule::Rule.Error) -> Form {
             try Rule.Application.Compose.make(directory)
+            var texts: [Swift.String] = []
+            var reasons: [Swift.String] = []
             for file in row.manifests {
                 let text = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(checkout)/\(file)"))
                 let released: Swift.String
                 do throws(Sweep::Sweep.Release.Error) {
                     released = try form.manifest(text)
                 } catch {
-                    return ["its manifest cannot name a version: \(error)"]
+                    return .init(taken: [], reasons: ["its manifest cannot name a version: \(error)"])
                 }
                 try Rule.Application.Compose.write(released, at: "\(directory)/\(file)")
+                texts.append(released)
+            }
+            do throws(Rule::Rule.Error) {
+                let readme = try Self.readme(of: "\(row.name)", as: form, in: checkout)
+                try Rule.Application.Compose.write(readme, at: "\(directory)/README.md")
+            } catch {
+                reasons.append("\(error)")
             }
             let target = File.Directory(try Rule.Application.Compose.path(directory))
             let evaluation: Package.Manifest.Evaluation
             do throws(Package.Manager.Error) {
                 evaluation = try Package.Manager().evaluation(at: target)
             } catch {
-                return ["SwiftPM cannot read its manifest with the versions: \(error)"]
+                return .init(taken: [], reasons: reasons + ["SwiftPM cannot read its manifest with the versions: \(error)"])
             }
-            return Self.unversioned(evaluation, organization: form.organization).map {
-                "its manifest names \($0) by branch or revision also after the versions were written"
-            }
+            return .init(taken: Rule.Application.Release.taken(in: texts, evaluated: evaluation), reasons: reasons)
         }
 
-        static func unversioned(_ evaluation: Package.Manifest.Evaluation, organization: Swift.String) -> [Swift.String] {
-            var names: Swift.Set<Swift.String> = []
-            for dependency in evaluation.dependencies {
-                guard case .sourceControl(_, .remote(let address), let requirement) = dependency.source else { continue }
-                switch requirement {
-                case .branch, .revision:
-                    names.formUnion(Rule::Rule.Composition.repositories(of: organization, namedIn: "\"\(address)\""))
-
-                default:
-                    break
-                }
+        static func readme(of name: Swift.String, as form: Sweep::Sweep.Release, in checkout: Swift.String) throws(Rule::Rule.Error) -> Swift.String {
+            let version: Version.Semantic
+            do throws(Sweep::Sweep.Release.Error) {
+                version = try form.version(of: name)
+            } catch {
+                throw .configuration("\(name) has no version: \(error)")
             }
-            return names.sorted()
+            return try Rule::Rule.Readme.released(
+                try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(checkout)/README.md")),
+                as: version,
+                repository: .init(owner: form.organization, name: name),
+                manifest: .init(try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(checkout)/Package.swift")))
+            )
         }
     }
 #endif

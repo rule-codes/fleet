@@ -6,6 +6,7 @@
             case forked(Swift.String)
             case wanted
             case unread
+            case ruled(out: Swift.String)
             case replaced(Swift.String)
             case removed
             case original

@@ -370,6 +370,26 @@
                 #expect(run.text.contains(Rule.Application.Compose.silent) != goesOn)
                 #expect((Rule.CI.Command.text(atPath: "\(folder)/log.events")?.contains("one") ?? false) != goesOn)
             }
+
+            @Test(.timeLimit(.minutes(1)), arguments: [0, 1, 69])
+            func `a repository's tests run by its own runner, with no filter by a module's name`(testing: Swift.Int) async throws {
+                let folder = "/tmp/rule-runner-\(Swift.Int.random(in: 0..<1_000_000_000))"
+                defer { Rule.Application.Sweep.remove(folder) }
+                let products = "\(folder)/.build/out/Products/Debug-linux-x86_64"
+                try Rule.Application.Compose.make(products)
+                let suite = Rule.Composition.Member.suite(of: "lens")
+                let runner = "\(products)/\(suite)-test-runner"
+                try Rule.Application.Compose.write("#!/bin/sh\necho \"ran:$*\"\n[ $# = 0 ] && exit 0\nexit \(testing)\n", at: runner)
+                try File.System.Metadata.Permissions.set(.executable, at: try Rule.Application.Compose.path(runner))
+                let run = try await Rule.Application.Compose().tests(
+                    of: suite,
+                    in: File.Directory(try Rule.Application.Compose.path(folder)),
+                    log: "\(folder)/log",
+                    seconds: 30
+                )
+                #expect(run.text == "ran:\nran:--testing-library swift-testing\n")
+                #expect(run.status == .exited(code: testing == 1 ? 1 : 0))
+            }
         #endif
     }
 #endif

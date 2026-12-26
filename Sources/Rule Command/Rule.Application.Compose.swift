@@ -81,8 +81,9 @@
                     target's own sources, so the composition's test target for a repository declares a case for each \
                     XCTest case of the repository and runs its tests from there. Another change to a source file needs \
                     no new run. --test also builds the package and runs each repository's tests \
-                    in a run of their own; on macOS that run starts the repository's test bundle itself, because a \
-                    filtered swift test first lists every bundle of the package. --build builds the package and runs no \
+                    in a run of their own, which starts that repository's own test runner (on macOS its test \
+                    bundle), so that every test of the repository runs, whatever module its name begins with: a \
+                    suite in an extension of another module's type is named after that type. --build builds the package and runs no \
                     test. Both build in rounds: a repository whose tests do not compile stays \
                     without its tests, and one whose sources do not compile is left out with every repository that \
                     depends on it, and the rest is built again, at most --rounds times. swift build ends at its first \
@@ -640,12 +641,11 @@
                     say(member, .excepted, "--without-tests leaves its tests out")
                     continue
                 }
-                let modules = composition.modules(of: member)
-                guard !modules.isEmpty else {
+                guard !composition.modules(of: member).isEmpty else {
                     say(member, .green, "it builds; it has no tests")
                     continue
                 }
-                let run = try await tests(of: member, modules: modules, in: directory, log: "\(logs)/test-\(member.name).log", seconds: seconds)
+                let run = try await tests(of: member.suite, in: directory, log: "\(logs)/test-\(member.name).log", seconds: seconds)
                 let count = Rule::Rule.Composition.Log.tests(in: run.text)
                 switch run.status {
                 case .exited(let code) where Rule::Rule.Composition.Log.passed(exit: code, run.text):
@@ -657,7 +657,7 @@
                 default:
                     let failure =
                         Rule::Rule.Sweep.Reason(log: run.text).text ?? Rule::Rule.Composition.Log.failure(in: run.text)
-                        ?? "swift test ended with \(run.status): \(Rule::Rule.Composition.Log.unexplained(in: run.text))"
+                        ?? "the test runner ended with \(run.status): \(Rule::Rule.Composition.Log.unexplained(in: run.text))"
                     say(member, .red, "a test fails: \(failure)", tests: count)
                 }
             }
@@ -740,16 +740,15 @@
             return logs
         }
 
-        private func tests(
-            of member: Rule::Rule.Composition.Member,
-            modules: [Swift.String],
+        func tests(
+            of suite: Package.Target.Name,
             in directory: File.Directory,
             log: Swift.String,
             seconds: Swift.Int
         ) async throws(Rule::Rule.Error) -> (status: Process.Status, text: Swift.String) {
             #if os(macOS)
                 let products = configuration == "release" ? "Release" : "Debug"
-                let bundle = "\(directory.path)/.build/out/Products/\(products)/\(member.suite).xctest"
+                let bundle = "\(directory.path)/.build/out/Products/\(products)/\(suite).xctest"
                 if File(try Self.path(bundle)).stat.isDirectory {
                     return try await run(
                         ["/usr/bin/xcrun", "xctest", bundle],
@@ -760,15 +759,46 @@
                     )
                 }
             #endif
-            let modules = modules + [Rule::Rule.Composition.Member.module(of: member.suite)]
-            let listed = try await listed(by: "\(member.suite)", in: directory, log: "\(log).list", timeout: .seconds(seconds))
-            let keys = Rule.Application.Sweep.Part.Run.keys(modules, listed: listed, among: Swift.Set(modules))
-            return try await swift(
-                ["test", "--skip-build"] + configurationArguments + ["--filter", Rule.Application.Sweep.Part.Run.filter(keys)],
+            guard let runner = try runner(of: suite, in: directory) else {
+                let text = "rule: error: the build wrote no test runner of \(suite)\n"
+                try Self.write(text, at: log)
+                return (.exited(code: 1), text)
+            }
+            let started = Swift.ContinuousClock.now
+            let xctest = try await run([runner], shown: runner, in: directory, log: "\(log).xctest", timeout: .seconds(seconds))
+            if case .signaled = xctest.status {
+                try Self.write(xctest.text, at: log)
+                return xctest
+            }
+            let left = Swift.max(1, seconds - Swift.Int((Swift.ContinuousClock.now - started).components.seconds))
+            let testing = try await run(
+                [runner, "--testing-library", "swift-testing"],
+                shown: "\(runner) --testing-library swift-testing",
                 in: directory,
                 log: log,
-                timeout: .seconds(seconds)
+                timeout: .seconds(left)
             )
+            let text = xctest.text + testing.text
+            try Self.write(text, at: log)
+            switch testing.status {
+            case .exited(code: 0), .exited(code: 69): return (xctest.status, text)
+            default: return (testing.status, text)
+            }
+        }
+
+        private func runner(of suite: Package.Target.Name, in directory: File.Directory) throws(Rule::Rule.Error) -> Swift.String? {
+            let products = "\(directory.path)/.build/out/Products"
+            guard File.System.Stat.exists(at: try Self.path(products)) else { return nil }
+            #if os(Windows)
+                let name = "\(suite)-test-runner.exe"
+            #else
+                let name = "\(suite)-test-runner"
+            #endif
+            for folder in try Rule.Application.Sweep.Graph.entries(of: products).sorted() where folder.lowercased().hasPrefix(configuration) {
+                let runner = "\(products)/\(folder)/\(name)"
+                if File.System.Stat.exists(at: try Self.path(runner)) { return runner }
+            }
+            return nil
         }
 
         func listed(
@@ -778,23 +808,17 @@
             timeout: Swift.Duration,
             silence: Swift.Duration? = nil
         ) async throws(Rule::Rule.Error) -> [Swift.String] {
-            let products = "\(directory.path)/.build/out/Products"
-            guard File(try Self.path(products)).stat.isDirectory else { return [] }
-            for folder in try Rule.Application.Sweep.Graph.entries(of: products).sorted() where folder.lowercased().hasPrefix(configuration) {
-                let runner = "\(products)/\(folder)/\(suite)-test-runner"
-                guard File.System.Stat.exists(at: try Self.path(runner)) else { continue }
-                let listing = try await run(
-                    [runner, "--testing-library", "swift-testing", "--list-tests"],
-                    shown: "\(suite)-test-runner --list-tests",
-                    in: directory,
-                    log: log,
-                    timeout: timeout,
-                    silence: silence
-                )
-                guard listing.status == .exited(code: 0) else { return [] }
-                return listing.text.split(separator: "\n").map(Swift.String.init).filter { $0.contains("/") }
-            }
-            return []
+            guard let runner = try runner(of: .init(_unchecked: suite), in: directory) else { return [] }
+            let listing = try await run(
+                [runner, "--testing-library", "swift-testing", "--list-tests"],
+                shown: "\(suite)-test-runner --list-tests",
+                in: directory,
+                log: log,
+                timeout: timeout,
+                silence: silence
+            )
+            guard listing.status == .exited(code: 0) else { return [] }
+            return listing.text.split(separator: "\n").map(Swift.String.init).filter { $0.contains("/") }
         }
 
         var configurationArguments: [Swift.String] {

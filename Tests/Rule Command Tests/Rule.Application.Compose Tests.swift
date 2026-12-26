@@ -378,7 +378,7 @@
                         at: "\(folder)/Tests/Lens Tests/Lens Tests.swift"
                     )
                     let end = Swift.ContinuousClock.now.advanced(by: .seconds(480))
-                    let built = try await Rule.Application.Sweep.step(["swift", "build", "--build-tests", "--package-path", folder], until: end)
+                    let built = try await Rule.Application.Sweep.step(["xcrun", "swift", "build", "--build-tests", "--package-path", folder], until: end)
                     try #require(built.code == 0, "\(built.out)\(built.err)")
                     let products = "\(folder)/.build/out/Products/Debug"
                     let bundles = try Rule.Application.Sweep.Graph.entries(of: products).filter { $0.hasSuffix(".xctest") }

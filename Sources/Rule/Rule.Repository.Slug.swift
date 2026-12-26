@@ -29,3 +29,19 @@ extension Rule.Repository.Slug {
         owner.lowercased() == "apple" || spdx == "BSD-3-Clause" ? .init(owner: Rule.forks, name: name) : fork
     }
 }
+
+extension Rule.Repository.Slug {
+    package init?(remote: Swift.String) {
+        var path = Swift.Substring(remote)
+        var isHosted = false
+        if let scheme = path.firstRange(of: "://") {
+            path = path[scheme.upperBound...]
+            isHosted = true
+        }
+        while path.hasSuffix("/") { path = path.dropLast() }
+        if path.hasSuffix(".git") { path = path.dropLast(4) }
+        let segments = path.split(whereSeparator: { $0 == "/" || $0 == ":" })
+        guard segments.count >= (isHosted ? 3 : 2) else { return nil }
+        self.init(segments.suffix(2).joined(separator: "/"))
+    }
+}

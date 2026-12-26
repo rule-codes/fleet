@@ -13,7 +13,6 @@
     import Rule_Fork
     import Rule_Linter_Rule_Manifest
     import Rule_Source
-    import Rule_Source_Workspace
 
     extension Rule.Application {
         package enum Fork: Sendable, Command::Command.`Protocol` {
@@ -162,7 +161,7 @@
             } catch {
                 throw .repository("cannot read the Git checkout at \(checkout): \(error)")
             }
-            guard let repository = Rule::Rule.Source.Workspace.repository(remote: remote) else {
+            guard let repository = Rule::Rule.Repository.Slug(remote: remote) else {
                 throw .repository("cannot tell the repository from origin's URL \(remote); expected …/owner/name")
             }
             let row = try await Rule.Inventory.obtain(inventory)["\(repository)"]

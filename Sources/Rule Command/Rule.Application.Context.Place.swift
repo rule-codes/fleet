@@ -3,6 +3,7 @@
     package import Git
     package import Git_Client
     package import Rule
+    import Rule_Checkout
 
     extension Rule.Application.Context {
         package struct Place: Sendable, Equatable {
@@ -60,7 +61,7 @@
         }
 
         package var packages: [Swift.String] {
-            manifests.filter { !$0.split(separator: "/").contains(where: Self.holds) }.sorted().map { $0.isEmpty ? "." : $0 }
+            manifests.filter { !$0.split(separator: "/").contains(where: Rule::Rule.Checkout.Place.holds) }.sorted().map { $0.isEmpty ? "." : $0 }
         }
 
         package func inside(_ path: Swift.String) -> Swift.String {
@@ -85,10 +86,8 @@
             }
         }
 
-        static func holds(_ component: some Swift.StringProtocol) -> Swift.Bool { component == "Sources" || component == "Tests" }
-
         static func package(of path: Swift.String, among manifests: Swift.Set<Swift.String>) -> Swift.String? {
-            let above = path.split(separator: "/").dropLast().prefix { !Self.holds($0) }
+            let above = path.split(separator: "/").dropLast().prefix { !Rule::Rule.Checkout.Place.holds($0) }
             return nearest(above.joined(separator: "/"), among: manifests)
         }
 

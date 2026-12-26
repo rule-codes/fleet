@@ -21,6 +21,10 @@ let package = Package(
             name: "rule",
             targets: ["Rule CLI"]
         ),
+        .executable(
+            name: "guidance-delivery",
+            targets: ["Rule Delivery CLI"]
+        ),
         .library(
             name: "Linter Rule Rules",
             targets: ["Linter Rule Rules"]
@@ -102,6 +106,8 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/iso-8601-1", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-4217", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-4648", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-9923", branch: "main"),
+        .package(url: "https://github.com/rule-codes/iso-9945", branch: "main", traits: ["ShellCommandLanguage"]),
         .package(url: "https://github.com/rule-codes/nist-fips-180", branch: "main"),
         .package(url: "https://github.com/rule-codes/dwarf", branch: "main"),
         .package(url: "https://github.com/rule-codes/object-code", branch: "main"),
@@ -277,6 +283,109 @@ let package = Package(
                 .target(name: "Rule Manifest"),
             ],
             exclude: ["Fixtures"]
+        ),
+        .target(
+            name: "Rule Checkout Answer",
+            dependencies: [
+                .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
+                .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
+                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
+                .target(name: "Rule"),
+                .target(name: "Rule Checkout"),
+            ]
+        ),
+        .target(
+            name: "Rule Shell",
+            dependencies: [
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
+                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
+                .product(name: "Git Command", package: "git", condition: .when(traits: ["Command"])),
+                .product(name: "ISO 9945 Utility Write", package: "iso-9945", condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .linux], traits: ["Command"])),
+                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
+                .target(name: "Rule"),
+            ]
+        ),
+        .target(
+            name: "Rule Shell Test Support",
+            dependencies: [
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
+                .target(name: "Rule"),
+                .target(name: "Rule Shell"),
+            ],
+            path: "Tests/Support"
+        ),
+        .testTarget(
+            name: "Rule Shell Tests",
+            dependencies: [
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
+                .target(name: "Rule"),
+                .target(name: "Rule Shell"),
+                .target(name: "Rule Shell Test Support"),
+            ]
+        ),
+        .target(
+            name: "Rule Hook",
+            dependencies: [
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
+                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
+                .target(name: "Rule"),
+            ]
+        ),
+        .target(
+            name: "Rule Delivery",
+            dependencies: [
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
+                .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
+                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
+                .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
+                .product(name: "Git Command", package: "git", condition: .when(traits: ["Command"])),
+                .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
+                .product(name: "IETF RFC 9923", package: "ietf-rfc-9923", condition: .when(traits: ["Command"])),
+                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
+                .product(name: "Kernel", package: "kernel", condition: .when(traits: ["Command"])),
+                .product(name: "Package Manager Model", package: "package-manager", condition: .when(traits: ["Command"])),
+                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
+                .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
+                .product(name: "Time", package: "time", condition: .when(traits: ["Command"])),
+                .target(name: "Rule"),
+                .target(name: "Rule Checkout"),
+                .target(name: "Rule Checkout Answer"),
+                .target(name: "Rule Hook"),
+                .target(name: "Rule Shell"),
+            ]
+        ),
+        .testTarget(
+            name: "Rule Delivery Tests",
+            dependencies: [
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
+                .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
+                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
+                .product(name: "Time", package: "time", condition: .when(traits: ["Command"])),
+                .target(name: "Rule"),
+                .target(name: "Rule Checkout"),
+                .target(name: "Rule Checkout Answer"),
+                .target(name: "Rule Delivery"),
+                .target(name: "Rule Hook"),
+                .target(name: "Rule Shell"),
+                .target(name: "Rule Shell Test Support"),
+            ]
+        ),
+        .executableTarget(
+            name: "Rule Delivery CLI",
+            dependencies: [
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
+                .product(name: "Console", package: "console", condition: .when(traits: ["Command"])),
+                .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
+                .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
+                .product(name: "Process Current", package: "process", condition: .when(traits: ["Command"])),
+                .product(name: "Thread", package: "thread", condition: .when(traits: ["Command"])),
+                .target(name: "Rule"),
+                .target(name: "Rule Delivery"),
+                .target(name: "Rule Hook"),
+            ]
         ),
         .testTarget(
             name: "Rule Checkout Tests",
@@ -937,6 +1046,7 @@ let package = Package(
                 .target(name: "Rule Trap"),
                 .target(name: "Rule Reason"),
                 .target(name: "Rule Checkout"),
+                .target(name: "Rule Checkout Answer"),
                 .target(name: "Rule Manifest"),
                 .target(name: "Rule Compare"),
                 .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),

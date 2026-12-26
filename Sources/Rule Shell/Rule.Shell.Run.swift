@@ -1,0 +1,23 @@
+#if Command && !os(Windows)
+    package import ISO_9945_Utility_Write
+    package import Rule
+
+    extension Rule.Shell {
+        package struct Run {
+            package let folder: Swift.String
+            package let command: ISO.`9945`.ShellCommandLanguage.Command.Simple
+            package let input: Swift.String?
+        }
+    }
+
+    extension Rule.Shell.Run {
+        package var words: [Swift.String] { command.words.map(\.text) }
+
+        package var tool: Swift.String {
+            guard let first = command.words.first, first.isLiteral else { return "" }
+            return Rule.Shell.name(of: first.text)
+        }
+
+        package var arguments: [Swift.String] { Swift.Array(words.dropFirst()) }
+    }
+#endif

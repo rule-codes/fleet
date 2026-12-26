@@ -1,0 +1,43 @@
+#if Command && !os(Windows)
+    import File_System
+    import Guidance
+    import Rule
+    import Rule_Shell
+
+    extension Rule.Delivery.Store {
+        private func folder(session: Swift.String, agent: Swift.String?) -> Swift.String {
+            path("sessions", Rule.Delivery.digest(session), agent.map(Rule.Delivery.digest) ?? "main")
+        }
+
+        func first(_ id: Swift.String, session: Swift.String, agent: Swift.String?) -> Swift.Bool {
+            let folder = folder(session: session, agent: agent)
+            guard made(folder) else { return false }
+            do {
+                try File(try File.Path(folder + "/" + Rule.Delivery.digest(id)))
+                    .write.atomic("", options: .init(strategy: .noClobber, durability: .none, permissions: .init(rawValue: 0o600)))
+                return true
+            } catch {
+                return false
+            }
+        }
+
+        func had(_ id: Swift.String, session: Swift.String, agent: Swift.String?) -> Swift.Bool {
+            Rule.Shell.Disk.holds(folder(session: session, agent: agent) + "/" + Rule.Delivery.digest(id))
+        }
+
+        func forget(session: Swift.String, agent: Swift.String?) { remove(folder(session: session, agent: agent)) }
+
+        func record(_ part: Guidance.Fitting, isDelivered: Swift.Bool) {
+            guard made(root) else { return }
+            do {
+                try File(try File.Path(path("record")))
+                    .write.append(
+                        "\(part.id) \(part.version) \(isDelivered ? "delivered" : "not delivered")\n",
+                        options: .init(permissions: .init(rawValue: 0o600))
+                    )
+            } catch {
+                return
+            }
+        }
+    }
+#endif

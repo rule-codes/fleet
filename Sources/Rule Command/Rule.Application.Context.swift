@@ -5,11 +5,11 @@
     import Git
     import Git_Client
     import Guidance
-    import JSON
     import Process
     import Process_Current
     package import Rule
     package import Rule_Checkout
+    import Rule_Checkout_Answer
     import Rule_Linter_Rule_Manifest
     import Rule_Manifest
 
@@ -286,21 +286,13 @@
         }
 
         package static func markdown(_ text: Swift.String, repository: Rule::Rule.Repository.Slug) throws(Rule::Rule.Error) -> Swift.String {
-            let document: JSON
-            let answer: Guidance.Answer
-            do throws(JSON.Error) {
-                document = try JSON.parse(text)
-                answer = try Guidance.Answer(json: document)
-            } catch {
-                throw .configuration("no guidance was received: the answer is not the JSON form of an answer: \(error)")
-            }
-            let release = Swift.String(document["release"] as JSON?) ?? "unnamed"
+            let answer = try Rule::Rule.Checkout.Answer(text)
             var facts: [Swift.String] = []
             for part in answer.parts {
                 for fact in part.facts where !facts.contains(fact) { facts.append(fact) }
             }
             var lines: [Swift.String] = [
-                "Guidance of release \(release) for \(repository).",
+                "Guidance of release \(answer.release ?? "unnamed") for \(repository).",
                 facts.isEmpty ? "Facts that fit: none." : "Facts that fit: \(facts.joined(separator: ", ")).",
             ]
             for part in answer.parts {
@@ -321,7 +313,7 @@
                     ? "None: every part that fits was sent."
                     : "\(answer.past) parts that fit: past the bound of bytes of one answer."
             )
-            let unjudged = document["unknown"].array?.compactMap(Self.unjudged) ?? []
+            let unjudged = answer.unjudged.map(Self.unjudged)
             if !unjudged.isEmpty {
                 lines += [
                     "",
@@ -334,11 +326,8 @@
             return lines.joined(separator: "\n") + "\n"
         }
 
-        private static func unjudged(_ part: JSON) -> Swift.String? {
-            if let id = Swift.String(part as JSON?) { return id }
-            guard let id = Swift.String(part["id"] as JSON?) else { return nil }
-            let classes = part["classes"].array?.compactMap { Swift.String($0 as JSON?) } ?? []
-            return classes.isEmpty ? id : "\(id) (fits a repository of class \(classes.joined(separator: " or ")))"
+        private static func unjudged(_ part: Rule::Rule.Checkout.Answer.Unjudged) -> Swift.String {
+            part.classes.isEmpty ? part.id : "\(part.id) (fits a repository of class \(part.classes.joined(separator: " or ")))"
         }
     }
 #endif

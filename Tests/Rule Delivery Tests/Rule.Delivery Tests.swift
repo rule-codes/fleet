@@ -1,0 +1,82 @@
+#if Command && !os(Windows)
+    import Rule
+    import Rule_Checkout
+    @testable import Rule_Delivery
+    import Rule_Shell
+    import Rule_Shell_Test_Support
+    import Testing
+
+    extension Rule.Delivery {
+        @Suite struct Test {
+            @Test func `repository, dependencies, target and kind`() throws {
+                let scratch = try Rule.Shell.Scratch()
+                let paths = ["Sources/Shop SQL/Order.swift", "Tests/Shop Tests/A.swift", "Package.swift"].map { scratch.package + "/" + $0 }
+                #expect(
+                    Rule.Checkout.written(paths, origins: []).map(\.query) == [
+                        "repository=rule-codes/shop&dependency=json&dependency=sql&target=Shop%20SQL&target=Shop%20Tests&kind=manifest&kind=source&kind=test"
+                    ]
+                )
+            }
+
+            @Test(arguments: [
+                (
+                    "mkdir -p /new/shop && cd /new/shop && git init -q && git remote add origin https://github.com/coenttb/shop.git "
+                        + "&& cat > Package.swift <<'EOF'\nx\nEOF",
+                    "repository=coenttb/shop&kind=manifest"
+                ),
+                (
+                    "cd /new/shop\ngit init\ngit remote add origin git@github.com:coenttb/shop.git\ncat > 'Sources/Shop SQL/A.swift' <<'EOF'\nx\nEOF",
+                    "repository=coenttb/shop&target=Shop%20SQL&kind=source"
+                ),
+                ("cd /new && git clone -q https://github.com/rule-codes/json && echo x > /new/json/Package.swift", "repository=rule-codes/json&kind=manifest"),
+                ("gh repo clone coenttb/shop /new/other -- -q; echo x > /new/other/Package.swift", "repository=coenttb/shop&kind=manifest"),
+                ("git -C /new/shop remote add origin https://github.com/coenttb/shop; echo x > /new/shop/Package.swift", "repository=coenttb/shop&kind=manifest"),
+                ("git clone https://github.com/apple/swift-nio /new/nio; echo x > /new/nio/Package.swift", ""),
+                ("git clone https://github.com/coenttb/shop /new/shop; echo x > /elsewhere/A.swift", ""),
+                ("echo 'git remote add origin https://github.com/coenttb/shop' > /new/shop/Package.swift", ""),
+            ])
+            func `a repository made by the same command is known`(command: Swift.String, query: Swift.String) throws {
+                let fixture = try Fixture()
+                let works = fixture.hook { _ in nil }.works(fixture.bash(command, in: "/"))
+                #expect(works.map(\.query).joined() == query)
+            }
+
+            @Test func `the folder of a nested package is in the query, and none for the package at the top`() throws {
+                let scratch = try Rule.Shell.Scratch()
+                try scratch.make("shop/shop-app/Package.swift", "")
+                let nested = Rule.Checkout.written([scratch.package + "/shop-app/Sources/Shop App/Shop.Launch.swift"], origins: [])
+                #expect(nested.map(\.query) == ["repository=rule-codes/shop&folder=shop-app&target=Shop%20App&kind=source"])
+                let top = Rule.Checkout.written([scratch.package + "/Sources/Shop/Shop.swift"], origins: [])
+                #expect(top.map(\.query) == ["repository=rule-codes/shop&dependency=json&dependency=sql&target=Shop&kind=source"])
+            }
+
+            @Test func `a source file named as a manifest is no manifest`() throws {
+                let scratch = try Rule.Shell.Scratch()
+                try scratch.make("shop/Sources/Package/Package.swift", "let a = 1")
+                #expect(
+                    Rule.Checkout.written([scratch.package + "/Sources/Package/Package.swift"], origins: []).map(\.query)
+                        == ["repository=rule-codes/shop&dependency=json&dependency=sql&target=Package&kind=source"]
+                )
+                try scratch.make("shop/inner/Package.swift", "")
+                let inner = ["inner/Package.swift", "inner/Sources/A/B.swift"].map { scratch.package + "/" + $0 }
+                #expect(
+                    Rule.Checkout.written(inner, origins: []).map(\.query)
+                        == ["repository=rule-codes/shop&folder=inner&target=A&kind=manifest&kind=source"]
+                )
+            }
+
+            @Test func `another owner's repository, build output and other files are not asked about`() throws {
+                let other = try Rule.Shell.Scratch(origin: "https://github.com/pointfreeco/shop")
+                #expect(Rule.Checkout.written([other.package + "/Sources/A/B.swift"], origins: []).isEmpty)
+                let ours = try Rule.Shell.Scratch()
+                let paths = [ours.package + "/.build/checkouts/a/B.swift", ours.package + "/README.md", ours.root.path.description + "/B.swift"]
+                #expect(Rule.Checkout.written(paths, origins: []).isEmpty)
+            }
+
+            @Test func `a digest is sixteen digits of FNV-1a, so the store's files stay valid`() {
+                #expect(Rule.Delivery.digest("") == "cbf29ce484222325")
+                #expect(Rule.Delivery.digest("a") == "af63dc4c8601ec8c")
+            }
+        }
+    }
+#endif

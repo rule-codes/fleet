@@ -2,6 +2,7 @@
     package import Git
     package import Git_Client
     package import Rule
+    import Rule_Checkout
 
     extension Rule.Application.Context {
         package struct Work: Sendable, Equatable {
@@ -71,7 +72,7 @@
         }
 
         private init(targets: [Swift.String], kinds: [Rule::Rule.Source.Kind], paths: [Swift.String], from source: Swift.String) {
-            let read = paths.map(Self.read)
+            let read = paths.map(Rule::Rule.Checkout.Place.init)
             let targets = Swift.Set(targets + read.compactMap(\.target)).sorted()
             let known = Swift.Set(kinds + read.compactMap(\.kind))
             let kinds = Rule::Rule.Source.Kind.allCases.filter(known.contains)
@@ -82,17 +83,6 @@
                     + (targets.isEmpty ? "no target" : "target \(targets.joined(separator: ", "))") + "; "
                     + (kinds.isEmpty ? "every kind of file" : "kind \(kinds.map(\.rawValue).joined(separator: ", "))") + "."
             )
-        }
-
-        static func read(_ path: Swift.String) -> (target: Swift.String?, kind: Rule::Rule.Source.Kind?) {
-            let parts = path.split(separator: "/")
-            let name = parts.last ?? ""
-            guard let holder = parts.firstIndex(where: Rule.Application.Context.Place.holds) else {
-                guard name.hasSuffix(".swift") else { return (nil, nil) }
-                if name == "Package.swift" || name.hasPrefix("Package@swift") { return (nil, .manifest) }
-                return (nil, parts.dropLast().contains { $0.hasSuffix("Tests") } ? .test : .source)
-            }
-            return (holder + 2 < parts.count ? Swift.String(parts[holder + 1]) : nil, parts[holder] == "Tests" ? .test : .source)
         }
     }
 #endif

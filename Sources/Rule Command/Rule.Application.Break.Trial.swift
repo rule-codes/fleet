@@ -28,7 +28,7 @@
 
     extension Rule.Application.Break.Trial {
         typealias Regions = (all: [Rule::Rule.Coverage.Region], unrun: [Rule::Rule.Coverage.Region], processor: Swift.Duration)
-        typealias Runner = (path: Swift.String, place: Swift.String, skipped: [Rule::Rule.Limits.Test])
+        typealias Runner = (path: Swift.String, place: Swift.String, skipped: [Rule::Rule.Limits.Test], seconds: Swift.Int, capped: Swift.Bool)
 
         init(root: Swift.String, build: Swift.String, bodies: Swift.Bool, exported: Swift.Bool = false) throws(Rule::Rule.Error) {
             let text = try Rule.Application.Rename.text(at: Rule.Application.Compose.path("\(root)/Package.swift"))
@@ -221,7 +221,7 @@
             var runners: [Runner] = []
             for directory in try directories {
                 let limits = Rule.Application.Test.Limits(root: copy, json: false, runaway: 0)
-                runners += try limits.runners(in: directory, configuration).map { ($0.path, "\(copy)/\(directory)", []) }
+                runners += try limits.runners(in: directory, configuration).map { ($0.path, "\(copy)/\(directory)", [], Rule::Rule.Limits.runaway, false) }
             }
             guard !runners.isEmpty else { throw .unmeasured("the build wrote no test runner; breaks are tried on Linux") }
             return runners
@@ -234,7 +234,8 @@
         ) async throws(Rule::Rule.Error) -> Judged {
             let runners = try await steady(try runners(in: copy, configuration), in: copy, configuration)
             let start = Swift.ContinuousClock.now
-            let whole = try await Self.run(nil, runners, seconds: Rule::Rule.Limits.runaway, clock: 600, times: "\(copy)/times")
+            let longest = runners.map(\.seconds).max() ?? Rule::Rule.Limits.runaway
+            let whole = try await Self.run(nil, runners, seconds: longest, clock: Self.longest + longest, times: "\(copy)/times")
             guard whole.verdict == .unnoticed else { throw .unmeasured("the tests fail in the \(configuration.rawValue) copy with every break switched off") }
             var processor = whole.processor
             var verdicts: [Swift.Int: Rule.Application.Break.Verdict] = [:]
@@ -276,7 +277,10 @@
             var processor = Swift.Duration.zero
             for runner in runners {
                 let program =
-                    ["env", "-C", runner.place, "\(Rule::Rule.Break.Switch.variable)=\(number.map { "\($0)" } ?? "")", "timeout", "-k", "1", "\(clock)"]
+                    [
+                        "bash", "-c", Self.share, "bash", "\(runner.capped ? Self.shares : 0)", "env", "-C", runner.place, "\(Rule::Rule.Break.Switch.variable)=\(number.map { "\($0)" } ?? "")",
+                        "timeout", "-k", "1", "\(clock)",
+                    ]
                     + [runner.path, "--testing-library", "swift-testing", "--no-parallel"]
                     + runner.skipped.flatMap { ["--skip", $0.filter] }
                     + (events.map { ["--event-stream-output-path", $0, "--event-stream-version", "0"] } ?? [])

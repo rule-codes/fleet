@@ -385,6 +385,44 @@
             #expect(Self.lines(Rule.Break.Source(text(told), file: "Side.swift", uses: .init([text(told), elsewhere])).breaks) == [])
         }
 
+        static func fault(_ inherited: Swift.String, _ more: Swift.String = "") -> Swift.String {
+            """
+            extension Mail { enum Fault: \(inherited) { case short(String), late(Int) } }
+            extension Mail.Fault: TextOutputStreamable {
+                func write<Target: TextOutputStream>(to target: inout Target) {
+                    target.write("a fault: ")
+                    if isLate { target.write("late") }
+                }
+                func write(to log: Log) { log.write("a fault") }
+                func write(_ text: inout String) { text.append("a fault") }
+            }
+            extension Mail.Fault: CustomStringConvertible {
+                var description: String { name + place() }
+                private func place() -> String { spell(3 > 2 ? "here" : "there") }
+                private var name: String { isLate ? "late" : "short" }
+                var isLate: Bool { self == .late(1) }
+                \(more)
+            }
+            """
+        }
+
+        @Test func `the text an error writes is not broken, and the same text of another type is`() {
+            #expect(Self.lines(Self.breaks(Self.fault("Swift::Error"))) == [7, 8, 14])
+            #expect(Self.lines(Self.breaks(Self.fault("Hashable"))) == [4, 5, 7, 8, 12, 13, 14])
+        }
+
+        @Test func `what only the text of an error reads is not broken, and what anything else reads is`() {
+            #expect(Self.lines(Self.breaks(Self.fault("Error, Hashable", "var code: Int { name == \"late\" ? 1 : 2 }"))) == [7, 8, 13, 14, 15])
+            #expect(Self.lines(Self.breaks(Self.fault("Error, Hashable", "func shown() -> String { place() }"))) == [7, 8, 12, 14, 15])
+            let text = Self.fault("Error")
+            #expect(Self.lines(Self.breaks(text.replacing("private func place", with: "func place"))) == [7, 8, 12, 14])
+            let apart = "extension Mail.Fault: Swift.Error {}"
+            #expect(Self.lines(Rule.Break.Source(Self.fault("Hashable"), file: "Side.swift", uses: .init([Self.fault("Hashable"), apart])).breaks) == [7, 8, 14])
+            #expect(
+                Self.lines(Rule.Break.Source(Self.fault("Hashable"), file: "Side.swift", uses: .init([Self.fault("Hashable"), "extension Post.Fault: Error {}"])).breaks) == [4, 5, 7, 8, 12, 13, 14]
+            )
+        }
+
         static let ledger = """
             struct Ledger {
                 let end: Int

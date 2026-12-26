@@ -9,9 +9,11 @@
             private var within: [Rule.Break.Uses.Caller] = []
             private var hidden: [Swift.String] = []
             private let asides: [Swift.String: [Swift.Bool]]
+            private let errors: Rule.Break.Errors
 
-            init(asides: [Swift.String: [Swift.Bool]] = [:]) {
+            init(asides: [Swift.String: [Swift.Bool]] = [:], errors: Rule.Break.Errors = .init()) {
                 self.asides = asides
+                self.errors = errors
                 super.init(viewMode: .sourceAccurate)
             }
 
@@ -52,10 +54,14 @@
 
             override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
                 hidden.append(Rule.Break.Declaration.isPrivate(node) ? Rule.Break.Declaration.name(of: node) ?? "" : "")
+                if errors.isText(Syntax(node)) { depth += 1 }
                 return .visitChildren
             }
 
-            override func visitPost(_: VariableDeclSyntax) { hidden.removeLast() }
+            override func visitPost(_ node: VariableDeclSyntax) {
+                hidden.removeLast()
+                if errors.isText(Syntax(node)) { depth -= 1 }
+            }
 
             override func visit(_ node: PatternBindingSyntax) -> SyntaxVisitorContinueKind {
                 uses.edge.add(node)
@@ -88,10 +94,16 @@
                 let takesHasher = Rule.Break.Owner.takesHasher(node)
                 if takesHasher, node.body != nil, !Rule.Break.Declaration.isShared(node) { uses.hashers.insert(name) } else { uses.shared.insert(name) }
                 within.append(Rule.Break.Owner.isHash(node) ? .hash : takesHasher ? .function(name) : .other)
+                hidden.append(Rule.Break.Declaration.isPrivate(node) ? name : "")
+                if errors.isText(Syntax(node)) { depth += 1 }
                 return .visitChildren
             }
 
-            override func visitPost(_: FunctionDeclSyntax) { within.removeLast() }
+            override func visitPost(_ node: FunctionDeclSyntax) {
+                within.removeLast()
+                hidden.removeLast()
+                if errors.isText(Syntax(node)) { depth -= 1 }
+            }
 
             override func visit(_ node: OptionalBindingConditionSyntax) -> SyntaxVisitorContinueKind {
                 if node.initializer == nil { uses.others.insert(node.pattern.trimmedDescription) }

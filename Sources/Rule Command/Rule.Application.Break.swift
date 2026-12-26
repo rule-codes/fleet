@@ -43,13 +43,15 @@
                     behind a number that the tests read from \(Rule::Rule.Break.Switch.variable). A break that the compiler refuses is dropped and the \
                     build goes on. The tests first run \(Trial.rounds) times with nothing broken, and a test that fails now and then \
                     is printed as unsteady and left out, since its failure says nothing about a break. The tests then run once per break, stopped by a limit on processor time and by the \
-                    clock; a stopped run has noticed the break. What a run started \
+                    clock; a stopped run has noticed the break. The limits follow from one run with nothing broken; a package whose tests take more than \
+                    \(Trial.longest) seconds, one after another, is not measured. Each run has a fifth of the memory of the machine, unless the tests need more with nothing broken. What a run started \
                     and left behind is ended with it: each process of its session or with its mark in the environment. A break that no test noticed is tried again in a debug build, \
                     where the tests under #if DEBUG and the asserts of the code exist; only what no test notices there either \
                     counts as unnoticed. Each break that no test notices is printed as unnoticed, \
                     with its file, line and change. Not broken are default arguments, macros, code inside a closure's \
                     return, a value whose type has no plain default, assert (a release build has none), reserveCapacity with the values that only feed it (they change \
-                    only the speed), a value that is read only for the debugDescription of an error, also through a private function that puts it there, a bound in a \
+                    only the speed), a value that is read only for the debugDescription of an error, also through a private function that puts it there, the text an error writes in \
+                    write(to:) as TextOutputStreamable and what only that text or its description reads, a bound in a \
                     precondition whose next condition reads an array or a span one past its end and traps, and an underestimatedCount that would become 0, which is a right estimate of any \
                     sequence.
 

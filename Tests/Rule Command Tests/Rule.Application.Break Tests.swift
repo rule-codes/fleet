@@ -194,6 +194,34 @@
                 }
             }
 
+            static func measured(_ script: Swift.String, named name: Swift.String, longest: Swift.Int = 60) async throws -> Rule.Application.Break.Trial.Runner {
+                let copy = "\(try Rule.Application.Test.Required.here(json: false).root)/.build/break tests/\(name)"
+                try Rule.Application.Compose.make(copy)
+                try Rule.Application.Compose.write("#!/bin/bash\n\(script)\n", at: "\(copy)/runner")
+                _ = try await Rule.Application.Sweep.Lint.run(["chmod", "+x", "\(copy)/runner"])
+                return try await Rule.Application.Break.Trial.measured(("\(copy)/runner", copy, [], 1, false), in: copy, .debug, longest: longest)
+            }
+
+            @Test func `tests that take longer than a trial allows are said to, and slow ones give each round more time`() async throws {
+                let message = await #expect(throws: Rule::Rule.Error.self) { try await Self.measured("while :; do :; done", named: "endless", longest: 1) }
+                let said = try #require(message.map { "\($0)" })
+                #expect(said.hasPrefix("UNMEASURED: no break can be tried: with nothing broken, the tests of "))
+                #expect(said.hasSuffix("/runner take more than 1 seconds in the debug copy, where they run one after another"))
+                let slow = try await Self.measured("i=0; while [ $i -lt 400000 ]; do i=$((i + 1)); done", named: "slow")
+                #expect(slow.seconds >= 3)
+                #expect(slow.capped)
+            }
+
+            @Test func `a run has a fifth of the memory of the machine, unless the tests need more with nothing broken`() async throws {
+                #expect(try await Self.measured("[ \"$(ulimit -d)\" != unlimited ]", named: "small").capped)
+                #expect(try await !Self.measured("[ \"$(ulimit -d)\" = unlimited ]", named: "large").capped)
+                #expect(try await Self.measured("exit 1", named: "failing").capped)
+                let share = Rule.Application.Break.Trial.share
+                let given = try await Rule.Application.Sweep.Lint.run(["bash", "-c", share, "bash", "5", "bash", "-c", "ulimit -d; awk '/^MemTotal:/ { print $2 }' /proc/meminfo"])
+                let numbers = given.out.split(whereSeparator: \.isWhitespace).compactMap { Swift.Int($0) }
+                #expect(numbers.count == 2 && numbers[0] == numbers[1] / 5)
+            }
+
             @Test func `a push reads one line for each unnoticed change, and their number`() {
                 let found = Rule::Rule.Break.Source("func a() {\n    if ready { go() }\n    stop()\n}", file: "Sources/Side.swift").breaks.filter { $0.kind != .body }
                 #expect(

@@ -11,14 +11,21 @@
             var shared: Swift.Set<Swift.String> = []
             var callers: [Swift.String: Swift.Set<Caller>] = [:]
             var edge = Rule.Break.Edge()
+            var errors = Rule.Break.Errors()
         }
     }
 
     extension Rule.Break.Uses {
         package init(_ texts: some Swift.Sequence<Swift.String>) {
+            let trees = texts.map { Syntax(Parser.parse(source: $0)) }
+            self.init(trees, errors: .init(in: trees))
+        }
+
+        init(_ trees: [Syntax], errors: Rule.Break.Errors) {
             self.init()
-            for text in texts {
-                let own = Self(in: Syntax(Parser.parse(source: text)))
+            self.errors = errors
+            for tree in trees {
+                let own = Self(in: tree, errors: errors)
                 aside.formUnion(own.aside)
                 others.formUnion(own.others)
                 hashers.formUnion(own.hashers)
@@ -28,8 +35,8 @@
             }
         }
 
-        init(in node: Syntax) {
-            let visitor = Visitor(asides: Names.asides(in: node))
+        init(in node: Syntax, errors: Rule.Break.Errors = .init()) {
+            let visitor = Visitor(asides: Names.asides(in: node), errors: errors)
             visitor.walk(node)
             self = visitor.uses
         }

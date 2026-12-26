@@ -44,6 +44,10 @@
             var current: Syntax? = Syntax(node)
             while let node = current {
                 if let variable = node.as(VariableDeclSyntax.self), isAside(variable, in: isPrivate(variable) ? own : uses) { return true }
+                if let function = node.as(FunctionDeclSyntax.self), isPrivate(function), own.edge.declared[function.name.text] == 1, own.isAside(function.name.text) {
+                    return true
+                }
+                if uses.errors.isText(node) { return true }
                 current = node.parent
             }
             return false
@@ -105,6 +109,16 @@
             node.as(FunctionDeclSyntax.self)?.modifiers ?? node.as(InitializerDeclSyntax.self)?.modifiers
                 ?? node.as(SubscriptDeclSyntax.self)?.modifiers ?? node.as(VariableDeclSyntax.self)?.modifiers
                 ?? node.as(DeinitializerDeclSyntax.self)?.modifiers
+        }
+
+        static func types(around node: Syntax) -> [Swift.String] {
+            var names: [Swift.String] = []
+            var current: Syntax? = node
+            while let node = current {
+                if let name = name(of: node) { names.append(name) }
+                current = node.parent
+            }
+            return names.reversed()
         }
 
         private static func name(of node: Syntax) -> Swift.String? {

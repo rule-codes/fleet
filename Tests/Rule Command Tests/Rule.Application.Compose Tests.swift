@@ -308,5 +308,32 @@
             let none = alone.part(beside: [manifest], among: [Self.fork("swift-log")])
             #expect(!none)
         }
+
+        #if !os(Windows)
+            @Test(.timeLimit(.minutes(1)))
+            func `the tests of a suite that extends the library's type are chosen with the package's own`() async throws {
+                let anchor = try File.Path.Temporary.deterministic(prefix: "rule-compose-tests", key: "", suffix: "")
+                let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-compose-"))"
+                defer { Rule.Application.Sweep.remove(work) }
+                let products = "\(work)/.build/out/Products/Debug-linux"
+                let runner = "\(products)/slug (package)-test-runner"
+                try Rule.Application.Compose.make(products)
+                try Rule.Application.Compose.write("#!/bin/sh\necho 'Slug.Slug/Test/`a slug folds`()'\necho 'Slug_Tests.Other/`b`()'\n", at: runner)
+                _ = try await Rule.Application.Sweep.step(["chmod", "+x", runner], until: Swift.ContinuousClock.now.advanced(by: .seconds(60)))
+
+                let listed = try await Rule.Application.Compose().listed(
+                    by: "\(Self.member("slug").suite)",
+                    in: File.Directory(File.Path(work)),
+                    log: "\(work)/list.txt",
+                    timeout: .seconds(60)
+                )
+                #expect(listed == ["Slug.Slug/Test/`a slug folds`()", "Slug_Tests.Other/`b`()"])
+                let modules = ["Slug_Tests"]
+                let keys = Rule.Application.Sweep.Part.Run.keys(modules, listed: listed, among: Swift.Set(modules))
+                let filter = try Regex(Rule.Application.Sweep.Part.Run.filter(keys))
+                #expect(listed.allSatisfy { $0.firstMatch(of: filter) != nil })
+                #expect("Slugs.Slug/Test/`c`()".firstMatch(of: filter) == nil)
+            }
+        #endif
     }
 #endif

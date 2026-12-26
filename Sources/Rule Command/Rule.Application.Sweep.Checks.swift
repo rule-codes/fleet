@@ -203,10 +203,10 @@
                 var count = (code: 0, out: "", err: "")
                 var late = false
                 var unpinned: Swift.String?
-                if offplatform == nil {
+                if offplatform == nil, !head.isUnreadable {
                     do throws(Rule::Rule.Error) {
                         try await pinned.pin(root, to: [name] + Rule::Rule.Counted.Scratch.measuring)
-                        try Rule.Application.Sweep.Form.apply(to: root)
+                        try Rule.Application.Sweep.Form.apply(to: root, renames: pinned.renames)
                     } catch {
                         try Rule.Application.Compose.write("\(error)\n", at: "\(logs)/\(name).fetch.txt")
                         try notrun(name, head, "a dependency could not be fetched at the sweep's head")
@@ -243,8 +243,11 @@
                 late = late || package.late
                 try Rule.Application.Compose.write(package.out + package.err, at: "\(logs)/\(name).validate.txt")
                 let named =
-                    listed != nil
-                    ? (line: Rule::Rule.Sweep.Unused.notrun(name: name, sha: commit, detail: "a sweep of a list reads no unused name"), late: false)
+                    listed != nil || head.isUnreadable
+                    ? (
+                        line: Rule::Rule.Sweep.Unused.notrun(name: name, sha: commit, detail: head.isUnreadable ? Rule::Rule.Sweep.Outage.beyond : "a sweep of a list reads no unused name"),
+                        late: false
+                    )
                     : try await self.unused(
                         name,
                         sha: sha,
@@ -264,7 +267,9 @@
                 }
                 var counted =
                     offplatform ?? Rule::Rule.Sweep.Checks.allocations(name: name, owner: head.owner, sha: commit, status: count.code, output: count.out, error: count.err)
-                if let unpinned {
+                if offplatform == nil, head.isUnreadable {
+                    counted = Rule::Rule.Sweep.Checks.notrun(name: name, owner: head.owner, sha: commit, detail: Rule::Rule.Sweep.Outage.beyond).allocations
+                } else if let unpinned {
                     counted = Rule::Rule.Sweep.Checks.notrun(name: name, owner: head.owner, sha: commit, detail: Self.unpinned + unpinned).allocations
                 }
                 var validated = Rule::Rule.Sweep.Checks.validate(name: name, owner: head.owner, sha: commit, status: package.code, output: package.out + package.err)
@@ -384,11 +389,15 @@
                     for kind in kinds { try keep(line(kind, status: 2, error: Self.late), kind, of: name) }
                     continue
                 }
+                if head.isUnreadable {
+                    for kind in kinds { try keep(line(kind, status: 2, error: Rule::Rule.Sweep.Outage.beyond), kind, of: name) }
+                    continue
+                }
                 var unbuilt: Swift.String?
                 do throws(Rule::Rule.Error) {
                     try await Rule.Application.Sweep.fetch(name, at: head, into: fleet)
                     try await pinned.pin(root, to: [name])
-                    try Rule.Application.Sweep.Form.apply(to: root)
+                    try Rule.Application.Sweep.Form.apply(to: root, renames: pinned.renames)
                     let built = try await Rule.Application.Sweep.step(["swift", "build", "-c", "release", "--build-path", build], in: root, until: end)
                     try Rule.Application.Compose.write(built.out + built.err, at: "\(logs)/\(name).build.txt")
                     if built.late {

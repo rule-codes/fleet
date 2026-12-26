@@ -47,7 +47,22 @@
             let output = #"{"package":"A","state":"red","functions":4,"executed":4,"never executed":0,"lines":20,"lines executed":20,"tests passed":false}"#
             let line = Rule.Sweep.Reports.coverage(name: "a", owner: "stack", sha: sha, status: 1, output: output, error: "")
             #expect(line.state == .red)
-            #expect(line.detail == "0 of 4 functions never ran; 20 of 20 lines ran")
+            #expect(line.detail == "the tests failed; 0 of 4 functions never ran; 20 of 20 lines ran")
+        }
+
+        @Test(arguments: [
+            (
+                "✘ Test \"a cursor ends\" recorded an issue at A.swift:3:9: Expectation failed: 1 == 2\n✘ Test \"a cursor ends\" failed after 0.1 seconds with 1 issue.\n",
+                "✘ Test \"a cursor ends\" recorded an issue at A.swift:3:9: Expectation failed: 1 == 2"
+            ),
+            ("A/A.swift:9: Fatal error: Index out of range\n", "A/A.swift:9: Fatal error: Index out of range"),
+            ("error: the runner could not start\n\n", "error: the runner could not start"),
+        ])
+        func `failing tests are named by the first of them, or by what stopped the run`(log: Swift.String, first: Swift.String) {
+            let output = #"{"package":"A","state":"red","functions":18,"executed":18,"never executed":0,"lines":20,"lines executed":20,"tests passed":false}"#
+            let line = Rule.Sweep.Reports.coverage(name: "a", owner: "stack", sha: sha, status: 1, output: output, error: "the tests failed (swift test ended with 1)\n" + log)
+            #expect(line.state == .red)
+            #expect(line.detail == "the tests failed: \(first); 0 of 18 functions never ran; 20 of 20 lines ran")
         }
 
         @Test func `the sweep's README check reads the interface read at the same head`() {

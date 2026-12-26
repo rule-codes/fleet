@@ -202,17 +202,27 @@
             _ pins: [Pin],
             in fleet: Swift.String
         ) async throws(Rule::Rule.Error) -> [Rule::Rule.Composition.Member] {
-            let heads = Swift.Dictionary(pins.map { ($0.name, Rule.Application.Sweep.Head(sha: $0.sha)) }, uniquingKeysWith: { first, _ in first })
-            let failed = await Rule.Application.Sweep.fetch(pins.map(\.name), heads: heads, into: fleet)
+            try await members(pins.map(\.name), at: pins.map { .init(sha: $0.sha) }, tested: Swift.Set(pins.filter { $0.role == .row }.map(\.name)), in: fleet)
+        }
+
+        static func members(
+            _ names: [Swift.String],
+            at commits: [Rule.Application.Sweep.Head],
+            tested: Swift.Set<Swift.String>,
+            in fleet: Swift.String,
+            site: Swift.String = "https://github.com"
+        ) async throws(Rule::Rule.Error) -> [Rule::Rule.Composition.Member] {
+            let heads = Swift.Dictionary(zip(names, commits), uniquingKeysWith: { first, _ in first })
+            let failed = await Rule.Application.Sweep.fetch(names, heads: heads, into: fleet, site: site)
             if let failure = failed.first { throw .repository("\(failure.name): \(failure.error)") }
-            let read: [Swift.Result<Rule::Rule.Composition.Member, Rule::Rule.Error>] = await Async.Fanout().map(pins) { pin in
+            let read: [Swift.Result<Rule::Rule.Composition.Member, Rule::Rule.Error>] = await Async.Fanout().map(names) { name in
                 do throws(Rule::Rule.Error) {
                     return .success(
                         try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
                             var member = try Rule::Rule.Composition.Member(
-                                checkout: File.Directory(try Rule.Application.Compose.path("\(fleet)/\(pin.name)"))
+                                checkout: File.Directory(try Rule.Application.Compose.path("\(fleet)/\(name)"))
                             )
-                            member.tested = pin.role == .row
+                            member.tested = tested.contains(name)
                             return member
                         }
                     )

@@ -24,20 +24,29 @@
         ) async throws(Rule::Rule.Error) -> Rule::Rule.Sweep.List {
             var entries: [Rule::Rule.Sweep.List.Entry] = []
             for pin in snapshot { entries.append(try pin.entry) }
-            let folder = "\(root)/resolution"
+            entries += try await packages(of: members, in: "\(root)/resolution")
+            let list = try Rule::Rule.Sweep.List(entries)
+            try Rule.Application.Compose.write(list.text, at: "\(root)/snapshot.json")
+            print("the snapshot's digest is \(list.digest), with \(list.versions.count) packages from outside")
+            return list
+        }
+
+        static func packages(
+            of members: [Rule::Rule.Composition.Member],
+            in folder: Swift.String,
+            cache: Swift.String? = nil
+        ) async throws(Rule::Rule.Error) -> [Rule::Rule.Sweep.List.Entry] {
             Rule.Application.Sweep.remove(folder)
             try Rule.Application.Compose.make(folder)
             let directory = File.Directory(try Rule.Application.Compose.path(folder))
             let composition = try Rule::Rule.Composition(members, traits: .declared, deprecations: .stated)
             try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in try composition.write(into: directory) }
-            let resolved = try await Rule.Application.Sweep.Lint.run(["swift", "package", "resolve", "--package-path", folder])
-            guard resolved.code == 0 else { throw .process("the snapshot does not resolve: \(resolved.err)") }
+            let resolved = try await Rule.Application.Sweep.Lint.run(
+                ["swift", "package", "resolve", "--package-path", folder] + (cache.map { ["--cache-path", $0] } ?? [])
+            )
+            guard resolved.code == 0 else { throw .process("the packages do not resolve together: \(resolved.err)") }
             let file = try Rule.Application.Compose.path("\(folder)/Package.resolved")
-            if File(file).stat.isFile { entries += try packages(in: try Rule::Rule.Composition.text(at: file)) }
-            let list = try Rule::Rule.Sweep.List(entries)
-            try Rule.Application.Compose.write(list.text, at: "\(root)/snapshot.json")
-            print("the snapshot's digest is \(list.digest), with \(list.versions.count) packages from outside")
-            return list
+            return File(file).stat.isFile ? try packages(in: try Rule::Rule.Composition.text(at: file)) : []
         }
 
         static func packages(in resolved: Swift.String) throws(Rule::Rule.Error) -> [Rule::Rule.Sweep.List.Entry] {

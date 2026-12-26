@@ -22,6 +22,8 @@
 
         package static let unreadable = "a repository this runner cannot read"
 
+        package static let beyond = "it takes \(unreadable)"
+
         package static func refused(in text: Swift.String) -> Swift.Bool {
             refusals.contains { text.contains($0) }
         }

@@ -204,7 +204,7 @@
                         readmes: readmes
                     )
                     for (each, line) in zip(checks, Self.json(lines)) { try listed?.keep(line, as: each.kind, of: name, owner: head.owner, check: each.check) }
-                    if !census.isEmpty, !run.isEmpty, listed == nil {
+                    if !census.isEmpty, !run.isEmpty, listed == nil, !head.isUnreadable {
                         do throws(Rule::Rule.Error) {
                             try await tagged(name, owner: head.owner, held: tags["\(head.owner)/\(name)".lowercased()], census: census, fleet: fleet, logs: logs, records: records)
                         } catch {
@@ -250,7 +250,7 @@
             do throws(Rule::Rule.Error) {
                 try await Rule.Application.Sweep.fetch(name, at: head, into: fleet)
                 missed = "a dependency could not be fetched at the sweep's head"
-                try await pinned.pin(root, to: [name])
+                if !head.isUnreadable { try await pinned.pin(root, to: [name]) }
             } catch {
                 try Rule.Application.Compose.write("\(error)\n", at: "\(logs)/\(name).fetch.txt")
                 return Self.notrun(name, owner: head.owner, sha: commit, detail: missed, measuring: measuring)
@@ -258,7 +258,9 @@
             let repository = "\(head.owner)/\(name)"
             var interface: Sweep::Sweep.Check
             let record = "\(records)/interface/\(name).json"
-            if census.isEmpty {
+            if head.isUnreadable {
+                interface = Rule::Rule.Sweep.Reports.notrun(name: name, owner: head.owner, sha: commit, detail: Rule::Rule.Sweep.Outage.beyond)
+            } else if census.isEmpty {
                 interface = Rule::Rule.Sweep.Reports.notrun(name: name, owner: head.owner, sha: commit, detail: "no census program was given")
             } else {
                 let read = try await Self.run(
@@ -284,13 +286,20 @@
                     try Rule.Application.Compose.write(written.out, at: "\(readmes)/\(name).md")
                 }
             }
+            let unmeasured = Self.notrun(
+                name,
+                owner: head.owner,
+                sha: commit,
+                detail: head.isUnreadable ? Rule::Rule.Sweep.Outage.beyond : "no release form",
+                measuring: measuring
+            )
             interface.measurement = Self.measurement(.interface, of: name, by: measuring, roots: [root], checkouts: "\(root)/.build/checkouts")
             readme.check.measurement = Self.measurement(.readme, of: name, by: measuring, roots: [root], checkouts: "\(root)/.build/checkouts")
+            if head.isUnreadable { return (interface, readme, unmeasured.coverage, unmeasured.laws, unmeasured.conformances) }
             do throws(Rule::Rule.Error) {
-                try Rule.Application.Sweep.Form.apply(to: root)
+                try Rule.Application.Sweep.Form.apply(to: root, renames: pinned.renames)
             } catch {
                 try Rule.Application.Compose.write("\(error)\n", at: "\(logs)/\(name).fetch.txt")
-                let unmeasured = Self.notrun(name, owner: head.owner, sha: commit, detail: "no release form", measuring: measuring)
                 return (interface, readme, unmeasured.coverage, unmeasured.laws, unmeasured.conformances)
             }
             let covered = try await Self.run([rule, "codes", "coverage", "--json", "--build", build], in: root)

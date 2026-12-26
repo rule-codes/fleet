@@ -6,10 +6,14 @@
         struct Head: Sendable, Equatable {
             let sha: Swift.String
             let owner: Swift.String
+            let former: [Swift.String]
+            let isUnreadable: Swift.Bool
 
-            init(sha: Swift.String, owner: Swift.String = Rule.organization) {
+            init(sha: Swift.String, owner: Swift.String = Rule.organization, former: [Swift.String] = [], isUnreadable: Swift.Bool = false) {
                 self.sha = sha
                 self.owner = owner
+                self.former = former
+                self.isUnreadable = isUnreadable
             }
         }
     }

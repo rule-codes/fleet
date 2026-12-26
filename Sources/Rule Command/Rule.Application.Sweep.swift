@@ -57,6 +57,9 @@
             case reuse(Reuse)
             case remember(Remember)
             case list(List)
+            case outside(Outside)
+            case change(Change)
+            case compare(Compare)
         }
     }
 
@@ -88,9 +91,22 @@
             var heads: [Swift.String: Head] = [:]
             for head in try read(file).array ?? [] {
                 let owner = Swift.String(head["owner"])
-                heads[Swift.String(head["name"])] = Head(sha: Swift.String(head["sha"]), owner: owner.isEmpty ? Rule.organization : owner)
+                heads[Swift.String(head["name"])] = Head(
+                    sha: Swift.String(head["sha"]),
+                    owner: owner.isEmpty ? Rule.organization : owner,
+                    former: (head["former"].array ?? []).map { Swift.String($0) },
+                    isUnreadable: Swift.Bool(head["unreadable"]) == true
+                )
             }
             return heads
+        }
+
+        static func renames(in heads: [Swift.String: Head]) -> Rule::Rule.Sweep.Renames {
+            var present: [Swift.String: Rule::Rule.Repository.Slug] = [:]
+            for (name, head) in heads {
+                for former in head.former { present[former] = .init(owner: head.owner, name: name) }
+            }
+            return .init(present)
         }
 
         static func graph(_ file: Swift.String) throws(Rule::Rule.Error) -> [Rule::Rule.Composition.Plan.Node] {
@@ -198,12 +214,13 @@
         static func fetch(
             _ names: [Swift.String],
             heads: [Swift.String: Head],
-            into directory: Swift.String
+            into directory: Swift.String,
+            site: Swift.String = "https://github.com"
         ) async -> [(name: Swift.String, error: Swift.String)] {
             let outcomes: [Swift.String?] = await Async.Fanout(jobs: 16).map(names) { name in
                 guard let head = heads[name] else { return "the heads do not name it" }
                 do throws(Rule::Rule.Error) {
-                    try await fetch(name, at: head, into: directory)
+                    try await fetch(name, at: head, into: directory, site: site)
                     return nil
                 } catch {
                     return "\(error)"
@@ -219,7 +236,7 @@
             .init(
                 name: "sweep",
                 abstract:
-                    "The steps of the fleet sweep: heads, fetch, graph, plan, groups, part, lint, checks, reports, choose, package, reason, harness, push, expectations, lint-id, claim, keep, probe, fixture, judge, alarm, settle, moved, start, loosened, harness-record, last, going, devices, macos, credential, skip, expiry, checkout, build, within, failures, database, server, reader, reuse, remember and list."
+                    "The steps of the fleet sweep: heads, fetch, graph, plan, groups, part, lint, checks, reports, choose, package, reason, harness, push, expectations, lint-id, claim, keep, probe, fixture, judge, alarm, settle, moved, start, loosened, harness-record, last, going, devices, macos, credential, skip, expiry, checkout, build, within, failures, database, server, reader, reuse, remember, list, outside, change and compare."
             )
         }
 
@@ -496,6 +513,24 @@
                         initial: { .init() },
                         map: Self.list
                     )
+                    Command::Command.Subcommand.Case(
+                        "outside",
+                        help: .init(abstract: "Resolve a list of commits anew and name each package from outside whose version is no longer the list's."),
+                        initial: { .init() },
+                        map: Self.outside
+                    )
+                    Command::Command.Subcommand.Case(
+                        "change",
+                        help: .init(abstract: "Make the two lists that measure every dependent of a repository before and after a change of it."),
+                        initial: { .init() },
+                        map: Self.change
+                    )
+                    Command::Command.Subcommand.Case(
+                        "compare",
+                        help: .init(abstract: "Say of each dependent of a changed repository whether the change broke it."),
+                        initial: { .init() },
+                        map: Self.compare
+                    )
                 }
             }
         }
@@ -681,6 +716,18 @@
             case .list(var command):
                 try await command.run()
                 self = .list(command)
+
+            case .outside(var command):
+                try await command.run()
+                self = .outside(command)
+
+            case .change(var command):
+                try await command.run()
+                self = .change(command)
+
+            case .compare(var command):
+                try await command.run()
+                self = .compare(command)
             }
         }
     }

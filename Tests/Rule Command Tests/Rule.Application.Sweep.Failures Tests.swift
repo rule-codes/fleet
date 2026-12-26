@@ -28,6 +28,12 @@
                 #expect(lines.count == 200)
                 #expect(lines.allSatisfy { $0.count == 400 })
             }
+
+            @Test
+            func `a CRLF log is split at each line end, so each failing line is its own line`() {
+                let lines = Rule.Application.Sweep.Failures.lines("a\r\nFatal error: x\r\n1\r\n2\r\n3\r\n4\r\nCrash\r\n5")
+                #expect(lines == ["Fatal error: x", "1", "2", "3", "Crash", "5"])
+            }
         }
     }
 #endif

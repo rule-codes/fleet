@@ -4,6 +4,7 @@
     import Git_Client
     import Rule
     import Rule_Composition
+    import Rule_Sweep
     import Sweep
     import Version
 
@@ -12,7 +13,7 @@
     }
 
     extension Rule.Application.Sweep.Form {
-        static func content(of commit: Git.Object.ID, in root: Swift.String) throws(Rule::Rule.Error) -> Swift.String {
+        static func content(of commit: Git.Object.ID, in root: Swift.String, renames: Rule::Rule.Sweep.Renames = .init()) throws(Rule::Rule.Error) -> Swift.String {
             let path = try Rule.Application.Compose.path(root)
             let names = try manifests(in: root)
             var texts: [(name: Swift.String, text: Swift.String)] = []
@@ -22,7 +23,7 @@
                 tree = try client.tree(of: commit, at: path).description
                 for name in names {
                     guard let file = Git.Path(rawValue: name), let bytes = try client.contents(of: file, at: commit, in: path) else { continue }
-                    texts.append((name, Swift.String(decoding: bytes, as: Swift.UTF8.self)))
+                    texts.append((name, renames.manifest(Swift.String(decoding: bytes, as: Swift.UTF8.self))))
                 }
             } catch {
                 throw .repository("cannot read the content of \(root) at \(commit): \(error)")
@@ -35,7 +36,7 @@
         }
 
         @discardableResult
-        static func apply(to root: Swift.String) throws(Rule::Rule.Error) -> Git.Object.ID {
+        static func apply(to root: Swift.String, renames: Rule::Rule.Sweep.Renames = .init()) throws(Rule::Rule.Error) -> Git.Object.ID {
             let path = try Rule.Application.Compose.path(root)
             let release = Sweep::Sweep.Release.measured
             let version: Swift.String
@@ -50,7 +51,7 @@
                 let text = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path(file))
                 let released: Swift.String
                 do throws(Sweep::Sweep.Release.Error) {
-                    released = try release.manifest(text)
+                    released = try release.manifest(renames.manifest(text))
                 } catch {
                     throw .configuration("\(root) has no release form: \(error)")
                 }
@@ -78,6 +79,15 @@
             try Rule.Application.Compose.make("\(root)/.git/refs/tags")
             try Rule.Application.Compose.write("\(head)\n", at: "\(root)/.git/refs/tags/\(version)")
             return head
+        }
+
+        static func rename(in root: Swift.String, by renames: Rule::Rule.Sweep.Renames) throws(Rule::Rule.Error) {
+            for name in try manifests(in: root) {
+                let file = "\(root)/\(name)"
+                let text = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path(file))
+                let renamed = renames.manifest(text)
+                if renamed != text { try Rule.Application.Compose.write(renamed, at: file) }
+            }
         }
 
         static func restore(_ root: Swift.String, to commit: Git.Object.ID) throws(Rule::Rule.Error) {

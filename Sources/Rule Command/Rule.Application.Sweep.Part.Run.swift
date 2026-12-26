@@ -123,9 +123,11 @@
                     continue
                 }
                 let suite = Package::Package.Module(of: Self.suite(of: name)).name
-                var found = ((own[name] ?? []) + [suite]).filter(modules.contains)
-                let lines = try await lines(of: name, in: composed, logs: logs)
-                found += Swift.Set(lines.map { Self.key(listed: $0, among: named) }).subtracting(named).sorted()
+                let found = Self.keys(
+                    ((own[name] ?? []) + [suite]).filter(modules.contains),
+                    listed: try await lines(of: name, in: composed, logs: logs),
+                    among: named
+                )
                 if found.contains(suite) { forwarded[name] = try Self.forwarded(by: suite, of: "\(fleet)/\(name)") }
                 guard !found.isEmpty else {
                     let root = "\(fleet)/\(name)"
@@ -506,24 +508,17 @@
         }
 
         func lines(of name: Swift.String, in composed: File.Directory, logs: Swift.String) async throws(Rule::Rule.Error) -> [Swift.String] {
-            let products = "\(composed.path)/.build/out/Products"
-            var folders: [Swift.String] = []
-            do { folders = try Rule.Application.Sweep.Graph.entries(of: products) } catch {}
-            for folder in folders.sorted() where folder.lowercased().hasPrefix(command.configuration) {
-                let runner = "\(products)/\(folder)/\(Self.suite(of: name))-test-runner"
-                guard File.System.Stat.exists(at: try Rule.Application.Compose.path(runner)) else { continue }
-                let listing = try await tool.run(
-                    [runner, "--testing-library", "swift-testing", "--list-tests"],
-                    shown: "\(name) (package)-test-runner --list-tests",
-                    in: composed,
-                    log: "\(logs)/list-\(name).txt",
-                    timeout: .seconds(command.listing),
-                    silence: .seconds(command.silence)
-                )
-                guard listing.status == .exited(code: 0) else { return [] }
-                return listing.text.split(separator: "\n").map(Swift.String.init).filter { $0.contains("/") }
-            }
-            return []
+            try await tool.listed(
+                by: Self.suite(of: name),
+                in: composed,
+                log: "\(logs)/list-\(name).txt",
+                timeout: .seconds(command.listing),
+                silence: .seconds(command.silence)
+            )
+        }
+
+        static func keys(_ modules: [Swift.String], listed: [Swift.String], among named: Swift.Set<Swift.String>) -> [Swift.String] {
+            modules + Swift.Set(listed.map { key(listed: $0, among: named) }).subtracting(named).sorted()
         }
 
         static func attempt(
@@ -793,9 +788,15 @@
                 say(failure.name, .notrun, "its checkout could not be fetched at the sweep's head")
                 remove(failure.name, because: "its checkout could not be fetched")
             }
+            for name in plan.members where heads[name]?.isUnreadable == true {
+                removed.insert(name)
+                attempts[name] = [.init(kind: .failed, detail: Rule::Rule.Sweep.Outage.beyond)]
+                say(name, .notrun, Rule::Rule.Sweep.Outage.beyond)
+            }
+            let renames = Rule.Application.Sweep.renames(in: heads)
             for name in plan.members where !failed.contains(where: { $0.name == name }) {
                 do throws(Rule::Rule.Error) {
-                    try Rule.Application.Sweep.Form.apply(to: "\(fleet)/\(name)")
+                    try Rule.Application.Sweep.Form.apply(to: "\(fleet)/\(name)", renames: renames)
                 } catch {
                     print("release form failed: \(name): \(error)")
                     say(name, .notrun, "its release form could not be derived")

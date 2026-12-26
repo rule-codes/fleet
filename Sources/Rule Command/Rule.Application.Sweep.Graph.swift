@@ -10,6 +10,7 @@
     import Process_Current
     package import Rule
     import Rule_Composition
+    import Rule_Sweep
     import Sweep
 
     extension Rule.Application.Sweep {
@@ -89,6 +90,7 @@
                 names.append(name)
             }
             let organizations = Rule.organizations + Swift.Set(heads.values.map(\.owner)).subtracting(Rule.organizations).sorted()
+            let renames = Rule.Application.Sweep.renames(in: heads)
             let read: [Swift.Result<Rule::Rule.Composition.Plan.Node, Rule::Rule.Error>] = await Async.Fanout().map(names) { name in
                 do throws(Rule::Rule.Error) {
                     return .success(
@@ -98,6 +100,7 @@
                                 in: fleet,
                                 organizations: organizations,
                                 sha: heads[name]?.sha ?? "",
+                                renames: renames,
                                 row: inventory["\(heads[name]?.owner ?? Rule.organization)/\(name)"]
                             )
                         }
@@ -130,21 +133,22 @@
             in fleet: Swift.String,
             organizations: [Swift.String] = Rule.organizations,
             sha: Swift.String,
+            renames: Rule::Rule.Sweep.Renames = .init(),
             row: Rule::Rule.Inventory.Row?
         ) throws(Rule::Rule.Error) -> Rule::Rule.Composition.Plan.Node {
             let root = "\(fleet)/\(name)"
             var manifests: [Swift.String] = []
             for entry in try entries(of: root) where entry.hasPrefix("Package") && entry.hasSuffix(".swift") {
-                manifests.append(try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(root)/\(entry)")))
+                manifests.append(renames.manifest(try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(root)/\(entry)"))))
             }
             var tested: Swift.String?
             let tests = try Rule.Application.Compose.path("\(root)/Tests/Package.swift")
             if File.System.Stat.exists(at: tests) {
-                tested = try Rule::Rule.Composition.text(at: tests)
+                tested = renames.manifest(try Rule::Rule.Composition.text(at: tests))
             }
             let derived = Sweep::Sweep.Node(
                 name: name,
-                content: try content(of: sha, in: root),
+                content: try content(of: sha, in: root, renames: renames),
                 manifests: .init(root: manifests, tests: tested),
                 organizations: organizations
             )
@@ -162,9 +166,9 @@
             )
         }
 
-        static func content(of sha: Swift.String, in root: Swift.String) throws(Rule::Rule.Error) -> Swift.String {
+        static func content(of sha: Swift.String, in root: Swift.String, renames: Rule::Rule.Sweep.Renames = .init()) throws(Rule::Rule.Error) -> Swift.String {
             guard let commit = Git.Object.ID(rawValue: sha) else { return sha }
-            return try Rule.Application.Sweep.Form.content(of: commit, in: root)
+            return try Rule.Application.Sweep.Form.content(of: commit, in: root, renames: renames)
         }
 
         static func entries(of directory: Swift.String) throws(Rule::Rule.Error) -> [Swift.String] {

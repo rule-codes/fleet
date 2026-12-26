@@ -6,6 +6,7 @@
     import JSON
     import Rule
     import Rule_Composition
+    import Rule_Sweep
 
     extension Rule.Application.Sweep {
         struct Pinned: Sendable {
@@ -31,6 +32,8 @@
             return environment
         }
 
+        var renames: Rule::Rule.Sweep.Renames { Rule.Application.Sweep.renames(in: heads) }
+
         func closure(of names: [Swift.String]) -> [Swift.String] {
             var reached: Swift.Set<Swift.String> = []
             var next = names
@@ -48,12 +51,14 @@
             site: Swift.String = "https://github.com"
         ) async throws(Rule::Rule.Error) {
             let members = closure(of: names)
+            let renames = renames
             try Rule.Application.Compose.make(directory)
             for name in members {
                 guard let head = heads[name] else { continue }
                 try await Rule.Application.Sweep.fetch(name, at: head, into: directory, site: site)
-                if released { try Rule.Application.Sweep.Form.apply(to: "\(directory)/\(name)") }
+                if released { try Rule.Application.Sweep.Form.apply(to: "\(directory)/\(name)", renames: renames) }
             }
+            if released { try Rule.Application.Sweep.Form.rename(in: root, by: renames) }
             let repositories = members.map { "\(heads[$0]?.owner ?? Rule.organization)/\($0)" }
             let mirrors = Rule.Application.Sweep.Package.Run.mirrors(repositories, in: directory).serialize() + "\n"
             let nested = File.System.Stat.exists(at: try Rule.Application.Compose.path("\(root)/Tests/Package.swift"))

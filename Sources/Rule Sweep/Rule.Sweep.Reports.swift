@@ -77,7 +77,15 @@
                 state == .empty
                 ? "no public function"
                 : "\(never) of \(functions) functions never ran; \(executed) of \(lines) lines ran"
-            return line(name: name, owner: owner, sha: sha, state: state, detail: detail)
+            let failed = Swift.Bool(package["tests passed"]) == false ? "the tests failed\(failure(in: error).map { ": \($0)" } ?? ""); " : ""
+            return line(name: name, owner: owner, sha: sha, state: state, detail: failed + detail)
+        }
+
+        static func failure(in log: Swift.String) -> Swift.String? {
+            let reason = Rule.Sweep.Reason(log: log)
+            let first = reason.error ?? reason.trap ?? reason.issues.first ?? reason.failed.first
+            let last = log.split(whereSeparator: \.isNewline).last { !$0.allSatisfy(\.isWhitespace) }.map(Swift.String.init)
+            return (first ?? last).map { Rule.Sweep.Reason.cut($0, 200) }
         }
 
         package static func conformances(name: Swift.String, owner: Swift.String, sha: Git.Object.ID, status: Swift.Int, output: Swift.String, error: Swift.String) -> Sweep::Sweep.Check {

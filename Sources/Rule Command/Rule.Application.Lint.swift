@@ -62,7 +62,8 @@
                     A repair that rewrites whole test files runs only when --rule names its rule; --fix alone never \
                     runs it. With --rule, only the repairs of the named rules run, then swift-format's: \
                     --fix --rule "suite per file, test run trait". \
-                    --fix takes away no import that repeats one of another branch of an #if. \
+                    --fix changes no file in a folder named Generated, which a generator writes; a finding there is still \
+                    reported. It takes away no import that repeats one of another branch of an #if. \
                     --report also writes the JSON report CI keeps as quality-report. \
                     --rules lints nothing: it prints every rule of the package's bundle, as the pinned \
                     swift-linter states it, with the rule's id, its statement in one sentence and one \

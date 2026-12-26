@@ -404,6 +404,24 @@
         package.remove()
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func `mend changes nothing in a folder named Generated: no rewrite, no rename, no correction`() async throws {
+        let written = "let a = \"BAD\"\nTWO\nlet l = LOOSE\n"
+        let package = try Mended(files: [
+            "Sources/Core/Generated/A.swift": written,
+            "Sources/Core/Generated/Deep/Wrong.swift": written,
+            "Sources/Core/Generated.swift": "let b = \"BAD\"\n",
+        ])
+
+        let repaired = try await package.mend()
+
+        #expect(repaired.rewritten == ["Sources/Core/Generated.swift"])
+        #expect(repaired.added.isEmpty && repaired.moved.isEmpty && repaired.deleted.isEmpty)
+        #expect(package.text("Sources/Core/Generated/A.swift") == written)
+        #expect(package.text("Sources/Core/Generated/Deep/Wrong.swift") == written)
+        package.remove()
+    }
+
     private func fork(of files: [(path: Swift.String, text: Swift.String)]) -> Rule.Repository.Standing {
         .init(kind: "fork", upstream: Rule.Source.Surface.upstream(of: files))
     }

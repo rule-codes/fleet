@@ -167,6 +167,7 @@
         static func next(tag: Swift.String, commit: Swift.String, applying manifest: Swift.Bool) -> [Swift.String] {
             let steps = [
                 "state \(commit) in census as the baseline of the version \(plain(tag))",
+                "state \(plain(tag)) in census as the version the fork matches (`matches`), since the check judges the version stated there",
                 "push",
                 "read the fork's check on that push: each gap it names is work on the fork",
             ]

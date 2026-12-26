@@ -123,14 +123,22 @@
                 let manifest = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(root)/Package.swift"))
                 guard manifest.contains("testTarget") else { return ("", .undeclared, nil) }
                 let xunit = "\(logs)/\(name).xunit.xml"
-                let tested = heads[name]?.owner == Rule::Rule.forks ? ["--xunit-output", xunit] : traits
+                let events = "\(logs)/\(name).events.jsonl"
+                Rule.Application.Sweep.remove(events)
+                let isFork = heads[name]?.owner == Rule::Rule.forks
+                let tested = isFork ? ["--xunit-output", xunit, "--event-stream-version", "0", "--event-stream-output-path", events] : traits
                 let test = try await swiftpm(["test"] + tested + command.flags + scratch, in: directory, log: "\(logs)/\(name).test.log", seconds: 1500)
                 var reports: [Swift.String] = []
-                for file in [xunit.replacing(".xml", with: "-swift-testing.xml"), xunit] {
+                let stream = isFork ? Rule.CI.Command.text(atPath: events).flatMap(Rule::Rule.Sweep.XUnit.report) : nil
+                if let stream { reports.append(stream) }
+                for file in (stream == nil ? [xunit.replacing(".xml", with: "-swift-testing.xml")] : []) + [xunit] {
                     do { reports.append(try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path(file))) } catch {}
                 }
                 unpassed += Rule::Rule.Sweep.Unpassed.tests(log: test.text, reports: reports)
-                guard case .exited(let code) = test.status, Rule::Rule.Composition.Log.passed(exit: code, test.text) else {
+                guard case .exited(let code) = test.status,
+                    Rule::Rule.Composition.Log.passed(exit: code, test.text)
+                        || (stream != nil && Rule::Rule.Composition.Log.ended(exit: code, test.text))
+                else {
                     judge(name, step: "test", run: test, since: t0)
                     return nil
                 }

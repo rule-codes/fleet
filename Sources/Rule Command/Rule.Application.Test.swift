@@ -2,6 +2,8 @@
     package import Command
     import Console
     import File_System
+    import Package_Manager
+    import Package_Manager_Model
     import Process
     import Process_Current
     package import Rule
@@ -38,6 +40,10 @@
                     second package of tests follows when Tests/Package.swift is there. Each step \
                     writes its output line by line, so a test that hangs leaves a line that names it. The exit status is \
                     that of the first step that fails, or 0.
+
+                    On Windows it uses SwiftPM's native build system and the short build folders C:/b and C:/t, because \
+                    paths and the linker's command are limited there, and it resolves first, again when SwiftPM crashes \
+                    (rule-codes/toolchain-issues#90).
 
                     --required then compares the tests with the tests the package must have (rule-codes/Issues#270). It \
                     reads the public declarations from the symbol graph, which hand-written member satisfies which \
@@ -99,17 +105,42 @@
             manifest: Swift.String,
             tests: Swift.Bool,
             limits: Swift.Bool = false,
-            forked: Swift.Bool = false
+            forked: Swift.Bool = false,
+            windows: Swift.Bool = Self.isWindows
         ) -> [(directory: Swift.String, arguments: [Swift.String])] {
             let release = ["-c", "release", "--enable-all-traits"]
-            var steps: [(directory: Swift.String, arguments: [Swift.String])] = [(".", ["--version"])]
+            let testing = ["-c", "release", "-Xswiftc", "-enable-testing"]
             let whole = limits ? [Limits.build] : [Limits.build, ["test"] + release + ["--skip-build"]]
-            let original = [["build"] + release, ["test", "-c", "release", "-Xswiftc", "-enable-testing"]]
+            let original = [["build"] + release, ["build", "--build-tests"] + testing, ["test"] + testing + ["--skip-build"]]
             let test = forked && !limits ? original : whole
-            steps += (manifest.contains("testTarget") ? test : [["build"] + release]).map { (".", $0) }
-            if tests { steps += test.map { ("Tests", $0) } }
+            var steps: [(directory: Swift.String, arguments: [Swift.String])] = [(".", ["--version"])]
+            for (directory, all) in [(".", manifest.contains("testTarget") ? test : [["build"] + release])] + (tests ? [("Tests", test)] : []) {
+                if windows { steps.append((directory, resolve + Self.scratch(for: directory))) }
+                let native = Self.native(in: directory, windows: windows)
+                steps += all.map { (directory, $0 + native) }
+            }
             return steps
         }
+
+        package static var isWindows: Swift.Bool {
+            #if os(Windows)
+                true
+            #else
+                false
+            #endif
+        }
+
+        private static let resolve = ["package", "resolve", "--enable-all-traits"]
+
+        private static func scratch(for directory: Swift.String) -> [Swift.String] {
+            ["--scratch-path", directory == "Tests" ? "C:/t" : "C:/b"]
+        }
+
+        static func native(in directory: Swift.String, windows: Swift.Bool = Self.isWindows) -> [Swift.String] {
+            windows ? ["--build-system", "native"] + Self.scratch(for: directory) : []
+        }
+
+        static func crashed(_ code: Swift.Int32) -> Swift.Bool { code < 0 || [127, 132, 139].contains(code) }
 
         package mutating func validate() throws(Command::Command.Error) {
             guard built.isEmpty || (required && !limits) else {
@@ -124,7 +155,7 @@
             let started = Swift.ContinuousClock.now
             let forked = Rule::Rule.Repository.forked(at: ".")
             for step in Self.steps(manifest: manifest, tests: tests, limits: limits, forked: forked) {
-                if step.arguments == Limits.build {
+                if step.arguments.starts(with: Limits.build) {
                     let found = try await Rule.Application.Errors.Found(in: step.directory, bound: .init(started: started))
                     found.show()
                     if !found.isClean { Process.Exit.normal(1) }
@@ -132,7 +163,7 @@
                 }
                 let shown = (["swift"] + step.arguments).joined(separator: " ")
                 Console.Output.error("rule codes test: \(shown) in \(step.directory)\n")
-                let code = try await Self.swift(step.arguments, in: step.directory)
+                let code = try await Self.code(of: step.arguments, in: step.directory)
                 if code != 0 {
                     Console.Output.error("rule codes test: \(shown) in \(step.directory) exited with \(code)\n")
                     Process.Exit.normal(code)
@@ -141,6 +172,16 @@
             if limits { try await measure(directories: (manifest.contains("testTarget") ? ["."] : []) + (tests ? ["Tests"] : [])) }
             guard required else { return }
             await count()
+        }
+
+        private static func code(of arguments: [Swift.String], in directory: Swift.String) async throws(Rule::Rule.Error) -> Swift.Int32 {
+            var code = try await Self.swift(arguments, in: directory)
+            guard arguments.starts(with: Self.resolve) else { return code }
+            for attempt in 2...4 where Self.crashed(code) {
+                Console.Output.error("rule codes test: swift package resolve crashed (\(code)); attempt \(attempt)\n")
+                code = try await Self.swift(arguments, in: directory)
+            }
+            return code
         }
 
         private func count() async {
@@ -165,12 +206,22 @@
             guard code == 0 else { Process.Exit.normal(code) }
         }
 
+        static func program(_ arguments: [Swift.String]) -> (executable: Swift.String, arguments: [Swift.String]) {
+            #if os(Windows)
+                (Package::Package.Manager.launcher, ["/c", "swift"] + arguments)
+            #else
+                ("/bin/sh", ["-c", Self.lines, "sh"] + arguments)
+            #endif
+        }
+
+        private static let lines = "if command -v stdbuf > /dev/null; then exec stdbuf -oL swift \"$@\" >&2; else exec swift \"$@\" >&2; fi"
+
         static func swift(_ arguments: [Swift.String], in directory: Swift.String) async throws(Rule::Rule.Error) -> Swift.Int32 {
             let path = try Rule.Application.Compose.path(directory)
-            let script = "if command -v stdbuf > /dev/null; then exec stdbuf -oL swift \"$@\" >&2; else exec swift \"$@\" >&2; fi"
+            let (executable, words) = Self.program(arguments)
             return try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
                 do throws(Process.Error) {
-                    let output = try Process.Spawn.run(.init(executable: "/bin/sh", arguments: ["-c", script, "sh"] + arguments, directory: path))
+                    let output = try Process.Spawn.run(.init(executable: executable, arguments: words, directory: path))
                     switch output.status {
                     case .exited(let value): return value
                     case .signaled(let signal), .stopped(let signal): return 128 + signal

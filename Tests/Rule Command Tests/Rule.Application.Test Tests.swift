@@ -27,9 +27,33 @@
                 steps.map(\.arguments) == [
                     ["--version"],
                     ["build", "-c", "release", "--enable-all-traits"],
-                    ["test", "-c", "release", "-Xswiftc", "-enable-testing"],
+                    ["build", "--build-tests", "-c", "release", "-Xswiftc", "-enable-testing"],
+                    ["test", "-c", "release", "-Xswiftc", "-enable-testing", "--skip-build"],
                 ]
             )
+        }
+
+        @Test func `on Windows each package is resolved first and built in a short folder by the native build system`() {
+            let steps = Rule.Application.Test.steps(manifest: ".testTarget(name: \"A Tests\")", tests: true, windows: true)
+            let native = ["--build-system", "native", "--scratch-path"]
+            let test = ["test", "-c", "release", "--enable-all-traits", "--skip-build"]
+            #expect(steps.map(\.directory) == [".", ".", ".", ".", "Tests", "Tests", "Tests"])
+            #expect(
+                steps.map(\.arguments) == [
+                    ["--version"],
+                    ["package", "resolve", "--enable-all-traits", "--scratch-path", "C:/b"],
+                    Rule.Application.Test.Limits.build + native + ["C:/b"],
+                    test + native + ["C:/b"],
+                    ["package", "resolve", "--enable-all-traits", "--scratch-path", "C:/t"],
+                    Rule.Application.Test.Limits.build + native + ["C:/t"],
+                    test + native + ["C:/t"],
+                ]
+            )
+        }
+
+        @Test func `a crash of the package manager is told from an error of the package`() {
+            for code in [127, 132, 139, -1_073_741_819] as [Int32] { #expect(Rule.Application.Test.crashed(code)) }
+            for code in [0, 1, 2] as [Int32] { #expect(!Rule.Application.Test.crashed(code)) }
         }
 
         @Test func `the index is read from the checkout's build folders, or from the build directory named`() {

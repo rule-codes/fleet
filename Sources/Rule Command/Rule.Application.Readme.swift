@@ -69,7 +69,10 @@
                     figure of the published offer, https://rule.codes/licence.json, or of the local copy --offer \
                     names; with --local and no --offer the line names no price. A repository whose inventory statement \
                     names a vendor (vendor) is a vendor interface: its README starts by saying that it is unofficial \
-                    and not affiliated with the vendor. Where the statement names well-known Swift packages that share a \
+                    and not affiliated with or endorsed by the vendor. The README of a standard, by its class in the \
+                    inventory, starts by saying that it is an independent implementation, not affiliated with, endorsed \
+                    by or certified by the body whose document it is, or not affiliated with or endorsed by the company; \
+                    one whose publisher is neither gets no such line. Where the statement names well-known Swift packages that share a \
                     module or a package name with this one (clash), the README says under the install lines what a user \
                     who wants both writes, and it says so too for a module clash of any package beneath this one, by \
                     census's catalogue (--catalogue names a local copy; with --inventory and without it, and with \

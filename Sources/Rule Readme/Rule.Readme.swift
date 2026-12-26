@@ -30,7 +30,7 @@
         ) -> Swift.String {
             let name = repository.name
             var lines: [Swift.String] = ["# \(name)", ""]
-            if let vendor = row?.vendor, !vendor.isEmpty { lines += [unofficial(vendor), ""] }
+            if let independence = independence(of: repository, row: row, manifest: manifest) { lines += [independence, ""] }
             if let description = row?.description, !description.isEmpty { lines += [description, ""] }
             if let kind = row?.kind, !kind.isEmpty { lines += ["Class: \(kind).", ""] }
             func section(_ section: Section, _ items: [Swift.String]) {
@@ -137,7 +137,7 @@
         static let vendored: Swift.String = "An unofficial interface for the "
 
         package static func unofficial(_ vendor: Swift.String) -> Swift.String {
-            "\(vendored)\(vendor) API. Not affiliated with \(vendor)."
+            "\(vendored)\(vendor) API. Not affiliated with or endorsed by \(vendor)."
         }
 
         package static func beside(_ clash: Clash, repository: Rule.Repository.Slug, package: Swift.String, manifest: Manifest) -> [Swift.String] {

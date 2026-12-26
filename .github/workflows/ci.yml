@@ -16,8 +16,10 @@ permissions:
   actions: read
   contents: read
 
+# A push has a run of its own: in one line of runs the median push waited 8 of its 47 minutes for the run of the push
+# before it, and up to 24 (25 and 26 December 2026).
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

@@ -42,8 +42,9 @@
             try await self.init(Rule.Application.Errors.Target.ordered(json), root: root, bound: bound) { target async throws(Rule::Rule.Error) -> Build in
                 let whole = Rule.Application.Test.Limits.build
                 let arguments = target.map { ["build", "--target", $0] + whole.dropFirst(2) } ?? whole
+                let native = Rule.Application.Test.native(in: directory)
                 Console.Output.error("rule codes errors: swift \(arguments.joined(separator: " ")) in \(directory)\n")
-                return try await Self.swift(arguments, in: directory, isStamped: true)
+                return try await Self.swift(arguments + native, in: directory, isStamped: true)
             }
             seconds = Swift.Int((Swift.ContinuousClock.now - started).components.seconds)
         }
@@ -203,12 +204,16 @@
 
         static func swift(_ arguments: [Swift.String], in directory: Swift.String, isStamped: Swift.Bool) async throws(Rule::Rule.Error) -> Build {
             let path = try Rule.Application.Compose.path(directory)
-            let script = isStamped ? stamped : "exec swift \"$@\""
+            #if os(Windows)
+                if isStamped, try await Rule.Application.Test.swift(arguments, in: directory) == 0 { return (0, "") }
+                let (executable, words) = Rule.Application.Test.program(arguments)
+            #else
+                let executable = "/bin/bash"
+                let words = ["-c", isStamped ? stamped : "exec swift \"$@\"", "bash"] + arguments
+            #endif
             return try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) -> Build in
                 do throws(Process.Error) {
-                    let output = try Process.Spawn.run(
-                        .init(executable: "/bin/bash", arguments: ["-c", script, "bash"] + arguments, stdout: .pipe, directory: path)
-                    )
+                    let output = try Process.Spawn.run(.init(executable: executable, arguments: words, stdout: .pipe, directory: path))
                     let text = Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self)
                     switch output.status {
                     case .exited(let value): return (value, text)

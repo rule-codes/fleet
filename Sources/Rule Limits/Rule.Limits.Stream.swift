@@ -6,11 +6,14 @@
         package struct Stream: Sendable {
             package let ended: [(test: Test, wall: Swift.Duration)]
             package let running: Test?
+            package let unended: [Test]
+            package let isUnended: Swift.Bool
             package let failed: Swift.Set<Test>
 
             package init(_ records: [JSON], root: Swift.String) {
                 var tests: [Swift.String: Test] = [:]
                 var started: [Swift.String: Swift.Double] = [:]
+                var isUnended = false
                 var last: Swift.String?
                 var failed: Swift.Set<Test> = []
                 var ended: [(test: Test, wall: Swift.Duration)] = []
@@ -24,6 +27,11 @@
                             place: Self.place(payload["sourceLocation"], root: root)
                         )
                         continue
+                    }
+                    switch Self.text(payload["kind"]) {
+                    case "runStarted": isUnended = true
+                    case "runEnded": isUnended = false
+                    default: break
                     }
                     if Self.isFailure(payload), let test = Self.text(payload["testID"]).flatMap({ tests[$0] }) { failed.insert(test) }
                     guard let id = Self.text(payload["testID"]), let test = tests[id], let instant = Swift.Double(payload["instant"]["absolute"])
@@ -44,6 +52,8 @@
                 self.ended = ended
                 self.failed = failed
                 self.running = last.flatMap { started[$0] == nil ? nil : tests[$0] }
+                self.unended = started.sorted { ($0.value, $0.key) < ($1.value, $1.key) }.compactMap { tests[$0.key] }
+                self.isUnended = isUnended
             }
         }
     }

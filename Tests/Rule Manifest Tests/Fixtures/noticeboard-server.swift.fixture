@@ -1,0 +1,47 @@
+// swift-tools-version: 6.4
+
+import PackageDescription
+
+let package = Package(
+    name: "noticeboard-server",
+    platforms: [.macOS(.v27)],
+    products: [
+        .library(name: "Noticeboard Server", targets: ["Noticeboard Server"]),
+        .executable(name: "noticeboard-server", targets: ["noticeboard-server"]),
+    ],
+    dependencies: [
+        .package(name: "noticeboard", path: ".."),
+        .package(url: "https://github.com/rule-codes/http-server", branch: "main", traits: ["Socket"]),
+        .package(url: "https://github.com/rule-codes/postgresql", branch: "main", traits: ["Socket"]),
+    ],
+    targets: [
+        .target(
+            name: "Noticeboard Server",
+            dependencies: [
+                .product(name: "Noticeboard Store", package: "noticeboard"),
+                .product(name: "Noticeboard MCP", package: "noticeboard"),
+                .product(name: "HTTP Server", package: "http-server"),
+                .product(name: "PostgreSQL", package: "postgresql"),
+            ]
+        ),
+        .executableTarget(
+            name: "noticeboard-server",
+            dependencies: [.target(name: "Noticeboard Server")]
+        ),
+    ],
+    swiftLanguageModes: [.v6]
+)
+
+for target in package.targets where ![.system, .binary, .plugin, .macro].contains(target.type) {
+    target.swiftSettings =
+        (target.swiftSettings ?? []) + [
+            .strictMemorySafety(),
+            .enableUpcomingFeature("ExistentialAny"),
+            .enableUpcomingFeature("InternalImportsByDefault"),
+            .enableUpcomingFeature("MemberImportVisibility"),
+            .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            .enableUpcomingFeature("InferIsolatedConformances"),
+            .enableExperimentalFeature("Lifetimes"),
+            .treatAllWarnings(as: .error),
+        ]
+}

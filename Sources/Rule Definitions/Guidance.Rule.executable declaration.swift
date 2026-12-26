@@ -30,7 +30,7 @@
                     ),
                     .passes(
                         "an app with its scene body",
-                        at: "Hosts/Guestbook/App.swift",
+                        at: "Hosts/Noticeboard/App.swift",
                         "import SwiftUI\n@main struct App: SwiftUI.App { var body: some Scene { WindowGroup { Text(\"\") } } }"
                     ),
                     .outside(

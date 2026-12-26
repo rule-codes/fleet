@@ -56,27 +56,27 @@
             func `a server or app leaf that opens the database over its driver composes the store`() {
                 let server = Lint.Rule.`shell store`.findings(
                     """
-                    let package = Package(name: "guestbook-server", dependencies: [.package(name: "guestbook", path: "..")], targets: [
-                        .target(name: "Guestbook Server", dependencies: [
-                            .product(name: "Guestbook Store", package: "guestbook"),
+                    let package = Package(name: "noticeboard-server", dependencies: [.package(name: "noticeboard", path: "..")], targets: [
+                        .target(name: "Noticeboard Server", dependencies: [
+                            .product(name: "Noticeboard Store", package: "noticeboard"),
                             .product(name: "PostgreSQL", package: "postgresql"),
                         ]),
-                        .executableTarget(name: "guestbook-server", dependencies: [.target(name: "Guestbook Server")]),
+                        .executableTarget(name: "noticeboard-server", dependencies: [.target(name: "Noticeboard Server")]),
                     ])
                     """,
-                    at: "guestbook-server/Package.swift"
+                    at: "noticeboard-server/Package.swift"
                 )
                 let app = Lint.Rule.`shell store`.findings(
                     """
-                    let package = Package(name: "guestbook-app", dependencies: [.package(name: "guestbook", path: "..")], targets: [
-                        .target(name: "Guestbook App", dependencies: [
-                            .product(name: "Guestbook Store", package: "guestbook"),
+                    let package = Package(name: "noticeboard-app", dependencies: [.package(name: "noticeboard", path: "..")], targets: [
+                        .target(name: "Noticeboard App", dependencies: [
+                            .product(name: "Noticeboard Store", package: "noticeboard"),
                             .product(name: "SQLite", package: "sqlite"),
                         ]),
-                        .target(name: "Guestbook SwiftUI", dependencies: [.product(name: "Guestbook Store", package: "guestbook")]),
+                        .target(name: "Noticeboard SwiftUI", dependencies: [.product(name: "Noticeboard Store", package: "noticeboard")]),
                     ])
                     """,
-                    at: "guestbook-app/Package.swift"
+                    at: "noticeboard-app/Package.swift"
                 )
                 #expect(server.isEmpty)
                 #expect(app.map(\.location.line) == [6])

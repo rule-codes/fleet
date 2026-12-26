@@ -7,6 +7,7 @@
     import Process
     import Process_Current
     package import Rule
+    import Rule_Composition
     import Rule_Conformance
     import Rule_Counted
     import Rule_Reason
@@ -428,7 +429,7 @@
                 }
                 guard refused else {
                     let errors = diagnostics.filter(\.error)
-                    return (answers, errors.isEmpty ? [.init(file: try Rule.Application.Compose.path(dependency), line: 0, error: true, message: Self.tail(build.err + build.out))] : errors)
+                    return (answers, errors.isEmpty ? [.init(file: try Rule.Application.Compose.path(dependency), line: 0, error: true, message: Self.said(build.err + "\n" + build.out))] : errors)
                 }
             }
             throw .process("the probe did not settle in 8 builds")
@@ -443,7 +444,7 @@
         ) async throws(Rule::Rule.Error) -> [Rule::Rule.Conformance.Question: Rule::Rule.Conformance.Answer] {
             let result = try await asked(questions, dependency: dependency, products: products, modules: modules, probe: probe)
             if let failure = result.failure {
-                throw .process("the package does not build: " + failure.prefix(5).map { "\($0.file):\($0.line): \($0.message)" }.joined(separator: "; "))
+                throw .process(Self.unbuilt(failure, at: dependency))
             }
             return result.answers
         }
@@ -502,7 +503,7 @@
                     remaining.removeAll { $0.subject.file == file }
                 }
                 if !blamed {
-                    let why = unattributed.first.map { "\($0.file):\($0.line): \($0.message)" } ?? Self.tail(build.err + build.out)
+                    let why = unattributed.first.map { "\($0.file):\($0.line): \($0.message)" } ?? Self.said(build.err + "\n" + build.out)
                     for addition in remaining { failed[addition] = "the copy does not build: \(why)" }
                     return failed
                 }
@@ -553,7 +554,7 @@
 
         static func traits(of package: Swift.String) async throws(Rule::Rule.Error) -> [Swift.String] {
             let dump = try await Rule.Application.Sweep.Lint.run(["swift", "package", "--package-path", package, "dump-package"])
-            guard dump.code == 0 else { throw .process("the manifest of \(package) does not evaluate: " + Self.tail(dump.err)) }
+            guard dump.code == 0 else { throw .process("the manifest does not evaluate: " + Self.said(dump.err)) }
             return try Self.traits(dumped: dump.out)
         }
 
@@ -617,6 +618,25 @@
             } catch {
                 throw .filesystem("cannot resolve \(path): \(error)")
             }
+        }
+
+        static func said(_ output: Swift.String) -> Swift.String {
+            let lines = Rule::Rule.Composition.Log.plain(output).split(separator: "\n")
+            var errors: [Swift.Substring] = []
+            for line in lines where (line.hasPrefix("error: ") || line.contains(": error: ")) && !errors.contains(line) {
+                errors.append(line)
+            }
+            return (errors.isEmpty ? Swift.Array(lines.suffix(5)) : Swift.Array(errors.prefix(5))).joined(separator: " ")
+        }
+
+        static func unbuilt(_ failure: [Rule::Rule.Conformance.Diagnostic], at root: Swift.String) -> Swift.String {
+            let told = failure.prefix(5).map { diagnostic in
+                guard diagnostic.line > 0 else { return diagnostic.message }
+                let file = diagnostic.file.description
+                let place = file.hasPrefix("\(root)/") ? Swift.String(file.dropFirst(root.count + 1)) : file
+                return "error: \(diagnostic.message) (\(place):\(diagnostic.line))"
+            }
+            return "the package does not build: " + told.joined(separator: "; ")
         }
 
         static func tail(_ text: Swift.String) -> Swift.String {

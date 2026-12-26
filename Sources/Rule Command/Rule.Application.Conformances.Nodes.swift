@@ -45,7 +45,7 @@
                     return nodes
                 }
                 guard answered.count > known else {
-                    let why = failure.map { "\($0.file):\($0.line): \($0.message)" } ?? Rule.Application.Conformances.tail(build.err + build.out)
+                    let why = failure.map { "\($0.file):\($0.line): \($0.message)" } ?? Rule.Application.Conformances.said(build.err + "\n" + build.out)
                     throw .process("the copy that asks which stored types are syntax nodes does not build: \(why)")
                 }
             }

@@ -238,7 +238,7 @@
             let renamed = renamed(in: member).map { Self.literal("\($0)") }.joined(separator: ", ")
             let raised =
                 raisedTriple(of: member).map {
-                    "settings.append(.unsafeFlags([\"-target\", \(Self.literal($0))], .when(platforms: [.macOS])))"
+                    "settings.append(.unsafeFlags([\"-Xfrontend\", \"-target\", \"-Xfrontend\", \(Self.literal($0))], .when(platforms: [.macOS])))"
                 } ?? ""
             var twins = ""
             for twin in member.twins {

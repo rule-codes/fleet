@@ -165,7 +165,9 @@
             let raised = "apple-macosx14.0\"], .when(platforms: [.macOS])))"
             let older = `Rule.Composition Tests`.optics(macOS: 12)
             let testing: Version.Tools = .init(major: 14, minor: 0)
-            #expect(try Rule.Composition([older], testing: testing).addition(to: older).contains(raised))
+            let addition = try Rule.Composition([older], testing: testing).addition(to: older)
+            #expect(addition.contains(raised))
+            #expect(addition.contains("[\"-Xfrontend\", \"-target\", \"-Xfrontend\", \""))
             #expect(!(try Rule.Composition([optics], testing: testing).addition(to: optics).contains("-target")))
             #expect(!(try Rule.Composition([older]).addition(to: older).contains("-target")))
         }

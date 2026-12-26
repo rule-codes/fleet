@@ -44,7 +44,8 @@
                 in: composed,
                 log: "\(root)/build.log"
             )
-            #expect(build.status == .exited(code: 0), "\(build.text)")
+            let errors = build.text.split(whereSeparator: \.isNewline).filter { $0.contains("error:") }
+            #expect(build.status == .exited(code: 0), "\(errors.joined(separator: "\n"))")
         }
     }
 #endif

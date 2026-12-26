@@ -116,7 +116,6 @@
                 .enable(.`lock value escape`),
                 .enable(.`legacy lock`),
                 .enable(.`nonstandard lock`),
-                .enable(.`lock without reason`),
                 .enable(.`detached task`),
                 .enable(.`discarded task`),
                 .enable(.`unchecked sendable without reason`),

@@ -10,12 +10,10 @@
             let kind: `Concurrency Lock Kind`
         }
 
-        let local: Swift::Bool
         private(set) var stored: [Stored] = []
         private(set) var boxes: [AbsolutePosition] = []
 
-        init(in tree: SourceFileSyntax, local: Swift::Bool = false) {
-            self.local = local
+        init(in tree: SourceFileSyntax) {
             Lint.Syntax.walk(in: tree) { node in
                 if let declaration = node.as(VariableDeclSyntax.self) {
                     collect(declaration)
@@ -27,17 +25,11 @@
         }
 
         private mutating func collect(_ node: VariableDeclSyntax) {
-            guard local || concurrencyIsKept(node) else { return }
+            guard concurrencyIsKept(node) else { return }
             for binding in node.bindings where concurrencyIsStored(binding) {
-                guard let kind = `Concurrency Lock Kind`(binding: binding) ?? unsafeKind(binding) else { continue }
+                guard let kind = `Concurrency Lock Kind`(binding: binding) else { continue }
                 stored.append(Stored(position: node.positionAfterSkippingLeadingTrivia, kind: kind))
             }
-        }
-
-        private func unsafeKind(_ binding: PatternBindingSyntax) -> `Concurrency Lock Kind`? {
-            guard local, let call = binding.initializer?.value.as(UnsafeExprSyntax.self)?.expression.as(FunctionCallExprSyntax.self)
-            else { return nil }
-            return `Concurrency Lock Kind`(call: call)
         }
 
         private mutating func collect(_ node: ClassDeclSyntax) {

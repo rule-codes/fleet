@@ -9,7 +9,6 @@
                 .`isolation assumption`,
                 .`legacy lock`,
                 .`lock value escape`,
-                .`lock without reason`,
                 .`nonstandard lock`,
                 .`retained self in task loop`,
                 .`state split across await`,

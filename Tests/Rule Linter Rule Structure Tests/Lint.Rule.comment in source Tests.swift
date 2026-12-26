@@ -417,7 +417,7 @@
         func `a reason under disable next is admitted on a local lock and in Test Support`() {
             let local = """
                 func never() {
-                    // swift-linter:disable:next lock without reason
+                    // swift-linter:disable:next nonstandard lock
                     // REASON: the continuation is resumed once, from any thread.
                     let waiting = Mutex(0)
                 }

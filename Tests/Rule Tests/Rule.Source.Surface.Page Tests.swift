@@ -536,15 +536,6 @@
             #expect(!Self.passes("legacy lock", at: "NSRecursiveLock()", in: text))
         }
 
-        @Test func `a recursive lock still asks for its reason in a fork`() {
-            let text = """
-                public final class Isolated<Value> {
-                    private let lock = NSRecursiveLock()
-                }
-                """
-            #expect(!Self.passes("lock without reason", at: "private let", in: text))
-        }
-
         static func yielding(_ member: Swift.String) -> Swift.String {
             """
             extension Task where Success == Never, Failure == Never {

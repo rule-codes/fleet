@@ -57,6 +57,7 @@
             case reuse(Reuse)
             case remember(Remember)
             case list(List)
+            case outside(Outside)
         }
     }
 
@@ -98,9 +99,6 @@
             return heads
         }
 
-        static func graph(_ file: Swift.String) throws(Rule::Rule.Error) -> [Rule::Rule.Composition.Plan.Node] {
-            (try read(file).array ?? []).map(Rule::Rule.Composition.Plan.Node.init(json:))
-        }
         static func renames(in heads: [Swift.String: Head]) -> Rule::Rule.Sweep.Renames {
             var present: [Swift.String: Rule::Rule.Repository.Slug] = [:]
             for (name, head) in heads {
@@ -109,6 +107,9 @@
             return .init(present)
         }
 
+        static func graph(_ file: Swift.String) throws(Rule::Rule.Error) -> [Rule::Rule.Composition.Plan.Node] {
+            (try read(file).array ?? []).map(Rule::Rule.Composition.Plan.Node.init(json:))
+        }
 
         static let tries = 4
 
@@ -211,12 +212,13 @@
         static func fetch(
             _ names: [Swift.String],
             heads: [Swift.String: Head],
-            into directory: Swift.String
+            into directory: Swift.String,
+            site: Swift.String = "https://github.com"
         ) async -> [(name: Swift.String, error: Swift.String)] {
             let outcomes: [Swift.String?] = await Async.Fanout(jobs: 16).map(names) { name in
                 guard let head = heads[name] else { return "the heads do not name it" }
                 do throws(Rule::Rule.Error) {
-                    try await fetch(name, at: head, into: directory)
+                    try await fetch(name, at: head, into: directory, site: site)
                     return nil
                 } catch {
                     return "\(error)"
@@ -232,7 +234,7 @@
             .init(
                 name: "sweep",
                 abstract:
-                    "The steps of the fleet sweep: heads, fetch, graph, plan, groups, part, lint, checks, reports, choose, package, reason, harness, push, expectations, lint-id, claim, keep, probe, fixture, judge, alarm, settle, moved, start, loosened, harness-record, last, going, devices, macos, credential, skip, expiry, checkout, build, within, failures, database, server, reader, reuse, remember and list."
+                    "The steps of the fleet sweep: heads, fetch, graph, plan, groups, part, lint, checks, reports, choose, package, reason, harness, push, expectations, lint-id, claim, keep, probe, fixture, judge, alarm, settle, moved, start, loosened, harness-record, last, going, devices, macos, credential, skip, expiry, checkout, build, within, failures, database, server, reader, reuse, remember, list and outside."
             )
         }
 
@@ -509,6 +511,12 @@
                         initial: { .init() },
                         map: Self.list
                     )
+                    Command::Command.Subcommand.Case(
+                        "outside",
+                        help: .init(abstract: "Resolve a list of commits anew and name each package from outside whose version is no longer the list's."),
+                        initial: { .init() },
+                        map: Self.outside
+                    )
                 }
             }
         }
@@ -694,6 +702,10 @@
             case .list(var command):
                 try await command.run()
                 self = .list(command)
+
+            case .outside(var command):
+                try await command.run()
+                self = .outside(command)
             }
         }
     }

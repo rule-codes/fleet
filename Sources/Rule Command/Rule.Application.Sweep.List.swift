@@ -15,6 +15,7 @@
             package var snapshot: Swift.String = ""
             package var replaced: [Swift.String] = []
             package var sweeps: Swift.String = "work/sweeps"
+            package var named: Swift.Bool = false
         }
     }
 
@@ -32,7 +33,8 @@
                     sweep keep pushes it from; the digest is the SHA-256 of that file, so one digest is always one list. \
                     A sweep started with the digest as its input list measures the rows, each package and everything \
                     beneath it at the commits and versions of the list, whatever main does meanwhile. The last line is \
-                    the digest. The exit status is 0, or 2 when the list is refused or could not be written.
+                    the digest. With --named, the digest also goes to lists/named: while that file is there, sweep-outside.yml \
+                    compares the list once a day with a fresh resolve. The exit status is 0, or 2 when the list is refused or could not be written.
                     """
             )
         }
@@ -51,6 +53,7 @@
                     placeholder: "directory",
                     help: .init(abstract: "A checkout of the branch sweeps (default: work/sweeps).")
                 )
+                Command::Command.Flag(\.named, name: .long(.literal("named")), help: .init(abstract: "Compare this list once a day with a fresh resolve, in place of the one named before."))
                 Command::Command.Positional<Self, Swift.String>(\.snapshot, name: "snapshot", placeholder: "file", help: .init(abstract: "The list, as rule codes tag writes it."))
             }
         }
@@ -61,6 +64,7 @@
                 let file = try Rule::Rule.Sweep.List.file(list.digest)
                 try Rule.Application.Compose.make("\(sweeps)/lists")
                 try Rule.Application.Compose.write(list.text, at: "\(sweeps)/\(file)")
+                if named { try Rule.Application.Compose.write(list.digest + "\n", at: "\(sweeps)/lists/named") }
                 print("\(list.repositories.count) repositories, \(list.rows.count) of them rows, and \(list.versions.count) packages from outside, in \(sweeps)/\(file)")
                 print(list.digest)
             } catch {

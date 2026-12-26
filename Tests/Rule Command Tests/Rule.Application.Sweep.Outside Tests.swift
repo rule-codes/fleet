@@ -1,0 +1,81 @@
+#if Command
+    import Command
+    import File_System
+    import Rule
+    import Rule_Composition
+    import Rule_Sweep
+    import Testing
+
+    @testable import Rule_Command
+
+    extension Rule.Application.Sweep.Outside {
+        @Suite struct Test {
+            static func run(_ command: [Swift.String], in directory: Swift.String) async throws -> Swift.String {
+                try await `Rule.Application.Sweep.Pinned Tests`.run(command, in: directory)
+            }
+
+            static func release(_ version: Swift.String, of name: Swift.String, in directory: Swift.String) async throws {
+                let root = "\(directory)/\(name)"
+                if version == "1.0.0" { _ = try await `Rule.Application.Sweep.Form Tests`.package(name, taking: "", in: directory) }
+                try Rule.Application.Compose.write("public let version = \"\(version)\"\n", at: "\(root)/Sources/\(name)_module/version.swift")
+                _ = try await `Rule.Application.Sweep.Pinned Tests`.commit(in: root)
+                _ = try await run(["git", "tag", version], in: root)
+            }
+
+            static func package(_ name: Swift.String, taking others: [Swift.String], in directory: Swift.String) async throws -> Swift.String {
+                _ = try await `Rule.Application.Sweep.Form Tests`.package(name, taking: "", in: directory)
+                let manifest = "\(directory)/\(name)/Package.swift"
+                let text = try Rule::Rule.Composition.text(at: File.Path(manifest))
+                try Rule.Application.Compose.write(text.replacing("dependencies: [],\n", with: "dependencies: [\(others.joined(separator: ", "))],\n"), at: manifest)
+                try Rule.Application.Compose.write("public let taken = \(others.count)\n", at: "\(directory)/\(name)/Sources/\(name)_module/taken.swift")
+                return try await `Rule.Application.Sweep.Pinned Tests`.commit(in: "\(directory)/\(name)")
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a package from outside that gets a new version is found with both versions and its takers`() async throws {
+                let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-outside-tests", key: "", suffix: "")
+                let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-outside-"))"
+                defer { Rule.Application.Sweep.remove(work) }
+                let (elsewhere, origin) = ("\(work)/elsewhere", "\(work)/origin/rule-codes")
+                try await Self.release("1.0.0", of: "log", in: elsewhere)
+                let address = "\"file://\(elsewhere)/log\""
+                let shas = [
+                    ("app", try await Self.package("app", taking: [".package(url: \"https://github.com/rule-codes/core\", branch: \"main\")"], in: origin)),
+                    ("core", try await Self.package("core", taking: [".package(url: \(address), from: \"1.0.0\")"], in: origin)),
+                    ("kept", try await Self.package("kept", taking: [".package(url: \(address), \"1.0.0\"..<\"1.2.0\")"], in: origin)),
+                    ("leaf", try await Self.package("leaf", taking: [], in: origin)),
+                ]
+                func list(of names: Swift.Set<Swift.String>) async throws -> Rule::Rule.Sweep.List {
+                    let shas = shas.filter { names.contains($0.0) }
+                    let members = try await Rule.Application.Tag.members(shas.map(\.0), at: shas.map { .init(sha: $0.1) }, tested: names, in: "\(work)/fleet", site: "\(work)/origin")
+                    let rows = shas.map { #"{"name":"\#($0.0)","sha":"\#($0.1)","role":"row"}"# }
+                    let packages = try await Rule.Application.Tag.packages(of: members, in: "\(work)/first", cache: "\(work)/cache")
+                    return try .init(try Rule::Rule.Sweep.List(json: "[\(rows.joined(separator: ","))]").entries + packages)
+                }
+                func lines(_ list: Rule::Rule.Sweep.List) async throws -> [Swift.String] {
+                    try await Rule.Application.Sweep.Outside.lines(of: list, in: "\(work)/outside", site: "\(work)/origin")
+                }
+
+                let same = try await list(of: ["app", "core", "leaf"])
+                #expect(same.versions.keys.sorted() == ["elsewhere/log"])
+                #expect(try await lines(same) == [])
+                let every = try await list(of: ["app", "core", "kept", "leaf"])
+                #expect(try await lines(every) == [])
+
+                try await Self.release("1.1.0", of: "log", in: elsewhere)
+                let moved = try await lines(same)
+                #expect(moved.count == 1)
+                #expect(moved.first?.hasPrefix("elsewhere/log: the list has 1.0.0 (") == true)
+                #expect(moved.first?.contains("a new user gets 1.1.0 (") == true)
+                #expect(moved.first?.hasSuffix("taken by 2 of the list's packages, themselves or beneath them") == true)
+
+                let later = try await list(of: ["app", "core", "kept", "leaf"])
+                try await Self.release("1.2.0", of: "log", in: elsewhere)
+                let alone = try await lines(later)
+                #expect(alone.count == 1)
+                #expect(alone.first?.hasPrefix("core alone: elsewhere/log: the list has 1.1.0 (") == true)
+                #expect(alone.first?.contains("a new user gets 1.2.0 (") == true)
+            }
+        }
+    }
+#endif

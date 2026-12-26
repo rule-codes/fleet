@@ -11,7 +11,11 @@
 
     extension Rule.Application.Sweep.Part.Run {
         @Suite struct Test {
-            static func results(of script: Swift.String, silence: Swift.Int = 900) async throws -> [Swift.String: Sweep::Sweep.Result] {
+            static func results(
+                of script: Swift.String,
+                silence: Swift.Int = 900,
+                alpha platforms: Swift.String = ""
+            ) async throws -> [Swift.String: Sweep::Sweep.Result] {
                 let work = "/tmp/rule-sweep-part-\(Swift.Int.random(in: 0..<1_000_000_000))"
                 defer { Rule.Application.Sweep.remove(work) }
                 try Rule.Application.Compose.make("\(work)/logs")
@@ -22,7 +26,7 @@
                 )
                 try Rule.Application.Compose.write(#"[{"name":"alpha","sha":""},{"name":"beta","sha":""}]"#, at: "\(work)/heads.json")
                 try Rule.Application.Compose.write(
-                    #"[{"name":"alpha","files":1,"deps":[]},{"name":"beta","files":1,"deps":[]}]"#,
+                    #"[{"name":"alpha","files":1,"deps":[],"platforms":"\#(platforms)"},{"name":"beta","files":1,"deps":[]}]"#,
                     at: "\(work)/graph.json"
                 )
                 try Rule.Application.Compose.write(
@@ -72,6 +76,29 @@
                         """#
                 )
                 #expect(results.mapValues(\.detail) == ["alpha": "a", "beta": "its sources do not compile: beta"])
+            }
+
+            @Test
+            func `a package for other platforms is offplatform, although its sources do not compile here`() async throws {
+                let results = try await Self.results(
+                    of: #"""
+                        printf '{"name":"alpha","state":"red","detail":"its sources do not compile: alpha"}\n{"name":"beta","state":"green","detail":""}\n' > composed/results.jsonl
+                        exit 1
+                        """#,
+                    alpha: "apple"
+                )
+                #expect(results["alpha"]?.state == .offplatform)
+                #expect(results["alpha"]?.detail == "its inventory row names platforms apple, not linux")
+            }
+
+            @Test
+            func `no stored result is reused for a package for other platforms`() {
+                let nodes: [Rule.Composition.Plan.Node] = [
+                    .init(name: "alpha", kind: nil, files: 1, dependencies: [], platforms: ["apple"]),
+                    .init(name: "beta", kind: nil, files: 1, dependencies: []),
+                ]
+                #expect(Rule.Application.Sweep.Reuse.reusable(["alpha", "beta"], nodes: nodes, on: "linux-release") == ["beta"])
+                #expect(Rule.Application.Sweep.Reuse.reusable(["alpha", "beta"], nodes: nodes, on: "macos") == ["alpha", "beta"])
             }
 
             static func absent(

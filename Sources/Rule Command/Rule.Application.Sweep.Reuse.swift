@@ -115,7 +115,8 @@
                 let names = nodes.map(\.name).filter { tested.contains($0) || (tested.isEmpty && !narrow) }
                 var reused: [Sweep::Sweep.Result] = []
                 if !full, !machine.isEmpty {
-                    reused = try await results(of: names, heads: heads, nodes: nodes, on: listing)
+                    let reusable = package ? names : Self.reusable(names, nodes: nodes, on: platform)
+                    reused = try await results(of: reusable, heads: heads, nodes: nodes, on: listing)
                 }
                 let done = Swift.Set(reused.map(\.name))
                 let going = full || listing != nil ? [:] : try underway(heads: heads).filter { !done.contains($0.key) }
@@ -129,6 +130,12 @@
                 Console.Output.error("rule codes sweep reuse: \(error)\n")
                 Process.Exit.normal(2)
             }
+        }
+
+        static func reusable(_ names: [Swift.String], nodes: [Rule::Rule.Composition.Plan.Node], on platform: Swift.String) -> [Swift.String] {
+            let os = platform.hasPrefix("linux") ? "linux" : "apple"
+            let elsewhere = Swift.Set(nodes.filter { !$0.runs(on: os) }.map(\.name))
+            return names.filter { !elsewhere.contains($0) }
         }
 
         func underway(heads: [Swift.String: Rule.Application.Sweep.Head]) throws(Rule::Rule.Error) -> [Swift.String: Swift.String] {

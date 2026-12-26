@@ -117,11 +117,6 @@
             let own = Self.declared(try Rule.Application.Sweep.lines("\(work)/composed/tests.jsonl"), among: plan.tested)
             let named = Swift.Set(own.values.joined()).union(plan.tested.map { Package::Package.Module(of: Self.suite(of: $0)).name })
             for name in plan.tested where !done.contains(name) && !removed.contains(name) {
-                if offplatform.contains(name) {
-                    let platforms = graph[name]?.platforms.joined(separator: ",") ?? ""
-                    say(name, .offplatform, "its inventory row names platforms \(platforms), not \(platform.hasPrefix("linux") ? "linux" : "apple")")
-                    continue
-                }
                 if command.untested.contains(name) {
                     say(name, .excepted, "an exception of this platform leaves its tests out")
                     continue
@@ -934,6 +929,10 @@
                 print("build \(builds) of the part: \(plan.tested.count) repositories tested, \(plan.members.count) members")
             }
             let division = Rule::Rule.Composition.Plan.Division(nodes: graph)
+            for name in plan.tested where offplatform.contains(name) {
+                let platforms = graph[name]?.platforms.joined(separator: ",") ?? ""
+                say(name, .offplatform, "its inventory row names platforms \(platforms), not \(platform.hasPrefix("linux") ? "linux" : "apple")")
+            }
             let built = try await build(fleet: fleet, logs: logs)
             guard built.lost == nil else {
                 let reason = built.lost ?? ""

@@ -115,7 +115,13 @@
                     or holds an older interface of a package than the one taken, a line says so. \
                     \(Growth.Allowance.push.lines) lines because \(Growth.Allowance.push.reason). It does not see \
                     growth of \(Growth.Allowance.push.lines) lines or less at a time, misplaced code that takes the \
-                    place of as much code, or growth in a new or renamed target.
+                    place of as much code, or growth in a new or renamed target. \
+                    With --changed, the hand-written allocation counts under Tests/Allocations are compiled when the change \
+                    touches them or a target they use, against the build that `swift build` left in .build. An error that \
+                    origin/main does not have is an error; one it has too is a note, and so is a build that is missing or \
+                    older than the change. Whether the counts still hold, and coverage and conformances, are not checked \
+                    here: each builds the package anew, so `rule codes allocations --count`, `rule codes coverage` and \
+                    `rule codes conformances` check them, and the sweep does.
                     """
             )
         }
@@ -256,9 +262,16 @@
             if changed {
                 let comparison = try Comparison(at: root, git: git)
                 if comparison.files.isEmpty {
-                    for line in messages { print(line) }
-                    print(comparison.empty(subject: "\(origin)@\(revision.prefix(12))", messages: messages.count))
-                    return messages.isEmpty ? 0 : 1
+                    let counted = comparison.removed ? await Counted.measure(at: root, git: git) : Counted()
+                    for line in counted.notes + messages + counted.failing { print(line) }
+                    print(
+                        comparison.empty(
+                            subject: "\(origin)@\(revision.prefix(12))",
+                            messages: messages.count,
+                            counts: counted.failing.count
+                        )
+                    )
+                    return messages.isEmpty && counted.failing.isEmpty ? 0 : 1
                 }
                 only = Swift.Set(comparison.files.compactMap(Git.Path.init(rawValue:)))
             }
@@ -394,7 +407,9 @@
             unread = unread || growth.unread
             let lower = await Lower.measure(at: root, git: git)
             lines += lower.said
-            let faults = messages + growth.failing
+            let counted = changed ? await Counted.measure(at: root, git: git) : Counted()
+            lines += counted.notes
+            let faults = messages + growth.failing + counted.failing
             let code = Self.code(
                 Rule::Rule.CI.Command.Source.Policy.strict.code(
                     status: Rule::Rule.Source.Report.Status(parsed, expected: parsed.commitment),

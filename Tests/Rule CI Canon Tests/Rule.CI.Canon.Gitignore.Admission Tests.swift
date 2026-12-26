@@ -69,6 +69,7 @@
                 "Sources/A Guidance/Texts/a/references/b.md", "Tests/A Tests/Migrations.lock", "rule-a-server/Package.swift",
                 ".gitattributes", "a-release/Package.swift", "a-release/Sources/a-release/main.swift",
                 "Sources/A Content/Posts/a.md",
+                "Fonts/A/A-Regular.ttf", "Fonts/A/LICENSE.txt",
             ]
 
             @Test(.timeLimit(.minutes(1)))
@@ -84,7 +85,7 @@
                 for path in Self.product {
                     #expect(try Self.git(["check-ignore", "-q", "--no-index", path], in: directory) == 1, "\(path)")
                 }
-                for path in ["Sources/A/a.lock", "Sources/A/day.xml", "Sources/A Test Support/day.xml", "Sources/A/Texts/a.md", "a-release/Package.resolved"] {
+                for path in ["Sources/A/a.lock", "Sources/A/day.xml", "Sources/A Test Support/day.xml", "Sources/A/Texts/a.md", "a-release/Package.resolved", "script.txt", ".source/receipt.json"] {
                     #expect(try Self.git(["check-ignore", "-q", "--no-index", path], in: directory) == 0, "\(path)")
                 }
             }

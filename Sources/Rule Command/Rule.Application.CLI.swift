@@ -19,7 +19,6 @@
             case standard(Rule::Rule.Application.Standard)
             case unused(Rule::Rule.Application.Unused)
             case waivers(Rule::Rule.Application.Waivers)
-            case growth(Rule::Rule.Application.Growth)
             case hops(Rule::Rule.Application.Hops)
             case hidden(Rule::Rule.Application.Hidden)
             case secrets(Rule::Rule.Application.Secrets)
@@ -141,12 +140,6 @@
                         help: .init(abstract: "List each place where the package's own code opts out of the check for data races."),
                         initial: { .init() },
                         map: Self.waivers
-                    )
-                    Command::Command.Subcommand.Case(
-                        "growth",
-                        help: .init(abstract: "Count the source lines of each target, and say which commits made one grow and which issues they name."),
-                        initial: { .init() },
-                        map: Self.growth
                     )
                     Command::Command.Subcommand.Case(
                         "hops",
@@ -315,10 +308,6 @@
             case .waivers(var command):
                 try await command.run()
                 self = .waivers(command)
-
-            case .growth(var command):
-                try await command.run()
-                self = .growth(command)
 
             case .hops(var command):
                 try await command.run()

@@ -32,9 +32,9 @@
 
         static func fault(
             in reason: Rule::Rule.Reason,
-            state: @Sendable (Rule.Application.Lint.Growth.Issue) async -> Rule.Application.Lint.Growth.Issue.State = { await Rule.Application.Fork.state(of: $0) }
+            state: @Sendable (Rule.Application.Issue) async -> Rule.Application.Issue.State = { await Rule.Application.Fork.state(of: $0) }
         ) async -> Swift.String? {
-            let issues = Rule.Application.Lint.Growth.Issue.named(in: reason.text) + Rule.Application.Lint.Growth.Issue.linked(in: reason.text)
+            let issues = Rule.Application.Issue.named(in: reason.text) + Rule.Application.Issue.linked(in: reason.text)
             guard !issues.isEmpty else { return "its reason names no issue as owner/name#number or its URL" }
             for issue in issues where await state(issue) != .closed { return nil }
             return "its reason names \(issues.map { "\($0.repository)#\($0.number)" }.joined(separator: ", ")), which is no open issue"

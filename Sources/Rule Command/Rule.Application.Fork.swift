@@ -227,8 +227,6 @@
     }
 
     extension Rule.Application.Fork {
-        typealias Issue = Rule.Application.Lint.Growth.Issue
-
         static func unfinished(
             _ accepted: Rule::Rule.Fork.Accepted,
             of subject: Rule::Rule.Fork.Oracle.Subject,
@@ -248,19 +246,19 @@
         static func fallbacks(
             of accepted: Rule::Rule.Fork.Accepted,
             packages: Rule::Rule.Inventory,
-            state: @Sendable (Issue) async -> Issue.State = { await Self.state(of: $0) }
+            state: @Sendable (Rule.Application.Issue) async -> Rule.Application.Issue.State = { await Self.state(of: $0) }
         ) async -> [Rule::Rule.Fork.Fallback] {
-            var states: [Issue: Issue.State] = [:]
+            var states: [Rule.Application.Issue: Rule.Application.Issue.State] = [:]
             var fallbacks: [Rule::Rule.Fork.Fallback] = []
             for difference in accepted.fallbacks {
                 var standings: [Rule::Rule.Fork.Fallback.Standing] = []
-                for issue in Issue.named(in: difference.text) + Issue.linked(in: difference.text) {
+                for issue in Rule.Application.Issue.named(in: difference.text) + Rule.Application.Issue.linked(in: difference.text) {
                     let name = "\(issue.repository)#\(issue.number)"
                     guard Self.isPackage(issue.repository, in: packages) else {
                         standings.append(.foreign(name))
                         continue
                     }
-                    let found: Issue.State = if let known = states[issue] { known } else { await state(issue) }
+                    let found: Rule.Application.Issue.State = if let known = states[issue] { known } else { await state(issue) }
                     states[issue] = found
                     switch found {
                     case .open: standings.append(.open(name))
@@ -278,8 +276,8 @@
             return row.repository.owner.lowercased() == "rule-codes" && row.kind != "control" && row.kind != "none"
         }
 
-        static func state(of issue: Issue) async -> Issue.State {
-            let state = await Issue.state(of: issue)
+        static func state(of issue: Rule.Application.Issue) async -> Rule.Application.Issue.State {
+            let state = await Rule.Application.Issue.state(of: issue)
             guard state == .unread else { return state }
             let address = "https://api.github.com/repos/\(issue.repository)/issues/\(issue.number)"
             do throws(Rule::Rule.Error) {
@@ -290,9 +288,9 @@
             }
         }
 
-        static func state(answer: Swift.String?, said: Swift.String) -> Issue.State {
+        static func state(answer: Swift.String?, said: Swift.String) -> Rule.Application.Issue.State {
             guard let answer else { return said.contains("returned error: 404") ? .closed : .unread }
-            return Rule.Application.Sweep.Start.parsed(answer).flatMap { Issue.State(rawValue: Swift.String($0["state"])) } ?? .unread
+            return Rule.Application.Sweep.Start.parsed(answer).flatMap { Rule.Application.Issue.State(rawValue: Swift.String($0["state"])) } ?? .unread
         }
     }
 

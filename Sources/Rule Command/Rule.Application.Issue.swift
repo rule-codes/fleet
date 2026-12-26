@@ -1,14 +1,14 @@
 #if Command
     import Rule
 
-    extension Rule.Application.Lint.Growth {
+    extension Rule.Application {
         package struct Issue: Sendable, Hashable {
             package let repository: Swift.String
             package let number: Swift.String
         }
     }
 
-    extension Rule.Application.Lint.Growth.Issue {
+    extension Rule.Application.Issue {
         static func named(in message: Swift.String) -> [Self] {
             message.split { !($0.isLetter || $0.isNumber || "_.-/#".contains($0)) }.compactMap { word in
                 let parts = word.split(separator: "#", omittingEmptySubsequences: false)
@@ -27,26 +27,11 @@
         }
 
         static func state(of issue: Self) async -> State {
-            await answer(of: issue).state
-        }
-
-        static func state(of issue: Self, at seconds: Swift.Int) async -> State {
-            let answer = await answer(of: issue)
-            return answer.state.standing(closed: answer.closed, at: seconds)
-        }
-
-        private static func answer(of issue: Self) async -> (state: State, closed: Swift.Int?) {
             let answer = await Rule.Application.Sweep.Claim.gh(
-                ["api", "repos/\(issue.repository)/issues/\(issue.number)", "--jq", ".state, .closed_at // empty"]
+                ["api", "repos/\(issue.repository)/issues/\(issue.number)", "--jq", ".state"]
             )
-            guard answer.code == 0 else { return (.unread, nil) }
-            return Self.answer(answer.out)
-        }
-
-        static func answer(_ text: Swift.String) -> (state: State, closed: Swift.Int?) {
-            let words = text.split(whereSeparator: \.isWhitespace)
-            let state = words.first.flatMap { State(rawValue: Swift.String($0)) } ?? .unread
-            return (state, words.dropFirst().first.flatMap { Rule.Application.Sweep.Claim.seconds(Swift.String($0)) })
+            guard answer.code == 0 else { return .unread }
+            return answer.out.split(whereSeparator: \.isWhitespace).first.flatMap { State(rawValue: Swift.String($0)) } ?? .unread
         }
     }
 #endif

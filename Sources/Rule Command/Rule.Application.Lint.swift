@@ -103,11 +103,6 @@
                     byte for byte the upstream's at that baseline. There --fix takes no file of the upstream away and neither \
                     removes nor changes a public declaration of the upstream; a repair that would is not applied, and a line \
                     names it. \
-                    Target growth is judged too, with --changed and without: the non-blank lines of Swift in each \
-                    target under `Sources`, test support aside, against where the branch left origin/main. A target \
-                    that grew by more than \(Growth.Allowance.push.lines) lines is an error in rule-works and in \
-                    rule, and a note elsewhere, when a commit that grew it names no open issue as owner/name#number, \
-                    or when the growth is not committed yet; an issue that cannot be read passes, and a line says so. \
                     For each function, initializer and computed property with a body of \(Rule::Rule.Compare.Declaration.body) lines \
                     or more that the working tree adds under Sources against where the branch left origin/main, the \
                     packages this package takes are asked, through census's public reading of declarations, for the words \
@@ -115,9 +110,6 @@
                     declaration and \(Rule::Rule.Compare.Candidates.push) of a push and asks whether one call to one would \
                     leave nothing of the body. It is no finding and changes no exit status. When census does not answer, \
                     or holds an older interface of a package than the one taken, a line says so. \
-                    \(Growth.Allowance.push.lines) lines because \(Growth.Allowance.push.reason). It does not see \
-                    growth of \(Growth.Allowance.push.lines) lines or less at a time, misplaced code that takes the \
-                    place of as much code, or growth in a new or renamed target. \
                     With --changed, the hand-written allocation counts under Tests/Allocations are compiled when the change \
                     touches them or a target they use, against the build that `swift build` left in .build. An error that \
                     origin/main does not have is an error; one it has too is a note, and so is a build that is missing or \
@@ -405,14 +397,11 @@
                 lines += ratchet.notes
                 unread = ratchet.unread
             }
-            let growth = await Growth.measure(at: root, of: repository, git: git)
-            lines += growth.notes
-            unread = unread || growth.unread
             let lower = await Lower.measure(at: root, git: git)
             lines += lower.said
             let counted = changed ? await Counted.measure(at: root, git: git) : Counted()
             lines += counted.notes
-            let faults = messages + growth.failing + counted.failing
+            let faults = messages + counted.failing
             let code = Self.code(
                 Rule::Rule.CI.Command.Source.Policy.strict.code(
                     status: Rule::Rule.Source.Report.Status(parsed, expected: parsed.commitment),

@@ -7,7 +7,7 @@
 
     @Suite struct `Rule.Application.Fork Tests` {
         typealias Fork = Rule.Application.Fork
-        typealias Issue = Rule.Application.Lint.Growth.Issue
+        typealias Issue = Rule.Application.Issue
 
         static let packages = Rule.Inventory(rows: [
             .init(repository: .init(owner: "rule-codes", name: "box"), kind: "composition"),

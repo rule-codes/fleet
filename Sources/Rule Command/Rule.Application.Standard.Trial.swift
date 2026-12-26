@@ -82,8 +82,8 @@
             let names = try await Rule.Application.Coverage.demangle(mangled)
             var closed: Swift.Set<Swift.String> = []
             for issue in Swift.Set(standard.omissions.compactMap(\.issue)) {
-                for named in Rule.Application.Lint.Growth.Issue.named(in: issue)
-                where await Rule.Application.Lint.Growth.Issue.state(of: named) == .closed { closed.insert(issue) }
+                for named in Rule.Application.Issue.named(in: issue)
+                where await Rule.Application.Issue.state(of: named) == .closed { closed.insert(issue) }
             }
             return .init(
                 declared: declared,

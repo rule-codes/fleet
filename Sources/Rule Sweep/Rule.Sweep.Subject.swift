@@ -5,30 +5,30 @@
 
     extension Rule.Sweep {
         package struct Subject: Swift.Sendable, Swift.Equatable {
-            package let content: Swift.String
-            package let beneath: [Swift.String: Swift.String]
-            package let outside: [Swift.String]
+            package let measured: Sweep::Sweep.Subject
 
             package init?(_ name: Swift.String, in graph: [Swift.String: Rule.Composition.Plan.Node]) {
                 let nodes = graph.mapValues { node in
                     Sweep::Sweep.Node(content: node.content, dependencies: node.dependencies, nested: node.nested, outside: node.outside)
                 }
                 guard let subject = Sweep::Sweep.Subject(name, in: nodes) else { return nil }
-                self.content = subject.content
-                self.beneath = subject.beneath
-                self.outside = subject.outside
+                self.measured = subject
             }
         }
     }
 
     extension Rule.Sweep.Subject {
+        package var content: Swift.String { measured.content }
+        package var beneath: [Swift.String: Swift.String] { measured.beneath }
+        package var outside: [Swift.String] { measured.outside }
+
         package func measurement(
             resolved: [Swift.String: Swift.String],
             compiler: Swift.String,
             machine: Swift.String,
             check: Swift.String
         ) -> Sweep::Sweep.Measurement {
-            .init(content: content, beneath: beneath, outside: resolved, compiler: compiler, machine: machine, check: check)
+            .init(of: measured, resolved: resolved, compiler: compiler, machine: machine, check: check)
         }
     }
 #endif

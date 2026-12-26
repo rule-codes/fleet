@@ -24,6 +24,7 @@
             package var interface: Swift.String = ""
             package var offer: Swift.String = ""
             package var catalogue: Swift.String = ""
+            package var released: Swift.String = ""
             package var local: Swift.Bool = false
             package var check: Swift.Bool = false
             package var write: Swift.Bool = false
@@ -82,7 +83,9 @@
                     Sources or Package.swift changed since the commit of rule.codes' interface record (without --check \
                     the command then stops and writes nothing), and README-LEFT-OUT or \
                     README-NOTICE when README.md has no `## Left out` or `## Notice` section but an earlier commit \
-                    of it had one. A repository the public inventory has no entry for, such as a private \
+                    of it had one. The install line names main, because main is what a reader of main can build; in the commit a \
+                    tag points at it names the package's version, as --released writes and checks it, and each of the \
+                    two is refused in the place of the other. A repository the public inventory has no entry for, such as a private \
                     one, is named on the standard error, for its README then lacks the lines the inventory gives. --check --json prints instead one JSON \
                     object, as coverage and conformances print theirs: package, state (green or red), the count of \
                     each finding under its code, and the counts of law functions and law bullets. The exit status is 0 when it printed the README or \
@@ -128,6 +131,12 @@
                     placeholder: "path",
                     help: .init(abstract: "A local copy of the published offer (default: fetched from rule.codes).")
                 )
+                Command::Command.Option(
+                    \.released,
+                    name: .long(.literal("released")),
+                    placeholder: "version",
+                    help: .init(abstract: "Make the README a release gets, whose install line names this version, such as 0.1.0 (default: that of main).")
+                )
                 Command::Command.Flag(
                     \.local,
                     name: .long(.literal("local")),
@@ -171,6 +180,7 @@
             if slug.owner.description == Rule.forks { return try fork(slug) }
             let package = try Rule.Application.Rename.text(at: Rule.Application.Compose.path("Package.swift"))
             let manifest = Rule::Rule.Readme.Manifest(package)
+            let version = released.isEmpty ? nil : try Rule.Application.Tag.Release.version(released)
             let row: Rule::Rule.Inventory.Row?
             let interface: Rule::Rule.Readme.Interface?
             var carried: [Rule::Rule.Readme.Clash] = []
@@ -228,7 +238,8 @@
                 clashes: try Rule::Rule.Readme.Clash.stated(row?.clash, of: slug),
                 carried: carried,
                 existing: existing,
-                earlier: earlier
+                earlier: earlier,
+                released: version
             )
             if write {
                 let handwritten = Rule::Rule.Readme.handwritten(in: existing)

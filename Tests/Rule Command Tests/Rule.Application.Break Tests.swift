@@ -172,6 +172,28 @@
                 _ = try await Rule.Application.Sweep.Lint.run(["kill", "\(other)"])
             }
 
+            @Test(arguments: [
+                (script: "printf 'no numbers\\n' >\"$1\"; exit 3", ending: "exit status 3", held: #"the times file held "no numbers\n""#),
+                (script: ": >\"$1\"; kill -KILL $$", ending: "ended by signal 9", held: #"the times file held """#),
+            ])
+            func `a run without processor time says how bash ended and what the times file held`(
+                script: Swift.String,
+                ending: Swift.String,
+                held: Swift.String
+            ) async throws {
+                let directory = "\(try Rule.Application.Test.Required.here(json: false).root)/.build/timed tests"
+                try Rule.Application.Compose.make(directory)
+                do throws(Rule::Rule.Error) {
+                    _ = try await Rule.Application.Break.Timed.run(["true"], script: script, times: "\(directory)/times-\(ending)")
+                    Issue.record("a run without processor time was measured")
+                } catch {
+                    let said = "\(error)"
+                    #expect(said.contains("bash ended with \(ending); "))
+                    #expect(said.contains(held))
+                    #expect(!said.contains("\n"))
+                }
+            }
+
             @Test func `a push reads one line for each unnoticed change, and their number`() {
                 let found = Rule::Rule.Break.Source("func a() {\n    if ready { go() }\n    stop()\n}", file: "Sources/Side.swift").breaks.filter { $0.kind != .body }
                 #expect(

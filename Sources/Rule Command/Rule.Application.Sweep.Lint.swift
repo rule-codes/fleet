@@ -235,25 +235,24 @@
         }
 
         static func run(_ program: [Swift.String]) async throws(Rule::Rule.Error) -> (code: Swift.Int, out: Swift.String, err: Swift.String) {
-            try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
-                let output: Process.Output
+            let output = try await ended(program)
+            let code: Swift.Int
+            switch output.status {
+            case .exited(let value): code = Swift.Int(value)
+            case .signaled(let signal), .stopped(let signal): code = 128 + Swift.Int(signal)
+            }
+            return (code, output.output, output.error)
+        }
+
+        static func ended(_ program: [Swift.String]) async throws(Rule::Rule.Error) -> Process.Output {
+            try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) -> Process.Output in
                 do throws(Process.Error) {
-                    output = try Process.Spawn.run(
+                    return try Process.Spawn.run(
                         .init(executable: Package.Manager.launcher, arguments: program, environment: Rule.Application.Sweep.Pinned.environment(naming: nil), stdout: .pipe, stderr: .pipe)
                     )
                 } catch {
                     throw .process("cannot run \(program.prefix(5).joined(separator: " ")): \(error)")
                 }
-                let code: Swift.Int
-                switch output.status {
-                case .exited(let value): code = Swift.Int(value)
-                case .signaled(let signal), .stopped(let signal): code = 128 + Swift.Int(signal)
-                }
-                return (
-                    code,
-                    Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self),
-                    Swift.String(decoding: output.stderr ?? [], as: Swift.UTF8.self)
-                )
             }
         }
     }

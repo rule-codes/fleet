@@ -95,19 +95,19 @@
             if let filter { arguments += ["--filter", filter] }
             let place = try Rule.Application.Compose.path(directory == "." ? root : "\(root)/\(directory)")
             let command = ["bash", "-c", Self.script(shown: filter == nil), "bash", times, "\(runaway)"] + arguments
-            let code = try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) -> Swift.Int32 in
+            let ended = try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) -> Process.Output in
                 do throws(Process.Error) {
-                    switch try Process.Spawn.run(.init(executable: "/usr/bin/env", arguments: command, directory: place)).status {
-                    case .exited(let value): return value
-                    case .signaled(let signal), .stopped(let signal): return 128 + signal
-                    }
+                    return try Process.Spawn.run(.init(executable: "/usr/bin/env", arguments: command, directory: place))
                 } catch {
                     throw .process("cannot run \(runner.path): \(error)")
                 }
             }
-            guard let processor = Rule::Rule.Limits.Cost.processor(try Rule.Application.Rename.text(at: Rule.Application.Compose.path(times))) else {
-                throw .unmeasured("bash gave no processor time for \(runner.path)")
+            let code: Swift.Int32
+            switch ended.status {
+            case .exited(let value): code = value
+            case .signaled(let signal), .stopped(let signal): code = 128 + signal
             }
+            let processor = try Rule.Application.Break.Timed.processor(times: times, of: runner.path, ended: ended)
             let stopped = Self.isRunaway(code: code, processor: processor, runaway: runaway)
             return (.init(try Self.records(events), root: root), processor, code, stopped)
         }

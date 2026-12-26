@@ -1,4 +1,5 @@
 #if Command
+    import Process
     import Rule
     import Rule_Limits
 
@@ -45,13 +46,35 @@
             times: Swift.String,
             contained: Swift.Bool = false
         ) async throws(Rule::Rule.Error) -> (code: Swift.Int, output: Swift.String, processor: Swift.Duration) {
-            let ended = try await Rule.Application.Sweep.Lint.run(
+            let ended = try await Rule.Application.Sweep.Lint.ended(
                 (contained ? ["setsid", "--wait", "bash", "-c", Self.contained, "bash"] : []) + ["bash", "-c", script, "bash", times] + limits + program
             )
-            guard let processor = Rule::Rule.Limits.Cost.processor(try Rule.Application.Rename.text(at: Rule.Application.Compose.path(times))) else {
-                throw .unmeasured("bash gave no processor time for \(program.prefix(3).joined(separator: " "))")
+            let processor = try processor(times: times, of: program.prefix(3).joined(separator: " "), ended: ended)
+            let code: Swift.Int
+            switch ended.status {
+            case .exited(let value): code = Swift.Int(value)
+            case .signaled(let signal), .stopped(let signal): code = 128 + Swift.Int(signal)
             }
-            return (ended.code, "\(ended.err)\n\(ended.out)", processor)
+            return (code, "\(ended.error)\n\(ended.output)", processor)
+        }
+
+        static func processor(
+            times: Swift.String,
+            of program: Swift.String,
+            ended: Process.Output
+        ) throws(Rule::Rule.Error) -> Swift.Duration {
+            let held: Swift.String
+            do throws(Rule::Rule.Error) {
+                let text = try Rule.Application.Rename.text(at: Rule.Application.Compose.path(times))
+                if let processor = Rule::Rule.Limits.Cost.processor(text) { return processor }
+                held = "the times file held \(Swift.String(reflecting: Swift.String(text.suffix(400))))"
+            } catch {
+                held = "\(error)"
+            }
+            throw .unmeasured(
+                "bash gave no processor time for \(program): bash ended with \(ended.exit); \(held); "
+                    + "the run wrote \(Swift.String(reflecting: Swift.String(ended.said.suffix(400))))"
+            )
         }
     }
 #endif

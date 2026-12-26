@@ -221,8 +221,9 @@
             stale: [Rule::Rule.Fork.Difference],
             of subject: Rule::Rule.Fork.Oracle.Subject
         ) -> Swift.String {
-            for difference in stale + accepted.unchecked { print(difference.message) }
-            return (stale + accepted.unchecked).map { $0.json(of: subject).serialize() + "\n" }.joined()
+            let lines = stale + accepted.faulty + accepted.unchecked
+            for difference in lines { print(difference.message) }
+            return lines.map { $0.json(of: subject).serialize() + "\n" }.joined()
         }
     }
 
@@ -353,6 +354,28 @@
                 return nil
             }
             return defaults(dumped: Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self))
+        }
+
+        static func tell(_ text: Swift.String) {
+            for line in Rule::Rule.Composition.Log.resolved(in: text) { print(line) }
+        }
+
+        static func declares(_ clone: Swift.String) async throws(Rule::Rule.Error) -> Swift.Bool {
+            let isNamed = Surface.entries(of: clone).contains { entry in
+                entry.hasPrefix("Package") && entry.hasSuffix(".swift") && Rule.CI.Command.text(atPath: "\(clone)/\(entry)")?.contains("traits") == true
+            }
+            guard isNamed else { return false }
+            return Rule::Rule.Fork.Traits(dump: try await dumped(clone)).isDeclared
+        }
+
+        static func dumped(_ checkout: Swift.String) async throws(Rule::Rule.Error) -> JSON {
+            let dump = try await Rule.Application.Errors.Found.swift(["package", "dump-package"], in: checkout, isStamped: false)
+            guard dump.code == 0 else { throw .process("swift package dump-package in \(checkout) exited with \(dump.code)") }
+            do throws(JSON.Error) {
+                return try JSON.parse(Swift.String(dump.text.drop { $0 != "{" }))
+            } catch {
+                throw .process("swift package dump-package in \(checkout) wrote no JSON: \(error)")
+            }
         }
 
         static func defaults(dumped: Swift.String) -> Swift.Set<Swift.String>? {

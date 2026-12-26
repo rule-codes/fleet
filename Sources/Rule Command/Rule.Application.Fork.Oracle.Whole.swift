@@ -5,6 +5,7 @@
     import Rule
     import Rule_Composition
     import Rule_Fork
+    import Rule_Sweep
 
     extension Rule.Application.Fork.Oracle {
         @Memberwise
@@ -76,7 +77,7 @@
                 Rule.Application.Sweep.remove(stale)
             }
             let run = try await Rule.Application.Compose().swift(
-                ["test", "--skip-build", "--xunit-output", report, "--event-stream-version", "0", "--event-stream-output-path", events]
+                ["test", "--skip-build", "--verbose", "--xunit-output", report, "--event-stream-version", "0", "--event-stream-output-path", events]
                     + arguments,
                 in: directory,
                 log: log,
@@ -98,7 +99,7 @@
                 print("rule codes fork oracle: \(found.message)")
                 hang = found
             }
-            let reports = Self.reports(at: report).filter { hang == nil || $0.contains("</testsuites>") }
+            let reports = Self.reports(at: report, events: events, log: run.text).filter { hang == nil || $0.contains("</testsuites>") }
             return .init(status: run.status, text: run.text, reports: reports, hang: hang)
         }
 
@@ -108,8 +109,11 @@
             return "\(folder)/\(slash.map { Swift.String(file[file.index(after: $0)...]) } ?? file)"
         }
 
-        static func reports(at report: Swift.String) -> [Swift.String] {
-            [report, report.replacing(".xml", with: "-swift-testing.xml")].compactMap(Rule.Application.Fork.Surface.text)
+        static func reports(at report: Swift.String, events: Swift.String, log: Swift.String) -> [Swift.String] {
+            let text = Rule.Application.Fork.Surface.text
+            let xctest = text(report).map { Rule::Rule.Sweep.XUnit.skipping(in: $0, log: log) }
+            let testing = text(events).flatMap(Rule::Rule.Sweep.XUnit.report) ?? text(report.replacing(".xml", with: "-swift-testing.xml"))
+            return [xctest, testing].compactMap { $0 }
         }
     }
 #endif

@@ -15,6 +15,7 @@
             case coverage(Rule::Rule.Application.Coverage)
             case conformances(Rule::Rule.Application.Conformances)
             case laws(Rule::Rule.Application.Laws)
+            case benchmark(Rule::Rule.Application.Benchmark)
             case unused(Rule::Rule.Application.Unused)
             case waivers(Rule::Rule.Application.Waivers)
             case growth(Rule::Rule.Application.Growth)
@@ -114,6 +115,12 @@
                         help: .init(abstract: "Say which public protocols of the package have no law function, and which law functions its tests never run."),
                         initial: { .init() },
                         map: Self.laws
+                    )
+                    Command::Command.Subcommand.Case(
+                        "benchmark",
+                        help: .init(abstract: "Say whether HEAD made the package slower than another commit, by the package's own benchmarks."),
+                        initial: { .init() },
+                        map: Self.benchmark
                     )
                     Command::Command.Subcommand.Case(
                         "unused",
@@ -278,6 +285,10 @@
             case .laws(var command):
                 try await command.run()
                 self = .laws(command)
+
+            case .benchmark(var command):
+                try await command.run()
+                self = .benchmark(command)
 
             case .unused(var command):
                 try await command.run()

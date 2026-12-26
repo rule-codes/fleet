@@ -11,6 +11,7 @@
             let checkout: Swift.String?
             var location: Swift.String?
             var hand: Swift.String? = nil
+            var unread: [Swift.String] = []
         }
     }
 

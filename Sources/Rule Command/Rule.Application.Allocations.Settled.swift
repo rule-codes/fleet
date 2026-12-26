@@ -9,4 +9,13 @@
             case notbuilt([Swift.String], [Swift.String])
         }
     }
+
+    extension Rule.Application.Allocations.Settled {
+        var isRun: Swift.Bool {
+            switch self {
+            case .ran, .stopped: true
+            case .failed, .notbuilt: false
+            }
+        }
+    }
 #endif

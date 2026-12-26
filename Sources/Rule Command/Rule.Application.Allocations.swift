@@ -58,11 +58,12 @@
                     parameter is given a standard type that meets its requirements, and a parameter that takes a \
                     function gets a closure that captures nothing. A `some P` parameter is a generic parameter that requires P, an `any P` parameter gets \
                     a value of a conforming type, boxed before the count, and an opaque or existential result is \
-                    consumed as it is. Hand-written counted calls under \
+                    consumed as it is. A target of the package that a product's target exports (`@_exported import`) is counted like the product's own. Hand-written counted calls under \
                     Tests/Allocations/<target>, which the package's manifest does not name, are compiled into that \
                     target's scratch test target, which also takes each Test Support product of the package: each is a file guarded by `#if (os(macOS) || os(Linux)) && !DEBUG` \
                     that extends `Allocations` with tests calling `Self.record("Owner.name(label:)", expected: 0) { \
-                    Benchmark.consume(...) }`, and a call it names counts for that declaration. A record names a \
+                    Benchmark.consume(...) }`, and a call it names counts for that declaration. The name is a string literal: in the record, \
+                    in a constant, or in the call of a function that passes it on to the record; any other makes the count red, and so does a folder under Tests/Allocations that names no counted target. A record names a \
                     declaration by its labels, or by its signature, `Owner.name(label: Int)`, which an overload needs, \
                     with or without backticks; each overload is its own entry, named by its signature, and overloads whose signatures read the same are named with what their where clauses require, `Owner.name(label: E) where S == T`, as the list of declarations not counted prints it. The scratch package \
                     names this one by the GitHub URL of its origin, so it counts the pushed head; with --path <checkout> it reads \
@@ -73,12 +74,13 @@
                     (all but MemberImportVisibility and those that turn warnings into errors or pass flags); nothing \
                     is written into this package. A hand-written call may count an async declaration: `Self.record` also takes an async \
                     body, which it runs to its end on the counting thread. A call is expected to make no allocation, or at most one when it returns a string or \
-                    collection, or a class instance, one more when that collection holds collections, and at most three when it returns a `Mirror`, which the standard library allocates \
-                    three times. It builds the scratch package in release, takes out each \
-                    generated call the compiler refuses or whose run stops the process, runs it, \
-                    ends a run when a call takes longer than --limit seconds (default: 30), takes that call out as timed out and runs again, and prints each \
+                    collection, or a class instance, one more when that collection holds collections, and at most four when it returns a `Mirror`, whose \
+                    children the standard library copies into storage of its own. It builds the scratch package in release, takes out each \
+                    generated call the compiler refuses, in a macro's expansion too, or whose run stops the process, runs it one call at a time, \
+                    ends a run when a call takes longer than --limit seconds (default: 30), takes that call out as timed out and runs again, as it does when a test waits longer than twice that and half a minute outside its counted call; \
+                    a hand-written call that stops the run or times out is left out by name, and the rest is counted. It prints each \
                     call's count as `held|over<TAB>call<TAB>count<TAB>expected`, then the public declarations not \
-                    counted, by reason; when the scratch package does not build it prints the compiler's messages. \
+                    counted, by reason; when the scratch package does not resolve or build it prints that fault and no call. \
                     The summary line ends with the commit it counted, and with --path whether the checkout has \
                     uncommitted changes. --json prints instead one JSON object per line: one per call (target, call, \
                     count, expected, verdict held or over, written generated or by hand), one per declaration not counted (target, \
@@ -297,7 +299,7 @@
             var (source, countings) = try gathered()
             source.location = try await Self.location(of: source.checkout ?? ".")
             let package = source.package
-            guard !Self.empty(countings) else {
+            guard !Self.empty(countings) || !source.unread.isEmpty else {
                 if json {
                     print(
                         JSON.object([
@@ -313,9 +315,11 @@
             let scratch = "\(build)/allocations"
             let settled = try await settled(&countings, source: source, scratch: scratch)
             let revision = try await Self.revision(of: source, scratch: scratch)
-            let baseline = await baseline(of: countings, source: source)
+            var baseline: Rule::Rule.Counted.Baseline?
+            if settled.isRun { baseline = await self.baseline(of: countings, source: source) }
             var tally = Tally()
-            for counting in countings {
+            tally.unwritten = source.unread
+            for counting in countings where settled.isRun {
                 tally.absent += counting.absent.count
                 let results = counting.results
                 if case .ran = settled { tally.unwritten += counting.failures }
@@ -564,34 +568,53 @@
                     }
                     continue
                 }
-                let run = try await Rule.Application.Sweep.Lint.run([
-                    "SWT_SWIFT_ERROR_BACKTRACING_ENABLED=0", "swift", "test", "-c", "release", "--skip-build",
-                    "--package-path", scratch,
-                ])
+                let run = try await self.run(scratch, skipping: countings.flatMap(\.halted))
                 var crashed: Swift.String?
+                var open: [Swift.String] = []
                 var timedOut: [Swift.String] = []
                 var trapped = false
                 var byHand: [Swift.String] = []
+                var stuck: Swift.Set<Swift.String> = []
                 for index in countings.indices where countings[index].live {
                     let outcome = Rule::Rule.Counted.Outcome.run(
-                        run.out + run.err,
+                        run.text,
                         file: try Self.component(Self.basename(countings[index].file)),
                         suite: countings[index].suite
                     )
                     countings[index].take(counted: outcome.counted, expected: outcome.expected)
                     countings[index].grown = outcome.grown
                     countings[index].decided = Rule::Rule.Counted.Platform.decided(
-                        run.out + run.err,
+                        run.text,
                         conditions: countings[index].conditions,
                         module: countings[index].module
                     )
-                    if run.code != 0, let stopped = outcome.crashed { crashed = stopped }
+                    open = outcome.open
+                    if !run.passed, let stopped = outcome.crashed { crashed = stopped }
                     timedOut += outcome.timedOut
                     byHand += countings[index].take(timedOut: outcome.timedOut)
+                    stuck.formUnion(countings[index].take(timedOut: outcome.stuck))
+                    if !outcome.stuck.isEmpty { timedOut += outcome.stuck }
                     if let value = outcome.trapped, countings[index].take(trapped: value) { trapped = true }
                 }
-                if let call = byHand.first { return .stopped("the hand-written counted call \"\(call)\" timed out") }
+                if let call = byHand.first {
+                    var isHalted = false
+                    for test in open.reversed() where !isHalted { isHalted = try Self.halt(test, why: "timed out", in: &countings) }
+                    if isHalted { continue }
+                    return .stopped("the hand-written counted call \"\(call)\" timed out")
+                }
+                for test in stuck.sorted() {
+                    guard try !Self.halt(test, why: "timed out", in: &countings) else { continue }
+                    return .stopped("the hand-written counted call \"\(test)\" timed out")
+                }
                 if !timedOut.isEmpty || trapped { continue }
+                if run.isSilent {
+                    guard let crashed = run.last else { return .stopped("the run of the counted calls ended no test in \(Self.quiet(limit)) s") }
+                    var isTaken = false
+                    for index in countings.indices where countings[index].take(timedOut: [crashed]).isEmpty { isTaken = true }
+                    if isTaken { continue }
+                    if try Self.halt(crashed, why: "timed out", in: &countings) { continue }
+                    return .stopped("the hand-written counted call \"\(crashed)\" timed out")
+                }
                 guard let crashed else { return .ran }
                 var found = false
                 for index in countings.indices where countings[index].plan.calls.contains(where: { $0.test == crashed }) {
@@ -600,8 +623,39 @@
                     countings[index].plan = countings[index].plan.removing(values: [], calls: [crashed])
                 }
                 for index in countings.indices where countings[index].take(stopped: crashed) { found = true }
+                if !found { found = try Self.halt(crashed, why: "stopped the run", in: &countings) }
                 guard found else { return .stopped("the hand-written counted call \"\(crashed)\" stopped the run") }
             }
+        }
+
+        static func quiet(_ limit: Swift.Int) -> Swift.Int { Rule::Rule.Counted.Suite.patience(limit) + 240 }
+
+        private func run(_ scratch: Swift.String, skipping halted: [Halted]) async throws(Rule::Rule.Error) -> Run {
+            let folder = try Rule.Application.Rename.resolved(scratch)
+            let progress = "\(folder)/progress"
+            try Self.create(progress)
+            try Rule.Application.Rename.write("", to: Rule.Application.Compose.path("\(progress)/tests"))
+            let run = try await Rule.Application.Compose().run(
+                ["\(Rule::Rule.Counted.Suite.progress)=\(progress)/tests", "SWIFT_BACKTRACE=enable=no", "SWT_SWIFT_ERROR_BACKTRACING_ENABLED=0", "swift", "test", "-c", "release", "--skip-build", "--no-parallel"]
+                    + halted.flatMap { ["--skip", $0.pattern] },
+                shown: "swift test -c release --skip-build --no-parallel",
+                in: File.Directory(folder),
+                log: "\(folder)/run.log",
+                silence: .seconds(Self.quiet(limit)),
+                watching: progress
+            )
+            let begun = try Rule.Application.Rename.text(at: Rule.Application.Compose.path("\(progress)/tests"))
+            let last = begun.split(separator: "\n").last.map { Rule::Rule.Counted.Outcome.named(Swift.String($0)) }
+            return .init(text: run.text, passed: run.status == .exited(0), last: last)
+        }
+
+        private static func halt(_ test: Swift.String, why: Swift.String, in countings: inout [Counting]) throws(Rule::Rule.Error) -> Swift.Bool {
+            for index in countings.indices {
+                var texts: [Swift.String] = []
+                for file in countings[index].written { texts.append(try Rule.Application.Rename.text(at: Rule.Application.Compose.path(file))) }
+                if countings[index].take(halted: test, why: why, among: texts) { return true }
+            }
+            return false
         }
 
         static func manifest(of countings: [Counting], source: Source) -> Swift.String {
@@ -791,10 +845,17 @@
             guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
             let traits = manifest.traits
             var texts: [Swift.String: [Swift.String]] = [:]
-            for library in manifest.libraries where texts[library.target] == nil {
-                texts[library.target] = try Self.swiftFiles(under: inside(library.path.description)).map { file throws(Rule::Rule.Error) in
+            var libraries: [Rule::Rule.Counted.Manifest.Library] = []
+            var reached = manifest.libraries
+            while !reached.isEmpty {
+                let library = reached.removeFirst()
+                guard texts[library.target] == nil else { continue }
+                let read = try Self.swiftFiles(under: inside(library.path.description)).map { file throws(Rule::Rule.Error) in
                     try Rule.Application.Rename.text(at: Rule.Application.Compose.path(file))
                 }
+                texts[library.target] = read
+                libraries.append(library)
+                reached += manifest.libraries(exporting: read.flatMap(Rule::Rule.Counted.exported(in:)), of: library.product)
             }
             var stated = Rule::Rule.Counted.Types()
             let stating = { (relative: Swift.String) in fork.map { "\($0)/\(relative)" } ?? inside(relative) }
@@ -810,7 +871,7 @@
                 }
             }
             var countings: [Counting] = []
-            for library in manifest.libraries {
+            for library in libraries {
                 var declarations: [Rule::Rule.Counted.Declaration] = []
                 var types = Rule::Rule.Counted.Types()
                 var imports: Swift.Set<Swift.String> = []
@@ -832,14 +893,16 @@
                     }
                 }
                 let written = try Self.swiftFiles(under: stating("Tests/Allocations/\(library.target)"))
-                var recorded: Swift.Set<Swift.String> = []
+                var hands: [Swift.String] = []
                 var modules: Swift.Set<Swift.String> = []
                 for file in written {
                     let text = try Rule.Application.Rename.text(at: Rule.Application.Compose.path(file))
-                    recorded.formUnion(Rule::Rule.Counted.recorded(in: text))
+                    hands.append(text)
                     modules.formUnion(Rule::Rule.Counted.written(in: text))
                 }
-                var counting = Counting(library: library, declarations: declarations, types: types, written: written, recorded: recorded)
+                let records = Rule::Rule.Counted.Records(in: hands)
+                var counting = Counting(library: library, declarations: declarations, types: types, written: written, recorded: records.names)
+                counting.unread = records.unread
                 counting.imports = imports.sorted()
                 counting.guarded = guarded.subtracting(imports).sorted()
                 counting.passed = Self.passed(through: imports.union(guarded), among: texts)
@@ -847,7 +910,7 @@
                 counting.limit = limit
                 countings.append(counting)
             }
-            let read = Source(
+            var read = Source(
                 package: package,
                 traits: traits,
                 support: manifest.support,
@@ -856,7 +919,25 @@
                 location: nil,
                 hand: fork
             )
+            read.unread = try Self.unread(under: stating("Tests/Allocations"), besides: Swift.Set(libraries.map(\.target)))
             return (read, countings)
+        }
+
+        static func unread(under directory: Swift.String, besides targets: Swift.Set<Swift.String>) throws(Rule::Rule.Error) -> [Swift.String] {
+            let root = try Rule.Application.Compose.path(directory)
+            guard File(root).stat.isDirectory else { return [] }
+            let folders: [Swift.String]
+            do throws(File.Directory.Contents.Error) {
+                folders = try File.Directory(root).directories().map { Self.basename("\($0.path)") }
+            } catch {
+                throw .filesystem("cannot list \(directory): \(error)")
+            }
+            var unread: [Swift.String] = []
+            for folder in folders.sorted() where !targets.contains(folder) {
+                guard try !Self.swiftFiles(under: "\(directory)/\(folder)").isEmpty else { continue }
+                unread.append("the counted calls in Tests/Allocations/\(folder) are not run: no product reaches a target named \(folder)")
+            }
+            return unread
         }
 
         func settled(_ countings: inout [Counting], source: Source, scratch: Swift.String) async throws(Rule::Rule.Error) -> Settled {
@@ -872,7 +953,10 @@
             let versions = "\(source.hand ?? source.checkout ?? ".")/\(Rule.Application.Sweep.Pinned.listed)"
             let listed = File(try Rule.Application.Compose.path(versions)).stat.isFile
             if listed { try Self.mirror(from: versions, to: "\(scratch)/\(Rule.Application.Sweep.Pinned.resolved)") }
-            _ = try await Rule.Application.Sweep.Lint.run(["swift", "package", listed ? "resolve" : "update", "--package-path", scratch])
+            let resolved = try await Rule.Application.Sweep.Lint.run(["swift", "package", listed ? "resolve" : "update", "--package-path", scratch])
+            guard resolved.code == 0 else {
+                return .failed(Swift.Array(Rule::Rule.Counted.Outcome.errors(resolved.err + "\n" + resolved.out).prefix(1)))
+            }
             if let edit {
                 let edited = try await Rule.Application.Sweep.Lint.run(edit.edit)
                 guard edited.code == 0 else {

@@ -1,0 +1,166 @@
+#if Command
+    import Git
+    import JSON
+    import Rule
+    import Rule_Counted
+    import Tagged
+    import Testing
+
+    @testable import Rule_Command
+
+    @Suite
+    struct `Rule.Application.Allocations+run Tests` {
+        static let manifest = """
+            // swift-tools-version: 6.4
+
+            import PackageDescription
+
+            let package = Package(
+                name: "gate",
+                platforms: [.macOS(.v27)],
+                products: [.library(name: "Gate", targets: ["Gate"])],
+                targets: [
+                    .target(name: "Gate", dependencies: ["Gate Contracts 1"]),
+                    .target(name: "Gate Contracts 1"),
+                ],
+                swiftLanguageModes: [.v6]
+            )
+
+            """
+
+        static let gate = """
+            @_exported public import Gate_Contracts_1
+
+            public enum Gate {
+                public static func fall(_ number: Int) -> Int {
+                    precondition(number > 1_000_000, "too small")
+                    return number
+                }
+                public static func kept() -> Int { 1 }
+            }
+
+            """
+
+        static let contracts = """
+            public struct Contract {
+                public init() {}
+                public func signed() -> Int { 2 }
+            }
+
+            """
+
+        static let written = """
+            #if (os(macOS) || os(Linux)) && !DEBUG
+                import Benchmark
+                import Gate
+                import Testing
+
+                extension Allocations {
+                    @Test
+                    func `Contract.signed() falls`() {
+                        Self.record("Contract.signed()", expected: 0) { Benchmark.consume(Gate.fall(1)) }
+                    }
+
+                    @Test
+                    func `Gate.kept() waits before it is counted`() {
+                        while Gate.kept() == 1 {}
+                        Self.record("Gate.kept()", expected: 0) { Benchmark.consume(Gate.kept()) }
+                    }
+                }
+            #endif
+
+            """
+
+        static func place(_ files: [Swift.String: Swift.String], in checkout: Swift.String) throws {
+            for (path, text) in files {
+                let folder = path.split(separator: "/").dropLast().joined(separator: "/")
+                try Rule.Application.Allocations.create(folder.isEmpty ? checkout : "\(checkout)/\(folder)")
+                try Rule.Application.Rename.write(text, to: Rule.Application.Compose.path("\(checkout)/\(path)"))
+            }
+        }
+
+        static func root() -> Swift.String { "/tmp/rule-allocations-run-\(Swift.UInt.random(in: 0...Swift.UInt.max))" }
+
+        @Test
+        func `a target a product exports is counted, and a folder of counts that no product reaches is named`() throws {
+            let root = Self.root()
+            defer { Rule.Application.Sweep.remove(root) }
+            try Self.place(
+                [
+                    "Package.swift": Self.manifest, "Sources/Gate/Gate.swift": Self.gate,
+                    "Sources/Gate Contracts 1/Contract.swift": Self.contracts, "Tests/Allocations/Gate/Written.swift": Self.written,
+                    "Tests/Allocations/Gate Hidden/Written.swift": Self.written, "Tests/Allocations/Values.swift": "",
+                ],
+                in: root
+            )
+            let (source, countings) = try Rule.Application.Allocations(count: true, path: root).gathered()
+            #expect(countings.map(\.library.target) == ["Gate", "Gate Contracts 1"])
+            #expect(countings.map { "\($0.library.product)" } == ["Gate", "Gate"])
+            #expect(source.unread == ["the counted calls in Tests/Allocations/Gate Hidden are not run: no product reaches a target named Gate Hidden"])
+        }
+
+        @Test
+        func `a hand-written count of a call takes the place of the tool's own`() {
+            var counting = Rule.Application.Allocations.Counting(
+                library: .init(product: "Gate", target: "Gate", path: "Sources/Gate"),
+                declarations: Rule.Counted.declarations(in: Self.contracts),
+                types: Rule.Counted.types(in: Self.contracts),
+                written: [],
+                recorded: []
+            )
+            let test = counting.plan.calls.first { $0.declaration == "Contract.signed()" }?.test ?? ""
+            counting.take(counted: [test: 0, "Contract.signed()": 3], expected: ["Contract.signed()": 3])
+            #expect(counting.results.count { $0.call == "Contract.signed()" } == 1)
+        }
+
+        @Test
+        func `a line of a refused call is valid JSON`() throws {
+            let line = Rule.Application.Allocations.line(target: "Gate", declaration: "Gate.kept()", reason: "refused", message: "a \u{1B}[0m \u{07}")
+            #expect(!line.unicodeScalars.contains { $0.value < 0x20 })
+            _ = try JSON.parse(line)
+        }
+
+        @Test(.timeLimit(.minutes(30)))
+        func `a count with a call that crashes and one that hangs ends, names both and counts the rest`() async throws {
+            let root = Self.root()
+            defer { Rule.Application.Sweep.remove(root) }
+            let checkout = "\(root)/gate"
+            try Self.place(
+                [
+                    "Package.swift": Self.manifest, "Sources/Gate/Gate.swift": Self.gate,
+                    "Sources/Gate Contracts 1/Contract.swift": Self.contracts, "Tests/Allocations/Gate/Written.swift": Self.written,
+                ],
+                in: checkout
+            )
+            for step in [
+                ["git", "-C", checkout, "init", "--initial-branch=main"],
+                ["git", "-C", checkout, "add", "."],
+                ["git", "-C", checkout, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--message=gate"],
+            ] {
+                let run = try await Rule.Application.Sweep.Lint.run(step)
+                #expect(run.code == 0, "\(step): \(run.err)")
+            }
+            let scratch = "\(root)/build/allocations"
+            try Rule.Application.Allocations.create("\(scratch)/.swiftpm/configuration")
+            let mirrors = """
+                {"object":[{"original":"https://github.com/rule-codes/gate","mirror":"\(checkout)"}],"version":1}
+                """
+            try Rule.Application.Rename.write(mirrors, to: Rule.Application.Compose.path("\(scratch)/.swiftpm/configuration/mirrors.json"))
+
+            let command = Rule.Application.Allocations(build: "\(root)/build", count: true, path: checkout, limit: 2)
+            var (source, countings) = try command.gathered()
+            let settled = try await command.settled(&countings, source: source, scratch: scratch)
+            guard case .ran = settled else {
+                Issue.record("the count run did not run to its end: \(settled)")
+                return
+            }
+            let uncounted = countings.flatMap(\.uncounted)
+            let results = countings.flatMap(\.results).map(\.call)
+            let failures = countings.flatMap(\.failures)
+            #expect(uncounted.contains { $0.declaration == "Gate.fall(_:)" && $0.reason == Rule.Counted.Refusal.stopped }, "\(uncounted)")
+            #expect(results.contains("Contract.init()") && results.contains("Contract.signed()"), "\(results)")
+            #expect(failures.contains("the hand-written counted call \"Contract.signed() falls\" stopped the run"), "\(failures)")
+            #expect(failures.contains("the hand-written counted call \"Gate.kept() waits before it is counted\" timed out"), "\(failures)")
+        }
+    }
+#endif

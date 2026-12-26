@@ -82,7 +82,8 @@
                     Sources or Package.swift changed since the commit of rule.codes' interface record (without --check \
                     the command then stops and writes nothing), and README-LEFT-OUT or \
                     README-NOTICE when README.md has no `## Left out` or `## Notice` section but an earlier commit \
-                    of it had one. --check --json prints instead one JSON \
+                    of it had one. A repository the public inventory has no entry for, such as a private \
+                    one, is named on the standard error, for its README then lacks the lines the inventory gives. --check --json prints instead one JSON \
                     object, as coverage and conformances print theirs: package, state (green or red), the count of \
                     each finding under its code, and the counts of law functions and law bullets. The exit status is 0 when it printed the README or \
                     found nothing, 1 when it found something, and 2 when it could not run.
@@ -189,6 +190,7 @@
             } else {
                 let rows = try await Rule.Inventory.obtain(inventory)
                 row = rows[repository]
+                if row == nil { Console.Output.error("rule codes readme: \(Self.unlisted(slug))\n") }
                 if inventory.isEmpty || !catalogue.isEmpty {
                     let takes = try Self.takes(
                         try await Rule.Inventory.text(catalogue, from: Rule.Inventory.catalogue, as: "census's catalogue", option: "--catalogue")
@@ -264,6 +266,11 @@
                 for finding in findings { print("\(repository)\t\(finding.code)\t\(finding.message)") }
             }
             return findings.isEmpty ? 0 : 1
+        }
+
+        static func unlisted(_ repository: Rule::Rule.Repository.Slug) -> Swift.String {
+            "the public inventory has no entry for \(repository), as for every private repository, so the README has no description, vendor or class line; "
+                + "--inventory gives the inventory to read instead"
         }
 
         private func fork(_ slug: Rule::Rule.Repository.Slug) throws(Rule::Rule.Error) -> Swift.Int32 {

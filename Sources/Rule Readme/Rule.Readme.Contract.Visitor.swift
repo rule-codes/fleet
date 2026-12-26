@@ -5,7 +5,7 @@
 
     extension Rule.Readme.Contract {
         final class Visitor: SyntaxVisitor {
-            static let methods: Swift.Set<Swift.String> = ["get", "post", "put", "patch", "delete", "head", "options", "trace", "connect"]
+            static let methods: Swift.Set<Swift.String> = ["get", "post", "put", "patch", "delete", "head", "options", "trace", "connect", "query"]
 
             static let unaddressed = [
                 "HTTP.Body.", "HTTP.Content", "HTTP.Cookie.", "HTTP.Header.", "HTTP.Query.", "HTTP.Segment.End", "HTTP.Segments.Except",

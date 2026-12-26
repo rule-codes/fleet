@@ -508,6 +508,31 @@
         }
 
         @Test
+        func `a QUERY operation is listed with its method`() {
+            let search = """
+                extension Shop {
+                    @Interface
+                    struct Search: Search.Interface, Sendable {
+                        protocol Interface {
+                            func find(_ words: String) async throws(Shop.Failure) -> [Shop.Order]
+                        }
+                    }
+                }
+
+                extension Shop.Search.Find: HTTP.Operation {
+                    static var route: HTTP.Route<Input> {
+                        .query
+                        "v1/search"
+                    }
+                }
+                """
+            #expect(
+                Rule.Readme.contracts(in: [search])
+                    == [.init(name: "Shop.Search", operations: [.init(name: "find(_:)", method: "QUERY", path: "/v1/search")])]
+            )
+        }
+
+        @Test
         func `an overload has the route of the type its labels name`() {
             let source = """
                 extension Shop {

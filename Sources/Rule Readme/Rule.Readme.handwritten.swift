@@ -26,7 +26,7 @@
                     if fenced || !section.holds(line) { found.append(Swift.String(line)) }
                 } else if !fenced, line.hasPrefix("Class: ") || line.hasPrefix("Licence: ") {
                     generated = true
-                } else if !fenced, line.hasPrefix("# ") || line.hasPrefix(vendored) {
+                } else if !fenced, line.hasPrefix("# ") || [vendored, independent, unaffiliated].contains(where: line.hasPrefix) {
                     continue
                 } else if opening == nil, !fenced {
                     opening = Swift.String(line)

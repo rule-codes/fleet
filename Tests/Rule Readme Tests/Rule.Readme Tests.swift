@@ -164,6 +164,8 @@
                 readme == """
                     # ietf-rfc-3339
 
+                    An independent implementation of IETF RFC 3339. Not affiliated with, endorsed by or certified by the IETF.
+
                     Use this package when you read or write Internet timestamps.
 
                     Class: standard.
@@ -755,7 +757,7 @@
                 readme == """
                     # stripe
 
-                    An unofficial interface for the Stripe API. Not affiliated with Stripe.
+                    An unofficial interface for the Stripe API. Not affiliated with or endorsed by Stripe.
 
                     Use this package when a program takes payments through Stripe.
 
@@ -818,7 +820,7 @@
             #expect(row.vendor == "Stripe")
             #expect(row.clash == "stripe/stripe-ios Stripe -")
             let readme = Rule.Readme.render(repository: .init(owner: "private-owner", name: "ledger"), row: row, manifest: .init(), interface: nil, laws: .init())
-            #expect(readme == "# ledger\n\nAn unofficial interface for the Stripe API. Not affiliated with Stripe.\n")
+            #expect(readme == "# ledger\n\nAn unofficial interface for the Stripe API. Not affiliated with or endorsed by Stripe.\n")
         }
 
         private static func readme(

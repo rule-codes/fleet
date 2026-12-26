@@ -9,8 +9,10 @@
             _ run: Tested,
             in package: Swift.String,
             against untouched: inout Untouched,
+            known: Swift.Set<Swift.String>,
             logs: Swift.String,
-            silence: Swift.Int
+            silence: Swift.Int,
+            more: Swift.Int
         ) async throws(Rule::Rule.Error) -> Rule::Rule.Fork.Oracle.Listing {
             let measured = Swift.Set(run.measured.tests)
             for test in run.alone.tests where measured.contains(test) {
@@ -58,13 +60,33 @@
                     )
                 }
             }
+            let unknown = ours.failures.filter { !known.contains("\($0.suite).\($0.name)") }
+            let sought = Rule::Rule.Fork.Oracle.Listing(tests: ours.failed.tests.filter { !shared.contains($0) }).failed(unknown)
+            let clock = Swift.ContinuousClock()
+            let started = clock.now
+            var last: Swift.Duration = .zero
+            var isLate = false
+            while theirs.runs > 0, !theirs.isOver(for: sought, more: more) {
+                let before = clock.now
+                isLate = Rule::Rule.Fork.Oracle.Load.isLate(spent: started.duration(to: before), last: last)
+                guard !isLate, let whole = await untouched.whole(theirs.runs + 1) else { break }
+                theirs.take(reports: whole.reports, spread: whole.spread)
+                last = before.duration(to: clock.now)
+            }
+            for test in sought.tests where theirs.failed.tests.contains(test) {
+                shared.insert(test)
+                print(
+                    "test fails beside the other tests in the original too, and passes alone, so it is no gap: "
+                        + "\(test): \(Rule::Rule.Fork.Oracle.Load.counts(of: test, fork: ours, original: theirs))"
+                )
+            }
             for test in ours.pending.tests + ours.failed.tests where !shared.contains(test) {
                 let isGap = ours.failed.tests.contains(test)
                 let alongside = isGap && rounds > 0 ? ", and 0 of \(rounds) rounds beside the other failed tests" : ""
+                let late = isLate && sought.tests.contains(test) ? ", where the time limit ended the runs of the original" : ""
                 print(
                     (isGap ? "test fails beside the other tests again, so it is a gap though it passes alone: " : "test failed beside the other tests once, and never again: ")
-                        + "\(test): the fork failed \(isGap ? 2 : 1) of \(1 + ours.results(of: test)) runs, "
-                        + "the original 0 of \(theirs.results(of: test))\(alongside)"
+                        + "\(test): \(Rule::Rule.Fork.Oracle.Load.counts(of: test, fork: ours, original: theirs))\(alongside)\(late)"
                 )
             }
             let gaps = Rule::Rule.Fork.Oracle.Listing(tests: ours.failed.tests.filter { !shared.contains($0) })

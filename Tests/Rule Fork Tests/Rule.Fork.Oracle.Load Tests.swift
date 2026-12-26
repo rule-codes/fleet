@@ -50,6 +50,33 @@
             #expect(fork.failures == [.init(suite: "M.T", name: "testB", message: "it gave no result in a run of the whole suite")])
         }
 
+        @Test func `the original runs on for a sought test up to twenty runs more, and each side's runs are counted`() {
+            var original = Oracle.Load(tests)
+            var fork = Oracle.Load(tests)
+            for _ in 0..<Oracle.Load.most {
+                original.take(reports: Self.report())
+                fork.take(reports: Self.report(failing: ["testA"]), isLossFailure: true)
+            }
+            let sought = Oracle.Listing(tests: ["M.T/testA"])
+            #expect(original.isOver)
+            #expect(!original.isOver(for: sought))
+            #expect(original.isOver(for: .init(tests: [])))
+            #expect(Oracle.Load.counts(of: "M.T/testA", fork: fork, original: original) == "the fork failed 2 of 2 runs, the original 0 of 3")
+            var later = original
+            later.take(reports: Self.report(failing: ["testA"]))
+            #expect(later.isOver(for: sought))
+            #expect(Oracle.Load.counts(of: "M.T/testA", fork: fork, original: later) == "the fork failed 2 of 2 runs, the original 1 of 4")
+            for _ in 0..<Oracle.Load.more { original.take(reports: Self.report()) }
+            #expect(original.runs == 23)
+            #expect(original.isOver(for: sought))
+        }
+
+        @Test func `no further run of the original starts where it would pass the time limit`() {
+            #expect(!Oracle.Load.isLate(spent: .zero, last: .zero))
+            #expect(!Oracle.Load.isLate(spent: .seconds(1000), last: .seconds(100)))
+            #expect(Oracle.Load.isLate(spent: .seconds(1100), last: .seconds(100)))
+        }
+
         @Test func `a failure for the spread of its times alone is none under load`() {
             var load = Oracle.Load(tests)
             load.take(reports: Self.report(failing: ["testA"]), spread: ["T.testA"])

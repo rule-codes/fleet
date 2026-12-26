@@ -171,10 +171,11 @@
                     print("the original's tests do not run on \(Rule.Application.Compose.platformName), so the fork is judged by census's list alone")
                 }
             }
-            let unsteady = try await Self.loaded(run, in: package, against: &untouched, logs: logs, silence: silence)
+            let known = listed.union(here)
+            let unsteady = try await Self.loaded(run, in: package, against: &untouched, known: known, logs: logs, silence: silence, more: more)
             let alone = Rule::Rule.Fork.Oracle.Listing(tests: run.alone.tests.filter { !unsteady.tests.contains($0) })
             let failures = alone.unfailed(run.unpassed).map { Rule::Rule.Fork.Oracle.explained($0, in: run.texts) }
-            let split = Rule::Rule.Fork.Oracle.gaps(failures: failures, failing: listed.union(here))
+            let split = Rule::Rule.Fork.Oracle.gaps(failures: failures, failing: known)
             gaps += split.fork
             var shared: [Swift.String] = []
             for gap in split.upstream {

@@ -36,6 +36,20 @@
             }
 
             @Test
+            func `a test the original fails only after its third run is no gap, and one it never fails stays a gap after the bound`()
+                async throws
+            {
+                for (failing, more, runs) in [(5, 20, 5), (0, 2, 5)] {
+                    let counter = "/tmp/rule-fork-later-\(Swift.Int.random(in: 0..<1_000_000_000))"
+                    defer { Rule.Application.Sweep.remove(counter) }
+                    let source = Self.later.replacing("COUNTER", with: counter).replacing("FAILING", with: "\(failing)")
+                    let found = try await Self.check(original: "false", fork: "true", tests: ["M.Tests/L.swift": source], more: more)
+                    #expect(found.gaps.map(\.symbol) == (failing == 0 ? ["M_Tests.S.second()"] : []))
+                    #expect(Rule.CI.Command.text(atPath: counter)?.count == runs)
+                }
+            }
+
+            @Test
             func `two tests that disturb each other as processes are no gap, and a pair that only the fork fails under load stays a gap`() async throws {
                 for (check, isShared) in [("true", true), ("M.shared", false)] {
                     let folder = "/tmp/rule-fork-disturbing-\(Swift.Int.random(in: 0..<1_000_000_000))"
@@ -251,6 +265,26 @@
 
                 """
 
+            static let later = """
+                import Foundation
+                import Testing
+                import M
+
+                nonisolated(unsafe) var isTouched = false
+
+                @Suite(.serialized) struct S {
+                    @Test func first() { isTouched = true }
+                    @Test func second() {
+                        guard isTouched else { return }
+                        if M.shared { return #expect(Bool(false)) }
+                        let runs = ((try? String(contentsOfFile: "COUNTER", encoding: .utf8)) ?? "") + "."
+                        try? runs.write(toFile: "COUNTER", atomically: true, encoding: .utf8)
+                        #expect(runs.count != FAILING)
+                    }
+                }
+
+                """
+
             static let disturbing = """
                 import Foundation
                 import Testing
@@ -302,7 +336,8 @@
                 replaced: [Swift.String: Swift.String]? = nil,
                 silence: Swift.Int = 600,
                 manifests: (upstream: Swift.String, fork: Swift.String)? = nil,
-                unpassed: [Swift.String]? = nil
+                unpassed: [Swift.String]? = nil,
+                more: Swift.Int = 0
             ) async throws -> (
                 failed: Swift.Bool,
                 gaps: [(kind: Swift.String, file: Swift.String, symbol: Swift.String, message: Swift.String)],
@@ -344,7 +379,8 @@
                     work: "\(root.path)/work",
                     inventory: inventory,
                     comparison: "\(root.path)/comparison.json",
-                    silence: silence
+                    silence: silence,
+                    more: more
                 )
                 let checked = try await oracle.check(checkout)
                 let gaps = try checked.lines.split(separator: "\n").map { try JSON.parse(Swift.String($0)) }

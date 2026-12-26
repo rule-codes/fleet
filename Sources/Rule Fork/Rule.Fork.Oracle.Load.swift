@@ -19,9 +19,26 @@
     extension Rule.Fork.Oracle.Load {
         package static let most: Swift.Int = 3
 
+        package static let more: Swift.Int = 20
+
+        package static let limit: Swift.Duration = .seconds(1200)
+
         package var isOver: Swift.Bool { pending.tests.isEmpty || runs >= Self.most }
 
         package func results(of test: Swift.String) -> Swift.Int { results[test] ?? 0 }
+
+        package func isOver(for sought: Rule.Fork.Oracle.Listing, more: Swift.Int = Self.more) -> Swift.Bool {
+            runs >= Self.most + more || !sought.tests.contains(where: pending.tests.contains)
+        }
+
+        package static func isLate(spent: Swift.Duration, last: Swift.Duration) -> Swift.Bool {
+            spent + last >= limit
+        }
+
+        package static func counts(of test: Swift.String, fork: Self, original: Self) -> Swift.String {
+            "the fork failed \(fork.failed.tests.contains(test) ? 2 : 1) of \(1 + fork.results(of: test)) runs, "
+                + "the original \(original.failed.tests.contains(test) ? 1 : 0) of \(original.results(of: test))"
+        }
 
         package mutating func take(
             reports: [Swift.String],

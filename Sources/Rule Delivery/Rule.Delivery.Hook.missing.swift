@@ -1,6 +1,9 @@
 #if Command && !os(Windows)
+    import Cardinal
     import Guidance
     internal import Rule
+    import Rule_Checkout
+    import Rule_Checkout_Answer
 
     extension Rule.Delivery.Hook {
         static let missing =
@@ -12,26 +15,41 @@
             return "No text came \(which): the host did not answer in time. `rule codes context` prints it."
         }
 
-        static func message(_ parts: [Guidance.Fitting], age: Swift.Duration?) -> Swift.String {
-            let isOne = parts.count == 1
+        static func more(_ cut: [Swift.String]) -> Swift.String? {
+            cut.isEmpty ? nil : "More fits than one hold carries and comes with the next write: \(cut.joined(separator: ", "))."
+        }
+
+        static func beyond(_ past: Cardinal) -> Swift.String? {
+            past == .zero ? nil : "rule.codes left \(past == .one ? "1 part" : "\(past) parts") out of its answer, which holds no more."
+        }
+
+        static func message(_ held: [Held], age: Swift.Duration?) -> Swift.String {
+            let isOne = held.count == 1
             var lines = [
-                "Nothing is forbidden and nothing went wrong. rule.codes has \(isOne ? "a text that fits" : "\(parts.count) texts that fit") "
+                "Nothing is forbidden and nothing went wrong. rule.codes has \(isOne ? "a text that fits" : "\(held.count) texts that fit") "
                     + "what you are about to write, and this call was held once so that you read \(isOne ? "it" : "them") first; "
                     + "nothing of the call has run, but calls sent beside it did, without its change. Read, then adjust the call where the "
                     + "\(isOne ? "text asks" : "texts ask") for it, or send the same call again if it already follows \(isOne ? "it" : "them"). "
                     + "The same text does not hold you again. This is routine and needs no report."
             ]
             if let age { lines.append("The host did not answer: this is the copy of \(age.components.seconds / 3_600) hours ago.") }
-            let judgements = parts.filter { $0.text.hasPrefix("[\($0.id)]: ") }
-            for part in parts where !judgements.contains(part) {
+            let judgements = held.filter { $0.part.text.hasPrefix("[\($0.part.id)]: ") }
+            for one in held where !one.part.text.hasPrefix("[\(one.part.id)]: ") {
+                let part = one.part.fitting
                 lines += ["", "# \(part.id), version \(part.version)", ""]
                 if !part.facts.isEmpty { lines += ["Fits because: \(part.facts.joined(separator: ", ")).", ""] }
                 lines += [Self.trimmed(part.text), "", "[end of \(part.id), version \(part.version)]"]
+                lines += Self.above(one.named)
             }
             if !judgements.isEmpty {
-                lines += ["", "# Judgements that fit, which no lint checks", ""] + judgements.map { "- " + Self.trimmed($0.text) }
+                lines += ["", "# Judgements that fit, which no lint checks", ""] + judgements.map { "- " + Self.trimmed($0.part.text) }
+                lines += Self.above(judgements.flatMap(\.named))
             }
             return lines.joined(separator: "\n")
+        }
+
+        private static func above(_ named: [Guidance.Fitting]) -> [Swift.String] {
+            named.isEmpty ? [] : ["", "Named above:", ""] + named.map { "- " + Self.trimmed($0.text) }
         }
 
         private static func trimmed(_ text: Swift.String) -> Swift.String {

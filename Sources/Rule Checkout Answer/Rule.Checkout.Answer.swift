@@ -8,7 +8,8 @@
     extension Rule.Checkout {
         package struct Answer: Swift.Hashable {
             package let release: Swift.String?
-            package let parts: [Guidance::Guidance.Fitting]
+            package let parts: [Part]
+            package let named: [Guidance::Guidance.Fitting]
             package let past: Cardinal
             package let unjudged: [Unjudged]
         }
@@ -26,10 +27,16 @@
             }
             self.init(
                 release: Swift.String(document["release"] as JSON?),
-                parts: answer.parts,
+                parts: zip(answer.parts, document["parts"].array ?? []).map { Part($0, stated: $1) },
+                named: document["named"].array?.compactMap(Self.judgement) ?? [],
                 past: answer.past,
                 unjudged: document["unknown"].array?.compactMap(Unjudged.init) ?? []
             )
+        }
+
+        private static func judgement(_ stated: JSON) -> Guidance::Guidance.Fitting? {
+            guard let id = Swift.String(stated["id"] as JSON?), let text = Swift.String(stated["text"] as JSON?) else { return nil }
+            return .init(id: id, text: text, facts: [])
         }
     }
 #endif

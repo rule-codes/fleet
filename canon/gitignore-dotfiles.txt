@@ -31,7 +31,6 @@ Thumbs.db
 !/build-retention/
 !/claude/
 !/gh-admin/
-!/guidance-delivery/
 !/mac/
 !/rule-writer/
 !/skills/

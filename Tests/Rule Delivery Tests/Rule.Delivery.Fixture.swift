@@ -36,6 +36,45 @@
             return "{\"release\":\"host 1\",\"parts\":[\(parts.joined(separator: ","))],\"past\":0\(unjudged)}"
         }
 
+        static let guide = "How to write typed SQL: the guide that stands before the judgements of the text."
+        static let data = "[S1]: Whatever SQL can do, SQL does, in the statement itself and never in Swift."
+
+        static func table(_ parts: [JSON], named: [(Swift.String, Swift.String)] = [], past: Swift.Int = 0) -> Swift.String {
+            let named = named.map { JSON.object([("id", .string($0.0)), ("text", .string($0.1))]) }
+            return "{\"release\":\"host 1\",\"parts\":\(JSON.array(parts).serialize()),\"named\":\(JSON.array(named).serialize()),\"past\":\(past)}"
+        }
+
+        static func part(
+            _ id: Swift.String,
+            _ text: Swift.String,
+            guide: Swift.String? = nil,
+            home: Swift.Bool = true,
+            words: [Swift.String] = [],
+            names: [Swift.String] = []
+        ) -> JSON {
+            .object([
+                ("id", .string(id)), ("text", .string(text)), ("facts", .array([])), ("guide", .string(guide ?? id)), ("home", .bool(home)),
+                ("words", .array(words.map { .string($0) })), ("names", .array(names.map { .string($0) })),
+            ])
+        }
+
+        func writes(_ text: Swift.String, to path: Swift.String = "Sources/Shop/A.swift", tool: Swift.String = "Write") -> Rule.Hook.Call {
+            let stated: (Swift.String, JSON) =
+                switch tool {
+                case "Edit": ("new_string", .string(text))
+                case "MultiEdit": ("edits", .array([.object([("old_string", .string("a")), ("new_string", .string(text))])]))
+                default: ("content", .string(text))
+                }
+            return .init(
+                session: "s",
+                agent: nil,
+                event: "PreToolUse",
+                tool: tool,
+                input: .object([("file_path", .string(scratch.package + "/" + path)), stated]),
+                folder: scratch.package
+            )
+        }
+
         static func version(_ text: Swift.String) -> Swift.String { Guidance.Fitting(id: "", text: text, facts: []).version }
 
         static func held(_ answer: Rule.Hook.Answer?) -> Swift.String? {

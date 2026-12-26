@@ -12,12 +12,25 @@
                 root = File.Directory(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-shell-"))
                 try make("shop/.git/HEAD", "ref: refs/heads/main\n")
                 try make("shop/.git/config", "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = \(origin)\n\tfetch = x\n")
-                try make(
-                    "shop/Package.swift",
-                    ".package(url: \"https://github.com/rule-codes/SQL.git\", branch: \"main\"),\n// .package(path: \"../gone\")\n.package(path: \"../json\")"
-                )
+                try make("shop/Package.swift", Self.manifest)
                 try make("shop/Sources/Shop SQL/Order.swift", "let a = 1\n")
             }
+
+            static let manifest = """
+                let package = Package(
+                    name: "shop",
+                    dependencies: [
+                        .package(url: "https://github.com/rule-codes/SQL.git", branch: "main"),
+                        // .package(path: "../gone"),
+                        .package(path: "../json"),
+                    ],
+                    targets: [
+                        .target(name: "Shop", dependencies: []),
+                        .target(name: "Shop SQL", dependencies: [.product(name: "SQL", package: "sql")]),
+                        .testTarget(name: "Shop Tests", dependencies: [.target(name: "Shop SQL")]),
+                    ]
+                )
+                """
 
             deinit {
                 do throws(File.System.Delete.Error) {

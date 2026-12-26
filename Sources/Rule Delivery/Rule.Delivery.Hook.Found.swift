@@ -1,10 +1,15 @@
 #if Command && !os(Windows)
+    import Cardinal
     import Guidance
     import Rule
+    import Rule_Checkout
+    import Rule_Checkout_Answer
 
     extension Rule.Delivery.Hook {
         struct Found {
-            var fresh: [Guidance.Fitting] = []
+            var fresh: [Rule.Checkout.Answer.Part] = []
+            var named: [Guidance.Fitting] = []
+            var past = Cardinal.zero
             var age: Swift.Duration?
             var missed: [Swift.String] = []
             var isLate = false

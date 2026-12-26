@@ -14,8 +14,9 @@
                 let scratch = try Rule.Shell.Scratch()
                 let paths = ["Sources/Shop SQL/Order.swift", "Tests/Shop Tests/A.swift", "Package.swift"].map { scratch.package + "/" + $0 }
                 #expect(
-                    Rule.Checkout.written(paths, origins: []).map(\.query) == [
+                    Rule.Delivery.Work.written(paths, origins: []).map(\.checkout.query) == [
                         "repository=rule-codes/shop&dependency=json&dependency=sql&target=Shop%20SQL&target=Shop%20Tests&kind=manifest&kind=source&kind=test"
+                            + "&leaf=root&store=true&read=Shop&read=Shop%20SQL&own=Shop%20SQL/sql&reach=Shop%20SQL/sql&read=Shop%20Tests&reach=Shop%20Tests/sql&tested=Shop%20Tests/Shop"
                     ]
                 )
             }
@@ -40,39 +41,39 @@
             func `a repository made by the same command is known`(command: Swift.String, query: Swift.String) throws {
                 let fixture = try Fixture()
                 let works = fixture.hook { _ in nil }.works(fixture.bash(command, in: "/"))
-                #expect(works.map(\.query).joined() == query)
+                #expect(works.map(\.checkout.query).joined() == query)
             }
 
             @Test func `the folder of a nested package is in the query, and none for the package at the top`() throws {
                 let scratch = try Rule.Shell.Scratch()
                 try scratch.make("shop/shop-app/Package.swift", "")
-                let nested = Rule.Checkout.written([scratch.package + "/shop-app/Sources/Shop App/Shop.Launch.swift"], origins: [])
-                #expect(nested.map(\.query) == ["repository=rule-codes/shop&folder=shop-app&target=Shop%20App&kind=source"])
-                let top = Rule.Checkout.written([scratch.package + "/Sources/Shop/Shop.swift"], origins: [])
-                #expect(top.map(\.query) == ["repository=rule-codes/shop&dependency=json&dependency=sql&target=Shop&kind=source"])
+                let nested = Rule.Delivery.Work.written([scratch.package + "/shop-app/Sources/Shop App/Shop.Launch.swift"], origins: [])
+                #expect(nested.map(\.checkout.query) == ["repository=rule-codes/shop&folder=shop-app&target=Shop%20App&kind=source&leaf=app&inferred=true"])
+                let top = Rule.Delivery.Work.written([scratch.package + "/Sources/Shop/Shop.swift"], origins: [])
+                #expect(top.map(\.checkout.query) == ["repository=rule-codes/shop&dependency=json&dependency=sql&target=Shop&kind=source&leaf=root&store=true&read=Shop"])
             }
 
             @Test func `a source file named as a manifest is no manifest`() throws {
                 let scratch = try Rule.Shell.Scratch()
                 try scratch.make("shop/Sources/Package/Package.swift", "let a = 1")
                 #expect(
-                    Rule.Checkout.written([scratch.package + "/Sources/Package/Package.swift"], origins: []).map(\.query)
-                        == ["repository=rule-codes/shop&dependency=json&dependency=sql&target=Package&kind=source"]
+                    Rule.Delivery.Work.written([scratch.package + "/Sources/Package/Package.swift"], origins: []).map(\.checkout.query)
+                        == ["repository=rule-codes/shop&dependency=json&dependency=sql&target=Package&kind=source&leaf=root&store=true"]
                 )
                 try scratch.make("shop/inner/Package.swift", "")
                 let inner = ["inner/Package.swift", "inner/Sources/A/B.swift"].map { scratch.package + "/" + $0 }
                 #expect(
-                    Rule.Checkout.written(inner, origins: []).map(\.query)
-                        == ["repository=rule-codes/shop&folder=inner&target=A&kind=manifest&kind=source"]
+                    Rule.Delivery.Work.written(inner, origins: []).map(\.checkout.query)
+                        == ["repository=rule-codes/shop&folder=inner&target=A&kind=manifest&kind=source&leaf=other"]
                 )
             }
 
             @Test func `another owner's repository, build output and other files are not asked about`() throws {
                 let other = try Rule.Shell.Scratch(origin: "https://github.com/pointfreeco/shop")
-                #expect(Rule.Checkout.written([other.package + "/Sources/A/B.swift"], origins: []).isEmpty)
+                #expect(Rule.Delivery.Work.written([other.package + "/Sources/A/B.swift"], origins: []).isEmpty)
                 let ours = try Rule.Shell.Scratch()
                 let paths = [ours.package + "/.build/checkouts/a/B.swift", ours.package + "/README.md", ours.root.path.description + "/B.swift"]
-                #expect(Rule.Checkout.written(paths, origins: []).isEmpty)
+                #expect(Rule.Delivery.Work.written(paths, origins: []).isEmpty)
             }
 
             @Test func `a digest is sixteen digits of FNV-1a, so the store's files stay valid`() {

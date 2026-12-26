@@ -340,6 +340,7 @@ let package = Package(
             name: "Rule Delivery",
             dependencies: [
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
+                .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
                 .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
@@ -349,7 +350,6 @@ let package = Package(
                 .product(name: "IETF RFC 9923", package: "ietf-rfc-9923", condition: .when(traits: ["Command"])),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
                 .product(name: "Kernel", package: "kernel", condition: .when(traits: ["Command"])),
-                .product(name: "Package Manager Model", package: "package-manager", condition: .when(traits: ["Command"])),
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
                 .product(name: "Time", package: "time", condition: .when(traits: ["Command"])),
@@ -357,6 +357,7 @@ let package = Package(
                 .target(name: "Rule Checkout"),
                 .target(name: "Rule Checkout Answer"),
                 .target(name: "Rule Hook"),
+                .target(name: "Rule Manifest"),
                 .target(name: "Rule Shell"),
             ]
         ),

@@ -341,8 +341,7 @@
                             continue
                         }
                         var tokens = correcting[path] ?? []
-                        let altered = Rule.Source.Literals.altered(state[path] ?? [], to: contents)
-                        if altered || changes(state[path], to: contents) {
+                        if let objection = objection(to: contents, in: state[path] ?? []) {
                             let single = try await correct(
                                 tokens,
                                 from: state[path] ?? [],
@@ -353,7 +352,7 @@
                                 with: engine
                             )
                             let dropped = tokens.filter { !single.tokens.contains($0) }.joined(separator: ", ")
-                            declined[path] = altered ? Self.altering(rule: dropped) : Self.kept(rule: dropped)
+                            declined[path] = objection(dropped)
                             contents = single.contents
                             tokens = single.tokens
                             guard state[path] != contents else { continue }
@@ -516,7 +515,7 @@
             for rule in rules {
                 let corrected = await correct([rule], in: [prefix + path.description], under: scratch, with: engine)
                 guard corrected.status == 0, case .success(let contents) = staged.read(path.description),
-                    !changes(original, to: contents), !Rule.Source.Literals.altered(original, to: contents)
+                    objection(to: contents, in: original) == nil
                 else {
                     try Self.stage(kept, at: path, in: staged)
                     continue
@@ -525,6 +524,12 @@
                 tokens.append(rule)
             }
             return (kept, tokens)
+        }
+
+        private func objection(to after: [Swift.UInt8], in before: [Swift.UInt8]) -> ((Swift.String) -> Swift.String)? {
+            if Rule.Source.Literals.altered(before, to: after) { return Self.altering(rule:) }
+            if Rule.Source.Imports.lost(from: before, to: after) { return Self.unimporting(rule:) }
+            return changes(before, to: after) ? Self.kept(rule:) : nil
         }
 
         private func refusal(
@@ -582,6 +587,10 @@
 
         static func altering(rule: Swift.String) -> Swift.String {
             "the repair of '\(rule)' would change what a string literal holds and was not applied"
+        }
+
+        static func unimporting(rule: Swift.String) -> Swift.String {
+            "the repair of '\(rule)' would take away an import that no other import stands in for under the same conditions and was not applied"
         }
 
         static func parses(_ contents: [Swift.UInt8]) -> Swift.Bool {

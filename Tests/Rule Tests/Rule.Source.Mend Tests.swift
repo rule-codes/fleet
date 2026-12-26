@@ -105,6 +105,10 @@
 
         static let override = "    public override func copy(clone: Node) -> Node { super.copy(clone: clone) }\n"
 
+        static func repeats(_ text: Swift.String) -> Swift.Bool {
+            Fixture.components(of: text, separatedBy: "import Path\n").count > 2
+        }
+
         var process: Rule.Source.Engine.Process {
             .init { [self] executable, arguments, _, _ in
                 func overriding(_ file: Swift.String) -> Swift.Bool {
@@ -118,6 +122,7 @@
                         var rules = overriding(file) ? ["trailing_whitespace", "unneeded_override"] : []
                         if text(of: file).contains("\u{200B}") { rules.append("invisible_character") }
                         if text(of: file).contains(" \n") { rules.append("trailing_whitespace") }
+                        if Self.repeats(text(of: file)) { rules.append("duplicate_imports") }
                         return rules.map { "{\"rule_id\": \"\($0)\", \"file\": \"\(file)\", \"line\": 1}" }
                     }
                     return .init(status: 0, output: "[\(found.joined(separator: ", "))]", diagnostics: "")
@@ -135,13 +140,17 @@
                     let text = Swift.String(decoding: bytes, as: Swift.UTF8.self)
                     guard
                         text.contains("LOOSE") || text.contains(Self.override) || text.contains("\u{200B}")
-                            || text.contains(" \n")
+                            || text.contains(" \n") || Self.repeats(text)
                     else { continue }
                     var fixed = text
                     if arguments.contains("invisible_character") { fixed = Fixture.replacingAll("\u{200B}", with: "", in: fixed) }
                     if arguments.contains("trailing_whitespace") { fixed = Fixture.replacingAll(" \n", with: "\n", in: fixed) }
                     if arguments.contains("trailing_whitespace") { fixed = Fixture.replacingAll("LOOSE", with: "TIGHT", in: fixed) }
                     if arguments.contains("unneeded_override") { fixed = Fixture.replacingAll(Self.override, with: "", in: fixed) }
+                    if arguments.contains("duplicate_imports"), let first = fixed.firstRange(of: "import Path\n") {
+                        let rest = Fixture.replacingAll("import Path\n", with: "", in: Swift.String(fixed[first.upperBound...]))
+                        fixed = Swift.String(fixed[..<first.upperBound]) + rest
+                    }
                     #expect(Fixture.createFile(file, contents: Swift.Array(fixed.utf8)))
                 }
                 return .init(status: 0, output: "", diagnostics: "")
@@ -375,6 +384,23 @@
         #expect(package.text("Sources/Trailing.swift") == trailing)
         #expect(repaired.declined.map(\.file).sorted() == ["Sources/Regex.swift", "Sources/Trailing.swift"])
         #expect(repaired.declined.allSatisfy { $0.reason.contains("string literal") })
+        package.remove()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `mend keeps an import that another branch of a condition repeats, applies the other corrections, and removes a true repeat`() async throws {
+        let branches = "#if Loader\n#if canImport(Darwin)\nimport Path\n#elseif os(Linux)\nimport Path\n#endif\n#endif\n"
+        let package = try Mended(files: [
+            "Sources/Branches.swift": branches + "let l = 1 \n",
+            "Sources/Twice.swift": "import Path\nimport Path\n",
+        ])
+
+        let repaired = try await package.mend()
+
+        #expect(package.text("Sources/Branches.swift") == branches + "let l = 1\n")
+        #expect(package.text("Sources/Twice.swift") == "import Path\n")
+        #expect(repaired.declined.map(\.file) == ["Sources/Branches.swift"])
+        #expect(repaired.declined.first?.reason.contains("'duplicate_imports'") == true)
         package.remove()
     }
 

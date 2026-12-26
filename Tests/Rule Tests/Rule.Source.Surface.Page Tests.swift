@@ -62,6 +62,23 @@
                         private let lock = NSRecursiveLock()
                     }
 
+                    extension Item {
+                        private var stored: Data {
+                            Data(count: 4)
+                        }
+                        struct Box {
+                            let data: Data
+                        }
+                    }
+
+                    #if os(macOS)
+                        private func seal(_ data: Data) -> Data { data }
+                    #endif
+
+                    extension Data {
+                        var hex: String { "" }
+                    }
+
                     public struct Values {
                         private final class Cache {
                             let lock: NSRecursiveLock
@@ -356,6 +373,27 @@
             #expect(!Self.passes("architecture foundation type", at: "Demand", in: own))
             #expect(!Self.passes("architecture foundation type", at: "Demand", in: hidden))
             #expect(!Self.passes("architecture foundation type", at: "Demand", in: "extension Demand: Sendable {}\n"))
+        }
+
+        @Test func `a Foundation type passes in a declaration that stands unchanged in the upstream, in any file and layout`() {
+            let member = "extension Item {\n    private var stored: Data { Data(count: 4) }\n}\n"
+            let nested = "extension Item {\n    struct Box {\n        let data: Data\n    }\n}\n"
+            let global = "private func seal(_ data: Data) -> Data {\n    data\n}\n"
+            let extended = "extension Data {\n    var hex: String { \"\" }\n    var own: Int { 1 }\n}\n"
+            for text in [member, nested, global, extended] {
+                #expect(Self.passes("architecture foundation type", at: "Data", in: text), "\(text)")
+            }
+        }
+
+        @Test func `a Foundation type is found in a declaration that the fork wrote or changed`() {
+            let body = "extension Item {\n    private var stored: Data { Data(count: 8) }\n}\n"
+            let access = "extension Item {\n    var stored: Data { Data(count: 4) }\n}\n"
+            let owner = "extension Other {\n    private var stored: Data { Data(count: 4) }\n}\n"
+            let own = "extension Item {\n    struct Own {\n        let data: Data\n    }\n}\n"
+            let extended = "extension Data {\n    var own: Int { 1 }\n}\n"
+            for text in [body, access, owner, own, extended] {
+                #expect(!Self.passes("architecture foundation type", at: "Data", in: text), "\(text)")
+            }
         }
 
         @Test func `a recursive lock passes in a type where the upstream stores one`() {

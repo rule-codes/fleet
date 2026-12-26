@@ -21,6 +21,7 @@
                 walker.walk(tree.statements, in: .file)
                 conformances.read(Syntax(tree))
                 upstream.locks.formUnion(Locks(of: Syntax(tree)).owners)
+                upstream.unchanged.formUnion(Unchanged(of: Syntax(tree)).keys)
                 upstream.requirements.formUnion(walker.requirements)
                 upstream.parameters.formUnion(Parameters(of: Syntax(tree)).keys)
                 for declaration in walker.declarations {

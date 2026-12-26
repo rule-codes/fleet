@@ -27,7 +27,6 @@
             case harness(Harness)
             case push(Push)
             case readmes(Readmes)
-            case expectations(Expectations)
             case lintID(LintID)
             case claim(Claim)
             case keep(Keep)
@@ -38,7 +37,6 @@
             case settle(Settle)
             case moved(Moved)
             case start(Start)
-            case loosened(Loosened)
             case harnessRecord(Harness.Record)
             case last(Last)
             case going(Going)
@@ -218,7 +216,7 @@
             .init(
                 name: "sweep",
                 abstract:
-                    "The steps of the fleet sweep: heads, fetch, graph, plan, groups, part, lint, checks, reports, choose, package, reason, harness, push, expectations, lint-id, claim, keep, probe, fixture, judge, alarm, settle, moved, start, loosened, harness-record, last, going, devices, macos, credential, skip, expiry, checkout, build, within, failures, database, server, reader, reuse, remember, list, outside, change and compare."
+                    "The steps of the fleet sweep: heads, fetch, graph, plan, groups, part, lint, checks, reports, choose, package, reason, harness, push, lint-id, claim, keep, probe, fixture, judge, alarm, settle, moved, start, harness-record, last, going, devices, macos, credential, skip, expiry, checkout, build, within, failures, database, server, reader, reuse, remember, list, outside, change and compare."
             )
         }
 
@@ -316,12 +314,6 @@
                         map: Self.readmes
                     )
                     Command::Command.Subcommand.Case(
-                        "expectations",
-                        help: .init(abstract: "Name each test expectation that the commits of a range remove or loosen, and whether each commit's message names it."),
-                        initial: { .init() },
-                        map: Self.expectations
-                    )
-                    Command::Command.Subcommand.Case(
                         "lint-id",
                         help: .init(abstract: "Print the id of rule's lint rules at a commit of rule: the same for commits that lint alike."),
                         initial: { .init() },
@@ -380,12 +372,6 @@
                         help: .init(abstract: "Start the sweeps whose earlier run has completed, with census=true."),
                         initial: { .init() },
                         map: Self.start
-                    )
-                    Command::Command.Subcommand.Case(
-                        "loosened",
-                        help: .init(abstract: "Name the test expectations removed or loosened since the last sweep, in each repository that moved."),
-                        initial: { .init() },
-                        map: Self.loosened
                     )
                     Command::Command.Subcommand.Case(
                         "harness-record",
@@ -579,10 +565,6 @@
                 try await command.run()
                 self = .readmes(command)
 
-            case .expectations(var command):
-                try await command.run()
-                self = .expectations(command)
-
             case .lintID(var command):
                 try await command.run()
                 self = .lintID(command)
@@ -622,10 +604,6 @@
             case .start(var command):
                 try await command.run()
                 self = .start(command)
-
-            case .loosened(var command):
-                try await command.run()
-                self = .loosened(command)
 
             case .harnessRecord(var command):
                 try await command.run()

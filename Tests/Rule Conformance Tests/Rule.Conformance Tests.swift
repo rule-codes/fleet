@@ -437,6 +437,42 @@
         }
 
         @Test
+        func `a name in backticks keeps its space in the probe and in the key`() throws {
+            let reading = Rule.Conformance.Reading(
+                """
+                public enum `Object Code` {}
+                extension `Object Code` {
+                    public struct `Held Value` {}
+                }
+                """,
+                file: "Sources/Object Code/Object Code.swift"
+            )
+            let subject = try #require(reading.resolved.first)
+            #expect(subject.name == "`Object Code`.`Held Value`")
+            #expect(subject.key == "Object Code.Held Value")
+            #expect(reading.expression(of: subject, module: "Object_Code") == "Object_Code::`Object Code`.`Held Value`")
+        }
+
+        @Test
+        func `an unanswered question is legitimate only when a given argument misses a requirement`() {
+            let unmet = [
+                "type 'Int' does not conform to protocol 'Cursor.`Protocol`'",
+                "'C<T>.D' requires the types 'Int' and 'UInt8' be equivalent",
+                "'G' requires that 'Int' be a class type",
+                "'L' requires that 'Never' inherit from 'K'",
+            ]
+            for message in unmet { #expect(!Rule.Conformance.Answer.unknown(message).broken, "\(message)") }
+            let broken = [
+                "cannot find 'Object_Code::ObjectCode' in scope",
+                "'Hidden' is inaccessible due to 'internal' protection level",
+                "type 'Name' does not conform to protocol 'P'",
+                "not answered",
+            ]
+            for message in broken { #expect(Rule.Conformance.Answer.unknown(message).broken, "\(message)") }
+            #expect(!Rule.Conformance.Answer.missing.broken)
+        }
+
+        @Test
         func `a key has no backticks, Swift prefix or module selector`() {
             #expect(Rule.Conformance.key("Swift.String.`Leading`") == "String.Leading")
             #expect(Rule.Conformance.key("Either::Either.Left") == "Either.Left")

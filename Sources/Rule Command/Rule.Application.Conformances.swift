@@ -44,8 +44,9 @@
                     under <build>/conformances, which names this one by its path, whether each type conforms to \
                     Sendable, Equatable and Hashable, inferred conformances included; each generic parameter is given \
                     Int, one constrained to AnyObject a class that is Sendable and Hashable, and one constrained to a \
-                    class of the target that class. A question that cannot be asked of a type with such a parameter is \
-                    not judged, and the package is then not green. A type with a stored weak or unowned property is not asked \
+                    class of the target that class. A question that cannot be asked is not judged, and the package is \
+                    then not green, unless the compiler refuses the type because Int, Double or Never does not meet a \
+                    requirement of a generic parameter. A type with a stored weak or unowned property is not asked \
                     Equatable or Hashable: a weak reference turns nil, so its hash would change, and an unowned one traps \
                     once its object is gone. Nor is a type with a deinit: \
                     it is a unique handle, and equality of what it stores does not fit it. Nor is a type that holds a \
@@ -292,7 +293,7 @@
                         message = why
                     }
                     if finding != nil { findings += 1 }
-                    let blind = answer.spelled == "unknown" && target.reading.classed(question.subject)
+                    let blind = answer.broken || (answer.spelled == "unknown" && target.reading.classed(question.subject))
                     if blind { unjudged += 1 }
                     if json {
                         var fields: [(Swift.String, JSON)] = [
@@ -379,7 +380,7 @@
             } else {
                 let written = write ? "; \(findings - unwritten.count) written, \(unwritten.count) not written" : ""
                 let asked =
-                    "\(unknown) not asked (\(unjudged) not judged behind a class constraint), \(absent) absent on this platform, "
+                    "\(unknown) not asked (\(unjudged) not judged), \(absent) absent on this platform, "
                     + "\(withheld) left out, \(reasoned.count) declared with a reason"
                 print("\(state): \(types) types; \(missed) possible and missing, \(redundant) declared and inferred, \(asked)\(written)")
             }

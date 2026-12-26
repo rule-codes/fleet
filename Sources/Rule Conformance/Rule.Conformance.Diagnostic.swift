@@ -54,6 +54,17 @@
                 || message.contains("conform to protocol '\(conformance.spelled)'")
         }
 
+        package static func unmet(_ message: Swift.String) -> Swift.Bool {
+            let given = ["Int", "Double", "Never"]
+            let requirement =
+                message.contains("does not conform to protocol") || message.contains("be equivalent")
+                || message.contains("requires that") || message.contains("is not a member type of")
+            return requirement
+                && given.contains { name in
+                    ["'\(name)'", "'\(name).", "'Swift.\(name)'", "'Swift.\(name)."].contains { message.contains($0) }
+                }
+        }
+
         package var sendableSubject: Swift.String? {
             guard let range = message.firstRange(of: "'Sendable'-conforming ") else { return nil }
             let rest = message[range.upperBound...].drop { $0 != "'" }.dropFirst()

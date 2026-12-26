@@ -19,6 +19,11 @@
             return .unknown(first.message)
         }
 
+        package var broken: Swift.Bool {
+            guard case .unknown(let why) = self else { return false }
+            return !Rule.Conformance.Diagnostic.unmet(why)
+        }
+
         package var spelled: Swift.String {
             switch self {
             case .holds: "holds"

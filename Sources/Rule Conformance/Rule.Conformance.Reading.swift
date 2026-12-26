@@ -126,7 +126,17 @@
         }
 
         static func parts(_ name: Swift.String) -> [Swift.String] {
-            name.split(separator: ".").map { Swift.String($0).filter { !$0.isWhitespace } }
+            var parts: [Swift.String] = [""]
+            var raw = false
+            for character in name {
+                if character == "`" { raw.toggle() }
+                if character == ".", !raw {
+                    parts.append("")
+                } else if raw || !character.isWhitespace {
+                    parts[parts.endIndex - 1].append(character)
+                }
+            }
+            return parts.filter { !$0.isEmpty }
         }
     }
 #endif

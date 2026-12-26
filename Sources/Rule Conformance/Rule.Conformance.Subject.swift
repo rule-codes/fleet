@@ -55,7 +55,14 @@
 
     extension Rule.Conformance {
         package static func key(_ written: Swift.String) -> Swift.String {
-            var text = written.filter { $0 != "`" && !$0.isWhitespace }
+            var raw = false
+            var text = written.filter { character in
+                if character == "`" {
+                    raw.toggle()
+                    return false
+                }
+                return raw || !character.isWhitespace
+            }
             while let range = text.firstRange(of: "::") {
                 let start = text[..<range.lowerBound].lastIndex { !($0.isLetter || $0.isNumber || $0 == "_") }
                 let from = start.map { text.index(after: $0) } ?? text.startIndex

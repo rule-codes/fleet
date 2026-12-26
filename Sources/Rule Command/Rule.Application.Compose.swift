@@ -747,8 +747,7 @@
             seconds: Swift.Int
         ) async throws(Rule::Rule.Error) -> (status: Process.Status, text: Swift.String) {
             #if os(macOS)
-                let products = configuration == "release" ? "Release" : "Debug"
-                let bundle = "\(directory.path)/.build/out/Products/\(products)/\(suite).xctest"
+                let bundle = bundle(of: "\(suite)", in: directory)
                 if File(try Self.path(bundle)).stat.isDirectory {
                     return try await run(
                         ["/usr/bin/xcrun", "xctest", bundle],
@@ -808,10 +807,10 @@
             timeout: Swift.Duration,
             silence: Swift.Duration? = nil
         ) async throws(Rule::Rule.Error) -> [Swift.String] {
-            guard let runner = try runner(of: .init(_unchecked: suite), in: directory) else { return [] }
+            guard let program = try await lister(of: suite, in: directory, timeout: timeout) else { return [] }
             let listing = try await run(
-                [runner, "--testing-library", "swift-testing", "--list-tests"],
-                shown: "\(suite)-test-runner --list-tests",
+                program,
+                shown: "\(suite) --list-tests",
                 in: directory,
                 log: log,
                 timeout: timeout,
@@ -820,6 +819,32 @@
             guard listing.status == .exited(code: 0) else { return [] }
             return listing.text.split(separator: "\n").map(Swift.String.init).filter { $0.contains("/") }
         }
+
+        private func lister(of suite: Swift.String, in directory: File.Directory, timeout: Swift.Duration) async throws(Rule::Rule.Error) -> [Swift.String]? {
+            #if os(macOS)
+                let binary = "\(bundle(of: suite, in: directory))/Contents/MacOS/\(suite)"
+                if File.System.Stat.exists(at: try Self.path(binary)) {
+                    let end = Swift.ContinuousClock.now.advanced(by: timeout)
+                    let found = try await Rule.Application.Sweep.step(["xcrun", "-f", "swift"], until: end)
+                    guard found.code == 0, let swift = found.out.split(separator: "\n").first, swift.hasSuffix("/bin/swift") else {
+                        throw .process("xcrun names no swift: \(found.err.prefix(400))")
+                    }
+                    let helper = "\(swift.dropLast("/bin/swift".count))/libexec/swift/pm/swiftpm-testing-helper"
+                    let variables = try await Rule.Application.Fork.frameworks(until: end)
+                    return ["/usr/bin/env"] + variables
+                        + [helper, "--test-bundle-path", binary, "--list-tests", binary, "--testing-library", "swift-testing"]
+                }
+            #endif
+            guard let runner = try runner(of: .init(_unchecked: suite), in: directory) else { return nil }
+            return [runner, "--testing-library", "swift-testing", "--list-tests"]
+        }
+
+        #if os(macOS)
+            private func bundle(of suite: Swift.String, in directory: File.Directory) -> Swift.String {
+                let products = configuration == "release" ? "Release" : "Debug"
+                return "\(directory.path)/.build/out/Products/\(products)/\(suite).xctest"
+            }
+        #endif
 
         var configurationArguments: [Swift.String] {
             configuration == "release" ? ["-c", "release", "-Xswiftc", "-enable-testing"] : ["-c", configuration]

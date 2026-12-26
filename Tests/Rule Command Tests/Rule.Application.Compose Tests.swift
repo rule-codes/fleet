@@ -350,6 +350,51 @@
                 #expect("Slugs.Slug/Test/`c`()".firstMatch(of: filter) == nil)
             }
 
+            #if os(macOS)
+                @Test(.timeLimit(.minutes(10)))
+                func `a built test bundle lists a suite that extends the library's type`() async throws {
+                    let folder = "/tmp/rule-bundle-\(Swift.Int.random(in: 0..<1_000_000_000))"
+                    defer { Rule.Application.Sweep.remove(folder) }
+                    try Rule.Application.Compose.make("\(folder)/Sources/Lens")
+                    try Rule.Application.Compose.make("\(folder)/Tests/Lens Tests")
+                    try Rule.Application.Compose.write(
+                        """
+                        // swift-tools-version: 6.2
+                        import PackageDescription
+                        let package = Package(
+                            name: "lens",
+                            targets: [
+                                .target(name: "Lens"),
+                                .testTarget(name: "Lens Tests", dependencies: ["Lens"]),
+                            ]
+                        )
+
+                        """,
+                        at: "\(folder)/Package.swift"
+                    )
+                    try Rule.Application.Compose.write("public enum Lens {}\n", at: "\(folder)/Sources/Lens/Lens.swift")
+                    try Rule.Application.Compose.write(
+                        "import Lens\nimport Testing\nextension Lens {\n    @Suite struct Test {\n        @Test func focuses() {}\n    }\n}\n",
+                        at: "\(folder)/Tests/Lens Tests/Lens Tests.swift"
+                    )
+                    let end = Swift.ContinuousClock.now.advanced(by: .seconds(480))
+                    let built = try await Rule.Application.Sweep.step(["swift", "build", "--build-tests", "--package-path", folder], until: end)
+                    try #require(built.code == 0, "\(built.out)\(built.err)")
+                    let products = "\(folder)/.build/out/Products/Debug"
+                    let bundles = try Rule.Application.Sweep.Graph.entries(of: products).filter { $0.hasSuffix(".xctest") }
+                    let bundle = try #require(bundles.first, "no test bundle in \(products)")
+
+                    let listed = try await Rule.Application.Compose().listed(
+                        by: Swift.String(bundle.dropLast(".xctest".count)),
+                        in: File.Directory(try Rule.Application.Compose.path(folder)),
+                        log: "\(folder)/list.txt",
+                        timeout: .seconds(120)
+                    )
+                    #expect(listed.contains { $0.contains("Lens") && $0.contains("focuses()") }, "\(bundles) \(listed)")
+                    #expect(listed.allSatisfy { !$0.hasPrefix("Lens_Tests.") }, "\(listed)")
+                }
+            #endif
+
             @Test(.timeLimit(.minutes(1)), arguments: [true, false])
             func `the event files of each test process keep a quiet run going, and are gathered when it is ended`(goesOn: Swift.Bool) async throws {
                 let folder = "/tmp/rule-watchdog-\(Swift.Int.random(in: 0..<1_000_000_000))"

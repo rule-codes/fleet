@@ -298,15 +298,6 @@
                 excluded_match_kinds: [string, comment, comment.mark, comment.url, doccomment, doccomment.field]
                 message: "Phantom-type tags use the bare concept name. The *Tag suffix adds nothing — the tag IS the concept ([API-NAME-010])."
                 severity: warning
-              options_not_flags:
-                name: "Options Suffix for OptionSet ([API-NAME-011])"
-                # Catches `struct *Flags` / `enum *Flags` declarations. Spec-mirroring
-                # exception per [API-NAME-003]: types whose `Flags` is the spec's
-                # literal term may opt out via // swiftlint:disable:next options_not_flags.
-                regex: '\b(struct|enum)\s+\w+Flags\b'
-                excluded_match_kinds: [string, comment, comment.mark, comment.url, doccomment, doccomment.field]
-                message: "OptionSet types use .Options suffix, not .Flags (C-flag idiom). The Swift API layer models the concept, not the C naming ([API-NAME-011])."
-                severity: warning
               no_impl_obj_inst_bindings:
                 name: "No impl/obj/inst Local Binding Abbreviations ([API-NAME-012])"
                 regex: '\b(let|var)\s+(impl|obj|inst|instance)\s*='

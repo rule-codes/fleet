@@ -554,7 +554,6 @@
             "swift_error_qualification",
             "no_existential_throws",
             "no_tag_suffix_phantom",
-            "options_not_flags",
             "no_impl_obj_inst_bindings",
             "no_unsafe_block_form",
             "no_typed_catch_let_error_where",

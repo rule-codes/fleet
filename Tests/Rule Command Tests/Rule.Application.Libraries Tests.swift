@@ -95,5 +95,17 @@
             )
             #expect(Heads.entries(pushed, at: "") == pushed)
         }
+
+        @Test func `a sweep of repositories it does not find ends, and names the right spelling`() throws {
+            let names = ["OpenCombine-OpenCombine", "time"]
+            #expect {
+                try Heads.check(["time", "opencombine-opencombine"], among: names)
+            } throws: { "\($0)".contains("opencombine-opencombine (it is OpenCombine-OpenCombine)") }
+            #expect {
+                try Heads.check(["absent"], among: names)
+            } throws: { "\($0)".contains("--only names no public repository: absent") }
+            try Heads.check(["OpenCombine-OpenCombine", "absent"], among: names)
+            try Heads.check([], among: names)
+        }
     }
 #endif

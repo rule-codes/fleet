@@ -166,6 +166,19 @@
             }
         }
 
+        static func check(_ only: [Swift.String], among names: [Swift.String]) throws(Rule::Rule.Error) {
+            let held = Swift.Set(names)
+            let unknown = only.filter { !held.contains($0) }
+            guard !unknown.isEmpty else { return }
+            let spelled = Dictionary(names.map { ($0.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+            let meant = unknown.compactMap { name in spelled[name.lowercased()].map { "\(name) (it is \($0))" } }
+            guard meant.isEmpty else { throw .configuration("--only spells a repository otherwise: \(meant.joined(separator: ", "))") }
+            guard unknown.count < only.count else {
+                throw .configuration("--only names no public repository: \(unknown.joined(separator: ", "))")
+            }
+            print("--only also names \(unknown.joined(separator: ", ")), which is no public repository")
+        }
+
         package static func complete(read: Swift.Int, total: Swift.Int) -> Swift.Bool {
             read >= total - slack
         }
@@ -194,6 +207,7 @@
                     ])
                     total += Swift.Int(counted.split(separator: "\n").first.map(Swift.String.init) ?? "") ?? 0
                 }
+                if list.isEmpty { try Self.check(Rule.Application.Sweep.Part.names([only ?? ""]), among: entries.map(\.name)) }
                 try Rule.Application.Compose.make(Self.directory(of: into))
                 try Rule.Application.Compose.write(Self.text(Self.entries(entries, at: at)), at: into)
                 print("\(entries.count) public repositories")

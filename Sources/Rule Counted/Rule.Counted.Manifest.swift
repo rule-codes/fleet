@@ -84,6 +84,7 @@
             let shared = Self.shared(in: tree)
             var named: [Swift.String] = []
             var products: [Swift.String: Swift.String] = [:]
+            var dynamic: Swift.Set<Swift.String> = []
             let declared = calls.filter { Self.member($0) == "library" }
             for call in declared.filter({ !Self.isDynamic($0) }) + declared.filter(Self.isDynamic) {
                 guard let product = Self.argument(call, "name").flatMap(Self.literal),
@@ -94,20 +95,24 @@
                     else { continue }
                     named.append(name)
                     products[name] = product
+                    if Self.isDynamic(call) { dynamic.insert(name) }
                 }
             }
-            return named.compactMap { name in Self.library(name, product: products[name] ?? name, shared: shared, calls: calls) }
+            return named.compactMap { name in Self.library(name, product: products[name] ?? name, shared: shared, dynamic: dynamic.contains(name), calls: calls) }
         }
 
         package func libraries(exporting modules: [Swift.String], of product: Package::Package.Product.Name) -> [Rule.Counted.Manifest.Library] {
             let tree = Parser.parse(source: text)
             let calls = Self.calls(in: tree)
+            let dynamic = calls.contains {
+                Self.member($0) == "library" && Self.argument($0, "name").flatMap(Self.literal) == "\(product)" && Self.isDynamic($0)
+            }
             let shared = Self.shared(in: tree)
             return calls.filter { Self.member($0) == "target" }.compactMap { call in
                 guard let name = Self.argument(call, "name").flatMap(Self.literal), !name.hasSuffix("Test Support"),
                     modules.contains(Package::Package.Module(of: name).name)
                 else { return nil }
-                return Self.library(name, product: "\(product)", shared: shared, calls: calls)
+                return Self.library(name, product: "\(product)", shared: shared, dynamic: dynamic, calls: calls)
             }
         }
 
@@ -123,6 +128,7 @@
             _ name: Swift.String,
             product: Swift.String,
             shared: [Swift.String],
+            dynamic: Swift.Bool,
             calls: [FunctionCallExprSyntax]
         ) -> Rule.Counted.Manifest.Library? {
             let declaration = calls.first { member($0) == "target" && argument($0, "name").flatMap(literal) == name }
@@ -131,7 +137,7 @@
             var settings: [Swift.String] = []
             for setting in shared + own where !settings.contains(setting) { settings.append(setting) }
             guard let location = Git.Path(rawValue: trimmed(path ?? "Sources/\(name)")) else { return nil }
-            return .init(product: .init(_unchecked: product), target: name, path: location, settings: settings)
+            return .init(product: .init(_unchecked: product), target: name, path: location, settings: settings, dynamic: dynamic)
         }
 
         static func isDynamic(_ library: FunctionCallExprSyntax) -> Swift.Bool {

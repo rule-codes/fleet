@@ -35,6 +35,7 @@
             )
             #expect(read.libraries.map(\.product) == ["Kit", "_KitDynamic"])
             #expect(read.libraries.map(\.target) == ["Kit", "Kit Core"])
+            #expect(read.libraries.map(\.dynamic) == [false, true])
         }
 
         @Test

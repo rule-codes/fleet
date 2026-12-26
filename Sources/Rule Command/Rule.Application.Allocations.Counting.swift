@@ -21,6 +21,7 @@
             var halted: [Halted] = []
             var refused: [(declaration: Swift.String, message: Swift.String)] = []
             var stopped: [Swift.String] = []
+            var unlinked = false
             var timedOut: [Swift.String] = []
             var threw: [Swift.String] = []
             var limit = Rule::Rule.Counted.Suite.limit
@@ -131,7 +132,7 @@
             Rule::Rule.Counted.Platform.absent(entries: declarations.filter { $0.kind != .enumCase && !$0.stored }, decided: decided)
         }
 
-        var live: Swift.Bool { !plan.calls.isEmpty || !written.isEmpty || !conditions.isEmpty }
+        var live: Swift.Bool { !unlinked && (!plan.calls.isEmpty || !written.isEmpty || !conditions.isEmpty) }
 
         var results: [(call: Swift.String, count: Swift.Int, expected: Swift.Int, byHand: Swift.Bool)] {
             var results: [(call: Swift.String, count: Swift.Int, expected: Swift.Int, byHand: Swift.Bool)] = []
@@ -175,19 +176,27 @@
             uncounted += refused.filter { !done.contains($0.declaration) }.map {
                 ($0.declaration, Rule::Rule.Counted.Refusal.reason(refused: $0.message), $0.message)
             }
-            let why = broken == nil ? Rule::Rule.Counted.Refusal.silent : Rule::Rule.Counted.Refusal.unbuilt
+            let silent = broken == nil ? Rule::Rule.Counted.Refusal.silent : Rule::Rule.Counted.Refusal.unbuilt
+            let why = unlinked ? Rule::Rule.Counted.Refusal.unlinked : silent
             uncounted += lost.sorted().map { ($0, why, broken) }
             uncounted += timedOut.filter { !done.contains($0) }.map { ($0, Rule::Rule.Counted.Refusal.timedOut, nil) }
             uncounted += threw.filter { !done.contains($0) }.map { ($0, Rule::Rule.Counted.Refusal.threw, nil) }
             uncounted += stopped.filter { !done.contains($0) }.map { ($0, Rule::Rule.Counted.Refusal.stopped, nil) }
             uncounted += plan.calls.filter { counts[$0.test] == nil && !done.contains($0.declaration) }.map {
-                ($0.declaration, Rule::Rule.Counted.Refusal.unprinted, nil)
+                ($0.declaration, unlinked ? Rule::Rule.Counted.Refusal.unlinked : Rule::Rule.Counted.Refusal.unprinted, nil)
             }
             return uncounted
         }
     }
 
     extension Rule.Application.Allocations.Counting {
+        mutating func take(unlinked output: Swift.String) -> Swift.Bool {
+            guard library.dynamic, live, Rule::Rule.Counted.Outcome.unlinked(output) else { return false }
+            unlinked = true
+            unmeasured += plan.growth.map { ($0.declaration, Rule::Rule.Counted.Refusal.unlinked) }
+            return true
+        }
+
         mutating func take(ambiguous names: Swift.Set<Swift.String>) -> Swift.Bool {
             let new = names.subtracting(shadowed)
             guard !unnamed, !new.isEmpty else { return false }

@@ -132,7 +132,7 @@
             }
 
             func selected(_ path: Git.Path) -> Swift.Bool {
-                if upstream?.kept.contains(path.description) == true { return false }
+                if upstream?.kept.contains(path.description) == true || Self.isGenerated(path.description) { return false }
                 guard let only else { return true }
                 return only.contains(path.description) || originals[path.description] == nil
             }
@@ -341,8 +341,7 @@
                             continue
                         }
                         var tokens = correcting[path] ?? []
-                        let altered = Rule.Source.Literals.altered(state[path] ?? [], to: contents)
-                        if altered || changes(state[path], to: contents) {
+                        if let objection = objection(to: contents, in: state[path] ?? []) {
                             let single = try await correct(
                                 tokens,
                                 from: state[path] ?? [],
@@ -353,7 +352,7 @@
                                 with: engine
                             )
                             let dropped = tokens.filter { !single.tokens.contains($0) }.joined(separator: ", ")
-                            declined[path] = altered ? Self.altering(rule: dropped) : Self.kept(rule: dropped)
+                            declined[path] = objection(dropped)
                             contents = single.contents
                             tokens = single.tokens
                             guard state[path] != contents else { continue }
@@ -516,7 +515,7 @@
             for rule in rules {
                 let corrected = await correct([rule], in: [prefix + path.description], under: scratch, with: engine)
                 guard corrected.status == 0, case .success(let contents) = staged.read(path.description),
-                    !changes(original, to: contents), !Rule.Source.Literals.altered(original, to: contents)
+                    objection(to: contents, in: original) == nil
                 else {
                     try Self.stage(kept, at: path, in: staged)
                     continue
@@ -527,11 +526,20 @@
             return (kept, tokens)
         }
 
+        private func objection(to after: [Swift.UInt8], in before: [Swift.UInt8]) -> ((Swift.String) -> Swift.String)? {
+            if Rule.Source.Literals.altered(before, to: after) { return Self.altering(rule:) }
+            if Rule.Source.Imports.lost(from: before, to: after) { return Self.unimporting(rule:) }
+            return changes(before, to: after) ? Self.kept(rule:) : nil
+        }
+
         private func refusal(
             of changes: [Swift.String: [Swift.UInt8]?],
             in state: [Swift.String: [Swift.UInt8]],
             rule: Swift.String
         ) -> Swift.String? {
+            if let generated = changes.keys.sorted().first(where: Self.isGenerated) {
+                return "the repair of '\(rule)' would change \(generated), which a generator writes, and was not applied"
+            }
             guard let upstream else { return nil }
             if let gone = changes.filter({ $0.value == nil }).keys.sorted().first(where: upstream.files.contains) {
                 return "the repair of '\(rule)' would take \(gone) away, a file of the fork's upstream, and was not applied"
@@ -582,6 +590,14 @@
 
         static func altering(rule: Swift.String) -> Swift.String {
             "the repair of '\(rule)' would change what a string literal holds and was not applied"
+        }
+
+        static func unimporting(rule: Swift.String) -> Swift.String {
+            "the repair of '\(rule)' would take away an import that no other import stands in for under the same conditions and was not applied"
+        }
+
+        static func isGenerated(_ path: Swift.String) -> Swift.Bool {
+            path.split(separator: "/").dropLast().contains("Generated")
         }
 
         static func parses(_ contents: [Swift.UInt8]) -> Swift.Bool {

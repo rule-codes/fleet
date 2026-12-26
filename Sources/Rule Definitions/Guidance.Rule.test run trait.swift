@@ -5,7 +5,7 @@
         public static var `test run trait`: Self {
             Self(
                 "test run trait",
-                statement: "a test runs in every build and environment, with neither a time limit nor `.serialized`.",
+                statement: "a test runs in every build and environment, with `.hang` as its only time limit and without `.serialized`.",
                 reason: nil,
                 basis: .judgement(nil),
                 fix: nil,
@@ -17,8 +17,9 @@
                     ),
                     .init(
                         "time limit",
-                        "`.timeLimit` counts whole minutes of wall time and hides a slow test. The run's own limits stop a test that "
-                            + "hangs. Remove it."
+                        "`.timeLimit` gives this test a limit of its own, which fails a sound test on a busy machine. Write `.hang` "
+                            + "in its place: one limit for every test, there only to end a test that hangs. It is in the product "
+                            + "`Standard Library Extensions Test Support` of rule-codes/standard-library-extensions."
                     ),
                     .init("serialized", "`.serialized` hides state that tests share. Give each test its own value, and remove it."),
                     .init(
@@ -30,7 +31,7 @@
                 applies: .always,
                 check: .detector(
                     sees: "`.timeLimit`, `.serialized` and environment-read `.enabled` or `.disabled` on a `@Test` or `@Suite`, and a `DEBUG` "
-                        + "condition around tests; live test targets are passed over",
+                        + "condition around tests; `.hang` and live test targets are passed over",
                     repair: .cheap
                 ),
                 examples: [
@@ -39,6 +40,11 @@
                         at: "Tests/Fixture Tests/Stack Tests.swift",
                         count: 2,
                         "@Suite(.serialized) struct `Stack Tests` { @Test(.timeLimit(.minutes(1))) func `a`() {} }"
+                    ),
+                    .passes(
+                        "the limit against a hang",
+                        at: "Tests/Fixture Tests/Stack Tests.swift",
+                        "import Standard_Library_Extensions_Test_Support\n@Suite(.hang) struct `Stack Tests` { @Test(.hang) func `a`() {} }"
                     ),
                     .breach(
                         "switched by the environment",

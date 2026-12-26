@@ -18,6 +18,8 @@ extension Rule.Repository {
         @Default([])
         public let neighbours: Swift.Set<Swift.String>
         @Default(nil)
+        public let title: Swift.String?
+        @Default(nil)
         public let upstream: Upstream?
     }
 }
@@ -30,6 +32,7 @@ extension Rule.Repository.Standing {
     internal static let layerVariable: Swift.String = "RULE_LAYER"
     internal static let namespacesVariable: Swift.String = "RULE_NAMESPACES"
     internal static let neighboursVariable: Swift.String = "RULE_NEIGHBOURS"
+    internal static let titleVariable: Swift.String = "RULE_TITLE"
     public static let kernelRole: Swift.String = "kernel"
 
     public var fork: Swift.Bool { kind == "fork" }
@@ -55,7 +58,8 @@ extension Rule.Repository.Standing {
             platform: row.platform || row.layer != nil || kernel == true,
             layer: row.layer ?? (kernel == true ? .kernel : nil),
             namespaces: inventory.map { $0.namespaces(of: row.repository.name) },
-            neighbours: row.kind == Rule.Kind.standard.name ? inventory?.neighbours(of: row.repository.name) ?? [] : []
+            neighbours: row.kind == Rule.Kind.standard.name ? inventory?.neighbours(of: row.repository.name) ?? [] : [],
+            title: row.repository.title
         )
     }
 
@@ -71,7 +75,8 @@ extension Rule.Repository.Standing {
             namespaces: read(Self.namespacesVariable).map { listed in
                 Swift.Set(listed.split(separator: ",").map(Swift.String.init))
             },
-            neighbours: Swift.Set((read(Self.neighboursVariable) ?? "").split(separator: ",").map(Swift.String.init))
+            neighbours: Swift.Set((read(Self.neighboursVariable) ?? "").split(separator: ",").map(Swift.String.init)),
+            title: read(Self.titleVariable)
         )
     }
 
@@ -84,6 +89,21 @@ extension Rule.Repository.Standing {
             layer: layer,
             namespaces: namespaces,
             neighbours: neighbours,
+            title: title,
+            upstream: upstream
+        )
+    }
+
+    public func with(title: Swift.String?) -> Self {
+        Self(
+            kind: kind,
+            published: published,
+            defaults: defaults,
+            platform: platform,
+            layer: layer,
+            namespaces: namespaces,
+            neighbours: neighbours,
+            title: title,
             upstream: upstream
         )
     }
@@ -97,6 +117,7 @@ extension Rule.Repository.Standing {
             layer: layer,
             namespaces: namespaces,
             neighbours: neighbours,
+            title: title,
             upstream: upstream
         )
     }
@@ -108,6 +129,7 @@ extension Rule.Repository.Standing {
         if let layer { variables[Self.layerVariable] = layer.rawValue }
         if let namespaces { variables[Self.namespacesVariable] = namespaces.sorted().joined(separator: ",") }
         if !neighbours.isEmpty { variables[Self.neighboursVariable] = neighbours.sorted().joined(separator: ",") }
+        if let title { variables[Self.titleVariable] = title }
         return variables
     }
 }

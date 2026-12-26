@@ -35,7 +35,8 @@
                 applies: .not(.path(containing: "/Generated/")),
                 check: .detector(
                     sees: "the names of structs, enums, actors, protocols and classes without a superclass that run words together; "
-                        + "`package`, private, local, escaped and known brand names and a `Package.swift` manifest are passed over",
+                        + "`package`, private, local, escaped and known brand names, a `Package.swift` manifest and the namespace that is the "
+                        + "title of the publication an interface package is for (`Amazon.SecretsManager`) are passed over",
                     repair: .cheap
                 ),
                 examples: [

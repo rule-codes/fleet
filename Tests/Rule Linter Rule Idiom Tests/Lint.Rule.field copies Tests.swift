@@ -113,6 +113,34 @@
             #expect(Self.findings(in: head + body + close).count == 1)
         }
 
+        @Test(arguments: [
+            ("e: any P", "e: some P", 0), ("e: [Int]", "e: Int...", 0), ("e: F", "e: sending F", 0),
+            ("e: @Sendable () -> Int", "e: @escaping @Sendable () -> Int", 1), ("e: (() -> A.Failure)?", "e: (() -> B<A>.Failure)?", 0),
+        ])
+        func `a parameter whose type the macro would write otherwise is none`(property: String, parameter: String, findings: Int) {
+            let source =
+                "struct S { let a: Int; let b: Int; let c: Int; let d: Int; let \(property); init(a: Int, b: Int, c: Int, d: Int, \(parameter)) "
+                + "{ self.a = a; self.b = b; self.c = c; self.d = d; self.e = e } }"
+            #expect(Self.findings(in: source).count == findings)
+        }
+
+        @Test(arguments: [("public ", ".init(font: .times)", 0), ("public ", ".a4", 1), ("", ".init(font: .times)", 1)])
+        func `a public default that names a member in a call is none`(access: String, value: String, findings: Int) {
+            let source =
+                "\(access)struct S { \(access)let a: Int; \(access)let b: Int; \(access)let c: Int; \(access)let d: Int; \(access)let e: E; "
+                + "\(access)init(a: Int, b: Int, c: Int, d: Int, e: E = \(value)) { self.a = a; self.b = b; self.c = c; self.d = d; self.e = e } }"
+            #expect(Self.findings(in: source).count == findings)
+        }
+
+        @Test
+        func `the way back of a row that one value cannot fill is none, and another value's conversion is a finding`() {
+            let table = "@Table struct R { let id: Int; let a: Int; let b: Int; let c: Int; let d: Int; let e: Int }\n"
+            let read = "extension V { init(_ r: R) { self.init(a: r.a, b: r.b, c: r.c, d: r.d, e: r.e) } }\n"
+            let made = "init(_ v: V) { self.init(id: v.id, a: v.a, b: v.b, c: v.c, d: v.d, e: v.e) }"
+            #expect(Self.findings(in: table + read + "extension R { \(made) }").isEmpty)
+            #expect(Self.findings(in: table + read + "extension R { \(made.replacing("_ v: V", with: "_ v: W")) }").count == 1)
+        }
+
         @Test
         func `a copy between two values without a table in the file is none`() {
             #expect(Self.findings(in: "let v = V(a: r.a, b: r.b, c: r.c, d: r.d, e: r.e)").isEmpty)

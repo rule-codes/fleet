@@ -11,10 +11,13 @@
             default: .note,
             repair: { source in
                 guard let test = Manifest.Test(source), !test.live else { return .unchanged }
+                let importing = TestingHangImport(in: source.tree)
+                let taken = test.takes(product: TestingHangImport.product, in: source)
+                guard importing.isWritten || taken else { return .unchanged }
                 let rewriter = TestingTimeLimitRewriter()
                 let rewritten = rewriter.visit(source.tree)
-                guard rewriter.changed else { return .unchanged }
-                return .edits([.rewrite(path: source.path, contents: rewritten.description)])
+                guard rewriter.changed, let contents = importing.added(to: rewritten) else { return .unchanged }
+                return .edits([.rewrite(path: source.path, contents: contents)])
             }
         ) { source in
             guard let test = Manifest.Test(source), !test.live else { return [] }

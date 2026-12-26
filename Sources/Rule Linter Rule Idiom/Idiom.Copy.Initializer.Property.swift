@@ -1,8 +1,10 @@
 #if Command
+    internal import SwiftSyntax
+
     extension Idiom.Copy.Initializer {
         struct Property {
             let name: Swift::String
-            let optional: Swift::Bool?
+            let type: TypeSyntax?
             let defaults: Swift::Bool
             let access: Access
         }

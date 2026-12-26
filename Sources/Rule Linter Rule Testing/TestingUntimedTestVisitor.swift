@@ -66,7 +66,7 @@
         }
 
         static func limits(_ attribute: AttributeSyntax) -> Swift::Bool {
-            TestingUncheckedTestVisitor.traits(of: attribute).contains { name, _ in name == "timeLimit" }
+            TestingUncheckedTestVisitor.traits(of: attribute).contains { name, _ in ["hang", "timeLimit"].contains(name) }
         }
 
         static func components(_ text: Swift::String) -> [Swift::String] {

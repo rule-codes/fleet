@@ -11,6 +11,7 @@
             let walker: Walker
             let tree: Syntax
             let locks: Locks
+            let imports: Rule.Source.Imports
             let converter: SourceLocationConverter
 
             package init(path: Git.Path, text: Swift.String) {
@@ -21,6 +22,7 @@
                 self.walker = walker
                 self.tree = Syntax(tree)
                 self.locks = Locks(of: Syntax(tree))
+                self.imports = Rule.Source.Imports(tree)
                 self.converter = SourceLocationConverter(fileName: path.description, tree: tree)
             }
         }

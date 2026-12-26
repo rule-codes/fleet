@@ -48,6 +48,12 @@
             #expect(`Lint.Rule Tests`.`untimed test Tests`.findings(source).isEmpty)
         }
 
+        @Test(arguments: ["@Test(.hang) func", "@Test func"])
+        func `a test with hang is no finding, and one without a limit is told to take it`(head: Swift::String) {
+            let findings = `Lint.Rule Tests`.`untimed test Tests`.findings("\(head) `echoes`() async throws {\n    try await echo()\n}")
+            #expect(findings.map { $0.message.contains("`.hang`") } == (head.contains(".hang") ? [] : [true]))
+        }
+
         @Test
         func `a pure value test is no finding`() {
             #expect(`Lint.Rule Tests`.`untimed test Tests`.findings("@Test func `adds`() {\n    #expect(1 + 1 == 2)\n}").isEmpty)

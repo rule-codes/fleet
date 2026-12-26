@@ -8,8 +8,11 @@
     extension Lint.Rule {
         public static let `path name grammar` = Lint.Rule.`path name grammar`(words: [])
 
-        public static func `path name grammar`(words: Swift::Set<Swift::String>) -> Lint.Rule {
-            namingPathGrammarRule(words: words, scope: .directoriesAndFiles)
+        public static func `path name grammar`(
+            words known: Swift::Set<Swift::String>,
+            title: Swift::String? = nil
+        ) -> Lint.Rule {
+            namingPathGrammarRule(words: .init(known: known, title: title), scope: .directoriesAndFiles)
         }
 
         public static let `path name grammar of directories` = namingPathGrammarRule(words: [], scope: .directories)
@@ -21,7 +24,7 @@
     }
 
     private func namingPathGrammarRule(
-        words: Swift::Set<Swift::String>,
+        words: Naming.Words,
         scope: NamingPathGrammarScope
     ) -> Lint.Rule {
         let definition = Guidance.Rule<Lint.Place>.`path name grammar`(files: scope == .directoriesAndFiles)
@@ -42,7 +45,7 @@
     internal func namingPathGrammarCompoundSegments(
         basename: Swift::String,
         paths: Swift::Set<Swift::String>,
-        words: Swift::Set<Swift::String>
+        words: Naming.Words
     ) -> [Swift::String] {
         var segments = basename.split(separator: ".").map(Swift::String.init)
         if paths.contains(basename) { segments.removeLast() }
@@ -54,7 +57,7 @@
 
     private func namingPathGrammarRepair(
         _ source: borrowing Lint.Source.Parsed,
-        words: Swift::Set<Swift::String>,
+        words: Naming.Words,
         scope: NamingPathGrammarScope
     ) -> Lint.Rule.Repair.Proposal {
         guard scope == .directoriesAndFiles else { return .unchanged }
@@ -109,7 +112,7 @@
 
     internal func namingPathGrammarCompoundWords(
         in segment: Swift::String,
-        words: Swift::Set<Swift::String>
+        words: Naming.Words
     ) -> [Swift::String] {
         segment.split(separator: " ").map(Swift::String.init).filter { namingWordIsCompound($0, words: words) }
     }
@@ -130,7 +133,7 @@
         path: Path::Path,
         tree: SourceFileSyntax,
         files: [Swift::String],
-        words: Swift::Set<Swift::String>,
+        words: Naming.Words,
         scope: NamingPathGrammarScope
     ) -> [Lint.Rule.Site] {
         let parts = path.portable.split(separator: "/", omittingEmptySubsequences: true).map(Swift::String.init)

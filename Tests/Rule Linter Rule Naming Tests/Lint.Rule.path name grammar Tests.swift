@@ -29,6 +29,34 @@
     }
 
     extension `Lint.Rule Tests`.`path name grammar Tests`.Unit {
+        @Test(arguments: [
+            ("Sources/Amazon SecretsManager Types/Amazon.SecretsManager.Failure.swift", 0),
+            ("Sources/Amazon SecretsManager Types/Generated/Amazon.SecretsManager.Types.01.swift", 0),
+            ("Sources/Amazon SecretsManager Types/Amazon.SecretsManager.BatchGet.swift", 1),
+            ("Sources/Amazon ManagerSecrets Types/Amazon.Failure.swift", 1),
+        ])
+        func `a publication's title is one word in a file name and a directory, another compound is not`(file: Swift::String, findings: Swift::Int) {
+            let rule = Lint.Rule.`path name grammar`(words: [], title: "secretsmanager")
+            let parsed = Lint.Source.parsed(from: "extension Amazon.SecretsManager { public enum Failure {} }", file: Lint.Source.Name(file))
+            #expect(rule.observe(parsed, .warning).findings.count == findings)
+        }
+
+        @Test
+        func `a namespace that is a publication's title is no compound type name`() {
+            let source = "extension Amazon { public enum SecretsManager { public enum BatchGet {} } }"
+            let parsed = Lint.Source.parsed(from: source, file: "Sources/Amazon SecretsManager Types/Amazon.SecretsManager.swift")
+            #expect(Lint.Rule.`compound type name`(words: [], title: "secretsmanager").observe(parsed, .warning).findings.count == 1)
+            #expect(Lint.Rule.`compound type name`.observe(parsed, .warning).findings.count == 2)
+        }
+
+        @Test
+        func `a target named for a publication's title is no concatenated name`() {
+            let source = "let package = Package(name: \"amazon-secrets-manager\", targets: [.target(name: \"Amazon SecretsManager Types\")])"
+            let parsed = Lint.Source.parsed(from: source, file: "Package.swift")
+            #expect(Lint.Rule.`manifest naming grammar`(words: [], title: "secretsmanager").observe(parsed, .warning).findings.isEmpty)
+            #expect(Lint.Rule.`manifest naming grammar`.observe(parsed, .warning).findings.count == 1)
+        }
+
         @Test
         func `concatenated directory under Sources is flagged`() {
             let findings = `Lint.Rule Tests`.`path name grammar Tests`.findings(

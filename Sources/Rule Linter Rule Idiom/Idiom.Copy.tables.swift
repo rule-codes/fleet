@@ -25,20 +25,26 @@
             }
         }
 
-        static func lacks(
+        static func conversion(
             _ arguments: LabeledExprListSyntax,
             row: Row,
             tables: [Swift::String: Swift::Set<Swift::String>]
-        ) -> Swift::Bool {
-            guard case .value(let base) = row.origin, let call = arguments.parent?.as(FunctionCallExprSyntax.self) else { return false }
+        ) -> Conversion? {
+            guard case .value(let base) = row.origin, let call = arguments.parent?.as(FunctionCallExprSyntax.self) else { return nil }
+            let made = constructed(by: call)
+            let read = type(of: base, around: Syntax(call))
             let labels = { (arguments: [LabeledExprSyntax]) in
                 Swift::Set(arguments.compactMap { $0.label.map { Lint.Syntax.Identifier.unescaped($0.text) } })
             }
-            if let made = constructed(by: call), let columns = tables[made] {
-                return !columns.isSubset(of: labels(arguments.filter { reads(base, in: $0.expression) }))
+            if let made, let columns = tables[made] {
+                return Conversion(
+                    table: made,
+                    value: read,
+                    lacks: !columns.isSubset(of: labels(arguments.filter { reads(base, in: $0.expression) }))
+                )
             }
-            guard let read = type(of: base, around: Syntax(call)), let columns = tables[read] else { return false }
-            return !columns.isSubset(of: labels(Swift::Array(arguments)))
+            guard let read, let columns = tables[read] else { return nil }
+            return Conversion(table: read, value: made, lacks: !columns.isSubset(of: labels(Swift::Array(arguments))))
         }
 
         private static func reads(_ base: Swift::String, in expression: ExprSyntax) -> Swift::Bool {

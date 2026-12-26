@@ -20,7 +20,7 @@
         public static func message(_ path: Git.Path) -> Swift.String {
             "`\(path)` is SwiftPM and Xcode tool state: a shared scheme here appears in every workspace that depends on "
                 + "this package and can become its active scheme. Untrack it; a test "
-                + "timeout is a Swift Testing `.timeLimit` trait, not a test plan."
+                + "timeout is the trait `.hang` of standard-library-extensions, not a test plan."
         }
     }
 #endif

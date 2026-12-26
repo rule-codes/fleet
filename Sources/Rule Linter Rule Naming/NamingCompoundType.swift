@@ -8,8 +8,12 @@
     extension Lint.Rule {
         public static let `compound type name` = Lint.Rule.`compound type name`(words: [])
 
-        public static func `compound type name`(words: Swift::Set<Swift::String>) -> Lint.Rule {
-            Lint.Rule(.`compound type name`) { source in
+        public static func `compound type name`(
+            words known: Swift::Set<Swift::String>,
+            title: Swift::String? = nil
+        ) -> Lint.Rule {
+            let words = Naming.Words(known: known, title: title)
+            return Lint.Rule(.`compound type name`) { source in
                 guard !Lint.Rule.Scope.File.isManifest(source.path) else { return [] }
                 return Lint.Syntax.collect(DeclSyntax.self, in: source.tree).compactMap { declaration in
                     guard let name = NamingCompoundType.flaggedName(declaration, words: words) else { return nil }
@@ -112,7 +116,7 @@
     internal enum NamingCompoundType {
     }
 
-    internal func namingWordIsCompound(_ name: Swift::String, words: Swift::Set<Swift::String>) -> Bool {
+    internal func namingWordIsCompound(_ name: Swift::String, words: Naming.Words) -> Bool {
         if words.contains(name) {
             return false
         }
@@ -162,7 +166,7 @@
     }
 
     extension NamingCompoundType {
-        static func flaggedName(_ declaration: DeclSyntax, words: Swift::Set<Swift::String>) -> TokenSyntax? {
+        static func flaggedName(_ declaration: DeclSyntax, words: Naming.Words) -> TokenSyntax? {
             if let node = declaration.as(ClassDeclSyntax.self), Naming.Visitor.extends(node.inheritanceClause) { return nil }
             guard let named = Lint.Scope.Declaration.type(declaration) else { return nil }
             let syntax = Syntax(declaration)

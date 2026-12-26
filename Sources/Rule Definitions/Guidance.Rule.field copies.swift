@@ -20,15 +20,16 @@
                         "value",
                         "‹count› fields in a row are copied by name from `‹base›` in a file with the row of a table. `@Mapped` "
                             + "(rule-codes/sql) writes the conversion both ways, with `@Convert` on a column of another type. It cannot yet "
-                            + "write a row with a column that the value lacks; that one stays."
+                            + "write a row with a column that the value lacks; such a row and its way back stay."
                     ),
                 ],
                 applies: .all([.not(.tests), .not(.path(containing: "/Generated/"))]),
                 check: .detector(
                     sees: "five or more fields in a row stored from parameters in a struct's initializer that `@Memberwise` writes as "
                         + "it stands, or, in a file with `@Table` or `@Selection`, copied by name from one value; shorter runs, converted "
-                        + "values, a row of the file with a column that the value lacks, and an initializer with another label, parameter, "
-                        + "attribute, default or access level are passed over",
+                        + "values, a row of the file with a column that the value lacks, with its way back, and an initializer with "
+                        + "another label, parameter, parameter type, attribute, default or access level are passed over, as is a public "
+                        + "one with a default that names a member in a call (`.init(font: .times)`), and a fork",
                     repair: .cheap
                 ),
                 examples: [
@@ -77,6 +78,21 @@
                         at: "Sources/Idiom Core/Access.swift",
                         "public struct S { let a: Int; let b: Int; let c: Int; let d: Int; let e: Int; package init(a: Int, b: Int, c: Int, d: Int, e: Int) { self.a = a; self.b = b; self.c = c; self.d = d; self.e = e } }"
                     ),
+                    .passes(
+                        "with a parameter of an opaque type",
+                        at: "Sources/Idiom Core/Opaque.swift",
+                        "struct S { let a: Int; let b: Int; let c: Int; let d: Int; let e: any P; init(a: Int, b: Int, c: Int, d: Int, e: some P) { self.a = a; self.b = b; self.c = c; self.d = d; self.e = e } }"
+                    ),
+                    .breach(
+                        "with a closure that escapes",
+                        at: "Sources/Idiom Core/Escaping.swift",
+                        "struct S { let a: Int; let b: Int; let c: Int; let d: Int; let e: () -> Int; init(a: Int, b: Int, c: Int, d: Int, e: @escaping () -> Int) { self.a = a; self.b = b; self.c = c; self.d = d; self.e = e } }"
+                    ),
+                    .passes(
+                        "of a public initializer with a member named in a default's call",
+                        at: "Sources/Idiom Core/Default.swift",
+                        "public struct S { public let a: Int; public let b: Int; public let c: Int; public let d: Int; public let e: Style; public init(a: Int, b: Int, c: Int, d: Int, e: Style = .init(font: .times)) { self.a = a; self.b = b; self.c = c; self.d = d; self.e = e } }"
+                    ),
                     .breach(
                         "in an argument list",
                         at: "Sources/Idiom Core/Row.swift",
@@ -86,6 +102,11 @@
                         "of a row with a column the value lacks",
                         at: "Sources/Idiom Core/Record.swift",
                         "@Table struct R { let id: Int; let a: Int; let b: Int; let c: Int; let d: Int; let e: Int }; extension V { init(_ r: R) { self.init(a: r.a, b: r.b, c: r.c, d: r.d, e: r.e) } }"
+                    ),
+                    .passes(
+                        "of the way back of a row with a column the value lacks",
+                        at: "Sources/Idiom Core/Back.swift",
+                        "@Table struct R { let id: Int; let a: Int; let b: Int; let c: Int; let d: Int; let e: Int }; extension V { init(_ r: R) { self.init(a: r.a, b: r.b, c: r.c, d: r.d, e: r.e) } }; extension R { init(_ v: V) { self.init(id: v.id, a: v.a, b: v.b, c: v.c, d: v.d, e: v.e) } }"
                     ),
                     .passes(
                         "between two values",

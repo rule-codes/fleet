@@ -9,9 +9,11 @@
         public static let `manifest naming grammar` = Lint.Rule.`manifest naming grammar`(words: [])
 
         public static func `manifest naming grammar`(
-            words: Swift::Set<Swift::String>,
-            separators: Swift::Set<Swift::Character> = []
+            words known: Swift::Set<Swift::String>,
+            separators: Swift::Set<Swift::Character> = [],
+            title: Swift::String? = nil
         ) -> Lint.Rule {
+            let words = Naming.Words(known: known, title: title)
             let definition = Guidance.Rule<Lint.Place>.`manifest naming grammar`(addresses: separators.contains("."))
             return Lint.Rule(definition) { source in
                 guard Lint.Rule.Scope.File.isManifest(source.path) else { return [] }
@@ -47,7 +49,7 @@
 
     internal func namingManifestCompoundWords(
         in name: Swift::String,
-        words: Swift::Set<Swift::String>
+        words: Naming.Words
     ) -> [Swift::String] {
         name.split(separator: " ").map(Swift::String.init).filter { namingWordIsCompound($0, words: words) }
     }
@@ -82,7 +84,7 @@
 
     private func namingManifestGrammarFindings(
         _ node: FunctionCallExprSyntax,
-        words: Swift::Set<Swift::String>,
+        words: Naming.Words,
         separators: Swift::Set<Swift::Character>
     ) -> [Lint.Rule.Site] {
         var findings: [Lint.Rule.Site] = []

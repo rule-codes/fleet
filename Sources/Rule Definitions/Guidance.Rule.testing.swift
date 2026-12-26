@@ -15,6 +15,7 @@
                 .`testable import`,
                 .`unfailing test`,
                 .`test run trait`,
+                .`real clock`,
                 .`recorded reference`,
                 .`partial rendering`,
                 .`benchmark timed required`,

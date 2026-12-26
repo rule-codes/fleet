@@ -169,7 +169,9 @@
                 case .failure(let reason): throw .filesystem("cannot read \(path): \(reason.detail)")
                 }
             }
-            for path in proposed.keys where upstream?.kept.contains(path.description) == true { proposed[path] = nil }
+            for path in proposed.keys where upstream?.kept.contains(path.description) == true || Self.isGenerated(path.description) {
+                proposed[path] = nil
+            }
             for (path, replacement) in proposed where originals[path] == replacement {
                 proposed[path] = nil
             }
@@ -1168,16 +1170,18 @@
                     let relative = path.hasPrefix(root) ? Swift.String(path.dropFirst(root.count)) : path
                     if let upstream, upstream.kept.contains(relative) { return true }
                     let rule = measurement.engine.token == "swift-format" ? finding.diagnostic.identifier : finding.rule.token
-                    if rule == "inclusive_language", relative.contains("/Generated/") { return true }
+                    if rule == "inclusive_language", Self.isGenerated(relative) { return true }
+                    let repeated = rule == "duplicate_imports"
                     let sugared = rule == "syntactic_sugar"
                     let judged =
                         own || Rule.Source.Surface.Page.overriding.contains(rule) || Rule.Source.Surface.Page.spelling.contains(rule)
                         || Rule.Source.Surface.Page.conforming.contains(rule)
-                    guard sugared || (upstream != nil && judged) else { return false }
+                    guard sugared || repeated || (upstream != nil && judged) else { return false }
                     guard let page = pages[relative] ?? Git.Path(rawValue: relative).flatMap({ Rule.Source.Surface.Page.read($0, at: root) }) else { return false }
                     pages[relative] = page
                     let line = Swift.Int(location.line.underlying)
                     let column = Swift.Int(clamping: location.column.underlying)
+                    if repeated, !page.imports.repeats(line: line) { return true }
                     if sugared, page.namesakes(line: line, column: column) { return true }
                     guard let upstream, judged else { return false }
                     return page.passes(rule: rule, line: line, column: column, in: upstream)

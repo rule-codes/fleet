@@ -153,7 +153,7 @@
         @Test
         func `a test target is inapplicable`() {
             let observation = Lint.Rule.`sql string`.observe(
-                Lint.Source.parsed(from: "let s = \"DELETE FROM item\"", file: "Tests/Almanac Tests/Store.Tests.swift"),
+                Lint.Source.parsed(from: "let s = \"DELETE FROM item\"", file: "Tests/Noticeboard Tests/Store.Tests.swift"),
                 .warning
             )
             #expect(observation.findings.isEmpty)

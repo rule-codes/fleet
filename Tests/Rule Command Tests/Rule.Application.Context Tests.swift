@@ -48,7 +48,7 @@
 
             static func checkout(manifests: [Swift.String: Swift.String]) throws -> Fixture {
                 let fixture = try Fixture()
-                for folder in ["Sources/Kit", "Leaf/Sources/Leaf", "Tests/Kit Tests/Fixtures", "almanac-app"] {
+                for folder in ["Sources/Kit", "Leaf/Sources/Leaf", "Tests/Kit Tests/Fixtures", "noticeboard-app"] {
                     for place in [fixture.upstream, fixture.checkout] {
                         try File.Directory(File.Path("\(place)/\(folder)")).create.recursive()
                     }
@@ -111,16 +111,16 @@
             }
 
             @Test func `the query names the folder of a nested package, and none for the package at the top`() throws {
-                let fixture = try Self.checkout(manifests: ["Package.swift": Self.root, "almanac-app/Package.swift": Self.leaf])
+                let fixture = try Self.checkout(manifests: ["Package.swift": Self.root, "noticeboard-app/Package.swift": Self.leaf])
                 defer { try? fixture.root.delete.recursive() }
-                try Fixture.run(["remote", "set-url", "origin", "https://github.com/rule-works/almanac.git"], at: fixture.checkout)
+                try Fixture.run(["remote", "set-url", "origin", "https://github.com/rule-works/noticeboard.git"], at: fixture.checkout)
                 func query(_ path: Swift.String) throws -> Swift.String {
                     let (place, work) = try Self.work(in: fixture, paths: [path])
                     return Rule.Application.Context.checkout(of: place, work: work).query
                 }
-                let nested = try query("almanac-app/Sources/Almanac App/Almanac.Launch.swift")
-                #expect(nested.hasPrefix("repository=rule-works/almanac&folder=almanac-app&"))
-                #expect(try !query("Sources/Almanac/Almanac.swift").contains("folder="))
+                let nested = try query("noticeboard-app/Sources/Noticeboard App/Noticeboard.Launch.swift")
+                #expect(nested.hasPrefix("repository=rule-works/noticeboard&folder=noticeboard-app&"))
+                #expect(try !query("Sources/Noticeboard/Noticeboard.swift").contains("folder="))
             }
 
             @Test func `the paths give the package, the targets and the kinds, whether the files exist or not`() throws {

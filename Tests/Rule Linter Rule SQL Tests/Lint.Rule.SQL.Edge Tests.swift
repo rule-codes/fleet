@@ -17,7 +17,7 @@
     extension `Lint.Rule.SQL.Edge Tests` {
         static func findings(
             _ source: Swift::String,
-            file: Swift::String = "Sources/Almanac SQLite/Letter+SQLite.swift"
+            file: Swift::String = "Sources/Noticeboard SQLite/Letter+SQLite.swift"
         ) -> [Diagnostic.Record] {
             Lint.Rule.`sql edge`.observe(Lint.Source.parsed(from: "import SQL; " + source, file: Lint.Source.Name(file)), .warning).findings
         }
@@ -253,9 +253,9 @@
 
     extension `Lint.Rule.SQL.Edge Tests`.Unit {
         @Test(arguments: [
-            "Sources/Almanac Schema/Schema+Sync.swift",
-            "Tests/Almanac Tests/Letter.Tests.swift",
-            "Hosts/Almanac/App.swift",
+            "Sources/Noticeboard Schema/Schema+Sync.swift",
+            "Tests/Noticeboard Tests/Letter.Tests.swift",
+            "Hosts/Noticeboard/App.swift",
         ])
         func `schema targets, tests and hosts are inapplicable`(file: Swift::String) {
             let observation = Lint.Rule.`sql edge`.observe(
@@ -280,11 +280,11 @@
         @Test(arguments: [
             "Letter.swift",
             "Library/Letter.swift",
-            "Sources/Almanac/Tests/Letter.swift",
-            "Sources/Almanac/Hosts/Letter.swift",
+            "Sources/Noticeboard/Tests/Letter.swift",
+            "Sources/Noticeboard/Hosts/Letter.swift",
             "TestsKit/Letter.swift",
             "Sources/Schema/Letter.swift",
-            "Sources/Almanac Schemas/Letter.swift",
+            "Sources/Noticeboard Schemas/Letter.swift",
         ])
         func `near miss: every other path fires, a bare filename too`(file: Swift::String) {
             let findings = `Lint.Rule.SQL.Edge Tests`.findings("func f(_ db: C) throws { try T.all.execute(db) }", file: file)
@@ -356,7 +356,7 @@
         func `an import of a SQL module is seen in every form, and inside a compilation condition`() {
             let call = "func f(_ db: SQLite.Connection) throws { try Letter.where(\\.isPending).fetchAll(db) }"
             for imported in ["@_exported import SQL", "public import struct SQLite.Connection", "#if canImport(SQLite)\nimport Feed_SQLite\n#endif"] {
-                let parsed = Lint.Source.parsed(from: imported + "\n" + call, file: "Sources/Almanac SQLite/Letter+SQLite.swift")
+                let parsed = Lint.Source.parsed(from: imported + "\n" + call, file: "Sources/Noticeboard SQLite/Letter+SQLite.swift")
                 #expect(Lint.Rule.`sql edge`.observe(parsed, .warning).findings.count == 1, "\(imported)")
             }
         }
@@ -378,7 +378,7 @@
         @Test
         func `a disable next comment does not silence a finding`() throws {
             let fixture = try Lint.Source.Fixture(files: [
-                "Sources/Almanac SQLite/Run.swift": """
+                "Sources/Noticeboard SQLite/Run.swift": """
                 import SQL
                 func run(_ db: C) throws {
                   // swift-linter:disable:next sql edge
@@ -386,9 +386,9 @@
                 }
                 """
             ])
-            let observation = Lint.Rule.`sql edge`.observe(fixture.parsed("Sources/Almanac SQLite/Run.swift"), .warning)
+            let observation = Lint.Rule.`sql edge`.observe(fixture.parsed("Sources/Noticeboard SQLite/Run.swift"), .warning)
             let finding = try #require(observation.findings.first)
-            let parsed = fixture.parsed("Sources/Almanac SQLite/Run.swift")
+            let parsed = fixture.parsed("Sources/Noticeboard SQLite/Run.swift")
             let suppression = Lint.Suppression.scan(tree: parsed.tree, converter: parsed.converter)
             #expect(suppression.suppresses(line: finding.location.line, rule: "sql edge"))
             #expect(

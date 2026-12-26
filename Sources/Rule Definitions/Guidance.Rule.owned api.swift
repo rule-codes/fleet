@@ -31,22 +31,22 @@
                 examples: [
                     .breach(
                         "file manager",
-                        at: "Sources/Almanac SQLite/Originals.swift",
+                        at: "Sources/Noticeboard SQLite/Originals.swift",
                         "let files = FileManager.default"
                     ),
                     .breach(
                         "qualified",
-                        at: "Sources/Almanac SQLite/Originals.swift",
+                        at: "Sources/Noticeboard SQLite/Originals.swift",
                         "try Foundation.FileManager.default.removeItem(at: url)"
                     ),
                     .breach(
                         "security scope",
-                        at: "Sources/Almanac SQLite/Originals.swift",
+                        at: "Sources/Noticeboard SQLite/Originals.swift",
                         "let scoped = url.startAccessingSecurityScopedResource()"
                     ),
                     .breach(
                         "power",
-                        at: "Sources/Almanac Reading/Processing.swift",
+                        at: "Sources/Noticeboard Reading/Processing.swift",
                         "let hot = ProcessInfo.processInfo.thermalState == .serious"
                     ),
                     .breach(
@@ -61,7 +61,7 @@
                     ),
                     .breach(
                         "type alias",
-                        at: "Sources/Almanac/Files.swift",
+                        at: "Sources/Noticeboard/Files.swift",
                         "typealias Files = FileManager"
                     ),
                     .passes(
@@ -81,12 +81,12 @@
                     ),
                     .passes(
                         "in a comment or string",
-                        at: "Sources/Almanac/Notes.swift",
+                        at: "Sources/Noticeboard/Notes.swift",
                         "// FileManager is not used here\nlet name = \"FileManager\""
                     ),
                     .passes(
                         "near miss",
-                        at: "Sources/Almanac/Files.swift",
+                        at: "Sources/Noticeboard/Files.swift",
                         "let manager = File.Manager()\nlet bytes = try Data(count: 4)"
                     ),
                     .breach(
@@ -102,7 +102,7 @@
                     ),
                     .passes(
                         "in tests",
-                        at: "Tests/Almanac Tests/Originals Tests.swift",
+                        at: "Tests/Noticeboard Tests/Originals Tests.swift",
                         "let files = FileManager.default"
                     ),
                 ]

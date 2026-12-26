@@ -56,27 +56,27 @@
             func `a server or app leaf that opens the database over its driver composes the store`() {
                 let server = Lint.Rule.`shell store`.findings(
                     """
-                    let package = Package(name: "almanac-server", dependencies: [.package(name: "almanac", path: "..")], targets: [
-                        .target(name: "Almanac Server", dependencies: [
-                            .product(name: "Almanac Store", package: "almanac"),
+                    let package = Package(name: "noticeboard-server", dependencies: [.package(name: "noticeboard", path: "..")], targets: [
+                        .target(name: "Noticeboard Server", dependencies: [
+                            .product(name: "Noticeboard Store", package: "noticeboard"),
                             .product(name: "PostgreSQL", package: "postgresql"),
                         ]),
-                        .executableTarget(name: "almanac-server", dependencies: [.target(name: "Almanac Server")]),
+                        .executableTarget(name: "noticeboard-server", dependencies: [.target(name: "Noticeboard Server")]),
                     ])
                     """,
-                    at: "almanac-server/Package.swift"
+                    at: "noticeboard-server/Package.swift"
                 )
                 let app = Lint.Rule.`shell store`.findings(
                     """
-                    let package = Package(name: "almanac-app", dependencies: [.package(name: "almanac", path: "..")], targets: [
-                        .target(name: "Almanac App", dependencies: [
-                            .product(name: "Almanac Store", package: "almanac"),
+                    let package = Package(name: "noticeboard-app", dependencies: [.package(name: "noticeboard", path: "..")], targets: [
+                        .target(name: "Noticeboard App", dependencies: [
+                            .product(name: "Noticeboard Store", package: "noticeboard"),
                             .product(name: "SQLite", package: "sqlite"),
                         ]),
-                        .target(name: "Almanac SwiftUI", dependencies: [.product(name: "Almanac Store", package: "almanac")]),
+                        .target(name: "Noticeboard SwiftUI", dependencies: [.product(name: "Noticeboard Store", package: "noticeboard")]),
                     ])
                     """,
-                    at: "almanac-app/Package.swift"
+                    at: "noticeboard-app/Package.swift"
                 )
                 #expect(server.isEmpty)
                 #expect(app.map(\.location.line) == [6])

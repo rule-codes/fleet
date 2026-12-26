@@ -16,6 +16,7 @@
             case conformances(Rule::Rule.Application.Conformances)
             case laws(Rule::Rule.Application.Laws)
             case benchmark(Rule::Rule.Application.Benchmark)
+            case standard(Rule::Rule.Application.Standard)
             case unused(Rule::Rule.Application.Unused)
             case waivers(Rule::Rule.Application.Waivers)
             case growth(Rule::Rule.Application.Growth)
@@ -122,6 +123,12 @@
                         help: .init(abstract: "Say whether HEAD made the package slower than another commit, by the package's own benchmarks."),
                         initial: { .init() },
                         map: Self.benchmark
+                    )
+                    Command::Command.Subcommand.Case(
+                        "standard",
+                        help: .init(abstract: "Say which clauses of its standard the package shows with code and a test, and which it leaves out."),
+                        initial: { .init() },
+                        map: Self.standard
                     )
                     Command::Command.Subcommand.Case(
                         "unused",
@@ -296,6 +303,10 @@
             case .benchmark(var command):
                 try await command.run()
                 self = .benchmark(command)
+
+            case .standard(var command):
+                try await command.run()
+                self = .standard(command)
 
             case .unused(var command):
                 try await command.run()

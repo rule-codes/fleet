@@ -64,7 +64,7 @@
 
         @Test
         func `a test target is exempt`() {
-            #expect(`Lint.Rule.SQL.Label Tests`.findings("run(sql: x)", file: "Tests/Almanac Tests/Store.Tests.swift").isEmpty)
+            #expect(`Lint.Rule.SQL.Label Tests`.findings("run(sql: x)", file: "Tests/Noticeboard Tests/Store.Tests.swift").isEmpty)
         }
 
         @Test

@@ -18,7 +18,7 @@
         static func findings(
             _ rule: Lint.Rule,
             _ source: Swift::String,
-            file: Swift::String = "Sources/Almanac SwiftUI/Screen.swift"
+            file: Swift::String = "Sources/Noticeboard SwiftUI/Screen.swift"
         ) -> [Diagnostic.Record] {
             rule.observe(Lint.Source.parsed(from: source, file: Lint.Source.Name(file)), .warning).findings
         }
@@ -81,7 +81,7 @@
                 "struct Panel: DisclosureGroupStyle {\n  @State var on = false\n  func makeBody(configuration: Configuration) -> some View { configuration.label }\n}",
             ]
             for declaration in declarations {
-                let source = Lint.Source.parsed(from: declaration, file: "Sources/Almanac SwiftUI/Style.swift")
+                let source = Lint.Source.parsed(from: declaration, file: "Sources/Noticeboard SwiftUI/Style.swift")
                 let hits = Lint.SwiftUI.Visitor.hits(in: source.tree, index: Lint.Rule.Scope.Index.of(source))
                 #expect(hits.contains { $0.kind == .viewState }, "\(declaration)")
             }

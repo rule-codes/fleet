@@ -28,7 +28,7 @@
                 examples: [
                     .breach(
                         "checks",
-                        at: "Sources/Almanac SwiftUI/Layout.swift",
+                        at: "Sources/Noticeboard SwiftUI/Layout.swift",
                         count: 3,
                         """
                         struct Layout {
@@ -38,7 +38,7 @@
                     ),
                     .passes(
                         "size classes",
-                        at: "Sources/Almanac SwiftUI/Layout.swift",
+                        at: "Sources/Noticeboard SwiftUI/Layout.swift",
                         """
                         struct Layout: View {
                           @Environment(\\.horizontalSizeClass) var size

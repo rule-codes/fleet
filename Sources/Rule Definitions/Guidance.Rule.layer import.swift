@@ -70,8 +70,8 @@
                     ),
                     .breach(
                         "the database in a SwiftUI target",
-                        at: "Sources/Almanac SwiftUI/Inbox.View.swift",
-                        "import Almanac_SQL"
+                        at: "Sources/Noticeboard SwiftUI/Inbox.View.swift",
+                        "import Noticeboard_SQL"
                     ),
                     .passes(
                         "interfaces, the bridge and the Composable Architecture in a Feature target",
@@ -90,8 +90,8 @@
                     ),
                     .breach(
                         "the store in an adapter",
-                        at: "Sources/Almanac WebKit/Lector.swift",
-                        "import Almanac_Store\nimport WebKit"
+                        at: "Sources/Noticeboard WebKit/Lector.swift",
+                        "import Noticeboard_Store\nimport WebKit"
                     ),
                     .breach(
                         "a manifest's feature, view and adapter that depend on the store",

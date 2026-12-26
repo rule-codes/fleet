@@ -88,7 +88,7 @@
 
         @Test(arguments: [
             ("swift-spindles", "Spindles"),
-            ("Almanac", "Almanac"),
+            ("Noticeboard", "Noticeboard"),
             ("orchard", "Orchard"),
         ])
         func `a target with the package's own name is a core`(package: Swift::String, target: Swift::String) {
@@ -170,7 +170,7 @@
 
         @Test(arguments: ["#if DEBUG\nimport Dossier_SQLite\n#endif", "#if DEBUG && os(macOS)\nimport SQLite\n#endif"])
         func `an import that only DEBUG compiles is a fixture's`(source: Swift::String) {
-            #expect(Self.presentation(source, file: "Hosts/Almanac/App.swift").isEmpty)
+            #expect(Self.presentation(source, file: "Hosts/Noticeboard/App.swift").isEmpty)
         }
 
         @Test(arguments: [
@@ -180,7 +180,7 @@
             "#if os(macOS)\nimport SQLite\n#endif",
         ])
         func `an import outside DEBUG alone still fires`(source: Swift::String) {
-            #expect(Self.presentation(source, file: "Hosts/Almanac/App.swift").count == 1, "\(source)")
+            #expect(Self.presentation(source, file: "Hosts/Noticeboard/App.swift").count == 1, "\(source)")
         }
     }
 
@@ -239,7 +239,7 @@
             "extension Desk { public static func sqlite(_ database: SQLite.Database) -> Self { Self() } }",
             "extension Desk { public static func database(_ database: SQLite.Database, id: Int) -> Self { Self() } }",
             "extension Retrievals { public static func sqlite(_ database: SQLite.Database) -> Retrievals { Retrievals() } }",
-            "extension Almanac.Retrievals { public static func sqlite(_ database: SQLite.Database) -> Retrievals { Retrievals() } }",
+            "extension Noticeboard.Retrievals { public static func sqlite(_ database: SQLite.Database) -> Retrievals { Retrievals() } }",
             "extension Store { public static func migrate(_ database: SQLite.Database) throws {} }",
             "extension Store { public static func open(_ database: SQLite.Database) throws {} }",
             "extension Store { public static func open(_ url: URL) throws -> SQLite.Database { fatalError() } }",
@@ -338,7 +338,7 @@
             ("acme.books", "Acme Books"),
             ("acme-books-server", "Acme Books"),
             ("acme-books-film", "Acme Books"),
-            ("almanac-app", "Almanac"),
+            ("noticeboard-app", "Noticeboard"),
             ("swift-feature", "Feature"),
             ("acme-books-cli", "Acme Books"),
             ("acme-books-cli-app", "Acme Books"),
@@ -351,8 +351,8 @@
 
         @Test
         func `a leaf is nested in the repository or builds on its root by the path ..`() {
-            let named = #"let package = Package(name: "almanac-app")"#
-            let pathed = #"let package = Package(name: "almanac-app", dependencies: [.package(name: "almanac", path: "..")])"#
+            let named = #"let package = Package(name: "noticeboard-app")"#
+            let pathed = #"let package = Package(name: "noticeboard-app", dependencies: [.package(name: "noticeboard", path: "..")])"#
             #expect(!Lint.Seam.Role.isLeaf(Self.manifest(named)))
             #expect(Lint.Seam.Role.isLeaf(Self.manifest(pathed)))
             #expect(Lint.Seam.Role.isLeaf(Lint.Seam.Manifest.read(Parser.parse(source: named), nested: true)))

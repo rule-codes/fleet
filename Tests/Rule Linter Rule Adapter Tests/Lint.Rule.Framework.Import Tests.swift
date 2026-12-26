@@ -44,10 +44,10 @@
             ("import Vision", "Sources/Lector Vision/Lector.Recognizer+Vision.swift"),
             ("import FoundationModels", "Sources/Lector FoundationModels/Lector.Model+FoundationModels.swift"),
             ("import FoundationModels", "Sources/Lookout FoundationModels/Explainer.swift"),
-            ("import WebKit", "Sources/Almanac WebKit/Browser.swift"),
-            ("import CloudKit", "Sources/Almanac CloudKit/Sync.swift"),
-            ("import WebKit", "Tests/Almanac WebKit Tests/Browser Tests.swift"),
-            ("import CloudKit", "Tests/Almanac CloudKit Tests/Sync Tests.swift"),
+            ("import WebKit", "Sources/Noticeboard WebKit/Browser.swift"),
+            ("import CloudKit", "Sources/Noticeboard CloudKit/Sync.swift"),
+            ("import WebKit", "Tests/Noticeboard WebKit Tests/Browser Tests.swift"),
+            ("import CloudKit", "Tests/Noticeboard CloudKit Tests/Sync Tests.swift"),
             ("import CloudKit", "Sources/SQLite CloudKit/SyncEngine.swift"),
             ("import AppKit", "Sources/Orchard AppKit/Panel.swift"),
             ("import SwiftUI", "Sources/Orchard SwiftUI/Organizer.View.swift"),
@@ -59,9 +59,9 @@
         @Test(arguments: [
             ("import CoreGraphics", "Sources/Lector PDFKit/Lector.PDF+PDFKit.swift"),
             ("import AppKit", "Sources/Lector PDFKit/Lector.PDF+PDFKit.swift"),
-            ("import PDFKit", "Sources/Almanac SwiftUI/Retrieval.View.Preview.swift"),
-            ("import VisionKit", "Sources/Almanac SwiftUI/Inventory.View.swift"),
-            ("import CoreSpotlight", "Sources/Almanac AppIntents/Assistant.swift"),
+            ("import PDFKit", "Sources/Noticeboard SwiftUI/Retrieval.View.Preview.swift"),
+            ("import VisionKit", "Sources/Noticeboard SwiftUI/Inventory.View.swift"),
+            ("import CoreSpotlight", "Sources/Noticeboard AppIntents/Assistant.swift"),
         ])
         func `an adapter imports a companion of its framework`(source: Swift::String, file: Swift::String) {
             #expect(`Lint.Rule.Framework.Import Tests`.findings(source, file: file).isEmpty, "\(file)")

@@ -16,7 +16,7 @@
         static func findings(
             _ rule: Lint.Rule,
             _ source: Swift::String,
-            file: Swift::String = "Sources/Almanac/Sweep.swift"
+            file: Swift::String = "Sources/Noticeboard/Sweep.swift"
         ) -> [Diagnostic.Record] {
             rule.observe(Lint.Source.parsed(from: source, file: Lint.Source.Name(file)), .warning).findings
         }
@@ -56,8 +56,8 @@
         @Test
         func `extension of a feature in the same file fires`() {
             let source = """
-                extension Almanac { @Feature struct Sweep {} }
-                extension Almanac.Sweep { func f() { _ = UserDefaults.standard } }
+                extension Noticeboard { @Feature struct Sweep {} }
+                extension Noticeboard.Sweep { func f() { _ = UserDefaults.standard } }
                 """
             #expect(`Feature Tests`.findings(.`user defaults`, source).count == 1)
         }
@@ -65,11 +65,11 @@
         @Test
         func `extension of a feature in another file fires`() throws {
             let fixture = try Lint.Source.Fixture(files: [
-                "Sources/Almanac/Sweep.swift": "extension Almanac { @Feature struct Sweep {} }",
-                "Sources/Almanac/Sweep+Body.swift": "extension Almanac.Sweep { func f() { withAnimation { } } }",
+                "Sources/Noticeboard/Sweep.swift": "extension Noticeboard { @Feature struct Sweep {} }",
+                "Sources/Noticeboard/Sweep+Body.swift": "extension Noticeboard.Sweep { func f() { withAnimation { } } }",
             ])
             let findings = Lint.Rule.`feature with animation`.observe(
-                fixture.parsed("Sources/Almanac/Sweep+Body.swift"),
+                fixture.parsed("Sources/Noticeboard/Sweep+Body.swift"),
                 .warning
             ).findings
             #expect(findings.count == 1)
@@ -98,9 +98,9 @@
 
     extension `Feature Tests`.Unit {
         @Test(arguments: [
-            "Sources/Almanac Feature/Helper.swift",
-            "Sources/Almanac Feature/Nested/Helper.swift",
-            "Tests/Almanac Feature/Helper.swift",
+            "Sources/Noticeboard Feature/Helper.swift",
+            "Sources/Noticeboard Feature/Nested/Helper.swift",
+            "Tests/Noticeboard Feature/Helper.swift",
         ])
         func `every file of a Feature target is in scope`(file: Swift::String) {
             let rule = Lint.Rule.`feature with animation`
@@ -111,12 +111,12 @@
 
         @Test(arguments: [
             "Helper.swift",
-            "Almanac Feature.swift",
-            "Sources/Almanac Feature.swift",
+            "Noticeboard Feature.swift",
+            "Sources/Noticeboard Feature.swift",
             "Sources/Feature/Helper.swift",
-            "Sources/AlmanacFeature/Helper.swift",
-            "Sources/Almanac Feature Tests/Helper.swift",
-            "Sources/Almanac/Almanac Feature/Helper.swift",
+            "Sources/NoticeboardFeature/Helper.swift",
+            "Sources/Noticeboard Feature Tests/Helper.swift",
+            "Sources/Noticeboard/Noticeboard Feature/Helper.swift",
             "Sources/ Feature/Helper.swift",
         ])
         func `near misses outside a Feature target do not fire`(file: Swift::String) {
@@ -150,10 +150,10 @@
         @Test
         func `a view nested in a feature's namespace is not feature code`() {
             let source = """
-                extension Almanac { @Feature struct Sweep {} }
-                extension Almanac.Sweep.Row { func f() { withAnimation { } } }
+                extension Noticeboard { @Feature struct Sweep {} }
+                extension Noticeboard.Sweep.Row { func f() { withAnimation { } } }
                 """
-            #expect(`Feature Tests`.findings(.`feature with animation`, source, file: "Sources/Almanac SwiftUI/Row.swift").isEmpty)
+            #expect(`Feature Tests`.findings(.`feature with animation`, source, file: "Sources/Noticeboard SwiftUI/Row.swift").isEmpty)
         }
     }
 #endif

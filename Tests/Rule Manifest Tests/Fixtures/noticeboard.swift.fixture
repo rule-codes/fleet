@@ -1,0 +1,69 @@
+// swift-tools-version: 6.4
+
+import PackageDescription
+
+let package = Package(
+    name: "noticeboard",
+    platforms: [.macOS(.v27)],
+    products: [
+        .library(name: "Noticeboard", targets: ["Noticeboard"]),
+        .library(name: "Noticeboard Store", targets: ["Noticeboard Store"]),
+        .library(name: "Noticeboard MCP", targets: ["Noticeboard MCP"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/rule-codes/json", branch: "main", traits: ["Macros"]),
+        .package(url: "https://github.com/rule-codes/model-context-protocol", branch: "main", traits: ["Interface"]),
+        .package(url: "https://github.com/rule-codes/sql", branch: "main", traits: ["Interface"]),
+        .package(url: "https://github.com/rule-codes/iso-9075-3", branch: "main", traits: ["Interface"]),
+        .package(url: "https://github.com/rule-codes/sqlite", branch: "main", traits: ["SQL"]),
+    ],
+    targets: [
+        .target(name: "Noticeboard", dependencies: [.product(name: "JSON", package: "json")]),
+        .target(
+            name: "Noticeboard SQL",
+            dependencies: [
+                .target(name: "Noticeboard"),
+                .product(name: "SQL", package: "sql"),
+            ]
+        ),
+        .target(
+            name: "Noticeboard Store",
+            dependencies: [
+                .target(name: "Noticeboard"),
+                .target(name: "Noticeboard SQL"),
+                .product(name: "SQL", package: "sql"),
+                .product(name: "SQL Interface", package: "sql"),
+                .product(name: "ISO 9075-3", package: "iso-9075-3"),
+            ]
+        ),
+        .target(
+            name: "Noticeboard MCP",
+            dependencies: [
+                .target(name: "Noticeboard"),
+                .product(name: "Model Context Protocol Server", package: "model-context-protocol"),
+            ]
+        ),
+        .testTarget(
+            name: "Noticeboard Store Tests",
+            dependencies: [
+                .target(name: "Noticeboard Store"),
+                .product(name: "SQLite", package: "sqlite"),
+            ]
+        ),
+    ],
+    swiftLanguageModes: [.v6]
+)
+
+for target in package.targets where ![.system, .binary, .plugin, .macro].contains(target.type) {
+    target.swiftSettings =
+        (target.swiftSettings ?? []) + [
+            .strictMemorySafety(),
+            .enableUpcomingFeature("ExistentialAny"),
+            .enableUpcomingFeature("InternalImportsByDefault"),
+            .enableUpcomingFeature("MemberImportVisibility"),
+            .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            .enableUpcomingFeature("InferIsolatedConformances"),
+            .enableExperimentalFeature("Lifetimes"),
+            .treatAllWarnings(as: .error),
+        ]
+}

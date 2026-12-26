@@ -20,8 +20,8 @@
                     .breach(
                         "a query that takes a connection",
                         at: Lint.Place(
-                            "Sources/Almanac Store/Scope+Exclusion.swift",
-                            beside: Lint.Place.Surroundings(files: ["Sources/Almanac/Inbox.swift": "public protocol Interface {}"])
+                            "Sources/Noticeboard Store/Scope+Exclusion.swift",
+                            beside: Lint.Place.Surroundings(files: ["Sources/Noticeboard/Inbox.swift": "public protocol Interface {}"])
                         ),
                         "extension Scope {\n    public func excludedFiles(_ db: SQLite.Connection) throws -> Set<Int> { [] }\n}"
                     ),
@@ -43,8 +43,8 @@
                     .passes(
                         "a request's protocol witness",
                         at: Lint.Place(
-                            "Sources/Almanac Store/Finance.swift",
-                            beside: Lint.Place.Surroundings(files: ["Sources/Almanac/Inbox.swift": "public protocol Interface {}"])
+                            "Sources/Noticeboard Store/Finance.swift",
+                            beside: Lint.Place.Surroundings(files: ["Sources/Noticeboard/Inbox.swift": "public protocol Interface {}"])
                         ),
                         "public struct Recording: SQLite.Transaction {\n    public func run(_ db: SQLite.Connection) throws {}\n}"
                     ),

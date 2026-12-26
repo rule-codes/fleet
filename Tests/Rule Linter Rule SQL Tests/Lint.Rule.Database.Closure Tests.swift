@@ -181,7 +181,7 @@
                   return count
                 }
                 """,
-                file: "Tests/Almanac Tests/Store.Tests.swift"
+                file: "Tests/Noticeboard Tests/Store.Tests.swift"
             )
             #expect(findings.count == 1)
         }

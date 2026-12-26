@@ -21,7 +21,7 @@
         static func findings(
             _ rule: Lint.Rule,
             _ source: Swift::String,
-            file: Swift::String = "Sources/Almanac SwiftUI/Screen.swift"
+            file: Swift::String = "Sources/Noticeboard SwiftUI/Screen.swift"
         ) -> [Diagnostic.Record] {
             rule.observe(Lint.Source.parsed(from: source, file: Lint.Source.Name(file)), .warning).findings
         }
@@ -53,7 +53,7 @@
         @Test
         func `qualified SwiftUI.View conformer fires`() {
             let source = """
-                extension Almanac { struct View: SwiftUI.View { var body: some SwiftUI.View { Text("A").onAppear { } } } }
+                extension Noticeboard { struct View: SwiftUI.View { var body: some SwiftUI.View { Text("A").onAppear { } } } }
                 """
             #expect(`SwiftUI Tests`.findings(.`view logic`, source).count == 1)
         }
@@ -61,11 +61,11 @@
         @Test
         func `a type made a view by a View macro fires, with its extensions`() {
             let source = """
-                extension Almanac {
-                  @View(Almanac.self)
+                extension Noticeboard {
+                  @View(Noticeboard.self)
                   struct View { @State private var sweep = false; let close: () -> Void }
                 }
-                extension Almanac.View { var body: some SwiftUI.View { Text("A").onAppear { } } }
+                extension Noticeboard.View { var body: some SwiftUI.View { Text("A").onAppear { } } }
                 """
             #expect(`SwiftUI Tests`.findings(.`view state`, source).count == 2)
             #expect(`SwiftUI Tests`.findings(.`view logic`, source).count == 1)
@@ -83,8 +83,8 @@
         @Test
         func `extension of a view in the same file fires`() {
             let source = """
-                extension Almanac { struct Row: View { var body: some View { header } } }
-                extension Almanac.Row { var header: some View { Text(Date().description) } }
+                extension Noticeboard { struct Row: View { var body: some View { header } } }
+                extension Noticeboard.Row { var header: some View { Text(Date().description) } }
                 """
             #expect(`SwiftUI Tests`.findings(.`view logic`, source).count == 1)
         }
@@ -111,17 +111,17 @@
         @Test
         func `extension of a view declared in another file fires`() throws {
             let fixture = try Lint.Source.Fixture(files: [
-                "Sources/Almanac SwiftUI/Almanac.Row.swift": "extension Almanac { struct Row: View { var body: some View { header } } }",
-                "Sources/Almanac SwiftUI/Almanac.Row+Header.swift": "extension Almanac.Row { var header: some View { Text(\"\").onAppear { } } }",
-                "Sources/Almanac SwiftUI/Almanac.Model.swift": "extension Almanac.Model { func f() { _ = xs.map { $0 } } }",
+                "Sources/Noticeboard SwiftUI/Noticeboard.Row.swift": "extension Noticeboard { struct Row: View { var body: some View { header } } }",
+                "Sources/Noticeboard SwiftUI/Noticeboard.Row+Header.swift": "extension Noticeboard.Row { var header: some View { Text(\"\").onAppear { } } }",
+                "Sources/Noticeboard SwiftUI/Noticeboard.Model.swift": "extension Noticeboard.Model { func f() { _ = xs.map { $0 } } }",
             ])
             let header = Lint.Rule.`view logic`.observe(
-                fixture.parsed("Sources/Almanac SwiftUI/Almanac.Row+Header.swift"),
+                fixture.parsed("Sources/Noticeboard SwiftUI/Noticeboard.Row+Header.swift"),
                 .warning
             ).findings
             #expect(header.count == 1)
             let model = Lint.Rule.`view logic`.observe(
-                fixture.parsed("Sources/Almanac SwiftUI/Almanac.Model.swift"),
+                fixture.parsed("Sources/Noticeboard SwiftUI/Noticeboard.Model.swift"),
                 .warning
             ).findings
             #expect(model.isEmpty)
@@ -242,7 +242,7 @@
         @Test
         func `literal and static identity does not fire`() {
             let source = `SwiftUI Tests`.view(
-                "Text(\"A\").id(\"header\").id(1).id(-1).id(true).id(Anchor.top).id(Self.anchor).id(.bottom).id(Almanac.Anchor.top)"
+                "Text(\"A\").id(\"header\").id(1).id(-1).id(true).id(Anchor.top).id(Self.anchor).id(.bottom).id(Noticeboard.Anchor.top)"
             )
             #expect(`SwiftUI Tests`.findings(.`state identity`, source).isEmpty)
         }

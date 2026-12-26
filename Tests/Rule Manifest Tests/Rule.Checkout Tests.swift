@@ -39,7 +39,7 @@
                 func checkout(_ targets: [Swift.String], folder: Swift.String? = nil) -> Rule.Checkout {
                     Rule.Checkout(
                         reading: top,
-                        repository: .init(owner: "rule-works", name: "almanac"),
+                        repository: .init(owner: "rule-works", name: "noticeboard"),
                         folder: folder.flatMap { Git.Path(rawValue: $0) },
                         targets: targets,
                         kinds: [.source]
@@ -47,38 +47,38 @@
                 }
             }
 
-            static func almanac() throws -> Stand {
+            static func noticeboard() throws -> Stand {
                 try Stand(
-                    ["": "almanac", "almanac-app": "almanac-app", "almanac-server": "almanac-server"],
-                    folders: ["almanac-app/Almanac.xcodeproj"]
+                    ["": "noticeboard", "noticeboard-app": "noticeboard-app", "noticeboard-server": "noticeboard-server"],
+                    folders: ["noticeboard-app/Noticeboard.xcodeproj"]
                 )
             }
 
             @Test func `a store target of a product names sql itself, and its package has a store`() throws {
-                let stand = try Self.almanac()
-                let checkout = stand.checkout(["Almanac Store", "Almanac MCP", "Almanac Store Tests"])
+                let stand = try Self.noticeboard()
+                let checkout = stand.checkout(["Noticeboard Store", "Noticeboard MCP", "Noticeboard Store Tests"])
                 #expect(checkout.leaf == .root)
                 #expect(!checkout.inferred)
                 #expect(checkout.store)
                 let facts = Swift.Dictionary(uniqueKeysWithValues: checkout.facts.map { ($0.name, $0) })
-                #expect(facts["Almanac Store"]?.own == ["iso-9075-3", "sql"])
-                #expect(facts["Almanac MCP"]?.own.contains("sql") == false)
-                #expect(facts["Almanac MCP"]?.reach.contains("sql") == false)
-                #expect(facts["Almanac Store"]?.tested == nil)
-                #expect(facts["Almanac Store Tests"]?.tested == "Almanac Store")
+                #expect(facts["Noticeboard Store"]?.own == ["iso-9075-3", "sql"])
+                #expect(facts["Noticeboard MCP"]?.own.contains("sql") == false)
+                #expect(facts["Noticeboard MCP"]?.reach.contains("sql") == false)
+                #expect(facts["Noticeboard Store"]?.tested == nil)
+                #expect(facts["Noticeboard Store Tests"]?.tested == "Noticeboard Store")
             }
 
             @Test func `a test target comes with the facts of the target it tests`() throws {
-                let stand = try Self.almanac()
-                let checkout = stand.checkout(["Almanac Store Tests"])
-                #expect(checkout.targets == ["Almanac Store Tests"])
-                #expect(checkout.facts.map(\.name) == ["Almanac Store", "Almanac Store Tests"])
+                let stand = try Self.noticeboard()
+                let checkout = stand.checkout(["Noticeboard Store Tests"])
+                #expect(checkout.targets == ["Noticeboard Store Tests"])
+                #expect(checkout.facts.map(\.name) == ["Noticeboard Store", "Noticeboard Store Tests"])
                 #expect(checkout.facts.first?.own == ["iso-9075-3", "sql"])
             }
 
             @Test func `the app leaf of a product reaches the store through the root it names by path`() throws {
-                let stand = try Self.almanac()
-                let checkout = stand.checkout(["Almanac App"], folder: "almanac-app")
+                let stand = try Self.noticeboard()
+                let checkout = stand.checkout(["Noticeboard App"], folder: "noticeboard-app")
                 #expect(checkout.leaf == .app)
                 #expect(!checkout.inferred)
                 #expect(checkout.store)
@@ -90,16 +90,16 @@
             }
 
             @Test func `the server leaf of a product is another leaf`() throws {
-                let stand = try Self.almanac()
-                let checkout = stand.checkout(["Almanac Server"], folder: "almanac-server")
+                let stand = try Self.noticeboard()
+                let checkout = stand.checkout(["Noticeboard Server"], folder: "noticeboard-server")
                 #expect(checkout.leaf == .other)
                 #expect(!checkout.inferred)
                 #expect(checkout.store)
             }
 
             @Test func `an app folder without an Xcode project is an app leaf by its name, and says so`() throws {
-                let stand = try Stand(["": "almanac", "almanac-app": "almanac-app"])
-                let checkout = stand.checkout(["Almanac App"], folder: "almanac-app")
+                let stand = try Stand(["": "noticeboard", "noticeboard-app": "noticeboard-app"])
+                let checkout = stand.checkout(["Noticeboard App"], folder: "noticeboard-app")
                 #expect(checkout.leaf == .app)
                 #expect(checkout.inferred)
                 #expect(checkout.query.contains("&inferred=true"))
@@ -138,8 +138,8 @@
             }
 
             @Test func `the query of a read checkout reads back as the same checkout`() throws {
-                let stand = try Self.almanac()
-                let checkout = stand.checkout(["Almanac App", "Almanac App Tests"], folder: "almanac-app")
+                let stand = try Self.noticeboard()
+                let checkout = stand.checkout(["Noticeboard App", "Noticeboard App Tests"], folder: "noticeboard-app")
                 #expect(try Rule.Checkout(query: checkout.query) == checkout)
                 #expect(try Rule.Checkout(query: checkout.bare.query) == checkout.bare)
                 #expect(checkout.bare.leaf == nil)

@@ -30,10 +30,10 @@
                         at: Lint.Place(
                             "Package.swift",
                             beside: Lint.Place.Surroundings(files: [
-                                "Sources/Almanac SQL/Search.Text.swift": "public import SQL\nimport SQL_Macros\npublic import SQLite_SQL"
+                                "Sources/Noticeboard SQL/Search.Text.swift": "public import SQL\nimport SQL_Macros\npublic import SQLite_SQL"
                             ])
                         ),
-                        #"let package = Package(name: "Almanac", targets: [.target(name: "Almanac SQL")])"#
+                        #"let package = Package(name: "Noticeboard", targets: [.target(name: "Noticeboard SQL")])"#
                     ),
                     .outside(
                         "outside the manifest",

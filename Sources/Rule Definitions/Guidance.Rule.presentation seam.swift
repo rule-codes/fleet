@@ -42,22 +42,22 @@
                         "the database in a host",
                         at: Lint.Place(
                             "Package.swift",
-                            beside: Lint.Place.Surroundings(files: ["Hosts/Share/ShareViewController.swift": "import Almanac_SQLite"])
+                            beside: Lint.Place.Surroundings(files: ["Hosts/Share/ShareViewController.swift": "import Noticeboard_SQLite"])
                         ),
-                        #"let package = Package(name: "almanac", targets: [.target(name: "Almanac")])"#
+                        #"let package = Package(name: "noticeboard", targets: [.target(name: "Noticeboard")])"#
                     ),
                     .breach(
                         "the database in a host of a leaf nested in the repository",
                         at: Lint.Place(
-                            "almanac-app/Package.swift",
+                            "noticeboard-app/Package.swift",
                             beside: Lint.Place.Surroundings(files: [
-                                "almanac-app/Hosts/Share/ShareViewController.swift": "import Almanac_SQLite",
-                                "almanac-app/Sources/Almanac SwiftUI/Inbox.swift": "import Almanac_Store",
-                                "Sources/Almanac SwiftUI/Inbox.swift": "import Almanac_Store",
+                                "noticeboard-app/Hosts/Share/ShareViewController.swift": "import Noticeboard_SQLite",
+                                "noticeboard-app/Sources/Noticeboard SwiftUI/Inbox.swift": "import Noticeboard_Store",
+                                "Sources/Noticeboard SwiftUI/Inbox.swift": "import Noticeboard_Store",
                             ])
                         ),
                         count: 2,
-                        #"let package = Package(name: "almanac-app", targets: [.target(name: "Almanac SwiftUI")])"#
+                        #"let package = Package(name: "noticeboard-app", targets: [.target(name: "Noticeboard SwiftUI")])"#
                     ),
                     .passes(
                         "a DEBUG fixture and a command's schema",

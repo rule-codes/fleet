@@ -61,7 +61,7 @@
                     ),
                     .passes(
                         "as a view's companion",
-                        at: "Sources/Almanac SwiftUI/Retrieval.View.Preview.swift",
+                        at: "Sources/Noticeboard SwiftUI/Retrieval.View.Preview.swift",
                         "import SwiftUI\nimport PDFKit"
                     ),
                     .passes(

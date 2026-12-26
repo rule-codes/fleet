@@ -14,7 +14,7 @@
     }
 
     extension `Lint.Rule.Owned.API Tests` {
-        static func findings(_ source: Swift::String, file: Swift::String = "Sources/Almanac SQLite/Originals.swift") -> [Diagnostic.Record] {
+        static func findings(_ source: Swift::String, file: Swift::String = "Sources/Noticeboard SQLite/Originals.swift") -> [Diagnostic.Record] {
             Lint.Rule.`owned api`.observe(Lint.Source.parsed(from: source, file: Lint.Source.Name(file)), .warning).findings
         }
     }
@@ -89,7 +89,7 @@
 
         @Test
         func `test targets are not checked`() {
-            #expect(`Lint.Rule.Owned.API Tests`.findings("let files = FileManager.default", file: "Tests/Almanac Tests/Originals Tests.swift").isEmpty)
+            #expect(`Lint.Rule.Owned.API Tests`.findings("let files = FileManager.default", file: "Tests/Noticeboard Tests/Originals Tests.swift").isEmpty)
         }
 
         @Test(arguments: ["main.swift", "Hosts/Orchard/Orchard/OrchardApp.swift"])

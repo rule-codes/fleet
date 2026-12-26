@@ -39,7 +39,7 @@
                     }
                 }
                 """
-            let findings = `Lint.Rule Tests`.`minimal type body Tests`.findings(in: source, file: "Hosts/Almanac/App.swift")
+            let findings = `Lint.Rule Tests`.`minimal type body Tests`.findings(in: source, file: "Hosts/Noticeboard/App.swift")
             #expect(findings.isEmpty)
         }
 
@@ -53,7 +53,7 @@
                     static var shared: some Scene { WindowGroup { Text("") } }
                 }
                 """
-            let findings = `Lint.Rule Tests`.`minimal type body Tests`.findings(in: source, file: "Hosts/Almanac/App.swift")
+            let findings = `Lint.Rule Tests`.`minimal type body Tests`.findings(in: source, file: "Hosts/Noticeboard/App.swift")
             #expect(findings.count == 2)
         }
 

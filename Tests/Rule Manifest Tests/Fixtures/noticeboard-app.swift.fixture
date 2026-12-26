@@ -1,0 +1,48 @@
+// swift-tools-version: 6.4
+
+import PackageDescription
+
+let package = Package(
+    name: "noticeboard-app",
+    platforms: [.macOS(.v27)],
+    products: [
+        .library(name: "Noticeboard App", targets: ["Noticeboard App"])
+    ],
+    dependencies: [
+        .package(name: "noticeboard", path: ".."),
+        .package(url: "https://github.com/rule-codes/feature", branch: "main"),
+        .package(url: "https://github.com/rule-codes/sqlite", branch: "main", traits: ["SQL"]),
+    ],
+    targets: [
+        .target(
+            name: "Noticeboard App",
+            dependencies: [
+                .product(name: "Noticeboard Store", package: "noticeboard"),
+                .product(name: "Feature", package: "feature"),
+                .product(name: "SQLite", package: "sqlite"),
+            ]
+        ),
+        .testTarget(
+            name: "Noticeboard App Tests",
+            dependencies: [
+                .target(name: "Noticeboard App"),
+                .product(name: "Feature Test Support", package: "feature"),
+            ]
+        ),
+    ],
+    swiftLanguageModes: [.v6]
+)
+
+for target in package.targets where ![.system, .binary, .plugin, .macro].contains(target.type) {
+    target.swiftSettings =
+        (target.swiftSettings ?? []) + [
+            .strictMemorySafety(),
+            .enableUpcomingFeature("ExistentialAny"),
+            .enableUpcomingFeature("InternalImportsByDefault"),
+            .enableUpcomingFeature("MemberImportVisibility"),
+            .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            .enableUpcomingFeature("InferIsolatedConformances"),
+            .enableExperimentalFeature("Lifetimes"),
+            .treatAllWarnings(as: .error),
+        ]
+}

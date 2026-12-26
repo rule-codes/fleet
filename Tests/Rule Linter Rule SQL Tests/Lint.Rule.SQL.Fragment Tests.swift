@@ -14,7 +14,7 @@
     extension `Lint.Rule.SQL.Fragment Tests` {
         static func findings(
             _ source: Swift::String,
-            file: Swift::String = "Sources/Almanac SQLite/Library+SQLite.swift"
+            file: Swift::String = "Sources/Noticeboard SQLite/Library+SQLite.swift"
         ) -> [Diagnostic.Record] {
             Lint.Rule.`sql fragment`.observe(Lint.Source.parsed(from: source, file: Lint.Source.Name(file)), .warning).findings
         }
@@ -65,7 +65,7 @@
         @Test
         func `schema target is inapplicable`() {
             let observation = Lint.Rule.`sql fragment`.observe(
-                Lint.Source.parsed(from: #"let v = #sql("CREATE TABLE t (id)")"#, file: "Sources/Almanac Schema/V1.swift"),
+                Lint.Source.parsed(from: #"let v = #sql("CREATE TABLE t (id)")"#, file: "Sources/Noticeboard Schema/V1.swift"),
                 .warning
             )
             #expect(observation.findings.isEmpty)
@@ -75,7 +75,7 @@
         @Test
         func `a test target is inapplicable`() {
             let observation = Lint.Rule.`sql fragment`.observe(
-                Lint.Source.parsed(from: #"let v = #sql("DELETE FROM \(Item.self)")"#, file: "Tests/Almanac Tests/Store.Tests.swift"),
+                Lint.Source.parsed(from: #"let v = #sql("DELETE FROM \(Item.self)")"#, file: "Tests/Noticeboard Tests/Store.Tests.swift"),
                 .warning
             )
             #expect(observation.findings.isEmpty)
@@ -84,9 +84,9 @@
 
         @Test(arguments: [
             "Library.swift",
-            "Sources/Almanac/Tests/Library.swift",
+            "Sources/Noticeboard/Tests/Library.swift",
             "Sources/Schema/V1.swift",
-            "Sources/Almanac Schemas/V1.swift",
+            "Sources/Noticeboard Schemas/V1.swift",
             "TestsKit/Library.swift",
         ])
         func `near miss: every other path fires, a bare filename too`(file: Swift::String) {

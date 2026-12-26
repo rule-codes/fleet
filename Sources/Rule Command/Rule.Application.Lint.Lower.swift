@@ -1,4 +1,5 @@
 #if Command
+    import Async_Fanout
     package import File_System
     package import Git
     package import Git_Client
@@ -18,7 +19,7 @@
         package static func measure(
             at root: File.Path,
             git: Git.Client,
-            fetch: @Sendable (Swift.String) async throws(Rule::Rule.Error) -> Swift.String = Self.read
+            fetch: @escaping @Sendable (Swift.String) async throws(Rule::Rule.Error) -> Swift.String = Self.read
         ) async -> Self {
             do throws(Rule::Rule.Error) {
                 return try await compare(at: root, git: git, fetch: fetch)
@@ -38,7 +39,7 @@
         private static func compare(
             at given: File.Path,
             git: Git.Client,
-            fetch: @Sendable (Swift.String) async throws(Rule::Rule.Error) -> Swift.String
+            fetch: @escaping @Sendable (Swift.String) async throws(Rule::Rule.Error) -> Swift.String
         ) async throws(Rule::Rule.Error) -> Self {
             let root: File.Path
             do throws(File.System.Canonical.Error) {
@@ -52,21 +53,17 @@
                 throw .unmeasured("there is no Package.resolved, so the packages this one takes are not known; resolve it")
             }
             let pins = try Rule::Rule.Compare.Pins(json: resolved)
-            var answers: [Swift.String: Rule::Rule.Compare.Answer] = [:]
+            let answers = try await answers(
+                at: Swift.Set(added.map { Rule::Rule.Compare.Answer.location(of: $0.declaration.words) }).sorted(),
+                fetch: fetch
+            )
             var stale: [Rule::Rule.Repository.Slug: Swift.Bool] = [:]
             var symbols: [Rule::Rule.Repository.Slug: Swift.Set<Swift.String>] = [:]
             var result = Self()
             var candidates: [Rule::Rule.Compare.Candidates] = []
             var passed: Swift.Set<Rule::Rule.Repository.Slug> = []
             for (file, declaration) in added {
-                let location = Rule::Rule.Compare.Answer.location(of: declaration.words)
-                let answer: Rule::Rule.Compare.Answer
-                if let held = answers[location] {
-                    answer = held
-                } else {
-                    answer = try Rule::Rule.Compare.Answer(json: try await fetch(location))
-                    answers[location] = answer
-                }
+                guard let answer = answers[Rule::Rule.Compare.Answer.location(of: declaration.words)] else { continue }
                 if answer.left > 0 {
                     result.said.append(
                         "\(subject): census cut \(answer.left) matches of \(declaration.words.joined(separator: " ")), "
@@ -113,9 +110,25 @@
             return result
         }
 
+        private static func answers(
+            at locations: [Swift.String],
+            fetch: @escaping @Sendable (Swift.String) async throws(Rule::Rule.Error) -> Swift.String
+        ) async throws(Rule::Rule.Error) -> [Swift.String: Rule::Rule.Compare.Answer] {
+            let read: [Swift.Result<Rule::Rule.Compare.Answer, Rule::Rule.Error>] = await Async.Fanout(jobs: 8).map(locations) { location in
+                do throws(Rule::Rule.Error) {
+                    return .success(try Rule::Rule.Compare.Answer(json: try await fetch(location)))
+                } catch {
+                    return .failure(error)
+                }
+            }
+            var answers: [Swift.String: Rule::Rule.Compare.Answer] = [:]
+            for (location, answer) in zip(locations, read) { answers[location] = try answer.get() }
+            return answers
+        }
+
         private static func types(
             of repository: Rule::Rule.Repository.Slug,
-            fetch: @Sendable (Swift.String) async throws(Rule::Rule.Error) -> Swift.String
+            fetch: @escaping @Sendable (Swift.String) async throws(Rule::Rule.Error) -> Swift.String
         ) async -> Swift.Set<Swift.String> {
             do throws(Rule::Rule.Error) {
                 return Rule::Rule.Compare.Answer.types(
@@ -138,15 +151,15 @@
                 throw .unmeasured("cannot read the Git checkout at \(root): \(error)")
             }
             var held: Swift.Set<Swift.String> = []
-            for file in comparison.files + comparison.deleted where file.hasPrefix("Sources/") {
-                guard let path = Git.Path(rawValue: prefix + file) else { continue }
-                let bytes: [Swift.UInt8]?
-                do throws(Git.Client.Error) {
-                    bytes = try git.contents(of: path, at: comparison.base, in: root)
-                } catch {
-                    throw .unmeasured("cannot read \(file) as it was at origin/main: \(error)")
-                }
-                guard let bytes else { continue }
+            let sources = (comparison.files + comparison.deleted).filter { $0.hasPrefix("Sources/") }
+            let based = try Rule.Application.Lint.Comparison.contents(
+                of: sources,
+                at: comparison.base,
+                prefix: prefix,
+                in: root,
+                git: git
+            )
+            for bytes in based.values {
                 let source = Rule::Rule.Compare.Source(Swift.String(decoding: bytes, as: Swift.UTF8.self))
                 held.formUnion(source.declarations.map(\.key))
             }

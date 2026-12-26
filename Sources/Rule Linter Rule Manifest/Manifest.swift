@@ -7,6 +7,7 @@
     package import Rule_Manifest
     internal import SwiftParser
     internal import SwiftSyntax
+    internal import Synchronization
 
     extension Manifest {
         package static func concept(of name: Package.Name) -> Package.Concept {
@@ -28,9 +29,16 @@
 
         package static func isUpstream(_ license: Lint.Source.Index.License) -> Swift::Bool {
             guard case .text(let text) = license else { return false }
-            return !manifestLicenseNormalized(text).contains(manifestLicenseCanonical)
+            if let known = upstream.withLock({ $0[text] }) { return known }
+            let found =
+                !manifestLicenseNormalized(text).contains(manifestLicenseCanonical)
                 && manifestLicenseNamesUpstreamHolder(text)
+            upstream.withLock { $0[text] = found }
+            return found
         }
+
+        // SAFETY: guards the verdict on each license text, asked by synchronous lint rule checks for every file.
+        private static let upstream = Mutex<[Swift::String: Swift::Bool]>([:])
 
         package static func record(
             _ source: borrowing Lint.Source.Parsed,

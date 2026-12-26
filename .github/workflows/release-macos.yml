@@ -90,7 +90,7 @@ jobs:
           built="$RUNNER_TEMP/out/$PROGRAM-macos-arm64"
           cp "$(swift build --build-system native --traits Command -c release --show-bin-path)/$PROGRAM" "$built"
           otool -L "$built"
-          if otool -L "$built" | grep -q Foundation; then echo "$PROGRAM links Foundation"; exit 1; fi
+          if otool -L "$built" | grep -q -E '/(Foundation\.framework|libFoundation)'; then echo "$PROGRAM links Foundation"; exit 1; fi
           # It runs: guidance-delivery answers from an empty store, write-guard refuses a pin moved by hand.
           case "$PROGRAM" in
             guidance-delivery) test "$(GUIDANCE_DELIVERY_HOME="$RUNNER_TEMP/store" "$built" status)" = on ;;

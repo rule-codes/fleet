@@ -1,7 +1,7 @@
 internal import JSON
 
 extension Rule {
-    public struct Roles: Swift.Sendable, Swift.Equatable {
+    public struct Roles: Swift.Sendable, Swift.Hashable {
         private let holders: [Swift.String: Rule.Repository.Slug]
 
         public init(holders: [Swift.String: Rule.Repository.Slug] = [:]) {

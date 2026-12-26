@@ -2,7 +2,7 @@ import Product_Macro
 
 extension Rule.Repository.Standing {
     @Memberwise
-    public struct Upstream: Swift.Sendable, Swift.Equatable {
+    public struct Upstream: Swift.Sendable, Swift.Hashable {
         public var declarations: Swift.Set<Swift.String> = []
         public var renamed: Swift.Set<Swift.String> = []
         public var unexposed: Swift.Set<Swift.String> = []

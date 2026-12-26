@@ -2,7 +2,7 @@ import Product_Macro
 
 extension Rule.Repository {
     @Memberwise
-    public struct Standing: Swift.Sendable, Swift.Equatable {
+    public struct Standing: Swift.Sendable, Swift.Hashable {
         @Default("")
         public let kind: Swift.String
         @Default(true)

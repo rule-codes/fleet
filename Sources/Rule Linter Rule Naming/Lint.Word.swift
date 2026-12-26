@@ -5,7 +5,7 @@
 
     extension Lint {
         @Memberwise
-        public struct Word: Sendable, Equatable {
+        public struct Word: Sendable, Hashable {
             public let meaning: Swift::String
             public let word: Swift::String
             @Default([])

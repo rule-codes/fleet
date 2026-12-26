@@ -8,7 +8,7 @@
     import struct Swift.String
 
     extension Rule.Repository.Policy {
-        public struct Manifest: Sendable, Equatable {
+        public struct Manifest: Sendable, Hashable {
             public let documents: [Document]
             public let resolved: String?
             public let graph: [Document]

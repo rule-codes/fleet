@@ -3,7 +3,7 @@ import Product_Macro
 
 extension Rule.Inventory {
     @Memberwise
-    public struct Row: Swift.Sendable, Swift.Equatable {
+    public struct Row: Swift.Sendable, Swift.Hashable {
         public let repository: Rule.Repository.Slug
         @Default("")
         public let owner: Swift.String

@@ -2,7 +2,7 @@ internal import Cardinal
 internal import JSON
 
 extension Rule {
-    public struct Inventory: Swift.Sendable, Swift.Equatable {
+    public struct Inventory: Swift.Sendable, Swift.Hashable {
         private let rows: [Swift.String: Row]
 
         public init(rows: [Row]) {

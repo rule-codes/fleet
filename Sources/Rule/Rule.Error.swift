@@ -1,5 +1,5 @@
 extension Rule {
-    public enum Error: Swift.Error, CustomStringConvertible {
+    public enum Error: Swift.Error, Swift.Hashable, CustomStringConvertible {
         case configuration(Swift.String)
         case filesystem(Swift.String)
         case process(Swift.String)

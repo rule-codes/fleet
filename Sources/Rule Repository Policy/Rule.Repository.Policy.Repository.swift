@@ -2,7 +2,7 @@
     public import Rule
 
     extension Rule.Repository.Policy {
-        public struct Repository: Codable, Equatable, Sendable {
+        public struct Repository: Codable, Hashable, Sendable {
             public let id: Int64
             public let name: String
             public let fullName: String

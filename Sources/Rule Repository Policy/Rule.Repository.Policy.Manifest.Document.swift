@@ -6,7 +6,7 @@
 
     extension Rule.Repository.Policy.Manifest {
         @Memberwise
-        public struct Document: Sendable, Equatable {
+        public struct Document: Sendable, Hashable {
             public let name: String
             public let source: String
         }

@@ -4,7 +4,7 @@
 
     extension Rule.Repository.Policy.Support {
         @Memberwise
-        public struct Finding: Sendable, Equatable {
+        public struct Finding: Sendable, Hashable {
             public let target: Swift.String
             public let dependency: Swift.String
         }

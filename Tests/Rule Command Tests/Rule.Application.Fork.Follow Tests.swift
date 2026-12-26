@@ -26,12 +26,14 @@
                 fork = "\(root.path)/fork"
                 try Rule.Application.Compose.make(upstream)
                 try await git(["init", "--quiet", "--initial-branch", "main"], at: upstream)
+                try await git(["config", "core.hooksPath", "/dev/null"], at: upstream)
                 for version in ["0.9.0", "1.0.0"] {
                     try write(["Package.swift": Self.manifest, "Sources/Box/A.swift": version, "Sources/Box/B.swift": "1", "Tests/BoxTests/A.swift": version], at: upstream)
                     try await commit(version, at: upstream)
                     try await git(["tag", version], at: upstream)
                 }
                 try await git(["clone", "--quiet", "--no-tags", upstream, fork], at: "\(root.path)")
+                try await git(["config", "core.hooksPath", "/dev/null"], at: fork)
                 try await git(["remote", "set-url", "origin", "https://github.com/rule-forks/outside-box"], at: fork)
                 try write(["Package.swift": Self.manifest + "// the fork's\n", "Sources/Box/A.swift": "own"], at: fork)
                 try await commit("Give Box 1.0.0", at: fork)

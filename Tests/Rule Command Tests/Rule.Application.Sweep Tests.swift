@@ -13,6 +13,13 @@
 
     extension Rule.Application.Sweep {
         @Suite struct Test {
+            @Test
+            func `the conformances check has what the shard has left, from thirty minutes to two hours`() {
+                #expect(Rule.Application.Sweep.Reports.conforming(left: .seconds(16200)) == .seconds(7200))
+                #expect(Rule.Application.Sweep.Reports.conforming(left: .seconds(4000)) == .seconds(4000))
+                #expect(Rule.Application.Sweep.Reports.conforming(left: .seconds(10)) == .seconds(1800))
+            }
+
             #if !os(Windows)
                 @Test(.timeLimit(.minutes(1)))
                 func `a run that writes no output is stopped with its children, and one that writes runs to its end`() async throws {

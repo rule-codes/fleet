@@ -201,7 +201,8 @@
                         logs: logs,
                         build: build,
                         records: records,
-                        readmes: readmes
+                        readmes: readmes,
+                        until: end
                     )
                     for (each, line) in zip(checks, Self.json(lines)) { try listed?.keep(line, as: each.kind, of: name, owner: head.owner, check: each.check) }
                     if !census.isEmpty, !run.isEmpty, listed == nil, !head.isUnreadable {
@@ -241,7 +242,8 @@
             logs: Swift.String,
             build: Swift.String,
             records: Swift.String,
-            readmes: Swift.String
+            readmes: Swift.String,
+            until end: Swift.ContinuousClock.Instant
         ) async throws(Rule::Rule.Error) -> Lines {
             let commit = try head.commit(of: name)
             let root = "\(fleet)/\(name)"
@@ -310,7 +312,11 @@
             try Rule.Application.Compose.write(judged.err, at: "\(logs)/\(name).laws.txt")
             let probe = "\(build)/conformances/probe"
             Rule.Application.Sweep.remove("\(probe)/Package.resolved")
-            let conformed = try await Self.run([rule, "codes", "conformances", "--json", "--build", build], in: root)
+            let conformed = try await Self.run(
+                [rule, "codes", "conformances", "--json", "--build", build],
+                in: root,
+                timeout: Self.conforming(left: end - Swift.ContinuousClock.now)
+            )
             try Rule.Application.Compose.write(conformed.out, at: "\(logs)/\(name).conformances.jsonl")
             try Rule.Application.Compose.write(conformed.err, at: "\(logs)/\(name).conformances.txt")
             var coverage = Rule::Rule.Sweep.Reports.coverage(name: name, owner: head.owner, sha: commit, status: covered.code, output: covered.out, error: covered.err)
@@ -477,9 +483,14 @@
             if made.code != 0 { try Rule.Application.Compose.write(made.err, at: "\(logs)/\(name).tests.report.txt") }
         }
 
+        static func conforming(left: Swift.Duration) -> Swift.Duration {
+            Swift.max(.seconds(1800), Swift.min(.seconds(7200), left))
+        }
+
         static func run(
             _ program: [Swift.String],
-            in directory: Swift.String
+            in directory: Swift.String,
+            timeout: Swift.Duration = .seconds(1800)
         ) async throws(Rule::Rule.Error) -> (code: Swift.Int, out: Swift.String, err: Swift.String) {
             let path = try Rule.Application.Compose.path(directory)
             return try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
@@ -492,7 +503,7 @@
                             stdout: .pipe,
                             stderr: .pipe,
                             directory: path,
-                            timeout: .seconds(1800)
+                            timeout: timeout
                         )
                     )
                 } catch {

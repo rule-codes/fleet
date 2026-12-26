@@ -131,6 +131,20 @@
                 + [head]
         }
 
+        static func said(_ unmeasured: [Rule::Rule.Fork.Eval.Unmeasured]) -> Swift.String {
+            var suites: [Swift.String: Swift.Int] = [:]
+            var reasons: [(reason: Swift.String, suite: Swift.String)] = []
+            for one in unmeasured {
+                if suites[one.reason] == nil { reasons.append((one.reason, one.suite)) }
+                suites[one.reason, default: 0] += 1
+            }
+            return reasons.map { reason, suite in
+                let more = (suites[reason] ?? 1) - 1
+                return "\(suite)\(more > 0 ? " and \(more) more" : ""): \(reason)"
+            }
+            .joined(separator: "; ")
+        }
+
         private func measure(
             _ directory: Swift.String
         ) async throws(Rule::Rule.Error) -> (eval: Rule::Rule.Fork.Eval, worse: [(measure: Rule::Rule.Fork.Eval.Measure, reached: Swift.Int)]) {
@@ -150,6 +164,7 @@
             let stored = await stored(of: subject)
             let counter = try await Counter(work: work, end: end)
             var unmeasured: [Rule::Rule.Fork.Eval.Unmeasured] = []
+            var absent: [Rule::Rule.Fork.Eval.Unmeasured] = []
             for load in Rule::Rule.Fork.Eval.Load.allCases {
                 let reached = Rule::Rule.Fork.Eval.Reached(comparison: stored, on: platform, under: load)
                 let found: Found
@@ -164,6 +179,7 @@
                     continue
                 }
                 unmeasured += found.unmeasured
+                absent += [found.reason(under: load)].compactMap { $0 }
                 guard !found.measures.isEmpty else { continue }
                 let seconds = Swift.Int((clock.now - started).components.seconds)
                 let eval = Rule::Rule.Fork.Eval(
@@ -177,7 +193,7 @@
                 )
                 return (eval, reached.worse(in: found.measures))
             }
-            throw .process(unmeasured.map { "\($0.suite): \($0.reason)" }.joined(separator: "; "))
+            throw .process(Self.said(absent + unmeasured))
         }
 
         private func stored(of subject: Rule::Rule.Fork.Oracle.Subject) async -> JSON {

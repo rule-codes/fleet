@@ -159,7 +159,7 @@
             let first = suite.text.split(separator: "\n").first.map(Swift.String.init) ?? ""
             #expect(first.hasPrefix("#if") && first.contains("!DEBUG"))
             #expect(suite.text.contains("Allocation.Count.measure"))
-            #expect(suite.text.contains("@Suite(.serialized)\n    struct Allocations {"))
+            #expect(suite.text.contains("@Suite(.serialized, Watched())\n    struct Allocations {"))
             #expect(suite.text.contains("Self.record(\"top(_:) makes no allocation\", expected: 0) { Benchmark.consume(top(Self."))
             #expect(suite.text.contains("Self.record(\"Kit.Box.name(prefix:) makes at most one allocation\", expected: 1)"))
             #expect(suite.text.contains("static func record(_ call: Swift.String, expected: Swift.UInt, _ body: () -> Swift.Void) {"))
@@ -216,8 +216,8 @@
             #expect(expected["[UInt8].init(zeros:)"] == 1)
             #expect(expected["String.init(stars:)"] == 1)
             #expect(expected["Value.init()"] == 0)
-            #expect(expected["Value.customMirror"] == 3)
-            #expect(plan.calls.contains { $0.test == "Value.customMirror makes at most 3 allocations" })
+            #expect(expected["Value.customMirror"] == 4)
+            #expect(plan.calls.contains { $0.test == "Value.customMirror makes at most 4 allocations" })
         }
 
         @Test
@@ -259,7 +259,7 @@
                 Self.record("Kit.\(name).encode(to:)", expected: 1) {}
                 Self.record("Kit.Box.doubled", expected: 0) {}
                 """#
-            #expect(Rule.Counted.recorded(in: text) == ["Kit.Box.doubled"])
+            #expect(Rule.Counted.Records(in: [text]).names == ["Kit.Box.doubled"])
         }
 
         @Test
@@ -1240,7 +1240,7 @@
                     @Test func `b`() { Self.record("Kit.size", expected: 1) { Benchmark.consume(2) } }
                 }
                 """
-            #expect(Rule.Counted.recorded(in: text) == ["Kit.run(_:)", "Kit.size"])
+            #expect(Rule.Counted.Records(in: [text]).names == ["Kit.run(_:)", "Kit.size"])
         }
 
         @Test
@@ -1252,7 +1252,7 @@
                     expected: 0
                 ) {}
                 """
-            #expect(Rule.Counted.recorded(in: text) == ["Kit.matrix(a: Int, b: Int)"])
+            #expect(Rule.Counted.Records(in: [text]).names == ["Kit.matrix(a: Int, b: Int)"])
         }
 
         @Test
@@ -1268,7 +1268,7 @@
                     }
                 }
                 """
-            #expect(Rule.Counted.recorded(in: text) == ["Kit.run(_:)", "Kit.size"])
+            #expect(Rule.Counted.Records(in: [text]).names == ["Kit.run(_:)", "Kit.size"])
         }
 
         @Test
@@ -1285,7 +1285,7 @@
                     func record(_ call: String) {}
                 }
                 """
-            #expect(Rule.Counted.recorded(in: text) == ["Kit.Request.init(width:height:)", "Kit.size"])
+            #expect(Rule.Counted.Records(in: [text]).names == ["Kit.Request.init(width:height:)", "Kit.size"])
         }
 
         @Test
@@ -2257,8 +2257,8 @@
             let expressions = plan.values.map(\.expression)
             #expect(plan.calls.filter { $0.declaration.hasPrefix("Kit.") }.count == 4, "\(plan.refusals.map(\.reason))")
             #expect(expressions.contains("Swift.ContinuousClock()"), "\(expressions)")
-            #expect(expressions.contains { $0.hasPrefix("AsyncStream<") && $0.hasSuffix("{ $0.finish() }") }, "\(expressions)")
-            #expect(expressions.contains { $0.hasPrefix("Counted_Sequence<") && $0.hasSuffix(">()") }, "\(expressions)")
+            #expect(!expressions.contains { $0.contains("AsyncStream<") }, "\(expressions)")
+            #expect(expressions.count { $0.hasPrefix("Counted_Sequence<") && $0.hasSuffix(">()") } == 2, "\(expressions)")
             #expect(expressions.contains { $0.hasPrefix("try! Token(name: Self.") }, "\(expressions)")
             let suite = Rule.Counted.Suite(module: "Kit", imports: [], plan: plan)
             #expect(suite.text.contains("private struct Counted_Sequence<"))
@@ -2276,6 +2276,26 @@
                 """
             let plan = Rule.Counted.plan(Rule.Counted.declarations(in: source), types: Rule.Counted.types(in: source))
             #expect(plan.values.contains { $0.expression.hasPrefix("Client(limit: Self.") }, "\(plan.values.map(\.expression))")
+        }
+
+        @Test func `a target whose module a product's target exports is counted through that product`() {
+            let manifest = Rule.Counted.Manifest(
+                """
+                let package = Package(
+                    name: "kit",
+                    products: [.library(name: "Kit", targets: ["Kit"])],
+                    targets: [
+                        .target(name: "Kit", dependencies: ["Kit Contracts 1"]),
+                        .target(name: "Kit Contracts 1", path: "Contracts", swiftSettings: [.enableUpcomingFeature("X")]),
+                        .target(name: "Kit Hidden"),
+                    ]
+                )
+                """
+            )
+            let exported = Rule.Counted.exported(in: "@_exported public import Kit_Contracts_1\n@_exported import Other\npublic import Kit_Hidden\n")
+            #expect(exported == ["Kit_Contracts_1", "Other"])
+            let libraries = manifest.libraries(exporting: exported, of: "Kit")
+            #expect(libraries == [.init(product: "Kit", target: "Kit Contracts 1", path: "Contracts", settings: [".enableUpcomingFeature(\"X\")"])])
         }
 
         @Test func `a module a hand-written file imports from a dependency is a product of the scratch test target`() {

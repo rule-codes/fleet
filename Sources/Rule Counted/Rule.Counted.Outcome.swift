@@ -10,8 +10,10 @@
             package var expected: [Swift.String: Swift.Int] = [:]
             package var grown: [Swift.String: Grown] = [:]
             package var crashed: Swift.String?
+            package var open: [Swift.String] = []
             package var trapped: Swift.String?
             package var timedOut: Swift.Set<Swift.String> = []
+            package var stuck: Swift.Set<Swift.String> = []
             package var elsewhere = false
             package var ambiguous: Swift.Set<Swift.String> = []
 
@@ -22,30 +24,40 @@
     extension Rule.Counted.Outcome {
         package static func build(_ output: Swift.String, file: File.Path.Component, suite: Rule.Counted.Suite) -> Self {
             var outcome = Self()
-            for line in plain(output).split(separator: "\n") where line.contains(": error:") {
-                guard let place = Self.place(line, file: file) else {
-                    outcome.elsewhere = true
+            var expanded: Swift.Substring?
+            for line in plain(output).split(separator: "\n") {
+                let owner = Self.place(line, file: file).flatMap { suite.owners[$0] }
+                guard line.contains(": error:") else {
+                    guard let error = expanded, let owner, Self.isExpansion(line) else { continue }
+                    expanded = nil
+                    outcome.take(error, of: owner)
                     continue
                 }
-                guard let owner = suite.owners[place] else {
-                    outcome.elsewhere = true
-                    continue
-                }
-                outcome.failed.insert(owner)
+                if expanded != nil { outcome.elsewhere = true }
+                expanded = owner == nil ? line : nil
+                guard let owner else { continue }
+                outcome.take(line, of: owner)
                 if let name = Self.ambiguous(line) { outcome.ambiguous.insert(name) }
-                if outcome.messages[owner] == nil, let range = line.firstRange(of: ": error: ") {
-                    outcome.messages[owner] = Swift.String(line[range.upperBound...])
-                }
             }
+            if expanded != nil { outcome.elsewhere = true }
             return outcome
+        }
+
+        private mutating func take(_ error: Swift.Substring, of owner: Swift.String) {
+            failed.insert(owner)
+            guard messages[owner] == nil, let range = error.firstRange(of: ": error: ") else { return }
+            messages[owner] = Swift.String(error[range.upperBound...])
+        }
+
+        private static func isExpansion(_ line: Swift.Substring) -> Swift.Bool {
+            line.contains("note: expanded code originates here") || line.contains("note: in expansion of macro ")
         }
 
         package static func run(_ output: Swift.String, file: File.Path.Component, suite: Rule.Counted.Suite) -> Self {
             var outcome = Self()
             var open: [Swift.String] = []
             for line in plain(output).split(separator: "\n") {
-                if let shown = Self.test(in: line), case let name = shown.hasSuffix("()") ? Swift.String(shown.dropLast(2)) : shown {
-                    let test = name
+                if let test = Self.test(in: line).map(Self.named) {
                     if line.contains("\" started") {
                         open.append(test)
                     } else if line.contains("\" passed after") || line.contains("\" failed after") {
@@ -58,6 +70,10 @@
                 let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
                 if fields.count == 4, fields[0].hasSuffix(Rule.Counted.Suite.Marker.timedOut), fields[3] == suite.module {
                     outcome.timedOut.insert(Swift.String(fields[1]))
+                    continue
+                }
+                if fields.count == 4, fields[0].hasSuffix(Rule.Counted.Suite.Marker.stuck), fields[3] == suite.module {
+                    outcome.stuck.insert(Self.named(Swift.String(fields[1])))
                     continue
                 }
                 if fields.count == 8, fields[0].hasSuffix(Rule.Counted.Suite.Marker.grown), fields[7] == suite.module,
@@ -78,6 +94,7 @@
                 outcome.expected[Swift.String(fields[1])] = expected
             }
             outcome.crashed = open.last
+            outcome.open = open
             return outcome
         }
 
@@ -129,27 +146,48 @@
         }
 
         static func plain(_ text: Swift.String) -> Swift.String {
-            guard text.contains("\u{1B}") else { return text }
-            var result = ""
-            var escaping = false
-            for character in text {
-                if escaping {
-                    if character.isLetter { escaping = false }
-                    continue
+            var result = Swift.String.UnicodeScalarView()
+            var rest = Swift.Substring(text).unicodeScalars
+            while let scalar = rest.popFirst() {
+                if scalar == "\u{1B}" {
+                    skip(&rest)
+                } else if scalar == "\n" || scalar == "\t" || scalar.properties.generalCategory != .control {
+                    result.append(scalar)
                 }
-                if character == "\u{1B}" {
-                    escaping = true
-                    continue
-                }
-                result.append(character)
             }
-            return result
+            return Swift.String(result)
+        }
+
+        private static func skip(_ rest: inout Swift.Substring.UnicodeScalarView) {
+            guard let kind = rest.popFirst() else { return }
+            switch kind {
+            case "[":
+                while let scalar = rest.popFirst(), !("@"..."~").contains(scalar) {}
+
+            case "]", "P", "^", "_":
+                while let scalar = rest.popFirst(), scalar != "\u{07}" {
+                    guard scalar == "\u{1B}" else { continue }
+                    _ = rest.popFirst()
+                    return
+                }
+
+            case " "..."/":
+                while let scalar = rest.popFirst(), (" "..."/").contains(scalar) {}
+
+            default:
+                return
+            }
         }
 
         static func place(_ line: Swift.Substring, file: File.Path.Component) -> Swift.Int? {
             guard let range = line.firstRange(of: "\(file):") else { return nil }
             let digits = line[range.upperBound...].prefix { $0.isNumber }
             return Swift.Int(digits)
+        }
+
+        package static func named(_ test: Swift.String) -> Swift.String {
+            let name = test.hasSuffix("()") ? test.dropLast(2) : test[...]
+            return name.first == "`" && name.last == "`" ? Swift.String(name.dropFirst().dropLast()) : Swift.String(name)
         }
 
         static func test(in line: Swift.Substring) -> Swift.String? {

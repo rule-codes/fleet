@@ -6,11 +6,13 @@
             package let subject: Swift.String
             package let protocols: [Swift.String]
             package let same: Swift.String?
+            package let within: [Swift.String]
 
-            package init(subject: Swift.String, protocols: [Swift.String] = [], same: Swift.String? = nil) {
+            package init(subject: Swift.String, protocols: [Swift.String] = [], same: Swift.String? = nil, within: [Swift.String] = []) {
                 self.subject = subject
                 self.protocols = protocols
                 self.same = same
+                self.within = within
             }
         }
     }

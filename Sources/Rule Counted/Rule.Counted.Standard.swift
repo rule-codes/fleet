@@ -109,10 +109,10 @@
 
         static let lengths: [Swift.Int] = [32, 64]
 
-        static let failing = "Counted_Sequence"
+        static let empty = "Counted_Sequence"
 
         static let sequence = Candidate(
-            spelled: failing,
+            spelled: empty,
             protocols: ["Copyable", "Escapable", "Sendable", "SendableMetatype", "AsyncSequence"],
             associated: [:]
         )

@@ -9,7 +9,7 @@
         @Test func `a command reads its own claims, and an absent default file holds no reasons`() throws {
             let root = "/tmp/rule-reasons-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
             defer { Rule.Application.Sweep.remove(root) }
-            try Rule.Application.Compose.make("\(root)/Tests")
+            try Rule.Application.Compose.make("\(root)/Tests/Fixtures")
             #expect(try Rule.Application.Reasons.read(Rule::Rule.Reason.file, in: root, claims: Rule::Rule.Reason.Claim.traps).isEmpty)
             #expect(throws: Rule::Rule.Error.self) {
                 try Rule.Application.Reasons.read("other.json", in: root, claims: Rule::Rule.Reason.Claim.traps)

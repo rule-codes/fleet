@@ -58,6 +58,8 @@
             case remember(Remember)
             case list(List)
             case outside(Outside)
+            case change(Change)
+            case compare(Compare)
         }
     }
 
@@ -234,7 +236,7 @@
             .init(
                 name: "sweep",
                 abstract:
-                    "The steps of the fleet sweep: heads, fetch, graph, plan, groups, part, lint, checks, reports, choose, package, reason, harness, push, expectations, lint-id, claim, keep, probe, fixture, judge, alarm, settle, moved, start, loosened, harness-record, last, going, devices, macos, credential, skip, expiry, checkout, build, within, failures, database, server, reader, reuse, remember, list and outside."
+                    "The steps of the fleet sweep: heads, fetch, graph, plan, groups, part, lint, checks, reports, choose, package, reason, harness, push, expectations, lint-id, claim, keep, probe, fixture, judge, alarm, settle, moved, start, loosened, harness-record, last, going, devices, macos, credential, skip, expiry, checkout, build, within, failures, database, server, reader, reuse, remember, list, outside, change and compare."
             )
         }
 
@@ -517,6 +519,18 @@
                         initial: { .init() },
                         map: Self.outside
                     )
+                    Command::Command.Subcommand.Case(
+                        "change",
+                        help: .init(abstract: "Make the two lists that measure every dependent of a repository before and after a change of it."),
+                        initial: { .init() },
+                        map: Self.change
+                    )
+                    Command::Command.Subcommand.Case(
+                        "compare",
+                        help: .init(abstract: "Say of each dependent of a changed repository whether the change broke it."),
+                        initial: { .init() },
+                        map: Self.compare
+                    )
                 }
             }
         }
@@ -706,6 +720,14 @@
             case .outside(var command):
                 try await command.run()
                 self = .outside(command)
+
+            case .change(var command):
+                try await command.run()
+                self = .change(command)
+
+            case .compare(var command):
+                try await command.run()
+                self = .compare(command)
             }
         }
     }

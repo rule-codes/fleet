@@ -11,13 +11,22 @@
             package var line: Swift.Int
             package var text: Swift.String
             package var platform: Platform?
+            package var fault: Fault?
 
-            package init(kind: Kind?, subject: Swift.String = "", line: Swift.Int, text: Swift.String, platform: Platform? = nil) {
+            package init(
+                kind: Kind?,
+                subject: Swift.String = "",
+                line: Swift.Int,
+                text: Swift.String,
+                platform: Platform? = nil,
+                fault: Fault? = nil
+            ) {
                 self.kind = kind
                 self.subject = subject
                 self.line = line
                 self.text = text
                 self.platform = platform
+                self.fault = fault
             }
         }
     }
@@ -28,21 +37,28 @@
             guard let marker = ["- ", "* "].first(where: { text.hasPrefix($0) }) else { return }
             let body = text.dropFirst(marker.count)
             let word = body.prefix { $0 != " " }
-            guard let kind = Kind(rawValue: Swift.String(word)) else { return }
             let rest = body.dropFirst(word.count + 1)
             guard rest.hasPrefix("`") else { return }
             let inside = rest.dropFirst()
             guard let close = inside.firstIndex(of: "`"), close > inside.startIndex else { return }
-            self.kind = kind
-            self.subject = Swift.String(inside[..<close])
+            let subject = Swift.String(inside[..<close])
             let after = inside[inside.index(after: close)...]
+            guard let kind = Kind(rawValue: Swift.String(word)) else {
+                let isListed = after.isEmpty || after.hasPrefix(":") || after.hasPrefix(" on ")
+                if isListed, !word.isEmpty, word.allSatisfy(\.isLetter) { (self.subject, fault) = (subject, .kind(Swift.String(word))) }
+                return
+            }
+            self.kind = kind
+            self.subject = subject
             if after.hasPrefix(" on ") {
-                self.platform = Platform(rawValue: Swift.String(after.dropFirst(4).prefix { $0.isLetter }))
+                let name = Swift.String(after.dropFirst(4).prefix { $0.isLetter || $0.isNumber })
+                platform = Platform(name)
+                if platform == nil { fault = .platform(name) }
             }
         }
 
         package func holds(on platform: Platform) -> Swift.Bool {
-            self.platform == nil || self.platform == platform
+            fault == nil && (self.platform == nil || self.platform == platform)
         }
 
         package static func subjects(of gap: Rule.Fork.Oracle.Gap) -> [Swift.String]? {
@@ -63,6 +79,7 @@
         }
 
         package var message: Swift.String {
+            if let fault { return "README line \(line): \(fault.message): \(text)" }
             guard let kind else { return "README line \(line): not checked: \(text)" }
             var place = ""
             if let platform { place = " on \(platform.rawValue)" }
@@ -76,7 +93,7 @@
                 ("upstream", .string(subject.upstream)),
                 ("matches", .string(subject.matches)),
                 ("tag", .string(subject.tag)),
-                ("kind", .string(kind == nil ? "unchecked" : "listed")),
+                ("kind", .string(fault != nil ? "unread" : kind == nil ? "unchecked" : "listed")),
                 ("listed", .string(kind?.rawValue ?? "")),
                 ("symbol", .string(self.subject)),
                 ("line", .number(line)),

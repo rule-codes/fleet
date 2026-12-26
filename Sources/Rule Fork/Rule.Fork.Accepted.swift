@@ -51,7 +51,11 @@
         }
 
         package var unchecked: [Rule.Fork.Difference] {
-            differences.filter { $0.kind == nil }
+            differences.filter { $0.kind == nil && $0.fault == nil }
+        }
+
+        package var faulty: [Rule.Fork.Difference] {
+            differences.filter { $0.fault != nil }
         }
 
         package var fallbacks: [Rule.Fork.Difference] {

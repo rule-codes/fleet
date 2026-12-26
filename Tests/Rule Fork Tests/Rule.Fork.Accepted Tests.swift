@@ -70,6 +70,39 @@
             #expect(Self.accepted.unchecked.map(\.line) == [12, 14, 16])
         }
 
+        @Test func `an item that states a speed or a behaviour is known, takes no gap and is no finding`() {
+            let accepted = Accepted(readme: "## What differs from it\n\n- slower `Box.value`: 4.7 times.\n- behaviour `Box`: it ends later.\n")
+            #expect(accepted.differences.map(\.kind) == [.slower, .behaviour])
+            #expect(accepted.unchecked.isEmpty && accepted.faulty.isEmpty)
+            let gap = Surface.Gap(kind: .missing, module: "Box", symbol: "Box.value", message: "")
+            let review = accepted.review([gap])
+            #expect(review.unlisted == [gap])
+            #expect(review.stale.isEmpty)
+        }
+
+        @Test func `an item with an unknown kind or platform accepts nothing, and its line and word are named`() {
+            let accepted = Accepted(
+                readme: """
+                    ## What differs from it
+
+                    - mising `Box.value`: a typing error.
+                    - different `Box.count` on LINUX: letters of any case.
+                    - different `Box.size` on Plan9: no such platform.
+                    - The `Box.other` moved.
+                    - fallback `Box.engine`: an input, rule-codes/box#1.
+                    """
+            )
+            #expect(accepted.faulty.map(\.line) == [3, 5])
+            #expect(accepted.faulty.map(\.fault) == [.kind("mising"), .platform("Plan9")])
+            #expect(accepted.faulty.first?.message.contains("README line 3: `mising` is no kind") == true)
+            #expect(accepted.faulty.last?.message.contains("README line 5: `Plan9` is no platform") == true)
+            #expect(accepted.unchecked.map(\.line) == [6])
+            #expect(accepted.differences.map(\.platform) == [nil, .linux, nil, nil, nil])
+            #expect(accepted.fallbacks.count == 1)
+            let gaps = ["Box.value", "Box.size"].map { Surface.Gap(kind: .different, module: "Box", symbol: $0, message: "") }
+            #expect(accepted.review(gaps, on: .linux).accepted.isEmpty)
+        }
+
         @Test func `a README without the heading lists no difference`() {
             #expect(Accepted(readme: "# fork\n\n- missing `Box.value`\n").differences.isEmpty)
         }

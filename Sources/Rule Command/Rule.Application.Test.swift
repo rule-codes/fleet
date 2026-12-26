@@ -16,12 +16,20 @@
             package var limits: Swift.Bool
             package var json: Swift.Bool
             package var built: Swift.String
+            package var part: Swift.String
 
-            package init(required: Swift.Bool = false, limits: Swift.Bool = false, json: Swift.Bool = false, built: Swift.String = "") {
+            package init(
+                required: Swift.Bool = false,
+                limits: Swift.Bool = false,
+                json: Swift.Bool = false,
+                built: Swift.String = "",
+                part: Swift.String = ""
+            ) {
                 self.required = required
                 self.limits = limits
                 self.json = json
                 self.built = built
+                self.part = part
             }
         }
     }
@@ -45,6 +53,10 @@
                     the test processes are stopped, each test that had begun and not ended is named, and the exit status is \
                     \(Run.late). A test program that ends before its tests did, by a signal for instance, is named with the \
                     tests that had begun and not ended.
+
+                    --part 2/3 builds everything and runs the second of three parts of the tests, so that three \
+                    machines share them. A test's part follows from the line it stands on; the first part also runs every \
+                    test whose name gives no line, so the parts together run each test once.
 
                     On Windows it uses SwiftPM's native build system and the short build folders C:/b and C:/t, because \
                     paths and the linker's command are limited there, and it resolves first, again when SwiftPM crashes \
@@ -93,6 +105,12 @@
                     placeholder: "directory",
                     help: .init(abstract: "With --required, compare on this build directory; builds and tests nothing.")
                 )
+                Command::Command.Option(
+                    \.part,
+                    name: .long(.literal("part")),
+                    placeholder: "index/count",
+                    help: .init(abstract: "Run this part of the tests only, such as 2/3; at most 10 parts.")
+                )
                 Command::Command.Flag(
                     \.limits,
                     name: .long(.literal("limits")),
@@ -111,12 +129,13 @@
             tests: Swift.Bool,
             limits: Swift.Bool = false,
             forked: Swift.Bool = false,
+            part: [Swift.String] = [],
             windows: Swift.Bool = Self.isWindows
         ) -> [(directory: Swift.String, arguments: [Swift.String])] {
             let release = ["-c", "release", "--enable-all-traits"]
             let testing = ["-c", "release", "-Xswiftc", "-enable-testing"]
-            let whole = limits ? [Limits.build] : [Limits.build, ["test"] + release + ["--skip-build"]]
-            let original = [["build"] + release, ["build", "--build-tests"] + testing, ["test"] + testing + ["--skip-build"]]
+            let whole = limits ? [Limits.build] : [Limits.build, ["test"] + release + ["--skip-build"] + part]
+            let original = [["build"] + release, ["build", "--build-tests"] + testing, ["test"] + testing + ["--skip-build"] + part]
             let test = forked && !limits ? original : whole
             var steps: [(directory: Swift.String, arguments: [Swift.String])] = [(".", ["--version"])]
             for (directory, all) in [(".", manifest.contains("testTarget") ? test : [["build"] + release])] + (tests ? [("Tests", test)] : []) {
@@ -151,6 +170,12 @@
             guard built.isEmpty || (required && !limits) else {
                 throw .validationFailed(reason: "--built goes with --required and not with --limits")
             }
+            guard part.isEmpty || Rule::Rule.Limits.Part(part) != nil else {
+                throw .validationFailed(reason: "--part is an index and a count of at most 10, such as 2/3, not \(part)")
+            }
+            guard part.isEmpty || (!required && !limits) else {
+                throw .validationFailed(reason: "--part goes with neither --required nor --limits")
+            }
         }
 
         package mutating func run() async throws(Rule::Rule.Error) {
@@ -159,7 +184,8 @@
             let tests = File.System.Stat.exists(at: try Rule.Application.Compose.path("Tests/Package.swift"))
             let started = Swift.ContinuousClock.now
             let forked = Rule::Rule.Repository.forked(at: ".")
-            for step in Self.steps(manifest: manifest, tests: tests, limits: limits, forked: forked) {
+            let part = Rule::Rule.Limits.Part(part)?.arguments ?? []
+            for step in Self.steps(manifest: manifest, tests: tests, limits: limits, forked: forked, part: part) {
                 if step.arguments.starts(with: Limits.build) {
                     let found = try await Rule.Application.Errors.Found(in: step.directory, bound: .init(started: started))
                     found.show()

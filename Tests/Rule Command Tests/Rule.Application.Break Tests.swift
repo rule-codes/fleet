@@ -210,6 +210,12 @@
                 let slow = try await Self.measured("i=0; while [ $i -lt 400000 ]; do i=$((i + 1)); done", named: "slow")
                 #expect(slow.seconds >= 3)
                 #expect(slow.capped)
+                #expect(Rule.Application.Break.Trial.notice(slow, .debug) == nil)
+                let long = Rule.Application.Break.Trial.notice(("/copy/Slow Tests-test-runner", "", [], 330, true), .release)
+                #expect(
+                    long
+                        == "rule codes break: one run of Slow Tests-test-runner takes about 110 seconds in the release copy; 24 runs with nothing broken and one for each change follow, four at a time"
+                )
             }
 
             @Test func `a run has a fifth of the memory of the machine, unless the tests need more with nothing broken`() async throws {

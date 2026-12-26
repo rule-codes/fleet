@@ -1,5 +1,6 @@
 #if Command
     import Async_Fanout
+    import Console
     import Rule
     import Rule_Limits
 
@@ -39,6 +40,12 @@
             return measured
         }
 
+        static func notice(_ runner: Runner, _ configuration: Rule.Application.Test.Limits.Configuration) -> Swift.String? {
+            guard runner.seconds > Rule::Rule.Limits.runaway else { return nil }
+            return "rule codes break: one run of \(runner.path.split(separator: "/").last ?? "") takes about \(runner.seconds / 3) seconds in the \(configuration.rawValue) copy; "
+                + "\(rounds) runs with nothing broken and one for each change follow, four at a time"
+        }
+
         func steady(
             _ runners: [Runner],
             in copy: Swift.String,
@@ -47,6 +54,7 @@
             var steady = runners
             for index in runners.indices {
                 steady[index] = try await Self.measured(runners[index], in: copy, configuration)
+                if let notice = Self.notice(steady[index], configuration) { Console.Output.error("\(notice)\n") }
                 let runner = steady[index]
                 let root = root
                 let runs: [Swift.Result<Swift.Set<Rule::Rule.Limits.Test>, Rule::Rule.Error>] = await Async.Fanout(jobs: 4)

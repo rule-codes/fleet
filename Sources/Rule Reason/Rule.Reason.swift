@@ -14,7 +14,7 @@
     }
 
     extension Rule.Reason {
-        package static let file = "Tests/Reasons.json"
+        package static let file = "Tests/Fixtures/Reasons.json"
 
         package func fault(at places: Swift.Set<Place>) -> Fault? {
             places.contains(place) ? unagreed : .changed

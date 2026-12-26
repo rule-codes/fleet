@@ -17,7 +17,7 @@
             let count: Rule::Rule.Fork.Oracle.Count
             let tally: Swift.String
             let failed: Swift.Int
-            let shared: Swift.Int
+            let shared: [Swift.String]
             let aside: [Swift.String]
             let builds: Swift.Int
         }
@@ -162,17 +162,27 @@
             let run = try await Tested(in: built, report: report, logs: "\(logs)/", silence: silence)
             for failure in run.unpassed { Self.say(failure, in: run.texts) }
             let original = run.failures.isEmpty || uncompiled != nil || !traits.isEmpty ? nil : await original(of: repository, matching: matches)
-            var failing = original?.failing ?? []
-            if !run.failures.isEmpty, original == nil, uncompiled == nil { failing = await untouched.failing() }
+            let listed = original?.failing ?? []
+            var here: Swift.Set<Swift.String> = []
+            if uncompiled == nil, !Rule::Rule.Fork.Oracle.gaps(failures: run.failures, failing: listed).fork.isEmpty {
+                if let failing = await untouched.failing() {
+                    here = failing
+                } else if original != nil {
+                    print("the original's tests do not run on \(Rule.Application.Compose.platformName), so the fork is judged by census's list alone")
+                }
+            }
             let unsteady = try await Self.loaded(run, in: package, against: &untouched, logs: logs, silence: silence)
             let alone = Rule::Rule.Fork.Oracle.Listing(tests: run.alone.tests.filter { !unsteady.tests.contains($0) })
             let failures = alone.unfailed(run.unpassed).map { Rule::Rule.Fork.Oracle.explained($0, in: run.texts) }
-            let split = Rule::Rule.Fork.Oracle.gaps(failures: failures, failing: failing)
-            let source = original == nil ? "" : " (census's list for \(Rule.Application.Compose.platformName))"
+            let split = Rule::Rule.Fork.Oracle.gaps(failures: failures, failing: listed.union(here))
             gaps += split.fork
-            for shared in split.upstream {
-                print("test fails at \(upstream) \(matches) too\(source), so it is no gap of the fork: \(shared.symbol): \(shared.message)")
+            var shared: [Swift.String] = []
+            for gap in split.upstream {
+                let platform = Rule.Application.Compose.platformName
+                let shown = listed.contains(gap.symbol) ? "census's list for \(platform)" : "the original run on this machine"
+                shared.append("test fails at \(upstream) \(matches) too (\(shown)), so it is no gap of the fork: \(gap.symbol): \(gap.message)")
             }
+            for line in shared { print(line) }
             gaps += run.gaps
             for test in run.apart.ended { print("ends the process of the tests, so it ran apart: \(test.suite).\(test.name)") }
             var ended = false
@@ -212,7 +222,7 @@
                 count: .init(reports: run.reports, ended: run.apart.ended, upstream: theirs),
                 tally: run.listing.tally(of: theirs, reports: run.reports, ended: run.apart.ended, failures: failures, alone: alone),
                 failed: failures.count,
-                shared: split.upstream.count,
+                shared: shared,
                 aside: aside.map(\.file),
                 builds: number
             )

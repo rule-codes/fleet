@@ -91,8 +91,8 @@
             ).aside.map(\.file)
         }
 
-        mutating func failing() async -> Swift.Set<Swift.String> {
-            guard await uncompiledTests() != nil else { return [] }
+        mutating func failing() async -> Swift.Set<Swift.String>? {
+            guard await uncompiledTests() != nil else { return nil }
             do throws(Rule::Rule.Error) {
                 let tested = try await Oracle.Tested(
                     in: File.Directory(try Rule.Application.Compose.path(directory)),
@@ -104,7 +104,7 @@
                 return Swift.Set(tested.failures.map { "\($0.suite).\($0.name)" })
             } catch {
                 stop(error)
-                return []
+                return nil
             }
         }
 

@@ -63,8 +63,10 @@
                     with both counts and is no gap. A performance test that failed for the spread of its times alone runs alone up to 3 times instead, and must pass once. \
                     The output has the error lines of every failed test. When tests fail alone too, it reads \
                     from census the tests that failed in the untouched original on this platform, at the baseline census states for the version the fork matches; a test on that \
-                    list is named in the output and is no gap. Where census has no such list, or one cut short by a crash or a compiler's error, it runs the upstream's tests at its tag \
-                    the same way, in a fresh clone, whose manifest gets the fork's test targets where the upstream's declares none, with the fork's file in the place of one that does not compile there; a test that fails there too is no gap. \
+                    list is no gap. Where a test that failed is not on the list, as where this machine has what the one that measured it had not, or census has no such list, \
+                    or one cut short by a crash or a compiler's error, it runs the upstream's tests at its tag \
+                    the same way, in a fresh clone, whose manifest gets the fork's test targets where the upstream's declares none, with the fork's file in the place of one that does not compile there; a test that fails there too is no gap. Each test that is no gap for failing in the original is named with what showed it: census's list, or the original \
+                    run on this machine. Where the original cannot be run, the fork is judged by census's list, and the output says so. \
                     The tests run with the original's default traits. Where the original declares traits that are off by default and that a \
                     test target's dependencies or settings, or an `#if` in a test file, name, all of it runs once more with those on too; where the \
                     package does not build with them all together, once more for each. A gap of such a run names its traits; a trait that the fork does not declare is a gap. The counts are those of \
@@ -176,7 +178,7 @@
 
         func check(
             _ directory: Swift.String
-        ) async throws(Rule::Rule.Error) -> (lines: Swift.String, work: Swift.String, failed: Swift.Bool) {
+        ) async throws(Rule::Rule.Error) -> (lines: Swift.String, work: Swift.String, failed: Swift.Bool, shared: [Swift.String]) {
             let (subject, checkout) = try await Rule.Application.Fork.subject(of: directory, inventory: inventory)
             let repository = subject.repository.description
             let revision = subject.revision.description
@@ -214,13 +216,14 @@
             print(
                 "rule codes fork oracle: \(repository)@\(revision.prefix(12)) against \(subject.upstream) \(subject.matches): "
                     + "\(builds), \(fullest.count.upstream) upstream tests and "
-                    + "\(fullest.count.own) of the fork's own run, \(fullest.failed) failed, \(fullest.shared) of them at the upstream's tag too, "
+                    + "\(fullest.count.own) of the fork's own run, \(fullest.failed) failed, \(fullest.shared.count) of them at the upstream's tag too, "
                     + "\(gaps.count) gaps, "
                     + "\(review.unlisted.count) not listed in the README, \(review.stale.count) listed without a gap, \(accepted.faulty.count) not read, "
                     + "\(accepted.unchecked.count) README differences not checked"
             )
             let written = gaps.map { $0.json(of: subject, in: review).serialize() + "\n" }.joined()
-            return (written + readme + unfinished.lines, work, !review.unlisted.isEmpty || !review.stale.isEmpty || !accepted.faulty.isEmpty || unfinished.failed)
+            let failed = !review.unlisted.isEmpty || !review.stale.isEmpty || !accepted.faulty.isEmpty || unfinished.failed
+            return (written + readme + unfinished.lines, work, failed, judged.flatMap(\.shared))
         }
 
         func original(of repository: Swift.String, matching version: Swift.String) async -> Rule::Rule.Fork.Oracle.Original? {

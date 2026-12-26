@@ -21,6 +21,21 @@
             }
 
             @Test
+            func `where census's list does not name a failure the original runs here, and where it names every one it does not`() async throws {
+                let tests = ["M.Tests/V.swift": "import Testing\nimport M\n@Test func both() { #expect(Bool(false)) }\n@Test func ours() { #expect(!M.shared) }\n"]
+                let unnamed = try await Self.check(original: "false", fork: "true", tests: tests, unpassed: [])
+                #expect(unnamed.gaps.map(\.symbol) == ["M_Tests.ours()"])
+                #expect(unnamed.shared.count == 1)
+                #expect(unnamed.shared.allSatisfy { $0.contains("the original run on this machine") && $0.contains("M_Tests.both()") })
+                #expect(unnamed.isRun)
+                let named = try await Self.check(original: "false", fork: "true", tests: tests, unpassed: ["M_Tests/both()", "M_Tests/ours()"])
+                #expect(!named.failed)
+                #expect(named.shared.count == 2)
+                #expect(named.shared.allSatisfy { $0.contains("census's list") })
+                #expect(!named.isRun)
+            }
+
+            @Test
             func `two tests that disturb each other as processes are no gap, and a pair that only the fork fails under load stays a gap`() async throws {
                 for (check, isShared) in [("true", true), ("M.shared", false)] {
                     let folder = "/tmp/rule-fork-disturbing-\(Swift.Int.random(in: 0..<1_000_000_000))"
@@ -286,11 +301,14 @@
                 tests: [Swift.String: Swift.String],
                 replaced: [Swift.String: Swift.String]? = nil,
                 silence: Swift.Int = 600,
-                manifests: (upstream: Swift.String, fork: Swift.String)? = nil
+                manifests: (upstream: Swift.String, fork: Swift.String)? = nil,
+                unpassed: [Swift.String]? = nil
             ) async throws -> (
                 failed: Swift.Bool,
                 gaps: [(kind: Swift.String, file: Swift.String, symbol: Swift.String, message: Swift.String)],
-                isWhole: Swift.Bool
+                isWhole: Swift.Bool,
+                shared: [Swift.String],
+                isRun: Swift.Bool
             ) {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-fork-oracle-check", key: "", suffix: "")
                 let root = File.Directory(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-fork-oracle-check-"))
@@ -316,7 +334,12 @@
                     #"{"placement": [{"repository": "rule-forks/a-m", "class": "fork", "upstream": "\#(upstream)", "matches": "1.0.0"}]}"#,
                     at: inventory
                 )
-                try Rule.Application.Compose.write(#"{"version": "1.0.0", "builds": []}"#, at: "\(root.path)/comparison.json")
+                let builds = unpassed.map { names in
+                    let failures = names.map { #"{"test": "\#($0)", "outcome": "failed"}"# }.joined(separator: ", ")
+                    let state = names.isEmpty ? "green" : "red"
+                    return #"{"platform": "\#(Rule.Application.Compose.platformName)", "before": {"state": "\#(state)", "unpassed": [\#(failures)]}}"#
+                }
+                try Rule.Application.Compose.write(#"{"version": "1.0.0", "builds": [\#(builds ?? "")]}"#, at: "\(root.path)/comparison.json")
                 let oracle = Rule.Application.Fork.Oracle(
                     work: "\(root.path)/work",
                     inventory: inventory,
@@ -328,7 +351,9 @@
                 return (
                     checked.failed,
                     gaps.map { (Swift.String($0["kind"]), Swift.String($0["file"]), Swift.String($0["symbol"]), Swift.String($0["message"])) },
-                    ours.allSatisfy { Rule.CI.Command.text(atPath: "\(checkout)/Tests/\($0.key)") == $0.value }
+                    ours.allSatisfy { Rule.CI.Command.text(atPath: "\(checkout)/Tests/\($0.key)") == $0.value },
+                    checked.shared,
+                    File.Directory(try Rule.Application.Compose.path("\(checked.work)/original")).stat.exists
                 )
             }
         }

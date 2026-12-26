@@ -72,9 +72,22 @@
                     nearest first and at most \(Rule::Rule.Trap.Listing.most): the package, the file with line and column, \
                     and the name of the place. --json has them all under below; the text names the first and counts the rest.
 
-                    The digest of a place is made of its code and its declaration, and for a call also of the \
-                    declarations below it that can trap. A function below that cannot trap, or whose every place has a \
-                    written reason with the claim safe, is not part of it, so a change there leaves the reason as it is; \
+                    The digest of a place is made of its code, its whole declaration with its signature, the types and \
+                    extensions around it, the stored values, constants and computed properties it reads, and the \
+                    functions of the package it uses in a condition, in the place or for a value it keeps; for a call \
+                    also of the declarations below it that can trap, with the values those read. A second part, behind \
+                    a hyphen, is made of the code that writes the stored values it reads (and the callers of a writer that takes \
+                    its value without a test) and, in a declaration that code \
+                    outside the package cannot call, of every caller up to the public ones. So a new caller, a caller \
+                    that no longer checks and a changed bound each end the reason. The second part needs the whole \
+                    package, so it is compared in the package that holds the place, and there the ended reason is \
+                    listed; a package above compares the first part. What the tool does not follow is what a function \
+                    further below returns, what another package does beyond the declaration read here, and code of the \
+                    tests: a safe reason may not rest on those. Two places that get one digest have no reason that counts.
+
+                    A function below that cannot trap, or whose every place has a \
+                    written reason with the claim safe, is not part of the digest of a call that only reaches it through \
+                    others, so a change there leaves the reason as it is; \
                     a change there that makes it trap ends the reason. So write the reasons of the lowest places first, and \
                     run again before you copy the digest of a call above them. --json prints one JSON object a place, with \
                     its list, one a reason that does not count, and at the end the number of reasons and the totals. The \

@@ -18,8 +18,10 @@
             var summaries: [Swift.String: Summary] = [:]
             var bodied: Swift.Set<Swift.String> = []
             var stored: Swift.Set<Swift.String> = []
+            var fixed: Swift.Set<Swift.String> = []
             var sole: Swift.Set<Swift.String> = []
             var protocols: Swift.Set<Swift.String> = []
+            var hidden: Swift.Set<Swift.String> = []
             var numbers: Swift.Set<Swift.String> = []
             var structures: Swift.Set<Swift.String> = []
             var floors: Swift.Set<Swift.String> = []
@@ -52,6 +54,7 @@
             var hiddenProtocol = false
             var overridableClass = false
             var openClass = false
+            var hidden = false
         }
 
         package mutating func add(_ tree: Rule.Trap.Node, module: Swift.String, own: Swift.Bool) {
@@ -63,19 +66,21 @@
                 if let type = node.texts["extended_type"].map({ "s:\(Self.nominal($0))" }) ?? node.texts["usr"] {
                     for one in node.conforms { conformers[one, default: []].insert(type) }
                 }
+                let hidden = scope.hidden || hides(node)
+                if hidden, node.kind != "extension_decl", let usr = node.texts["usr"] { self.hidden.insert(usr) }
                 switch node.kind {
                 case "struct_decl", "enum_decl", "extension_decl":
-                    add(node.all("members"), module: module, own: own, in: .init())
+                    add(node.all("members"), module: module, own: own, in: .init(hidden: hidden))
 
                 case "class_decl":
-                    var inner = Scope()
+                    var inner = Scope(hidden: hidden)
                     inner.overridableClass = !node.flags.contains("final")
                     inner.openClass = node.texts["access"] == "open"
                     add(node.all("members"), module: module, own: own, in: inner)
 
                 case "protocol":
                     if let usr = node.texts["usr"] { protocols.insert(usr) }
-                    add(node.all("members"), module: module, own: own, in: .init(protocolMembers: true, hiddenProtocol: !Self.visible(node)))
+                    add(node.all("members"), module: module, own: own, in: .init(protocolMembers: true, hiddenProtocol: !Self.visible(node), hidden: hidden))
 
                 case "func_decl", "constructor_decl", "var_decl", "subscript_decl", "accessor_decl", "enum_element_decl":
                     record(node, module: module, own: own, in: scope)
@@ -89,6 +94,22 @@
                     continue
                 }
             }
+        }
+
+        func hides(_ node: Rule.Trap.Node) -> Swift.Bool {
+            switch node.kind {
+            case "extension_decl": node.texts["extended_type"].map { hidden.contains("s:\(Self.nominal($0))") } ?? false
+            case "struct_decl", "enum_decl", "class_decl", "protocol": !["public", "open"].contains(node.texts["access"] ?? "") || node.texts["usr"].map(hidden.contains) ?? false
+            default: false
+            }
+        }
+
+        func members(witnessing requirement: Swift.String) -> [Swift.String] {
+            if spelled[requirement] != nil { return conformers(of: requirement) }
+            guard let name = declarations[requirement]?.name else { return [] }
+            let owners = protocols.filter { requirement.hasPrefix($0) }
+            let types = owners.reduce(into: owners) { $0.formUnion(conformers[$1] ?? []) }
+            return (named[name] ?? []).filter { member in types.contains { member.hasPrefix($0) } }.sorted()
         }
 
         static func nominal(_ type: Swift.String) -> Swift.Substring {
@@ -128,6 +149,7 @@
             declaration.unowned = node.all("attrs").contains { $0.kind == "reference_ownership_attr" && $0.flags.contains("unowned") }
             declarations[usr] = declaration
             if node.texts["readImpl"] == "stored" { stored.insert(usr) }
+            if node.flags.contains("let") { fixed.insert(usr) }
             if !node.implicit, node["body"] != nil || node.all("accessors").contains(where: { !$0.implicit && $0["body"] != nil }) { bodied.insert(usr) }
             if node.kind == "func_decl" || node.kind == "subscript_decl" || node.kind == "constructor_decl" {
                 spelled[usr] = Self.spelled(node)

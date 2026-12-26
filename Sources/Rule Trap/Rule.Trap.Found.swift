@@ -23,6 +23,7 @@
             var expanded = false
             var entry: Entry?
             var values: Handed?
+            var constant: Swift.Set<Swift.String>?
         }
     }
 

@@ -1253,6 +1253,170 @@
             #expect(listing.below == 2)
         }
 
+        static func own(_ source: Swift.String, reasons: [Rule.Reason] = []) throws -> Rule.Trap.Listing {
+            try Rule.Trap.Listing.of([module(source)], reasons: ["t": reasons])
+        }
+
+        static func safe(_ source: Swift.String, _ code: Swift.String) throws -> [Rule.Reason] {
+            let listing = try Self.own(source)
+            return try Self.agreed(try #require((listing.places + listing.undecided).sorted { $0.line < $1.line }.first { $0.code == code }?.place), .safe)
+        }
+
+        static let table = """
+            public struct Slot { public let raw: Int; public init(clamped i: Int) { raw = i < 0 ? 0 : i > 3 ? 3 : i } }
+            public struct Wild { public let raw: Int; public init(_ i: Int) { raw = i } }
+            public struct Table { let cells: [Int] = [1, 2, 3, 4]; public init() {}
+              public subscript(_ slot: Slot) -> Int { cells[slot.raw] }
+              public subscript(_ slot: Wild) -> Int { cells[slot.raw] } }
+            """
+
+        @Test func `a reason for one subscript does not answer for another with the same body`() throws {
+            let listing = try Self.own(Self.table)
+            let places = (listing.places + listing.undecided).filter { $0.code == "cells[slot.raw]" }.sorted { $0.line < $1.line }
+            #expect(places.map(\.line) == [4, 5])
+            let reasons = try Self.agreed(try #require(places.first?.place), .safe)
+            let judged = try Self.own(Self.table, reasons: reasons)
+            #expect(judged.harmless.map(\.line) == [4])
+            #expect((judged.places + judged.undecided).map(\.line).contains(5))
+            let low = try Self.module(Self.table, named: "low")
+            let user = "import low\npublic func f(_ i: Int) -> Int { Table()[Wild(i)] }\npublic func g(_ i: Int) -> Int { Table()[Slot(clamped: i)] }"
+            let above = Rule.Trap.Listing.of([.init(name: "low", package: "low", own: false, files: low.files), try Self.module(user, over: Self.table)], reasons: ["low": reasons])
+            #expect(above.all.map(\.code) == ["Table()[Wild(i)]"])
+        }
+
+        @Test func `a reason ends when the type of a parameter changes`() throws {
+            let source = Self.table.split(separator: "\n").filter { !$0.contains("Wild) ->") }.joined(separator: "\n") + "\n}"
+            let reasons = try Self.safe(source, "cells[slot.raw]")
+            #expect(try Self.own(source, reasons: reasons).harmless.map(\.code) == ["cells[slot.raw]"])
+            #expect(try Self.own(source.replacing("_ slot: Slot", with: "_ slot: Wild"), reasons: reasons).harmless.isEmpty)
+        }
+
+        @Test func `a reason for a function in one extension does not answer for the same text in another`() throws {
+            let source = """
+                public struct Box<T> { public let all: [Int]; public init(_ all: [Int]) { self.all = all } }
+                extension Box where T == Int { public func first() -> Int { all[0] } }
+                extension Box where T == Bool { public func first() -> Int { all[0] } }
+                """
+            let reasons = try Self.safe(source, "all[0]")
+            #expect(try Self.own(source, reasons: reasons).harmless.map(\.line) == [2])
+        }
+
+        static let bytes = """
+            public struct Scanner {
+                let source: [UInt8]
+                public init(_ source: [UInt8]) { self.source = source }
+                package func contains(_ position: UInt) -> Bool {
+                    guard let index = Int(exactly: position) else { return false }
+                    return index < source.count
+                }
+                package func byte(at position: UInt) -> UInt8 {
+                    guard let index = Int(exactly: position), index < source.count else { preconditionFailure() }
+                    return source[index]
+                }
+                public func peek(_ position: UInt) -> UInt8? { contains(position) ? byte(at: position) : nil }
+                public func size() -> Int { source.count }
+            }
+            """
+
+        @Test func `a reason in a function that is not public ends when a caller is added or changes`() throws {
+            let reasons = try Self.safe(Self.bytes, "preconditionFailure()")
+            func harmless(_ source: Swift.String) throws -> [Swift.String] { try Self.own(source, reasons: reasons).harmless.map(\.code) }
+            #expect(try harmless(Self.bytes) == ["preconditionFailure()"])
+            let raw = Self.bytes + "\nextension Scanner {\n    public func raw(at position: UInt) -> UInt8 { byte(at: position) }\n}"
+            let listing = try Self.own(raw, reasons: reasons)
+            #expect(listing.harmless.isEmpty)
+            #expect((listing.places + listing.undecided).map(\.code).contains("byte(at: position)"))
+            #expect(try harmless(Self.bytes.replacing("contains(position) ? byte(at: position) : nil", with: "byte(at: position)")) == [])
+            #expect(try harmless(Self.bytes.replacing("return index < source.count", with: "return index <= source.count")) == [])
+            #expect(try harmless(Self.bytes.replacing("{ source.count }", with: "{ source.count &+ 1 }")) == ["preconditionFailure()"])
+        }
+
+        @Test func `a reason in a function that is not public ends when a caller of its caller changes`() throws {
+            let source = "func low(_ a: [Int]) -> Int { a[0] }\nfunc middle(_ a: [Int]) -> Int { low(a) }\npublic func f(_ a: [Int], _ b: Bool) -> Int { b ? middle(a) : 0 }"
+            let reasons = try Self.safe(source, "a[0]")
+            #expect(try Self.own(source, reasons: reasons).harmless.map(\.code) == ["a[0]"])
+            #expect(try Self.own(source.replacing("b ? middle(a) : 0", with: "middle(a)"), reasons: reasons).harmless.isEmpty)
+        }
+
+        @Test func `a public function of a type that is not public has callers that count`() throws {
+            let source = "struct Low { public func first(_ a: [Int]) -> Int { a[0] } }\npublic func f(_ a: [Int]) -> Int { a.count > 0 ? Low().first(a) : 0 }"
+            let reasons = try Self.safe(source, "a[0]")
+            #expect(try Self.own(source, reasons: reasons).harmless.map(\.code) == ["a[0]"])
+            #expect(try Self.own(source.replacing("a.count > 0 ? Low().first(a) : 0", with: "Low().first(a)"), reasons: reasons).harmless.isEmpty)
+        }
+
+        static let classes = """
+            public enum Classes {
+                static let entries: [UInt8] = {
+                    var table = [UInt8](repeating: 0, count: 128)
+                    table[0x20] = 1
+                    return table
+                }()
+                static func look(_ byte: UInt8) -> UInt8 { byte < 128 ? entries[Int(byte)] : 0 }
+                public static func isSpace(_ byte: UInt8) -> Bool { look(byte) != 0 }
+            }
+            """
+
+        @Test func `a reason ends when a stored value the place reads changes, here and in the package above`() throws {
+            let reasons = try Self.safe(Self.classes, "entries[Int(byte)]")
+            func above(_ low: Swift.String) throws -> [Swift.String] {
+                try Self.stacked(low, "public func f(_ b: UInt8) -> Bool { Classes.isSpace(b) }", reasons: ["low": reasons]).all.map(\.code)
+            }
+            let shorter = Self.classes.replacing("count: 128", with: "count: 100")
+            #expect(try Self.own(Self.classes, reasons: reasons).harmless.map(\.code) == ["entries[Int(byte)]"])
+            #expect(try above(Self.classes) == [])
+            #expect(try Self.own(shorter, reasons: reasons).harmless.isEmpty)
+            #expect(try above(shorter) == ["Classes.isSpace(b)"])
+        }
+
+        @Test func `a reason ends when an initializer that keeps a bound changes, and stays when one of another type does`() throws {
+            let reasons = try Self.safe(Self.table, "cells[slot.raw]")
+            func lines(_ source: Swift.String) throws -> [Swift.Int] { try Self.own(source, reasons: reasons).harmless.map(\.line) }
+            #expect(try lines(Self.table) == [4])
+            #expect(try lines(Self.table.replacing("i > 3 ? 3 : i", with: "i > 4 ? 4 : i")) == [])
+            #expect(try lines(Self.table.replacing("raw = i }", with: "raw = i &+ 1 }")) == [4])
+            #expect(try lines(Self.table + "\nfunc make(_ i: Int) -> Table { Table() }") == [4])
+        }
+
+        @Test func `a reason rests on a setter that tests its value, and on the callers of one that does not`() throws {
+            func source(_ set: Swift.String, _ move: Swift.String) -> Swift.String {
+                """
+                public struct Scanner {
+                    let all: [Int]
+                    private var offset = 0
+                    public init(_ all: [Int]) { self.all = all }
+                    private mutating func set(_ value: Int) { \(set) }
+                    public mutating func move(_ by: Int) { \(move) }
+                    public func now() -> Int? { all.isEmpty ? nil : all[offset] }
+                }
+                """
+            }
+            let moves = ["set(by & 7)", "set(by & 3)"]
+            func stands(_ set: Swift.String) throws -> Swift.Bool {
+                let reasons = try Self.safe(source(set, moves[0]), "all[offset]")
+                #expect(try Self.own(source(set, moves[0]), reasons: reasons).harmless.map(\.code) == ["all[offset]"])
+                #expect(try Self.own(source("\(set); _ = 1", moves[0]), reasons: reasons).harmless.isEmpty)
+                return try !Self.own(source(set, moves[1]), reasons: reasons).harmless.isEmpty
+            }
+            #expect(try stands("precondition(value >= 0); offset = value"))
+            #expect(try !stands("offset = value"))
+        }
+
+        @Test func `a reason for a call that names only constants rests on no caller and no other value`() throws {
+            let source = """
+                enum Sizes { static let few = 3 }
+                func all() -> [Int] { [1, 2, 3, 4].reversed() }
+                func low(_ n: Int) -> Int { precondition(all().count > n); return n }
+                func middle(_ n: Int) -> Int { low(Sizes.few) &+ n }
+                public func f(_ n: Int) -> Int { middle(n) }
+                """
+            let reasons = try Self.safe(source, "low(Sizes.few)")
+            func stands(_ source: Swift.String) throws -> Swift.Bool { try Self.own(source, reasons: reasons).harmless.count == 1 }
+            #expect(try stands(source))
+            #expect(try stands(source.replacing("{ middle(n) }", with: "{ middle(n &+ 1) }")))
+            #expect(try !stands(source.replacing("few = 3", with: "few = 4")))
+        }
+
         @Test func `code a macro writes is no place at a position of the file, and the argument it was given is`() throws {
             let source = "import Testing\npublic func f(_ a: [Int]) {\n    #expect(a[0] == 1)\n}"
             #expect(try Self.places(source) == ["index a[0]"])

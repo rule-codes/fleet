@@ -8,7 +8,7 @@
             let gathering: Gathering
             let texts: [Rule.Trap.File: Rule.Trap.Text]
             let near: [Swift.String: Swift.Set<Swift.String>]
-            private let hashes: [Swift.UInt64]
+            private let ground: Ground
             private var lower: Gathering
             private var live: [Swift.Bool]
             private(set) var reasons: [Rule.Trap.Site: Rule.Reason] = [:]
@@ -21,9 +21,7 @@
                 self.gathering = gathering
                 self.texts = texts
                 near = gathering.near()
-                hashes = gathering.bodies.map { body in
-                    Self.hash(body.expanded ? body.usr : texts[.init(package: body.package, path: body.file)]?.quoted(body.start, body.end) ?? "")
-                }
+                ground = Ground(gathering, texts: texts)
                 lower = gathering
                 live = gathering.trapping(passed: false, near: near)
                 match(reasons)
@@ -43,11 +41,21 @@
                 }
             }
             guard !candidates.isEmpty else { return }
+            typealias Named = [Rule.Reason.Place: Rule.Trap.Site]
             for _ in 0...candidates.count {
                 var next: [Rule.Trap.Site: Rule.Reason] = [:]
-                for candidate in candidates {
-                    let place = place(candidate.found, in: candidate.site.body)
-                    let same = candidate.reasons.filter { $0.place == place }
+                var first: [Swift.String: Named] = [:]
+                var shared: [Swift.String: Swift.Set<Rule.Reason.Place>] = [:]
+                let places = candidates.map { place($0.found, in: $0.site.body) }
+                for (candidate, place) in zip(candidates, places) {
+                    let package = gathering.bodies[candidate.site.body].package
+                    let position = ground.position(candidate.found, in: candidate.site.body)
+                    if let known = first[package, default: [:]].updateValue(position, forKey: place), known != position { shared[package, default: []].insert(place) }
+                }
+                for (candidate, place) in zip(candidates, places) {
+                    let body = gathering.bodies[candidate.site.body]
+                    guard !(shared[body.package]?.contains(place) ?? false) else { continue }
+                    let same = candidate.reasons.filter { $0.place.name == place.name && (body.own ? $0.place.digest : ground.base($0.place.digest)) == place.digest }
                     if let reason = same.first(where: { $0.unagreed == nil }) ?? same.first { next[candidate.site] = reason }
                 }
                 if next == reasons { return }
@@ -71,13 +79,15 @@
             let body = gathering.bodies[number]
             let text = texts[.init(package: body.package, path: body.file)]
             let kind = found.kind.rawValue
-            return .init(
+            let place = Rule.Reason.Place(
                 [body.file.description, body.name, kind],
                 code: [
                     kind, text?.quoted(found.start, found.end) ?? "", "\(found.start - body.start)", text?.quoted(body.start, body.end) ?? "",
-                    "\(found.callees.isEmpty ? 0 : beneath(found, in: number))",
+                    "\(found.callees.isEmpty ? 0 : beneath(found, in: number))", "\(found.constant.map { ground.beside(number, reading: $0) } ?? ground.beside(number))",
                 ]
             )
+            guard body.own, found.constant == nil, let above = ground.above(number) else { return place }
+            return .init(name: place.name, digest: ground.joined(place.digest, above))
         }
 
         private func beneath(_ call: Rule.Trap.Found, in number: Swift.Int) -> Swift.UInt64 {
@@ -87,16 +97,12 @@
                 guard seen.insert(next).inserted else { continue }
                 for call in lower.bodies[next].calls where call.needs != [] { waiting += called(call, in: next) }
             }
-            return Self.hash(seen.map { hashes[$0] }.sorted().map(\.description).joined(separator: " "))
+            return Rule.Trap.Listing.Ground.hash(seen.map { "\(ground.kept($0))" }.sorted())
         }
 
         private func called(_ call: Rule.Trap.Found, in number: Swift.Int) -> [Swift.Int] {
             let reach = near[lower.bodies[number].module] ?? []
             return call.callees.flatMap { lower.owners[$0] ?? [] }.filter { live[$0] && reach.contains(lower.bodies[$0].module) }
-        }
-
-        private static func hash(_ text: Swift.String) -> Swift.UInt64 {
-            text.utf8.reduce(14_695_981_039_346_656_037) { ($0 ^ Swift.UInt64($1)) &* 1_099_511_628_211 }
         }
     }
 #endif

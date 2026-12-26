@@ -13,6 +13,8 @@
             var imports: [Swift.String: Swift.Set<Swift.String>] = [:]
             var cleared: [Swift.Int: Swift.Set<Rule.Trap.Spot>] = [:]
             var pending: [Swift.Int: Swift.Set<Rule.Trap.Spot>] = [:]
+            var properties: [Swift.String: Rule.Trap.Property] = [:]
+            var filled: [Swift.String: Swift.Set<Swift.String>] = [:]
         }
     }
 
@@ -44,7 +46,10 @@
                 again(&self)
             }
             let traps = trapping(passed: false)
-            for number in bodies.indices.dropFirst(before.bodies) where !traps[number] { bodies[number].source = nil }
+            for number in bodies.indices.dropFirst(before.bodies) {
+                bodies[number].note(index)
+                if !traps[number] { bodies[number].source = nil }
+            }
             index.caps = []
             index.entries = [:]
             index.closed = [:]
@@ -90,14 +95,20 @@
             aliases: [Swift.String] = [],
             given: [Swift.String] = [],
             settable: Swift.Bool = false,
-            held: Swift.String = ""
+            held: Swift.String = "",
+            open: Swift.Bool = true
         ) {
             for node in nodes {
                 switch node.kind {
                 case "struct_decl", "enum_decl", "extension_decl", "class_decl", "protocol":
-                    gather(node.all("members"), file: file, module: module)
+                    let members = node.all("members")
+                    fill(members)
+                    gather(members, file: file, module: module, open: open && !index.hides(node))
 
                 case "var_decl", "subscript_decl":
+                    if node.kind == "var_decl", let usr = node.texts["usr"], let start = node.start, !node.expanded {
+                        properties[usr] = .init(file: .init(package: module.package, path: file), start: start, fixed: node.flags.contains("let"))
+                    }
                     gather(
                         node.all("accessors"),
                         file: file,
@@ -105,12 +116,13 @@
                         aliases: node.texts["usr"].map { [$0] } ?? [],
                         given: Self.parameters(node),
                         settable: node.all("accessors").contains { $0.flags.contains("set") && Self.visible($0) },
-                        held: node.name
+                        held: node.name,
+                        open: open
                     )
 
                 case "func_decl", "constructor_decl", "destructor_decl", "accessor_decl":
                     guard !node.implicit, let body = node["body"] else { continue }
-                    read(body, of: node, file: file, module: module, symbols: (node.texts["usr"].map { [$0] } ?? []) + aliases, given: given, settable: settable, held: held)
+                    read(body, of: node, file: file, module: module, symbols: (node.texts["usr"].map { [$0] } ?? []) + aliases, given: given, settable: settable, held: held, open: open)
 
                 case "pattern_binding_decl":
                     guard !node.implicit else { continue }
@@ -123,6 +135,13 @@
                 default:
                     continue
                 }
+            }
+        }
+
+        private mutating func fill(_ members: [Rule.Trap.Node]) {
+            let stored = members.filter { $0.kind == "var_decl" && $0.texts["readImpl"] == "stored" && !$0.flags.contains("static") }.compactMap { $0.texts["usr"] }
+            for member in members where member.kind == "constructor_decl" && member.implicit {
+                if let usr = member.texts["usr"] { filled[usr] = .init(stored) }
             }
         }
 
@@ -150,7 +169,8 @@
             symbols: [Swift.String],
             given: [Swift.String] = [],
             settable: Swift.Bool = false,
-            held: Swift.String = ""
+            held: Swift.String = "",
+            open: Swift.Bool = true
         ) {
             var reading = Rule.Trap.Reading(index: index, parameters: .init(Self.parameters(node) + given))
             reading.making = node.kind == "constructor_decl"
@@ -176,6 +196,7 @@
             made.found = found
             made.calls = calls
             made.parameters = Self.parameters(node) + given
+            made.open = open && made.visible
             let owner = reading.making ? nil : index.owner(of: made.usr)
             made.source = .init(
                 tree: body,

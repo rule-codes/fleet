@@ -55,8 +55,8 @@
                 )
                 """
             let observation = Lint.Rule.`foreign package`.observe(Lint.Source.parsed(from: source, file: "Package.swift"), .error)
-            #expect(observation.findings.count == 3)
-            #expect(observation.findings.map { "\($0.location.line)" } == ["6", "8", "9"])
+            #expect(observation.findings.count == 4)
+            #expect(observation.findings.map { "\($0.location.line)" } == ["6", "7", "8", "9"])
             #expect(observation.findings[0].message.hasPrefix("[foreign package] [PACKAGE-FOREIGN]:"))
         }
 
@@ -111,6 +111,18 @@
                 .error
             )
             #expect(observation.findings.isEmpty)
+        }
+
+        @Test(arguments: [
+            "apple/swift-nio", "apple/swift-http-types", "hummingbird-project/hummingbird",
+            "swift-server/async-http-client",
+        ])
+        func `a package the fleet's own HTTP stack replaced is a finding`(dependency: Swift.String) {
+            let observation = Lint.Rule.`foreign package`.observe(
+                Lint.Source.parsed(from: Self.manifest("https://github.com/\(dependency)"), file: "Package.swift"),
+                .error
+            )
+            #expect(observation.findings.count == 1)
         }
 
         @Test

@@ -25,12 +25,17 @@
             }
             guard isTabled(tree) else { return assigned.filter { $0.origin == .parameter } }
             let tables = tables(in: tree)
-            let passed = Lint.Syntax.collect(LabeledExprListSyntax.self, in: tree).flatMap { arguments in
+            let copied = Lint.Syntax.collect(LabeledExprListSyntax.self, in: tree).flatMap { arguments in
                 selects(arguments)
                     ? []
                     : rows(arguments.map { Self(argument: $0) }.map { $0?.origin == .parameter ? nil : $0 })
-                        .filter { !lacks(arguments, row: $0, tables: tables) }
+                        .map { (row: $0, conversion: conversion(arguments, row: $0, tables: tables)) }
             }
+            let lacking = copied.compactMap(\.conversion).filter(\.lacks)
+            let passed = copied.filter { copy in
+                guard let conversion = copy.conversion else { return true }
+                return !conversion.lacks && !lacking.contains(where: conversion.isAnswered)
+            }.map(\.row)
             return (assigned + passed).sorted { $0.first < $1.first }
         }
 

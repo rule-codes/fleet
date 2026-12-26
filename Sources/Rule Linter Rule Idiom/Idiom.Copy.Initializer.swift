@@ -39,7 +39,8 @@
                 let name = parameter.secondName.map { Lint.Syntax.Identifier.unescaped($0.text) } ?? label
                 guard label == property.name, name == property.name else { return false }
                 guard !property.defaults || parameter.defaultValue != nil else { return false }
-                if let optional = property.optional, optional != parameter.type.is(OptionalTypeSyntax.self) { return false }
+                if let type = property.type, parameter.ellipsis != nil || Self.spelling(type) != Self.spelling(parameter.type) { return false }
+                if access == .public, let value = parameter.defaultValue?.value, Self.names(value) { return false }
             }
             return access == written(properties)
         }
@@ -84,7 +85,7 @@
                     found.append(
                         Property(
                             name: Lint.Syntax.Identifier.unescaped(pattern.identifier.text),
-                            optional: type.map { $0.is(OptionalTypeSyntax.self) },
+                            type: type,
                             defaults: binding.initializer != nil || (mutable && optional && variable.attributes.isEmpty),
                             access: Self.access(variable.modifiers, setter: true) ?? Self.access(variable.modifiers) ?? .internal
                         )
@@ -93,6 +94,16 @@
                 properties += found.reversed()
             }
             return properties
+        }
+
+        private static func spelling(_ type: TypeSyntax) -> Swift::String {
+            type.tokens(viewMode: .sourceAccurate).map(\.text).joined().replacing("@escaping", with: "")
+        }
+
+        private static func names(_ value: ExprSyntax) -> Swift::Bool {
+            Lint.Syntax.collect(LabeledExprSyntax.self, in: value).contains { argument in
+                argument.expression.as(MemberAccessExprSyntax.self).map { $0.base == nil } ?? false
+            }
         }
 
         static func isStored(_ binding: PatternBindingSyntax) -> Swift::Bool {

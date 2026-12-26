@@ -279,6 +279,7 @@
             Lint.Rule.`dependencies import`.id,
             Lint.Rule.`exported import`.id,
             Lint.Rule.`exported target`.id,
+            Lint.Rule.`field copies`.id,
             Lint.Rule.`fleet word`.id,
             Lint.Rule.`hoisted name underscore`.id,
             Lint.Rule.`manifest naming grammar`.id,

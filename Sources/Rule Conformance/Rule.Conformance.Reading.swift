@@ -13,6 +13,11 @@
             package var extensions: [Extension] = []
             package var requirements: [Swift.String: [Swift.String]] = [:]
             package var classes: [Swift.String: Swift.String] = [:]
+            package var stored: [Stored] = []
+            package var marked: [Swift.String: Swift.Set<Swift.String>] = [:]
+            package var equated: Swift.Set<Swift.String> = []
+            package var clauses: [Swift.Int] = []
+            package var importsSyntax: Swift.Bool = false
         }
     }
 
@@ -29,14 +34,22 @@
             extensions += other.extensions
             requirements.merge(other.requirements) { first, _ in first }
             classes.merge(other.classes) { first, _ in first }
+            stored += other.stored
+            marked.merge(other.marked) { $0.union($1) }
+            equated.formUnion(other.equated)
         }
 
         package var resolved: [Rule.Conformance.Subject] {
-            subjects.filter(\.inhabited).map { subject in
+            let names = Swift.Dictionary(stored.map { ($0.owner, $0.names) }) { $0.union($1) }
+            return subjects.filter(\.inhabited).map { subject in
                 var subject = subject
+                subject.secret = marked[subject.key]?.intersection(names[subject.key] ?? []).min()
                 for written in extensions where written.type == subject.key {
                     subject.declared.formUnion(written.protocols)
-                    if written.sendableWritten { subject.sendableWritten = true }
+                    if written.sendableWritten {
+                        subject.sendableWritten = true
+                        subject.written.append(written.written)
+                    }
                 }
                 return subject
             }

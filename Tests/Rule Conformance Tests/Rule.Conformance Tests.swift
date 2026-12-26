@@ -2,6 +2,7 @@
     import Rule
     import Path
     import Rule_Conformance
+    import Rule_Reason
     import Testing
 
     @Suite
@@ -222,19 +223,192 @@
                 Rule.Conformance.Addition(subject: either, conformance: .equatable, parameters: ["Left", "Right"]),
                 Rule.Conformance.Addition(subject: shown, conformance: .sendable, parameters: []),
             ]
-            let appended = Rule.Conformance.Addition.appended(additions, to: "struct A {}\n")
+            let source = """
+                @frozen public enum Either<Left, Right> {
+                    case left(Left)
+                }
+
+                #if canImport(SwiftUI)
+                    public struct Shown {}
+                #endif
+                """
+            let appended = Rule.Conformance.Addition.appended(additions, to: source)
             #expect(
                 appended.text == """
-                    struct A {}
+                    @frozen public enum Either<Left, Right> {
+                        case left(Left)
+                    }
+
+                    #if canImport(SwiftUI)
+                        public struct Shown {}
+
+                        extension Shown: Swift.Sendable {}
+                    #endif
 
                     extension Either: Swift.Equatable where Left: Swift.Equatable, Right: Swift.Equatable {}
-                    #if (canImport(SwiftUI))
-                    extension Shown: Swift.Sendable {}
+
+                    """
+            )
+            #expect(appended.lines == [8: additions[1], 11: additions[0]])
+        }
+
+        @Test
+        func `an addition stands in the clause that declares its type`() throws {
+            let source = """
+                #if Growth
+                    extension Memory {
+                        public struct Aligned {}
+                    }
+                #elseif Syntax
+                    #if os(macOS)
+                        public struct Deep {}
+                    #endif
+                #else
+                    public struct Other {}
+                #endif
+
+                extension Memory {
+                    #if Growth
+                        public struct Plain {}
+                    #else
+                        public struct Small {}
+                    #endif
+                }
+
+                """
+            let reading = Rule.Conformance.Reading(source, file: "Sources/Memory/Memory.swift")
+            let additions = reading.resolved.map { Rule.Conformance.Addition(subject: $0, conformance: .hashable, parameters: []) }
+            #expect(additions.map(\.subject.name) == ["Memory.Aligned", "Deep", "Other", "Memory.Plain", "Memory.Small"])
+            let appended = Rule.Conformance.Addition.appended(additions, to: source)
+            #expect(
+                appended.text == """
+                    #if Growth
+                        extension Memory {
+                            public struct Aligned {}
+                        }
+
+                        extension Memory.Aligned: Swift.Hashable {}
+                    #elseif Syntax
+                        #if os(macOS)
+                            public struct Deep {}
+
+                            extension Deep: Swift.Hashable {}
+                        #endif
+                    #else
+                        public struct Other {}
+
+                        extension Other: Swift.Hashable {}
+                    #endif
+
+                    extension Memory {
+                        #if Growth
+                            public struct Plain {}
+                        #else
+                            public struct Small {}
+                        #endif
+                    }
+
+                    #if (Growth)
+                        extension Memory.Plain: Swift.Hashable {}
+                    #endif
+                    #if !(Growth)
+                        extension Memory.Small: Swift.Hashable {}
                     #endif
 
                     """
             )
-            #expect(appended.lines == [3: additions[0], 5: additions[1]])
+            let lines = appended.text.split(separator: "\n", omittingEmptySubsequences: false)
+            #expect(appended.lines.count == 5)
+            for (line, addition) in appended.lines { #expect(lines[line - 1].contains(addition.line)) }
+        }
+
+        @Test
+        func `a type that marks what it stores as secret is asked Sendable alone`() {
+            let subjects = Rule.Conformance.Reading(
+                """
+                import CPU
+                public struct Key {
+                    let words: [UInt64]
+                    func used() { CPU.Secret.mark(self.words.span.bytes) }
+                }
+                public struct Condition {
+                    let mask: UInt64
+                    init(_ word: UInt64) { mask = CPU.Secret.mark(word >> 63) }
+                }
+                public struct Limb {
+                    let low: UInt64
+                }
+                extension Limb {
+                    var marked: UInt64 { CPU::CPU.Secret.mark(low) }
+                }
+                public struct Signer {
+                    let count: Int
+                    func sign(_ key: [UInt64]) { CPU.Secret.mark(key.span.bytes) }
+                }
+                public struct Pen {
+                    let ink: Int
+                    func used() { Page.mark(ink) }
+                }
+                """,
+                file: "Sources/Key/Key.swift"
+            ).resolved
+            #expect(subjects.map(\.name) == ["Key", "Condition", "Limb", "Signer", "Pen"])
+            #expect(subjects.map(\.secret) == ["words", "mask", "low", nil, nil])
+            #expect(subjects.map { Rule.Conformance.Name.allCases.filter($0.asks).count } == [1, 1, 1, 3, 3])
+        }
+
+        static let analysis = """
+            public import SwiftSyntax
+            public struct Analysis {
+                public let cases: [Case]
+                public struct Case { public let element: Kit.Node? }
+                public struct Plain { public let count: Int }
+            }
+            public struct Named { let analysis: Analysis; static let node: ExprSyntax }
+            public struct Written { let own: Own }
+            struct Own {
+                let node: ExprSyntax
+                static func == (lhs: Self, rhs: Self) -> Bool { true }
+            }
+            public enum Choice { case one(Swift.Set<TokenSyntax>), two((Int) -> TypeSyntax) }
+            """
+
+        @Test
+        func `a type that stores a syntax node, itself or through a type of the package, names the node`() {
+            let reading = Rule.Conformance.Reading(Self.analysis, file: "Sources/Kit/Kit.swift")
+            #expect(reading.importsSyntax)
+            let nodes: Swift.Set<Rule.Conformance.Holding> = [
+                .init(owner: "Analysis.Case", type: "Kit.Node"), .init(owner: "Own", type: "ExprSyntax"), .init(owner: "Choice", type: "TokenSyntax"),
+            ]
+            let found = reading.resolved.map { reading.node(of: $0, among: nodes)?.type }
+            #expect(reading.resolved.map(\.name) == ["Analysis", "Analysis.Case", "Analysis.Plain", "Named", "Written", "Choice"])
+            #expect(found == ["Kit.Node", "Kit.Node", nil, "Kit.Node", nil, "TokenSyntax"])
+        }
+
+        @Test
+        func `the compiler is asked of each stored type inside its own type, once`() {
+            let asked = Rule.Conformance.Holding.asked(in: Self.analysis, without: [.init(owner: "Own", type: "ExprSyntax")])
+            let lines = asked.text.split(separator: "\n", omittingEmptySubsequences: false)
+            for (line, holding) in asked.lines { #expect(lines[line - 1] == "conformanceNode((\(holding.type)).self)") }
+            #expect(
+                Swift.Set(asked.lines.values) == [
+                    .init(owner: "Analysis", type: "Case"), .init(owner: "Analysis.Case", type: "Kit.Node"), .init(owner: "Analysis.Plain", type: "Int"),
+                    .init(owner: "Named", type: "Analysis"), .init(owner: "Written", type: "Own"),
+                    .init(owner: "Choice", type: "Swift.Set<TokenSyntax>"), .init(owner: "Choice", type: "TokenSyntax"),
+                ]
+            )
+        }
+
+        @Test
+        func `the digest of a declared Sendable holds the declaration's head and not its members`() throws {
+            let places = try [
+                "@frozen public struct Slug: Hashable, Sendable { let text: String }",
+                "@frozen public struct Slug:\n    Hashable, Sendable\n{ let text: Substring }",
+                "public struct Slug: Hashable, Sendable { let text: String }",
+            ].map { try #require(Rule.Conformance.Reading($0, file: "Sources/Slug.swift").resolved.first).place }
+            #expect(places[0].name == "Sources/Slug.swift Slug declared Sendable")
+            #expect(places[0] == places[1])
+            #expect(places[0].digest != places[2].digest)
         }
 
         @Test

@@ -7,13 +7,14 @@
         static func written(
             _ changes: [Rule::Rule.Conformance.Change],
             root: Swift.String,
-            files: [File.Path]
+            files: [File.Path],
+            traited: Swift.Bool
         ) async throws(Rule::Rule.Error) -> [Rule::Rule.Conformance.Change: Swift.String] {
             var originals: [File.Path: Swift.String] = [:]
             for file in files {
                 originals[file] = try Rule.Application.Rename.text(at: Rule.Application.Compose.path("\(root)/\(file)"))
             }
-            let writer = Writer(root: root, originals: originals)
+            let writer = Writer(root: root, originals: originals, traited: traited)
             if let failure = try await writer.proof([]) {
                 try await writer.apply([])
                 let why = "the package does not pass before the change: \(failure)"
@@ -31,6 +32,7 @@
         struct Writer {
             let root: Swift.String
             let originals: [File.Path: Swift.String]
+            let traited: Swift.Bool
         }
     }
 
@@ -44,6 +46,13 @@
 
         func proof(_ changes: [Rule::Rule.Conformance.Change]) async throws(Rule::Rule.Error) -> Swift.String? {
             try await apply(changes)
+            if traited {
+                let build = try await Rule.Application.Sweep.Lint.run(["swift", "build", "--package-path", root])
+                guard build.code == 0 else {
+                    let error = Rule::Rule.Conformance.Diagnostic.all(in: build.out + "\n" + build.err).first(where: \.error)
+                    return "it does not build with its default traits: " + (error.map { "\($0.file):\($0.line): \($0.message)" } ?? Rule.Application.Conformances.tail(build.err + build.out))
+                }
+            }
             let test = try await Rule.Application.Sweep.Lint.run(["swift", "test", "--package-path", root, "--enable-all-traits"])
             if test.code == 0 { return nil }
             let output = test.out + "\n" + test.err

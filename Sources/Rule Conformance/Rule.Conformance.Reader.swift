@@ -17,6 +17,8 @@
             var scopes: [Scope] = []
             var conditions: [Swift.String] = []
             var traited = false
+            var clause: Swift.Int?
+            var guards: [Swift.String] = []
 
             init(file: Path::Path, viewMode: SyntaxTreeViewMode) {
                 self.file = file
@@ -33,7 +35,8 @@
                 generics: GenericParameterClauseSyntax?,
                 where clause: GenericWhereClauseSyntax?,
                 inherits: InheritanceClauseSyntax?,
-                members: MemberBlockSyntax
+                members: MemberBlockSyntax,
+                written: Swift.String
             ) {
                 let full = (scopes.isEmpty ? "" : nesting + ".") + name
                 let parameters: [Swift.String]? =
@@ -42,6 +45,7 @@
                     } ?? []
                 reading.shapes[Rule.Conformance.key(full)] = parameters
                 reading.requirements[Rule.Conformance.key(full)] = Self.requirements(generics, where: clause)
+                reading.stored.append(Self.stored(Rule.Conformance.key(full), in: members))
                 let enclosing = scopes.last
                 let marked = Self.has(modifiers, ["public", "open"])
                 let visible =
@@ -59,10 +63,13 @@
                         parameters: parameters,
                         inhabited: kind == .struct || Self.hasCase(members.members),
                         condition: conditions.isEmpty ? nil : conditions.joined(separator: " && "),
+                        clause: self.clause,
+                        nested: guards.isEmpty ? nil : guards.joined(separator: " && "),
                         holdsWeakly: Self.holdsWeakly(members.members),
                         deinitializes: Self.deinitializes(members.members),
                         declared: declared,
-                        sendableWritten: sendable
+                        sendableWritten: sendable,
+                        written: sendable ? [written] : []
                     )
                 )
             }
@@ -76,7 +83,8 @@
                     generics: node.genericParameterClause,
                     where: node.genericWhereClause,
                     inherits: node.inheritanceClause,
-                    members: node.memberBlock
+                    members: node.memberBlock,
+                    written: Self.written(node, before: node.memberBlock)
                 )
                 return .visitChildren
             }
@@ -91,7 +99,8 @@
                     generics: node.genericParameterClause,
                     where: node.genericWhereClause,
                     inherits: node.inheritanceClause,
-                    members: node.memberBlock
+                    members: node.memberBlock,
+                    written: Self.written(node, before: node.memberBlock)
                 )
                 return .visitChildren
             }
@@ -106,10 +115,25 @@
 
             override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
             override func visit(_ node: ProtocolDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
-            override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
-            override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
-            override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
-            override func visit(_ node: SubscriptDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+            override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+                if node.name.text == "==", !scopes.isEmpty { reading.equated.insert(Rule.Conformance.key(nesting)) }
+                return member(node)
+            }
+            override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind { member(node) }
+            override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind { member(node) }
+            override func visit(_ node: SubscriptDeclSyntax) -> SyntaxVisitorContinueKind { member(node) }
+            override func visit(_ node: ImportDeclSyntax) -> SyntaxVisitorContinueKind {
+                if node.path.trimmedDescription == "SwiftSyntax" { reading.importsSyntax = true }
+                return .skipChildren
+            }
+
+            func member(_ node: some SyntaxProtocol) -> SyntaxVisitorContinueKind {
+                guard !scopes.isEmpty else { return .skipChildren }
+                let marks = Marks(viewMode: viewMode)
+                marks.walk(node)
+                if !marks.names.isEmpty { reading.marked[Rule.Conformance.key(nesting), default: []].formUnion(marks.names) }
+                return .skipChildren
+            }
             override func visit(_ node: MacroDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
 
             override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
@@ -118,7 +142,12 @@
                 if node.inheritanceClause != nil {
                     let (protocols, sendable) = Self.protocols(node.inheritanceClause)
                     reading.extensions.append(
-                        .init(type: Rule.Conformance.key(extended), protocols: protocols, sendableWritten: sendable && node.genericWhereClause == nil && !traited)
+                        .init(
+                            type: Rule.Conformance.key(extended),
+                            protocols: protocols,
+                            sendableWritten: sendable && node.genericWhereClause == nil && !traited,
+                            written: Self.written(node, before: node.memberBlock)
+                        )
                     )
                 }
                 scopes.append(
@@ -137,10 +166,20 @@
             override func visit(_ node: IfConfigDeclSyntax) -> SyntaxVisitorContinueKind {
                 var earlier: [Swift.String] = []
                 var embeddedOnly = false
-                let outer = traited
-                defer { traited = outer }
-                for clause in node.clauses {
+                let outer = (traited: traited, clause: clause, guards: guards)
+                defer { (traited, clause, guards) = outer }
+                var refused: [Swift.String] = []
+                let clauses = Swift.Array(node.clauses)
+                for (index, clause) in clauses.enumerated() {
                     let written = clause.condition.map { $0.trimmedDescription.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+                    if scopes.isEmpty {
+                        let next = clauses.indices.contains(index + 1) ? clauses[index + 1].poundKeyword : node.poundEndif
+                        self.clause = reading.clauses.count
+                        reading.clauses.append(next.positionAfterSkippingLeadingTrivia.utf8Offset)
+                    } else {
+                        guards = outer.guards + refused + (written.map { ["(\($0))"] } ?? [])
+                    }
+                    if let written { refused.append("!(\(written))") }
                     let compact = written.map { $0.filter { !$0.isWhitespace } }
                     let platform = written.flatMap { Rule.Counted.Declaration.isPlatform($0) ? $0 : nil }
                     defer { if let platform { earlier.append("!(\(platform))") } }
@@ -186,6 +225,39 @@
                     guard name == "available" else { return false }
                     let text = attribute.arguments?.trimmedDescription ?? ""
                     return text.contains("deprecated") || text.contains("unavailable") || text.contains("obsoleted")
+                }
+            }
+
+            static func written(_ node: some SyntaxProtocol, before members: MemberBlockSyntax) -> Swift.String {
+                node.tokens(viewMode: .sourceAccurate).prefix { $0.position < members.position }.map(\.text).joined(separator: " ")
+            }
+
+            static func stored(_ owner: Swift.String, in block: MemberBlockSyntax) -> Rule.Conformance.Stored {
+                let leaves = Leaves(viewMode: .sourceAccurate)
+                var names: Swift.Set<Swift.String> = []
+                func read(_ members: MemberBlockItemListSyntax) {
+                    for item in members {
+                        if let variable = item.decl.as(VariableDeclSyntax.self), !Self.has(variable.modifiers, ["static", "class", "lazy"]) {
+                            for binding in variable.bindings where Self.stores(binding) {
+                                names.insert(Rule.Conformance.key(binding.pattern.trimmedDescription))
+                                if let annotation = binding.typeAnnotation { leaves.walk(annotation.type) }
+                            }
+                        } else if let cases = item.decl.as(EnumCaseDeclSyntax.self) {
+                            for parameter in cases.elements.compactMap(\.parameterClause).flatMap(\.parameters) { leaves.walk(parameter.type) }
+                        } else if let config = item.decl.as(IfConfigDeclSyntax.self) {
+                            for clause in config.clauses { if case .decls(let decls) = clause.elements { read(decls) } }
+                        }
+                    }
+                }
+                read(block.members)
+                return .init(owner: owner, names: names, types: leaves.types, end: block.rightBrace.positionAfterSkippingLeadingTrivia.utf8Offset)
+            }
+
+            static func stores(_ binding: PatternBindingSyntax) -> Swift.Bool {
+                switch binding.accessorBlock?.accessors {
+                case nil: true
+                case .getter: false
+                case .accessors(let accessors): accessors.allSatisfy { ["willSet", "didSet"].contains($0.accessorSpecifier.text) }
                 }
             }
 

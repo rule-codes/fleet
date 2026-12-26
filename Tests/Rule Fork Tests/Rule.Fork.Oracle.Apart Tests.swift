@@ -51,6 +51,20 @@
             #expect(apart.gaps(trap: "Fatal error") == [.init(kind: .run, message: "1 tests gave no result: ATests.New/t2()")])
         }
 
+        @Test func `a test whose process ends before it does stands in ended, although a later run of the stream ends`() {
+            let id = "ATests.New/t1()/T.swift:3:4"
+            let events = [
+                #"{"kind":"test","payload":{"id":"\#(id)","kind":"function","name":"t1()"},"version":0}"#,
+                #"{"kind":"event","payload":{"kind":"runStarted"},"version":0}"#,
+                #"{"kind":"event","payload":{"instant":{"absolute":1},"kind":"testStarted","testID":"\#(id)"},"version":0}"#,
+                #"{"kind":"event","payload":{"kind":"runStarted"},"version":0}"#,
+                #"{"kind":"event","payload":{"kind":"runEnded"},"version":0}"#,
+            ].joined(separator: "\n")
+            var apart = Oracle.Apart(missing: .init(tests: ["ATests.New/t1()"]))
+            apart.take(reports: Rule.Sweep.XUnit.report(of: events).map { [$0] } ?? [], trap: "Fatal error")
+            #expect(apart.ended == [.init(suite: "ATests.New", name: "t1()", message: "it ends the process of the tests: Fatal error")])
+        }
+
         @Test func `a run that lost no test needs no other run`() {
             let apart = Oracle.Apart(missing: .init(tests: []))
             #expect(apart.next == nil)

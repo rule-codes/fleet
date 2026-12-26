@@ -210,12 +210,21 @@
                 let events = [
                     #"{"kind":"test","payload":{"id":"Lens_Tests.Suite/`opens`()/T.swift:3:4","kind":"function","name":"`opens`()"},"version":0}"#,
                     #"{"kind":"event","payload":{"instant":{"absolute":1},"kind":"testStarted","testID":"Lens_Tests.Suite/`opens`()/T.swift:3:4"},"version":0}"#,
+                    #"{"kind":"event","payload":{"instant":{"absolute":2},"kind":"testEnded","testID":"Lens_Tests.Suite/`opens`()/T.swift:3:4"},"version":0}"#,
                     #"{"kind":"event","payload":{"instant":{"absolute":2},"kind":"runEnded","messages":[]},"version":0}"#,
                 ].joined(separator: "\n")
                 let both = Rule::Rule.Sweep.XUnit(reports: Run.reports(events: events, log: log, listed: listed))
                 #expect(both.modules["Lens_Tests"]?.tests == 2)
                 #expect(Run.reports(events: "", log: log, listed: listed).isEmpty)
                 #expect(Run.reports(events: "", log: log, listed: [listed[0]]).count == 1)
+            }
+
+            @Test
+            func `of a run that did not end well, a repository with a test that gave no result is not judged by it`() {
+                let chunk = [(name: "lens", modules: ["Lens_Tests"]), (name: "prism", modules: ["Prism_Tests"])]
+                let listed = ["Lens_Tests.Suite/a()", "Lens_Tests.Suite/b()", "Prism_Tests.Suite/c()"]
+                let report = #"<testsuites><testcase classname="Lens_Tests.Suite" name="a()"/><testcase classname="Prism_Tests.Suite" name="c()"/></testsuites>"#
+                #expect(Run.cut(chunk, listed: listed, reports: [report]) == ["lens"])
             }
 
             @Test

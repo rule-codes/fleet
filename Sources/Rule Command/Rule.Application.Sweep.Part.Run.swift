@@ -8,6 +8,7 @@
     package import Rule
     import Rule_Break
     import Rule_Composition
+    import Rule_Fork
     import Rule_Manifest
     import Rule_Sweep
     import SwiftParser
@@ -172,7 +173,9 @@
                 texts += run.text + "\n"
                 print("chunk \(number): \(chunk.count) repositories, \(run.status) after \((Swift.ContinuousClock.now - started).components.seconds) s")
                 reports += run.reports
-                if run.batches > 1, run.status != .exited(code: 0) { partial.formUnion(names) }
+                if run.status != .exited(code: 0) {
+                    partial.formUnion(run.batches > 1 ? names : Self.cut(chunk, listed: listed, reports: run.reports))
+                }
                 if case .exited(code: 0) = run.status {
                     let keys = Swift.Set(chunk.flatMap(\.modules))
                     let expected = listed.count { keys.contains(Self.key(listed: $0, among: keys)) }
@@ -447,6 +450,16 @@
             }
             guard let end = key.contains(".") ? last : first else { return line }
             return Swift.String(line[..<end])
+        }
+
+        static func cut(
+            _ chunk: [(name: Swift.String, modules: [Swift.String])],
+            listed: [Swift.String],
+            reports: [Swift.String]
+        ) -> [Swift.String] {
+            chunk.filter { entry in
+                !Rule::Rule.Fork.Oracle.Listing(tests: lines(listed, of: entry.modules)).missing(in: reports).tests.isEmpty
+            }.map(\.name)
         }
 
         static func lines(_ listed: [Swift.String], of modules: [Swift.String]) -> [Swift.String] {

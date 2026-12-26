@@ -7,6 +7,7 @@
             var names: [Swift.String: (suite: Swift.String, name: Swift.String)] = [:]
             var order: [Swift.String] = []
             var began: [Swift.String: Swift.Double] = [:]
+            var ended: Swift.Set<Swift.String> = []
             var times: [Swift.String: Swift.Double] = [:]
             var within: [Swift.String: [Swift.String]] = [:]
             var cases: [Swift.String] = []
@@ -24,9 +25,9 @@
                 }
                 if kind == "runEnded" {
                     cases += order.compactMap { id in
-                        names[id].map { testcase($0, time: times[id], within: within[id] ?? []) }
+                        ended.contains(id) ? names[id].map { testcase($0, time: times[id], within: within[id] ?? []) } : nil
                     }
-                    (names, order, began, times, within) = ([:], [], [:], [:], [:])
+                    (names, order, began, ended, times, within) = ([:], [], [:], [], [:], [:])
                     continue
                 }
                 let id = Swift.String(payload["testID"])
@@ -37,8 +38,10 @@
                     if within[id] == nil { order.append(id) }
                     within[id] = kind == "testSkipped" ? ["<skipped message=\"\(escaped(comment(payload)))\" />"] : []
                     began[id] = instant
+                    if kind == "testSkipped" { ended.insert(id) }
 
                 case "testEnded":
+                    ended.insert(id)
                     if let instant, let start = began[id] { times[id] = instant - start }
 
                 case "issueRecorded":

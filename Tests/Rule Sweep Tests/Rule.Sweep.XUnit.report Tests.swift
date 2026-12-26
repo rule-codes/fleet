@@ -81,6 +81,22 @@
             #expect(XUnit.tests(in: [try #require(XUnit.report(of: (first + second + [Self.ended]).joined(separator: "\n")))]) == ["A.Suite/a()", "B.Suite/b()"])
         }
 
+        @Test func `a test whose process ended before it did gives no result, although a later run ends`() throws {
+            let lost = [
+                Self.test("lost()", in: "A.Suite"),
+                Self.test("noted()", in: "A.Suite"),
+                Self.test("kept()", in: "A.Suite"),
+                Self.event("testStarted", "kept()", in: "A.Suite", at: 1),
+                Self.event("testEnded", "kept()", in: "A.Suite", at: 2),
+                Self.event("testStarted", "noted()", in: "A.Suite", at: 2),
+                Self.event("issueRecorded", "noted()", in: "A.Suite", at: 3, Self.issue(known: false, symbol: "fail")),
+                Self.event("testStarted", "lost()", in: "A.Suite", at: 3),
+            ]
+            let events = (lost + Self.run("b()", in: "B.Suite") + [Self.ended]).joined(separator: "\n")
+            let report = try #require(XUnit.report(of: events))
+            #expect(XUnit.tests(in: [report]) == ["A.Suite/kept()", "B.Suite/b()"])
+        }
+
         @Test func `a stream that is empty or cut within a line gives no report`() {
             let events = (Self.run("a()", in: "A.Suite") + [Self.ended]).joined(separator: "\n")
             #expect(XUnit.report(of: "") == nil)

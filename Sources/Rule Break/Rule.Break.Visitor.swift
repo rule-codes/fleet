@@ -29,12 +29,14 @@
             override func visit(_: AttributeSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
             override func visit(_: FunctionParameterClauseSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
 
+            override func visit(_ node: IfExprSyntax) -> SyntaxVisitorContinueKind { uses.edge.isSpeed(node) ? .skipChildren : .visitChildren }
+
             override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
                 if Self.name(node) == "precondition" {
                     if let condition = node.arguments.first { walk(condition) }
                     return .skipChildren
                 }
-                return Self.asserts.contains(Self.name(node)) || Self.traps.contains(Self.name(node)) || Self.isSpeed(node)
+                return Self.asserts.contains(Self.name(node)) || Self.traps.contains(Self.name(node)) || uses.edge.isSpeed(node)
                     ? .skipChildren : .visitChildren
             }
 
@@ -99,7 +101,7 @@
 
             override func visit(_ node: CodeBlockItemSyntax) -> SyntaxVisitorContinueKind {
                 guard let expression = Self.expression(node) else { return .visitChildren }
-                if Self.call(expression) != nil, !node.isValue {
+                if let call = Self.call(expression), !uses.edge.isSpeed(call), !node.isValue {
                     switch Rule.Break.Owner(of: node, in: uses) {
                     case .hash?, nil: break
 

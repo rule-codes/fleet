@@ -7,6 +7,7 @@
             var declared: [Swift.String: Swift.Int] = [:]
             var ends: [Swift.String: Swift.Set<Swift.String>] = [:]
             var readers: [Swift.String: Swift.String] = [:]
+            var speeders: [Swift.String: [Swift.String]] = [:]
         }
     }
 
@@ -15,6 +16,7 @@
             declared.merge(other.declared, uniquingKeysWith: +)
             ends.merge(other.ends) { $0.union($1) }
             readers.merge(other.readers) { first, _ in first }
+            speeders.merge(other.speeders) { first, _ in first }
         }
 
         mutating func add(_ name: Swift.String) { declared[name, default: 0] += 1 }
@@ -31,10 +33,32 @@
         mutating func add(_ function: FunctionDeclSyntax) {
             add(function.name.text)
             let parameters = function.signature.parameterClause.parameters
+            if function.name.text.hasPrefix("reserve"), let body = function.body, isSpeed(body.statements) {
+                speeders[function.name.text] = parameters.map(\.firstName.text)
+            }
             guard let parameter = parameters.first, parameters.count == 1, let items = function.body?.statements, items.count == 1,
                 let value = items.first.flatMap(Self.value), let read = Self.read(value), read.place == (parameter.secondName ?? parameter.firstName).text
             else { return }
             readers[function.name.text] = read.base
+        }
+
+        func isSpeed(_ statements: CodeBlockItemListSyntax) -> Swift.Bool {
+            !statements.isEmpty
+                && statements.allSatisfy { item in
+                    guard let expression = Rule.Break.Visitor.expression(item) else { return false }
+                    if let call = expression.as(UnsafeExprSyntax.self)?.expression.as(FunctionCallExprSyntax.self) ?? expression.as(FunctionCallExprSyntax.self) { return isSpeed(call) }
+                    guard let choice = expression.as(IfExprSyntax.self) else { return false }
+                    return isSpeed(choice)
+                }
+        }
+
+        func isSpeed(_ choice: IfExprSyntax) -> Swift.Bool { choice.elseBody == nil && isSpeed(choice.body.statements) }
+
+        func isSpeed(_ call: FunctionCallExprSyntax) -> Swift.Bool {
+            if Rule.Break.Visitor.isSpeed(call) { return true }
+            let name = Rule.Break.Visitor.name(call)
+            guard declared[name] == 1, let labels = speeders[name] else { return false }
+            return call.trailingClosure == nil && call.arguments.map({ $0.label?.text ?? "_" }) == labels
         }
 
         func isCaught(_ node: InfixOperatorExprSyntax, _ sign: Swift.String) -> Swift.Bool {

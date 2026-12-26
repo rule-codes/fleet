@@ -385,6 +385,30 @@
             #expect(Self.lines(Rule.Break.Source(text(told), file: "Side.swift", uses: .init([text(told), elsewhere])).breaks) == [])
         }
 
+        @Test func `what only decides whether room is reserved is not broken, and what decides more is`() {
+            func text(_ body: Swift.String, _ more: Swift.String = "") -> Swift.String {
+                """
+                struct Writer {
+                    mutating func write(_ count: Int) {
+                        \(body)
+                    }
+                    mutating func reserve(_ count: Int) { if count > bytes.count { bytes.reserveCapacity(count) } }
+                    \(more)
+                }
+                """
+            }
+            func lines(_ body: Swift.String, _ more: Swift.String = "") -> [Swift.Int] { Self.lines(Self.breaks(text(body, more))) }
+            #expect(lines("if bytes.isEmpty { bytes.reserveCapacity(count) }") == [])
+            #expect(lines("if bytes.isEmpty { bytes.reserveCapacity(count) } else { stop() }") == [3])
+            #expect(lines("if bytes.isEmpty { bytes.reserveCapacity(count); step() }") == [3])
+            #expect(lines("if bytes.isEmpty {}") == [3])
+            #expect(lines("guard bytes.isEmpty else { return }; bytes.reserveCapacity(count)") == [3])
+            #expect(lines("writer.reserve(count > 9 ? count : 9)") == [])
+            #expect(lines("writer.reserve(table: count)") == [3])
+            #expect(lines("writer.reserve(count)", "mutating func reserve(_ seat: Seat) { seats.append(seat) }") == [3, 6])
+            #expect(lines("writer.prepare(count)", "mutating func prepare(_ count: Int) { bytes.reserveCapacity(count) }") == [3])
+        }
+
         static func fault(_ inherited: Swift.String, _ more: Swift.String = "") -> Swift.String {
             """
             extension Mail { enum Fault: \(inherited) { case short(String), late(Int) } }

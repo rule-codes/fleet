@@ -120,12 +120,12 @@
                 let agreed = try #require(breaks.first { $0.change == "`width > 20`: > became >=" }?.place)
                 let writer = try #require(Rule::Rule.Reason.Job(1))
                 trial.reasons = [
-                    .init(place: place, claim: .unnoticeable, text: "unread", writer: writer, reader: nil),
-                    .init(place: agreed, claim: .unnoticeable, text: "20 never comes", writer: writer, reader: .init(2)),
+                    .init(place: .init(name: place.name, digest: "0000000000000000"), claim: .unnoticeable, text: "of older code", writer: writer),
+                    .init(place: agreed, claim: .unnoticeable, text: "20 never comes", writer: writer),
                 ]
                 let outcome = try await trial.tried(regions.all)
                 #expect(outcome.reasoned.map(\.1) == ["20 never comes"])
-                #expect(outcome.judged.fault(at: place) == .unread)
+                #expect(outcome.judged.fault(at: place) == .changed)
                 #expect(outcome.unnoticed.map { "\($0.position.line) \($0.change)" } == ["11 `length > 10`: > became >="])
                 #expect(outcome.refused.map(\.change) == ["`stop(value)` deleted"])
                 #expect(outcome.builds == 2)

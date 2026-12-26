@@ -1078,14 +1078,8 @@
             #expect(split.undecided.contains("precondition InlineArray<3, Int>(initializingWith: { $0.append(1) })"))
         }
 
-        static func agreed(_ place: Rule.Reason.Place, _ claim: Rule.Reason.Claim, reader: Swift.Int? = 2) throws -> [Rule.Reason] {
-            [.init(place: place, claim: claim, text: "a is bounded", writer: try #require(.init(1)), reader: reader.flatMap(Rule.Reason.Job.init))]
-        }
-
-        @Test(arguments: [1, nil]) func `a place whose reason no other job read stays a finding`(_ reader: Swift.Int?) throws {
-            let source = "public func f(_ a: Int) -> Int { a + 1 }"
-            let place = try #require(try Rule.Trap.Listing.of([Self.module(source)]).places.first?.place)
-            #expect(try Self.places(source, reasons: Self.agreed(place, .safe, reader: reader)) == ["arithmetic a + 1"])
+        static func agreed(_ place: Rule.Reason.Place, _ claim: Rule.Reason.Claim) throws -> [Rule.Reason] {
+            [.init(place: place, claim: claim, text: "a is bounded", writer: try #require(.init(1)))]
         }
 
         @Test func `a recorded reason ends when the code under the place changes`() throws {
@@ -1150,7 +1144,7 @@
             let place = try #require(try Rule.Trap.Listing.of([Self.module(source)]).places.first { $0.kind == .precondition }?.place)
             #expect(try Self.places(source).contains("call low(a)"))
             let listing = try Rule.Trap.Listing.of([Self.module(source)], reasons: ["t": Self.agreed(place, .safe)])
-            #expect(listing.places + listing.undecided + listing.waiting + listing.stated == [])
+            #expect(listing.places + listing.undecided + listing.stated == [])
             #expect(listing.harmless.map(\.code) == ["precondition(a.count > 3)"])
         }
 
@@ -1159,11 +1153,8 @@
                 "public func low(_ a: [Int]) -> Int { a[0] }\npublic func more(_ a: [Int]) -> Int { precondition(a.count > 3); return 1 }\npublic func both(_ a: [Int]) -> Int { more(a) &+ low(a) }"
             let place = try Self.lowest(low)
             for claim in [Rule.Reason.Claim.safe, .precondition] {
-                for reader in [2, 1, nil] {
-                    let listing = try Self.stacked(low, Self.chain.user, reasons: ["low": Self.agreed(place, claim, reader: reader)])
-                    #expect(listing.places.map(\.code) == ["both(a)"])
-                    #expect(listing.waiting == [])
-                }
+                let listing = try Self.stacked(low, Self.chain.user, reasons: ["low": Self.agreed(place, claim)])
+                #expect(listing.places.map(\.code) == ["both(a)"])
             }
         }
 
@@ -1172,26 +1163,6 @@
             let changed = Self.chain.low.replacing("a[0]", with: "a[1]")
             #expect(try Self.stacked(changed, Self.chain.user, reasons: ["low": Self.agreed(place, .safe)]).places.map(\.code) == ["both(a)"])
             #expect(try Self.stacked(Self.chain.low, Self.chain.user, reasons: ["other": Self.agreed(place, .safe)]).places.map(\.code) == ["both(a)"])
-        }
-
-        @Test(arguments: [1, nil], [Rule.Reason.Claim.safe, .precondition])
-        func `a call whose only cause below has a reason no other job read waits for that place`(_ reader: Swift.Int?, _ claim: Rule.Reason.Claim) throws {
-            let place = try Self.lowest(Self.chain.low)
-            let listing = try Self.stacked(Self.chain.low, Self.chain.user, reasons: ["low": Self.agreed(place, claim, reader: reader)])
-            #expect(listing.places + listing.undecided == [])
-            #expect(listing.waiting.map(\.code) == ["both(a)"])
-            #expect(listing.waiting.first?.causes == [.init(package: "low", file: "t.swift", line: 1, column: 38, place: place)])
-            #expect(listing.below == 0)
-        }
-
-        @Test func `a call that waits for a call below names that call`() throws {
-            let low = "func deep(_ a: [Int]) -> Int { precondition(a.count > 3); return 1 }\npublic func both(_ a: [Int]) -> Int { deep(a) }"
-            let below = try Self.module(low, named: "low")
-            let listed = Rule.Trap.Listing.of([.init(name: "low", package: "low", own: true, files: below.files)])
-            let call = try #require(listed.places.first { $0.kind == .call })
-            let listing = try Self.stacked(low, Self.chain.user, reasons: ["low": Self.agreed(call.place, .safe, reader: nil)])
-            #expect(listing.waiting.map(\.code) == ["both(a)"])
-            #expect(listing.waiting.first?.causes.map(\.place) == [call.place])
         }
 
         @Test func `a place with a counting precondition is stated, and a caller still carries it`() throws {
@@ -1222,16 +1193,15 @@
             #expect(try digest(Self.chain.low.replacing("a[0]", with: "a[1]")) != first)
         }
 
-        @Test func `the digest of a call stays when a place below with a reason of its own is changed and read again`() throws {
+        @Test func `the digest of a call stays when a place below with a reason of its own is changed and gets a new reason`() throws {
             let low =
                 "public func low(_ a: [Int]) -> Int { a[0] }\npublic func more(_ a: [Int]) -> Int { precondition(a.count > 3); return 1 }\npublic func both(_ a: [Int]) -> Int { more(a) &+ low(a) }"
             let changed = low.replacing("a[0]", with: "a[2]")
-            func digest(_ low: Swift.String, _ reader: Swift.Int?) throws -> Rule.Reason.Digest? {
-                try Self.stacked(low, Self.chain.user, reasons: ["low": Self.agreed(try Self.lowest(low), .safe, reader: reader)]).places.first?.place.digest
+            func digest(_ low: Swift.String) throws -> Rule.Reason.Digest? {
+                try Self.stacked(low, Self.chain.user, reasons: ["low": Self.agreed(try Self.lowest(low), .safe)]).places.first?.place.digest
             }
-            let first = try #require(try digest(low, nil))
-            #expect(try digest(low, 2) == first)
-            #expect(try digest(changed, 2) == first)
+            let first = try #require(try digest(low))
+            #expect(try digest(changed) == first)
         }
 
         @Test func `the digest of a place is the same in its own package and in one above it that also holds other conformances`() throws {

@@ -18,11 +18,7 @@
                     let text = Swift.String(entry["reason"] as JSON?), text.contains(where: { !$0.isWhitespace }),
                     let writer = job(entry["writer"])
                 else { throw .configuration("a reason needs place, digest, claim, reason and writer, a job's number: \(entry.serialize())") }
-                let reader = job(entry["reader"])
-                guard reader != nil || (entry.object ?? []).allSatisfy({ $0.key != "reader" }) else {
-                    throw .configuration("the reader of a reason is a job's number: \(entry.serialize())")
-                }
-                reasons.append(.init(place: .init(name: name, digest: .init(digest)), claim: claim, text: text, writer: writer, reader: reader))
+                reasons.append(.init(place: .init(name: name, digest: .init(digest)), claim: claim, text: text, writer: writer))
             }
             return reasons
         }

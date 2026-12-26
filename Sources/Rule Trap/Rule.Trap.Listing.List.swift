@@ -5,7 +5,6 @@
         enum List: Hashable {
             case places
             case undecided
-            case waiting
             case stated
             case harmless
         }

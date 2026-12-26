@@ -56,7 +56,7 @@
                     let body = gathering.bodies[candidate.site.body]
                     guard !(shared[body.package]?.contains(place) ?? false) else { continue }
                     let same = candidate.reasons.filter { $0.place.name == place.name && (body.own ? $0.place.digest : ground.base($0.place.digest)) == place.digest }
-                    if let reason = same.first(where: { $0.unagreed == nil }) ?? same.first { next[candidate.site] = reason }
+                    if let reason = same.first { next[candidate.site] = reason }
                 }
                 if next == reasons { return }
                 reasons = next

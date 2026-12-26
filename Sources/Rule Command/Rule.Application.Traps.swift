@@ -59,9 +59,7 @@
                     does not compile, test targets, macro expansions and synthesized code. Exhausted memory and \
                     stack are not counted.
 
-                    A package is done when three lists are empty: finding, undecided and waiting. A call waits when \
-                    every place below that it can reach has a written reason that no other job has read yet: the output \
-                    names the package and the place it waits for, and there is nothing to do in this package. Two kinds \
+                    A package is done when two lists are empty: finding and undecided. Two kinds \
                     of place are done, and the last line counts them: stated, a place whose reason counts with the claim \
                     precondition, so the declaration states what it needs and its callers carry the precondition; and \
                     harmless, a place whose reason counts with the claim safe, which then makes no caller a place, in \
@@ -254,7 +252,7 @@
             duration: Swift.Duration
         ) {
             let listed =
-                listing.places.map { ("finding", $0) } + listing.undecided.map { ("undecided", $0) } + listing.waiting.map { ("waiting", $0) }
+                listing.places.map { ("finding", $0) } + listing.undecided.map { ("undecided", $0) }
                 + listing.stated.map { ("stated", $0) }
             for (list, place) in listed { print(line(list, place, judged)) }
             for line in Rule.Application.Reasons.lines(judged, json: json) { print(line) }
@@ -262,7 +260,7 @@
             if json {
                 print(
                     JSON.object([
-                        ("findings", .number(listing.places.count)), ("undecided", .number(listing.undecided.count)), ("waiting", .number(listing.waiting.count)),
+                        ("findings", .number(listing.places.count)), ("undecided", .number(listing.undecided.count)),
                         ("stated", .number(listing.stated.count)), ("harmless", .number(listing.harmless.count)),
                         ("reasons that count in the packages below", .number(listing.below)), ("lines", .number(lines)),
                         ("findings per 1000 lines", .number(thousandths)), ("milliseconds", .number(duration.milliseconds)),
@@ -270,7 +268,7 @@
                 )
             } else {
                 print(
-                    "\(listing.places.count) findings in \(lines) lines, \(thousandths) per 1,000; \(listing.undecided.count) undecided; \(listing.waiting.count) waiting; done: \(listing.stated.count) stated, \(listing.harmless.count) harmless; \(listing.below) reasons that count in the packages below; \(duration.components.seconds) s"
+                    "\(listing.places.count) findings in \(lines) lines, \(thousandths) per 1,000; \(listing.undecided.count) undecided; done: \(listing.stated.count) stated, \(listing.harmless.count) harmless; \(listing.below) reasons that count in the packages below; \(duration.components.seconds) s"
                 )
             }
         }
@@ -279,7 +277,7 @@
             guard json else {
                 let code = place.code.split(separator: "\n").first ?? ""
                 let rest = place.causes.count > 1 ? " and \(place.causes.dropFirst().count) more" : ""
-                let cause = place.causes.first.map { "\t\(list == "waiting" ? "waits for" : "below:") \($0.package) \($0.file):\($0.line):\($0.column) (\($0.place.name))\(rest)" } ?? ""
+                let cause = place.causes.first.map { "\tbelow: \($0.package) \($0.file):\($0.line):\($0.column) (\($0.place.name))\(rest)" } ?? ""
                 return
                     "\(list)\t\(place.kind.rawValue)\t\(place.file):\(place.line):\(place.column)\t\(code.prefix(80))\t\(place.reason)\t\(place.place.name)\t\(place.place.digest)\t\(judged.said(at: place.place))\(cause)"
             }

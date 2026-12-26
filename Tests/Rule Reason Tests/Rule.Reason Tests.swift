@@ -6,32 +6,20 @@
     @Suite struct `Rule.Reason Tests` {
         static let place = Rule.Reason.Place(["A.swift", "", "f"], code: ["a + 1"])
 
-        static func reason(_ place: Rule.Reason.Place = Self.place, writer: Swift.Int = 1, reader: Swift.Int?) throws -> Rule.Reason {
-            .init(place: place, claim: .safe, text: "bounded", writer: try #require(.init(writer)), reader: reader.flatMap(Rule.Reason.Job.init))
+        static func reason(_ place: Rule.Reason.Place = Self.place) throws -> Rule.Reason {
+            .init(place: place, claim: .safe, text: "bounded", writer: try #require(.init(1)))
         }
 
-        @Test func `a reason that another job read counts`() throws {
-            let judged = Rule.Reason.Judged([try Self.reason(reader: 2)], at: [Self.place])
+        @Test func `a reason counts as soon as it is written`() throws {
+            let judged = Rule.Reason.Judged([try Self.reason()], at: [Self.place])
             #expect(judged.fault(at: Self.place) == nil)
             #expect(judged.said(at: Self.place) == "safe: bounded")
             #expect(judged.summary == "reasons that count: 1; that do not: 0")
         }
 
-        @Test func `a reason without a reader does not count`() throws {
-            let judged = Rule.Reason.Judged([try Self.reason(reader: nil)], at: [Self.place])
-            #expect(judged.reason(at: Self.place) == nil)
-            #expect(judged.fault(at: Self.place) == .unread)
-        }
-
-        @Test func `a reason that its own writer read does not count`() throws {
-            let judged = Rule.Reason.Judged([try Self.reason(writer: 2, reader: 2)], at: [Self.place])
-            #expect(judged.reason(at: Self.place) == nil)
-            #expect(judged.fault(at: Self.place) == .own)
-        }
-
         @Test func `a reason whose code changed does not count, and its place says so`() throws {
             let changed = Rule.Reason.Place(["A.swift", "f"], code: ["a + 2"])
-            let judged = Rule.Reason.Judged([try Self.reason(reader: 2)], at: [changed])
+            let judged = Rule.Reason.Judged([try Self.reason()], at: [changed])
             #expect(changed.name == Self.place.name)
             #expect(judged.reason(at: changed) == nil)
             #expect(judged.fault(at: changed) == .changed)
@@ -41,17 +29,17 @@
         @Test func `a reason speaks of its own place only`() throws {
             let elsewhere = Rule.Reason.Place(["B.swift", "f"], code: ["a + 1"])
             let twin = Rule.Reason.Place(["A.swift", "f"], code: ["b + 1"])
-            let judged = Rule.Reason.Judged([try Self.reason(reader: 2)], at: [Self.place, elsewhere, twin])
+            let judged = Rule.Reason.Judged([try Self.reason()], at: [Self.place, elsewhere, twin])
             #expect(judged.said(at: elsewhere) == "no reason")
             #expect(judged.said(at: twin) == "no reason")
         }
 
-        @Test func `a reason is read with its place, digest, claim, text, writer and reader`() throws {
+        @Test func `a reason is read with its place, digest, claim, text and writer`() throws {
             let read = try Rule.Reason.list(
-                parsing: #"[{"place": "A.swift f", "digest": "ab", "claim": "lock", "reason": "one lock", "writer": 1, "reader": 2}]"#
+                parsing: #"[{"place": "A.swift f", "digest": "ab", "claim": "lock", "reason": "one lock", "writer": 1}]"#
             )
             let place = Rule.Reason.Place(name: "A.swift f", digest: "ab")
-            #expect(read == [.init(place: place, claim: .lock, text: "one lock", writer: try #require(.init(1)), reader: .init(2))])
+            #expect(read == [.init(place: place, claim: .lock, text: "one lock", writer: try #require(.init(1)))])
         }
 
         @Test(arguments: [
@@ -61,7 +49,6 @@
             #"{"place": "p", "digest": "ab", "claim": "lock", "reason": " ", "writer": 1}"#,
             #"{"place": "p", "digest": "ab", "claim": "lock", "reason": "r"}"#,
             #"{"place": "p", "digest": "ab", "claim": "lock", "reason": "r", "writer": 0}"#,
-            #"{"place": "p", "digest": "ab", "claim": "lock", "reason": "r", "writer": 1, "reader": "me"}"#,
         ]) func `an entry that misses a part or names no job is refused`(_ entry: Swift.String) {
             #expect(throws: Rule.Error.self) { try Rule.Reason.list(parsing: "[\(entry)]") }
         }

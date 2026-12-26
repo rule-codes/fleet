@@ -9,7 +9,6 @@
             package let claim: Claim
             package let text: Swift.String
             package let writer: Job
-            package let reader: Job?
         }
     }
 
@@ -17,12 +16,7 @@
         package static let file = "Tests/Fixtures/Reasons.json"
 
         package func fault(at places: Swift.Set<Place>) -> Fault? {
-            places.contains(place) ? unagreed : .changed
-        }
-
-        package var unagreed: Fault? {
-            guard let reader else { return .unread }
-            return reader == writer ? .own : nil
+            places.contains(place) ? nil : .changed
         }
     }
 #endif

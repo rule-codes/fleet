@@ -79,25 +79,22 @@
         }
 
         @Test
-        func `a declaration with a recorded reason that another job read is not held against the package`() throws {
+        func `a declaration with a recorded reason is not held against the package`() throws {
             let job = try #require(Rule::Rule.Reason.Job(1))
             let counting = Self.counting("public enum Kit { public static func run(_ value: inout Int) {} }", recorded: [])
             let declaration = try #require(counting.uncounted.first).declaration
             let place = try #require(counting.places[declaration])
-            func judged(reader: Swift.Int?, at digest: Rule::Rule.Reason.Digest) -> Rule::Rule.Reason.Judged {
+            func judged(at digest: Rule::Rule.Reason.Digest) -> Rule::Rule.Reason.Judged {
                 let reason = Rule::Rule.Reason(
                     place: .init(name: place.name, digest: digest),
                     claim: .uncounted,
                     text: "it needs a device",
-                    writer: job,
-                    reader: reader.flatMap { Rule::Rule.Reason.Job($0) }
+                    writer: job
                 )
                 return .init([reason], at: Swift.Set(counting.places.values))
             }
-            #expect(judged(reader: 2, at: place.digest).reason(at: place) != nil)
-            #expect(judged(reader: 1, at: place.digest).reason(at: place) == nil)
-            #expect(judged(reader: nil, at: place.digest).reason(at: place) == nil)
-            #expect(judged(reader: 2, at: "0000000000000000").reason(at: place) == nil)
+            #expect(judged(at: place.digest).reason(at: place) != nil)
+            #expect(judged(at: "0000000000000000").reason(at: place) == nil)
             var tally = Rule.Application.Allocations.Tally()
             tally.take(uncounted: "takes inout", recorded: true)
             #expect(tally.verdict(.ran) == "empty")

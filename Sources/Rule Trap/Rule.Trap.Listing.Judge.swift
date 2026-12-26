@@ -63,17 +63,16 @@
             var verdict = Rule.Trap.Verdict(safe: found.isEmpty, ways: found.filter { $0.kind != .unseen }.compactMap(\.shown))
             verdict.take(found.filter(\.traps).map { .init(body: number, spot: $0.spot) })
             for call in reading.calls where call.needs != [] && !cleared.contains(call.spot) {
-                let waits = gathering.pending[number]?.contains(call.spot) ?? false
                 let callees = call.callees.flatMap { gathering.owners[$0] ?? [] }
                 guard callees.contains(where: { traps[$0] }) else { continue }
                 if let one = self.verdict(on: call) {
                     verdict.safe = verdict.safe && one.safe
                     verdict.ways += one.ways
-                    if !one.safe { verdict.take(waits ? [.init(body: number, spot: call.spot)] : one.causes) }
+                    if !one.safe { verdict.take(one.causes) }
                 } else {
                     verdict.safe = false
                     verdict.ways += gathering.reached(call, shown)
-                    verdict.take(waits ? [.init(body: number, spot: call.spot)] : gathering.causes(callees, traps))
+                    verdict.take(gathering.causes(callees, traps))
                 }
             }
             verdict.ways = verdict.ways.reduce(into: []) { ways, one in if ways.count < 16, !ways.contains(one) { ways.append(one) } }

@@ -11,13 +11,11 @@
     extension Rule.Application.Reasons {
         static let help = """
             A recorded reason is a last resort. It is an entry of the JSON array in \(Rule::Rule.Reason.file), one file for \
-            traps, waivers, break, conformances and allocations: {"place": …, "digest": …, "claim": …, "reason": …, "writer": 7835, "reader": 7840}. \
+            traps, waivers, break, conformances and allocations: {"place": …, "digest": …, "claim": …, "reason": …, "writer": 7835}. \
             Place and digest are copied from this command's output; the digest is made of the code the reason speaks \
             about, so a change of that code ends the reason. Writer is the number of the coordination job that wrote the \
-            reason, reader that of the job that read it and agreed. A reason does not count while no other job read it, \
-            when one job is both writer and reader, or when its code changed or is gone; its place then stays a finding, \
-            and the output says which it is. The command compares the two numbers and nothing more: it does not check that \
-            the jobs exist, that the reader truly read the reason, or whether one session did both jobs.
+            reason; the command does not check that the job exists. A reason counts at once, and no longer when its code \
+            changed or is gone; its place is then a finding again, and the output says so.
             """
 
         static func read(

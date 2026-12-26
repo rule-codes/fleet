@@ -12,7 +12,6 @@
             var referred: Swift.Set<Swift.String> = []
             var imports: [Swift.String: Swift.Set<Swift.String>] = [:]
             var cleared: [Swift.Int: Swift.Set<Rule.Trap.Spot>] = [:]
-            var pending: [Swift.Int: Swift.Set<Rule.Trap.Spot>] = [:]
             var properties: [Swift.String: Rule.Trap.Property] = [:]
             var filled: [Swift.String: Swift.Set<Swift.String>] = [:]
         }
@@ -375,11 +374,7 @@
                 for number in level where traps[number] && seen.insert(number).inserted {
                     causes += bodies[number].found.filter(\.traps).map { .init(body: number, spot: $0.spot) }
                     for call in bodies[number].calls where call.needs != [] {
-                        if pending[number]?.contains(call.spot) ?? false {
-                            causes.append(.init(body: number, spot: call.spot))
-                        } else {
-                            next += call.callees.flatMap { owners[$0] ?? [] }
-                        }
+                        next += call.callees.flatMap { owners[$0] ?? [] }
                     }
                 }
                 level = next

@@ -4,11 +4,10 @@
     import Git_Client
     import Rule
     import Rule_Fork
-    import Rule_Source_Workspace
 
     extension Rule.Repository {
         static func origin(_ remote: Swift.String) throws(Rule.Error) -> Rule.Repository.Slug {
-            guard let repository = Rule.Source.Workspace.repository(remote: remote) else {
+            guard let repository = Rule.Repository.Slug(remote: remote) else {
                 throw .repository("cannot tell the repository from origin's URL \(remote); expected …/owner/name")
             }
             return repository

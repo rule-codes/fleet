@@ -1,0 +1,37 @@
+#if Command && !os(Windows)
+    import Git_Client
+    import Path
+    package import Rule
+    import Rule_Shell
+
+    extension Rule.Guard {
+        package enum Placement {}
+    }
+
+    extension Rule.Guard.Placement {
+        package static func reason(
+            _ path: Swift.String,
+            root: (Swift.String) -> Swift.String? = Self.root,
+            ignored: (Swift.String, Swift.String) -> Swift.Bool = Self.ignored
+        ) -> Swift.String? {
+            if path.split(separator: "/").contains(where: { $0 == ".build" || $0 == "DerivedData" }) { return nil }
+            guard let root = root(path) else { return nil }
+            let relative = path.dropFirst(root.count).split(separator: "/").joined(separator: "/")
+            guard !relative.isEmpty, ignored(root, relative) else { return nil }
+            return "\(relative) is a path \(Rule.Shell.name(of: root))'s .gitignore does not admit. "
+                + "A repository holds only what its .gitignore admits: write notes, reports and scratch files to your session's scratchpad, "
+                + "record state in a GitHub issue, and propose a change to the shared .gitignore only with its reason."
+        }
+
+        package static func root(_ path: Swift.String) -> Swift.String? { Rule.Shell.ancestor(of: path, holding: ".git") }
+
+        package static func ignored(_ root: Swift.String, _ relative: Swift.String) -> Swift.Bool {
+            guard let folder = Path(checking: root), let path = Path(checking: relative) else { return false }
+            do throws(Git.Client.Error) {
+                return try Git.Client().ignored(path, at: folder, timeout: .seconds(3))
+            } catch {
+                return false
+            }
+        }
+    }
+#endif

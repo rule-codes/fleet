@@ -1,0 +1,40 @@
+#if Command && !os(Windows)
+    package import Byte
+    package import Rule
+    package import Rule_Hook
+
+    extension Rule.Delivery {
+        package struct Program {
+            let hook: Hook
+
+            package init(hook: Hook) { self.hook = hook }
+        }
+    }
+
+    extension Rule.Delivery.Program {
+        package func run(_ arguments: [Swift.String], input: () -> [Byte]) -> Rule.Hook.Outcome {
+            switch arguments.first {
+            case "hook": return .init(output: Rule.Hook.Call(input()).flatMap(hook.answer)?.text ?? "")
+
+            case "off":
+                hook.store.off()
+                return .init(output: "Off for every session on this machine, from its next call. `guidance-delivery on` switches it on.\n")
+
+            case "on":
+                hook.store.on()
+                return .init(output: "On.\n")
+
+            case "status": return .init(output: hook.store.isOff ? "off\n" : "on\n")
+
+            case "back" where arguments.count == 2:
+                guard let version = hook.store.back(arguments[1]) else {
+                    return .init(output: "This machine holds no earlier version of \(arguments[1]).\n", status: 1)
+                }
+                return .init(output: "\(arguments[1]) is shown in version \(version) until rule.codes serves another.\n")
+
+            default:
+                return .init(output: "usage: guidance-delivery off | on | status | back <text> | hook\n", status: arguments.isEmpty ? 0 : 2)
+            }
+        }
+    }
+#endif

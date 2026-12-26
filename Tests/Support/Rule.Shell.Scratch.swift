@@ -1,0 +1,51 @@
+#if Command && !os(Windows)
+    package import File_System
+    package import Rule
+    package import Rule_Shell
+
+    extension Rule.Shell {
+        package final class Scratch {
+            package let root: File.Directory
+
+            package init(origin: Swift.String = "git@github.com:rule-codes/shop.git") throws {
+                let anchor = try File.Path.Temporary.deterministic(prefix: "rule-shell", key: "", suffix: "")
+                root = File.Directory(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-shell-"))
+                try make("shop/.git/HEAD", "ref: refs/heads/main\n")
+                try make("shop/.git/config", "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = \(origin)\n\tfetch = x\n")
+                try make(
+                    "shop/Package.swift",
+                    ".package(url: \"https://github.com/rule-codes/SQL.git\", branch: \"main\"),\n// .package(path: \"../gone\")\n.package(path: \"../json\")"
+                )
+                try make("shop/Sources/Shop SQL/Order.swift", "let a = 1\n")
+            }
+
+            deinit {
+                do throws(File.System.Delete.Error) {
+                    try root.delete.recursive()
+                } catch {
+                    print("the scratch folder \(root) stays: \(error)")
+                }
+            }
+        }
+    }
+
+    extension Rule.Shell.Scratch {
+        package var package: Swift.String { root.path.description + "/shop" }
+
+        package var home: Swift.String { root.path.description + "/home" }
+
+        package func make(_ path: Swift.String, _ text: Swift.String) throws {
+            let file = root.path.description + "/" + path
+            try File.Directory(validating: Rule.Shell.folder(of: file)).create.recursive()
+            try File(try File.Path(file)).write.atomic(text, options: .init(durability: .none))
+        }
+
+        package func writes(_ command: Swift.String, following: Rule.Shell.Following = .files) -> [Swift.String] {
+            let shell = Rule.Shell(home: home, following: following)
+            var seen: Swift.Set<Swift.String> = []
+            return shell.runs(command, in: package).flatMap(shell.writes)
+                .filter { $0.manner != .removed && $0.path.hasSuffix(".swift") && seen.insert($0.path).inserted }
+                .map { $0.path.hasPrefix(package + "/") ? Swift.String($0.path.dropFirst(package.count + 1)) : $0.path }
+        }
+    }
+#endif

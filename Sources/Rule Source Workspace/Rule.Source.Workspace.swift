@@ -14,22 +14,6 @@
     }
 
     extension Rule.Source.Workspace {
-        package static func repository(remote: Swift.String) -> Rule::Rule.Repository.Slug? {
-            var path = Swift.Substring(remote)
-            var hosted = false
-            if let scheme = path.firstRange(of: "://") {
-                path = path[scheme.upperBound...]
-                hosted = true
-            }
-            while path.hasSuffix("/") { path = path.dropLast() }
-            if path.hasSuffix(".git") { path = path.dropLast(4) }
-            let segments = path.split(whereSeparator: { $0 == "/" || $0 == ":" })
-            guard segments.count >= (hosted ? 3 : 2) else { return nil }
-            return Rule::Rule.Repository.Slug(segments.suffix(2).joined(separator: "/"))
-        }
-    }
-
-    extension Rule.Source.Workspace {
         package static func subject(
             repository: Rule::Rule.Repository.Slug,
             revision: Git.Object.ID,

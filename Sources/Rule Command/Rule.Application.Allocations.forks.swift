@@ -6,7 +6,6 @@
     import Rule
     import Rule_Composition
     import Rule_Counted
-    import Rule_Source_Workspace
     import Rule_Sweep
     internal import NIST_FIPS_180
 
@@ -18,7 +17,7 @@
             do throws(Rule::Rule.Error) {
                 let remote = try await Rule.Application.Sweep.Lint.run(["git", "-C", source.checkout ?? ".", "remote", "get-url", "origin"])
                 guard remote.code == 0,
-                    let repository = Rule::Rule.Source.Workspace.repository(remote: Swift.String(remote.out.filter { !$0.isWhitespace })),
+                    let repository = Rule::Rule.Repository.Slug(remote: Swift.String(remote.out.filter { !$0.isWhitespace })),
                     !inventory.isEmpty || "\(repository)".hasPrefix("\(Self.forks)/")
                 else { return nil }
                 stated = "rule.codes' inventory cannot be read"

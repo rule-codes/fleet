@@ -41,6 +41,17 @@
             return failures.filter { !passed.contains(Self.dotted($0)) }
         }
 
+        package func outside(_ targets: [Swift.String]) -> Self {
+            let modules = Swift.Set(targets.map { Package::Package.Module(of: $0).name })
+            return .init(tests: tests.filter { !modules.contains(Self.module(of: $0)) })
+        }
+
+        var suites: Swift.Set<Swift.String> { Swift.Set(tests.map { Self.parts(of: $0).suite }) }
+
+        static func key(of classname: Swift.String, among suites: Swift.Set<Swift.String>) -> Swift.String {
+            suites.contains(classname) ? classname : module(of: classname)
+        }
+
         package var halves: [Self] {
             guard tests.count > 1 else { return tests.isEmpty ? [] : [self] }
             let middle = tests.count / 2
@@ -63,17 +74,26 @@
             reports: [Swift.String],
             ended: [Rule.Sweep.XUnit.Failure],
             failures: [Rule.Sweep.XUnit.Failure],
-            alone: Self
+            alone: Self,
+            extended: Self = .init(tests: [])
         ) -> Swift.String {
             let modules = Swift.Set(targets.map { Package::Package.Module(of: $0).name })
-            let counted = Rule.Sweep.XUnit(reports: reports).modules.filter { modules.contains($0.key) }.values
-            let lost = ended.count { modules.contains(Self.module(of: $0.suite)) }
+            let suites = extended.suites
+            let theirs = modules.union(suites)
+            let named = Swift.Set(extended.tests.map(Self.dotted))
+            func holds(_ test: Swift.String) -> Swift.Bool {
+                modules.contains(Self.module(of: test)) || named.contains(Self.dotted(test))
+            }
+            func isTheirs(_ suite: Swift.String) -> Swift.Bool { theirs.contains(Self.key(of: suite, among: suites)) }
+            let counted = Rule.Sweep.XUnit(reports: reports) { Self.key(of: Swift.String($0), among: suites) }.modules
+                .filter { theirs.contains($0.key) }.values
+            let lost = ended.count { isTheirs($0.suite) }
             let ran = counted.reduce(lost) { $0 + $1.tests }
-            let recovered = alone.tests.count { modules.contains(Self.module(of: $0)) }
+            let recovered = alone.tests.count(where: holds)
             let unpassed = counted.reduce(lost) { $0 + $1.failed } - recovered
-            let failed = failures.count { modules.contains(Self.module(of: $0.suite)) }
+            let failed = failures.count { isTheirs($0.suite) }
             let skipped = counted.reduce(0) { $0 + $1.skipped }
-            let listed = tests.count { modules.contains(Self.module(of: $0)) }
+            let listed = tests.count(where: holds)
             return "\(listed) listed, \(ran) ran, \(ran - unpassed - skipped) passed, \(failed) failed, \(skipped) skipped, \(unpassed - failed) not measured"
         }
 

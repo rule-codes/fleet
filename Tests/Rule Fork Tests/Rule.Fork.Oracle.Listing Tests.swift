@@ -67,6 +67,21 @@
             #expect(listing.tally(of: ["BTests"], reports: [report], ended: ended, failures: ended, alone: .init(tests: [])) == "1 listed, 1 ran, 0 passed, 0 failed, 1 skipped, 0 not measured")
         }
 
+        @Test func `a suite in an extension of another module's type is counted for the upstream target whose tests list it`() {
+            let listing = Oracle.Listing(tests: ["ATests.Old/testA", "Swift.Int/Test/b()", "Swift.String/Test/c()"])
+            let extended = Oracle.Listing(tests: ["Swift.Int/Test/b()", "ATests.Old/testA"]).outside(["ATests"])
+            #expect(extended.tests == ["Swift.Int/Test/b()"])
+            let report = """
+                <testsuite><testcase classname="ATests.Old" name="testA"/><testcase classname="Swift.Int.Test" name="b()"/>
+                <testcase classname="Swift.String.Test" name="c()"/></testsuite>
+                """
+            let count = Oracle.Count(reports: [report], upstream: ["ATests"], extended: extended)
+            #expect(count.upstream == 2)
+            #expect(count.own == 1)
+            let tally = listing.tally(of: ["ATests"], reports: [report], ended: [], failures: [], alone: .init(tests: []), extended: extended)
+            #expect(tally == "2 listed, 2 ran, 2 passed, 0 failed, 0 skipped, 0 not measured")
+        }
+
         @Test func `a test in Objective-C has no module in its name, and is listed and counted by its class`() {
             let listing = Oracle.Listing(output: "ATests.Old/testA\nVALBoxTests/test_box\nSources/Kit\n/a/testB\nBuilding for debugging...")
             #expect(listing.tests == ["ATests.Old/testA", "VALBoxTests/test_box"])

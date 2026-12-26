@@ -112,6 +112,7 @@
                 }
             )
             var map: [(name: Swift.String, modules: [Swift.String])] = []
+            var runners: [Swift.String: [Swift.String]] = [:]
             var forwarded: [Swift.String: [Swift.String: Swift.String]] = [:]
             let own = Self.declared(try Rule.Application.Sweep.lines("\(work)/composed/tests.jsonl"), among: plan.tested)
             let named = Swift.Set(own.values.joined()).union(plan.tested.map { Package::Package.Module(of: Self.suite(of: $0)).name })
@@ -126,9 +127,10 @@
                     continue
                 }
                 let suite = Package::Package.Module(of: Self.suite(of: name)).name
+                let runner = try await lines(of: name, in: composed, logs: logs)
                 let found = Self.keys(
                     ((own[name] ?? []) + [suite]).filter(modules.contains),
-                    listed: try await lines(of: name, in: composed, logs: logs),
+                    listed: runner,
                     among: named
                 )
                 if found.contains(suite) { forwarded[name] = try Self.forwarded(by: suite, of: "\(fleet)/\(name)") }
@@ -139,30 +141,39 @@
                     say(name, .green, "it builds; no test of it was found", proof: proof)
                     continue
                 }
-                let keys = Swift.Set(found)
-                let tests = listed.count { keys.contains(Self.key(listed: $0, among: keys)) }
-                print("listed \(name): \(tests) tests")
+                runners[name] = runner
                 map.append((name, found))
+            }
+            let groups = Self.groups(map, listed: listed, runners: runners, chunk: command.chunk)
+            var tests: [Swift.String: [Swift.String]] = [:]
+            var scopes: [Swift.String: Swift.String] = [:]
+            var keys: [Swift.String: Swift.Set<Swift.String>] = [:]
+            for group in groups {
+                for entry in group.entries {
+                    tests[entry.name] = group.product == nil ? Self.lines(listed, of: entry.modules) : group.listed
+                    scopes[entry.name] = group.product ?? ""
+                    keys[group.product ?? "", default: []].formUnion(entry.modules)
+                    print("listed \(entry.name): \(tests[entry.name]?.count ?? 0) tests")
+                }
             }
             var failing: Swift.Set<Swift.String> = []
             var ran: Swift.Set<Swift.String> = []
             var partial: Swift.Set<Swift.String> = []
-            var reports: [Swift.String] = []
+            var reports: [Swift.String: [Swift.String]] = [:]
             var told: [Swift.String: Sweep::Sweep.Attempt] = [:]
-            var texts = ""
+            var texts: [Swift.String: Swift.String] = [:]
             var whole: [Swift.Int: Swift.Bool] = [:]
             var chunks: [Swift.String: Swift.Int] = [:]
-            var index = 0
-            while index < map.count {
-                let chunk = Swift.Array(map[index..<Swift.min(index + Swift.max(command.chunk, 1), map.count)])
-                let number = index / Swift.max(command.chunk, 1) + 1
-                index += chunk.count
+            for (offset, group) in groups.enumerated() {
+                let chunk = group.entries
+                let number = offset + 1
                 guard remaining > 60 else { break }
                 let limit = Swift.min(command.chunkTimeout, remaining)
                 let started = Swift.ContinuousClock.now
                 let run = try await run(
-                    Self.filters(chunk.flatMap(\.modules), listed: listed, limit: Self.argument),
-                    listed: Self.lines(listed, of: chunk.flatMap(\.modules)),
+                    Self.filters(chunk.flatMap(\.modules), listed: group.listed, limit: Self.argument),
+                    listed: group.listed,
+                    product: group.product,
                     log: "\(logs)/test-chunk-\(number)",
                     events: "\(logs)/events-\(number)",
                     in: composed,
@@ -170,15 +181,14 @@
                 )
                 let names = chunk.map(\.name)
                 ran.formUnion(names)
-                texts += run.text + "\n"
+                texts[group.product ?? "", default: ""] += run.text + "\n"
                 print("chunk \(number): \(chunk.count) repositories, \(run.status) after \((Swift.ContinuousClock.now - started).components.seconds) s")
-                reports += run.reports
+                reports[group.product ?? "", default: []] += run.reports
                 if run.status != .exited(code: 0) {
-                    partial.formUnion(Self.cut(chunk, listed: listed, reports: run.reports))
+                    partial.formUnion(Self.cut(chunk, listed: group.listed, reports: run.reports))
                 }
                 if case .exited(code: 0) = run.status {
-                    let keys = Swift.Set(chunk.flatMap(\.modules))
-                    let expected = listed.count { keys.contains(Self.key(listed: $0, among: keys)) }
+                    let expected = group.listed.count
                     if expected > 0, Rule::Rule.Composition.Log.tests(in: run.text) == expected, let proof = Rule::Rule.Sweep.Proof(log: run.text) {
                         whole[number] = proof == .tests(ran: expected, passed: expected)
                     }
@@ -190,13 +200,13 @@
                 var failures = Rule::Rule.Composition.Log.plain(run.text).split(separator: "\n").filter { line in
                     signs.contains { line.contains($0) } && !Rule::Rule.Composition.Log.isSpread(line, of: unmeasured)
                 }
-                told.merge(Self.told(by: run.text, among: chunk, listed: listed, fleet: fleet)) { first, _ in first }
+                told.merge(Self.told(by: run.text, among: chunk, listed: group.listed, fleet: fleet)) { first, _ in first }
                 var timedOut = false
                 if case .signaled = run.status, Self.silent(run.text) {
                     timedOut = true
                     let test = Self.started(in: run.text)
                     failures.append("the chunk's run wrote no output for \(command.silence) s")
-                    if let test, let place = Self.place(of: test, among: chunk, listed: listed) {
+                    if let test, let place = Self.place(of: test, among: chunk, listed: group.listed) {
                         told[place.name] = .init(kind: .limit, detail: "a test hangs: no output for \(command.silence) s after \(test) started", tests: [place.test])
                     }
                 } else if case .signaled = run.status {
@@ -207,17 +217,15 @@
                 let named = Self.named(by: failures, among: names, fleet: fleet)
                 if !timedOut, !named.isEmpty { failing.formUnion(named) } else { failing.formUnion(names) }
             }
-            let keys = Swift.Set(map.flatMap(\.modules))
-            let xunit = Rule::Rule.Sweep.XUnit(reports: reports) { Self.key(of: Swift.String($0), among: keys) }
-            let outcomes = Swift.Dictionary(grouping: Rule::Rule.Sweep.XUnit.outcomes(in: reports)) {
-                Self.key(of: Swift.String($0.key.prefix { $0 != "/" }), among: keys)
-            }
-            let messages = Swift.Dictionary(grouping: Rule::Rule.Sweep.XUnit.failures(in: reports)) { Self.key(of: $0.suite, among: keys) }
             for entry in map where !done.contains(entry.name) {
                 let theirs = Swift.Set(entry.modules)
-                let own = listed.filter { theirs.contains(Self.key(listed: $0, among: theirs)) }
+                let own = tests[entry.name] ?? []
+                let scope = scopes[entry.name] ?? ""
+                let known = keys[scope] ?? theirs
+                let written = reports[scope] ?? []
+                let xunit = Rule::Rule.Sweep.XUnit(reports: written) { Self.key(of: Swift.String($0), among: known) }
                 let names = forwarded[entry.name] ?? [:]
-                unpassed[entry.name] = Self.unpassed(in: texts, reports: reports, of: own, forwarded: names)
+                unpassed[entry.name] = Self.unpassed(in: texts[scope] ?? "", reports: written, of: own, forwarded: names)
                 var total = 0
                 var failed = 0
                 var missing = false
@@ -241,6 +249,7 @@
                 {
                     say(entry.name, .green, "its tests pass (its chunk's run, without a report)", proof: .tests(ran: total, passed: total))
                 } else {
+                    let messages = Swift.Dictionary(grouping: Rule::Rule.Sweep.XUnit.failures(in: written)) { Self.key(of: $0.suite, among: known) }
                     let failures = entry.modules.flatMap { messages[$0] ?? [] }
                     let first: Sweep::Sweep.Attempt =
                         if let message = failures.first {
@@ -255,8 +264,21 @@
                         }
                     attempts[entry.name, default: []].append(first)
                     if !late {
+                        let outcomes = Swift.Dictionary(grouping: Rule::Rule.Sweep.XUnit.outcomes(in: written)) {
+                            Self.key(of: Swift.String($0.key.prefix { $0 != "/" }), among: known)
+                        }
                         let before = Swift.Dictionary(entry.modules.flatMap { outcomes[$0] ?? [] }.map { ($0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
-                        try await alone(entry.name, modules: entry.modules, listed: own, forwarded: names, after: first, passed: before, in: composed, logs: logs)
+                        try await alone(
+                            entry.name,
+                            modules: entry.modules,
+                            listed: own,
+                            product: scope.isEmpty ? nil : scope,
+                            forwarded: names,
+                            after: first,
+                            passed: before,
+                            in: composed,
+                            logs: logs
+                        )
                     } else if first.kind == .limit {
                         say(entry.name, .red, first.detail)
                     } else {
@@ -270,6 +292,7 @@
             _ name: Swift.String,
             modules: [Swift.String],
             listed: [Swift.String],
+            product: Swift.String?,
             forwarded: [Swift.String: Swift.String],
             after first: Sweep::Sweep.Attempt,
             passed before: [Swift.String: Swift.Bool],
@@ -280,6 +303,7 @@
             let run = try await run(
                 Self.filters(modules, listed: listed, limit: Self.argument),
                 listed: listed,
+                product: product,
                 log: "\(logs)/test-\(name)",
                 events: "\(logs)/events-\(name)",
                 in: composed,
@@ -489,6 +513,7 @@
         func run(
             _ filters: [Swift.String],
             listed: [Swift.String],
+            product: Swift.String?,
             log: Swift.String,
             events: Swift.String,
             in composed: File.Directory,
@@ -503,7 +528,8 @@
                 let file = "\(events)\(suffix).jsonl"
                 let left = Swift.max(1, timeout - Swift.Int((Swift.ContinuousClock.now - started).components.seconds))
                 let run = try await tool.swift(
-                    ["test", "--skip-build"] + tool.configurationArguments + ["--filter", filter, "--event-stream-version", "0", "--event-stream-output-path", file],
+                    ["test", "--skip-build"] + tool.configurationArguments + Self.selection(of: product, filter: filter)
+                        + ["--event-stream-version", "0", "--event-stream-output-path", file],
                     in: composed,
                     log: "\(log)\(suffix).log",
                     timeout: .seconds(left),
@@ -531,6 +557,44 @@
                 timeout: .seconds(command.listing),
                 silence: .seconds(command.silence)
             )
+        }
+
+        static func selection(of product: Swift.String?, filter: Swift.String) -> [Swift.String] {
+            (product.map { ["--test-product", $0] } ?? []) + ["--filter", filter]
+        }
+
+        static func groups(
+            _ map: [(name: Swift.String, modules: [Swift.String])],
+            listed: [Swift.String],
+            runners: [Swift.String: [Swift.String]],
+            chunk: Swift.Int
+        ) -> [Group] {
+            var shared: Swift.Set<Swift.String> = []
+            for (index, first) in map.enumerated() {
+                for second in map.dropFirst(index + 1) where overlap(first.modules, second.modules) {
+                    shared.insert(first.name)
+                    shared.insert(second.name)
+                }
+            }
+            let common = map.filter { !shared.contains($0.name) }
+            let size = Swift.max(chunk, 1)
+            var groups = Swift.stride(from: 0, to: common.count, by: size).map { start -> Group in
+                let entries = Swift.Array(common[start..<Swift.min(start + size, common.count)])
+                return .init(entries: entries, product: nil, listed: lines(listed, of: entries.flatMap(\.modules)))
+            }
+            for entry in map where shared.contains(entry.name) {
+                let theirs = lines(runners[entry.name] ?? [], of: entry.modules)
+                let known = Swift.Set(theirs)
+                let others = lines(listed, of: entry.modules).filter { !known.contains($0) }
+                groups.append(.init(entries: [entry], product: suite(of: entry.name), listed: others + theirs))
+            }
+            return groups
+        }
+
+        private static func overlap(_ first: [Swift.String], _ second: [Swift.String]) -> Swift.Bool {
+            first.contains { one in
+                second.contains { other in one == other || one.hasPrefix("\(other).") || other.hasPrefix("\(one).") }
+            }
         }
 
         static func keys(_ modules: [Swift.String], listed: [Swift.String], among named: Swift.Set<Swift.String>) -> [Swift.String] {

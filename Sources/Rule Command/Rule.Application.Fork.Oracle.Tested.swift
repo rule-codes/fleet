@@ -56,6 +56,32 @@
             try await runAlone(in: directory, logs: logs, silence: silence)
         }
 
+        static func extended(
+            _ listing: Rule::Rule.Fork.Oracle.Listing,
+            of targets: [Swift.String],
+            beside others: [Swift.String],
+            in package: Swift.String,
+            logs: Swift.String
+        ) async throws(Rule::Rule.Error) -> Rule::Rule.Fork.Oracle.Listing {
+            var tests: [Swift.String] = []
+            guard !listing.outside(targets + others).tests.isEmpty else { return .init(tests: tests) }
+            let directory = File.Directory(try Rule.Application.Compose.path(package))
+            for target in targets {
+                let listed = try await Rule.Application.Compose().swift(
+                    ["test", "list", "--skip-build", "--test-product", target],
+                    in: directory,
+                    log: "\(logs)/test-list-\(target).log",
+                    timeout: .seconds(600)
+                )
+                guard case .exited(code: 0) = listed.status else {
+                    print("the tests of \(target) are counted by the module their names begin with: swift test list ended \(listed.status)")
+                    continue
+                }
+                tests += Rule::Rule.Fork.Oracle.Listing(output: listed.text).outside(targets).tests
+            }
+            return .init(tests: tests)
+        }
+
         private mutating func runApart(in directory: File.Directory, logs: Swift.String, silence: Swift.Int) async throws(Rule::Rule.Error) {
             var number = 0
             while let part = apart.next {

@@ -13,18 +13,24 @@
                 self.own = own
             }
 
-            package init(reports: [Swift.String], ended: [Rule.Sweep.XUnit.Failure] = [], upstream targets: [Swift.String]) {
-                let modules = Swift.Set(targets.map { Package::Package.Module(of: $0).name })
+            package init(
+                reports: [Swift.String],
+                ended: [Rule.Sweep.XUnit.Failure] = [],
+                upstream targets: [Swift.String],
+                extended: Listing = .init(tests: [])
+            ) {
+                let suites = extended.suites
+                let theirs = Swift.Set(targets.map { Package::Package.Module(of: $0).name }).union(suites)
                 self.init()
-                for (name, module) in Rule.Sweep.XUnit(reports: reports).modules {
-                    if modules.contains(name) {
+                for (name, module) in Rule.Sweep.XUnit(reports: reports, by: { Listing.key(of: Swift.String($0), among: suites) }).modules {
+                    if theirs.contains(name) {
                         upstream += module.tests
                     } else {
                         own += module.tests
                     }
                 }
                 for test in ended {
-                    if modules.contains(Listing.module(of: test.suite)) { upstream += 1 } else { own += 1 }
+                    if theirs.contains(Listing.key(of: test.suite, among: suites)) { upstream += 1 } else { own += 1 }
                 }
             }
         }

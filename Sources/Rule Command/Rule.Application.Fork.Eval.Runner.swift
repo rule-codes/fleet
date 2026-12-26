@@ -15,8 +15,6 @@
 
             init(package: Swift.String, side: Swift.String, _ counter: Counter) async throws(Rule::Rule.Error) {
                 self.side = side
-                let listed = try await counter.run(["swift", "test", "list", "--skip-build", "-c", "release"], in: package)
-                suites = Rule::Rule.Fork.Eval.Suite.all(listed: listed)
                 let folder = try await Sides.products(of: package, counter)
                 var programs: [Swift.String: Swift.String] = [:]
                 #if os(macOS)
@@ -32,10 +30,16 @@
                     (xctest, testing) = ("", "")
                 #endif
                 frameworks = try await Rule.Application.Fork.frameworks(until: counter.end)
-                for entry in Rule.Application.Fork.Surface.entries(of: folder) where entry.hasSuffix(suffix) {
-                    programs[Package::Package.Module(of: Swift.String(entry.dropLast(suffix.count))).name] = "\(folder)/\(entry)"
+                var suites: [Rule::Rule.Fork.Eval.Suite] = []
+                for entry in Rule.Application.Fork.Surface.entries(of: folder).sorted() where entry.hasSuffix(suffix) {
+                    let product = Swift.String(entry.dropLast(suffix.count))
+                    let runner = Package::Package.Module(of: product).name
+                    programs[runner] = "\(folder)/\(entry)"
+                    let listed = try await counter.run(["swift", "test", "list", "--skip-build", "-c", "release", "--test-product", product], in: package)
+                    suites += Rule::Rule.Fork.Eval.Suite.all(listed: listed, runner: runner)
                 }
                 self.programs = programs
+                self.suites = suites
             }
         }
     }
@@ -58,16 +62,16 @@
         }
 
         func floor(of suite: Suite, _ counter: Counter) async -> Rule::Rule.Fork.Eval.Amounts? {
-            let none = Suite(name: "\(suite.module).\(Self.nothing)", library: suite.library)
+            let none = Suite(name: "\(suite.runner).\(Self.nothing)", library: suite.library, runner: suite.runner)
             do throws(Rule::Rule.Error) {
-                return try await counter.count(try program(none), as: "\(side) nothing \(suite.module) \(suite.library.rawValue)", ending: false, variables: frameworks)
+                return try await counter.count(try program(none), as: "\(side) nothing \(suite.runner) \(suite.library.rawValue)", ending: false, variables: frameworks)
             } catch {
                 return nil
             }
         }
 
         private func program(_ suite: Suite) throws(Rule::Rule.Error) -> [Swift.String] {
-            guard let built = programs[suite.module] else { throw .process("no built tests of \(suite.module)") }
+            guard let built = programs[suite.runner] else { throw .process("no built tests of \(suite.runner)") }
             #if os(macOS)
                 let name = Swift.String((built.split(separator: "/").last ?? "").dropLast(".xctest".count))
                 switch suite.library {

@@ -210,6 +210,7 @@
                 for folder in laid.folders.sorted() { names += try Self.classes(in: "\(clone)/\(folder)") }
                 return names
             }
+            let extended = try await Tested.extended(run.listing, of: laid.theirs, beside: laid.ours, in: package, logs: logs)
             let suffix = traits.isEmpty ? "" : " (with the traits \(traits.joined(separator: ", ")) on)"
             return Judged(
                 traits: traits,
@@ -220,8 +221,8 @@
                     gap.message += suffix
                     return gap
                 },
-                count: .init(reports: run.reports, ended: run.apart.ended, upstream: theirs),
-                tally: run.listing.tally(of: theirs, reports: run.reports, ended: run.apart.ended, failures: failures, alone: alone),
+                count: .init(reports: run.reports, ended: run.apart.ended, upstream: theirs, extended: extended),
+                tally: run.listing.tally(of: theirs, reports: run.reports, ended: run.apart.ended, failures: failures, alone: alone, extended: extended),
                 failed: failures.count,
                 shared: shared,
                 aside: aside.map(\.file),

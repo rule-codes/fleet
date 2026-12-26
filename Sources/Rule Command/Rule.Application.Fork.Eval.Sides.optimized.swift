@@ -32,13 +32,14 @@
             let before = try await Runner(package: clone, side: "original", counter)
             let after = try await Runner(package: package, side: "fork", counter)
             let modules = Swift.Set(laid.theirs.map { Package::Package.Module(of: $0).name })
-            let suites = before.suites.filter { modules.contains($0.module) && after.suites.contains($0) }
+            let suites = before.suites.filter { modules.contains($0.runner) && after.suites.contains($0) }
             guard !suites.isEmpty else { throw .process("the two sides share no test suite") }
             let floors = await Self.floors(of: suites, before, after, counter)
+            let labels = Suite.labels(suites)
             return Found(
                 await Async.Fanout().map(suites) { suite in
                     (
-                        suite.name, await before.count(suite, less: floors["original \(suite.floor)"], counter),
+                        labels[suite] ?? suite.name, await before.count(suite, less: floors["original \(suite.floor)"], counter),
                         await after.count(suite, less: floors["fork \(suite.floor)"], counter)
                     )
                 }

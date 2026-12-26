@@ -189,11 +189,26 @@
                 A_Tests.alone()
                 Build complete! (0.1s)
                 """
-            let suites = Listed.all(listed: listed)
-            #expect(suites == [.init(name: "A_Tests.Coding", library: .xctest), .init(name: "A_Tests.Suite", library: .testing), .init(name: "A_Tests", library: .testing)])
-            #expect(suites.map(\.module) == ["A_Tests", "A_Tests", "A_Tests"])
+            let suites = Listed.all(listed: listed, runner: "A_Tests")
+            #expect(suites.map(\.name) == ["A_Tests.Coding", "A_Tests.Suite", "A_Tests"])
+            #expect(suites.map(\.library) == [.xctest, .testing, .testing])
+            #expect(suites.map(\.runner) == ["A_Tests", "A_Tests", "A_Tests"])
             #expect(suites[1].pattern == "^A_Tests\\.Suite/")
             #expect(suites[2].pattern == "^A_Tests\\.[^/]+\\(")
+        }
+
+        @Test func `a suite in an extension of another module's type is listed with the runner that holds it`() throws {
+            let line = "(extension in Kit):Kit.Box/Inside/inBox()"
+            let suites = Listed.all(listed: "\(line)\nSwift.Int/Test/b()\nwarning: see a.b (c)", runner: "A_Tests")
+            #expect(suites.map(\.name) == ["(extension in Kit):Kit.Box", "Swift.Int"])
+            #expect(suites.map(\.runner) == ["A_Tests", "A_Tests"])
+            #expect(suites[0].floor == "A_Tests swift-testing")
+            #expect(try Regex(suites[0].pattern).firstMatch(in: line) != nil)
+            let other = Listed(name: "Swift.Int", library: .testing, runner: "B_Tests")
+            let labels = Listed.labels(suites + [other])
+            #expect(labels[suites[0]] == "(extension in Kit):Kit.Box")
+            #expect(labels[suites[1]] == "Swift.Int in A_Tests")
+            #expect(labels[other] == "Swift.Int in B_Tests")
         }
     }
 #endif

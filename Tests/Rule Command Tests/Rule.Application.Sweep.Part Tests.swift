@@ -99,6 +99,23 @@
             }
 
             @Test
+            func `two repositories with a suite of one ID each run their own test product, and are counted by their own tests`() {
+                let map = [
+                    (name: "alpha", modules: ["Alpha_Tests", "Swift.Int.Test"]),
+                    (name: "beta", modules: ["Beta_Tests", "Swift.Int.Test.Inner"]),
+                    (name: "gamma", modules: ["Gamma_Tests"]),
+                ]
+                let listed = ["Alpha_Tests.Suite/a()", "Swift.Int/Test/b()", "Swift.Int/Test/Inner/c()", "Gamma_Tests.Suite/d()", "Swift.Int/Test/b()"]
+                let runners = ["alpha": ["Swift.Int/Test/b()"], "beta": ["Swift.Int/Test/Inner/c()"], "gamma": []]
+                let groups = Run.groups(map, listed: listed, runners: runners, chunk: 8)
+                #expect(groups.map { $0.entries.map(\.name) } == [["gamma"], ["alpha"], ["beta"]])
+                #expect(groups.map(\.product) == [nil, "alpha (package)", "beta (package)"])
+                #expect(groups.map(\.listed) == [["Gamma_Tests.Suite/d()"], ["Alpha_Tests.Suite/a()", "Swift.Int/Test/b()"], ["Swift.Int/Test/Inner/c()"]])
+                #expect(Run.selection(of: "alpha (package)", filter: "^a") == ["--test-product", "alpha (package)", "--filter", "^a"])
+                #expect(Run.selection(of: nil, filter: "^a") == ["--filter", "^a"])
+            }
+
+            @Test
             func `tests whose names are too long for one argument run in several filters, each test in one of them`() throws {
                 var listed = (0..<900).map { "Atomics_Tests.BasicAtomicInt\($0 % 7)/testSomeOperationWithALongName\($0)" }
                 listed += (0..<900).map { "Atomics_Tests.OneLargeSuite/testSomeOperationWithALongName\($0)" }

@@ -761,12 +761,40 @@
                 }
             #endif
             let modules = modules + [Rule::Rule.Composition.Member.module(of: member.suite)]
+            let listed = try await listed(by: "\(member.suite)", in: directory, log: "\(log).list", timeout: .seconds(seconds))
+            let keys = Rule.Application.Sweep.Part.Run.keys(modules, listed: listed, among: Swift.Set(modules))
             return try await swift(
-                ["test", "--skip-build"] + configurationArguments + ["--filter", "^(\(modules.joined(separator: "|")))\\."],
+                ["test", "--skip-build"] + configurationArguments + ["--filter", Rule.Application.Sweep.Part.Run.filter(keys)],
                 in: directory,
                 log: log,
                 timeout: .seconds(seconds)
             )
+        }
+
+        func listed(
+            by suite: Swift.String,
+            in directory: File.Directory,
+            log: Swift.String,
+            timeout: Swift.Duration,
+            silence: Swift.Duration? = nil
+        ) async throws(Rule::Rule.Error) -> [Swift.String] {
+            let products = "\(directory.path)/.build/out/Products"
+            guard File(try Self.path(products)).stat.isDirectory else { return [] }
+            for folder in try Rule.Application.Sweep.Graph.entries(of: products).sorted() where folder.lowercased().hasPrefix(configuration) {
+                let runner = "\(products)/\(folder)/\(suite)-test-runner"
+                guard File.System.Stat.exists(at: try Self.path(runner)) else { continue }
+                let listing = try await run(
+                    [runner, "--testing-library", "swift-testing", "--list-tests"],
+                    shown: "\(suite)-test-runner --list-tests",
+                    in: directory,
+                    log: log,
+                    timeout: timeout,
+                    silence: silence
+                )
+                guard listing.status == .exited(code: 0) else { return [] }
+                return listing.text.split(separator: "\n").map(Swift.String.init).filter { $0.contains("/") }
+            }
+            return []
         }
 
         var configurationArguments: [Swift.String] {

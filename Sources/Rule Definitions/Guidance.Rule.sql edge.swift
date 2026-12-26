@@ -68,7 +68,7 @@
                         at: "Sources/Controls Store/Letters.swift",
                         """
                         import SQL
-                        func newest(_ database: some ISO.`9075`.Database, limit: Cardinal) async throws -> SQL.Page<Letter> {
+                        func newest(_ database: some ISO.`9075`.`3`.Database, limit: Cardinal) async throws -> SQL.Page<Letter> {
                           try await database.read { connection in try Letter.newest.fetch.page(connection, limit: limit) }
                         }
                         """
@@ -78,7 +78,7 @@
                         at: "Sources/Controls Store/LettersBuilt.swift",
                         """
                         import SQL
-                        func newest(_ database: some ISO.`9075`.Database, limit: Cardinal) async throws -> SQL.Page<Letter> {
+                        func newest(_ database: some ISO.`9075`.`3`.Database, limit: Cardinal) async throws -> SQL.Page<Letter> {
                           try await database.read { connection in try Letter.all.order { $0.id.desc() }.fetch.page(connection, limit: limit) }
                         }
                         """

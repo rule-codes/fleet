@@ -348,7 +348,7 @@
             let parsed = Lint.Source.parsed(from: source, file: "Sources/App Network/Send.swift")
             #expect(Lint.Rule.`sql edge`.observe(parsed, .warning).findings.isEmpty)
             let sql = Guidance.Condition<Lint.Place>.sql
-            #expect(["SQL", "Acme_Books_SQL", "ISO_9075_Call_Level_Interface"].allSatisfy { sql(Lint.Place("A.swift", imports: [$0])) })
+            #expect(["SQL", "Acme_Books_SQL", "ISO_9075_3"].allSatisfy { sql(Lint.Place("A.swift", imports: [$0])) })
             #expect(!sql(Lint.Place("A.swift", imports: ["AsyncHTTPClient"])))
         }
 

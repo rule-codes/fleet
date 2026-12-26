@@ -197,7 +197,7 @@
                     .passes(
                         "requirement of the call-level interface",
                         at: "Sources/Naming Core/Counting.swift",
-                        "public struct Counting<Base: ISO.`9075`.Database>: ISO.`9075`.Database {}\n"
+                        "public struct Counting<Base: ISO.`9075`.`3`.Database>: ISO.`9075`.`3`.Database {}\n"
                             + "extension Counting { public func withRollback(_ body: () -> Void) {} }"
                     ),
                     .breach(

@@ -12,7 +12,7 @@
                     + "a statement into the package's Store target.",
                 applies: .packageFile,
                 check: .detector(
-                    sees: "the imports of `SQLite`, `GRDB` and `ISO_9075_Call_Level_Interface` in the files of each target of a manifest "
+                    sees: "the imports of `SQLite`, `GRDB` and `ISO_9075_3` in the files of each target of a manifest "
                         + "whose name ends in ` SQL`",
                     repair: .cheap
                 ),

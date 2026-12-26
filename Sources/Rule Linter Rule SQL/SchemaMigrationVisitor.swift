@@ -10,7 +10,7 @@
             if let lock = Lint.SQL.Migration.lock(beside: source), Lint.SQL.Migration.isLocked(source.path.portable, by: lock) {
                 return nil
             }
-            return SchemaMigrationVisitor.found(in: source.tree)
+            return SchemaMigrationVisitor.found(in: source.tree, isShared: Lint.SQL.Migration.isShared(source))
         }
     }
 
@@ -18,7 +18,7 @@
     }
 
     extension SchemaMigrationVisitor {
-        static func found(in tree: some SyntaxProtocol) -> [Lint.Rule.Site] {
+        static func found(in tree: some SyntaxProtocol, isShared: Swift::Bool) -> [Lint.Rule.Site] {
             var found: [Lint.Rule.Site] = []
             Lint.Syntax.walk(in: tree) { node in
                 if let call = node.as(FunctionCallExprSyntax.self) {
@@ -31,9 +31,15 @@
                         found.append(Lint.Rule.Site(node, case: "string"))
                     }
                 } else if let macro = node.as(MacroExpansionExprSyntax.self), macro.macroName.text == "sql" {
-                    let text = macro.arguments.trimmedDescription.uppercased()
-                    if text.contains("ADD COLUMN"), text.contains("NOT NULL"), !text.contains("ON CONFLICT REPLACE DEFAULT") {
-                        found.append(Lint.Rule.Site(node, case: "not null column"))
+                    let text = macro.arguments.trimmedDescription.uppercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                    guard text.contains("ADD COLUMN"), text.contains("NOT NULL") else { return .visitChildren }
+                    let conflicts = text.contains("ON CONFLICT")
+                    if text.contains("ON CONFLICT REPLACE DEFAULT") || (text.contains(" DEFAULT") && !conflicts) {
+                        if conflicts == isShared {
+                            found.append(Lint.Rule.Site(node, case: conflicts ? "not null column on both engines" : "not null column"))
+                        }
+                    } else {
+                        found.append(Lint.Rule.Site(node, case: isShared ? "not null column on both engines" : "not null column"))
                     }
                 }
                 return .visitChildren

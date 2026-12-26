@@ -1,7 +1,7 @@
 #if Command && !os(Windows)
     import Environment
     import Process
-    package import Rule
+    internal import Rule
 
     extension Rule.Delivery {
         package enum Host {}

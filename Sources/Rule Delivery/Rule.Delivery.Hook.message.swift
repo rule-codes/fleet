@@ -1,6 +1,6 @@
 #if Command && !os(Windows)
     import Guidance
-    package import Rule
+    internal import Rule
 
     extension Rule.Delivery.Hook {
         static let missing =

@@ -1,7 +1,7 @@
 #if Command
     import JSON
-    package import Rule
-    package import Rule_Checkout
+    internal import Rule
+    internal import Rule_Checkout
 
     extension Rule.Checkout.Answer {
         package struct Unjudged: Swift.Hashable {

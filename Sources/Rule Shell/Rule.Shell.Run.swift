@@ -1,6 +1,6 @@
 #if Command && !os(Windows)
     package import ISO_9945_Utility_Write
-    package import Rule
+    internal import Rule
 
     extension Rule.Shell {
         package struct Run {

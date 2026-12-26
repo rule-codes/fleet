@@ -1,5 +1,7 @@
 #if Command && !os(Windows)
+    import Git
     import Git_Command
+    import Path
     package import Rule
     import Rule_Shell
 

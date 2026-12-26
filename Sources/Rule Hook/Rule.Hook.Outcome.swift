@@ -1,5 +1,5 @@
 #if Command
-    package import Rule
+    internal import Rule
 
     extension Rule.Hook {
         package struct Outcome: Swift.Hashable {

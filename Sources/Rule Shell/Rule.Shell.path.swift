@@ -1,6 +1,6 @@
 #if Command && !os(Windows)
     import Path
-    package import Rule
+    internal import Rule
 
     extension Rule.Shell {
         package func absolute(_ path: Swift.String, in folder: Swift.String) -> Swift.String {

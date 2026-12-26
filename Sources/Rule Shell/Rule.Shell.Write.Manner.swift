@@ -1,6 +1,7 @@
 #if Command && !os(Windows)
+    package import Git
     package import Git_Command
-    package import Rule
+    internal import Rule
 
     extension Rule.Shell.Write {
         package enum Manner: Swift.Hashable {

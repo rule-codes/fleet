@@ -1,6 +1,6 @@
 #if Command && !os(Windows)
     package import Guidance
-    package import Rule
+    internal import Rule
     import Rule_Checkout
     import Rule_Checkout_Answer
     import Rule_Shell

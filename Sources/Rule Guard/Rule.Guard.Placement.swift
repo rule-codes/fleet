@@ -1,7 +1,8 @@
 #if Command && !os(Windows)
+    import Git
     import Git_Client
     import Path
-    package import Rule
+    internal import Rule
     import Rule_Shell
 
     extension Rule.Guard {

@@ -5,7 +5,7 @@
     extension Rule.Shell {
         static let depth = 3
 
-        package func runs(_ command: Swift.String, in folder: Swift.String) -> [Run] {
+        package func runs(_ command: Swift.String, in folder: Swift.String) -> [Rule.Shell.Run] {
             runs(command, in: folder, input: nil, depth: 0)
         }
 

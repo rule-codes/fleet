@@ -19,7 +19,7 @@
     }
 
     extension Rule.Delivery.Store {
-        package static func current(home: Swift.String) -> Self {
+        package static func current(home: Swift.String) -> Rule.Delivery.Store {
             Self(root: Environment.read("GUIDANCE_DELIVERY_HOME") ?? home + "/.local/state/guidance-delivery", now: Time.Instant.realtime)
         }
 

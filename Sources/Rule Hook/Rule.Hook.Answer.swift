@@ -1,6 +1,6 @@
 #if Command
     import JSON
-    package import Rule
+    internal import Rule
 
     extension Rule.Hook {
         package enum Answer: Swift.Hashable {

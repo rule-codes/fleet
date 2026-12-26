@@ -1,7 +1,7 @@
 #if Command && !os(Windows)
     package import Byte
     import File_System
-    package import Rule
+    internal import Rule
 
     extension Rule.Shell {
         package enum Disk {}

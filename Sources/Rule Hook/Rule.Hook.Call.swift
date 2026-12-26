@@ -1,7 +1,7 @@
 #if Command
     package import Byte
     package import JSON
-    package import Rule
+    internal import Rule
 
     extension Rule.Hook {
         package struct Call {

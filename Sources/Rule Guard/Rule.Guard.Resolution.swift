@@ -1,7 +1,7 @@
 #if Command && !os(Windows)
     import Byte
     import Package_Manager_Model
-    package import Rule
+    internal import Rule
     import Rule_Shell
 
     extension Rule.Guard {

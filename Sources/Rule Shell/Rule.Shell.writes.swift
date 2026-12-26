@@ -5,7 +5,7 @@
     package import Rule
 
     extension Rule.Shell {
-        package func writes(of run: Run) -> [Write] {
+        package func writes(of run: Run) -> [Rule.Shell.Write] {
             var writes = stated(run)
             switch run.tool {
             case "git": writes += versioned(run)

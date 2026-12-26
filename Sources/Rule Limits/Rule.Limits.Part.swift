@@ -1,6 +1,6 @@
 #if Command
-    import Product_Macro
-    package import Rule
+    internal import Product_Macro
+    internal import Rule
 
     extension Rule.Limits {
         @Memberwise

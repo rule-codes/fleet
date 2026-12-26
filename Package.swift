@@ -757,6 +757,21 @@ let package = Package(
             ]
         ),
         .target(
+            name: "Rule Standard",
+            dependencies: [
+                .target(name: "Rule"),
+                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
+                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
+            ]
+        ),
+        .testTarget(
+            name: "Rule Standard Tests",
+            dependencies: [
+                .target(name: "Rule Standard"),
+                .target(name: "Rule"),
+            ]
+        ),
+        .target(
             name: "Rule Readme",
             dependencies: [
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
@@ -968,6 +983,7 @@ let package = Package(
                 .target(name: "Rule Source"),
                 .target(name: "Rule Source Policy"),
                 .target(name: "Rule Source Workspace"),
+                .target(name: "Rule Standard"),
                 .target(name: "Rule Sweep"),
                 .target(name: "Source Measurement"),
                 .target(name: "Source Report"),
@@ -1049,6 +1065,7 @@ let package = Package(
                 .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Source"),
+                .target(name: "Rule Standard"),
                 .target(name: "Rule Linter Rule Manifest"),
                 .target(name: "Rule Composition"),
                 .target(name: "Rule Index"),

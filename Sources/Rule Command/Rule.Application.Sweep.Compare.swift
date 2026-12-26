@@ -2,6 +2,7 @@
     package import Command
     import Console
     import File_System
+    import Git
     import JSON
     import Process
     import Process_Current

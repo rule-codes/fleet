@@ -1,5 +1,7 @@
 #if Command
     package import Command
+    import Git
+    import JSON
     import Product_Macro
     package import Rule
     import Rule_Sweep

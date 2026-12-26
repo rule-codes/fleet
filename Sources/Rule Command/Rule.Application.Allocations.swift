@@ -646,7 +646,7 @@
             )
             let begun = try Rule.Application.Rename.text(at: Rule.Application.Compose.path("\(progress)/tests"))
             let last = begun.split(separator: "\n").last.map { Rule::Rule.Counted.Outcome.named(Swift.String($0)) }
-            return .init(text: run.text, passed: run.status == .exited(0), last: last)
+            return .init(text: run.text, passed: run.status == .exited(code: 0), last: last)
         }
 
         private static func halt(_ test: Swift.String, why: Swift.String, in countings: inout [Counting]) throws(Rule::Rule.Error) -> Swift.Bool {

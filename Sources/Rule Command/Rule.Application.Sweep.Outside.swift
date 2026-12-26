@@ -1,6 +1,7 @@
 #if Command
     package import Command
     import Console
+    import Git
     import Package_Manager_Model
     import Process
     import Process_Current

@@ -16,7 +16,7 @@
 
         static var folder: Swift.String { "Tests/Allocations" }
 
-        package static func measure(at root: File.Path, git: Git.Client) async -> Self {
+        package static func measure(at root: File.Path, git: Git.Client) async -> Rule.Application.Lint.Counted {
             do throws(Rule::Rule.Error) {
                 return try await compile(at: root, git: git)
             } catch {

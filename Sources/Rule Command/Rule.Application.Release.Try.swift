@@ -155,7 +155,7 @@
                 log: "\(project)/\(log).log",
                 timeout: .seconds(timeout ?? 1800)
             )
-            guard ran.status != .exited(0) else { return nil }
+            guard ran.status != .exited(code: 0) else { return nil }
             let lines = ran.text.split(separator: "\n").filter { $0.contains("error:") }.prefix(3)
             return lines.isEmpty ? "swift \(arguments.joined(separator: " ")) ended \(ran.status)" : lines.joined(separator: " | ")
         }

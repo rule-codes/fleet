@@ -17,7 +17,7 @@
             in directory: Swift.String,
             limit: Swift.Duration = Rule::Rule.Limits.tests
         ) async throws(Rule::Rule.Error) -> Rule::Rule.Limits.Run {
-            let temporary = ["TMPDIR", "TEMP"].lazy.compactMap(Environment.read).first { !$0.isEmpty } ?? "/tmp"
+            let temporary = ["TMPDIR", "TEMP"].lazy.compactMap { Environment.read($0) }.first { !$0.isEmpty } ?? "/tmp"
             let folder = "\(temporary)/rule-test-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
             defer { Rule.Application.Sweep.remove(folder) }
             try Rule.Application.Compose.make("\(folder)/events")

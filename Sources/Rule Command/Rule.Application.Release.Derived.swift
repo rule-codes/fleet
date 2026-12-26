@@ -1,6 +1,7 @@
 #if Command
     import Async_Fanout
     import File_System
+    import Git
     import Rule
     import Rule_Composition
     import Rule_Sweep

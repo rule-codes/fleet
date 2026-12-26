@@ -107,6 +107,7 @@
         "MessagePack": "msgpack.org brand orthography — `MessagePack` (messagepack)",
         "LinkedIn": "linkedin.com brand orthography — `LinkedIn` (linkedin)",
         "OneSignal": "onesignal.com brand orthography — `OneSignal` (rule-interfaces/onesignal-api)",
+        "OpenRouter": "openrouter.ai brand orthography — `OpenRouter` (rule-interfaces/openrouter-api)",
         "YouTube": "youtube.com brand orthography — `Google.YouTube.API` (google)",
         "CommonMark": "spec.commonmark.org (CommonMark Spec) — the specification's own name",
         "DocC": "swiftlang/swift-docc (Swift-DocC) — the tool's own name",

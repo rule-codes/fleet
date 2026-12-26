@@ -356,7 +356,10 @@
     }
 
     extension `Lint.Rule Tests`.`manifest naming grammar Tests`.Unit {
-        @Test(arguments: [("messagepack", "MessagePack"), ("linkedin", "LinkedIn"), ("onesignal-api", "OneSignal")])
+        @Test(arguments: [
+            ("messagepack", "MessagePack"), ("linkedin", "LinkedIn"), ("onesignal-api", "OneSignal"),
+            ("openrouter-api", "OpenRouter"),
+        ])
         func `brand tokens name a target and a product`(package: Swift::String, brand: Swift::String) {
             let source = """
                 let package = Package(

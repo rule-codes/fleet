@@ -23,6 +23,13 @@ extension Rule.Repository.Slug: Swift.CustomStringConvertible {
 extension Rule.Repository.Slug {
     public var fork: Self { .init(owner: Rule.forks, name: "\(owner)-\(name)") }
 
+    public var title: Swift.String? {
+        guard owner == Rule.interfaces else { return nil }
+        var words = name.lowercased().split(separator: "-").dropFirst()
+        if words.last == "api" { words.removeLast() }
+        return words.count > 1 ? words.joined() : nil
+    }
+
     public var forks: [Self] { [fork, .init(owner: Rule.forks, name: name)] }
 
     public func fork(licensed spdx: Swift.String?) -> Self {

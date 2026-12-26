@@ -30,6 +30,11 @@
             if repository == nil || standing.fork {
                 located[Lint.Rule.`foreign package`.id] = .`foreign package outside the organization`
             }
+            if let title = standing.title {
+                located[Lint.Rule.`compound type name`.id] = .`compound type name`(words: [], title: title)
+                located[Lint.Rule.`manifest naming grammar`.id] = .`manifest naming grammar`(words: [], title: title)
+                located[Lint.Rule.`path name grammar`.id] = .`path name grammar`(words: [], title: title)
+            }
             if standing.fork {
                 located[Lint.Rule.`comment in source`.id] = .`comment in source in fork`
                 located[Lint.Rule.`package policy revision 1`.id] = .`package policy revision 1 in fork`

@@ -519,6 +519,18 @@
     }
 
     extension Lint.Rule.Bundle.Test.Unit {
+        @Test(arguments: ["compound type name", "manifest naming grammar", "path name grammar"] as [Lint.Rule.ID])
+        func `an interface package's title reaches the rules of its names`(id: Lint.Rule.ID) {
+            let source = "extension Amazon { public enum SecretsManager {} }; let a = Package(targets: [.target(name: \"Amazon SecretsManager\")])"
+            func findings(_ standing: Rule.Repository.Standing) -> Swift::Int? {
+                let file: Lint.Source.Name = id == "manifest naming grammar" ? "Package.swift" : "Sources/Amazon SecretsManager/Amazon.SecretsManager.swift"
+                return Lint.Rule.Bundle.rule.located(in: nil, standing: standing).first { $0.rule.id == id }
+                    .map { $0.rule.observe(Lint.Source.parsed(from: source, file: file), .warning).findings.count }
+            }
+            #expect(findings(.init(kind: "composition", title: "secretsmanager")) == 0)
+            #expect(findings(.init(kind: "composition")).map { $0 > 0 } == true)
+        }
+
         @Test
         func `a fork does not apply the rules its upstream's surface breaks`() {
             let fork = Lint.Rule.Bundle.rule.located(in: nil, standing: .init(kind: "fork"))

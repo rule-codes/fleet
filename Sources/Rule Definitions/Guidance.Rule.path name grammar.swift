@@ -44,7 +44,8 @@
                 applies: .always,
                 check: .detector(
                     sees: "the directories below Sources/ and Tests/ and the name of each file that declares a type; documentation "
-                        + "catalogues, standard library names and a test file named for its source file are passed over",
+                        + "catalogues, standard library names, a test file named for its source file and the title of the publication an "
+                        + "interface package is for (`Amazon.SecretsManager`) are passed over",
                     repair: .cheap
                 ),
                 examples: [

@@ -85,6 +85,24 @@
                 #expect(Rule.Repository.Standing(environment: { environment[$0] }) == standing)
             }
 
+            @Test(
+                arguments: [
+                    ("rule-interfaces/amazon-secrets-manager", "secretsmanager"), ("rule-interfaces/apple-app-store-connect", "appstoreconnect"),
+                    ("rule-interfaces/clever-cloud-api", nil), ("rule-interfaces/amazon-s3", nil), ("rule-interfaces/x", nil),
+                    ("rule-codes/file-directory-walk", nil),
+                ] as [(Swift.String, Swift.String?)]
+            )
+            func `an interface package's publication has a title when it is several words, and the runner reads it`(
+                repository: Swift.String,
+                title: Swift.String?
+            ) throws {
+                let slug = try #require(Rule.Repository.Slug(repository))
+                let standing = Rule.Repository.Standing(.init(repository: slug, kind: "composition"))
+                #expect(standing.title == title)
+                let environment = standing.environment
+                #expect(Rule.Repository.Standing(environment: { environment[$0] }) == standing)
+            }
+
             @Test func `the runner reads that a repository is platform code`() {
                 let standing = Rule.Repository.Standing(kind: "composition", platform: true)
                 let environment = standing.environment

@@ -9,5 +9,6 @@
         package static let counted = "counted"
         package static let grown = "grown"
         package static let timedOut = "timedout"
+        package static let stuck = "stuck"
     }
 #endif

@@ -16,6 +16,8 @@
             var modules: Swift.Set<Swift.String> = []
             var foreign: [(product: Swift.String, location: Swift.String)] = []
             var broken: Swift.String?
+            var unread: [Swift.String] = []
+            var halted: [Halted] = []
             var refused: [(declaration: Swift.String, message: Swift.String)] = []
             var stopped: [Swift.String] = []
             var timedOut: [Swift.String] = []
@@ -74,6 +76,7 @@
             again.modules = modules
             again.foreign = foreign
             again.limit = limit
+            again.unread = unread
             self = again
         }
 
@@ -124,7 +127,8 @@
         var results: [(call: Swift.String, count: Swift.Int, expected: Swift.Int, byHand: Swift.Bool)] {
             var results: [(call: Swift.String, count: Swift.Int, expected: Swift.Int, byHand: Swift.Bool)] = []
             let generated = Swift.Set(plan.calls.map(\.test))
-            for call in plan.calls.sorted(by: { $0.declaration < $1.declaration }) {
+            let byHand = Swift.Set(counts.keys).subtracting(generated)
+            for call in plan.calls.sorted(by: { $0.declaration < $1.declaration }) where !byHand.contains(call.declaration) {
                 guard let count = counts[call.test] else { continue }
                 results.append((call.declaration, count, call.expected, false))
             }
@@ -146,8 +150,9 @@
         }
 
         var failures: [Swift.String] {
-            if let broken { return ["the hand-written file of \(library.target) does not compile: \(broken)"] }
-            return uncounted.filter { $0.reason == Rule::Rule.Counted.Refusal.silent }.map {
+            let unread = unread.map(Rule::Rule.Counted.Records.advice(for:))
+            if let broken { return ["the hand-written file of \(library.target) does not compile: \(broken)"] + unread }
+            return halted.map(\.text) + unread + uncounted.filter { $0.reason == Rule::Rule.Counted.Refusal.silent }.map {
                 "the hand-written counted call for \($0.declaration) printed no count"
             }
         }
@@ -208,6 +213,14 @@
             guard !growth.isEmpty else { return false }
             unmeasured += growth.map { ($0.declaration, Rule::Rule.Counted.Refusal.stopped) }
             plan = plan.removing(values: [], calls: [test])
+            return true
+        }
+
+        mutating func take(halted test: Swift.String, why: Swift.String, among texts: [Swift.String]) -> Swift.Bool {
+            guard let name = texts.lazy.compactMap({ Rule::Rule.Counted.Records.function(testing: test, in: $0) }).first,
+                !halted.contains(where: { $0.name == name })
+            else { return false }
+            halted.append(.init(test: test, name: name, why: why))
             return true
         }
 

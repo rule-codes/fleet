@@ -1,6 +1,7 @@
 #if Command
     internal import Tagged
     package import Git
+    package import Package
     package import Rule
     import SwiftParser
     import SwiftSyntax
@@ -80,11 +81,7 @@
         package var libraries: [Rule.Counted.Manifest.Library] {
             let tree = Parser.parse(source: text)
             let calls = Self.calls(in: tree)
-            let shared = tree.statements.flatMap { statement -> [Swift.String] in
-                guard let loop = statement.item.as(ForStmtSyntax.self), loop.sequence.trimmedDescription == "package.targets"
-                else { return [] }
-                return Self.settings(in: Syntax(loop.body))
-            }
+            let shared = Self.shared(in: tree)
             var named: [Swift.String] = []
             var products: [Swift.String: Swift.String] = [:]
             let declared = calls.filter { Self.member($0) == "library" }
@@ -99,22 +96,42 @@
                     products[name] = product
                 }
             }
-            let declarations = Dictionary(
-                calls.compactMap { call in
-                    Self.member(call) == "target" ? Self.argument(call, "name").flatMap(Self.literal).map { ($0, call) } : nil
-                },
-                uniquingKeysWith: { first, _ in first }
-            )
-            return named.compactMap { name in
-                let declaration = declarations[name]
-                let path = declaration.flatMap { Self.argument($0, "path") }.flatMap(Self.literal)
-                let own = declaration.flatMap { Self.argument($0, "swiftSettings") }.map { Self.settings(in: Syntax($0)) } ?? []
-                var settings: [Swift.String] = []
-                for setting in shared + own where !settings.contains(setting) { settings.append(setting) }
-                let location = Git.Path(rawValue: Self.trimmed(path ?? "Sources/\(name)"))
-                guard let location else { return nil }
-                return .init(product: .init(_unchecked: products[name] ?? name), target: name, path: location, settings: settings)
+            return named.compactMap { name in Self.library(name, product: products[name] ?? name, shared: shared, calls: calls) }
+        }
+
+        package func libraries(exporting modules: [Swift.String], of product: Package::Package.Product.Name) -> [Rule.Counted.Manifest.Library] {
+            let tree = Parser.parse(source: text)
+            let calls = Self.calls(in: tree)
+            let shared = Self.shared(in: tree)
+            return calls.filter { Self.member($0) == "target" }.compactMap { call in
+                guard let name = Self.argument(call, "name").flatMap(Self.literal), !name.hasSuffix("Test Support"),
+                    modules.contains(Package::Package.Module(of: name).name)
+                else { return nil }
+                return Self.library(name, product: "\(product)", shared: shared, calls: calls)
             }
+        }
+
+        private static func shared(in tree: SourceFileSyntax) -> [Swift.String] {
+            tree.statements.flatMap { statement -> [Swift.String] in
+                guard let loop = statement.item.as(ForStmtSyntax.self), loop.sequence.trimmedDescription == "package.targets"
+                else { return [] }
+                return Self.settings(in: Syntax(loop.body))
+            }
+        }
+
+        private static func library(
+            _ name: Swift.String,
+            product: Swift.String,
+            shared: [Swift.String],
+            calls: [FunctionCallExprSyntax]
+        ) -> Rule.Counted.Manifest.Library? {
+            let declaration = calls.first { member($0) == "target" && argument($0, "name").flatMap(literal) == name }
+            let path = declaration.flatMap { argument($0, "path") }.flatMap(literal)
+            let own = declaration.flatMap { argument($0, "swiftSettings") }.map { Self.settings(in: Syntax($0)) } ?? []
+            var settings: [Swift.String] = []
+            for setting in shared + own where !settings.contains(setting) { settings.append(setting) }
+            guard let location = Git.Path(rawValue: trimmed(path ?? "Sources/\(name)")) else { return nil }
+            return .init(product: .init(_unchecked: product), target: name, path: location, settings: settings)
         }
 
         static func isDynamic(_ library: FunctionCallExprSyntax) -> Swift.Bool {

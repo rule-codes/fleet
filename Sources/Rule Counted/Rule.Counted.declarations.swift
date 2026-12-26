@@ -29,7 +29,8 @@
                 primaries: reader.primaries,
                 conformances: reader.conformances,
                 aliases: reader.aliases,
-                generic: reader.generic
+                generic: reader.generic,
+                levels: reader.levels
             )
         }
 
@@ -40,14 +41,23 @@
         }
 
         package static func passed(in text: Swift.String) -> [Swift.String] {
+            modules(in: text) { decl in decl.modifiers.contains { $0.name.text == "public" } || isExported(decl) }
+        }
+
+        package static func exported(in text: Swift.String) -> [Swift.String] {
+            modules(in: text, where: isExported)
+        }
+
+        private static func isExported(_ decl: ImportDeclSyntax) -> Swift.Bool {
+            decl.attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "_exported" }
+        }
+
+        private static func modules(in text: Swift.String, where isShown: (ImportDeclSyntax) -> Swift.Bool) -> [Swift.String] {
             var names: [Swift.String] = []
             func visit(_ items: CodeBlockItemListSyntax) {
                 for statement in items {
                     if let decl = statement.item.as(ImportDeclSyntax.self) {
-                        let shown =
-                            decl.modifiers.contains { $0.name.text == "public" }
-                            || decl.attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "_exported" }
-                        if shown, let name = Self.module(of: decl) { names.append(name) }
+                        if isShown(decl), let name = Self.module(of: decl) { names.append(name) }
                     } else if let block = statement.item.as(IfConfigDeclSyntax.self) {
                         for clause in block.clauses {
                             if case .statements(let inner) = clause.elements { visit(inner) }
@@ -103,37 +113,6 @@
             let hidden = decl.modifiers.contains { ["internal", "private", "fileprivate", "package"].contains($0.name.text) }
             guard !hidden, decl.path.count == 1 else { return nil }
             return decl.path.first?.name.text
-        }
-
-        package static func recorded(in text: Swift.String) -> Swift.Set<Swift.String> {
-            var names: Swift.Set<Swift.String> = []
-            var rest = Swift.Substring(text)
-            while let start = rest.firstRange(of: "record(") {
-                let before = text[..<start.lowerBound]
-                rest = rest[start.upperBound...].drop { $0.isWhitespace }
-                guard Self.counts(receiver: before), var name = Self.literal(&rest) else { continue }
-                while rest.drop(while: \.isWhitespace).first == "+" {
-                    rest = rest.drop(while: \.isWhitespace).dropFirst().drop(while: \.isWhitespace)
-                    guard let more = Self.literal(&rest) else { break }
-                    name += more
-                }
-                if !name.contains("\\(") { names.insert(name) }
-            }
-            return names
-        }
-
-        static func literal(_ rest: inout Swift.Substring) -> Swift.String? {
-            guard rest.first == "\"" else { return nil }
-            let body = rest.dropFirst()
-            guard let end = body.firstIndex(of: "\"") else { return nil }
-            rest = body[body.index(after: end)...]
-            return Swift.String(body[..<end])
-        }
-
-        static func counts(receiver before: Swift.Substring) -> Swift.Bool {
-            guard before.last == "." else { return before.last.map { !$0.isLetter && !$0.isNumber && $0 != "_" } ?? true }
-            let receiver = before.dropLast().reversed().prefix { $0.isLetter || $0.isNumber || $0 == "_" }
-            return Swift.String(receiver.reversed()) == "Self" || Swift.String(receiver.reversed()) == "Allocations"
         }
 
         package static func entries(recorded: Swift.Set<Swift.String>, in declarations: [Declaration]) -> [Swift.String: Swift.String] {
@@ -198,6 +177,7 @@
         var conformances: [Rule.Counted.Conformance] = []
         var aliases: [Swift.String: (type: Swift.String, scope: Swift.String?)] = [:]
         var generic: [Swift.String: [Swift.String]] = [:]
+        var levels: [Swift.String: [Swift.String]] = [:]
         var functionDepth = 0
 
         var owner: Swift.String? {
@@ -206,6 +186,10 @@
         }
 
         var requirements: [Rule.Counted.Requirement] { scopes.flatMap(\.requirements) }
+
+        var enclosing: [Swift.String] {
+            scopes.indices.map { place in scopes[...place].map(\.name).joined(separator: ".") }
+        }
 
         func push(
             name: Swift.String,
@@ -219,8 +203,8 @@
         ) {
             let visible = Self.isPublic(modifiers) && !Self.hidden(attributes) && !name.hasPrefix("_")
             let enclosing = scopes.last?.open ?? true
-            let (parameters, own) = Self.generics(generics)
-            let requirements = own + Self.requirements(clause)
+            let (parameters, own) = Self.generics(generics, within: self.enclosing)
+            let requirements = own + Self.requirements(clause, within: self.enclosing)
             let inherited = inherits.map { $0.inheritedTypes.map { $0.type.trimmedDescription } } ?? []
             var scope = Scope(name: name, open: visible && enclosing, defaultPublic: false, requirements: requirements, isClass: isClass || isActor)
             scope.isActor = isActor
@@ -369,6 +353,7 @@
             guard functionDepth == 0 else { return .skipChildren }
             let name = (owner.map { "\($0)." } ?? "") + node.name.text
             aliases[Rule.Counted.plain(name)] = (node.initializer.value.trimmedDescription, owner)
+            levels[Rule.Counted.plain(name)] = enclosing
             if let clause = node.genericParameterClause {
                 generic[Rule.Counted.plain(name)] = clause.parameters.map { $0.name.text }
             }
@@ -381,17 +366,18 @@
 
         override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
             guard functionDepth == 0, scopes.isEmpty else { return .skipChildren }
+            let requirements = Self.requirements(node.genericWhereClause, within: [node.extendedType.trimmedDescription])
             if let clause = node.inheritanceClause {
                 let protocols = clause.inheritedTypes.flatMap { Self.protocols($0.type.trimmedDescription) }
                 let type = Rule.Counted.unqualified(node.extendedType.trimmedDescription)
-                conformances.append(.init(type: type, protocols: protocols, requirements: Self.requirements(node.genericWhereClause), scope: type))
+                conformances.append(.init(type: type, protocols: protocols, requirements: requirements, scope: type))
             }
             scopes.append(
                 .init(
                     name: node.extendedType.trimmedDescription,
                     open: !Self.hidden(node.attributes) && !Self.isPrivate(node.modifiers),
                     defaultPublic: Self.isPublic(node.modifiers),
-                    requirements: Self.requirements(node.genericWhereClause),
+                    requirements: requirements,
                     isClass: false
                 )
             )
@@ -427,7 +413,7 @@
             } else {
                 kind = scopes.isEmpty ? .freeFunction : isStatic ? .staticFunction : .instanceFunction
             }
-            let (generics, own) = Self.generics(node.genericParameterClause)
+            let (generics, own) = Self.generics(node.genericParameterClause, within: enclosing)
             let isMutating = Self.has(node.modifiers, "mutating") || Self.has(node.modifiers, "consuming")
             var refusal = Self.genericRefusal(node.genericParameterClause)
             if refusal == nil { refusal = isolation(node.modifiers, isStatic: isStatic) }
@@ -446,7 +432,7 @@
                     result: result,
                     throwing: node.signature.effectSpecifiers?.throwsClause != nil,
                     generics: generics,
-                    requirements: requirements + own + Self.requirements(node.genericWhereClause),
+                    requirements: requirements + own + Self.requirements(node.genericWhereClause, within: enclosing),
                     refusal: refusal ?? Self.resultRefusal(result),
                     isMutating: isMutating,
                     isAsync: node.signature.effectSpecifiers?.asyncSpecifier != nil
@@ -464,7 +450,7 @@
         override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
             defer { functionDepth += 1 }
             guard functionDepth == 0, let owner, memberIsPublic(node.modifiers), !Self.hidden(node.attributes) else { return .skipChildren }
-            let (generics, own) = Self.generics(node.genericParameterClause)
+            let (generics, own) = Self.generics(node.genericParameterClause, within: enclosing)
             var refusal = Self.genericRefusal(node.genericParameterClause)
             if refusal == nil, scopes.last?.isNonescapable == true { refusal = "makes a nonescapable value, which a count cannot keep" }
             found.append(
@@ -478,7 +464,7 @@
                     throwing: node.signature.effectSpecifiers?.throwsClause != nil,
                     failable: node.optionalMark != nil,
                     generics: generics,
-                    requirements: requirements + own + Self.requirements(node.genericWhereClause),
+                    requirements: requirements + own + Self.requirements(node.genericWhereClause, within: enclosing),
                     refusal: refusal,
                     isAsync: node.signature.effectSpecifiers?.asyncSpecifier != nil,
                     unpacked: Self.packed(node.genericParameterClause) && scopes.last?.isNonescapable != true
@@ -543,7 +529,7 @@
         override func visit(_ node: SubscriptDeclSyntax) -> SyntaxVisitorContinueKind {
             guard functionDepth == 0, scopes.last != nil, memberIsPublic(node.modifiers), !Self.hidden(node.attributes) else { return .skipChildren }
             let isStatic = Self.has(node.modifiers, "static") || Self.has(node.modifiers, "class")
-            let (generics, own) = Self.generics(node.genericParameterClause)
+            let (generics, own) = Self.generics(node.genericParameterClause, within: enclosing)
             let result = resolved(Self.cleaned(node.returnClause.type).trimmedDescription)
             guard !Self.never(result) else { return .skipChildren }
             let refusal = Self.genericRefusal(node.genericParameterClause) ?? isolation(node.modifiers, isStatic: isStatic)
@@ -561,7 +547,7 @@
                     result: result,
                     throwing: effects.throwing,
                     generics: generics,
-                    requirements: requirements + own + Self.requirements(node.genericWhereClause),
+                    requirements: requirements + own + Self.requirements(node.genericWhereClause, within: enclosing),
                     refusal: refusal ?? Self.resultRefusal(result),
                     isAsync: effects.async
                 )
@@ -642,7 +628,7 @@
             return cleaned(attributed.baseType)
         }
 
-        static func generics(_ clause: GenericParameterClauseSyntax?) -> ([Swift.String], [Rule.Counted.Requirement]) {
+        static func generics(_ clause: GenericParameterClauseSyntax?, within levels: [Swift.String]) -> ([Swift.String], [Rule.Counted.Requirement]) {
             guard let clause else { return ([], []) }
             var names: [Swift.String] = []
             var requirements: [Rule.Counted.Requirement] = []
@@ -652,7 +638,7 @@
                 if parameter.specifier?.tokenKind == .keyword(.let) {
                     requirements.append(.init(subject: name, same: Rule.Counted.Requirement.unstated))
                 } else if let inherited = parameter.inheritedType {
-                    requirements.append(.init(subject: name, protocols: protocols(inherited.trimmedDescription)))
+                    requirements.append(.init(subject: name, protocols: protocols(inherited.trimmedDescription), within: levels))
                 }
             }
             return (names, requirements)
@@ -667,15 +653,15 @@
             clause?.parameters.allSatisfy { $0.specifier?.tokenKind == .keyword(.each) } ?? false
         }
 
-        static func requirements(_ clause: GenericWhereClauseSyntax?) -> [Rule.Counted.Requirement] {
+        static func requirements(_ clause: GenericWhereClauseSyntax?, within levels: [Swift.String]) -> [Rule.Counted.Requirement] {
             guard let clause else { return [] }
             return clause.requirements.map { element in
                 switch element.requirement {
                 case .conformanceRequirement(let conformance):
-                    return .init(subject: conformance.leftType.trimmedDescription, protocols: protocols(conformance.rightType.trimmedDescription))
+                    return .init(subject: conformance.leftType.trimmedDescription, protocols: protocols(conformance.rightType.trimmedDescription), within: levels)
 
                 case .sameTypeRequirement(let same):
-                    return .init(subject: same.leftType.trimmedDescription, same: same.rightType.trimmedDescription)
+                    return .init(subject: same.leftType.trimmedDescription, same: same.rightType.trimmedDescription, within: levels)
 
                 case .layoutRequirement(let layout):
                     return .init(subject: layout.type.trimmedDescription, protocols: [layout.layoutSpecifier.text])

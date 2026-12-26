@@ -11,6 +11,7 @@
             package var conformances: [Conformance] = []
             package var aliases: [Swift.String: (type: Swift.String, scope: Swift.String?)] = [:]
             package var generic: [Swift.String: [Swift.String]] = [:]
+            package var levels: [Swift.String: [Swift.String]] = [:]
             package var declarations: [Declaration] = []
             package var modules: [Swift.String: Swift.String] = [:]
             package var values: [Swift.String: Swift.String] = [:]
@@ -58,6 +59,7 @@
             conformances += other.conformances
             aliases.merge(other.aliases) { first, _ in first }
             generic.merge(other.generic) { first, _ in first }
+            levels.merge(other.levels) { first, _ in first }
             declarations += other.declarations
             modules.merge(other.modules) { first, _ in first }
             values.merge(other.values) { first, _ in first }

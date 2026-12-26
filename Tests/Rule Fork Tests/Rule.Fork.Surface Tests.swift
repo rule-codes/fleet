@@ -468,6 +468,22 @@
             #expect(Surface.cause(in: "Build complete!\n").isEmpty)
         }
 
+        @Test func `a run that names no error is told by how it ended and what it printed last`() {
+            let output = """
+                Working copy of https://github.com/apple/swift-system resolved at 1.9.1
+
+                [71/86] Subprocess
+                \u{1B}[1;31m*** Signal 11\u{1B}[0m
+                """
+            #expect(
+                Surface.cause(in: output, ended: "exited(code: 139)")
+                    == "exited(code: 139), no line says error; the output ends: "
+                    + "Working copy of https://github.com/apple/swift-system resolved at 1.9.1 | [71/86] Subprocess | *** Signal 11"
+            )
+            #expect(Surface.cause(in: "", ended: "signaled(signal: 9)") == "signaled(signal: 9), it printed nothing")
+            #expect(Surface.cause(in: "error: fatalError\n", ended: "exited(code: 1)") == "error: fatalError")
+        }
+
         @Test func `a fork that cannot be compared still gets a line that says why`() {
             #expect(
                 Surface.line(unmeasured: ".", reason: "the compiler wrote no symbol graphs of the fork")

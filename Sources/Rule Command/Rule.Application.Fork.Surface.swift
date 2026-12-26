@@ -452,8 +452,8 @@
                     timeout: .seconds(600)
                 )
                 guard case .exited(code: 0) = run.status else {
-                    let cause = Rule::Rule.Fork.Surface.cause(in: run.text)
-                    throw .process("the compiler wrote no SPI symbol graph of the \(name)'s \(module)\(cause.isEmpty ? "" : " (\(cause))"); see \(log)")
+                    let cause = Rule::Rule.Fork.Surface.cause(in: run.text, ended: "\(run.status)")
+                    throw .process("the compiler wrote no SPI symbol graph of the \(name)'s \(module) (\(cause)); see \(log)")
                 }
             }
             let extracted = try await Self.read(written)
@@ -471,8 +471,8 @@
                 timeout: .seconds(3600)
             )
             guard case .exited(code: 0) = run.status else {
-                let cause = Rule::Rule.Fork.Surface.cause(in: run.text)
-                throw .process("the \(name) does not build\(cause.isEmpty ? "" : " (\(cause))"); see \(log)")
+                let cause = Rule::Rule.Fork.Surface.cause(in: run.text, ended: "\(run.status)")
+                throw .process("the \(name) does not build (\(cause)); see \(log)")
             }
         }
 
@@ -490,8 +490,8 @@
             )
             Rule.Application.Fork.tell(run.text)
             guard case .exited(code: 0) = run.status else {
-                let cause = Rule::Rule.Fork.Surface.cause(in: run.text)
-                throw .process("the compiler wrote no symbol graphs of the \(name)\(cause.isEmpty ? "" : " (\(cause))"); see \(log)")
+                let cause = Rule::Rule.Fork.Surface.cause(in: run.text, ended: "\(run.status)")
+                throw .process("the compiler wrote no symbol graphs of the \(name) (\(cause)); see \(log)")
             }
             let marker = "Files written to "
             guard let line = run.text.split(separator: "\n").last(where: { $0.hasPrefix(marker) }) else {

@@ -272,6 +272,17 @@
             return Swift.String((diagnostic ?? errors.first ?? "").trimmingPrefix(while: \.isWhitespace))
         }
 
+        package static func cause(in output: Swift.String, ended status: Swift.String) -> Swift.String {
+            let found = Self.cause(in: output)
+            guard found.isEmpty else { return found }
+            let lines = output.split(whereSeparator: \.isNewline)
+                .map { Self.plain(Swift.String($0)) }
+                .filter { !$0.allSatisfy(\.isWhitespace) }
+            guard !lines.isEmpty else { return "\(status), it printed nothing" }
+            let last = lines.suffix(5).map { Swift.String($0.prefix(300)) }.joined(separator: " | ")
+            return "\(status), no line says error; the output ends: \(last)"
+        }
+
         static func plain(_ text: Swift.String) -> Swift.String {
             var bytes: [Swift.UInt8] = []
             var iterator = text.utf8.makeIterator()

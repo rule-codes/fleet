@@ -39,6 +39,19 @@
         }
 
         @Test
+        func `an origin that is a folder is told from an address`() {
+            let folders = [
+                "/work/kit\n": "/work/kit", "/work/kit/.": "/work/kit/.", "../kit": "/work/second/../kit", "file:///work/kit": "/work/kit",
+            ]
+            for (remote, folder) in folders {
+                #expect(Rule.Counted.Scratch.folder(ofRemote: remote, in: "/work/second") == folder)
+            }
+            for remote in ["https://github.com/rule-works/kit.git\n", "git@github.com:rule-works/kit.git", ""] {
+                #expect(Rule.Counted.Scratch.folder(ofRemote: remote, in: "/work/second") == nil)
+            }
+        }
+
+        @Test
         func `a checkout is counted in edit mode, at the location its origin names, so the package has one location`() {
             for remote in [
                 "https://github.com/rule-works/kit.git\n", "git@github.com:rule-works/kit.git", "http://proxy@127.0.0.1:4311/git/rule-works/kit",

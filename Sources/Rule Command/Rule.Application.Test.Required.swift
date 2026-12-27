@@ -153,8 +153,8 @@
         }
 
         func isProduct() async throws(Rule::Rule.Error) -> Swift.Bool {
-            let remote = try await Rule.Application.Sweep.Lint.run(["git", "-C", root, "remote", "get-url", "origin"])
-            return remote.out.contains("github.com/\(Rule::Rule.products)/") || remote.out.contains("github.com:\(Rule::Rule.products)/")
+            guard let origin = try await Rule.Application.origin(of: root) else { return false }
+            return origin.contains("github.com/\(Rule::Rule.products)/") || origin.contains("github.com:\(Rule::Rule.products)/")
         }
 
         static func laws(

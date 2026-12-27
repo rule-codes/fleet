@@ -444,8 +444,7 @@
         }
 
         static func location(of directory: Swift.String) async throws(Rule::Rule.Error) -> Swift.String? {
-            let remote = try await Rule.Application.Sweep.Lint.run(["git", "-C", directory, "remote", "get-url", "origin"])
-            return remote.code == 0 ? Rule::Rule.Counted.Scratch.location(ofRemote: remote.out) : nil
+            try await Rule.Application.origin(of: directory).flatMap(Rule::Rule.Counted.Scratch.location(ofRemote:))
         }
 
         static func revision(of source: Source, scratch: Swift.String) async throws(Rule::Rule.Error) -> Revision? {

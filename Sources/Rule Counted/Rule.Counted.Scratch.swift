@@ -108,6 +108,13 @@
             return name.hasSuffix(".git") ? Swift.String(name.dropLast(4)) : name
         }
 
+        package static func folder(ofRemote remote: Swift.String, in checkout: Swift.String) -> Swift.String? {
+            let text = Swift.String(remote.drop(while: \.isWhitespace).prefix { !$0.isNewline })
+            if text.hasPrefix("file://") { return Swift.String(text.dropFirst(7)) }
+            guard !text.isEmpty, !text.prefix(while: { $0 != "/" }).contains(":") else { return nil }
+            return text.hasPrefix("/") ? text : "\(checkout)/\(text)"
+        }
+
         package static func location(ofRemote remote: Swift.String) -> Swift.String? {
             var text = Swift.Substring(remote.filter { !$0.isWhitespace })
             while text.hasSuffix("/") { text = text.dropLast() }

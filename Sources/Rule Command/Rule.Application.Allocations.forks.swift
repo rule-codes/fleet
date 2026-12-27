@@ -15,9 +15,7 @@
         func baseline(of countings: [Counting], source: Source) async -> Rule::Rule.Counted.Baseline? {
             var stated = ""
             do throws(Rule::Rule.Error) {
-                let remote = try await Rule.Application.Sweep.Lint.run(["git", "-C", source.checkout ?? ".", "remote", "get-url", "origin"])
-                guard remote.code == 0,
-                    let repository = Rule::Rule.Repository.Slug(remote: Swift.String(remote.out.filter { !$0.isWhitespace })),
+                guard let repository = try await Rule.Application.origin(of: source.checkout ?? ".").flatMap(Rule::Rule.Repository.Slug.init(remote:)),
                     !inventory.isEmpty || "\(repository)".hasPrefix("\(Self.forks)/")
                 else { return nil }
                 stated = "rule.codes' inventory cannot be read"

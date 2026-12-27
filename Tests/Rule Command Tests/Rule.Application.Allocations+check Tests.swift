@@ -196,4 +196,27 @@
         #expect(manifest.contains(".package(url: \"https://github.com/rule-forks/maker-kit\", branch: \"main\")"))
         #expect(!manifest.contains("rule-codes/kit"))
     }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `a clone of a folder is taken from the repository that the folder's origin names`() async throws {
+        let root = "/tmp/rule-allocations-clone-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
+        defer { Rule.Application.Sweep.remove(root) }
+        for folder in ["kit", "second", "third", "mirrors/rule-forks/kit"] { try Rule.Application.Allocations.create("\(root)/\(folder)") }
+        let steps = [
+            ["\(root)/kit", "https://github.com/rule-forks/maker-kit"], ["\(root)/second", "\(root)/kit/."], ["\(root)/third", "../second"],
+        ]
+        for step in steps {
+            for command in [["init"], ["remote", "add", "origin", step[1]]] {
+                let run = try await Rule.Application.Sweep.Lint.run(["git", "-C", step[0]] + command)
+                #expect(run.code == 0, "\(command): \(run.err)")
+            }
+            #expect(try await Rule.Application.Allocations.location(of: step[0]) == "https://github.com/rule-forks/maker-kit")
+        }
+        for command in [["init"], ["remote", "set-url", "origin", "\(root)/mirrors/rule-forks/kit"]] {
+            let folder = command == ["init"] ? "\(root)/mirrors/rule-forks/kit" : "\(root)/kit"
+            let run = try await Rule.Application.Sweep.Lint.run(["git", "-C", folder] + command)
+            #expect(run.code == 0, "\(command): \(run.err)")
+        }
+        #expect(try await Rule.Application.Allocations.location(of: "\(root)/third") == "https://github.com/rule-forks/kit")
+    }
 #endif

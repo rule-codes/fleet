@@ -96,6 +96,7 @@
             #expect(accepted.faulty.map(\.fault) == [.kind("mising"), .platform("Plan9")])
             #expect(accepted.faulty.first?.message.contains("README line 3: `mising` is no kind") == true)
             #expect(accepted.faulty.last?.message.contains("README line 5: `Plan9` is no platform") == true)
+            #expect(accepted.faulty.last?.message.contains("the platforms are `Linux`, `macOS`, `Windows`") == true)
             #expect(accepted.unchecked.map(\.line) == [6])
             #expect(accepted.differences.map(\.platform) == [nil, .linux, nil, nil, nil])
             #expect(accepted.fallbacks.count == 1)

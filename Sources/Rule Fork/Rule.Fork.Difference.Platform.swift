@@ -11,8 +11,12 @@
 
     extension Rule.Fork.Difference.Platform {
         package init?(_ name: Swift.String) {
-            guard let platform = Self.allCases.first(where: { $0.rawValue.lowercased() == name.lowercased() }) else { return nil }
+            guard let platform = Self.allCases.first(where: { $0.isNamed(name) }) else { return nil }
             self = platform
+        }
+
+        private func isNamed(_ name: Swift.String) -> Swift.Bool {
+            rawValue.lowercased() == name.lowercased()
         }
 
         package static var current: Rule.Fork.Difference.Platform {

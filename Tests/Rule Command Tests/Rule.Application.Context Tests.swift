@@ -177,16 +177,16 @@
                 #expect(answer.text.hasPrefix("Context of rule-codes/kit, with no package: "))
                 #expect(answer.text.contains("no dependencies are stated. Folders that hold one: Leaf."))
                 #expect(answer.text.contains("## rule-codes-sql"))
-                #expect(answer.text.contains("# Lint rules\n\nLint judges a package, and there is none here. Run this command in one of these folders"))
+                #expect(answer.text.contains("# Rules a tool checks: `rule codes lint` reports a breach\n\nLint judges a package, and there is none here. Run this command in one of these folders"))
             }
 
-            @Test func `a silent host is said first in its part, the lint rules still follow, and the exit status is 1`() async throws {
+            @Test func `a silent host is said first in its part, the rules a tool checks still follow, and the exit status is 1`() async throws {
                 let fixture = try Self.checkout(manifests: ["Leaf/Package.swift": Self.leaf])
                 defer { try? fixture.root.delete.recursive() }
                 let answer = try await Rule.Application.Context().answer(at: fixture.checkout, asking: "file://\(fixture.root.path)/none.json")
                 #expect(answer.code == 1)
-                #expect(answer.text.contains("# Judgement texts\n\nno guidance was received: "))
-                #expect(answer.text.contains("# Lint rules\n\nLint judges a package"))
+                #expect(answer.text.contains("# Rules no tool checks: hold them in mind\n\nno guidance was received: "))
+                #expect(answer.text.contains("# Rules a tool checks: `rule codes lint` reports a breach\n\nLint judges a package"))
             }
 
             @Test func `past the bound the rules are counted and the command that prints them is named`() {
@@ -205,8 +205,8 @@
                 #expect(composed(whole.text.count).text == whole.text)
                 let counted = composed(whole.text.dropLast().count)
                 #expect(counted.code == 0)
-                #expect(counted.text.hasPrefix("head\n\n# Judgement texts\n\ntexts\n"))
-                #expect(counted.text.contains("Not printed: 2 rules in "))
+                #expect(counted.text.hasPrefix("head\n\n# Rules no tool checks: hold them in mind\n\ntexts\n"))
+                #expect(counted.text.contains("\n# Rules a tool checks: `rule codes lint` reports a breach\n\nNot printed: 2 rules in "))
                 #expect(counted.text.contains(again))
                 #expect(!counted.text.contains("a (error)"))
             }

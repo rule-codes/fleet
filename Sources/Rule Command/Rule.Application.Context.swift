@@ -36,10 +36,14 @@
 
         package static let bound: Swift.Int = 28_000
 
+        package static let unchecked: Swift.String = "# Rules no tool checks: hold them in mind"
+
+        package static let checked: Swift.String = "# Rules a tool checks: `rule codes lint` reports a breach"
+
         package static var configuration: Command::Command.Configuration {
             .init(
                 name: "context",
-                abstract: "Print what to know before the work in the current checkout: the judgement texts that fit it and the lint rules it must obey.",
+                abstract: "Print what to know before the work in the current checkout: the rules no tool checks, then the rules rule codes lint checks.",
                 discussion: """
                     Run it anywhere in a Git checkout. The repository is the one that origin names; the package is the \
                     nearest Package.swift at or above the current directory, or above the first path given, inside the checkout. \
@@ -47,17 +51,17 @@
                     --target and --kind, each any number of times. When you state nothing, it is the Swift files that \
                     differ from where the branch left origin/main; when there are none either, it is every kind of file, \
                     and the package's targets are named. The second line of the output says which of the three it was. \
-                    The first part is the judgement texts of rule.codes that fit: it asks \(location), or the address \
+                    The first group is the rules no tool checks, the judgement texts of rule.codes that fit: it asks \(location), or the address \
                     that \(variable) holds, with the repository, the manifest's direct dependencies, the targets and the \
                     kinds, and what the manifest says: the kind of leaf, whether the package has a store, and for each \
                     target its own packages, its reach and the target it tests (printed under the work, and sent when \
                     the address reads them). It prints each part under its id with the facts that made it fit, then the parts that were \
                     not sent and why, and the parts that could not be judged because the public census states no class \
-                    for the repository. The second part is the lint rules for those kinds of file, one line each, as \
-                    `rule codes lint` judges this package. When both are over \(bound) characters together, \
-                    the second is counted and the command that prints it is named. --part texts or --part rules \
-                    prints that part alone, whatever its size. When the address does not answer, the output says that no \
-                    guidance was received, still prints the lint rules, and the exit status is 1.
+                    for the repository. The second group is the rules a tool checks, the lint rules for those kinds of file, one line \
+                    each, as `rule codes lint` judges this package. When both are over \(bound) characters together, \
+                    the second is counted and the command that prints it is named. --part texts (the first group) or --part rules \
+                    (the second) prints that group alone, whatever its size. When the address does not answer, the output says that no \
+                    guidance was received, still prints the second group, and the exit status is 1.
                     """
             )
         }
@@ -80,7 +84,7 @@
                     \.part,
                     name: .long(.literal("part")),
                     placeholder: "texts|rules",
-                    help: .init(abstract: "Print only the judgement texts, or only the lint rules, whatever the size.")
+                    help: .init(abstract: "Print only the rules no tool checks (texts), or only the rules a tool checks (rules), whatever the size.")
                 )
                 Command::Command.Positional<Self, Swift.String>.Many(
                     \.paths,
@@ -188,27 +192,27 @@
             var code: Swift.Int32 = 0
             switch texts {
             case nil: break
-            case .success(let markdown): text += "\n# Judgement texts\n\n\(markdown)"
+            case .success(let markdown): text += "\n\(unchecked)\n\n\(markdown)"
 
             case .failure(let error):
-                text += "\n# Judgement texts\n\n\(error)\n"
+                text += "\n\(unchecked)\n\n\(error)\n"
                 code = 1
             }
             switch rules {
             case nil: break
 
             case .success(let listing):
-                let section = "\n# Lint rules\n\n\(listing.text)" + (listing.text.hasSuffix("\n") ? "" : "\n")
+                let section = "\n\(checked)\n\n\(listing.text)" + (listing.text.hasSuffix("\n") ? "" : "\n")
                 if listing.rules == 0 || text.count + section.count <= bound {
                     text += section
                 } else {
                     text +=
-                        "\n# Lint rules\n\nNot printed: \(listing.rules) rules in \(section.count) characters, which with the above is more than "
+                        "\n\(checked)\n\nNot printed: \(listing.rules) rules in \(section.count) characters, which with the above is more than "
                         + "the \(bound) characters one answer holds. This prints them:\n\n    \(again)\n"
                 }
 
             case .failure(let error):
-                text += "\n# Lint rules\n\nThe lint rules could not be listed: \(error)\n"
+                text += "\n\(checked)\n\nThe lint rules could not be listed: \(error)\n"
                 code = 1
             }
             return (text, code)

@@ -39,6 +39,24 @@
             #expect(Self.digests(laid) == Self.digests(Self.written))
         }
 
+        @Test func `the text keeps every comma but the one before a closing bracket`() {
+            let text = "@Test func one() { let found = Words([\"one\", \"two\",], in: (1, 2,),).find(\"two\") }"
+            #expect(Rule.Required.spans(in: text).map(\.body?.tokens) == ["let found = Words ( [ \" one \" , \" two \" ] , in : ( 1 , 2 ) ) . find ( \" two \" )"])
+        }
+
+        @Test func `a comma that ends the body is kept`() {
+            let text = "@Test func one() { compute(\"a text of more than forty letters\"), }"
+            #expect(Rule.Required.spans(in: text).map(\.body?.tokens) == ["compute ( \" a text of more than forty letters \" ) ,"])
+        }
+
+        @Test func `a body of exactly 40 characters has a hash, one of 39 has none`() {
+            func body(_ count: Swift.Int) -> Swift.String? {
+                Rule.Required.spans(in: "@Test func one() { \(Swift.String(repeating: "a", count: count)) }").first?.body?.tokens
+            }
+            #expect(body(40)?.count == 40)
+            #expect(body(39) == nil)
+        }
+
         @Test func `another expected value changes the hash`() {
             #expect(Self.digests(Self.written.replacing("== 1", with: "== 2")) != Self.digests(Self.written))
         }

@@ -46,22 +46,18 @@
                 } else {
                     name = nil
                 }
-                if let name, !Lint.Framework.API.owns(target, name) {
-                    sites.append(ownedAPISite(node, name: name))
-                }
+                if let name, !Lint.Framework.API.owns(target, name), let site = ownedAPISite(node, name: name) { sites.append(site) }
                 return .visitChildren
             }
             return sites
         }
     }
 
-    private func ownedAPISite(_ node: Syntax, name: Swift::String) -> Lint.Rule.Site {
-        let owner = Lint.Framework.API.owners[name] ?? ""
-        guard !owner.isEmpty else {
-            let replacement = Lint.Framework.API.replacements[name] ?? "swift-file-system"
+    private func ownedAPISite(_ node: Syntax, name: Swift::String) -> Lint.Rule.Site? {
+        if let replacement = Lint.Framework.API.replacements[name] {
             return Lint.Rule.Site(node, case: "no owner", ["name": name, "replacement": replacement])
         }
-        return Lint.Rule.Site(node, case: "outside its owner", ["name": name, "owner": owner])
+        return Lint.Framework.API.owners[name].map { Lint.Rule.Site(node, case: "outside its owner", ["name": name, "owner": $0]) }
     }
 
     private func ownedAPICallee(_ node: FunctionCallExprSyntax) -> Swift::String? {

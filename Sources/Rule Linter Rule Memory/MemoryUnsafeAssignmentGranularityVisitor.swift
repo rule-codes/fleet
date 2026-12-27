@@ -13,15 +13,11 @@
         }
 
         private static func sites(of node: SequenceExprSyntax) -> [Lint.Rule.Site] {
-            let elements = Array(node.elements)
-            return elements.indices.dropLast().compactMap { index in
-                guard index > elements.indices.startIndex, elements[index].is(AssignmentExprSyntax.self) else { return nil }
-                let lhs = elements[index - 1]
-                let rhs = elements[index + 1]
-                guard !lhs.is(UnsafeExprSyntax.self), rhs.is(UnsafeExprSyntax.self),
-                    memoryUnsafeAssignmentGranularityLHSIsUnsafeDestination(lhs)
+            memoryAssignments(in: node).compactMap { target, value in
+                guard !target.is(UnsafeExprSyntax.self), value.is(UnsafeExprSyntax.self),
+                    memoryUnsafeAssignmentGranularityLHSIsUnsafeDestination(target)
                 else { return nil }
-                return Lint.Rule.Site(rhs, case: "uncovered destination")
+                return Lint.Rule.Site(value, case: "uncovered destination")
             }
         }
     }

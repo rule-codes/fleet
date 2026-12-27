@@ -205,4 +205,16 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`nonisolated unsafe without invariant Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("//SAFETY: a", 0), ("//\tWHY: a", 0), ("// a SAFETY: b", 1), ("/// SAFETY: a", 1), ("/* SAFETY: a */", 1),
+            ("// SAFETY: a\n/* b */", 0), ("// SAFETY: a\n\n/* b */", 1), ("// SAFETY: a\n/* b */\n", 1), ("// SAFETY: a\n  \n", 1), ("// SAFETY: a\n    ", 1),
+            ("// SAFETY: a\n// b", 0), ("// SAFETY: a\n\n// b", 1), ("// SAFETY: a\r// b", 0), ("// SAFETY: a\n\u{0C}", 1), ("// SAFETY: a\n    // b", 0),
+        ])
+        func `a comment counts when it begins with its word and no empty line follows it`(comment: Swift::String, count: Swift::Int) {
+            let source = "let a = 1\n\(comment)\nnonisolated(unsafe) var b = 0"
+            #expect(`Lint.Rule Tests`.`nonisolated unsafe without invariant Tests`.findings(in: source).count == count, "\(comment)")
+        }
+    }
 #endif

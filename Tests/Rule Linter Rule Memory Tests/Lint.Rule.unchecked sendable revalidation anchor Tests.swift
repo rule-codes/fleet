@@ -174,4 +174,27 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`unchecked sendable revalidation anchor Tests`.`Edge Case` {
+        @Test(arguments: [
+            "// the compiler cannot see it", "// the compiler can't see it", "// the compiler cant see it", "// the Compiler doesn't see it", "// the compiler doesnt see it",
+            "// the compiler won't see it", "// the compiler wont see it", "// a compiler limitation", "// the compiler infers less", "// the compiler proves less",
+            "// until Swift 7", "// for @_rawLayout", "// a workaround", "// Category D", "/// a workaround", "/* a workaround */", "/** a workaround */",
+        ])
+        func `a comment that blames the compiler asks for the three markers`(comment: Swift::String) {
+            let findings = `Lint.Rule Tests`.`unchecked sendable revalidation anchor Tests`.findings(in: "\(comment)\nstruct A: @unchecked Sendable {}")
+            #expect(findings.map { $0.message.hasSuffix("Missing: WHY:, WHEN TO REMOVE:, TRACKING:.") } == [true], "\(findings)")
+        }
+
+        @Test func `a comment on the compiler alone asks for nothing`() {
+            #expect(`Lint.Rule Tests`.`unchecked sendable revalidation anchor Tests`.findings(in: "// the compiler\nstruct A: @unchecked Sendable {}").isEmpty)
+            #expect(`Lint.Rule Tests`.`unchecked sendable revalidation anchor Tests`.findings(in: "// a workaround\nstruct A {}").isEmpty)
+        }
+
+        @Test(arguments: [("WHY:", "WHEN TO REMOVE:, TRACKING:"), ("WHEN TO REMOVE:", "WHY:, TRACKING:"), ("TRACKING:", "WHY:, WHEN TO REMOVE:")])
+        func `the finding names the markers that are missing`(marker: Swift::String, missing: Swift::String) {
+            let findings = `Lint.Rule Tests`.`unchecked sendable revalidation anchor Tests`.findings(in: "// a workaround\n// \(marker) a\nstruct A: @unchecked Sendable {}")
+            #expect(findings.map { $0.message.hasSuffix("Missing: \(missing).") } == [true], "\(findings)")
+        }
+    }
 #endif

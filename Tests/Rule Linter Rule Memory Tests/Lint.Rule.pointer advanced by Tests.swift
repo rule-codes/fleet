@@ -208,4 +208,31 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`pointer advanced by Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("let a = unsafe p.advanced(by: 1)", 1), ("let a = p.advanced(by: 1)", 0), ("let a = unsafe advanced(by: 1)", 0), ("let a = unsafe p.moved(by: 1)", 0),
+            ("let a = unsafe p.advanced(by: 1, of: 2)", 0), ("let a = unsafe p.advanced()", 0), ("let a = unsafe f(p.advanced(by: 1))", 1),
+            ("struct A { let a = unsafe p.advanced(by: 1) }", 1), ("struct A { let a = p.advanced(by: 1) }", 0),
+            ("struct A {\n    // WHY: a\n    let a = unsafe p.advanced(by: 1)\n}", 0), ("struct A {\n    // a\n    let a = unsafe p.advanced(by: 1)\n}", 1),
+            ("unsafe f { p.advanced(by: 1) }", 0),
+        ])
+        func `pointer arithmetic is a call of advanced by inside its own unsafe expression`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`pointer advanced by Tests`.findings(in: source).count == count, "\(source)")
+        }
+
+        @Test func `a module that declares an arithmetic type of the fleet may do pointer arithmetic`() {
+            let source = "let a = unsafe p.advanced(by: 1)"
+            func count(_ types: Swift::Set<Swift::String>) -> Swift::Int {
+                Lint.Rule.`pointer advanced by`.observe(Lint.Source.parsed(from: source, file: "Sources/A/A.swift", types: types), .warning).findings.count
+            }
+            #expect(count(["Ordinal"]) == 0)
+            #expect(count(["Other"]) == 1)
+        }
+
+        @Test(arguments: [("Tests", 0), ("Kit/Tests/A.swift", 0), ("Sources/Tests.swift", 1), ("Sources/MyTests/A.swift", 1), ("Kit/Examples/A.swift", 0)])
+        func `a folder of tests, experiments or examples is left out at any depth`(file: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`pointer advanced by Tests`.findings(in: "let a = unsafe p.advanced(by: 1)", file: file).count == count, "\(file)")
+        }
+    }
 #endif

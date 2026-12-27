@@ -21,7 +21,7 @@
         static func base(_ name: Swift.String) -> Swift.String {
             let plain = name.filter { $0 != "`" }
             guard let first = plain.first, first.isLetter || first == "_", let open = plain.firstIndex(of: "(") else {
-                return plain.firstRange(of: "(_:").map { Swift.String(plain[..<$0.lowerBound]) } ?? plain
+                return plain.split(separator: "(_:", maxSplits: 1, omittingEmptySubsequences: false).prefix(1).joined()
             }
             return Swift.String(plain[..<open])
         }
@@ -44,12 +44,12 @@
             let isTest = attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription.split(separator: ".").last == "Test" }
             let signs = Signs(viewMode: .sourceAccurate)
             signs.walk(node)
-            let first = line(node.positionAfterSkippingLeadingTrivia)
             spans.append(
                 .init(
                     name: called ?? name.text.filter { $0 != "`" },
                     line: line(name.positionAfterSkippingLeadingTrivia),
-                    lines: first...Swift.max(first, line(node.endPositionBeforeTrailingTrivia)),
+                    first: line(node.positionAfterSkippingLeadingTrivia),
+                    last: line(node.endPositionBeforeTrailingTrivia),
                     role: isTest ? .test : signs.tests ? .suite : .helper,
                     expects: signs.expects,
                     refuses: signs.refuses,
@@ -241,9 +241,9 @@
         }
 
         static func assigned(_ item: CodeBlockItemSyntax) -> ExprSyntax? {
-            guard case .expr(let expression) = item.item, let sequence = bare(expression).as(SequenceExprSyntax.self), sequence.elements.count == 3
+            guard case .expr(let expression) = item.item, let sequence = bare(expression).as(SequenceExprSyntax.self), case let elements = Swift.Array(sequence.elements),
+                elements.count == 3
             else { return nil }
-            let elements = Swift.Array(sequence.elements)
             guard elements[0].trimmedDescription == "self", elements[1].is(AssignmentExprSyntax.self) else { return nil }
             return bare(elements[2])
         }
@@ -310,9 +310,8 @@
 
         static func assigns(_ item: CodeBlockItemSyntax, from names: Swift.Set<Swift.String>) -> Swift.Bool {
             guard case .expr(let expression) = item.item, let sequence = bare(expression).as(SequenceExprSyntax.self),
-                sequence.elements.count == 3
+                case let elements = Swift.Array(sequence.elements), elements.count == 3
             else { return false }
-            let elements = Swift.Array(sequence.elements)
             guard elements[1].is(AssignmentExprSyntax.self),
                 let target = bare(elements[0]).as(MemberAccessExprSyntax.self), target.base?.trimmedDescription == "self",
                 let value = bare(elements[2]).as(DeclReferenceExprSyntax.self)

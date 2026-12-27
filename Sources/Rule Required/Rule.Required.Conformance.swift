@@ -34,8 +34,8 @@
         }
 
         static func isStatement(_ declaration: Swift.String) -> Swift.Bool {
-            guard let start = Rule.Required.Suite.arrow(in: declaration) ?? declaration.firstRange(of: ": ")?.upperBound else { return false }
-            let type = declaration[start...].drop { $0 == " " }.prefix { $0.isLetter || $0 == "." }
+            guard let result = Rule.Required.Suite.type(in: declaration, after: ": ") else { return false }
+            let type = result.drop { $0 == " " }.prefix { $0.isLetter || $0 == "." }
             let parts = type.split(separator: ".")
             guard parts.first == "SQL", parts.count == 2, let last = parts.last else { return false }
             return statements.contains(Swift.String(last.hasSuffix("Of") ? last.dropLast(2) : last))

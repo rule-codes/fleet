@@ -123,10 +123,7 @@
         }
 
         private static func stripBackticks(_ text: Swift::String) -> Swift::String {
-            var result = text
-            if result.hasPrefix("`") { result.removeFirst() }
-            if result.hasSuffix("`") { result.removeLast() }
-            return result
+            text.filter { $0 != "`" }
         }
     }
 #endif

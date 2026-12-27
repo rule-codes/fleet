@@ -29,7 +29,6 @@
                     .docLineComment(let text),
                     .docBlockComment(let text):
                     collected.append(text)
-                    collected.append("\n")
 
                 default:
                     continue
@@ -67,9 +66,9 @@
         }
 
         fileprivate struct AnchorPresence {
-            var why: Bool = false
-            var whenToRemove: Bool = false
-            var tracking: Bool = false
+            let why: Bool
+            let whenToRemove: Bool
+            let tracking: Bool
         }
 
         private static func anchorPresence(_ text: Swift::String) -> AnchorPresence {
@@ -84,7 +83,7 @@
         private static func site(at inherited: InheritedTypeSyntax, missing: [Swift::String]) -> Lint.Rule.Site {
             Lint.Rule.Site(
                 inherited,
-                here: missing.isEmpty ? nil : "Missing: " + missing.joined(separator: ", ") + "."
+                here: "Missing: " + missing.joined(separator: ", ") + "."
             )
         }
 
@@ -107,18 +106,16 @@
 
             guard hasCompilerLimitationIndicator(commentText) else { return [] }
 
-            let presence = anchorPresence(commentText)
-            guard !presence.isComplete else { return [] }
+            let missing = anchorPresence(commentText).missingMarkers
+            guard !missing.isEmpty else { return [] }
 
             return triggers.map { trigger in
-                site(at: trigger, missing: presence.missingMarkers)
+                site(at: trigger, missing: missing)
             }
         }
     }
 
     extension MemoryUncheckedSendableRevalidationAnchorVisitor.AnchorPresence {
-        var isComplete: Bool { why && whenToRemove && tracking }
-
         var missingMarkers: [Swift::String] {
             var missing: [Swift::String] = []
             if !why { missing.append("WHY:") }

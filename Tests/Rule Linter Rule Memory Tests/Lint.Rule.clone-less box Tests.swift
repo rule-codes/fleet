@@ -157,4 +157,39 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`clone-less box Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("func f<E: ~Copyable>() { self.a = Shared(b) }", 1),
+            ("func f<E: Sendable & ~Copyable>() { self.a = Shared(b) }", 1),
+            ("func f<E: ~Escapable>() { self.a = Shared(b) }", 0),
+            ("func f<E: Sendable & ~Escapable>() { self.a = Shared(b) }", 0),
+            ("func f<E: Sendable>() { self.a = Shared(b) }", 0),
+            ("func f<E>() where S: ~Copyable { self.a = Shared(b) }", 0),
+            ("func f<E>() where E.A: ~Copyable { self.a = Shared(b) }", 0),
+            ("func f<E>() where E: Sendable { self.a = Shared(b) }", 0),
+            ("func f<E>() where E == Int, E: ~Copyable { self.a = Shared(b) }", 1),
+            ("func f() where E: ~Copyable { self.a = Shared(b) }", 0),
+            ("func f<E: ~Copyable>()", 0),
+            ("init<E: ~Copyable>()", 0),
+            ("func f<E: ~Copyable>() { a.b = Shared(b) }", 0),
+            ("func f<E: ~Copyable>() { a = Shared(b) }", 0),
+            ("func f<E: ~Copyable>() { self.a = Other(b) }", 0),
+            ("func f<E: ~Copyable>() { self.a = b }", 0),
+            ("func f<E: ~Copyable>() { self.a = a.Shared(b) }", 0),
+            ("func f<E: ~Copyable>() { self.a == Shared(b) }", 0),
+            ("func f<E: ~Copyable>() { c = 1; self.a = Shared(b); self.d = Shared(b) }", 1),
+            ("func f<E: ~Copyable>() { if c { self.a = Shared(b) } }", 1),
+            ("func f<E: ~Copyable>() { self.a = Shared(b) }\nfunc g<E>() { self.a = Shared(b) }", 1),
+            ("init<E: ~Copyable>() { self.a = Shared(b) }\ninit() {}", 0),
+        ])
+        func `an overload is flagged when it suppresses a parameter of its own and replaces the box`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`clone-less box Tests`.findings(in: "extension A {\n\(source)\n}").count == count, "\(source)")
+        }
+
+        @Test func `the finding of an initializer stands at its keyword`() {
+            let source = "extension A {\n    public init<E: ~Copyable>() { self.a = Shared(b) }\n}"
+            #expect(`Lint.Rule Tests`.`clone-less box Tests`.findings(in: source).map { "\($0.location.line):\($0.location.column)" } == ["2:12"])
+        }
+    }
 #endif

@@ -9,12 +9,15 @@
             package let tokens: Swift.String
 
             init?(_ block: CodeBlockSyntax) {
-                let written = Swift.Array(block.statements.tokens(viewMode: .sourceAccurate))
-                let kept = written.indices.filter { index in
-                    guard written[index].tokenKind == .comma, index + 1 < written.endIndex else { return true }
-                    return ![.rightParen, .rightSquare].contains(written[index + 1].tokenKind)
+                var kept: [Swift.String] = []
+                var comma: Swift.String?
+                for token in block.statements.tokens(viewMode: .sourceAccurate) {
+                    if let comma, ![.rightParen, .rightSquare].contains(token.tokenKind) { kept.append(comma) }
+                    comma = token.tokenKind == .comma ? token.text : nil
+                    if comma == nil { kept.append(token.text) }
                 }
-                tokens = kept.map { written[$0].text }.joined(separator: " ")
+                if let comma { kept.append(comma) }
+                tokens = kept.joined(separator: " ")
                 guard tokens.count >= Self.least else { return nil }
             }
         }

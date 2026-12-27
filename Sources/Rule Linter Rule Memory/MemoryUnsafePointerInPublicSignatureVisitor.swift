@@ -17,10 +17,6 @@
         }
     }
 
-    internal func memoryNamesUnsafePointer(_ node: some SyntaxProtocol) -> Swift::Bool {
-        memoryUnsafePointer(in: node) != nil
-    }
-
     internal func memoryUnsafePointer(in node: some SyntaxProtocol) -> TokenSyntax? {
         node.tokens(viewMode: .sourceAccurate).first { token in
             guard case .identifier(let name) = token.tokenKind else { return false }
@@ -80,9 +76,7 @@
                 }
             }
             if let extensionDecl = candidate.as(ExtensionDeclSyntax.self) {
-                let extended = extensionDecl.extendedType.trimmedDescription
-                let leaf = extended.split(separator: ".").last.map(Swift::String.init) ?? extended
-                let base = leaf.split(separator: "<").first.map(Swift::String.init) ?? leaf
+                let base = Lint.Scope.Declaration.leaf(extensionDecl.extendedType)
                 if base.hasPrefix("Unsafe"), base.hasSuffix("Pointer") { return true }
             }
             current = candidate.parent
@@ -135,7 +129,7 @@
                     memoryIsEffectivelyPublic(Syntax(enumDecl), modifiers: enumDecl.modifiers),
                     !memoryDeclaresPointerContract(node),
                     let pointer = memoryUnsafePointer(in: enumCase)
-                else { return .some(nil) }
+                else { return nil }
                 return pointer.positionAfterSkippingLeadingTrivia
             }
             return nil

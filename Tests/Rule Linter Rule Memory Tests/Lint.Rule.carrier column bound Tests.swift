@@ -178,4 +178,29 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`carrier column bound Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("extension Array { public struct Slot<S: Store.`Protocol`> {} }", 1),
+            ("public enum Queue { public struct Slot<S: Buffer.`Protocol`> {} }", 1),
+            ("extension Widget { public struct Array<S: Store.`Protocol`> {} }", 0),
+            ("extension Tree.Node { public struct Slot<S: Store.`Protocol`> {} }", 1),
+            ("extension [Int] { public struct Slot<S: Store.`Protocol`> {} }", 0),
+            ("public struct `Array`<`S`: `Store`.`Protocol`> {}", 1),
+            ("public struct __Array<S: Kit.Store.`Protocol`> {}", 0),
+            ("public struct __Array<S: Store.Other> {}", 0),
+            ("public struct __Array<S: Other.`Protocol`> {}", 0),
+            ("public struct __Array<S: Store> {}", 0),
+            ("public struct __Array<S: [Int].`Protocol`> {}", 0),
+            ("public struct __Array<S: Copyable & Buffer.`Protocol`> {}", 1),
+            ("public struct __Array<S: Copyable & Sendable> {}", 0),
+            ("public struct __Array<S> where S.Element: Store.`Protocol` {}", 0),
+            ("public struct __Array<S> where S == Int, S: Store.`Protocol` {}", 1),
+            ("public struct __Array<S> where S: Sendable {}", 0),
+            ("public struct __Array {}", 0),
+        ])
+        func `the carrier is known by its outermost type and the bound by its protocol`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`carrier column bound Tests`.findings(in: source).count == count, "\(source)")
+        }
+    }
 #endif

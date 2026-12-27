@@ -54,6 +54,23 @@
             #expect(`Lint.Rule.Owned.API Tests`.findings(source, file: file).isEmpty, "\(file)")
         }
 
+        @Test(arguments: [
+            ("let p = Process()", "Process()"), ("let p = Pipe()", "Pipe"), ("p.executableURL = url", "executableURL"), ("p.terminationHandler = { }", "terminationHandler"),
+            ("p.waitUntilExit()", "waitUntilExit"), ("let d = h.readDataToEndOfFile()", "readDataToEndOfFile"),
+        ])
+        func `a process outside the fleet's own is named with what replaces it`(source: Swift::String, name: Swift::String) {
+            let findings = `Lint.Rule.Owned.API Tests`.findings(source)
+            #expect(findings.count == 1)
+            #expect(findings.first?.message.contains(name) == true)
+            #expect(findings.first?.message.contains("swift-process, inside Thread.Pool.shared.run") == true)
+        }
+
+        @Test
+        func `the finding of an owned name says who owns it`() {
+            #expect(`Lint.Rule.Owned.API Tests`.findings("let page = PDFPage(image: image)").first?.message.contains("PDFKit") == true)
+            #expect(`Lint.Rule.Owned.API Tests`.findings("let o = JSONSerialization.self").first?.message.contains("swift-json") == true)
+        }
+
         @Test
         func `no target owns JSONSerialization`() {
             #expect(`Lint.Rule.Owned.API Tests`.findings("let o = try JSONSerialization.jsonObject(with: d)", file: "Sources/X Foundation Integration/X.swift").count == 1)
@@ -76,7 +93,10 @@
             #expect(`Lint.Rule.Owned.API Tests`.findings("// FileManager\nlet name = \"FileManager\"\n/// thermalState").isEmpty)
         }
 
-        @Test(arguments: ["let m = File.Manager()", "let d = Data(count: 4)", "let d = Data(contentsOfFile: path)", "let x = document.contentsOf"])
+        @Test(arguments: [
+            "let m = File.Manager()", "let d = Data(count: 4)", "let d = Data(contentsOfFile: path)", "let x = document.contentsOf", "let x = Process(name: a)", "let x = Text(contentsOf: url)",
+            "let x = Data.make(contentsOf: url)", "let x = a.b.init(contentsOf: url)", "let x = contentsOf", "let x: contentsOf",
+        ])
         func `near misses do not fire`(source: Swift::String) {
             #expect(`Lint.Rule.Owned.API Tests`.findings(source).isEmpty, "\(source)")
         }

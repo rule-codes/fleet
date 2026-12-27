@@ -107,4 +107,15 @@
             #expect(findings.count == 3)
         }
     }
+
+    extension `Lint.Rule Tests`.`unsafe storage visibility Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("open var a: UnsafePointer<Int>", 1), ("package var a: UnsafePointer<Int>", 0), ("public var a = UnsafePointer<Int>(b)", 0),
+            ("public var a: UnsafeRawPointer, b: Int, c: UnsafeRawBufferPointer", 2), ("@inlinable public var a: UnsafeMutableRawBufferPointer", 1),
+            ("public var a: UnsafeMutableBufferPointer<Int>", 1), ("public var a: UnsafePointers", 0),
+        ])
+        func `each stored pointer that is public and not marked unsafe is flagged`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`unsafe storage visibility Tests`.findings(in: source).count == count, "\(source)")
+        }
+    }
 #endif

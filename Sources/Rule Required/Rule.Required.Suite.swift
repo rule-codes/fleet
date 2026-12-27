@@ -6,42 +6,43 @@
             package let constraints: [Swift.String]
 
             package init?(demangled text: Swift.String) {
-                var depth = 0
-                var opened: [Swift.String.Index] = []
-                var generics: Swift.Range<Swift.String.Index>?
-                var parameters: Swift.String.Index?
-                var closed: Swift.String.Index?
+                var open: [Swift.Character] = []
+                var clause: Swift.String?
+                var generics: Swift.String?
+                var isCalled = false
+                var isClosed = false
                 var previous: Swift.Character?
                 for index in text.indices {
                     let character = text[index]
-                    defer { previous = character }
+                    let follows = isClosed
+                    isClosed = false
                     switch character {
-                    case "(" where depth == 0 && !text[index...].hasPrefix("(extension in "):
-                        if parameters == nil {
-                            parameters = index
-                            if let closed, text.index(after: closed) == index, let open = opened.last { generics = open..<closed }
-                        }
-                        depth += 1
+                    case "(" where open.isEmpty && !text[index...].hasPrefix("(extension in "):
+                        if !isCalled, follows { generics = clause }
+                        isCalled = true
+                        open.append(character)
 
-                    case "<" where depth == 0:
-                        opened.append(index)
-                        depth += 1
+                    case "<" where open.isEmpty:
+                        clause = ""
+                        open.append(character)
 
-                    case "<", "(", "[": depth += 1
+                    case "<", "(", "[": open.append(character)
+                    case ">" where previous == "-": break
 
-                    case ">" where previous != "-":
-                        depth -= 1
-                        if depth == 0 { closed = index }
+                    case ">", ")", "]":
+                        guard open.popLast() != nil else { return nil }
+                        isClosed = character == ">" && open.isEmpty
 
-                    case ")", "]": depth -= 1
                     default: break
                     }
+                    if !open.isEmpty { clause?.append(character) }
+                    previous = character
                 }
-                guard let generics, let clause = text[generics].firstRange(of: " where "), let arrow = Self.arrow(in: text) else { return nil }
-                let result = text[arrow...].drop { $0 == " " }
+                guard let generics, let clause = generics.firstRange(of: " where "), let result = Self.result(in: text)?.drop(while: { $0 == " " })
+                else { return nil }
                 guard result == "Swift.Bool" || result == "Swift.String?" || result.hasPrefix("[") || result.hasSuffix("Conformance.Violation?") else { return nil }
                 var found: [Swift.String] = []
-                for constraint in Self.split(text[clause.upperBound..<generics.upperBound]) {
+                for constraint in Self.split(generics[clause.upperBound...]) {
                     guard let colon = constraint.firstRange(of: ": ") else { continue }
                     let subject = constraint[..<colon.lowerBound]
                     let named = constraint[colon.upperBound...]
@@ -56,37 +57,47 @@
     }
 
     extension Rule.Required.Suite {
-        static func arrow(in text: Swift.String) -> Swift.String.Index? {
-            var depth = 0
+        static func result(in text: Swift.String) -> Swift.Substring? {
+            var open: [Swift.Character] = []
             var previous: Swift.Character?
-            var found: Swift.String.Index?
+            var found: Swift.Substring?
             for index in text.indices {
                 let character = text[index]
                 if character == ">", previous == "-" {
-                    if depth == 0 { found = text.index(after: index) }
+                    if open.isEmpty { found = text[index...].dropFirst() }
                 } else if "<([".contains(character) {
-                    depth += 1
+                    open.append(character)
                 } else if ">)]".contains(character) {
-                    depth -= 1
+                    guard open.popLast() != nil else { return nil }
                 }
                 previous = character
             }
             return found
         }
 
-        static func split(_ text: Swift.Substring) -> [Swift.Substring] {
-            var depth = 0
-            var parts: [Swift.Substring] = []
-            var start = text.startIndex
-            for index in text.indices {
-                let character = text[index]
-                if "<([".contains(character) { depth += 1 }
-                if ">)]".contains(character) { depth -= 1 }
-                guard character == ",", depth == 0 else { continue }
-                parts.append(text[start..<index])
-                start = text.index(index, offsetBy: 2, limitedBy: text.endIndex) ?? text.endIndex
+        static func type(in text: Swift.String, after mark: Swift.String) -> Swift.Substring? {
+            if let result = result(in: text) { return result }
+            guard let found = text.firstRange(of: mark) else { return nil }
+            return text[found.upperBound...]
+        }
+
+        static func split(_ text: Swift.Substring) -> [Swift.String] {
+            var open: [Swift.Character] = []
+            var previous: Swift.Character?
+            var parts: [Swift.String] = []
+            var part = ""
+            for character in text {
+                if "<([".contains(character) { open.append(character) }
+                if ")]".contains(character) || character == ">" && previous != "-" { open = open.dropLast() }
+                if character == ",", open.isEmpty {
+                    parts.append(part)
+                    part = ""
+                } else if character != " " || !part.isEmpty {
+                    part.append(character)
+                }
+                previous = character
             }
-            parts.append(text[start...])
+            parts.append(part)
             return parts
         }
 

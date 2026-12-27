@@ -21,7 +21,7 @@
 
         package var generatedPrefix: String? {
             guard let range = text.firstRange(of: Self.terminator) else { return nil }
-            return String(text[text.startIndex..<range.upperBound]) + "\n"
+            return String(text[..<range.upperBound]) + "\n"
         }
     }
 #endif

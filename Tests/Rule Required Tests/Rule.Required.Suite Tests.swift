@@ -18,6 +18,21 @@
             #expect(Rule.Required.Suite(demangled: raw)?.constraints == ["Swift.RawRepresentable"])
         }
 
+        @Test func `a list, a protocol with arguments and a second pair of commas are read`() {
+            #expect(Rule.Required.Suite(demangled: "Kit.law<A, B where A: Kit.P<B, [B]>, B: Kit.Q>(A, B) -> [Kit.Violation]")?.constraints == ["Kit.P<B, [B]>", "Kit.Q"])
+            #expect(Rule.Required.Suite(demangled: "Kit.law<A where A: Swift.Hashable,,B: Kit.Q>(A) -> Swift.Bool")?.constraints == ["Swift.Hashable", "Kit.Q"])
+            #expect(Rule.Required.Suite(demangled: "Kit.law<A, B where A: Kit.P<(B) -> B, B>, B: Kit.Q>(A, B) -> Swift.Bool")?.constraints == ["Kit.P<(B) -> B, B>", "Kit.Q"])
+        }
+
+        @Test(arguments: [
+            "Kit.law<A where A: ~Swift.Copyable>(A) -> Swift.Bool", "Kit.law<A where A == Swift.Int>(A) -> Swift.Bool", "Kit.law<A where A.B: Kit.P>(A) -> Swift.Bool",
+            "Kit.law<A>(A) -> Swift.Bool", "Kit.law<A where A: Kit.P>(A)", "Kit.law<A where A: Kit.P> (A) -> Swift.Bool", "",
+            "static Kit.> infix<A where A: Kit.P>(A, A) -> Swift.Bool", "static Kit.< infix<A where A: Kit.P>(A, A) -> Swift.Bool", "Kit.law<A where A: Kit.P>(A)) -> Swift.Bool",
+        ])
+        func `a function without a protocol its argument conforms to is no law suite`(demangled: Swift.String) {
+            #expect(Rule.Required.Suite(demangled: demangled) == nil)
+        }
+
         @Test func `a function that gives a value, or is not generic itself, is no law suite`() {
             #expect(Rule.Required.Suite(demangled: "static Kit.Coder.decode<A where A: Swift.Decodable>(A.Type) -> A") == nil)
             #expect(Rule.Required.Suite(demangled: "static (extension in Laws):Either.Either< where A: Swift.Equatable>.Laws.fold(Either.Either<A, B>) -> Swift.Bool") == nil)

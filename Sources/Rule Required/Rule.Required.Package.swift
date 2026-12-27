@@ -49,9 +49,10 @@
             for graph in input.graphs {
                 for symbol in graph.symbols where symbol.isDeclared {
                     guard symbol.location.hasPrefix(root), case let file = Swift.String(symbol.location.dropFirst(root.count)),
-                        input.sources[file] != nil, let path = Git::Git.Path(rawValue: file), seen.insert(symbol.identifier).inserted
+                        input.sources[file] != nil, let path = Git::Git.Path(rawValue: file),
+                        let line = Swift.Int(exactly: symbol.line.underlying), seen.insert(symbol.identifier).inserted
                     else { continue }
-                    declared.append(.init(symbol: symbol, file: path, line: Swift.Int(symbol.line.underlying)))
+                    declared.append(.init(symbol: symbol, file: path, line: line))
                     kinds[symbol.identifier] = symbol.kind
                 }
                 for relationship in graph.relationships {
@@ -152,7 +153,7 @@
         func requirement(_ entry: Declared) -> [Rule.Required.Owed] {
             let symbol = entry.symbol
             let met = Swift.Set(witnesses.filter { $0.value.contains(symbol.identifier) }.keys).union([symbol.identifier])
-            let isSuited = parents[symbol.identifier].map(isLawful) ?? false
+            let isSuited = parents[symbol.identifier].map(isLawful) == true
             if !isSuited, symbol.components.last == "body", Rule.Required.Conformance.isRendered(symbol.components.dropLast().joined(separator: ".")) {
                 return []
             }
@@ -174,7 +175,7 @@
                     let thrown = entry.symbol.declaration.firstRange(of: "throws(")
                 else { return false }
                 let type = entry.symbol.declaration[thrown.upperBound...].prefix { $0 != ")" }
-                return type.split(separator: ".").last.map { $0 == name } ?? false
+                return type.split(separator: ".").last.map { $0 == name } == true
             }
             return Swift.Set(found.map(\.symbol.identifier))
         }
@@ -218,19 +219,19 @@
 
         func isUniform(_ symbol: Compiler.Symbol) -> Swift.Bool {
             let signature = symbol.signature
-            guard let open = signature.firstIndex(of: "("), let close = signature.lastIndex(of: ")"), open < close else { return false }
-            let types = signature[signature.index(after: open)..<close].split(separator: ",").map { $0.drop { $0 != ":" } }
-            return types.allSatisfy { $0 == types[0] }
+            guard let close = signature.lastIndex(of: ")") else { return false }
+            let opened = signature[..<close].drop { $0 != "(" }
+            guard !opened.isEmpty else { return false }
+            return Swift.Set(opened.dropFirst().split(separator: ",").map { $0.drop { $0 != ":" } }).count <= 1
         }
 
         func isError(_ type: Swift.String) -> Swift.Bool { always[type]?.contains("s:s5ErrorP") == true }
 
         func result(_ symbol: Compiler.Symbol) -> Swift.String? {
             let signature = symbol.signature
-            guard let start = Rule.Required.Suite.arrow(in: signature) ?? signature.firstRange(of: ":")?.upperBound,
-                let open = signature[start...].firstIndex(of: "<"), let close = signature[open...].firstIndex(of: ">")
-            else { return nil }
-            return Swift.String(signature[signature.index(after: open)..<close])
+            guard let result = Rule.Required.Suite.type(in: signature, after: ":") else { return nil }
+            let reference = result.drop { $0 != "<" }.dropFirst()
+            return reference.contains(">") ? Swift.String(reference.prefix { $0 != ">" }) : nil
         }
 
         func isRendered(_ symbol: Compiler.Symbol) -> Swift.Bool {
@@ -243,7 +244,7 @@
         func owed() -> [Rule.Required.Owed] {
             var owed: [Rule.Required.Owed] = []
             var constants: [Swift.String: [Declared]] = [:]
-            var laws: [Swift.String: (type: Swift.String, conformance: (identifier: Swift.String, name: Swift.String), members: [Declared])] = [:]
+            var laws: [Swift.String: (type: Swift.String, conformance: (identifier: Swift.String, name: Swift.String), first: Declared)] = [:]
             var written: Swift.Set<Swift.String> = []
             var shown: [Swift.String: [Declared]] = [:]
             for entry in declared where isOwed(entry.symbol) {
@@ -278,7 +279,7 @@
                             for conformance in shared {
                                 let key = "\(parent)\n\(conformance.identifier)"
                                 written.insert(key)
-                                laws[key, default: (parent, conformance, [])].members.append(entry)
+                                if laws[key] == nil { laws[key] = (parent, conformance, entry) }
                             }
                             continue
                         }
@@ -330,22 +331,26 @@
                 let detail = raw ? "all its cases and raw values" : "all its cases, in order,"
                 owed.append(.init(entry.symbol.name, .snapshot, .all(cases, listed: type), detail, file: entry.file, line: entry.line))
             }
-            for entries in constants.values {
-                guard let first = entries.first else { continue }
-                let owner = first.symbol.components.dropLast().joined(separator: ".")
-                let names = entries.map { $0.symbol.components.last ?? "" }.joined(separator: ", ")
-                let needed = Swift.Set(entries.map(\.symbol.identifier))
-                let name = "\(owner.isEmpty ? "" : owner + ": ")\(names)"
-                owed.append(.init(name, .snapshot, .all(needed, listed: nil), "all these constants", file: first.file, line: first.line))
+            owed += constants.values.compactMap { entries in
+                entries.first.map { first in
+                    let owner = first.symbol.components.dropLast().joined(separator: ".")
+                    let names = entries.compactMap(\.symbol.components.last).joined(separator: ", ")
+                    let needed = Swift.Set(entries.map(\.symbol.identifier))
+                    let name = "\(owner.isEmpty ? "" : owner + ": ")\(names)"
+                    return .init(name, .snapshot, .all(needed, listed: nil), "all these constants", file: first.file, line: first.line)
+                }
             }
-            for entries in shown.values where !isProduct {
-                guard let first = entries.first else { continue }
-                let any = Swift.Set(entries.map(\.symbol.identifier))
-                owed.append(.init(first.symbol.name, .snapshot, .shown(any), first.symbol.name, file: first.file, line: first.line))
+            if !isProduct {
+                owed += shown.values.compactMap { entries in
+                    entries.first.map { first in
+                        let any = Swift.Set(entries.map(\.symbol.identifier))
+                        return .init(first.symbol.name, .snapshot, .shown(any), first.symbol.name, file: first.file, line: first.line)
+                    }
+                }
             }
             var pictured: Swift.Set<Swift.String> = []
             for law in laws.values.sorted(by: { $0.conformance.name < $1.conformance.name }) {
-                guard let first = law.members.first else { continue }
+                let first = law.first
                 if Rule.Required.Conformance.kind(of: law.conformance.name) == .snapshot, !pictured.insert(law.type).inserted { continue }
                 let owner = first.symbol.components.dropLast().joined(separator: ".")
                 let name = "\(owner): \(law.conformance.name)"
@@ -400,7 +405,11 @@
 
         func enclosing(_ type: Swift.String) -> [Swift.String] {
             var found = [type]
-            while let next = parents[found.last ?? type], !found.contains(next) { found.append(next) }
+            var last = type
+            while let next = parents[last], !found.contains(next) {
+                found.append(next)
+                last = next
+            }
             return found
         }
 

@@ -90,6 +90,7 @@
                         manifest: #".executableTarget(name: "SVG Generator")"#
                     ) == .generator
                 )
+                #expect(Class.of(repository: .init(owner: "rule-codes", name: "x"), manifest: #"name: "SVG Generation""#) == .generator)
             }
 
             @Test func `only the legal texts and the reproducers are assigned by name`() {
@@ -155,6 +156,28 @@
                         "!**/.benchmarks/", "!**/.snapshots/", "!**/Fixtures/MANIFEST.md",
                     ]
                 )
+            }
+
+            @Test func `a canon without its capability block is refused, and each refusal says what is missing`() {
+                typealias Render = Rule.CI.Canon.Gitignore.Render
+                #expect(throws: Render.Error.capabilityBlockAbsent) { try Render(canon: .init("/*\n\(Self.terminator)\n")) }
+                #expect(Render.Error.terminatorAbsent.message == "canon has no # ========== END CANONICAL ========== marker")
+                #expect(Render.Error.capabilityBlockAbsent.message == "canon has no closed capability admission block")
+            }
+
+            @Test func `a leaf is a folder with a name before its suffix`() {
+                typealias Nested = Rule.CI.Canon.Gitignore.Nested
+                #expect(["a-app", "a-server", "a-film", "a-cli"].allSatisfy(Nested.isLeaf))
+                #expect(!["-app", "app", "a-apps", "a", ""].contains(where: Nested.isLeaf))
+            }
+
+            @Test func `every nested package has its own policy, and no other folder`() {
+                typealias Nested = Rule.CI.Canon.Gitignore.Nested
+                #expect(
+                    Nested.policies(declarations: ["Package.swift", "Benchmarks/Package.swift", "Tests/Package.swift", "Tests/A/Package.swift"])
+                        == ["Tests/.gitignore": Nested.text, "Benchmarks/.gitignore": Nested.text]
+                )
+                #expect(Nested.policies(declarations: ["Package.swift"]) == [:])
             }
 
             @Test func `nested package policy is exact`() {

@@ -7,7 +7,8 @@
         package struct Span: Hashable, Sendable {
             package let name: Swift.String
             package let line: Swift.Int
-            package let lines: Swift.ClosedRange<Swift.Int>
+            package let first: Swift.Int
+            package let last: Swift.Int
             package let role: Role
             @Default(false)
             package let expects: Swift.Bool
@@ -18,5 +19,9 @@
             @Default(nil)
             package let body: Body?
         }
+    }
+
+    extension Rule.Required.Span {
+        func holds(_ line: Swift.Int) -> Swift.Bool { first <= line && line <= last }
     }
 #endif

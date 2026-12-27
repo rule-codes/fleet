@@ -41,6 +41,50 @@
             #expect(Self.bodies("protocol P { var a: Int { get }; func f() }") == ["a": .absent, "f": .absent])
         }
 
+        @Test(arguments: [
+            ("1.5", Rule.Required.Fact.Body.constant), ("true", .constant), ("nil", .constant), ("-1", .constant), ("(1, 2)", .constant), ("(1, f())", .written),
+            ("[:]", .constant), ("[1: \"a\"]", .constant), ("[1: f()]", .written), ("[f(): 1]", .written), ("[1, f()]", .written),
+            (".a", .constant), ("a.b", .written), ("A.b", .constant), ("a.init(1)", .constant), ("A<Int>(1)", .constant), ("`2`(1)", .constant),
+            ("A { 1 }", .written), ("A(f())", .written), ("[] as [A]", .constant), ("a as A", .written), ("1 + 1", .written), ("a", .written),
+            ("a()", .written), ("A()", .stored), ("A() {}", .written), ("{ 1 }", .written),
+        ])
+        func `the value of a static property is a constant, a call or an empty value`(value: Swift.String, body: Rule.Required.Fact.Body) {
+            #expect(Self.bodies("extension A { static let one = \(value) }") == ["one": body])
+            #expect(Self.bodies("let one = \(value)") == ["one": body])
+            #expect(Self.bodies("struct A { let one = \(value) }") == ["one": .stored])
+        }
+
+        @Test func `each kind of declaration is read, a pattern of several names is not`() {
+            let text = """
+                class A { class var a: Int; deinit { f() } }
+                actor B { deinit {}; func `g h`() {}; subscript(i: Int) -> Int { i } }
+                protocol C { init(); subscript(i: Int) -> Int { get } }
+                let (d, e) = (1, 2)
+                enum F { static func == (a: F, b: F) -> Bool { true } }
+                """
+            let facts = Rule.Required.facts(in: text)
+            #expect(facts.map(\.name) == ["a", "deinit", "deinit", "g h", "subscript", "init", "subscript", "=="])
+            #expect(facts.map(\.body) == [.stored, .written, .stored, .stored, .written, .absent, .absent, .written])
+            #expect(facts.map(\.line) == [1, 1, 2, 2, 2, 3, 3, 5])
+        }
+
+        @Test func `a deinitializer without a body is told from an empty one`() {
+            #expect(Self.bodies("class A { deinit }") == ["deinit": .absent])
+            #expect(Self.bodies("class A { deinit {} }") == ["deinit": .stored])
+        }
+
+        @Test(arguments: [("set {}", true), ("_modify { yield &b }", true), ("mutate { &b }", true), ("mutating get { 1 }", false), ("willSet {}", false)])
+        func `an accessor that writes makes a property settable`(accessor: Swift.String, settable: Swift.Bool) {
+            #expect(Rule.Required.facts(in: "struct A { var a: Int { get { b } \(accessor) } }").map(\.isSettable) == [settable])
+        }
+
+        @Test(arguments: [
+            "self.x = x; f()", "self.x = x; let y = 1", "x = x", "A.x = x", "self.x = y", "self.x += x", "self.x = f(x)", "self.x = x as A", "self = x",
+        ])
+        func `an initializer that does anything beside assigning its parameters has a body`(body: Swift.String) {
+            #expect(Self.bodies("struct A { init(x: Int) { \(body) } }") == ["init": .written])
+        }
+
         @Test func `a setter and a failable initializer are noted`() {
             let facts = Rule.Required.facts(in: "struct A { var a: Int { get { 1 } set { f(newValue) } }; init?(b: Int) { nil } }")
             #expect(facts.map(\.isSettable) == [true, false])

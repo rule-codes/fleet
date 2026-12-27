@@ -21,14 +21,17 @@
             expects = true
             for argument in node.arguments {
                 guard let sequence = argument.expression.as(SequenceExprSyntax.self) else { continue }
-                let elements = Swift.Array(sequence.elements)
-                for (index, element) in elements.enumerated() where element.as(BinaryOperatorExprSyntax.self)?.operator.text == "==" {
-                    let sides = [index - 1, index + 1].filter(elements.indices.contains)
-                    if sides.contains(where: { elements[$0].is(StringLiteralExprSyntax.self) || elements[$0].is(ArrayExprSyntax.self) }) { compares = true }
+                for (left, right) in zip(sequence.elements, sequence.elements.dropFirst())
+                where Self.isEquality(left) && Self.isWhole(right) || Self.isWhole(left) && Self.isEquality(right) {
+                    compares = true
                 }
             }
             return .visitChildren
         }
+
+        static func isEquality(_ element: ExprSyntax) -> Swift.Bool { element.as(BinaryOperatorExprSyntax.self)?.operator.text == "==" }
+
+        static func isWhole(_ element: ExprSyntax) -> Swift.Bool { element.is(StringLiteralExprSyntax.self) || element.is(ArrayExprSyntax.self) }
 
         override func visit(_ node: NilLiteralExprSyntax) -> SyntaxVisitorContinueKind {
             refuses = true

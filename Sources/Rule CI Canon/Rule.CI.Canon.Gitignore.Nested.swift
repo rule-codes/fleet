@@ -23,12 +23,9 @@
         }
 
         package static func policies(declarations: [String]) -> [String: String] {
-            Dictionary(
-                uniqueKeysWithValues: roots.compactMap { root in
-                    declarations.contains("\(root)/Package.swift")
-                        ? ("\(root)/.gitignore", text) : nil
-                }
-            )
+            roots.reduce(into: [:]) { policies, root in
+                if declarations.contains("\(root)/Package.swift") { policies["\(root)/.gitignore"] = text }
+            }
         }
     }
 #endif

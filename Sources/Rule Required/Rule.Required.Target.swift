@@ -14,9 +14,9 @@
     extension Rule.Required.Target {
         package func place(of file: Git::Git.Path, suffix: Swift.String = " Tests") -> Swift.String? {
             let file = file.description
-            let directory = directory.description
-            guard file.hasPrefix(directory + "/"), file.hasSuffix(".swift") else { return nil }
-            let stem = file.dropFirst(directory.count + 1).dropLast(6)
+            let folder = directory.description + "/"
+            guard file.hasPrefix(folder), file.hasSuffix(".swift") else { return nil }
+            let stem = file.dropFirst(folder.count).dropLast(6)
             return "Tests/\(name)\(suffix)/\(stem) Tests.swift"
         }
     }

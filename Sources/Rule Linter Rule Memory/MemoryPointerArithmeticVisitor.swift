@@ -45,14 +45,9 @@
         }
 
         private static func isWithinUnsafeExpression(_ node: Syntax) -> Bool {
-            var current: Syntax? = node.parent
-            while let candidate = current {
+            var current: Syntax? = node
+            while let candidate = current, !isItem(candidate) {
                 if candidate.is(UnsafeExprSyntax.self) { return true }
-                if candidate.is(CodeBlockItemSyntax.self)
-                    || candidate.is(MemberBlockItemSyntax.self)
-                {
-                    return false
-                }
                 current = candidate.parent
             }
             return false
@@ -60,17 +55,11 @@
 
         private static func hasAdjacentLastResortJustification(_ node: Syntax) -> Bool {
             var current: Syntax? = node
-            while let candidate = current {
-                if let item = candidate.as(CodeBlockItemSyntax.self) {
-                    return hasAdjacentJustificationComment(item.leadingTrivia)
-                }
-                if let member = candidate.as(MemberBlockItemSyntax.self) {
-                    return hasAdjacentJustificationComment(member.leadingTrivia)
-                }
-                current = candidate.parent
-            }
-            return false
+            while let candidate = current, !isItem(candidate) { current = candidate.parent }
+            return current.map { hasAdjacentJustificationComment($0.leadingTrivia) } == true
         }
+
+        private static func isItem(_ node: Syntax) -> Bool { node.is(CodeBlockItemSyntax.self) || node.is(MemberBlockItemSyntax.self) }
 
         private static func hasAdjacentJustificationComment(_ trivia: Trivia) -> Bool {
             memoryTriviaHasAdjacentComment(trivia) { body in

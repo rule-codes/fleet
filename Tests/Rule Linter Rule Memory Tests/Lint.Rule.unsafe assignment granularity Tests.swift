@@ -171,4 +171,14 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`unsafe assignment granularity Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("(unsafe a).b = unsafe c", 1), ("aPointer[0] = unsafe c", 1), ("unsafeBytes[0] = unsafe c", 1), ("a[pointer] = unsafe c", 0), ("a[b.pointee] = unsafe c", 1),
+            ("a.pointee += unsafe c", 0), ("a.pointee == unsafe c", 0), ("a.pointee = b + c", 0), ("a.pointee = b = unsafe c", 0),
+        ])
+        func `the destination is unsafe by what it names`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`unsafe assignment granularity Tests`.findings(in: source).count == count, "\(source)")
+        }
+    }
 #endif

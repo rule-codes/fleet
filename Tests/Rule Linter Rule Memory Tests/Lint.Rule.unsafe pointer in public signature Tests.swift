@@ -106,4 +106,46 @@
             #expect(`Lint.Rule Tests`.`unsafe pointer in public signature Tests`.findings(source).count == 2)
         }
     }
+
+    extension `Lint.Rule Tests`.`unsafe pointer in public signature Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("open class A { open func f() -> UnsafeRawPointer { a } }", 1),
+            ("public protocol P { associatedtype A; subscript(i: Int) -> UnsafeRawPointer { get } }", 1),
+            ("protocol P { func f() -> UnsafeRawPointer }", 0),
+            ("public extension A { private func f() -> UnsafeRawPointer { a } }", 0),
+            ("private extension A { public func f() -> UnsafeRawPointer { a } }", 1),
+            ("public struct A { public struct B { public func f() -> UnsafeRawPointer { a } } }", 1),
+            ("public struct A { struct B { public func f() -> UnsafeRawPointer { a } } }", 0),
+            ("public func f() { public func g() -> UnsafeRawPointer { a } }", 0),
+            ("public struct A { public private(set) var a: UnsafeRawPointer }", 1),
+            ("public struct A { package var a: UnsafeRawPointer }", 0),
+            ("public struct A { fileprivate var a: UnsafeRawPointer }", 0),
+            ("public struct A { public static var a: UnsafeRawPointer }", 1),
+            ("public struct A { static public var a: UnsafeRawPointer }", 1),
+            ("public var a = UnsafeRawPointer(b)", 0),
+            ("public var a: UnsafeRawPointers", 0),
+            ("public var a: NotUnsafeRawPointer", 0),
+            ("enum A { case a(UnsafeRawPointer) }", 0),
+            ("@unsafe public enum A { case a(UnsafeRawPointer) }", 0),
+            ("public enum A { case a(Int) }", 0),
+            ("public struct A { public init(a: Int) {} }", 0),
+            ("extension Unsafe { public func f() -> UnsafeRawPointer { a } }", 1),
+            ("extension A.UnsafePointer<Int> { public func f() -> UnsafeRawPointer { a } }", 0),
+            ("public let a: () -> Void = { let b: UnsafeRawPointer }", 0),
+            ("let a = { public func f() -> UnsafeRawPointer { a } }", 0),
+            ("var a: Int { public func f() -> UnsafeRawPointer { a } }", 0),
+            ("do { public func f() -> UnsafeRawPointer { a } }", 0),
+            ("run { public func f() -> UnsafeRawPointer { a } }", 0),
+            ("#if os(Linux)\n@unsafe\n#endif\npublic func f() -> UnsafeRawPointer { a }", 1),
+            ("#if os(Linux)\npublic func f() -> UnsafeRawPointer { a }\n#endif", 1),
+        ])
+        func `a pointer is flagged where a user of the package can reach its signature`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`unsafe pointer in public signature Tests`.findings(source).count == count, "\(source)")
+        }
+
+        @Test(arguments: [("Sources/X/X.swift", 1), ("Kit/Sources/X/X.swift", 1), ("X.swift", 0), ("MySources/X.swift", 0)])
+        func `only sources are judged`(file: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`unsafe pointer in public signature Tests`.findings("public func f(_ p: UnsafeRawPointer) {}", file: file).count == count, "\(file)")
+        }
+    }
 #endif

@@ -59,9 +59,12 @@
             guard let target = Lint.Framework.target(of: path) else { return false }
             if apple.contains(target) { return true }
             let words = target.split(separator: " ").map(Swift::String.init)
-            return words.indices.dropFirst().contains { start in
-                (start..<words.endIndex).contains { end in apple.contains(words[start...end].joined()) }
+            var joined: [Swift::String] = []
+            for word in words.dropFirst() {
+                joined = joined.map { $0 + word } + [word]
+                if joined.contains(where: apple.contains) { return true }
             }
+            return false
         }
 
         package static func target(of path: Path::Path) -> Swift::String? {
@@ -87,7 +90,7 @@
         package static let layers = Lint.Rule.measured { source, severity in
             guard let target = Lint.Scope.Target.name(of: source.path) else { return [] }
             let presentation = target.hasSuffix(" Feature") || target.hasSuffix(" SwiftUI")
-            let adapter = target.split(separator: " ").last.map { Lint.Framework.apple.contains(Swift::String($0)) } ?? false
+            let adapter = target.split(separator: " ").last.map { Lint.Framework.apple.contains(Swift::String($0)) } == true
             guard presentation || (adapter && target.contains(" ")) else { return [] }
             return Lint.Syntax.collect(ImportDeclSyntax.self, in: source.tree).compactMap { node -> Diagnostic.Record? in
                 guard let module = node.path.first?.name.text,

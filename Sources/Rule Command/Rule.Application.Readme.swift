@@ -95,8 +95,9 @@
                     found nothing, 1 when it found something, and 2 when it could not run.
 
                     The family of a README says which checks `rule codes ci -- package validate` holds it to. It is stated \
-                    per repository in rule.codes' inventory, as the field readme of the signed-in tool census_state; a \
-                    repository with none stated gets the finding README-family-unset. The families:
+                    per repository in rule.codes' inventory, as the field readme of the signed-in tool census_state; where \
+                    none is stated, a repository whose Package.swift offers a product is held to E, and any other \
+                    gets the finding README-family-unset. The families:
 
                     """ + Rule.CI.Validation.Readme.Family.help
             )

@@ -293,6 +293,13 @@
         }
     }
 
+    extension Rule.CI.Validation.Readme.Family {
+        package static func holding(stated: String?, offersProduct: Bool) -> Self? {
+            if let stated { return Self(rawValue: stated) }
+            return offersProduct ? .package : nil
+        }
+    }
+
     extension Rule.CI.Validation.Readme {
         static let statusValues: Set<String> = [
             "Pre-implementation", "Namespace-reservation", "Unnecessary", "Archived",

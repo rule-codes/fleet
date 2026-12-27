@@ -2,7 +2,7 @@
     internal import Cardinal
     package import Git
     internal import JSON
-    internal import Rule
+    package import Rule
     internal import Rule_Counted
     package import Sweep
 
@@ -76,6 +76,14 @@
             guard !platforms.isEmpty, !platforms.contains(platform) else { return nil }
             let detail = "its inventory row names platforms \(platforms.joined(separator: ",")), not \(platform)"
             return .init(name: name, owner: owner, sha: sha, state: .offplatform, detail: Swift.String(detail.prefix(300)), lines: [])
+        }
+
+        package static func stated(in row: Rule.Inventory.Row?) -> [Swift.String] {
+            guard let row else { return [] }
+            let fields = [("readme", row.readme), ("class", row.kind), ("matches", row.matches), ("baseline", row.baseline)]
+            return fields.compactMap { field, value in
+                value.map { "\(field):\($0.split(whereSeparator: \.isWhitespace).joined(separator: "_"))" }
+            }
         }
 
         package static func validate(name: Swift.String, owner: Swift.String, sha: Git.Object.ID, status: Swift.Int, output: Swift.String) -> Sweep::Sweep.Check {

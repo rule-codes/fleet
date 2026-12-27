@@ -149,17 +149,25 @@
             let validateFile = "\(work)/validate-\(shard).jsonl"
             var allocations = ""
             var validate = ""
-            let checks = (
-                allocations: Rule.Application.Sweep.Measuring.check(.allocations, [Rule.Application.Compose.platformName]),
-                validate: Rule.Application.Sweep.Measuring.check(.validate, [Rule.Application.Compose.platformName])
-            )
+            let allocationsCheck = Rule.Application.Sweep.Measuring.check(.allocations, [Rule.Application.Compose.platformName])
+            let inventoryFile = "\(work)/inventory.json"
+            var inventory: Rule::Rule.Inventory?
+            if File(try Rule.Application.Compose.path(inventoryFile)).stat.isFile {
+                inventory = try await Rule::Rule.Inventory.obtain(inventoryFile)
+            }
+            func validating(_ name: Swift.String, _ head: Rule.Application.Sweep.Head) -> Swift.String {
+                Rule.Application.Sweep.Measuring.check(
+                    .validate,
+                    [Rule.Application.Compose.platformName] + Rule::Rule.Sweep.Checks.stated(in: inventory?["\(head.owner)/\(name)"])
+                )
+            }
             func measured(_ name: Swift.String, _ check: Swift.String) -> Sweep::Sweep.Measurement? {
                 measuring.measurement(of: name, check: check, roots: ["\(build)/allocations"], checkouts: "\(build)/allocations/.build/checkouts")
             }
             func notrun(_ name: Swift.String, _ head: Rule.Application.Sweep.Head, _ detail: Swift.String) throws(Rule::Rule.Error) {
                 var lines = Rule::Rule.Sweep.Checks.notrun(name: name, owner: head.owner, sha: try head.commit(of: name), detail: detail)
-                lines.allocations.measurement = measured(name, checks.allocations)
-                lines.validate.measurement = measured(name, checks.validate)
+                lines.allocations.measurement = measured(name, allocationsCheck)
+                lines.validate.measurement = measured(name, validating(name, head))
                 allocations += lines.allocations.json.serialize() + "\n"
                 validate += lines.validate.json.serialize() + "\n"
                 unused += Rule::Rule.Sweep.Unused.notrun(name: name, sha: Git.Object.ID(rawValue: head.sha), detail: detail).owned(by: head.owner).serialize() + "\n"
@@ -172,7 +180,7 @@
                 let head = heads[name] ?? .init(sha: "")
                 let sha = head.sha
                 let commit = try head.commit(of: name)
-                if let kept = try listed?.lines(of: name, owner: head.owner, checks: [("allocations", checks.allocations), ("validate", checks.validate)]) {
+                if let kept = try listed?.lines(of: name, owner: head.owner, checks: [("allocations", allocationsCheck), ("validate", validating(name, head))]) {
                     allocations += kept[0].reused(at: commit).serialize() + "\n"
                     validate += kept[1].reused(at: commit).serialize() + "\n"
                     try Rule.Application.Compose.write(allocations, at: allocationsFile)
@@ -273,10 +281,10 @@
                     counted = Rule::Rule.Sweep.Checks.notrun(name: name, owner: head.owner, sha: commit, detail: Self.unpinned + unpinned).allocations
                 }
                 var validated = Rule::Rule.Sweep.Checks.validate(name: name, owner: head.owner, sha: commit, status: package.code, output: package.out + package.err)
-                counted.measurement = measured(name, checks.allocations)
-                validated.measurement = measured(name, checks.validate)
-                try listed?.keep(counted.json, as: "allocations", of: name, owner: head.owner, check: checks.allocations)
-                try listed?.keep(validated.json, as: "validate", of: name, owner: head.owner, check: checks.validate)
+                counted.measurement = measured(name, allocationsCheck)
+                validated.measurement = measured(name, validating(name, head))
+                try listed?.keep(counted.json, as: "allocations", of: name, owner: head.owner, check: allocationsCheck)
+                try listed?.keep(validated.json, as: "validate", of: name, owner: head.owner, check: validating(name, head))
                 allocations += counted.json.serialize() + "\n"
                 validate += validated.json.serialize() + "\n"
                 unused += named.line.owned(by: head.owner).serialize() + "\n"

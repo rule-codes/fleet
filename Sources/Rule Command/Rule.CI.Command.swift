@@ -150,7 +150,8 @@
             } catch {
                 refuse("package validate could not read the tracked paths: \(error)")
             }
-            if readmeFindings(repository: repository, root: root, family: row?.readme) { refused = true }
+            let family = Rule.CI.Validation.Readme.Family.holding(stated: row?.readme, offersProduct: !evaluation.products.isEmpty)
+            if readmeFindings(repository: repository, root: root, family: family?.rawValue) { refused = true }
 
             if refused { terminate(1) }
         }

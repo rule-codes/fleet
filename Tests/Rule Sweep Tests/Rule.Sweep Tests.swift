@@ -535,6 +535,13 @@
             #expect(added.names == ["b", "a", "e"])
         }
 
+        @Test func `a newly stated readme family changes what validate was held to`() throws {
+            let slug = try #require(Rule.Repository.Slug("rule-forks/example"))
+            #expect(Rule.Sweep.Checks.stated(in: .init(repository: slug)).isEmpty)
+            #expect(Rule.Sweep.Checks.stated(in: .init(repository: slug, readme: "E")) == ["readme:E"])
+            #expect(Rule.Sweep.Checks.stated(in: nil).isEmpty)
+        }
+
         @Test func `the linux-default sweep builds a package that runs on Linux and excepts one that names other platforms`() {
             let nodes: [Node] = [
                 .init(name: "a", kind: .atom, files: 3, dependencies: []),

@@ -39,7 +39,7 @@
                 "Choose it for shared workflows, configuration or instructions, which nobody installs."
 
             case .package:
-                "Choose it for every repository whose Package.swift offers a product, a fork included."
+                "It holds, unstated, for every repository whose Package.swift offers a product, a fork included."
 
             case .placeholder:
                 "Choose it for a reserved name or a retired repository. Its README may be absent; one that is there "

@@ -30,6 +30,14 @@
                 #expect(findings.map(\.rule) == ["README-family-unset"])
             }
 
+            @Test func `an unstated family is E where the package offers a product`() {
+                typealias Family = Rule.CI.Validation.Readme.Family
+                #expect(Family.holding(stated: nil, offersProduct: true) == .package)
+                #expect(Family.holding(stated: nil, offersProduct: false) == nil)
+                #expect(Family.holding(stated: "A", offersProduct: true) == .free)
+                #expect(Family.holding(stated: "unknown", offersProduct: true) == nil)
+            }
+
             @Test func `a missing family E readme is a presence finding`() throws {
                 let repository = Scratch()
                 let findings = try Rule.CI.Validation.Readme(family: "E").findings(in: repository.subject)

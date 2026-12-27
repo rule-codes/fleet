@@ -257,7 +257,7 @@
         static func fallbacks(
             of accepted: Rule::Rule.Fork.Accepted,
             packages: Rule::Rule.Inventory,
-            state: @Sendable (Rule.Application.Issue) async -> Rule.Application.Issue.State = { await Self.state(of: $0) }
+            state: @Sendable (Rule.Application.Issue) async -> Rule.Application.Issue.State = { await Rule.Application.Issue.state(of: $0) }
         ) async -> [Rule::Rule.Fork.Fallback] {
             var states: [Rule.Application.Issue: Rule.Application.Issue.State] = [:]
             var fallbacks: [Rule::Rule.Fork.Fallback] = []
@@ -285,23 +285,6 @@
         static func isPackage(_ repository: Swift.String, in packages: Rule::Rule.Inventory) -> Swift.Bool {
             guard let row = packages[repository], !row.archived else { return false }
             return row.repository.owner.lowercased() == "rule-codes" && row.kind != "control" && row.kind != "none"
-        }
-
-        static func state(of issue: Rule.Application.Issue) async -> Rule.Application.Issue.State {
-            let state = await Rule.Application.Issue.state(of: issue)
-            guard state == .unread else { return state }
-            let address = "https://api.github.com/repos/\(issue.repository)/issues/\(issue.number)"
-            do throws(Rule::Rule.Error) {
-                let answer = try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in try Rule.Inventory.attempt(address) }
-                return Self.state(answer: answer.text, said: answer.said)
-            } catch {
-                return .unread
-            }
-        }
-
-        static func state(answer: Swift.String?, said: Swift.String) -> Rule.Application.Issue.State {
-            guard let answer else { return said.contains("returned error: 404") ? .closed : .unread }
-            return Rule.Application.Sweep.Start.parsed(answer).flatMap { Rule.Application.Issue.State(rawValue: Swift.String($0["state"])) } ?? .unread
         }
     }
 

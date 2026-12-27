@@ -30,7 +30,7 @@
 
         static func fault(
             in reason: Rule::Rule.Reason,
-            state: @Sendable (Rule.Application.Issue) async -> Rule.Application.Issue.State = { await Rule.Application.Fork.state(of: $0) }
+            state: @Sendable (Rule.Application.Issue) async -> Rule.Application.Issue.State = { await Rule.Application.Issue.state(of: $0) }
         ) async -> Swift.String? {
             let issues = Rule.Application.Issue.named(in: reason.text) + Rule.Application.Issue.linked(in: reason.text)
             guard !issues.isEmpty else { return "its reason names no issue as owner/name#number or its URL" }

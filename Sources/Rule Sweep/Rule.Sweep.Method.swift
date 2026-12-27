@@ -14,12 +14,13 @@
             case coverage
             case conformances
             case laws
+            case standard
         }
     }
 
     extension Rule.Sweep.Method {
         package var prefixes: [Swift.String] {
-            guard self != .tests, self != .package else { return [] }
+            guard self != .tests, self != .package, self != .standard else { return [] }
             let command = "Sources/Rule Command/Rule.Application."
             let keying = [
                 "Rule Sweep/Rule.Sweep.Method", "Rule Sweep/Rule.Sweep.Subject", "Rule Sweep/Rule.Sweep.Lint.Identity", "Rule Command/Rule.Application.Sweep.Measuring",
@@ -31,7 +32,7 @@
             let reporting = ["Sources/Rule Sweep/Rule.Sweep.Reports", command + "Sweep.Reports", command + "Sweep.swift"]
             let deciding: [Swift.String] =
                 switch self {
-                case .tests, .package:
+                case .tests, .package, .standard:
                     []
 
                 case .allocations:
@@ -50,7 +51,10 @@
                     reporting
 
                 case .readme:
-                    reporting + [command + "Readme", command + "Laws", "Sources/Rule Readme/", "Sources/Rule Laws/", "Sources/Rule/Rule.Inventory", "Sources/Rule Sweep/Rule.Sweep.Checks"]
+                    reporting + [
+                        command + "Readme", command + "Laws", "Sources/Rule Readme/", "Sources/Rule Standard/", "Sources/Rule Laws/", "Sources/Rule/Rule.Inventory",
+                        "Sources/Rule Sweep/Rule.Sweep.Checks",
+                    ]
 
                 case .coverage:
                     reporting + [

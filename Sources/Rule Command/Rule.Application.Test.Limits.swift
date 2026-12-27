@@ -133,7 +133,11 @@
         }
 
         func runners(in directory: Swift.String, _ configuration: Configuration = .release) throws(Rule::Rule.Error) -> [Runner] {
-            let products = "\(root)/\(directory)/.build/out/Products"
+            try Self.runners(built: "\(root)/\(directory)/.build", configuration)
+        }
+
+        static func runners(built scratch: Swift.String, _ configuration: Configuration) throws(Rule::Rule.Error) -> [Runner] {
+            let products = "\(scratch)/out/Products"
             guard File.System.Stat.exists(at: try Rule.Application.Compose.path(products)) else { return [] }
             let suffix = "-test-runner"
             var runners: [Runner] = []

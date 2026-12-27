@@ -15,6 +15,7 @@
     import Rule_Counted
     import Rule_Laws
     import Rule_Readme
+    import Rule_Standard
 
     extension Rule.Application {
         @Memberwise
@@ -55,7 +56,8 @@
                     repository of rule-forks keeps a README of its own, by the judgement text rule-codes-forks: --check \
                     has nothing to judge there (state empty), and the generator writes none. Those two sections of README.md \
                     stay word for word at the end of the generated README, `## Left out` first: it lists what the \
-                    package leaves out of what it implements, with the reason, and `## Notice` holds the licence \
+                    package leaves out of what it implements, with the reason (written from \(Rule::Rule.Standard.file) where the package has \
+                    that file, in place of by hand), and `## Notice` holds the licence \
                     notices of third-party code. Where README.md has one of them no more, the section of the newest \
                     commit of README.md that held it comes back; a package that never had one gets none. A repository \
                     with no interface record gets no Interface section. --local makes both \
@@ -229,7 +231,9 @@
             }
             let path = try Rule.Application.Compose.path("README.md")
             let existing = File(path).stat.isFile ? try Rule.Application.Rename.text(at: path) : nil
-            let recovered = Rule::Rule.Readme.Kept.allCases.filter { $0.section(in: existing) == nil }.compactMap(Self.earlier)
+            let stated = try Rule.Application.Compose.path(Rule::Rule.Standard.file)
+            let standard = File(stated).stat.isFile ? try Rule::Rule.Standard(parsing: Rule.Application.Rename.text(at: stated)) : nil
+            let recovered = Rule::Rule.Readme.Kept.allCases.filter { ($0 != .leftOut || standard == nil) && $0.section(in: existing) == nil }.compactMap(Self.earlier)
             let earlier = recovered.isEmpty ? nil : recovered.joined(separator: "\n\n")
             let generated = Rule::Rule.Readme.render(
                 repository: slug,
@@ -241,6 +245,7 @@
                 laws: laws,
                 clashes: try Rule::Rule.Readme.Clash.stated(row?.clash, of: slug),
                 carried: carried,
+                standard: standard,
                 existing: existing,
                 earlier: earlier,
                 released: version

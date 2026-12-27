@@ -125,16 +125,31 @@
             let lawless = Swift.Int(package["without laws"]) ?? 0
             let counts =
                 "\(lawless) of \(Swift.Int(package["protocols"]) ?? 0) protocols have no law function; \(never) of \(Swift.Int(package["laws"]) ?? 0) law functions never ran"
-            let found = findings(in: output)
+            return line(name: name, owner: owner, sha: sha, state: state, detail: listed(findings(in: output), after: counts, by: ", "), limit: 1000)
+        }
+
+        package static func standard(name: Swift.String, owner: Swift.String, sha: Git.Object.ID, status: Swift.Int, output: Swift.String, error: Swift.String) -> Sweep::Sweep.Check {
+            let said = Rule.Sweep.Checks.objects(output)
+            guard status <= 1, let total = said.last, let state = Sweep::Sweep.State(rawValue: Swift.String(total["state"])), [.green, .red].contains(state) else {
+                return line(name: name, owner: owner, sha: sha, state: .notrun, detail: why(error, "rule codes standard --json", status))
+            }
+            func count(_ key: Swift.String) -> Swift.Int { Swift.Int(total[key]) ?? 0 }
+            let counts =
+                "\(Swift.String(total["document"])): \(count("clauses")) parts, \(count("shown")) shown, \(count("left out")) left out, \(count("not done yet")) not done yet"
+            let found = said.map { Swift.String($0["finding"]) }.filter { !$0.isEmpty }
+            return line(name: name, owner: owner, sha: sha, state: state, detail: listed(found, after: counts, by: "; "), limit: 1000)
+        }
+
+        static func listed(_ found: [Swift.String], after counts: Swift.String, by separator: Swift.String) -> Swift.String {
             var detail = counts
             for (index, finding) in found.enumerated() {
                 guard detail.count + finding.count <= 950 else {
                     detail += "; and \(found.count - index) more"
                     break
                 }
-                detail += (index == 0 ? ": " : ", ") + finding
+                detail += (index == 0 ? ": " : separator) + finding
             }
-            return line(name: name, owner: owner, sha: sha, state: state, detail: detail, limit: 1000)
+            return detail
         }
 
         static func findings(in output: Swift.String) -> [Swift.String] {

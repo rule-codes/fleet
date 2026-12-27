@@ -1,4 +1,5 @@
 #if Command
+    import JSON
     import Rule
 
     extension Rule.Application {
@@ -30,8 +31,19 @@
             let answer = await Rule.Application.Sweep.Claim.gh(
                 ["api", "repos/\(issue.repository)/issues/\(issue.number)", "--jq", ".state"]
             )
-            guard answer.code == 0 else { return .unread }
-            return answer.out.split(whereSeparator: \.isWhitespace).first.flatMap { State(rawValue: Swift.String($0)) } ?? .unread
+            if answer.code == 0, let said = answer.out.split(whereSeparator: \.isWhitespace).first, let state = State(rawValue: Swift.String(said)) { return state }
+            let address = "https://api.github.com/repos/\(issue.repository)/issues/\(issue.number)"
+            do throws(Rule::Rule.Error) {
+                let read = try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in try Rule.Inventory.attempt(address) }
+                return Self.state(answer: read.text, said: read.said)
+            } catch {
+                return .unread
+            }
+        }
+
+        static func state(answer: Swift.String?, said: Swift.String) -> State {
+            guard let answer else { return said.contains("returned error: 404") ? .closed : .unread }
+            return Rule.Application.Sweep.Start.parsed(answer).flatMap { State(rawValue: Swift.String($0["state"])) } ?? .unread
         }
     }
 #endif

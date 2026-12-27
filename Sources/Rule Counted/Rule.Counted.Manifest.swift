@@ -38,6 +38,10 @@
             return names
         }
 
+        package var tests: [Swift.String] {
+            Self.calls(in: Parser.parse(source: text)).filter { Self.member($0) == "testTarget" }.compactMap { Self.argument($0, "name").flatMap(Self.literal) }
+        }
+
         package var locations: [Swift.String: Swift.String] {
             var locations: [Swift.String: Swift.String] = [:]
             for call in Self.calls(in: Parser.parse(source: text)) where Self.member(call) == "package" {

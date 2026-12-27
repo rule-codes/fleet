@@ -54,11 +54,11 @@
         }
 
         @Test func `an issue's state is read from GitHub's answer, one that is not there is not open, and no answer is unread`() {
-            #expect(Fork.state(answer: #"{"number":7,"state":"open"}"#, said: "") == .open)
-            #expect(Fork.state(answer: #"{"number":7,"state":"closed"}"#, said: "") == .closed)
-            #expect(Fork.state(answer: "no json", said: "") == .unread)
-            #expect(Fork.state(answer: nil, said: "curl: (22) The requested URL returned error: 404") == .closed)
-            #expect(Fork.state(answer: nil, said: "curl: (22) The requested URL returned error: 403") == .unread)
+            #expect(Rule.Application.Issue.state(answer: #"{"number":7,"state":"open"}"#, said: "") == .open)
+            #expect(Rule.Application.Issue.state(answer: #"{"number":7,"state":"closed"}"#, said: "") == .closed)
+            #expect(Rule.Application.Issue.state(answer: "no json", said: "") == .unread)
+            #expect(Rule.Application.Issue.state(answer: nil, said: "curl: (22) The requested URL returned error: 404") == .closed)
+            #expect(Rule.Application.Issue.state(answer: nil, said: "curl: (22) The requested URL returned error: 403") == .unread)
         }
     }
 #endif

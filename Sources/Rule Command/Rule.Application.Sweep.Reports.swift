@@ -12,6 +12,7 @@
     import Product_Macro
     package import Rule
     import Rule_Composition
+    import Rule_Standard
     import Rule_Sweep
     import Sweep
 
@@ -29,6 +30,7 @@
             package var tests: Swift.String = ""
             package var seccomp: Swift.String = ""
             package var image: Swift.String = ""
+            package var full: Swift.Bool = false
         }
     }
 
@@ -36,19 +38,21 @@
         package static var configuration: Command::Command.Configuration {
             .init(
                 name: "reports",
-                abstract: "Run the checks interface, readme, coverage, laws and conformances of the repositories of one shard at the sweep's heads.",
+                abstract: "Run the checks interface, readme, coverage, laws, conformances and standard of the repositories of one shard at the sweep's heads.",
                 discussion: """
                     The work directory holds checks.json ({"shards": [[names]]}, which `rule codes sweep choose \
                     --checks` writes) and heads.json (rule-codes/Issues#134). Each repository of the shard is fetched \
                     into <work>/reportfleet, its dependencies are taken at their commits of heads.json (fetched into \
-                    <work>/reportpinned and given to SwiftPM as mirrors), and five commands run in it, each for at most 30 minutes: census \
+                    <work>/reportpinned and given to SwiftPM as mirrors), and six commands run in it, each for at most 30 minutes: census \
                     interface with --census, rule codes readme --check --json against the interface census just read \
                     (against the record rule.codes holds where it could not be read), rule codes coverage --json, \
-                    rule codes laws --built --json on the record coverage made, and \
-                    rule codes conformances --json, the last three with one build directory for the shard at \
-                    <work>/reportbuild. It writes one line for each repository to \
+                    rule codes laws --built --json on the record coverage made, \
+                    rule codes conformances --json and rule codes standard --json, the last four with one build directory for the shard at \
+                    <work>/reportbuild. The last runs only for a repository with \(Rule::Rule.Standard.file); one without it is empty. Nor does it run where \
+                    Package.swift, Sources, Tests, the compiler and the check's revision are those of the line that <work>/last.json, \
+                    the platform's state, keeps under standard: that line counts again at the new head. With --full it runs all the same. It writes one line for each repository to \
                     <work>/interface-<shard>.jsonl, <work>/readme-<shard>.jsonl, <work>/coverage-<shard>.jsonl, \
-                    <work>/laws-<shard>.jsonl and <work>/conformances-<shard>.jsonl, \
+                    <work>/laws-<shard>.jsonl, <work>/conformances-<shard>.jsonl and <work>/standard-<shard>.jsonl, \
                     in the shape census record reads, each with the key of what it was measured on (none without a \
                     graph.json that names the repository), and each command's output to <work>/reportlogs. A README that is not \
                     the generated one, and holds no text of a person that the generator would lose, is made anew as \
@@ -108,6 +112,7 @@
                     placeholder: "names",
                     help: .init(abstract: "Count the tests of these repositories (separated by spaces) and of those below them.")
                 )
+                Command::Command.Flag(\.full, name: .long(.literal("full")), help: .init(abstract: "Reuse no line of the check standard."))
                 Command::Command.Positional<Self, Swift.Int>(\.shard, name: "shard", placeholder: "shard", help: .init(abstract: "The shard, counted from 1."))
             }
         }
@@ -155,9 +160,11 @@
                 readme: "\(work)/readme-\(shard).jsonl",
                 coverage: "\(work)/coverage-\(shard).jsonl",
                 laws: "\(work)/laws-\(shard).jsonl",
-                conformances: "\(work)/conformances-\(shard).jsonl"
+                conformances: "\(work)/conformances-\(shard).jsonl",
+                standard: "\(work)/standard-\(shard).jsonl"
             )
-            var written = (interface: "", readme: "", coverage: "", laws: "", conformances: "")
+            var written = (interface: "", readme: "", coverage: "", laws: "", conformances: "", standard: "")
+            let last = full ? JSON.null : try Self.last(in: work)
             let counted = Self.counted(tests, work: work)
             if !counted.isEmpty { try Rule.Application.Compose.make("\(records)/tests") }
             var graph: [Rule::Rule.Composition.Plan.Node] = []
@@ -198,6 +205,7 @@
                         fleet: fleet,
                         pinned: pinned,
                         measuring: measuring,
+                        last: last[name],
                         logs: logs,
                         build: build,
                         records: records,
@@ -218,13 +226,15 @@
                 written.coverage += lines.coverage.json.serialize() + "\n"
                 written.laws += lines.laws.json.serialize() + "\n"
                 written.conformances += lines.conformances.json.serialize() + "\n"
+                written.standard += lines.standard.json.serialize() + "\n"
                 try Rule.Application.Compose.write(written.interface, at: files.interface)
                 try Rule.Application.Compose.write(written.readme, at: files.readme)
                 try Rule.Application.Compose.write(written.coverage, at: files.coverage)
                 try Rule.Application.Compose.write(written.laws, at: files.laws)
                 try Rule.Application.Compose.write(written.conformances, at: files.conformances)
+                try Rule.Application.Compose.write(written.standard, at: files.standard)
                 print(
-                    "\(name): interface \(lines.interface.state), readme \(lines.readme.check.state), coverage \(lines.coverage.state) (\(lines.coverage.detail)), laws \(lines.laws.state) (\(lines.laws.detail)), conformances \(lines.conformances.state) (\(lines.conformances.detail))"
+                    "\(name): interface \(lines.interface.state), readme \(lines.readme.check.state), coverage \(lines.coverage.state) (\(lines.coverage.detail)), laws \(lines.laws.state) (\(lines.laws.detail)), conformances \(lines.conformances.state) (\(lines.conformances.detail)), standard \(lines.standard.state) (\(lines.standard.detail))"
                 )
             }
             print("shard \(shard): \(names.count) repositories in \((Swift.ContinuousClock.now - started).components.seconds) s")
@@ -239,6 +249,7 @@
             fleet: Swift.String,
             pinned: Rule.Application.Sweep.Pinned,
             measuring: Rule.Application.Sweep.Measuring,
+            last: JSON,
             logs: Swift.String,
             build: Swift.String,
             records: Swift.String,
@@ -297,12 +308,15 @@
             )
             interface.measurement = Self.measurement(.interface, of: name, by: measuring, roots: [root], checkouts: "\(root)/.build/checkouts")
             readme.check.measurement = Self.measurement(.readme, of: name, by: measuring, roots: [root], checkouts: "\(root)/.build/checkouts")
-            if head.isUnreadable { return (interface, readme, unmeasured.coverage, unmeasured.laws, unmeasured.conformances) }
+            let (known, key) = try await Self.standard(name, owner: head.owner, sha: commit, in: root, last: last, measuring: measuring)
+            if head.isUnreadable {
+                return (interface, readme, unmeasured.coverage, unmeasured.laws, unmeasured.conformances, known ?? unmeasured.standard)
+            }
             do throws(Rule::Rule.Error) {
                 try Rule.Application.Sweep.Form.apply(to: root, renames: pinned.renames)
             } catch {
                 try Rule.Application.Compose.write("\(error)\n", at: "\(logs)/\(name).fetch.txt")
-                return (interface, readme, unmeasured.coverage, unmeasured.laws, unmeasured.conformances)
+                return (interface, readme, unmeasured.coverage, unmeasured.laws, unmeasured.conformances, known ?? unmeasured.standard)
             }
             let covered = try await Self.run([rule, "codes", "coverage", "--json", "--build", build], in: root)
             try Rule.Application.Compose.write(covered.out, at: "\(logs)/\(name).coverage.jsonl")
@@ -352,6 +366,14 @@
                     if made.code != 0 { try Rule.Application.Compose.write(made.err, at: "\(logs)/\(name).\(kind).report.txt") }
                 }
             }
+            var standard = known ?? unmeasured.standard
+            if known == nil {
+                let shown = try await Self.run([rule, "codes", "standard", "--json", "--build", build], in: root)
+                try Rule.Application.Compose.write(shown.out, at: "\(logs)/\(name).standard.jsonl")
+                try Rule.Application.Compose.write(shown.err, at: "\(logs)/\(name).standard.txt")
+                standard = Rule::Rule.Sweep.Reports.standard(name: name, owner: head.owner, sha: commit, status: shown.code, output: shown.out, error: shown.err)
+                standard.measurement = key
+            }
             if counting, coverage.state != .notrun {
                 do throws(Rule::Rule.Error) {
                     try await count(name, repository: repository, root: root, rule: rule, census: census, logs: logs, build: build, records: records)
@@ -359,21 +381,61 @@
                     print("\(name): tests not counted: \(error)")
                 }
             }
-            return (interface, readme, coverage, laws, conformances)
+            return (interface, readme, coverage, laws, conformances, standard)
         }
 
-        typealias Lines = (interface: Sweep::Sweep.Check, readme: Sweep::Sweep.Readme, coverage: Sweep::Sweep.Check, laws: Sweep::Sweep.Check, conformances: Sweep::Sweep.Check)
+        static func last(in work: Swift.String) throws(Rule::Rule.Error) -> JSON {
+            let file = "\(work)/last.json"
+            guard File(try Rule.Application.Compose.path(file)).stat.isFile else { return .null }
+            return try Rule.Application.Sweep.read(file)["standard"]
+        }
 
-        static let methods: [Rule::Rule.Sweep.Method] = [.interface, .readme, .coverage, .laws, .conformances]
+        static func standard(
+            _ name: Swift.String,
+            owner: Swift.String,
+            sha: Git.Object.ID,
+            in root: Swift.String,
+            last: JSON,
+            measuring: Rule.Application.Sweep.Measuring
+        ) async throws(Rule::Rule.Error) -> (known: Sweep::Sweep.Check?, key: Sweep::Sweep.Measurement) {
+            let read = try await run(["git", "ls-tree", "HEAD", "--", "Package.swift", "Sources", "Tests"], in: root)
+            guard read.code == 0 else { throw .repository("git cannot read the tree of \(name): \(read.err)") }
+            let key = Sweep::Sweep.Measurement(
+                content: read.out,
+                beneath: [:],
+                outside: [:],
+                compiler: measuring.compiler,
+                machine: "",
+                check: Rule.Application.Sweep.Measuring.check(.standard, [Rule.Application.Compose.platformName])
+            )
+            guard File(try Rule.Application.Compose.path("\(root)/\(Rule::Rule.Standard.file)")).stat.isFile else {
+                var none = Rule::Rule.Sweep.Reports.notrun(name: name, owner: owner, sha: sha, detail: "no \(Rule::Rule.Standard.file)")
+                none.state = .empty
+                none.measurement = key
+                return (none, key)
+            }
+            let kept: Sweep::Sweep.Check?
+            do throws(JSON.Error) { kept = last.isNull ? nil : try .init(json: last) } catch { kept = nil }
+            guard var known = kept, known.owner == owner, known.measurement?.key == key.key else { return (nil, key) }
+            known.sha = sha
+            return (known, key)
+        }
+
+        typealias Lines = (
+            interface: Sweep::Sweep.Check, readme: Sweep::Sweep.Readme, coverage: Sweep::Sweep.Check, laws: Sweep::Sweep.Check, conformances: Sweep::Sweep.Check,
+            standard: Sweep::Sweep.Check
+        )
+
+        static let methods: [Rule::Rule.Sweep.Method] = [.interface, .readme, .coverage, .laws, .conformances, .standard]
 
         static func json(_ lines: Lines) -> [JSON] {
-            [lines.interface.json, lines.readme.json, lines.coverage.json, lines.laws.json, lines.conformances.json]
+            [lines.interface.json, lines.readme.json, lines.coverage.json, lines.laws.json, lines.conformances.json, lines.standard.json]
         }
 
         static func lines(_ kept: [JSON]) throws(Rule::Rule.Error) -> Lines {
             do throws(JSON.Error) {
                 return (
-                    try .init(json: kept[0]), try .init(json: kept[1]), try .init(json: kept[2]), try .init(json: kept[3]), try .init(json: kept[4])
+                    try .init(json: kept[0]), try .init(json: kept[1]), try .init(json: kept[2]), try .init(json: kept[3]), try .init(json: kept[4]), try .init(json: kept[5])
                 )
             } catch {
                 throw .configuration("a kept report cannot be read: \(error)")
@@ -403,7 +465,7 @@
                 line.measurement = measurement(method, of: name, by: measuring)
                 return line
             }
-            return (line(.interface), .init(check: line(.readme)), line(.coverage), line(.laws), line(.conformances))
+            return (line(.interface), .init(check: line(.readme)), line(.coverage), line(.laws), line(.conformances), line(.standard))
         }
 
         private static func held() async -> [Swift.String: Rule::Rule.Sweep.Tag] {

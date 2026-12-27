@@ -319,6 +319,7 @@
                 """
             let libraries = Rule.Counted.Manifest(manifest).libraries
             #expect(Rule.Counted.Manifest(manifest).name == "kit")
+            #expect(Rule.Counted.Manifest(#".testTarget(name: "Kit Tests"), .target(name: "Kit")"#).tests == ["Kit Tests"])
             #expect(libraries.map(\.target) == ["Kit Core"])
             #expect(libraries.map(\.product) == ["Kit"])
             #expect(libraries.map(\.path) == ["Sources/Core"])

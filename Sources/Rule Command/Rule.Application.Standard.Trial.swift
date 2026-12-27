@@ -31,19 +31,22 @@
             "$tools/llvm-cov" export -instr-profile="$events.profdata" "${runner%-test-runner}.so" "$sources"
             """
 
-        static func built() async throws(Rule::Rule.Error) -> Self {
+        static func built(in build: Swift.String) async throws(Rule::Rule.Error) -> Self {
             let limits = try Rule.Application.Test.Limits.here(json: false)
             let root = limits.root
             let manifest = try Rule.Application.Rename.text(at: Rule.Application.Compose.path("\(root)/Package.swift"))
+            let scratch = build.hasPrefix("/") ? build : "\(root)/\(build)"
             let nested = File.System.Stat.exists(at: try Rule.Application.Compose.path("\(root)/Tests/Package.swift"))
             var runners: [Runner] = []
-            for suite in Rule.Application.Coverage.suites(manifest: manifest, nested: nested, build: ".build") {
-                let directory = "\(root)/\(suite.package)"
-                let build = try await Rule.Application.Sweep.Lint.run(
-                    ["env", "-C", directory, "swift", "build", "--build-tests", "--enable-code-coverage", "--enable-all-traits"]
+            for suite in Rule.Application.Coverage.suites(manifest: manifest, nested: nested, build: scratch) {
+                let built = try await Rule.Application.Sweep.Lint.run(
+                    ["env", "-C", root, "swift", "build"] + suite.arguments + ["--build-tests", "--enable-code-coverage", "--enable-all-traits"]
                 )
-                guard build.code == 0 else { throw .unmeasured("the tests do not build:\n\(build.out.suffix(4000))\(build.err.suffix(4000))") }
-                for runner in try limits.runners(in: suite.package, .debug) {
+                guard built.code == 0 else { throw .unmeasured("the tests do not build:\n\(built.out.suffix(4000))\(built.err.suffix(4000))") }
+                let own = suite.package == "." ? manifest : try Rule.Application.Rename.text(at: Rule.Application.Compose.path("\(root)/\(suite.package)/Package.swift"))
+                let targets = Rule::Rule.Counted.Manifest(own).tests
+                let place = suite.package == "." ? scratch : "\(scratch)/tests"
+                for runner in try Rule.Application.Test.Limits.runners(built: place, .debug) where targets.isEmpty || targets.contains(runner.target) {
                     let listed = try await Rule.Application.Sweep.Lint.run(
                         ["env", "LLVM_PROFILE_FILE=/dev/null", runner.path, "--testing-library", "swift-testing", "--list-tests"]
                     )
@@ -82,8 +85,13 @@
             let names = try await Rule.Application.Coverage.demangle(mangled)
             var closed: Swift.Set<Swift.String> = []
             for issue in Swift.Set(standard.omissions.compactMap(\.issue)) {
-                for named in Rule.Application.Issue.named(in: issue)
-                where await Rule.Application.Issue.state(of: named) == .closed { closed.insert(issue) }
+                for named in Rule.Application.Issue.named(in: issue) {
+                    switch await Rule.Application.Issue.state(of: named) {
+                    case .open: break
+                    case .closed: closed.insert(issue)
+                    case .unread: throw .unmeasured("cannot read whether \(issue) is open")
+                    }
+                }
             }
             return .init(
                 declared: declared,

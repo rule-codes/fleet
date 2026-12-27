@@ -3,6 +3,7 @@
     internal import Package
     package import Rule
     package import Rule_Laws
+    package import Rule_Standard
     internal import Markdown
     internal import Sweep
     package import Version
@@ -24,6 +25,7 @@
             laws: Rule.Laws,
             clashes: [Clash] = [],
             carried: [Clash] = [],
+            standard: Rule.Standard? = nil,
             existing: Swift.String? = nil,
             earlier: Swift.String? = nil,
             released version: Version.Semantic? = nil
@@ -74,7 +76,12 @@
             section(.laws, laws.names.map(code))
             section(.later, (row?.later ?? []).map(answer))
             for kept in Kept.allCases {
-                if let text = kept.section(in: existing) ?? kept.section(in: earlier) { lines += [text, ""] }
+                if kept == .leftOut, let standard {
+                    let items = omissions(of: standard)
+                    if !items.isEmpty { lines += [kept.rawValue, ""] + items.map { "- \($0)" } + [""] }
+                } else if let text = kept.section(in: existing) ?? kept.section(in: earlier) {
+                    lines += [text, ""]
+                }
             }
             while lines.last?.isEmpty == true { lines.removeLast() }
             return lines.joined(separator: "\n") + "\n"

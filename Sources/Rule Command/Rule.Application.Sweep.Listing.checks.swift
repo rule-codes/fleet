@@ -5,7 +5,7 @@
     import Sweep
 
     extension Rule.Application.Sweep.Listing {
-        static let checks = ["results", "allocations", "validate", "hops", "hidden", "readme", "interface", "coverage", "conformances", "laws"]
+        static let checks = ["results", "allocations", "validate", "hops", "hidden", "readme", "interface", "coverage", "conformances", "laws", "standard"]
 
         func hold() throws(Rule::Rule.Error) {
             for file in try Rule.Application.Sweep.Graph.entries(of: work).sorted()

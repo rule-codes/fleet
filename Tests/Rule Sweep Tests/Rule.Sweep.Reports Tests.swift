@@ -65,6 +65,25 @@
             #expect(line.detail == "the tests failed: \(first); 0 of 18 functions never ran; 20 of 20 lines ran")
         }
 
+        @Test func `the standard line has the counts, and each finding while there is room`() {
+            func line(_ status: Swift.Int, _ output: Swift.String, _ error: Swift.String = "") -> Sweep::Sweep.Check {
+                Rule.Sweep.Reports.standard(name: "a", owner: "stack", sha: sha, status: status, output: output, error: error)
+            }
+            let green = line(0, #"{"document":"RFC 1","state":"green","clauses":9,"shown":5,"left out":3,"not done yet":1,"findings":0}"#)
+            #expect(green.state == .green)
+            #expect(green.detail == "RFC 1: 9 parts, 5 shown, 3 left out, 1 not done yet")
+            let total = #"{"document":"RFC 1","state":"red","clauses":9,"shown":5,"left out":2,"not done yet":1,"findings":2}"#
+            let red = line(1, #"{"finding":"section 4: shown without code"}"# + "\n" + #"{"finding":"rule row: stated more than once"}"# + "\n" + total)
+            #expect(red.state == .red)
+            #expect(red.detail == "RFC 1: 9 parts, 5 shown, 2 left out, 1 not done yet: section 4: shown without code; rule row: stated more than once")
+            let many = line(1, Swift.String(repeating: #"{"finding":"section 4: shown without code"}"# + "\n", count: 100) + total)
+            #expect(many.detail.count < 1000)
+            #expect(many.detail.hasSuffix(" more"))
+            let stopped = line(2, "", "rule codes standard: the tests do not build\n")
+            #expect(stopped.state == .notrun)
+            #expect(stopped.detail == "rule codes standard: the tests do not build")
+        }
+
         @Test func `the sweep's README check reads the interface read at the same head`() {
             let check = ["rule", "codes", "readme", "--repository", "stack/a", "--check", "--json"]
             #expect(Rule.Sweep.Reports.readme(rule: "rule", repository: .init(owner: "stack", name: "a"), interface: "/w/a.json") == check + ["--interface", "/w/a.json"])

@@ -15,6 +15,7 @@
             case .coverage: 1
             case .conformances: 1
             case .laws: 1
+            case .standard: 1
             }
         }
     }

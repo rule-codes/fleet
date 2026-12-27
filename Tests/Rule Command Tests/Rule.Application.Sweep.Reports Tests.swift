@@ -38,7 +38,7 @@
             let work = try Work()
             defer { work.remove() }
             let measured = try await work.lines()
-            #expect(measured.allSatisfy { Swift.String($0.value["state"]) == "green" }, "\(measured)")
+            #expect(Self.checks.allSatisfy { Swift.String(measured[$0]?["state"] ?? .null) == "green" }, "\(measured)")
             #expect(Swift.Set(Self.checks.map { Self.key(measured[$0]) }).count == Self.checks.count)
             let late = try await work.lines(deadline: 0)
             for check in Self.checks {
@@ -64,7 +64,7 @@
             let work = try Work()
             defer { work.remove() }
             let measured = try await work.lines(resolving: true)
-            #expect(measured.allSatisfy { Swift.String($0.value["state"]) == "green" }, "\(measured)")
+            #expect(Self.checks.allSatisfy { Swift.String(measured[$0]?["state"] ?? .null) == "green" }, "\(measured)")
             for name in ["core", "leaf"] {
                 let pinned = try await `Rule.Application.Sweep.Pinned Tests`.run(["git", "rev-parse", "HEAD"], in: "\(work.root)/reportpinned/\(name)")
                 #expect(try Rule::Rule.Composition.text(at: File.Path("\(work.root)/interface.\(name)")) == "\(pinned)\n")
@@ -84,6 +84,32 @@
             #expect(try Rule::Rule.Composition.text(at: made.path) == "# app\n")
             _ = try await work.lines(readme: #"{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-HANDWRITTEN":1}"#)
             #expect(!made.stat.isFile)
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `a package with no Standard file is empty, and one whose code, tests and file did not change keeps its line`() async throws {
+            let work = try Work()
+            defer { work.remove() }
+            let none = try Sweep::Sweep.Check(json: try #require(try await work.lines()["standard"]))
+            #expect(none.state == .empty)
+            #expect(none.detail == "no Tests/Fixtures/Standard.json")
+            #expect(try work.runs() == 0)
+
+            let first = try Sweep::Sweep.Check(json: try #require(try await work.lines(standard: "{}")["standard"]))
+            #expect(first.state == .green)
+            #expect(first.detail == "RFC 1: 2 parts, 1 shown, 1 left out, 0 not done yet")
+            #expect(try work.runs() == 1)
+
+            let kept = try Sweep::Sweep.Check(json: try #require(try await work.lines(standard: "{}", last: first, noting: true)["standard"]))
+            #expect(kept.measurement == first.measurement)
+            #expect(kept.detail == first.detail)
+            #expect(kept.sha != first.sha)
+            #expect(try work.runs() == 0)
+
+            _ = try await work.lines(standard: "{ }", last: first)
+            #expect(try work.runs() == 1)
+            _ = try await work.lines(standard: "{}", last: first, full: true)
+            #expect(try work.runs() == 1)
         }
 
         @Test
@@ -112,6 +138,11 @@
 
         func remove() { Rule.Application.Sweep.remove(root) }
 
+        func runs() throws -> Swift.Int {
+            let file = File(File.Path("\(root)/standard.runs"))
+            return file.stat.isFile ? try Rule::Rule.Composition.text(at: file.path).split(separator: "\n").count : 0
+        }
+
         func measurement(of check: Swift.String, changing changed: Swift.String = "") async throws -> Sweep::Sweep.Measurement? {
             let line = try #require(try await lines(changing: changed)[check])
             return try Sweep::Sweep.Check(json: line).measurement
@@ -121,7 +152,11 @@
             changing changed: Swift.String = "",
             resolving: Swift.Bool = false,
             deadline: Swift.Int = 600,
-            readme: Swift.String = #"{"state":"green","README-GENERATED":0,"README-INTERFACE-STALE":0,"README-NOTICE":0}"#
+            readme: Swift.String = #"{"state":"green","README-GENERATED":0,"README-INTERFACE-STALE":0,"README-NOTICE":0}"#,
+            standard: Swift.String? = nil,
+            last: Sweep::Sweep.Check? = nil,
+            noting: Swift.Bool = false,
+            full: Swift.Bool = false
         ) async throws -> [Swift.String: JSON] {
             remove()
             let origin = "\(root)/origin/rule-codes"
@@ -138,6 +173,12 @@
                     try Rule.Application.Compose.write(manifest.replacing("dependencies: [.package(", with: taken), at: "\(origin)/app/Package.swift")
                     sha = try await `Rule.Application.Sweep.Pinned Tests`.commit(in: "\(origin)/app")
                 }
+                if name == "app", let standard {
+                    try Rule.Application.Compose.make("\(origin)/app/Tests/Fixtures")
+                    try Rule.Application.Compose.write(standard, at: "\(origin)/app/Tests/Fixtures/Standard.json")
+                    if noting { try Rule.Application.Compose.write("A note.\n", at: "\(origin)/app/NOTES.md") }
+                    sha = try await `Rule.Application.Sweep.Pinned Tests`.commit(in: "\(origin)/app")
+                }
                 heads[name] = .init(sha: sha)
                 for folder in ["reportpinned"] + (name == "app" ? ["reportfleet"] : []) {
                     try await Rule.Application.Sweep.fetch(name, at: .init(sha: sha), into: "\(root)/\(folder)", site: "\(root)/origin")
@@ -148,6 +189,9 @@
             try Rule.Application.Compose.write(JSON.array(listed).serialize(), at: "\(root)/heads.json")
             try Rule.Application.Compose.write(JSON.array(nodes.map(\.json)).serialize(), at: "\(root)/graph.json")
             try Rule.Application.Compose.write(#"{"shards": [["app"]]}"#, at: "\(root)/checks.json")
+            if let last {
+                try Rule.Application.Compose.write(JSON.object([("standard", .object([("app", last.json)]))]).serialize(), at: "\(root)/last.json")
+            }
             try await program("census", resolving ? resolution("interface", scratch: ".build") : pin("a", in: "."))
             try await program(
                 "rule",
@@ -162,6 +206,9 @@
                 mkdir -p "$5/conformances/probe"
                 \(pin("c", in: "$5/conformances/probe"))
                 echo '{"package":"app","state":"green","types":1}' ;;
+                standard)
+                echo run >> '\(root)/standard.runs'
+                echo '{"document":"RFC 1","state":"green","clauses":2,"shown":1,"left out":1,"not done yet":0,"findings":0}' ;;
                 esac
                 """
             )
@@ -172,12 +219,13 @@
                 rule: "\(root)/rule",
                 census: "\(root)/census",
                 deadline: deadline,
-                image: "machine"
+                image: "machine",
+                full: full
             )
             try await reports.run()
 
             var lines: [Swift.String: JSON] = [:]
-            for check in `Rule.Application.Sweep.Reports Tests`.checks {
+            for check in `Rule.Application.Sweep.Reports Tests`.checks + ["standard"] {
                 lines[check] = try JSON.parse(try Rule::Rule.Composition.text(at: File.Path("\(root)/\(check)-1.jsonl")))
             }
             return lines

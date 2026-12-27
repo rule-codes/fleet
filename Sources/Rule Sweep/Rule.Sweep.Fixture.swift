@@ -14,7 +14,7 @@
             package init(check: Swift.String) {
                 switch check {
                 case "allocations", "validate": self = .allocations
-                case "reports", "interface", "readme", "coverage", "conformances", "laws": self = .reports
+                case "reports", "interface", "readme", "coverage", "conformances", "laws", "standard": self = .reports
                 case "lint": self = .lint
                 case "hidden", "hops": self = .hidden
                 case "embedded", "ios", "tvos", "watchos", "visionos": self = .build
@@ -43,6 +43,8 @@
 
         package static let kept = "MustFail.Laws.kept(_:)"
 
+        package static let open = "section 2 (what nobody shows): neither shown nor left out"
+
         package var packages: [Swift.String] {
             self == .reports ? [Self.name, Self.unbuilt] : [Self.name]
         }
@@ -54,6 +56,7 @@
                 files.append((path: "Tests/Must Fail Tests/Must Fail Tests.swift", text: test(broken: broken)))
             }
             if self == .reports { files.append((path: "Tests/Support/MustFail.Laws.swift", text: Self.laws)) }
+            if self == .reports { files.append((path: "Tests/Fixtures/Standard.json", text: Self.standard(broken: broken))) }
             switch self {
             case .allocations:
                 files.append((path: "README.md", text: broken ? "# Must Fail\n" : "# \(Self.name)\n"))
@@ -104,6 +107,19 @@
                     ],
                     swiftLanguageModes: [.v6]
                 )
+
+                """
+        }
+
+        private static func standard(broken: Swift.Bool) -> Swift.String {
+            let omissions = broken ? "" : #"{"clauses": ["section 2"], "reason": "advice", "why": "It asks nothing."}"#
+            return """
+                {
+                  "document": "Must Fail",
+                  "list": [{"clause": "section 1", "says": "a value"}, {"clause": "section 2", "says": "what nobody shows"}],
+                  "shown": [{"clauses": ["section 1"], "code": ["MustFail.init"], "tests": ["the package that must fail"]}],
+                  "left out": [\(omissions)]
+                }
 
                 """
         }
@@ -248,7 +264,7 @@
 
         package static func results(of check: Swift.String) -> Swift.String {
             switch check {
-            case "allocations", "validate", "interface", "readme", "coverage", "conformances", "laws", "lint", "hops", "hidden":
+            case "allocations", "validate", "interface", "readme", "coverage", "conformances", "laws", "standard", "lint", "hops", "hidden":
                 "\(check)-1.jsonl"
 
             default: "results.jsonl"
@@ -310,6 +326,10 @@
                     guard lines.contains(where: { $0.contains(Self.kept) && $0.contains("\"executed\"") }) else {
                         return refused("\(Self.kept), which a test runs, is not named as executed")
                     }
+
+                case "standard":
+                    guard detail.contains(Self.open) else { return refused("it is red without the part that nothing shows") }
+                    guard detail.contains(" 1 shown") else { return refused("the part that a test shows is not shown") }
 
                 default:
                     guard detail.contains(Self.reason) || logs.contains(Self.reason) else { return refused("it is red for another reason") }

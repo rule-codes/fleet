@@ -273,7 +273,7 @@
                     )
                     Command::Command.Subcommand.Case(
                         "reports",
-                        help: .init(abstract: "Run the checks interface, readme, coverage, laws and conformances of the repositories of one shard at the sweep's heads."),
+                        help: .init(abstract: "Run the checks interface, readme, coverage, laws, conformances and standard of the repositories of one shard at the sweep's heads."),
                         initial: { .init() },
                         map: Self.reports
                     )

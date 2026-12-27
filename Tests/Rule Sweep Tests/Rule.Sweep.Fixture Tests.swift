@@ -63,6 +63,11 @@
                     #"{"law":"MustFail.Laws.idle(_:)","state":"never executed"}"# + "\n" + #"{"law":"MustFail.Laws.kept(_:)","state":"executed"}"#,
                     #"[{"name":"must-fail","state":"green"}]"#
                 ),
+                (
+                    "standard", #"[{"name":"must-fail","state":"red","detail":"Must Fail: 2 parts, 1 shown, 0 left out, 0 not done yet: section 2 (what nobody shows): neither shown nor left out"}]"#,
+                    "",
+                    #"[{"name":"must-fail","state":"red","detail":"Must Fail: 2 parts, 0 shown, 0 left out, 0 not done yet: section 2 (what nobody shows): neither shown nor left out"}]"#
+                ),
                 ("interface", #"[{"name":"must-not-build","state":"notrun","detail":"the package that must fail"}]"#, "", #"[{"name":"must-not-build","state":"green"}]"#),
                 ("lint", #"[{"name":"must-fail","rules":[{"rule":"foundation import","findings":1}]}]"#, "", #"[{"name":"must-fail","rules":[]}]"#),
                 ("hops", #"[{"name":"must-fail","state":"green","switches":1}]"#, "", #"[{"name":"must-fail","state":"green","switches":0}]"#),

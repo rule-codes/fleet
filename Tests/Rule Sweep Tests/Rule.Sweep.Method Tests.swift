@@ -15,7 +15,7 @@
             "Sources/Rule Command/Rule.Application.Secrets.swift", "Sources/Rule Sweep/Rule.Sweep.Method.revision.swift",
             "Sources/Rule Command/Rule.Application.Sweep.Reports.swift", "Sources/Rule Readme/Rule.Readme.swift",
             "Sources/Rule Command/Rule.Application.Coverage.swift", "Sources/Rule Conformance/Rule.Conformance.Probe.swift",
-            "Sources/Rule Laws/Rule.Laws.swift",
+            "Sources/Rule Laws/Rule.Laws.swift", "Sources/Rule Standard/Rule.Standard.swift",
         ]
 
         static func moved(by file: Swift.String) -> [Rule.Sweep.Method] {
@@ -31,7 +31,7 @@
                 (files[4], [.hidden]), (files[5], [.validate]), (files[6], []), (files[7], []), (files[8], []), (files[9], []),
                 (files[10], [.hidden]), (files[11], []),
                 (files[12], [.interface, .readme, .coverage, .conformances, .laws]), (files[13], [.readme]), (files[14], [.hidden, .coverage, .laws]),
-                (files[15], [.conformances]), (files[16], [.readme, .laws]),
+                (files[15], [.conformances]), (files[16], [.readme, .laws]), (files[17], [.readme]),
             ]
         )
         func `a file of rule moves the version of the checks it decides, and of no other`(_ file: Swift.String, _ methods: [Rule.Sweep.Method]) {
@@ -39,7 +39,7 @@
         }
 
         @Test func `a check's version holds its own revision and no other check's`() {
-            for method in [Rule.Sweep.Method.tests, .package] {
+            for method in [Rule.Sweep.Method.tests, .package, .standard] {
                 let title = "rule \(method.rawValue) \(method.revision)"
                 #expect(method.version(listing: "") == "\(method.rawValue):\(Rule.Sweep.Lint.Identity.digest(listing: "", title: title) { _ in true })")
             }

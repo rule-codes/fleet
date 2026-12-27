@@ -11,10 +11,12 @@
     extension Rule.Application {
         package struct Standard: Sendable, Command::Command.`Protocol` {
             package var text: Swift.String
+            package var build: Swift.String
             package var json: Swift.Bool
 
-            package init(text: Swift.String = "", json: Swift.Bool = false) {
+            package init(text: Swift.String = "", build: Swift.String = ".build", json: Swift.Bool = false) {
                 self.text = text
+                self.build = build
                 self.json = json
             }
         }
@@ -60,6 +62,12 @@
                     placeholder: "file",
                     help: .init(abstract: "The text of the RFC (default: the one at rfc-editor.org).")
                 )
+                Command::Command.Option(
+                    \.build,
+                    name: .long(.literal("build")),
+                    placeholder: "directory",
+                    help: .init(abstract: "The build directory (default: .build).")
+                )
                 Command::Command.Flag(
                     \.json,
                     name: .long(.literal("json")),
@@ -89,7 +97,7 @@
             let verdict = Rule::Rule.Standard.Verdict(
                 standard,
                 text: try await document(standard),
-                evidence: try await Trial.built().evidence(for: standard)
+                evidence: try await Trial.built(in: build).evidence(for: standard)
             )
             for line in Self.lines(verdict, document: standard.document, json: json) { print(line) }
             return verdict.isGreen ? 0 : 1

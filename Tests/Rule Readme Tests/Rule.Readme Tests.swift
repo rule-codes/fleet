@@ -4,6 +4,7 @@
     import Rule
     import Rule_Laws
     import Rule_Readme
+    import Rule_Standard
     import Testing
 
     @Suite
@@ -1015,6 +1016,45 @@
                 earlier: earlier
             )
             #expect(Rule.Readme.Kept.leftOut.section(in: restored) == Self.leftOut)
+        }
+
+        static func render(_ standard: Rule.Standard?, existing: Swift.String) -> Swift.String {
+            Rule.Readme.render(
+                repository: .init(owner: "rule-codes", name: "clock"),
+                row: nil,
+                manifest: .init(),
+                interface: nil,
+                laws: .init(),
+                standard: standard,
+                existing: existing
+            )
+        }
+
+        @Test
+        func `a package that states what it leaves out of its document has the section written from that`() {
+            let standard = Rule.Standard(
+                document: "RFC 1",
+                omissions: [
+                    .init(clauses: [.section("1"), .section("1.2"), .section("A"), .rule("row")], reason: "advice", detail: "It asks nothing."),
+                    .init(clauses: [.section("3")], reason: "another package", detail: "owner/media"),
+                    .init(clauses: [.rule("ALPHA"), .rule("DIGIT")], reason: "obsolete", detail: "Nobody writes them."),
+                    .init(clauses: [.section("4")], reason: "not done yet", detail: "owner/Issues#7"),
+                ]
+            )
+            let written = """
+                ## Left out
+
+                - Sections 1 and 1.2, appendix A and the rule `row`: advice that code cannot carry out. It asks nothing.
+                - Section 3: in another package: owner/media
+                - The rules `ALPHA` and `DIGIT`: obsolete. Nobody writes them.
+                - Section 4: not done yet, [owner/Issues#7](https://github.com/owner/Issues/issues/7)
+                """
+            let readme = Self.render(standard, existing: "# clock\n\n" + Self.leftOut + "\n\n" + Self.notice + "\n")
+            #expect(readme.hasSuffix("\n\n" + written + "\n\n" + Self.notice + "\n"))
+            #expect(Self.render(standard, existing: readme) == readme)
+            #expect(Rule.Readme.handwritten(in: readme).isEmpty)
+            #expect(!Self.render(.init(document: "RFC 1"), existing: readme).contains("Left out"))
+            #expect(Self.render(nil, existing: readme) == readme)
         }
 
         @Test

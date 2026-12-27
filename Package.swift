@@ -937,6 +937,7 @@ let package = Package(
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Rule"),
                 .target(name: "Rule Laws"),
+                .target(name: "Rule Standard"),
                 .product(name: "Sweep", package: "sweep", condition: .when(traits: ["Command"])),
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
@@ -952,6 +953,7 @@ let package = Package(
                 .target(name: "Rule Laws"),
                 .product(name: "ISO 4217", package: "iso-4217", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Readme"),
+                .target(name: "Rule Standard"),
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
                 .target(name: "Rule"),
             ]

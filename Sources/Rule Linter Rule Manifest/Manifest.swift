@@ -61,7 +61,8 @@
         package static func target(ofPath file: Path::Path) -> Swift::String? {
             let path = file.portable
             let directories = path.split(separator: "/").dropLast().map(Swift::String.init)
-            guard let sources = directories.lastIndex(of: "Sources"), sources + 1 < directories.count
+            guard !directories.contains("Tests"),
+                let sources = directories.lastIndex(of: "Sources"), sources + 1 < directories.count
             else { return nil }
             return directories[sources + 1]
         }

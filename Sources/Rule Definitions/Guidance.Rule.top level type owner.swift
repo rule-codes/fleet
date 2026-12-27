@@ -44,6 +44,11 @@
                     ),
                     .outside("macro target", at: Lint.Place("\(root)/Sources/\(target) Macro Core/Zebra.swift"), "public struct Zebra {}"),
                     .breach("macro near miss", at: Lint.Place("\(root)/Sources/\(target) Macroscopic/Zebra.swift"), "public struct Zebra {}"),
+                    .outside(
+                        "fixture package under tests",
+                        at: Lint.Place("\(root)/Tests/Fixtures/nested/Sources/\(target)/Zebra.swift"),
+                        "public struct Zebra {}"
+                    ),
                     .outside("tests", at: Lint.Place("\(root)/Tests/\(target) Tests/Zebra.swift"), "public struct Zebra {}"),
                     .outside("bare filename", at: "Zebra.swift", "public struct Zebra {}"),
                 ]

@@ -36,7 +36,9 @@
                     does not count. The answer is written to comparisons/<repository>-<before>-<after>.json there, the \
                     commits cut to 12 characters: {"passed", "name", "owner", "before", "after", "dependents": [{"name", \
                     "owner", "outcome", "reason"}]}. The exit status is 0 when every dependent passed, 1 when one did \
-                    not, 2 when a list or a record could not be read.
+                    not, 2 when a list or a record could not be read. The lists hold public repositories only, so a \
+                    private dependent is neither measured nor named: whoever knows the private ones counts each that the \
+                    answer does not list as unchecked, and the whole passes only when none is missing.
                     """
             )
         }

@@ -16,13 +16,14 @@
         for list in Lint.Syntax.collect(CodeBlockItemListSyntax.self, in: tree) {
             let items = Swift::Array(list)
             let arrays = Swift::Set(items.compactMap { $0.item.as(VariableDeclSyntax.self).flatMap(allocationEmptyArrayVariable) })
-            for (offset, item) in items.enumerated() {
+            var following = items[...]
+            while let item = following.popFirst() {
                 guard let declaration = item.item.as(VariableDeclSyntax.self),
                     let name = allocationEmptyArrayVariable(declaration)
                 else { continue }
                 var appendsInLoop = false
                 var reserves = false
-                for later in items[(offset + 1)...] {
+                for later in following {
                     for call in Lint.Syntax.collect(FunctionCallExprSyntax.self, in: later) {
                         guard let base = allocationAppendBase(call), base.name == name else { continue }
                         switch base.method {
@@ -85,12 +86,7 @@
             if parent.is(IfExprSyntax.self) || parent.is(GuardStmtSyntax.self) { return false }
             current = parent
         }
-        guard let statement = current.as(CodeBlockItemListSyntax.Element.self) else { return true }
-        for earlier in loop.body.statements {
-            if earlier.id == statement.id { break }
-            if earlier.item.is(GuardStmtSyntax.self) { return false }
-        }
-        return true
+        return !loop.body.statements.prefix { $0.id != current.id }.contains { $0.item.is(GuardStmtSyntax.self) }
     }
 
     private struct AllocationLoop {

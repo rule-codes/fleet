@@ -24,7 +24,7 @@
             ImportDeclSyntax.self,
             in: source.tree,
             skipping: { $0.is(FunctionDeclSyntax.self) },
-            where: { $0.path.first.map { allocationMacroModules.contains($0.name.text) } ?? false }
+            where: { $0.path.prefix(1).contains { allocationMacroModules.contains($0.name.text) } }
         )
         if imported { return true }
         let folder = "Sources/\(target)/"
@@ -58,7 +58,7 @@
             return allocationNamesArrayType(specialized.expression)
         }
         if let literal = expression.as(ArrayExprSyntax.self) {
-            return literal.elements.count == 1 && literal.elements.first.map { allocationIsTypeLike($0.expression) } ?? false
+            return literal.elements.count == 1 && literal.elements.allSatisfy { allocationIsTypeLike($0.expression) }
         }
         if let member = expression.as(MemberAccessExprSyntax.self) {
             return member.declName.baseName.text == "Array" && member.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == "Swift"
@@ -69,10 +69,10 @@
     private func allocationIsTypeLike(_ expression: ExprSyntax) -> Swift::Bool {
         if expression.is(TypeExprSyntax.self) { return true }
         if let reference = expression.as(DeclReferenceExprSyntax.self) {
-            return reference.baseName.text.first?.isUppercase ?? false
+            return reference.baseName.text.first?.isUppercase == true
         }
         if let member = expression.as(MemberAccessExprSyntax.self) {
-            return member.declName.baseName.text.first?.isUppercase ?? false
+            return member.declName.baseName.text.first?.isUppercase == true
         }
         if let specialized = expression.as(GenericSpecializationExprSyntax.self) {
             return allocationIsTypeLike(specialized.expression)

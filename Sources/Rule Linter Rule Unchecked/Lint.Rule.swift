@@ -11,9 +11,7 @@
             return Lint.Syntax.collect(LabeledExprSyntax.self, in: source.tree).compactMap { node -> Lint.Rule.Site? in
                 guard let label = node.label, label.text == "__unchecked",
                     let call = node.parent?.parent?.as(FunctionCallExprSyntax.self),
-                    !uncheckedIsExtensionInitBottomOut(call: call, at: Syntax(node)),
                     uncheckedIsConstruction(call.calledExpression),
-                    !uncheckedIsOwnConstant(call: call, at: Syntax(node)),
                     !uncheckedIsOwnConstruction(call: call, at: Syntax(node))
                 else { return nil }
                 return Lint.Rule.Site(label)
@@ -21,86 +19,27 @@
         }
     }
 
-    internal func uncheckedIsExtensionInitBottomOut(
-        call: FunctionCallExprSyntax,
-        at node: Syntax
-    ) -> Swift::Bool {
-        var current: Syntax? = node.parent
-        var initializer: InitializerDeclSyntax?
-        while let candidate = current {
-            if let found = candidate.as(InitializerDeclSyntax.self) {
-                initializer = found
-                break
-            }
-            if candidate.is(ClosureExprSyntax.self) || Lint.Scope.Declaration.isCallable(candidate) { return false }
-            current = candidate.parent
-        }
-        guard let initializer else { return false }
-        var owning: Syntax? = initializer.parent
-        var extended: TypeSyntax?
-        while let candidate = owning {
-            if let extensionDecl = candidate.as(ExtensionDeclSyntax.self) {
-                extended = extensionDecl.extendedType
-                break
-            }
-            if Lint.Scope.Declaration.nominal(candidate) != nil { return false }
-            owning = candidate.parent
-        }
-        guard let extended else { return false }
-        let owner = uncheckedTypeNameTail(extended.trimmedDescription)
-        return uncheckedCalleeNames(owner, in: call.calledExpression)
-    }
-
     internal func uncheckedIsConstruction(_ callee: ExprSyntax) -> Swift::Bool {
         if let specialized = callee.as(GenericSpecializationExprSyntax.self) {
             return uncheckedIsConstruction(specialized.expression)
         }
         if let reference = callee.as(DeclReferenceExprSyntax.self) {
-            return reference.baseName.text.first?.isUppercase ?? false
+            return reference.baseName.text.first?.isUppercase == true
         }
         if let member = callee.as(MemberAccessExprSyntax.self) {
             let name = member.declName.baseName.text
-            if name == "init" || (name.first?.isUppercase ?? false) { return true }
+            if name == "init" || name.first?.isUppercase == true { return true }
             guard let base = member.base else { return true }
             return uncheckedIsConstruction(base)
         }
         return true
     }
 
-    internal func uncheckedIsOwnConstant(
-        call: FunctionCallExprSyntax,
-        at node: Syntax
-    ) -> Swift::Bool {
-        var current: Syntax? = node.parent
-        var inBinding = false
-        while let candidate = current {
-            if candidate.is(PatternBindingSyntax.self) { inBinding = true }
-            if candidate.is(ClosureExprSyntax.self)
-                || candidate.is(FunctionDeclSyntax.self)
-                || candidate.is(AccessorDeclSyntax.self)
-                || candidate.is(InitializerDeclSyntax.self)
-                || candidate.is(SubscriptDeclSyntax.self)
-            {
-                return false
-            }
-            var owner: Swift::String?
-            if let extensionDecl = candidate.as(ExtensionDeclSyntax.self) {
-                owner = uncheckedTypeNameTail(extensionDecl.extendedType.trimmedDescription)
-            } else if let decl = Lint.Scope.Declaration.nominal(candidate) {
-                owner = decl.name.text
-            }
-            if let owner {
-                return inBinding && uncheckedCalleeNames(owner, in: call.calledExpression)
-            }
-            current = candidate.parent
-        }
-        return false
+    internal func uncheckedTypeNameTail(_ written: Swift::String) -> Swift::String {
+        written.prefix { $0 != "<" }.split(separator: ".").suffix(1).joined()
     }
 
-    internal func uncheckedTypeNameTail(_ written: Swift::String) -> Swift::String {
-        let base = written.split(separator: "<", maxSplits: 1).first.map(Swift::String.init) ?? written
-        return base.split(separator: ".").last.map(Swift::String.init) ?? base
-    }
+    private func uncheckedPlain(_ name: TokenSyntax) -> Swift::String { name.text.filter { $0 != "`" } }
 
     internal func uncheckedCalleeNames(
         _ owner: Swift::String,
@@ -110,11 +49,11 @@
             return uncheckedCalleeNames(owner, in: specialized.expression)
         }
         if let reference = callee.as(DeclReferenceExprSyntax.self) {
-            let name = reference.baseName.text
+            let name = uncheckedPlain(reference.baseName)
             return name == "Self" || name == owner
         }
         if let member = callee.as(MemberAccessExprSyntax.self) {
-            if member.declName.baseName.text == owner { return true }
+            if uncheckedPlain(member.declName.baseName) == owner { return true }
             guard member.declName.baseName.text == "init" else { return false }
             guard let base = member.base else { return true }
             return uncheckedCalleeNames(owner, in: base)

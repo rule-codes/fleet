@@ -22,19 +22,23 @@
                     let counted = node.arguments.last, counted.label?.text == "count",
                     let count = counted.expression.as(IntegerLiteralExprSyntax.self)?.representedLiteralValue,
                     (1...128).contains(count),
-                    count * (allocationElementSize(node.calledExpression, repeated: repeated.expression) ?? 1) <= 1_024
+                    count * Swift::Int(allocationElementSize(node.calledExpression, repeated: repeated.expression) ?? 1) <= 1_024
                 else { return false }
                 return allocationIsInFunction(Syntax(node)) && allocationStays(ExprSyntax(node))
             }
         ).map(\.positionAfterSkippingLeadingTrivia)
     }
 
-    private let allocationScalarSizes: [Swift::String: Swift::Int] = [
+    private let allocationScalarSizes: [Swift::String: Swift::UInt8] = [
         "Bool": 1, "Int8": 1, "UInt8": 1, "Int16": 2, "UInt16": 2, "Float16": 2, "Int32": 4, "UInt32": 4, "Float": 4,
         "Int": 8, "UInt": 8, "Int64": 8, "UInt64": 8, "Double": 8, "Int128": 16, "UInt128": 16,
     ]
 
-    private func allocationElementSize(_ type: ExprSyntax, repeated: ExprSyntax) -> Swift::Int? {
+    private let allocationVectorLanes: [Swift::Substring: Swift::UInt8] = [
+        "SIMD2": 2, "SIMD3": 4, "SIMD4": 4, "SIMD8": 8, "SIMD16": 16, "SIMD32": 32, "SIMD64": 64,
+    ]
+
+    private func allocationElementSize(_ type: ExprSyntax, repeated: ExprSyntax) -> Swift::UInt16? {
         if let element = type.as(ArrayExprSyntax.self)?.elements.first?.expression { return allocationSize(named: element.trimmedDescription) }
         if let element = type.as(GenericSpecializationExprSyntax.self)?.genericArgumentClause.arguments.first {
             return allocationSize(named: element.argument.trimmedDescription)
@@ -42,50 +46,40 @@
         return repeated.as(FunctionCallExprSyntax.self).flatMap { allocationSize(named: $0.calledExpression.trimmedDescription) }
     }
 
-    private func allocationSize(named type: Swift::String) -> Swift::Int? {
-        let name = type.split(whereSeparator: { $0 == "." || $0 == ":" }).last.map(Swift::String.init) ?? type
-        if let size = allocationScalarSizes[name] { return size }
-        guard name.hasPrefix("SIMD"), name.hasSuffix(">"), let open = name.firstIndex(of: "<"),
-            let lanes = Swift::Int(name[name.index(name.startIndex, offsetBy: 4)..<open]),
-            let scalar = allocationScalarSizes[Swift::String(name[name.index(after: open)...].dropLast())]
+    private func allocationSize(named type: Swift::String) -> Swift::UInt16? {
+        let name = type.split(whereSeparator: { $0 == "." || $0 == ":" }).suffix(1).joined()
+        if let size = allocationScalarSizes[name] { return Swift::UInt16(size) }
+        guard name.hasSuffix(">"), let lanes = allocationVectorLanes[name.prefix { $0 != "<" }],
+            let scalar = allocationScalarSizes[Swift::String(name.drop { $0 != "<" }.dropFirst().dropLast())]
         else { return nil }
-        return (lanes == 3 ? 4 : lanes) * scalar
+        return Swift::UInt16(lanes) * Swift::UInt16(scalar)
     }
 
+    private let allocationFunctions: Swift::Set<SyntaxKind> = [
+        .functionDecl, .initializerDecl, .deinitializerDecl, .subscriptDecl, .accessorBlock,
+    ]
+    private let allocationScopes: Swift::Set<SyntaxKind> = [.codeBlock, .closureExpr, .accessorBlock, .switchCase]
+
     private func allocationIsInFunction(_ node: Syntax) -> Swift::Bool {
-        var current = node.parent
-        while let candidate = current {
-            switch candidate.kind {
-            case .functionDecl, .initializerDecl, .deinitializerDecl, .subscriptDecl, .accessorBlock: return true
-            case .memberBlock, .sourceFile: return false
-            default: current = candidate.parent
-            }
-        }
-        return false
+        allocationAncestor(of: node, in: allocationFunctions.union([.memberBlock])).map(\.kind).map(allocationFunctions.contains) == true
+    }
+
+    private func allocationAncestor(of node: Syntax, in kinds: Swift::Set<SyntaxKind>) -> Syntax? {
+        var ancestor = node.parent
+        while let candidate = ancestor, !kinds.contains(candidate.kind) { ancestor = candidate.parent }
+        return ancestor
     }
 
     private func allocationStays(_ array: ExprSyntax, through seen: Swift::Set<SyntaxIdentifier> = []) -> Swift::Bool {
         if allocationIsReadInPlace(array) { return true }
         guard let binding = array.parent?.as(InitializerClauseSyntax.self)?.parent?.as(PatternBindingSyntax.self),
             let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text,
-            let scope = allocationScope(of: Syntax(binding))
+            let scope = allocationAncestor(of: Syntax(binding), in: allocationScopes)
         else { return false }
         if seen.contains(binding.id) { return true }
         return Lint.Syntax.collect(DeclReferenceExprSyntax.self, in: scope, where: { $0.baseName.text == name })
             .filter { $0.parent?.as(MemberAccessExprSyntax.self)?.declName.id != $0.id }
             .allSatisfy { allocationStays(ExprSyntax($0), through: seen.union([binding.id])) }
-    }
-
-    private func allocationScope(of node: Syntax) -> Syntax? {
-        var current = node.parent
-        while let candidate = current {
-            switch candidate.kind {
-            case .codeBlock, .closureExpr, .accessorBlock, .switchCase: return candidate
-            case .memberBlock, .sourceFile: return nil
-            default: current = candidate.parent
-            }
-        }
-        return nil
     }
 
     private let allocationLendingMembers: Swift::Set<Swift::String> = [
@@ -94,15 +88,14 @@
     ]
 
     private func allocationIsReadInPlace(_ array: ExprSyntax) -> Swift::Bool {
-        guard let parent = array.parent else { return false }
-        if let element = parent.as(SubscriptCallExprSyntax.self), element.calledExpression.id == array.id {
+        if let element = array.parent?.as(SubscriptCallExprSyntax.self), element.calledExpression.id == array.id {
             guard element.arguments.count == 1, let index = element.arguments.first, index.label == nil else { return false }
             return !allocationIsRange(index.expression)
         }
-        if let member = parent.as(MemberAccessExprSyntax.self), member.base?.id == array.id {
+        if let member = array.parent?.as(MemberAccessExprSyntax.self), member.base?.id == array.id {
             return allocationLendingMembers.contains(member.declName.baseName.text)
         }
-        return parent.as(ForStmtSyntax.self)?.sequence.id == array.id
+        return array.parent?.as(ForStmtSyntax.self)?.sequence.id == array.id
     }
 
     private func allocationIsRange(_ index: ExprSyntax) -> Swift::Bool {

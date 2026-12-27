@@ -30,7 +30,7 @@
         }
 
         static func owner(of node: Syntax) -> Swift.String? {
-            let names = sequence(first: node, next: \.parent).dropFirst().compactMap { Self.name(of: $0) }
+            let names = Rule.Source.Surface.Ancestors(following: node.parent).compactMap { Self.name(of: $0) }
             return names.isEmpty ? nil : names.reversed().joined(separator: ".")
         }
 

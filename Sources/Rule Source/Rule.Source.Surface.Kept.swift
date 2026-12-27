@@ -20,15 +20,15 @@
             var inside = false
             var fenced = false
             for line in readme.split(whereSeparator: \.isNewline) {
-                if line.hasPrefix("```") { fenced.toggle() }
+                if line.hasPrefix("```") { fenced = !fenced }
                 guard !fenced else { continue }
                 if line.hasPrefix("# ") || line.hasPrefix("## ") { inside = line.hasPrefix(Self.heading) }
                 guard inside, line.hasPrefix("- `") || line.hasPrefix("* `") else { continue }
                 let pieces = line.dropFirst(3).split(separator: "`", maxSplits: 1, omittingEmptySubsequences: false)
                 guard pieces.count == 2, pieces[1].hasPrefix(":") else { continue }
-                let reason = pieces[1].dropFirst().trimmingPrefix(while: \.isWhitespace)
+                let reason = pieces[1].dropFirst().drop(while: \.isWhitespace)
                 var path = pieces[0]
-                while path.last == "/" { path.removeLast() }
+                while path.last == "/" { path = path.dropLast() }
                 if !path.isEmpty, !reason.isEmpty { parts[Swift.String(path)] = Swift.String(reason) }
             }
             self.init(parts: parts)

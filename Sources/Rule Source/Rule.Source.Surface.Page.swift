@@ -52,10 +52,10 @@
         ) -> Swift.Bool {
             if Self.filing.contains(rule) { return upstream.files.contains(converter.location(for: tree.position).file) }
             guard line > 0, column > 0 else { return false }
-            if rule == "empty target" { return target.map(upstream.targets.contains) ?? false }
+            if rule == "empty target" { return target.map(upstream.targets.contains) == true }
             let position = converter.position(ofLine: line, column: column)
             if Self.locking.contains(rule), let owner = locks.site(at: position) {
-                return owner.map(upstream.locks.contains) ?? false
+                return owner.map(upstream.locks.contains) == true
             }
             if rule == "nonstandard lock" { return boxes(at: position, in: upstream) || stores(at: position, in: upstream) }
             if Self.overriding.contains(rule) { return overrides(at: position, in: upstream) }
@@ -72,24 +72,28 @@
             }
             let imported = walker.imports.first { Rule.Source.Surface.Declaration.holds($0.node, position) }
             guard let imported, let target else { return false }
-            return upstream.imports[target]?.contains(imported.module) ?? false
+            return upstream.imports[target]?.contains(imported.module) == true
         }
     }
 
     extension Rule.Source.Surface.Page {
         package func namesakes(line: Swift.Int, column: Swift.Int) -> Swift.Bool {
-            guard line > 0, column > 0, let token = tree.token(at: converter.position(ofLine: line, column: column)) else { return false }
-            let ancestors = sequence(first: Syntax(token), next: \.parent)
-            guard let module = ancestors.lazy.compactMap({ $0.as(IdentifierTypeSyntax.self) }).first?.moduleSelector else { return false }
+            guard line > 0, column > 0,
+                let type = nearest(IdentifierTypeSyntax.self, at: converter.position(ofLine: line, column: column)),
+                let module = type.moduleSelector
+            else { return false }
             return module.moduleName.text != "Swift"
         }
 
+        private func nearest<Node: SyntaxProtocol>(_ type: Node.Type, at position: AbsolutePosition) -> Node? {
+            guard let token = tree.token(at: position) else { return nil }
+            return Rule.Source.Surface.Ancestors(following: Syntax(token)).first { $0.as(type) }
+        }
+
         private func yields(at position: AbsolutePosition, in upstream: Rule.Repository.Standing.Upstream) -> Swift.Bool {
-            guard let token = tree.token(at: position) else { return false }
-            let ancestors = sequence(first: Syntax(token), next: \.parent)
-            guard let call = ancestors.lazy.compactMap({ $0.as(FunctionCallExprSyntax.self) }).first,
+            guard let call = nearest(FunctionCallExprSyntax.self, at: position),
                 call.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "yield",
-                let function = ancestors.lazy.compactMap({ $0.as(FunctionDeclSyntax.self) }).first,
+                let function = nearest(FunctionDeclSyntax.self, at: position),
                 function.name.text.lowercased().contains("yield")
             else { return false }
             let signature = Syntax(function.signature)
@@ -97,20 +101,18 @@
         }
 
         private func overrides(at position: AbsolutePosition, in upstream: Rule.Repository.Standing.Upstream) -> Swift.Bool {
-            guard let token = tree.token(at: position),
-                let function = sequence(first: Syntax(token), next: \.parent).lazy.compactMap({ $0.as(FunctionDeclSyntax.self) }).first
+            guard let function = nearest(FunctionDeclSyntax.self, at: position)
             else { return false }
             let signature = Syntax(function.signature)
             return walker.declarations.contains { $0.parts.contains(signature) && upstream.declarations.contains($0.key) }
         }
 
         private func conforms(at position: AbsolutePosition, in upstream: Rule.Repository.Standing.Upstream) -> Swift.Bool {
-            guard let token = tree.token(at: position),
-                let inherited = sequence(first: Syntax(token), next: \.parent).lazy.compactMap({ $0.as(InheritedTypeSyntax.self) }).first,
+            guard let inherited = nearest(InheritedTypeSyntax.self, at: position),
                 let conformed = Rule.Source.Surface.Conformances.path(of: inherited.type),
                 let owner = Rule.Source.Surface.Conformances.owner(of: Syntax(inherited))
             else { return false }
-            return upstream.inherits[owner]?.contains(conformed) ?? false
+            return upstream.inherits[owner]?.contains(conformed) == true
         }
 
         private func unexposed(at position: AbsolutePosition, in upstream: Rule.Repository.Standing.Upstream) -> Swift.Bool {
@@ -134,8 +136,7 @@
         }
 
         private func boxes(at position: AbsolutePosition, in upstream: Rule.Repository.Standing.Upstream) -> Swift.Bool {
-            guard let token = tree.token(at: position),
-                let type = sequence(first: Syntax(token), next: \.parent).lazy.compactMap({ $0.as(ClassDeclSyntax.self) }).first,
+            guard let type = nearest(ClassDeclSyntax.self, at: position),
                 Rule.Source.Surface.Declaration.holds(Syntax(type.name), position),
                 let generics = type.genericParameterClause.map(Syntax.init)
             else { return false }
@@ -144,8 +145,7 @@
         }
 
         private func stores(at position: AbsolutePosition, in upstream: Rule.Repository.Standing.Upstream) -> Swift.Bool {
-            guard let token = tree.token(at: position),
-                let variable = sequence(first: Syntax(token), next: \.parent).lazy.compactMap({ $0.as(VariableDeclSyntax.self) }).first,
+            guard let variable = nearest(VariableDeclSyntax.self, at: position),
                 variable.positionAfterSkippingLeadingTrivia == position,
                 let owner = Rule.Source.Surface.Conformances.owner(of: Syntax(variable))
             else { return false }
@@ -157,8 +157,7 @@
             among declarations: [Rule.Source.Surface.Declaration],
             in upstream: Rule.Repository.Standing.Upstream
         ) -> Swift.Bool {
-            guard let token = tree.token(at: position),
-                let binding = sequence(first: Syntax(token), next: \.parent).lazy.compactMap({ $0.as(PatternBindingSyntax.self) }).first,
+            guard let binding = nearest(PatternBindingSyntax.self, at: position),
                 Rule.Source.Surface.Declaration.holds(Syntax(binding.pattern), position),
                 let type = binding.typeAnnotation.map(Syntax.init)
             else { return false }
@@ -174,17 +173,14 @@
         }
 
         private func declares(at position: AbsolutePosition, in upstream: Rule.Repository.Standing.Upstream) -> Swift.Bool {
-            guard let token = tree.token(at: position),
-                let parameter = sequence(first: Syntax(token), next: \.parent).lazy.compactMap({ $0.as(FunctionParameterSyntax.self) }).first,
+            guard let parameter = nearest(FunctionParameterSyntax.self, at: position),
                 let key = Rule.Source.Surface.Parameters.key(of: parameter)
             else { return false }
             return upstream.parameters.contains(key)
         }
 
         private func witnesses(at position: AbsolutePosition, in upstream: Rule.Repository.Standing.Upstream) -> Swift.Bool {
-            guard let token = tree.token(at: position),
-                let member = sequence(first: Syntax(token), next: \.parent).lazy
-                    .compactMap({ $0.as(MemberBlockItemSyntax.self) }).first,
+            guard let member = nearest(MemberBlockItemSyntax.self, at: position),
                 let shape = Rule.Source.Surface.Walker.shapes(of: member.decl)
                     .first(where: { $0.parts.contains { Rule.Source.Surface.Declaration.holds($0, position) } }),
                 let owner = Rule.Source.Surface.Conformances.owner(of: Syntax(member))

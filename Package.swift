@@ -296,6 +296,16 @@ let package = Package(
                 .target(name: "Rule Checkout"),
             ]
         ),
+        .testTarget(
+            name: "Rule Checkout Answer Tests",
+            dependencies: [
+                .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
+                .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
+                .target(name: "Rule"),
+                .target(name: "Rule Checkout"),
+                .target(name: "Rule Checkout Answer"),
+            ]
+        ),
         .target(
             name: "Rule Shell",
             dependencies: [

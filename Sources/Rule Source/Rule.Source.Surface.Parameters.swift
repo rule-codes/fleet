@@ -21,7 +21,7 @@
         static func key(of parameter: FunctionParameterSyntax) -> Swift.String? {
             guard let list = parameter.parent?.as(FunctionParameterListSyntax.self),
                 let place = list.firstIndex(of: parameter),
-                let head = sequence(first: Syntax(list), next: \.parent).lazy.compactMap({ Self.head(of: $0) }).first
+                let head = Rule.Source.Surface.Ancestors(following: list.parent).first(Self.head)
             else { return nil }
             let owner = Rule.Source.Surface.Conformances.owner(of: Syntax(parameter)) ?? ""
             let labels = list.map { "\($0.firstName.text):" }.joined()

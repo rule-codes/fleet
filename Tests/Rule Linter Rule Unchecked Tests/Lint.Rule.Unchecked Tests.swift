@@ -268,5 +268,38 @@
             )
             #expect(findings.count == 1)
         }
+
+        @Test(arguments: [
+            "struct Foo { func f() -> Foo { Foo<Int>(__unchecked: ()) } }",
+            "struct Foo { func f() -> Foo { Lint.Foo(__unchecked: ()) } }",
+            "struct Foo { func f() -> Foo { Lint.Foo.init(__unchecked: ()) } }",
+            "struct Foo { func f() -> Foo { .init(__unchecked: ()) } }",
+            "struct Foo { static let a = Foo(__unchecked: ()) }",
+            "extension Lint.Foo<Int> { static let a = Foo(__unchecked: ()) }",
+            "extension `Protocol` { func f() { `Protocol`(__unchecked: ()) } }",
+            "enum `Protocol` { static let a = Self(__unchecked: ()) }",
+        ])
+        func `a type that constructs itself is not flagged, however it is spelled`(source: Swift::String) {
+            #expect(`Lint.Rule Tests`.`unchecked call site Tests`.findings(in: source).isEmpty)
+        }
+
+        @Test(arguments: [
+            "struct Foo { func f() { Foo.make(__unchecked: ()) } }",
+            "struct Foo { func f() { g()(__unchecked: ()) } }",
+            "struct Foo { func f() { Bar.init(__unchecked: ()) } }",
+            "struct Foo { static let a = Bar(__unchecked: ()) }",
+            "extension Foo.Bar { static let a = Foo(__unchecked: ()) }",
+            "let a: Foo = .make(__unchecked: ())",
+            "let a = foo.Bar(__unchecked: ())",
+            "let a = foo.init(__unchecked: ())",
+        ])
+        func `the construction of another type is flagged, however it is spelled`(source: Swift::String) {
+            #expect(`Lint.Rule Tests`.`unchecked call site Tests`.findings(in: source).count == 1)
+        }
+
+        @Test(arguments: ["let a = make(__unchecked: ())", "let a = foo.make(__unchecked: ())"])
+        func `a call of a function is no construction`(source: Swift::String) {
+            #expect(`Lint.Rule Tests`.`unchecked call site Tests`.findings(in: source).isEmpty)
+        }
     }
 #endif

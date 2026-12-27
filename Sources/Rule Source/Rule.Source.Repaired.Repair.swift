@@ -19,66 +19,76 @@
     extension Rule.Source.Repaired.Repair {
         package static func lines(before: [Swift.UInt8]?, after: [Swift.UInt8]?) -> [Swift.Int] {
             guard let before else { return [] }
-            let old = Self.split(before)
-            guard let after else { return old.indices.map { $0 + 1 } }
-            let new = Self.split(after)
-            var head = 0
-            while head < old.count, head < new.count, old[head] == new[head] { head += 1 }
-            var oldEnd = old.endIndex
-            var newEnd = new.endIndex
-            while oldEnd > head, newEnd > head, old[oldEnd - 1] == new[newEnd - 1] {
-                oldEnd -= 1
-                newEnd -= 1
+            let lines = Self.split(before)
+            guard let after else { return zip(lines, 1...).map(\.1) }
+            var texts: [Swift.ArraySlice<Swift.UInt8>: Swift.Int] = [:]
+            let old = Swift.Array(zip(Self.numbers(of: lines, in: &texts), 1...))
+            let new = Self.numbers(of: Self.split(after), in: &texts)
+            let head = zip(old, new).prefix { $0.0 == $1 }.count
+            let tail = zip(old.dropFirst(head).reversed(), new.dropFirst(head).reversed()).prefix { $0.0 == $1 }.count
+            return Self.touched(old.dropFirst(head).dropLast(tail), from: new.dropFirst(head).dropLast(tail))
+        }
+
+        private static func numbers(
+            of lines: [Swift.ArraySlice<Swift.UInt8>],
+            in texts: inout [Swift.ArraySlice<Swift.UInt8>: Swift.Int]
+        ) -> [Swift.Int] {
+            lines.map { line in
+                let number = texts[line] ?? texts.count
+                texts[line] = number
+                return number
             }
-            let a = old[head..<oldEnd]
-            let b = new[head..<newEnd]
-            guard !a.isEmpty else { return [] }
-            guard !b.isEmpty else { return Swift.Array((head + 1)...(head + a.count)) }
-            let rows = a.count + 1
-            let columns = b.count + 1
-            var table = [Swift.Int](repeating: 0, count: rows * columns)
-            for i in (0..<a.count).reversed() {
-                for j in (0..<b.count).reversed() {
-                    table[i * columns + j] =
-                        a[a.startIndex + i] == b[b.startIndex + j]
-                        ? table[(i + 1) * columns + j + 1] + 1
-                        : max(table[(i + 1) * columns + j], table[i * columns + j + 1])
+        }
+
+        private static func touched(_ old: Swift.ArraySlice<(Swift.Int, Swift.Int)>, from new: Swift.ArraySlice<Swift.Int>) -> [Swift.Int] {
+            var lower = [0] + new.map { _ in 0 }
+            var rows = [lower]
+            for (line, _) in old.reversed() {
+                var row = [0]
+                row.reserveCapacity(lower.count)
+                var right = 0
+                for (other, (down, diagonal)) in zip(new.reversed(), zip(lower.dropFirst(), lower)) {
+                    right = line == other ? diagonal &+ 1 : max(down, right)
+                    row.append(right)
                 }
+                rows.append(row)
+                lower = row
             }
+            rows.reverse()
             var touched: [Swift.Int] = []
-            var i = 0
-            var j = 0
-            while i < a.count {
-                if j < b.count, a[a.startIndex + i] == b[b.startIndex + j] {
-                    i += 1
-                    j += 1
-                } else if j < b.count, table[i * columns + j + 1] >= table[(i + 1) * columns + j] {
-                    j += 1
-                } else {
-                    touched.append(head + i + 1)
-                    i += 1
+            var passed = 0
+            for ((line, number), (upper, lower)) in zip(old, zip(rows, rows.dropFirst())) {
+                var isKept = false
+                while !isKept, let other = new.dropFirst(passed).first {
+                    if line == other {
+                        isKept = true
+                    } else if let right = upper.dropLast(passed).dropLast().last, let down = lower.dropLast(passed).last, right < down {
+                        break
+                    }
+                    passed += 1
                 }
+                if !isKept { touched.append(number) }
             }
             return touched
         }
 
         package var spans: Swift.String {
-            var parts: [Swift.String] = []
-            var index = lines.startIndex
-            while index < lines.endIndex {
-                var end = index
-                while end + 1 < lines.endIndex, lines[end + 1] == lines[end] + 1 { end += 1 }
-                parts.append(end == index ? "\(lines[index])" : "\(lines[index])-\(lines[end])")
-                index = end + 1
+            var spans: [(first: Swift.Int, last: Swift.Int)] = []
+            for line in lines {
+                var first = line
+                if let span = spans.last, span.last == line &- 1 {
+                    first = span.first
+                    spans = spans.dropLast()
+                }
+                spans.append((first, line))
             }
-            return parts.joined(separator: ", ")
+            return spans.map { $0 == $1 ? "\($0)" : "\($0)-\($1)" }.joined(separator: ", ")
         }
 
         private static func split(_ bytes: [Swift.UInt8]) -> [Swift.ArraySlice<Swift.UInt8>] {
             guard !bytes.isEmpty else { return [] }
-            var lines = bytes.split(separator: 0x0A, omittingEmptySubsequences: false)
-            if bytes.last == 0x0A { lines.removeLast() }
-            return lines
+            let lines = bytes.split(separator: 0x0A, omittingEmptySubsequences: false)
+            return bytes.last == 0x0A ? lines.dropLast() : lines
         }
     }
 #endif

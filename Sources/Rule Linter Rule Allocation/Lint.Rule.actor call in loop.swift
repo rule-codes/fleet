@@ -88,17 +88,9 @@
     }
 
     private func hopMakes(_ value: ExprSyntax, actors: Swift::Set<Swift::String>) -> Swift::Bool {
-        var expression = value
-        while true {
-            if let wrapped = expression.as(TryExprSyntax.self) {
-                expression = wrapped.expression
-            } else if let wrapped = expression.as(AwaitExprSyntax.self) {
-                expression = wrapped.expression
-            } else {
-                break
-            }
-        }
-        guard let call = expression.as(FunctionCallExprSyntax.self),
+        if let wrapped = value.as(TryExprSyntax.self) { return hopMakes(wrapped.expression, actors: actors) }
+        if let wrapped = value.as(AwaitExprSyntax.self) { return hopMakes(wrapped.expression, actors: actors) }
+        guard let call = value.as(FunctionCallExprSyntax.self),
             let type = call.calledExpression.as(DeclReferenceExprSyntax.self)
         else { return false }
         return actors.contains(type.baseName.text)

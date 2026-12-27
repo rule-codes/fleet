@@ -107,11 +107,50 @@
             ("func f() { let a = [SIMD4<Float>](repeating: .zero, count: 65); g(a[0]) }", 0),
             ("func f() { let a = [SIMD4<Float>](repeating: .zero, count: 64); g(a[0]) }", 1),
             ("func f() { let a = [Int](repeating: 0, count: 129); g(a[0]) }", 0),
+            ("func f() { let a = [SIMD9000000000000000000<Double>](repeating: .zero, count: 2); g(a[0]) }", 1),
+            ("func f() { let a = [SIMD3<Float>](repeating: .zero, count: 65); g(a[0]) }", 0),
+            ("func f() { let a = [SIMD3<Float>](repeating: .zero, count: 64); g(a[0]) }", 1),
+            ("func f() { let a = [SIMD64<Double>](repeating: .zero, count: 3); g(a[0]) }", 0),
+            ("func f() { let a = [SIMD64<Double>](repeating: .zero, count: 2); g(a[0]) }", 1),
             ("func f() { let a = [Int](repeating: 0, count: 0); g(a.count) }", 0),
             ("func f() { let a = [Int](repeating: 0, count: 8); g(a[0..<4]) }", 0),
             ("func f() { var a = [Int](repeating: 0, count: 8); let b = a; a[0] = 1; g(b) }", 0),
             ("func f() { let a = [Int](repeating: 0, count: 8); if g { let a = a; h(a[0]) } }", 1),
             ("func f() { g([Int](repeating: 0, count: 8)) }", 0),
+            ("func f() { let a = Array<Int>(repeating: 0, count: 128); g(a[0]) }", 1),
+            ("func f() { let a = Array<UInt128>(repeating: 0, count: 65); g(a[0]) }", 0),
+            ("func f() { let a = ContiguousArray(repeating: 0, count: 8); g(a[0]) }", 1),
+            ("func f() { let a = Swift.Array(repeating: 0, count: 8); g(a[0]) }", 1),
+            ("func f() { let a = Own.Array(repeating: 0, count: 8); g(a[0]) }", 0),
+            ("func f() { let a = Swift.Set(repeating: 0, count: 8); g(a[0]) }", 0),
+            ("func f() { let a = Array(repeating: UInt128(0), count: 65); g(a[0]) }", 0),
+            ("func f() { let a = Array(repeating: UInt128(0), count: 64); g(a[0]) }", 1),
+            ("func f() { let a = [Swift.Int128](repeating: 0, count: 65); g(a[0]) }", 0),
+            ("func f() { let a = [Swift::Int128](repeating: 0, count: 65); g(a[0]) }", 0),
+            ("func f() { let a = [any P](repeating: p, count: 8); g(a[0]) }", 1),
+            ("func f() { let a = [Foo<Int>](repeating: p, count: 8); g(a[0]) }", 1),
+            ("func f() { let a = [foo](repeating: p, count: 8); g(a[0]) }", 0),
+            ("func f() { let a = [Foo.bar](repeating: p, count: 8); g(a[0]) }", 0),
+            ("func f() { let a = [g()](repeating: p, count: 8); g(a[0]) }", 0),
+            ("func f() { let a = [Int, Int](repeating: p, count: 8); g(a[0]) }", 0),
+            ("func f() { let a = g()(repeating: p, count: 8); g(a[0]) }", 0),
+            ("func f() { let a = [Int](repeating: 0, size: 8); g(a[0]) }", 0),
+            ("func f() { let a = [Int](filled: 0, count: 8); g(a[0]) }", 0),
+            ("func f() { let a = [Int](repeating: 0, count: 8); g(a[at: 0]) }", 0),
+            ("func f() { let a = [Int](repeating: 0, count: 8); g(a[0, default: 1]) }", 0),
+            ("func f() { let a = [Int](repeating: 0, count: 8); g(b[a]) }", 0),
+            ("func f() { let a = [Int](repeating: 0, count: 8); g(a.first) }", 0),
+            ("func f() { let a = [Int](repeating: 0, count: 8); g(a[0], b.a) }", 1),
+            ("func f() { let a = [Int](repeating: 0, count: 8); while a { g() } }", 0),
+            ("func f() { let (a, b) = [Int](repeating: 0, count: 8) }", 0),
+            ("init() { let a = [Int](repeating: 0, count: 8); g(a[0]) }", 1),
+            ("class C { deinit { let a = [Int](repeating: 0, count: 8); g(a[0]) } }", 1),
+            ("struct S { var v: Int { let a = [Int](repeating: 0, count: 8); return a[0] } }", 1),
+            ("struct S { subscript(i: Int) -> Int { let a = [Int](repeating: 0, count: 8); return a[0] } }", 1),
+            ("func f() { struct S { let a = [Int](repeating: 0, count: 8) } }", 0),
+            ("func f() { switch g { case 1: let a = [Int](repeating: 0, count: 8); h(a[0]); default: h(a) } }", 1),
+            ("func f() { let g = { let a = [Int](repeating: 0, count: 8); return a[0] }; h(a) }", 1),
+            ("let a = [Int](repeating: 0, count: 8)\ng(a[0])", 0),
             ("func f() { self.a = [Int](repeating: 0, count: 8) }", 0),
             ("enum E { static let t: Int = { let a = [Int](repeating: 0, count: 8); return a[0] }() }", 0),
         ])
@@ -196,6 +235,179 @@
                 }
                 """
             #expect(`Lint.Rule Tests`.`allocation Tests`.observe(rule, source, path: "Sources/Kernel/A.swift").findings.isEmpty)
+        }
+
+        @Test(arguments: [
+            ("func f(_ xs: [Int]) { var out = [Int](); for x in xs { out.append(x) } }", 1),
+            ("func f(_ xs: [Int]) { var out = Array<Int>(); for x in xs { out.append(x) } }", 1),
+            ("func f(_ xs: [Int]) { var out: [Int] = []; for x in xs { out.append(x) }; out.sort() }", 1),
+            ("func f(_ xs: [Int]) { var out: [Int] = []; repeat { out.append(1) } while g() }", 1),
+            ("func f(_ xs: [Int]) { var out: [Int] = []; while g() { out.append(1) } }", 1),
+            ("func f(_ xs: [Int]) { var out: [Int] = []; for x in xs { do { out.append(x) }; guard g() else { break } } }", 1),
+            ("func f(_ xs: [Int]) { var out: [Int] = []; for x in xs { out.append(x); out.sort() } }", 1),
+            ("func f(_ xs: [Int]) { var out: [Int] = []; for x in xs { out.append(x); xs.g(); g(x) } }", 1),
+            ("func f(_ xs: [Int]) { var out: [Int] = []; g(); var own: [Int] = []; for x in xs { own.append(x) }; out.append(1) }", 1),
+            ("func f(_ xs: [Int]) { var out: [Int] = []; for x in xs { out.append(x); all.append(x) } }", 1),
+            ("func f(_ xs: [Int]) { for x in xs { out.append(x) }; var out: [Int] = [] }", 0),
+            ("func f(_ xs: [Int]) { var out: [Int] = []; out.reserveCapacity(1); for x in xs { out.append(x) } }", 0),
+            ("func f(_ xs: [Int]) { var out: [Int] = []; for x in xs { guard g() else { h(); break }; k(); out.append(x) } }", 0),
+            ("func f(_ xs: [Int]) { var out: [Int] = []; for x in xs { guard g(out.append(x)) else { break } } }", 0),
+            ("func f(_ xs: [Int]) { var out: [Int] = [1]; for x in xs { out.append(x) } }", 0),
+            ("func f(_ xs: [Int]) { var out = []; for x in xs { out.append(x) } }", 0),
+            ("func f(_ xs: [Int]) { var out: Own = []; for x in xs { out.append(x) } }", 0),
+            ("func f(_ xs: [Int]) { let out: [Int] = []; for x in xs { out.append(x) } }", 0),
+            ("func f(_ xs: [Int]) { var out: [Int]; for x in xs { out.append(x) } }", 0),
+            ("func f(_ xs: [Int]) { var out = [Int](xs); for x in xs { out.append(x) } }", 0),
+            ("func f(_ xs: [Int]) { var out = [Int]() { 1 }; for x in xs { out.append(x) } }", 0),
+            ("func f(_ xs: [Int]) { var out = other; for x in xs { out.append(x) } }", 0),
+            ("func f(_ xs: [Int]) { var out = Own(); for x in xs { out.append(x) } }", 0),
+            ("func f(_ xs: [Int]) { var out: [Int] = [], own: [Int] = []; for x in xs { out.append(x) } }", 0),
+            ("func f(_ xs: [Int]) { var out: [Int] = []; for x in xs { g().append(x); self.out.append(x) } }", 0),
+            ("func f(_ xs: [Int]) { var out: [Int] = []; for x in xs { g { out.append(x) } } }", 0),
+            ("func f(_ xs: [Int]) { var out: [Int] = []; for x in xs { func g() { out.append(x) } } }", 0),
+            ("var out: [Int] = []\nout.append(1)", 0),
+        ])
+        func `an array that grows in a loop is found where its size is known before`(source: Swift::String, count: Swift::Int) {
+            let rule = Lint.Rule.`append loop without reserve`.located(in: `Lint.Rule Tests`.`allocation Tests`.standard)
+            #expect(`Lint.Rule Tests`.`allocation Tests`.observe(rule, source, path: "Sources/Kernel/A.swift").findings.count == count)
+        }
+
+        @Test(arguments: [
+            ("for x in xs { await a.g(x) }", 1),
+            ("for x in xs { await self.a.g(x) }", 1),
+            ("for x in xs { await a.value }", 1),
+            ("for x in xs { await try a.g(x) }", 1),
+            ("while g { await a.g(1) }", 1),
+            ("repeat { await a.g(1) } while g", 1),
+            ("for x in xs { for y in xs { await a.g(x) } }", 1),
+            ("for x in xs { await a.free(x) }", 0),
+            ("for x in xs { await a.calm }", 0),
+            ("for x in xs { await a.held(x) }", 1),
+            ("for x in xs { await a.kept }", 1),
+            ("for x in xs { await g(x) }", 0),
+            ("for x in xs { await .g(x) }", 0),
+            ("for x in xs { await g().g(x) }", 0),
+            ("for x in xs { await other.a.g(x) }", 0),
+            ("for x in xs { await self.other.g(x) }", 0),
+            ("for x in xs { await other.g(x) }", 0),
+            ("for x in xs { a.g(x) }", 0),
+            ("for a in xs { await a.g(1) }", 0),
+            ("for x in xs { let a = x; await a.g(1) }", 0),
+            ("for x in xs { g { let a = x }; await a.g(1) }", 1),
+            ("for x in xs { g { await a.g(1) } }", 0),
+            ("await a.g(1)", 0),
+        ])
+        func `an actor is named in a loop that waits for it each time`(body: Swift::String, count: Swift::Int) {
+            let actors = """
+                actor A {
+                    nonisolated func free(_ x: Int) {}
+                    nonisolated var calm: Int { 1 }, other: Int { 1 }
+                    nonisolated init() {}
+                    func held(_ x: Int) {}
+                    var kept = 1
+                    #if X
+                    #endif
+                }
+
+                """
+            let rule = Lint.Rule.`actor call in loop`.located(in: `Lint.Rule Tests`.`allocation Tests`.standard)
+            for head in [
+                "func f(a: A) async {", "func f(_ a: A) async {", "func f(b: B) async { let a: A = b;", "func f() async { let a = A();",
+                "func f() async throws { let a = try await A();",
+            ] {
+                let observed = `Lint.Rule Tests`.`allocation Tests`.observe(rule, "\(actors)\(head) \(body) }", path: "Sources/Kernel/A.swift")
+                #expect(observed.findings.count == count, "\(head)")
+            }
+            for head in ["func f(a: B) async {", "func f(a: [A]) async {", "func f() async { let a = B();", "func f() async { let a = A.g();", "func f() async { let a = b;"] {
+                let observed = `Lint.Rule Tests`.`allocation Tests`.observe(rule, "\(actors)\(head) \(body) }", path: "Sources/Kernel/A.swift")
+                #expect(observed.findings.isEmpty, "\(head)")
+            }
+        }
+
+        @Test(arguments: [
+            ("x == Array(s.utf8)", 1),
+            ("Array(s.utf8) == x", 1),
+            ("g && Array(s.utf8) == x", 1),
+            ("g || Array(s.utf8) == x || g", 1),
+            ("x == Array(s.utf8) && g", 1),
+            ("y = x == Array(s.utf8) ? 1 : 2", 1),
+            ("y = Array(s.utf8) == x", 1),
+            ("x += Array(s.utf8)", 1),
+            ("x.append(contentsOf: Array(s.utf8))", 1),
+            ("Array(s.utf8).count", 1),
+            ("[UInt8](s.utf8).count", 1),
+            ("x += Array(s.utf8) + y", 0),
+            ("y + Array(s.utf8) == x", 0),
+            ("x == Array(s.utf8) + y", 0),
+            ("Array(s.utf8) + y", 0),
+            ("y + Array(s.utf8)", 0),
+            ("x != Array(s.utf8)", 0),
+            ("x.insert(contentsOf: Array(s.utf8), at: 0)", 0),
+            ("x.append(Array(s.utf8))", 0),
+            ("append(contentsOf: Array(s.utf8))", 0),
+            ("g.Array(s.utf8).count", 0),
+            ("Array(s.utf16).count", 0),
+            ("Array(utf8: s.utf8).count", 0),
+            ("Array(s.utf8, 1).count", 0),
+            ("Set(s.utf8).count", 0),
+        ])
+        func `a copy of the bytes of a text is found where the text itself would do`(body: Swift::String, count: Swift::Int) {
+            let rule = Lint.Rule.`array of utf8 view`.located(in: `Lint.Rule Tests`.`allocation Tests`.standard)
+            let source = "func f() { \(body) }"
+            #expect(`Lint.Rule Tests`.`allocation Tests`.observe(rule, source, path: "Sources/Kernel/A.swift").findings.count == count)
+        }
+
+        @Test(arguments: [
+            (Lint.Rule.`transform then reduce`, "xs.map { $0 }.count", 1),
+            (.`transform then reduce`, "xs.map(g).count", 1),
+            (.`transform then reduce`, ".map { $0 }.count", 1),
+            (.`transform then reduce`, "xs.g().map { $0 }.count", 1),
+            (.`transform then reduce`, "xs.lazy.map { $0 }.count", 0),
+            (.`transform then reduce`, "xs.lazy.g().map { $0 }.count", 0),
+            (.`transform then reduce`, "xs.map { $0 }.g", 0),
+            (.`transform then reduce`, "xs.g { $0 }.count", 0),
+            (.`transform then reduce`, "xs.map(by: g).count", 0),
+            (.`transform then reduce`, "xs.map(g) { $0 }.count", 0),
+            (.`transform then reduce`, "xs.map(g, h).count", 0),
+            (.`transform then reduce`, "xs.map().count", 0),
+            (.`transform then reduce`, "xs.map.count", 0),
+            (.`transform then reduce`, "map { $0 }.count", 0),
+            (.`transform then reduce`, "xs.compactMap { $0 }.first", 0),
+            (.`transform then reduce`, "xs.compactMap { $0 }.first { g }", 1),
+            (.`transform then reduce`, "xs.compactMap { $0 }.last", 1),
+            (.`transform then reduce`, "xs.map { $0 }.first", 1),
+            (.`transform then join`, "xs.map { $0 }.joined()", 1),
+            (.`transform then join`, "xs.map { $0 }.joined", 0),
+            (.`transform then join`, "xs.map(by: g).joined()", 0),
+            (.`transform then join`, "xs.filter { $0 }.joined()", 0),
+            (.`sort then extreme`, "xs.sorted().first", 1),
+            (.`sort then extreme`, "xs.sorted(by: >).last", 1),
+            (.`sort then extreme`, "xs.sorted(using: g).last", 0),
+            (.`sort then extreme`, "xs.sorted().count", 0),
+            (.`sort then extreme`, "xs.shuffled().first", 0),
+            (.`split then pick`, "s.split(g)[0]", 1),
+            (.`split then pick`, "s.components(g).last", 1),
+            (.`split then pick`, "s.split(g)[at: 0]", 0),
+            (.`split then pick`, "s.split(g)[0, 1]", 0),
+            (.`split then pick`, "s.split(g).isEmpty", 0),
+            (.`split then pick`, "s.lines()[0]", 0),
+            (.`split then pick`, "s.lines().first", 0),
+        ])
+        func `a step that makes an array only to read it once is found`(rule: Lint.Rule, body: Swift::String, count: Swift::Int) {
+            let source = "func f() { \(body) }"
+            let judged = rule.located(in: `Lint.Rule Tests`.`allocation Tests`.standard)
+            #expect(`Lint.Rule Tests`.`allocation Tests`.observe(judged, source, path: "Sources/Kernel/A.swift").findings.count == count)
+        }
+
+        @Test func `a file outside a source target is not judged`() {
+            let rule = Lint.Rule.`transform then reduce`.located(in: `Lint.Rule Tests`.`allocation Tests`.standard)
+            let source = "func f() { xs.map { $0 }.count }"
+            #expect(`Lint.Rule Tests`.`allocation Tests`.observe(rule, source, path: "Tests/Kernel Tests/A.swift").applicability == .inapplicable)
+            for module in ["SwiftSyntaxMacros", "SwiftCompilerPlugin", "SwiftSyntaxMacroExpansion"] {
+                let macro = `Lint.Rule Tests`.`allocation Tests`.observe(rule, "import \(module)\n\(source)", path: "Sources/Kernel/A.swift")
+                #expect(macro.applicability == .inapplicable)
+            }
+            #expect(`Lint.Rule Tests`.`allocation Tests`.observe(rule, "import SwiftSyntax\n\(source)", path: "Sources/Kernel/A.swift").findings.count == 1)
         }
     }
 #endif

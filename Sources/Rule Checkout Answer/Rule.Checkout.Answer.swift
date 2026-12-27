@@ -27,12 +27,14 @@
             }
             self.init(
                 release: Swift.String(document["release"] as JSON?),
-                parts: zip(answer.parts, document["parts"].array ?? []).map { Part($0, stated: $1) },
-                named: document["named"].array?.compactMap(Self.judgement) ?? [],
+                parts: zip(answer.parts, Self.list(document["parts"])).map { Part($0, stated: $1) },
+                named: Self.list(document["named"]).compactMap(Self.judgement),
                 past: answer.past,
-                unjudged: document["unknown"].array?.compactMap(Unjudged.init) ?? []
+                unjudged: Self.list(document["unknown"]).compactMap(Unjudged.init)
             )
         }
+
+        private static func list(_ stated: JSON) -> [JSON] { stated.array ?? [] }
 
         private static func judgement(_ stated: JSON) -> Guidance::Guidance.Fitting? {
             guard let id = Swift.String(stated["id"] as JSON?), let text = Swift.String(stated["text"] as JSON?) else { return nil }

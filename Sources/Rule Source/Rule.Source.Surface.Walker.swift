@@ -25,11 +25,8 @@
         mutating func visit(_ decl: DeclSyntax, in scope: Rule.Source.Surface.Scope) {
             if let conditional = decl.as(IfConfigDeclSyntax.self) {
                 for clause in conditional.clauses {
-                    switch clause.elements {
-                    case .statements(let items): walk(items, in: scope)
-                    case .decls(let items): walk(items, in: scope)
-                    default: break
-                    }
+                    if case .statements(let items) = clause.elements { walk(items, in: scope) }
+                    if case .decls(let items) = clause.elements { walk(items, in: scope) }
                 }
                 return
             }
@@ -44,9 +41,10 @@
             guard every || Self.visible(decl, in: scope) else { return }
             keep(decl, in: scope)
             if let required = decl.as(ProtocolDeclSyntax.self) { keep(requirementsOf: required) }
-            guard let group = decl.asProtocol((any DeclGroupSyntax).self) else { return }
+            guard let group = decl.asProtocol((any DeclGroupSyntax).self), let named = decl.asProtocol((any NamedDeclSyntax).self)
+            else { return }
             let inner = Rule.Source.Surface.Scope(
-                name: Self.qualified(Self.name(of: decl), in: scope),
+                name: Self.qualified(named.name.text, in: scope),
                 visible: true,
                 exported: decl.is(ProtocolDeclSyntax.self)
             )
@@ -67,9 +65,9 @@
                     declarations.append(.init(key: key, parts: parts, renames: renames))
                 }
             }
-            let first = declarations.endIndex
+            let first = declarations.count
             walk(extended.memberBlock.members, in: .init(name: type, visible: !hidden, exported: exported))
-            for member in declarations[first...] where member.key.hasPrefix("\(type)|") {
+            for member in declarations.dropFirst(first) where member.key.hasPrefix("\(type)|") {
                 declarations.append(.init(key: member.key, parts: header, renames: []))
             }
         }
@@ -81,8 +79,7 @@
         }
 
         private mutating func keep(_ imported: ImportDeclSyntax) {
-            guard let module = imported.path.first?.name.text else { return }
-            imports.append(.init(module: module, node: Syntax(imported)))
+            imports += imported.path.prefix(1).map { .init(module: $0.name.text, node: Syntax(imported)) }
         }
 
         private mutating func keep(_ decl: DeclSyntax, in scope: Rule.Source.Surface.Scope) {
@@ -137,16 +134,23 @@
         }
 
         static func relative(_ shape: Swift.String, to type: Swift.String) -> Swift.String {
-            let components = type.split(separator: ".")
-            let spellings = components.indices.map { components[$0...].joined(separator: ".") }
-            let outer = components.indices.dropFirst().reversed().map { components[..<$0].joined(separator: ".") + "." }
+            var spellings: [Swift.String] = []
+            var outer: [Swift.String] = []
+            var prefix = ""
+            var components = Swift.ArraySlice(type.split(separator: "."))
+            while let first = components.first {
+                spellings.append(components.joined(separator: "."))
+                if !prefix.isEmpty { outer.insert(prefix, at: 0) }
+                prefix += "\(first)."
+                components = components.dropFirst()
+            }
             var text = ""
             var word = ""
             func close() {
                 if let spelling = spellings.first(where: { word == $0 || word.hasPrefix("\($0).") }) {
                     word = "Self" + word.dropFirst(spelling.count)
                 } else if let qualifier = outer.first(where: word.hasPrefix) {
-                    word.removeFirst(qualifier.count)
+                    word = Swift.String(word.dropFirst(qualifier.count))
                 }
                 text += word
                 word = ""
@@ -165,10 +169,6 @@
 
         static func qualified(_ name: Swift.String, in scope: Rule.Source.Surface.Scope) -> Swift.String {
             scope.name.isEmpty ? name : "\(scope.name).\(name)"
-        }
-
-        static func name(of decl: DeclSyntax) -> Swift.String {
-            decl.asProtocol((any NamedDeclSyntax).self)?.name.text ?? ""
         }
 
         private static func groups(_ token: TokenSyntax) -> Swift.Bool {

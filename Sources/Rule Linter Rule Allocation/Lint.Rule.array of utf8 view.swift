@@ -39,16 +39,9 @@
     }
 
     private func allocationIsOperand(_ array: ExprSyntax) -> Swift::Bool {
-        if let infix = array.parent?.as(InfixOperatorExprSyntax.self),
-            let name = infix.operator.as(BinaryOperatorExprSyntax.self)?.operator.text
-        {
-            return name == "==" || (name == "+=" && infix.rightOperand.id == array.id)
-        }
         guard let list = array.parent?.as(ExprListSyntax.self) else { return false }
-        let elements = Swift::Array(list)
-        guard let index = elements.firstIndex(where: { $0.id == array.id }) else { return false }
-        let before = index > elements.startIndex ? elements[index - 1] : nil
-        let after = index + 1 < elements.endIndex ? elements[index + 1] : nil
+        let before = list.prefix { $0.id != array.id }.last
+        let after = list.drop { $0.id != array.id }.dropFirst().first
         if before?.as(BinaryOperatorExprSyntax.self)?.operator.text == "+=" { return after == nil }
         if before?.as(BinaryOperatorExprSyntax.self)?.operator.text == "==" { return allocationEndsOperand(after) }
         if after?.as(BinaryOperatorExprSyntax.self)?.operator.text == "==" { return allocationEndsOperand(before) }

@@ -68,13 +68,14 @@
                 ].compactMap { $0 }
                 return [.init(text: "typealias \(alias.name.text) \(normalized(alias.initializer.value))", parts: parts)]
             }
-            guard let group = decl.asProtocol((any DeclGroupSyntax).self) else { return [] }
+            guard let group = decl.asProtocol((any DeclGroupSyntax).self), let named = decl.asProtocol((any NamedDeclSyntax).self)
+            else { return [] }
             let generics = decl.asProtocol((any WithGenericParametersSyntax).self)
             let parts = [
                 generics?.genericParameterClause.map(Syntax.init), group.inheritanceClause.map(Syntax.init),
                 group.genericWhereClause.map(Syntax.init),
             ].compactMap { $0 }
-            return [.init(text: "type \(name(of: decl))", parts: parts)]
+            return [.init(text: "type \(named.name.text)", parts: parts)]
         }
 
         static func function(respelledBy binding: PatternBindingSyntax) -> Swift.String? {

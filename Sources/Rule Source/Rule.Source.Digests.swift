@@ -92,20 +92,18 @@
             }
             var entries: [Swift.String: Entry] = [:]
             for line in text.split(separator: "\n") {
-                let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
-                guard fields.count == 3, !fields[0].isEmpty, fields[2].count == 64 else { continue }
-                entries[Swift.String(fields[0])] = .init(
-                    fingerprint: Swift.String(fields[1]),
-                    digest: .init(Swift.String(fields[2]))
-                )
+                var fields = Swift.ArraySlice(line.split(separator: "\t", omittingEmptySubsequences: false))
+                guard let path = fields.popFirst(), !path.isEmpty, let fingerprint = fields.popFirst(),
+                    let digest = fields.popFirst(), digest.count == 64, fields.isEmpty
+                else { continue }
+                entries[Swift.String(path)] = .init(fingerprint: Swift.String(fingerprint), digest: .init(Swift.String(digest)))
             }
             return entries
         }
 
         private static func write(_ entries: [Swift.String: Entry], to store: File.Path) {
             let text = entries.keys.sorted().compactMap { path -> Swift.String? in
-                guard let entry = entries[path], !path.contains("\t"), !path.contains("\n"),
-                    File.Path(checking: path).flatMap(fingerprint) == entry.fingerprint
+                guard let entry = entries[path], File.Path(checking: path).flatMap(fingerprint) == entry.fingerprint
                 else { return nil }
                 return path + "\t" + entry.fingerprint + "\t" + entry.digest.hex + "\n"
             }.joined()

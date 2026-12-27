@@ -15,11 +15,11 @@
         private static func local(_ function: FunctionDeclSyntax) -> [Declaration] {
             var types: [Swift.String] = []
             var holders: [Swift.String] = []
-            for ancestor in sequence(first: Syntax(function), next: \.parent).dropFirst() {
+            for ancestor in Ancestors(following: function.parent) {
                 if let extended = ancestor.as(ExtensionDeclSyntax.self) {
                     types.append(Walker.normalized(extended.extendedType))
-                } else if let decl = ancestor.as(DeclSyntax.self), decl.asProtocol((any DeclGroupSyntax).self) != nil {
-                    types.append(Walker.name(of: decl))
+                } else if let named = ancestor.asProtocol((any NamedDeclSyntax).self), ancestor.asProtocol((any DeclGroupSyntax).self) != nil {
+                    types.append(named.name.text)
                 } else if let holder = holder(ancestor) {
                     holders.append(holder)
                 }

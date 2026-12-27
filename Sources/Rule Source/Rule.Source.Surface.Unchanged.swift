@@ -19,7 +19,7 @@
 
         static func passes(at position: AbsolutePosition, in tree: Syntax, upstream: Swift.Set<Swift.String>) -> Swift.Bool {
             guard let token = tree.token(at: position) else { return false }
-            return sequence(first: Syntax(token), next: \.parent).contains { node in
+            return Rule.Source.Surface.Ancestors(following: Syntax(token)).contains { node in
                 guard let key = Self.key(of: node), upstream.contains(key) else { return false }
                 guard let group = Self.group(node) else { return true }
                 return position < group.memberBlock.position && keeps(node, in: upstream)
@@ -53,13 +53,7 @@
         private static func group(_ node: Syntax) -> (any DeclGroupSyntax)? { node.asProtocol((any DeclGroupSyntax).self) }
 
         private static func isFileLevel(_ node: Syntax) -> Swift.Bool {
-            var outer = node.parent
-            while let place = outer {
-                if place.is(SourceFileSyntax.self) { return true }
-                guard holds(place) else { return false }
-                outer = place.parent
-            }
-            return false
+            Rule.Source.Surface.Ancestors(following: node.parent).first { holds($0) ? nil : $0.is(SourceFileSyntax.self) } == true
         }
 
         private static func holds(_ node: Syntax) -> Swift.Bool {

@@ -147,6 +147,31 @@
             #expect(places == [])
         }
 
+        @Test func `what is marked unavailable for every platform holds no place`() throws {
+            let places = try Self.places(
+                """
+                public struct S {
+                    var v = 0
+                    public subscript(_ i: Int) -> Int {
+                        @available(*, unavailable)
+                        get { fatalError() }
+                        set { v = i + newValue }
+                    }
+                    @available(*, unavailable)
+                    public var w: Int { fatalError() }
+                }
+                @available(*, unavailable)
+                public func f() { fatalError() }
+                @available(*, unavailable)
+                extension S { public func g() { fatalError() } }
+                @available(*, deprecated)
+                public func h(_ a: Int) { _ = a + 2 }
+                public func k(_ s: inout S) { s[1] = 2 }
+                """
+            )
+            #expect(places == ["arithmetic i + newValue", "arithmetic a + 2"])
+        }
+
         @Test func `a range whose bounds can cross is a place`() throws {
             let places = try Self.places(
                 """

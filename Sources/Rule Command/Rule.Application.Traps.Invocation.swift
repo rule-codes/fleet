@@ -46,6 +46,7 @@
                         if depth == 0 { break }
                     }
                 }
+                guard depth == 0 else { break }
                 documents.append(Swift.String(decoding: bytes[start..<end], as: Swift.UTF8.self))
                 bytes = bytes[end...]
             }
@@ -71,6 +72,64 @@
             }
             if !word.isEmpty { words.append(word) }
             return words
+        }
+
+        static func quoted(_ line: Swift.Substring) -> [Swift.String] {
+            var words: [Swift.String] = []
+            var word = ""
+            var quoted = false
+            var escaped = false
+            for character in line {
+                if escaped {
+                    word.append(character)
+                    escaped = false
+                } else if character == "'" {
+                    quoted.toggle()
+                } else if quoted {
+                    word.append(character)
+                } else if character == "\\" {
+                    escaped = true
+                } else if character == " " {
+                    if !word.isEmpty { words.append(word) }
+                    word = ""
+                } else {
+                    word.append(character)
+                }
+            }
+            if !word.isEmpty { words.append(word) }
+            return words
+        }
+
+        func alone(_ files: [Swift.String], of sources: [Swift.String], at list: Swift.String) async throws(Rule::Rule.Error) -> [Swift.String] {
+            let planned = try await Rule.Application.Sweep.Lint.run(program + ["-driver-filelist-threshold=\(Swift.Int32.max)", "-###"])
+            let jobs = (planned.out + "\n" + planned.err).split(separator: "\n").map(Self.quoted)
+            guard let job = jobs.first(where: { $0.contains("-frontend") && $0.contains("-primary-file") }) else {
+                throw .unmeasured("the compiler named no call of its own for one file of \(module)")
+            }
+            try Rule.Application.Compose.write(sources.joined(separator: "\n"), at: list)
+            let inputs = Swift.Set(sources)
+            let common = job.filter { $0 != "-primary-file" && !inputs.contains($0) }
+            var printed: [Swift.String] = []
+            for first in stride(from: 0, to: files.count, by: 4) {
+                let results = await withTaskGroup(of: (Swift.Int, Result<[Swift.String], Rule::Rule.Error>).self) { tasks in
+                    for (number, file) in files[first..<Swift.min(first + 4, files.count)].enumerated() {
+                        let call = common + ["-filelist", list, "-primary-file", file]
+                        tasks.addTask {
+                            do throws(Rule::Rule.Error) {
+                                let dumped = try await Rule.Application.Sweep.Lint.run(call)
+                                return (number, .success(Self.documents(dumped.out + "\n" + dumped.err)))
+                            } catch {
+                                return (number, .failure(error))
+                            }
+                        }
+                    }
+                    var results: [(Swift.Int, Result<[Swift.String], Rule::Rule.Error>)] = []
+                    for await result in tasks { results.append(result) }
+                    return results.sorted { $0.0 < $1.0 }
+                }
+                for result in results { printed += try result.1.get() }
+            }
+            return printed
         }
 
         static func rewritten(_ words: [Swift.String]) -> [Swift.String]? {

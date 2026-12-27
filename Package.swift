@@ -1213,6 +1213,7 @@ let package = Package(
         .testTarget(
             name: "Rule Command Tests",
             dependencies: [
+                .target(name: "Rule Trap"),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Fork"),
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),

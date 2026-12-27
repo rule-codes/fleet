@@ -113,6 +113,10 @@
             self["range"]?.texts["buffer_id"] != nil
         }
 
+        var unavailable: Swift.Bool {
+            all("attrs").contains { $0.kind == "available_attr" && $0.flags.contains("unavailable") && $0.texts["domain"] == "*" }
+        }
+
         var implicit: Swift.Bool {
             flags.contains("implicit")
         }

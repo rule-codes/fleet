@@ -102,7 +102,7 @@
             held: Swift.String = "",
             open: Swift.Bool = true
         ) {
-            for node in nodes {
+            for node in nodes where !node.unavailable {
                 switch node.kind {
                 case "struct_decl", "enum_decl", "extension_decl", "class_decl", "protocol":
                     let members = node.all("members")

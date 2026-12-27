@@ -215,12 +215,9 @@
                 let command = try Command.parse(
                     Rule.Application.CLI.self,
                     from: ["context", "Sources/A/B.swift", "--target", "A", "--kind", "source", "--part", "rules"],
-                    initial: .lint(.init())
+                    initial: .init(Rule.Application.Lint())
                 )
-                guard case .context(let context) = command else {
-                    Issue.record("rule codes context parsed as another verb")
-                    return
-                }
+                let context = try #require(command.step as? Rule.Application.Context)
                 #expect(context.paths == ["Sources/A/B.swift"])
                 #expect(context.targets == ["A"])
                 #expect(context.kinds == ["source"])

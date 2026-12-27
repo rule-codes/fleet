@@ -6,14 +6,16 @@
     @testable import Rule_Command
 
     private func rule(_ argv: [Swift.String]) throws(Command.Error) -> Rule.Application.Program {
-        try Command.parse(Rule.Application.Program.self, from: argv, initial: .codes(.lint(.init())))
+        try Command.parse(Rule.Application.Program.self, from: argv, initial: .codes(.init(Rule.Application.Lint())))
     }
 
     @Suite
     struct `Rule.Application.Program Tests` {
         @Test
         func `rule codes ci forwards its arguments`() throws {
-            guard case .codes(.ci(let command)) = try rule(["codes", "ci", "--", "package", "validate", "--repository", "rule-codes/buffer"]) else {
+            guard case .codes(let codes) = try rule(["codes", "ci", "--", "package", "validate", "--repository", "rule-codes/buffer"]),
+                let command = codes.step as? Rule.CI.Command
+            else {
                 Issue.record("rule codes ci parsed as another verb")
                 return
             }
@@ -22,7 +24,7 @@
 
         @Test
         func `rule codes lint takes its flags`() throws {
-            guard case .codes(.lint(let command)) = try rule(["codes", "lint", "--fix"]) else {
+            guard case .codes(let codes) = try rule(["codes", "lint", "--fix"]), let command = codes.step as? Rule.Application.Lint else {
                 Issue.record("rule codes lint parsed as another verb")
                 return
             }

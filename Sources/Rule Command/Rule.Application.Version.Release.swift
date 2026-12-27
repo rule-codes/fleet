@@ -46,28 +46,18 @@
         }
 
         static func install(_ asset: Swift.String, at path: Swift.String) throws(Rule.Error) {
-            let directory = path.lastIndex(of: "/").map { Swift.String(path[..<$0]) } ?? "."
-            let staging = "\(directory.isEmpty ? "" : directory)/.rule-\(Kernel.Process.ID.current)"
+            let staging = "\(path)-\(Kernel.Process.ID.current)"
             let compressed = "\(staging).\(compression.suffix)"
-            defer {
-                for leftover in [staging, compressed] {
-                    guard let leftover = Rule.Application.Version.path(leftover),
-                        File.System.Stat.exists(at: leftover)
-                    else { continue }
-                    do throws(File.System.Delete.Error) {
-                        try File.System.Delete.delete(at: leftover)
-                    } catch {}
-                }
+            guard let file = Rule.Application.Version.path(staging), let target = Rule.Application.Version.path(path) else {
+                throw .filesystem("\(staging) or \(path) is not a path")
             }
+            defer { for leftover in [staging, compressed] { Rule.Application.Sweep.remove(leftover) } }
             let url = "\(location)/\(asset).\(compression.suffix)"
             guard Self.output("curl", ["-fsSL", "--max-time", "600", "-o", compressed, url]) != nil else {
                 throw .process("cannot download \(url)")
             }
             guard Self.output(compression.tool, ["-d", "-f", compressed]) != nil else {
                 throw .process("cannot expand \(compressed) with \(compression.tool)")
-            }
-            guard let file = Rule.Application.Version.path(staging), let target = Rule.Application.Version.path(path) else {
-                throw .filesystem("\(staging) or \(path) is not a path")
             }
             do throws(File.System.Metadata.Permissions.Error) {
                 try File.System.Metadata.Permissions.set(.executable, at: file)
@@ -89,7 +79,7 @@
             text.utf8.count == 40 && text.utf8.allSatisfy { (0x30...0x39).contains($0) || (0x61...0x66).contains($0) }
         }
 
-        private static func output(_ executable: Swift.String, _ arguments: [Swift.String]) -> Swift.String? {
+        static func output(_ executable: Swift.String, _ arguments: [Swift.String]) -> Swift.String? {
             let output: Process.Output
             do throws(Process.Error) {
                 output = try Process.Spawn.run(.init(executable: executable, arguments: arguments, stdout: .pipe, stderr: .pipe))
@@ -97,7 +87,7 @@
                 return nil
             }
             guard case .exited(0) = output.status else { return nil }
-            return Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self)
+            return output.stdout.map { Swift.String(decoding: $0, as: Swift.UTF8.self) }
         }
     }
 #endif

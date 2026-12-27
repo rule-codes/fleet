@@ -13,6 +13,8 @@
             package let isHeldNowhere: Swift.Bool
             @Default(false)
             package let isNonescapable: Swift.Bool
+            @Default([:])
+            package let fields: [Swift.String: Swift.String]
         }
     }
 #endif

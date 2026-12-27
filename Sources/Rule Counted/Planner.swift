@@ -106,6 +106,7 @@
         var uses: [Swift.String]
         var expected: Swift.Int
         var setup: [Swift.String]
+        var forwarded: Swift.String? = nil
     }
 
     extension Rule.Counted {
@@ -279,9 +280,8 @@
                 case .success(let written):
                     let (expression, expected) = (written.expression, written.expected)
                     expressions[written.key] = declaration
-                    let base =
-                        declaration.spelled.replacing("`", with: "")
-                        + " makes \(Rule.Counted.bound(expected))"
+                    let bound = written.forwarded == nil ? Rule.Counted.bound(expected) : "no more allocations than the call it forwards to"
+                    let base = "\(declaration.spelled.replacing("`", with: "")) makes \(bound)"
                     var test = base
                     var index = 2
                     while !tests.insert(test).inserted {
@@ -295,7 +295,8 @@
                             expected: expected,
                             uses: written.uses,
                             declaration: entry(declaration),
-                            setup: written.setup
+                            setup: written.setup,
+                            forwarded: written.forwarded
                         )
                     )
                 }
@@ -456,7 +457,57 @@
                 let result = Rule.Counted.qualified(rewrite(reachable(written, declaration: declaration, binding: binding)))
                 expression = declaration.throwing ? "((\(expression)) as \(result)?)" : "(\(expression) as \(result))"
             }
-            return .success(.init(expression: expression, uses: uses, expected: expected, setup: setup))
+            var forwarded: Swift.String?
+            if let sent = forwarding(declaration, as: opened.parameters, passing: arguments, rewrite: rewrite) {
+                forwarded = attempt + sent.expression
+                uses += sent.uses
+            }
+            return .success(.init(expression: expression, uses: uses, expected: expected, setup: setup, forwarded: forwarded))
+        }
+
+        mutating func forwarding(
+            _ declaration: Rule.Counted.Declaration,
+            as parameters: [Rule.Counted.Parameter],
+            passing arguments: [Swift.String],
+            rewrite: (Swift.String) -> Swift.String
+        ) -> (expression: Swift.String, uses: [Swift.String])? {
+            guard let forward = declaration.forward, let owner = declaration.owner,
+                let fields = shapes[types.canonical(Planner.key(of: owner))]?.fields,
+                let receiver = fields[forward.receiver].map(rewrite), isInterface(expanded(receiver) ?? receiver)
+            else { return nil }
+            let places = parameters.indices.filter { !parameters[$0].defaulted || Self.isPassed(at: $0, of: parameters) }
+            let passed = Swift.Dictionary(Swift.zip(places, arguments)) { first, _ in first }
+            var uses: [Swift.String] = []
+            var expression = ""
+            for part in forward.parts {
+                switch part {
+                case .text(let text):
+                    expression += text
+
+                case .stored(let name):
+                    guard let type = fields[name].map(rewrite), let value = value(of: type, depth: 0) else { return nil }
+                    uses.append(value)
+                    expression += "Self.\(value)"
+
+                case .parameter(let place, let fallback):
+                    let label = parameters[place].label.map { "\($0): " } ?? ""
+                    guard let given = passed[place].map({ Swift.String($0.dropFirst(label.count)) }) ?? fallback else { return nil }
+                    expression += given
+                }
+            }
+            return (expression, uses)
+        }
+
+        func isInterface(_ type: Swift.String) -> Swift.Bool {
+            let full = types.canonical(Planner.key(of: type))
+            return shapes[full]?.parameters.isEmpty == true
+                && conformed { $0 == full }.contains(Rule.Counted.Standard.interface)
+        }
+
+        mutating func answering(_ written: Swift.String) -> Swift.String? {
+            guard isInterface(written) else { return nil }
+            imports.formUnion(Rule.Counted.Standard.answered)
+            return made(Rule.Counted.normalized(written), type: written, expression: Rule.Counted.Standard.answering(written), uses: [])
         }
 
         mutating func arguments(
@@ -1150,7 +1201,7 @@
             if let target = expanded(written) {
                 return aliased(written, to: target, depth: depth)
             }
-            return own(written: written, depth: depth)
+            return own(written: written, depth: depth) ?? answering(written)
         }
 
         mutating func aliased(_ written: Swift.String, to target: Swift.String, depth: Swift.Int) -> Swift.String? {
@@ -1582,11 +1633,15 @@
         }
 
         func literal(of full: Swift.String) -> Swift.String? {
+            let protocols = conformed { key in
+                key == full || !owners.contains(key) && !known.contains(key) && full.hasSuffix(".\(key)")
+            }
+            return Rule.Counted.Standard.literal(conforming: protocols)
+        }
+
+        func conformed(by isNamed: (Swift.String) -> Swift.Bool) -> Swift.Set<Swift.String> {
             var conformed: Swift.Set<Swift.String> = []
-            for conformance in types.conformances {
-                let key = types.canonical(Planner.key(of: conformance.type))
-                let isOther = owners.contains(key) || known.contains(key)
-                guard key == full || !isOther && full.hasSuffix(".\(key)") else { continue }
+            for conformance in types.conformances where isNamed(types.canonical(Planner.key(of: conformance.type))) {
                 for name in conformance.protocols {
                     if let own = resolve(protocol: name, from: conformance.scope) {
                         conformed.formUnion(lineage(own).map(Rule.Counted.normalized))
@@ -1595,7 +1650,7 @@
                     }
                 }
             }
-            return Rule.Counted.Standard.literal(conforming: conformed)
+            return conformed
         }
 
         static func fits(_ owner: Swift.String, parameters: [Swift.String], binding: Binding) -> Swift.Bool {

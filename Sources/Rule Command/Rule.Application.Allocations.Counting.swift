@@ -148,7 +148,7 @@
             let byHand = Swift.Set(counts.keys).subtracting(generated)
             for call in plan.calls.sorted(by: { $0.declaration < $1.declaration }) where !byHand.contains(call.declaration) {
                 guard let count = counts[call.test] else { continue }
-                results.append((call.declaration, count, call.expected, false))
+                results.append((call.declaration, count, expected[call.test] ?? call.expected, false))
             }
             for (name, count) in counts.sorted(by: { $0.key < $1.key }) where !generated.contains(name) {
                 results.append((name, count, expected[name] ?? 0, true))

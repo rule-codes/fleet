@@ -1836,9 +1836,9 @@
         func `a hand-written call can count an async body, which runs on the counting thread`() {
             let suite = Rule.Counted.Suite(module: "Kit", imports: [], plan: Rule.Counted.plan([]))
             #expect(suite.text.contains("static func record(_ call: Swift.String, expected: Swift.UInt, _ body: () async -> Swift.Void) {"))
-            #expect(suite.text.contains("let count = Self.calls(call, { scheduled = Driver.run(body) }, idle: { _ = Driver.run {} })"))
-            #expect(suite.text.contains("count: count > scheduled ? count - scheduled : 0)"))
-            #expect(suite.text.contains("@inline(never)\n            static func run(_ body: () async -> Swift.Void) -> Swift.UInt {"))
+            #expect(suite.text.contains("let count = Self.calls(call, { scheduled = Driver.run(isDeep: isDeep, body) }, idle: { _ = Driver.run(isDeep: isDeep) {} })"))
+            #expect(suite.text.contains("return count > scheduled ? count - scheduled : 0"))
+            #expect(suite.text.contains("@inline(never)\n            static func run(isDeep: Swift.Bool, _ body: () async -> Swift.Void) -> Swift.UInt {"))
             #expect(suite.text.contains("if isScheduling { scheduled += 1 }"))
             #expect(suite.text.contains("@_silgen_name(\"$ss11ExecutorJobV4kindAB4KindVvg\")"))
             #expect(!suite.text.contains("@_spi"))

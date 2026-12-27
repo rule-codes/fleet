@@ -41,6 +41,28 @@
         }
 
         @Test
+        func `a chain method is judged against the count its run gave for the call it forwards to`() throws {
+            var counting = Self.counting(
+                """
+                public struct API: Sendable {}
+                extension API: HTTP.Interface {}
+                public struct Path: Sendable {
+                    package let contract: API
+                    public init(_ api: API) { contract = api }
+                    public func list() async throws(Failure) -> Reply { try await self.contract.list() }
+                }
+                public struct Failure: Error {}
+                public struct Reply: Sendable {}
+                """,
+                recorded: []
+            )
+            let list = try #require(counting.plan.calls.first { $0.declaration == "Path.list()" })
+            #expect(list.forwarded != nil)
+            counting.take(counted: [list.test: 7], expected: [list.test: 7])
+            #expect(counting.results.map(\.expected) == [7])
+        }
+
+        @Test
         func `two overloads of one name give two entries`() {
             let source = """
                 public struct Picker {

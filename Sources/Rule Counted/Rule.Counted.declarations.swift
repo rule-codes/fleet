@@ -194,6 +194,9 @@
         func append(from node: some SyntaxProtocol, _ declaration: Rule.Counted.Declaration) {
             var declaration = declaration
             declaration.code = node.trimmedDescription
+            if declaration.kind == .instanceFunction, declaration.isAsync {
+                declaration.forward = node.as(FunctionDeclSyntax.self).flatMap(Rule.Counted.Forward.Reader.forward(of:))
+            }
             found.append(declaration)
         }
 
@@ -205,7 +208,8 @@
             where clause: GenericWhereClauseSyntax?,
             inherits: InheritanceClauseSyntax? = nil,
             isClass: Swift.Bool = false,
-            isActor: Swift.Bool = false
+            isActor: Swift.Bool = false,
+            fields: [Swift.String: Swift.String] = [:]
         ) {
             let visible = Self.isPublic(modifiers) && !Self.hidden(attributes) && !name.hasPrefix("_")
             let enclosing = scopes.last?.open ?? true
@@ -224,7 +228,8 @@
                     requirements: self.requirements,
                     isClass: isClass || isActor,
                     isHeldNowhere: scope.isNoncopyable || scope.isNonescapable,
-                    isNonescapable: scope.isNonescapable
+                    isNonescapable: scope.isNonescapable,
+                    fields: fields
                 )
                 let protocols = inherited.flatMap(Self.protocols)
                 if !protocols.isEmpty { conformances.append(.init(type: Rule.Counted.unqualified(owner), protocols: protocols, scope: outer)) }
@@ -239,12 +244,25 @@
                 attributes: node.attributes,
                 generics: node.genericParameterClause,
                 where: node.genericWhereClause,
-                inherits: node.inheritanceClause
+                inherits: node.inheritanceClause,
+                fields: Self.fields(node)
             )
             derive(node)
             return .visitChildren
         }
         override func visitPost(_ node: StructDeclSyntax) { if functionDepth == 0 { scopes.removeLast() } }
+
+        static func fields(_ node: StructDeclSyntax) -> [Swift.String: Swift.String] {
+            var fields: [Swift.String: Swift.String] = [:]
+            for member in node.memberBlock.members {
+                guard let variable = member.decl.as(VariableDeclSyntax.self), !has(variable.modifiers, "static") else { continue }
+                for binding in variable.bindings where binding.isStored {
+                    guard let pattern = binding.pattern.as(IdentifierPatternSyntax.self), let type = binding.typeAnnotation?.type else { continue }
+                    fields[pattern.identifier.text.filter { $0 != "`" }] = cleaned(type).trimmedDescription
+                }
+            }
+            return fields
+        }
 
         func derive(_ node: StructDeclSyntax) {
             guard let owner, scopes.last?.open == true, Self.has(node.attributes, "Memberwise") else { return }

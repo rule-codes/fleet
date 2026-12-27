@@ -22,6 +22,7 @@
             package var module: Swift.String?
             package var isGated = false
             package var code = ""
+            package var forward: Rule.Counted.Forward?
 
             package init(
                 kind: Kind,
@@ -82,6 +83,7 @@
             copy.module = module
             copy.isGated = isGated
             copy.code = code
+            copy.forward = forward
             return copy
         }
 

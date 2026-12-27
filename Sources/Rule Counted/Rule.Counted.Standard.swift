@@ -165,6 +165,17 @@
     }
 
     extension Rule.Counted.Standard {
+        static let interface = "HTTP.Interface"
+
+        static let answered = ["Byte", "HTTP", "HTTP_Router", "HTTP_Router_Interface"]
+
+        static func answering(_ type: Swift.String) -> Swift.String {
+            "\(type)(sending: { (_: HTTP.Router.Request) async throws(Swift.Never) -> HTTP.Router.Response in "
+                + "HTTP.Router.Response(status: .ok, headers: [], content: [Byte(bitPattern: 0x7B), Byte(bitPattern: 0x7D)]) })"
+        }
+    }
+
+    extension Rule.Counted.Standard {
         static let atoms: [Swift.String: Swift.String] = [
             "Cardinal": "1", "Ordinal": "1", "Rational": "1", "ASCII.Code": "65", "Byte": "T(bitPattern: 1)",
         ]

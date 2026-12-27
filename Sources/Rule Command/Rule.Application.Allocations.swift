@@ -76,7 +76,9 @@
                     is written into this package. A hand-written call may count an async declaration: `Self.record` also takes an async \
                     body, which it runs to its end on the counting thread. A call is expected to make no allocation, or at most one when it returns a string or \
                     collection, or a class instance, one more when that collection holds collections, and at most four when it returns a `Mirror`, whose \
-                    children the standard library copies into storage of its own. It builds the scratch package in release, takes out each \
+                    children the standard library copies into storage of its own. An async method that only forwards to a call on an HTTP interface it \
+                    stores, as a generated package's chain of calls does, is expected to make no more than that call, counted just before it over an \
+                    interface that answers every request with `{}`. It builds the scratch package in release, takes out each \
                     generated call the compiler refuses, in a macro's expansion too, or whose run stops the process, runs it one call at a time, \
                     ends a run when a call takes longer than --limit seconds (default: 30), takes that call out as timed out and runs again, as it does when a test waits longer than twice that and half a minute outside its counted call; \
                     a hand-written call that stops the run or times out is left out by name, and the rest is counted. It prints each \

@@ -166,10 +166,38 @@
                 line("        /// the calling thread, and the count is past that of an empty async body run the same way and past the")
                 line("        /// jobs the runtime made to schedule work on the driver, which it makes only because the body runs there.")
                 line("        static func record(_ call: Swift.String, expected: Swift.UInt, _ body: () async -> Swift.Void) {")
-                line("            var scheduled: Swift.UInt = 0")
-                line("            let count = Self.calls(call, { scheduled = Driver.run(body) }, idle: { _ = Driver.run {} })")
-                line("            Self.report(call, expected: expected, count: count > scheduled ? count - scheduled : 0)")
+                line("            Self.report(call, expected: expected, count: Self.awaited(call, body))")
                 line("        }")
+                line("")
+                line("        /// Counts an async `body` that forwards to `forwarded`, and expects no more than that call makes, counted")
+                line("        /// the same way just before it. Both start on a task whose stack was made deep first: a call that starts")
+                line("        /// deeper on a task's stack can need one more piece of it, which is no allocation of the call.")
+                line("        static func record(_ call: Swift.String, within forwarded: () async -> Swift.Void, _ body: () async -> Swift.Void) {")
+                line("            let expected = Self.awaited(call, forwarded, isDeep: true)")
+                line("            let count = Self.awaited(call, body, isDeep: true)")
+                line("            Self.report(call, expected: expected, count: count)")
+                line("        }")
+                line("")
+                line("        private static func awaited(")
+                line("            _ call: Swift.String,")
+                line("            _ body: () async -> Swift.Void,")
+                line("            isDeep: Swift.Bool = false")
+                line("        ) -> Swift.UInt {")
+                line("            var scheduled: Swift.UInt = 0")
+                line("            let count = Self.calls(call, { scheduled = Driver.run(isDeep: isDeep, body) }, idle: { _ = Driver.run(isDeep: isDeep) {} })")
+                line("            return count > scheduled ? count - scheduled : 0")
+                line("        }")
+                line("")
+                line("        /// Takes and gives back 64 KiB of the task's stack, which the task keeps for the calls after it.")
+                line("        @inline(never)")
+                line("        static func deepen() async {")
+                line("            var room = Swift.InlineArray<8192, Swift.UInt64>(repeating: 1)")
+                line("            await Self.touch(&room)")
+                line("            Benchmark.consume(room[8191])")
+                line("        }")
+                line("")
+                line("        @inline(never)")
+                line("        private static func touch(_ room: inout Swift.InlineArray<8192, Swift.UInt64>) async { room[8191] &+= room[0] }")
                 line("")
                 line("        /// Prints the counts of `call` at `size` elements, for the command to read against those at its other sizes.")
                 line("        /// Under callgrind it closes the count of the instructions instead, under the name of the call and the size.")
@@ -223,11 +251,12 @@
                 line("")
                 line("            /// Not inlined, so an empty idle body takes the same path as a counted one.")
                 line("            @inline(never)")
-                line("            static func run(_ body: () async -> Swift.Void) -> Swift.UInt {")
+                line("            static func run(isDeep: Swift.Bool, _ body: () async -> Swift.Void) -> Swift.UInt {")
                 line("                withoutActuallyEscaping(body) { escapable in")
                 line("                    nonisolated(unsafe) let operation = escapable")
                 line("                    let driver = Driver()")
                 line("                    Task.detached(executorPreference: driver) {")
+                line("                        if isDeep { await Allocations.deepen() }")
                 line("                        await operation()")
                 line("                        driver.locked { driver.done = true }")
                 line("                    }")
@@ -263,7 +292,8 @@
                     line("        @Testing::Test", owner: call.test)
                     line("        func `\(call.test)`() {", owner: call.test)
                     for setup in call.setup { line("            \(written(setup))", owner: call.test) }
-                    line("            Self.record(\"\(call.test)\", expected: \(call.expected)) { Benchmark.consume(\(written(call.expression))) }", owner: call.test)
+                    let bound = call.forwarded.map { "within: { Benchmark.consume(\(written($0))) }" } ?? "expected: \(call.expected)"
+                    line("            Self.record(\"\(call.test)\", \(bound)) { Benchmark.consume(\(written(call.expression))) }", owner: call.test)
                     line("        }", owner: call.test)
                 }
                 for call in plan.growth {
@@ -306,7 +336,7 @@
 
         static func isEmptySequenceUsed(by plan: Rule.Counted.Plan) -> Swift.Bool {
             let grown = plan.growth.flatMap(\.sizes).flatMap { $0.setup + [$0.expression] }
-            let written = plan.values.flatMap { [$0.type, $0.expression] } + plan.calls.flatMap { $0.setup + [$0.expression] } + grown
+            let written = plan.values.flatMap { [$0.type, $0.expression] } + plan.calls.flatMap(\.written) + grown
             return written.contains { $0.contains("\(Rule.Counted.Standard.empty)<") }
         }
 
@@ -314,7 +344,7 @@
 
         static func nested(in plan: Rule.Counted.Plan) -> [Swift.String] {
             var found: Swift.Set<Swift.String> = []
-            let written = plan.values.map(\.expression) + plan.calls.flatMap { $0.setup + [$0.expression] }
+            let written = plan.values.map(\.expression) + plan.calls.flatMap(\.written)
             let grown = plan.growth.flatMap(\.sizes).flatMap { $0.setup + [$0.expression] }
             for expression in written + grown { found.formUnion(paths(in: expression)) }
             return found.sorted { ($0.count, $0) > ($1.count, $1) }

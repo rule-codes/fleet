@@ -42,6 +42,16 @@
         }
 
         @Test
+        func `a version that no version follows is named as one that cannot be decided`() throws {
+            let greatest = Version.Semantic(major: .init(.max), minor: .init(.max), patch: .init(.max))
+            for change in [Release.Change.breaking("why"), .other("why")] {
+                let answers = try Release.Answer.answers(for: [Self.package("a", at: greatest, change)]) { _, _ in .hidden }
+                #expect(answers.map(\.version) == [nil])
+                #expect(answers.map(\.line) == ["a\t\(greatest)\tcannot be decided: no version follows\twhy"])
+            }
+        }
+
+        @Test
         func `in a chain of three the break stops at the first that does not show it`() throws {
             let chain = [Self.package("c", taking: ["b"]), Self.package("b", taking: ["a"]), Self.package("a", .breaking(""))]
             #expect(try Self.versions(chain, showing: []) == ["a": "0.2.0", "b": "0.1.5", "c": ""])

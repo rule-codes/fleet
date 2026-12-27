@@ -1,10 +1,12 @@
 #if Command
     import Command
     import File_System
+    import Package_Manager_Model
     import Rule
     import Rule_Composition
     import Rule_Sweep
     import Testing
+    import Version
 
     @testable import Rule_Command
 
@@ -33,6 +35,18 @@
                 try Rule.Application.Compose.write(written, at: manifest)
                 try Rule.Application.Compose.write("public let taken = \(others.count)\n", at: "\(directory)/\(name)/Sources/\(name)_module/taken.swift")
                 return try await `Rule.Application.Sweep.Pinned Tests`.commit(in: "\(directory)/\(name)")
+            }
+
+            @Test
+            func `a requirement ends before the next version, and nowhere where no version follows`() {
+                let version = Version.Semantic(major: 1, minor: 2, patch: 3)
+                #expect(Rule.Application.Sweep.Outside.end(of: .from(version)) == "exclusive(2.0.0)")
+                #expect(Rule.Application.Sweep.Outside.end(of: .upToNextMinor(from: version)) == "exclusive(1.3.0)")
+                let last = Version.Semantic(major: 1, minor: .init(.max), patch: 0)
+                #expect(Rule.Application.Sweep.Outside.end(of: .upToNextMinor(from: last)) == "exclusive(2.0.0)")
+                let greatest = Version.Semantic(major: .init(.max), minor: .init(.max), patch: 0)
+                #expect(Rule.Application.Sweep.Outside.end(of: .from(greatest)) == "unbounded")
+                #expect(Rule.Application.Sweep.Outside.end(of: .upToNextMinor(from: greatest)) == "unbounded")
             }
 
             @Test(.timeLimit(.minutes(5)))

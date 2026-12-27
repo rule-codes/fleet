@@ -116,13 +116,17 @@
 
         static func end(of requirement: Package::Package.Requirement) -> Swift.String {
             switch requirement {
-            case .from(let version), .upToNextMajor(let version): "exclusive(\(version.bumped.major))"
-            case .upToNextMinor(let version): "exclusive(\(version.bumped.minor))"
+            case .from(let version), .upToNextMajor(let version): Self.end(before: version.bumped.major)
+            case .upToNextMinor(let version): Self.end(before: version.bumped.minor ?? version.bumped.major)
             case .range(let range): "\(range.upper)"
             case .exact(let version): "inclusive(\(version))"
             case .branch(let branch): "\(branch)"
             case .revision(let commit): "\(commit)"
             }
+        }
+
+        static func end(before version: Version.Semantic?) -> Swift.String {
+            version.map { "exclusive(\($0))" } ?? "unbounded"
         }
 
         static func apart(_ members: [Rule::Rule.Composition.Member]) -> [Rule::Rule.Composition.Member] {

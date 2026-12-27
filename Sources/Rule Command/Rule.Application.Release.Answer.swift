@@ -12,12 +12,6 @@
     }
 
     extension Rule.Application.Release.Answer {
-        enum Step: Swift.Sendable, Swift.Equatable {
-            case stays
-            case last
-            case middle
-            case unread
-        }
 
         var version: Version.Semantic? {
             switch step {
@@ -31,7 +25,7 @@
             switch step {
             case .stays: nil
             case .unread: "\(name)\t\(earlier)\tcannot be decided\t\(reason)"
-            case .last, .middle: "\(name)\t\(earlier)\t\(version?.description ?? "")\t\(reason)"
+            case .last, .middle: "\(name)\t\(earlier)\t\(version?.description ?? "cannot be decided: no version follows")\t\(reason)"
             }
         }
 

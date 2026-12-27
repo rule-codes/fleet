@@ -11,14 +11,14 @@
         }
 
         private func skip(_ cursor: inout Swift.Int, _ end: Swift.Int) {
-            while cursor < end, [.line, .name("await"), .name("new")].contains(tokens[cursor]) { cursor += 1 }
+            while cursor < end, [.line, .name("await"), .name("new")].contains(token(cursor)) { cursor &+= 1 }
         }
 
         private func sum(_ cursor: inout Swift.Int, _ end: Swift.Int) -> Rule.Shell.Script.Value? {
             guard var left = term(&cursor, end) else { return nil }
-            while cursor < end, tokens[cursor] == .character("+") || tokens[cursor] == .character("/") {
-                let isSum = tokens[cursor] == .character("+")
-                cursor += 1
+            while cursor < end, isToken(cursor, "+") || isToken(cursor, "/") {
+                let isSum = isToken(cursor, "+")
+                cursor &+= 1
                 skip(&cursor, end)
                 guard let right = term(&cursor, end), let joined = left.joined(right, isSum ? (+) : Rule.Shell.Script.Value.path) else { return nil }
                 left = joined
@@ -27,27 +27,26 @@
         }
 
         private func term(_ cursor: inout Swift.Int, _ end: Swift.Int) -> Rule.Shell.Script.Value? {
-            guard cursor < end else { return nil }
             var value: Rule.Shell.Script.Value?
             var chain: Swift.String?
-            switch tokens[cursor] {
-            case .text(let pieces):
+            switch token(cursor) {
+            case .text(let pieces)?:
                 value = rendered(pieces)
-                cursor += 1
-                while cursor < end, case .text(let more) = tokens[cursor] {
+                cursor &+= 1
+                while cursor < end, case .text(let more)? = token(cursor) {
                     value = value.flatMap { value in rendered(more).flatMap { value.joined($0, +) } }
-                    cursor += 1
+                    cursor &+= 1
                 }
 
-            case .name(let name):
+            case .name(let name)?:
                 value = names[name]
                 if value == nil { chain = name }
-                cursor += 1
+                cursor &+= 1
 
-            case .symbol(let opening) where opening == 0x28 || opening == 0x5B:
-                guard let close = partners[cursor], close > cursor, close < end else { return nil }
-                value = group(cursor + 1..<close, isList: opening == 0x5B)
-                cursor = close + 1
+            case .symbol(let opening)? where opening == "(" || opening == "[":
+                guard let inside = inside(cursor) else { return nil }
+                value = group(inside, isList: opening == "[")
+                cursor = inside.upperBound &+ 1
 
             default: return nil
             }
@@ -85,9 +84,9 @@
             var parts: [Swift.Range<Swift.Int>] = []
             var start = range.lowerBound
             while start < range.upperBound {
-                let end = Swift.max(start, Swift.min(end(of: start) { $0 == .character(",") }, range.upperBound))
-                if tokens[start..<end].contains(where: { $0 != .line }) { parts.append(start..<end) }
-                start = end + 1
+                let part = span(start, Swift.min(end(of: start) { $0 == .character(",") }, range.upperBound))
+                if part.contains(where: { token($0) != .line }) { parts.append(part) }
+                start = part.upperBound &+ 1
             }
             return parts
         }

@@ -3,15 +3,14 @@
     package import Rule
 
     extension Rule.Shell {
-        static let depth = 3
+        static let depth = 2
 
         package func runs(_ command: Swift.String, in folder: Swift.String) -> [Rule.Shell.Run] {
             runs(command, in: folder, input: nil, depth: 0)
         }
 
         private func runs(_ text: Swift.String, in folder: Swift.String, input: Swift.String?, depth: Swift.Int) -> [Run] {
-            guard depth < Self.depth else { return [] }
-            return ISO.`9945`.ShellCommandLanguage.Program(reading: text, options: .bash)
+            ISO.`9945`.ShellCommandLanguage.Program(reading: text, options: .bash)
                 .expansions(folder: folder, home: home)
                 .flatMap { runs($0, input: input, depth: depth) }
         }

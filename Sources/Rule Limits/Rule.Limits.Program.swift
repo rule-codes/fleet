@@ -12,7 +12,10 @@
 
     extension Rule.Limits.Program {
         package static func name(ofEvents name: Swift.String) -> Swift.String? {
-            name.wholeMatch(of: #/event-stream-[0-9]+-(.+)\.jsonl/#).map { Swift.String($0.1) }
+            guard name.hasPrefix("event-stream-"), name.hasSuffix(".jsonl") else { return nil }
+            let parts = name.dropFirst("event-stream-".count).dropLast(".jsonl".count).split(separator: "-", maxSplits: 1)
+            guard parts.count == 2, parts[0].allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+            return Swift.String(parts[1])
         }
     }
 #endif

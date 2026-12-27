@@ -20,11 +20,12 @@ extension Rule.Checkout.Facts {
 
     mutating func add(_ fact: Rule.Checkout.Query.Fact, _ value: Swift.String, to name: Swift.String) {
         names.insert(name)
-        switch fact {
-        case .own: own[name, default: []].insert(value)
-        case .reach: reach[name, default: []].insert(value)
-        case .tested: tested[name] = value
-        case .leaf, .inferred, .store, .read: break
+        if fact == .tested {
+            tested[name] = value
+        } else if fact == .own {
+            own[name, default: []].insert(value)
+        } else {
+            reach[name, default: []].insert(value)
         }
     }
 }

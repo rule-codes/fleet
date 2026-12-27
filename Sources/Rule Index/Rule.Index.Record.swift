@@ -18,27 +18,24 @@
                 switch (entry.block, entry.code) {
                 case (9, 1):
                     guard values.count >= 8 else { throw .malformed }
-                    let name = Swift.Int(clamping: values[6])
-                    let identifier = Swift.Int(clamping: values[7])
-                    let blob = entry.blob
-                    guard name <= blob.count, identifier <= blob.count - name else { throw .malformed }
                     symbols.append(
                         .init(
                             kind: .init(code: values[0]),
-                            name: Swift.String(decoding: blob.prefix(name), as: Swift.UTF8.self),
-                            identifier: Swift.String(decoding: blob.dropFirst(name).prefix(identifier), as: Swift.UTF8.self)
+                            name: try Rule.Index.text(in: entry.blob, from: 0, count: values[6]),
+                            identifier: try Rule.Index.text(in: entry.blob, from: values[6], count: values[7])
                         )
                     )
 
                 case (11, 3):
                     guard values.count >= 5, (values.count - 5).isMultiple(of: 2) else { throw .malformed }
                     var relations: [Rule.Index.Relation] = []
-                    for index in stride(from: 5, to: values.count, by: 2) {
-                        relations.append(.init(roles: .init(rawValue: values[index]), symbol: try Self.symbol(values[index + 1], in: symbols)))
+                    var rest = values.dropFirst(5)
+                    while let roles = rest.popFirst(), let symbol = rest.popFirst() {
+                        relations.append(.init(roles: .init(rawValue: roles), symbol: try Rule.Index.numbered(symbol, of: symbols)))
                     }
                     occurrences.append(
                         .init(
-                            symbol: try Self.symbol(values[0], in: symbols),
+                            symbol: try Rule.Index.numbered(values[0], of: symbols),
                             roles: .init(rawValue: values[1]),
                             line: Swift.Int(clamping: values[2]),
                             relations: relations
@@ -49,11 +46,6 @@
                 }
             }
             self.init(occurrences: occurrences)
-        }
-
-        static func symbol(_ number: Swift.UInt64, in symbols: [Rule.Index.Symbol]) throws(Rule.Index.Error) -> Rule.Index.Symbol {
-            guard number >= 1, number <= Swift.UInt64(symbols.count) else { throw .malformed }
-            return symbols[Swift.Int(number) - 1]
         }
     }
 #endif

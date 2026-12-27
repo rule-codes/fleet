@@ -5,8 +5,6 @@ extension Rule.Checkout {
 }
 
 extension Rule.Checkout.Query {
-    private static let hex: [Swift.Character] = Swift.Array("0123456789ABCDEF")
-
     package static func encoded(_ text: Swift.String) -> Swift.String {
         var result = ""
         for byte in text.utf8 {
@@ -15,9 +13,7 @@ extension Rule.Checkout.Query {
                 result.unicodeScalars.append(Swift.Unicode.Scalar(byte))
 
             default:
-                result.append("%")
-                result.append(hex[Swift.Int(byte >> 4)])
-                result.append(hex[Swift.Int(byte & 0x0F)])
+                result += (byte < 0x10 ? "%0" : "%") + Swift.String(byte, radix: 16, uppercase: true)
             }
         }
         return result
@@ -48,11 +44,6 @@ extension Rule.Checkout.Query {
     }
 
     private static func digit(_ byte: Swift.UInt8) -> Swift.UInt8? {
-        switch byte {
-        case 0x30...0x39: byte - 0x30
-        case 0x41...0x46: byte - 0x41 + 10
-        case 0x61...0x66: byte - 0x61 + 10
-        default: nil
-        }
+        Swift.Character(Swift.Unicode.Scalar(byte)).hexDigitValue.map { Swift.UInt8(truncatingIfNeeded: $0) }
     }
 }

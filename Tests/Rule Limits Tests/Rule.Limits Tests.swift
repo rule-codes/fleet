@@ -11,6 +11,13 @@
             #expect(Rule.Limits.status(152) == 152)
         }
 
+        @Test func `a duration is spelled in whole milliseconds, the longest one too`() {
+            #expect(Rule.Limits.spelled(.milliseconds(200)) == "200 ms")
+            #expect(Rule.Limits.spelled(.microseconds(1_999_900)) == "1999 ms")
+            #expect(Rule.Limits.spelled(.microseconds(-1_999_900)) == "-1999 ms")
+            #expect(Rule.Limits.spelled(.seconds(Int64.max)) == "9223372036854775807000 ms")
+        }
+
         @Test func `a target is live by the end of its name`() {
             #expect(Rule.Limits.isLive(target: "PostgreSQL Live Tests"))
             #expect(!Rule.Limits.isLive(target: "PostgreSQL Tests"))

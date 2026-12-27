@@ -57,6 +57,50 @@ extension Rule.Checkout {
             #expect(read == Self.checkout)
         }
 
+        @Test func `what the manifest says of each target is in the query, and the bare checkout leaves it out`() throws {
+            let facts = [
+                Rule.Checkout.Target(name: "Shop Tests", tested: "Shop"),
+                .init(name: "Shop", own: ["sql", "json", "sql"], reach: ["path"]), .init(name: "Alone"),
+            ]
+            let checkout = Rule.Checkout(
+                repository: .init(owner: "a", name: "b"),
+                targets: ["Shop"],
+                leaf: .app,
+                inferred: true,
+                store: true,
+                facts: facts
+            )
+            #expect(
+                checkout.query
+                    == "repository=a/b&target=Shop&leaf=app&inferred=true&store=true&read=Alone&read=Shop&own=Shop/json&own=Shop/sql"
+                    + "&reach=Shop/path&read=Shop%20Tests&tested=Shop%20Tests/Shop"
+            )
+            #expect(try Rule.Checkout(query: checkout.query) == checkout)
+            #expect(checkout.bare.query == "repository=a/b&target=Shop")
+            #expect(try Rule.Checkout(query: "repository=a/b&own=Shop/sql").facts == [.init(name: "Shop", own: ["sql"])])
+        }
+
+        @Test func `each byte that a query does not keep is a percent sign and two digits`() throws {
+            let every = Swift.String(Swift.String.UnicodeScalarView((1..<128).compactMap(Swift.Unicode.Scalar.init(_:))))
+            let checkout = Rule.Checkout(repository: .init(owner: "a", name: "b"), dependencies: ["\n~\u{7F}é", every])
+            #expect(checkout.query.hasPrefix("repository=a/b&dependency="))
+            #expect(checkout.query.hasSuffix("&dependency=%0A~%7F%C3%A9"))
+            #expect(try Rule.Checkout(query: checkout.query) == checkout)
+            #expect(try Rule.Checkout(query: "repository=a/b&dependency=%c3%A9").dependencies == ["é"])
+        }
+
+        @Test(arguments: [
+            "leaf=app&leaf=app", "leaf=tree", "inferred=yes", "store=false", "own=Shop", "own=/sql", "reach=Shop/", "repository=a", "target=%ff", "target=%4",
+            "target=%:0", "target=%0g", "target=%@1", "=x",
+        ])
+        func `a fact that is stated twice, badly or by halves is refused`(field: Swift.String) {
+            #expect(throws: Rule.Error.self) { try Rule.Checkout(query: field.hasPrefix("repository") ? field : "repository=a/b&\(field)") }
+        }
+
+        @Test func `a field without a value has an empty one`() throws {
+            #expect(try Rule.Checkout(query: "repository=a/b&dependency").dependencies == [""])
+        }
+
         @Test func `a query with no repository, an unknown field or a wrong kind is refused`() {
             #expect(throws: Rule.Error.self) { try Rule.Checkout(query: "target=x") }
             #expect(throws: Rule.Error.self) { try Rule.Checkout(query: "repository=a/b&class=product") }

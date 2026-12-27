@@ -74,9 +74,9 @@ extension Rule.Checkout {
         var store = false
         var facts = Facts()
         for field in query.split(separator: "&") {
-            let pair = field.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-            let name = try Query.decoded(pair[0])
-            let value = try Query.decoded(pair.count == 2 ? pair[1] : "")
+            let stated = field.prefix { $0 != "=" }
+            let name = try Query.decoded(stated)
+            let value = try Query.decoded(field.dropFirst(stated.count).dropFirst())
             if let fact = Query.Fact.allCases.first(where: { "\($0)" == name }) {
                 switch fact {
                 case .leaf:

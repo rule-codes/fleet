@@ -72,6 +72,25 @@
                 #expect(throws: Rule.Error.self) { try Rule.Inventory(Swift.Array(#"{"placement": [{"class": "atom"}]}"#.utf8)) }
             }
 
+            @Test func `the forks that are not archived, and the holders of a name, stand in order`() {
+                let row = { (owner: Swift.String, name: Swift.String, kind: Swift.String, archived: Swift.Bool) in
+                    Rule.Inventory.Row(repository: .init(owner: owner, name: name), archived: archived, kind: kind)
+                }
+                let inventory = Rule.Inventory(rows: [
+                    row("rule-forks", "b", "fork", false), row("rule-forks", "a", "fork", false), row("rule-forks", "c", "fork", true),
+                    row("rule-codes", "A", "atom", false),
+                ])
+                #expect(inventory.forks.map(\.repository.description) == ["rule-forks/a", "rule-forks/b"])
+                #expect(inventory.holders(of: "a").map(\.description) == ["rule-codes/A", "rule-forks/a"])
+                #expect(inventory.neighbours(of: "").isEmpty)
+            }
+
+            @Test func `a row's layer is read, and an unknown one is none`() throws {
+                let row = { (layer: Swift.String) in Swift.Array(#"{"placement": [{"repository": "a/b", "layer": "\#(layer)"}]}"#.utf8) }
+                #expect(try Rule.Inventory(row("system"))["a/b"]?.layer == .system)
+                #expect(try Rule.Inventory(row("top"))["a/b"]?.layer == nil)
+            }
+
             @Test func `a later document without its reason is refused`() {
                 let row = #"{"placement": [{"repository": "rule-codes/byte", "later": [{"document": "RFC 9846", "follows": false}]}]}"#
                 #expect(throws: Rule.Error.self) { try Rule.Inventory(Swift.Array(row.utf8)) }

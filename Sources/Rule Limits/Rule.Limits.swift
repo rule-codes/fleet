@@ -23,8 +23,7 @@
         package static func isLive(target: Swift.String) -> Swift.Bool { target.hasSuffix(" Live Tests") }
 
         package static func spelled(_ duration: Swift.Duration) -> Swift.String {
-            let (seconds, attoseconds) = duration.components
-            return "\(seconds * 1000 + attoseconds / 1_000_000_000_000_000) ms"
+            "\(duration.attoseconds / 1_000_000_000_000_000) ms"
         }
     }
 #endif

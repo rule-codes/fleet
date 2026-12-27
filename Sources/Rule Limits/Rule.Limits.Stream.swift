@@ -42,8 +42,9 @@
                         last = id
 
                     case "testEnded":
-                        guard let start = started.removeValue(forKey: id) else { continue }
-                        ended.append((test, .seconds(instant - start)))
+                        guard let start = started[id], let wall = Self.duration(instant - start) else { continue }
+                        started[id] = nil
+                        ended.append((test, wall))
 
                     default:
                         break
@@ -62,6 +63,10 @@
         private static func isFailure(_ payload: JSON) -> Swift.Bool {
             guard text(payload["kind"]) == "issueRecorded" else { return false }
             return Swift.Bool(payload["issue"]["isKnown"]) != true && text(payload["issue"]["severity"]) != "warning"
+        }
+
+        private static func duration(_ seconds: Swift.Double) -> Swift.Duration? {
+            Swift.Int64(exactly: (seconds * 1e9).rounded()).map { .nanoseconds($0) }
         }
 
         private static func text(_ json: JSON) -> Swift.String? { Swift.String(Optional(json)) }

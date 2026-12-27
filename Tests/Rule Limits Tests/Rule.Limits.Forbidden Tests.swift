@@ -22,6 +22,12 @@
             #expect(Rule.Limits.Forbidden(symbol: symbol) == kind)
         }
 
+        @Test func `each says what to do instead, and a symbol of macOS is read without its first mark`() {
+            #expect(Swift.Set(Rule.Limits.Forbidden.allCases.map(\.advice)).count == 6)
+            #expect(Rule.Limits.Forbidden.date.advice == "it reads today's date: write the date in the test")
+            #expect(Rule.Limits.Forbidden(symbol: "_$ss15ContinuousClockVABycfC") == .clock)
+        }
+
         @Test(arguments: [
             "$ss15ContinuousClockV7InstantVMa", "$ss15ContinuousClockVMa", "$ss15ContinuousClockV7InstantV8advanced2byADs8DurationV_tF",
             "$sSi6random2in5usingS2iSnySiG_xztSGRzlFZ", "$s4Kit5sleepyyF", "memcpy", "swift_retain",

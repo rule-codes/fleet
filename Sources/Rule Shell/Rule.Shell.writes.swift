@@ -41,7 +41,7 @@
                     input = patches.map(\.text).joined(separator: "\n")
                 }
             }
-            return Git.Command(words: words, input: input).map { effects(of: $0, in: run.folder) } ?? []
+            return [Git.Command(words: words, input: input)].compactMap(\.self).flatMap { effects(of: $0, in: run.folder) }
         }
 
         private func patched(_ run: Run) -> [Write] {
@@ -64,18 +64,17 @@
             }
             guard let text else { return [] }
             let strips = strip ?? (text.contains("+++ b/") ? "1" : "0")
-            return Git.Command(words: ["git", "apply", "-p", strips], input: text).map { effects(of: $0, in: folder) } ?? []
+            return [Git.Command(words: ["git", "apply", "-p", strips], input: text)].compactMap(\.self).flatMap { effects(of: $0, in: folder) }
         }
 
         private func effects(of command: Git.Command, in folder: Swift.String) -> [Write] {
             let folder = command.directories.reduce(folder) { absolute($1.description, in: $0) }
-            func path(_ stated: Git.Pathspec) -> Swift.String { absolute(stated.rawValue, in: folder) }
             return command.effects.flatMap { effect -> [Write] in
                 switch effect {
-                case .writes(let path): [Write(path: absolute(path.rawValue, in: folder), manner: .patched)]
-                case .removes(let path): [Write(path: absolute(path.rawValue, in: folder), manner: .removed)]
-                case .restores(let paths, from: .revision(let revision)): paths.map { Write(path: path($0), manner: .restored(from: revision)) }
-                case .forces(let paths): paths.map { Write(path: path($0), manner: .forced) }
+                case .writes(let path): [Write(path, manner: .patched, of: self, in: folder)]
+                case .removes(let path): [Write(path, manner: .removed, of: self, in: folder)]
+                case .restores(let paths, from: .revision(let revision)): paths.map { Write($0, manner: .restored(from: revision), of: self, in: folder) }
+                case .forces(let paths): paths.map { Write($0, manner: .forced, of: self, in: folder) }
                 case .restores, .tree, .patch, .shows: []
                 }
             }
@@ -86,11 +85,12 @@
             let found = script.writes()
             let certain = found.paths.map { Write(path: absolute($0, in: run.folder), manner: .changed) }
             guard found.isOpen else { return certain }
-            return certain + found.guesses.compactMap { guess in
-                let places = found.folders.map { absolute(guess, in: absolute($0, in: run.folder)) }
-                return (places.first(where: Disk.holds) ?? places.first { Disk.isFolder(Self.folder(of: $0)) })
-                    .map { Write(path: $0, manner: .guessed) }
-            }
+            return certain
+                + found.guesses.compactMap { guess in
+                    let places = found.folders.map { absolute(guess, in: absolute($0, in: run.folder)) }
+                    return (places.first(where: Disk.holds) ?? places.first { Disk.isFolder(Self.folder(of: $0)) })
+                        .map { Write(path: $0, manner: .guessed) }
+                }
         }
     }
 #endif

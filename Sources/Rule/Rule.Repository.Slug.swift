@@ -26,7 +26,7 @@ extension Rule.Repository.Slug {
     public var title: Swift.String? {
         guard owner == Rule.interfaces else { return nil }
         var words = name.lowercased().split(separator: "-").dropFirst()
-        if words.last == "api" { words.removeLast() }
+        if words.last == "api" { words = words.dropLast() }
         return words.count > 1 ? words.joined() : nil
     }
 

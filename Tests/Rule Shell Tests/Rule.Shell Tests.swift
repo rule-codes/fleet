@@ -39,6 +39,28 @@
                 #expect(try Scratch().writes(command) == [Self.order])
             }
 
+            @Test func `a path has a name, a folder and a place under home, and one no file system takes is no file`() throws {
+                let shell = Rule.Shell(home: "/home/me", following: .stated)
+                #expect(shell.absolute("~", in: "/a") == "/home/me")
+                #expect(shell.absolute("~/b", in: "/a") == "/home/me/b")
+                #expect(shell.absolute("../b", in: "/a/c") == "/a/b")
+                #expect(["a/b.swift", "b.swift", "/"].map(Rule.Shell.name) == ["b.swift", "b.swift", "/"])
+                #expect(["a/b.swift", "b.swift", "/b"].map(Rule.Shell.folder) == ["a", ".", "/"])
+                #expect(Rule.Shell.Disk.bytes("/none/at/all") == nil)
+                #expect(Rule.Shell.Disk.bytes("a\0b") == nil)
+                #expect(Rule.Shell.Disk.bytes("/") == nil)
+                #expect(!Rule.Shell.Disk.holds("a\0b"))
+                #expect(!Rule.Shell.Disk.isFolder("a\0b"))
+            }
+
+            @Test func `the folder above that holds a name is found, and none above the top`() throws {
+                let scratch = try Scratch()
+                let file = scratch.package + "/Sources/Shop SQL/Order.swift"
+                #expect(Rule.Shell.ancestor(of: file, holding: "Package.swift") == scratch.package)
+                #expect(Rule.Shell.ancestor(of: file, holding: "no such name") == nil)
+                #expect(Rule.Shell.ancestor(of: "Sources/A.swift", holding: "Package.swift") == nil)
+            }
+
             @Test func `a folder as the destination, and a nested shell`() throws {
                 let scratch = try Scratch()
                 #expect(scratch.writes("cp /tmp/New.swift 'Sources/Shop SQL/'") == ["Sources/Shop SQL/New.swift"])

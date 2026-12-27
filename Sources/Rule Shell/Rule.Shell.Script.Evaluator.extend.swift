@@ -8,37 +8,37 @@
             _ cursor: inout Swift.Int,
             _ end: Swift.Int
         ) -> Swift.Bool {
-            if tokens[cursor] == .character(".") {
-                guard cursor + 1 < end, case .name(let member) = tokens[cursor + 1] else { return false }
-                cursor += 2
+            if isToken(cursor, ".") {
+                guard case .name(let member)? = token(cursor &+ 1) else { return false }
+                cursor &+= 2
                 guard let known = value else {
                     chain = chain.map { $0 + "." + member }
                     return true
                 }
-                if cursor < end, tokens[cursor] == .character("("), let close = partners[cursor], close > cursor {
-                    value = called(member, on: known, with: parts(cursor + 1..<close))
-                    cursor = close + 1
+                if cursor < end, isToken(cursor, "("), let inside = inside(cursor) {
+                    value = called(member, on: known, with: parts(inside))
+                    cursor = inside.upperBound &+ 1
                 } else {
                     value = property(member, of: known)
                 }
                 return true
             }
-            let isCall = tokens[cursor] == .character("(")
-            guard isCall || tokens[cursor] == .character("["), let close = partners[cursor], close > cursor else { return false }
+            let isCall = isToken(cursor, "(")
+            guard isCall || isToken(cursor, "["), let inside = inside(cursor) else { return false }
             if isCall {
-                value = value == nil ? chain.flatMap { called($0, with: parts(cursor + 1..<close)) } : nil
+                value = value == nil ? chain.flatMap { called($0, with: parts(inside)) } : nil
             } else {
-                value = (value ?? listed(chain)).flatMap { element(cursor + 1..<close, of: $0) }
+                value = (value ?? listed(chain)).flatMap { element(inside, of: $0) }
             }
             chain = nil
-            cursor = close + 1
+            cursor = inside.upperBound &+ 1
             return true
         }
 
         private func element(_ range: Swift.Range<Swift.Int>, of list: Rule.Shell.Script.Value) -> Rule.Shell.Script.Value? {
             guard list.isList, !range.isEmpty, case .number(let index)? = token(range.lowerBound) else { return nil }
-            guard range.count == 1 else { return .init(texts: Swift.Array(list.texts.dropFirst(index)), isList: true) }
-            return list.texts.indices.contains(index) ? .init(list.texts[index]) : nil
+            guard range.count == 1 else { return .init(texts: Swift.Array(list.texts.dropFirst(Swift.max(0, index))), isList: true) }
+            return list.texts.dropFirst(Swift.max(0, index)).first.map { .init($0) }
         }
 
         private func property(_ name: Swift.String, of value: Rule.Shell.Script.Value) -> Rule.Shell.Script.Value? {
@@ -58,7 +58,7 @@
             case "resolve", "absolute", "as_posix", "toString", "to_s", "strip", "trim", "sort": value
             case "expanduser": value.mapped(expanded)
             case "joinpath", "join": joined(value, parts[...])
-            case "slice": parts.first.flatMap { element($0.lowerBound..<$0.lowerBound + 2, of: value) }
+            case "slice": parts.first.flatMap { element(span($0.lowerBound, $0.lowerBound &+ 2), of: value) }
             default: nil
             }
         }

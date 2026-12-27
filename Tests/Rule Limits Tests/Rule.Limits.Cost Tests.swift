@@ -9,5 +9,9 @@
             #expect(Rule.Limits.Cost.processor("bash: line 3: 7 CPU time limit exceeded\n2.002 0.001\n") == .milliseconds(2003))
             #expect(Rule.Limits.Cost.processor("") == nil)
         }
+
+        @Test(arguments: ["inf 1", "nan 0", "1e300 0", "-inf inf"]) func `a time no duration holds is no time`(times: String) {
+            #expect(Rule.Limits.Cost.processor(times) == nil)
+        }
     }
 #endif

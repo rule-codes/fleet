@@ -3,14 +3,16 @@
 
     extension Rule.Shell.Script {
         struct Lexer {
-            let bytes: [Swift.UInt8]
             let language: Language
-            var position = 0
-            var depth = 0
+            var rest: Swift.ArraySlice<Swift.UInt8>
 
             init(_ text: Swift.String, language: Language) {
-                self.bytes = Swift.Array(text.utf8)
+                self.init(rest: Swift.ArraySlice(text.utf8), language: language)
+            }
+
+            init(rest: Swift.ArraySlice<Swift.UInt8>, language: Language) {
                 self.language = language
+                self.rest = rest
             }
         }
     }
@@ -18,14 +20,15 @@
     extension Rule.Shell.Script.Lexer {
         mutating func tokens() -> [Rule.Shell.Script.Token] {
             var tokens: [Rule.Shell.Script.Token] = []
-            while let byte = byte() {
+            var depth = 0
+            while let byte = rest.first {
                 if byte == 0x0A {
                     if depth == 0 { tokens.append(.line) }
-                    position += 1
-                } else if byte == 0x20 || byte == 0x09 || byte == 0x0D {
-                    position += 1
-                } else if byte == 0x5C, self.byte(1) == 0x0A {
-                    position += 2
+                    _ = rest.popFirst()
+                } else if Self.isSpace(byte) {
+                    rest = rest.drop(while: Self.isSpace)
+                } else if byte == 0x5C, second == 0x0A {
+                    rest = rest.dropFirst(2)
                 } else if isComment(byte) {
                     comment(byte)
                 } else if let text = text(byte) {
@@ -33,20 +36,30 @@
                 } else if Self.isNumber(byte) {
                     tokens.append(number())
                 } else if Self.isName(byte) {
-                    tokens.append(.name(name()))
+                    tokens.append(.name(Self.text(taken(while: Self.isName))))
                 } else {
-                    if byte == 0x28 || byte == 0x5B { depth += 1 }
-                    if byte == 0x29 || byte == 0x5D { depth = Swift.max(0, depth - 1) }
-                    tokens.append(.symbol(byte))
-                    position += 1
+                    if byte == 0x28 || byte == 0x5B { depth &+= 1 }
+                    if byte == 0x29 || byte == 0x5D, depth > 0 { depth &-= 1 }
+                    tokens.append(.symbol(Swift.Unicode.Scalar(byte)))
+                    _ = rest.popFirst()
                 }
             }
             return tokens
         }
 
-        func byte(_ offset: Swift.Int = 0) -> Swift.UInt8? {
-            position + offset < bytes.count ? bytes[position + offset] : nil
+        var second: Swift.UInt8? { rest.dropFirst().first }
+
+        static func text(_ bytes: some Swift.Collection<Swift.UInt8>) -> Swift.String {
+            Swift.String(decoding: bytes, as: Swift.UTF8.self)
         }
+
+        mutating func taken(while isTaken: (Swift.UInt8) -> Swift.Bool) -> Swift.ArraySlice<Swift.UInt8> {
+            let taken = rest.prefix(while: isTaken)
+            rest = rest.dropFirst(taken.count)
+            return taken
+        }
+
+        private static func isSpace(_ byte: Swift.UInt8) -> Swift.Bool { byte == 0x20 || byte == 0x09 || byte == 0x0D }
 
         private static func isNumber(_ byte: Swift.UInt8) -> Swift.Bool { (0x30...0x39).contains(byte) }
 
@@ -55,32 +68,21 @@
         }
 
         private func isComment(_ byte: Swift.UInt8) -> Swift.Bool {
-            language == .node ? byte == 0x2F && (self.byte(1) == 0x2F || self.byte(1) == 0x2A) : byte == 0x23
+            language == .node ? byte == 0x2F && (second == 0x2F || second == 0x2A) : byte == 0x23
         }
 
         private mutating func comment(_ byte: Swift.UInt8) {
-            guard byte == 0x2F, self.byte(1) == 0x2A else {
-                while let next = self.byte(), next != 0x0A { position += 1 }
+            guard byte == 0x2F, second == 0x2A else {
+                rest = rest.drop { $0 != 0x0A }
                 return
             }
-            position += 2
-            while let next = self.byte(), !(next == 0x2A && self.byte(1) == 0x2F) { position += 1 }
-            position += 2
+            rest = rest.dropFirst(2)
+            while let next = rest.first, !(next == 0x2A && second == 0x2F) { _ = rest.popFirst() }
+            rest = rest.dropFirst(2)
         }
 
         private mutating func number() -> Rule.Shell.Script.Token {
-            var value = 0
-            while let byte = byte(), Self.isNumber(byte) {
-                value = Swift.min(value * 10 + Swift.Int(byte - 0x30), 1_000_000)
-                position += 1
-            }
-            return .number(value)
-        }
-
-        private mutating func name() -> Swift.String {
-            let start = position
-            while let byte = byte(), Self.isName(byte) { position += 1 }
-            return Swift.String(decoding: bytes[start..<position], as: Swift.UTF8.self)
+            .number(Swift.Int(Self.text(taken(while: Self.isNumber))).map { Swift.min($0, 1_000_000) } ?? 1_000_000)
         }
     }
 #endif

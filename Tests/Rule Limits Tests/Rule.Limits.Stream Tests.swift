@@ -33,6 +33,16 @@
             #expect(stream.running?.name == "two()")
         }
 
+        @Test(arguments: [1e300, -1e300, 0x1p62]) func `an event at an instant no clock gives is left out`(instant: Swift.Double) throws {
+            let records = [
+                try Self.test("one", line: 3), try Self.event("testStarted", "one", line: 3, at: 1),
+                try Self.event("testEnded", "one", line: 3, at: instant),
+            ]
+            let stream = Rule.Limits.Stream(records, root: "/kit")
+            #expect(stream.ended.isEmpty)
+            #expect(stream.unended.map(\.name) == ["one()"])
+        }
+
         @Test func `a test with an issue failed, and one with a known issue did not`() throws {
             let issue = { (name: Swift.String, line: Swift.Int, isKnown: Swift.Bool) throws in
                 try JSON.parse(
@@ -42,6 +52,25 @@
             }
             let records = [try Self.test("one", line: 3), try Self.test("two", line: 7), try issue("one", 3, false), try issue("two", 7, true)]
             #expect(Rule.Limits.Stream(records, root: "/kit").failed.map(\.name) == ["one()"])
+        }
+
+        @Test func `the tests that did not end stand in the order they began, by name, place or id as far as stated`() throws {
+            let test = { (id: Swift.String, rest: Swift.String) throws in
+                try JSON.parse(#"{"kind":"test","payload":{"id":"\#(id)","kind":"function"\#(rest)}}"#)
+            }
+            let start = { (id: Swift.String, instant: Swift.Double) throws in
+                try JSON.parse(#"{"kind":"event","payload":{"kind":"testStarted","testID":"\#(id)","instant":{"absolute":\#(instant)}}}"#)
+            }
+            let stream = Rule.Limits.Stream(
+                [
+                    try JSON.parse(#"{"kind":"test","payload":{"id":"S","kind":"suite"}}"#), try test("c", ""),
+                    try test("b", #","name":"b()","displayName":"B","sourceLocation":{"filePath":"/other/B.swift","line":2}"#),
+                    try test("a", #","sourceLocation":{"line":2}"#), try start("S", 0), try start("c", 1), try start("b", 1), try start("a", 2),
+                ],
+                root: "/kit"
+            )
+            #expect(stream.unended.map(\.name) == ["B", "c", "a"])
+            #expect(stream.unended.map(\.place) == [.init(source: "/other/B.swift", line: 2), nil, nil])
         }
 
         @Test func `no test runs once the last one ended`() throws {

@@ -76,11 +76,11 @@ extension Rule.Inventory {
     }
 
     public func namespaces(of name: Swift.String) -> Swift.Set<Swift.String> {
-        let words = name.lowercased().split(separator: "-")
-        guard words.count > 1, Rule.Repository.Name.namespace(name) == nil else { return [] }
+        guard Rule.Repository.Name.namespace(name) == nil else { return [] }
         var held: Swift.Set<Swift.String> = []
-        for count in 1..<words.count {
-            let prefix = words.prefix(count).joined(separator: "-")
+        var prefix = ""
+        for word in name.lowercased().split(separator: "-").dropLast() {
+            prefix += prefix.isEmpty ? word : "-" + word
             if !holders(of: prefix).isEmpty || !holders(of: "\(prefix)-publications").isEmpty { held.insert(prefix) }
         }
         return held

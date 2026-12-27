@@ -49,6 +49,28 @@
             #expect(try Self.run(code: 1).lines.first?.contains("without a crash") == true)
         }
 
+        @Test func `XCTest's open cases are named where no program tells of its own`() throws {
+            let programs = [try Self.program("B Tests", ended: true)]
+            let log = "Test Case 'M.C/testB' started at 2\nunexpected signal code 6\nunexpected signal code 11\n"
+            let run = Rule.Limits.Run(code: 1, limit: .seconds(60), isLate: false, programs: programs, log: log, killed: 0)
+            #expect(run.lines == ["a test program ended before its tests did, by signal 6 or 11; begun and not ended:", "  M.C/testB"])
+            let late = Rule.Limits.Run(code: 124, limit: .seconds(60), isLate: true, programs: programs, log: "", killed: 0)
+            #expect(late.lines == ["the tests did not end within 60 s, so they were stopped; no test had begun without ending"])
+            let both = try Self.run(code: 1, log: log).lines
+            #expect(both.count == 2)
+            #expect(both.first?.hasPrefix("the test program A Tests ended") == true)
+        }
+
+        @Test func `a test without a place is named alone`() throws {
+            let records = [
+                try JSON.parse(#"{"kind":"test","payload":{"id":"a","kind":"function"}}"#), try JSON.parse(#"{"kind":"event","payload":{"kind":"runStarted"}}"#),
+                try JSON.parse(#"{"kind":"event","payload":{"kind":"testStarted","testID":"a","instant":{"absolute":1}}}"#),
+            ]
+            let program = Rule.Limits.Program(name: "A Tests", stream: .init(records, root: "/kit"))
+            let run = Rule.Limits.Run(code: 1, limit: .seconds(60), isLate: false, programs: [program], log: "", killed: 0)
+            #expect(run.lines.last == "  a")
+        }
+
         @Test func `a failed run whose programs all ended says nothing more`() throws {
             let run = Rule.Limits.Run(code: 1, limit: .seconds(60), isLate: false, programs: [try Self.program("B Tests", ended: true)], log: "", killed: 0)
             #expect(run.lines == [])
@@ -56,7 +78,22 @@
 
         @Test func `a program is named by its file of events`() {
             #expect(Rule.Limits.Program.name(ofEvents: "event-stream-2-Rule Command Tests.jsonl") == "Rule Command Tests")
-            #expect(Rule.Limits.Program.name(ofEvents: "events.jsonl") == nil)
+            for file in ["events.jsonl", "event-stream-2-.jsonl", "event-stream-2-A Tests.json", "event-stream-x-A Tests.jsonl", "event-stream-.jsonl"] {
+                #expect(Rule.Limits.Program.name(ofEvents: file) == nil, "\(file)")
+            }
+            #expect(Rule.Limits.Program.name(ofEvents: "event-stream-10-A-B Tests.jsonl") == "A-B Tests")
+        }
+
+        @Test func `each signal is named once, lowest first`() {
+            let log = "Exited with unexpected signal code 11\nx\r\nunexpected signal code 6, twice\nunexpected signal code 11\nunexpected signal code none\n"
+            #expect(Rule.Limits.Run.signals(in: log) == [6, 11])
+        }
+
+        @Test func `an XCTest case is open from its start until it passed, failed or was skipped`() {
+            let started = ["a", "b", "c", "d"].map { "Test Case 'M.C/\($0)' started at 1\n" }.joined()
+            #expect(Rule.Limits.Run.cases(in: started) == ["M.C/a", "M.C/b", "M.C/c", "M.C/d"])
+            let ended = "x: Test Case 'M.C/a' passed (1 s)\nTest Case 'M.C/b' failed (1 s)\nTest Case 'M.C/c' skipped (1 s)\nTest Case 'M.C/d' runs\nTest Case 'M.C/d\n"
+            #expect(Rule.Limits.Run.cases(in: started + ended) == ["M.C/d"])
         }
     }
 #endif

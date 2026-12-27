@@ -4,8 +4,8 @@
     extension Rule.Index.Bitstream {
         enum Operand {
             case literal(Swift.UInt64)
-            case fixed(Swift.Int)
-            case variable(Swift.Int)
+            case fixed(Swift.UInt64)
+            case variable(Swift.UInt64)
             case array
             case blob
         }

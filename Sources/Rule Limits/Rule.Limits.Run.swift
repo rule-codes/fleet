@@ -48,16 +48,30 @@
         }
 
         package static func signals(in log: Swift.String) -> [Swift.Int] {
-            Swift.Set(log.matches(of: #/unexpected signal code ([0-9]+)/#).compactMap { Swift.Int($0.1) }).sorted()
+            let signals = log.split(whereSeparator: \.isNewline).compactMap { line in
+                text(after: "unexpected signal code ", in: line).flatMap { Swift.Int($0.prefix { $0.isASCII && $0.isNumber }) }
+            }
+            return Swift.Set(signals).sorted()
         }
 
         package static func cases(in log: Swift.String) -> [Swift.String] {
             var open: [Swift.String] = []
-            for match in log.matches(of: #/Test Case '([^']+)' (started|passed|failed|skipped)/#) {
-                let name = Swift.String(match.1)
-                if match.2 == "started" { open.append(name) } else { open.removeAll { $0 == name } }
+            for line in log.split(whereSeparator: \.isNewline) {
+                let parts = text(after: "Test Case '", in: line)?.split(separator: "'", maxSplits: 1) ?? []
+                guard parts.count == 2 else { continue }
+                let name = Swift.String(parts[0])
+                switch parts[1].split(separator: " ").first {
+                case "started": open.append(name)
+                case "passed", "failed", "skipped": open.removeAll { $0 == name }
+                default: continue
+                }
             }
             return open
+        }
+
+        private static func text(after mark: Swift.String, in line: Swift.Substring) -> Swift.Substring? {
+            guard let found = line.firstRange(of: mark) else { return nil }
+            return line[found.upperBound...]
         }
     }
 #endif

@@ -22,6 +22,7 @@
 
             @Test func `a document without roles is refused`() {
                 #expect(throws: Rule.Error.self) { try Rule.Roles(Swift.Array(#"{"placement": []}"#.utf8)) }
+                #expect(throws: Rule.Error.self) { try Rule.Roles(Swift.Array("none".utf8)) }
             }
         }
     }

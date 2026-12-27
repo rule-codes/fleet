@@ -55,6 +55,14 @@
             #expect(inventory["rule-works/shop"]?.kind == "product")
         }
 
+        @Test func `a placement that is none, or no JSON, is refused`() {
+            for placement in ["{}", "none"] {
+                #expect(throws: Rule.Error.self, "\(placement)") {
+                    try Rule.Inventory.computed(Swift.Array(placement.utf8), by: Swift.Array(Self.catalogue.utf8))
+                }
+            }
+        }
+
         @Test func `a catalogue with no entries is refused, not read as no class`() {
             #expect(throws: Rule.Error.self) {
                 try Rule.Inventory.computed(Swift.Array(Self.placement.utf8), by: Swift.Array("{}".utf8))

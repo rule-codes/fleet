@@ -6,12 +6,12 @@
             case name(Swift.String)
             case number(Swift.Int)
             case text([Piece])
-            case symbol(Swift.UInt8)
+            case symbol(Swift.Unicode.Scalar)
             case line
         }
     }
 
     extension Rule.Shell.Script.Token {
-        static func character(_ scalar: Swift.Unicode.Scalar) -> Self { .symbol(Swift.UInt8(ascii: scalar)) }
+        static func character(_ scalar: Swift.Unicode.Scalar) -> Self { .symbol(scalar) }
     }
 #endif

@@ -4,7 +4,7 @@
     extension Rule.Index {
         struct Bitstream {
             let bytes: [Swift.UInt8]
-            var position = 32
+            var position: Swift.UInt64 = 32
             var shared: [Swift.UInt64: [[Operand]]] = [:]
             var entries: [Entry] = []
 
@@ -16,18 +16,20 @@
 
     extension Rule.Index.Bitstream {
         mutating func read() throws(Rule.Index.Error) {
-            try read(block: .max, width: 2, end: bytes.count * 8, operands: [])
+            try read(block: .max, width: 2, end: end, operands: [])
         }
+
+        private var end: Swift.UInt64 { Swift.UInt64(bytes.count) &* 8 }
 
         private mutating func read(
             block: Swift.UInt64,
-            width: Swift.Int,
-            end: Swift.Int,
+            width: Swift.UInt64,
+            end: Swift.UInt64,
             operands inherited: [[Operand]]
         ) throws(Rule.Index.Error) {
             var abbreviations = inherited
             var described: Swift.UInt64?
-            while position + width <= end {
+            while position &+ width <= end {
                 let code = try fixed(width)
                 switch code {
                 case 0:
@@ -36,11 +38,12 @@
 
                 case 1:
                     let inner = try variable(8)
-                    let width = Swift.Int(clamping: try variable(4))
+                    let width = try variable(4)
                     try align()
-                    let words = Swift.Int(try fixed(32))
-                    guard width >= 2, width <= 32, position + words * 32 <= end else { throw .malformed }
-                    try read(block: inner, width: width, end: position + words * 32, operands: shared[inner] ?? [])
+                    let words = try fixed(32)
+                    let inside = position &+ words &* 32
+                    guard width >= 2, width <= 32, inside <= end else { throw .malformed }
+                    try read(block: inner, width: width, end: inside, operands: shared[inner] ?? [])
 
                 case 2:
                     let operands = try abbreviation()
@@ -63,8 +66,7 @@
                     }
 
                 default:
-                    guard code - 4 < Swift.UInt64(abbreviations.count) else { throw .malformed }
-                    entries.append(try entry(in: block, as: abbreviations[Swift.Int(code) - 4]))
+                    entries.append(try entry(in: block, as: try Rule.Index.numbered(code &- 3, of: abbreviations)))
                 }
             }
         }
@@ -83,10 +85,8 @@
                 case .blob:
                     let count = try bounded(try variable(6))
                     try align()
-                    let start = position / 8
-                    guard count <= bytes.count - start else { throw .malformed }
-                    blob = bytes[start..<(start + count)]
-                    position += count * 8
+                    blob = try Rule.Index.part(of: bytes[...], from: position / 8, count: count)
+                    position &+= count &* 8
                     try align()
 
                 case .literal, .fixed, .variable:
@@ -106,8 +106,8 @@
                     continue
                 }
                 switch try fixed(3) {
-                case 1: operands.append(.fixed(Swift.Int(clamping: try variable(5))))
-                case 2: operands.append(.variable(Swift.Int(clamping: try variable(5))))
+                case 1: operands.append(.fixed(try variable(5)))
+                case 2: operands.append(.variable(try variable(5)))
                 case 3: operands.append(.array)
                 case 5: operands.append(.blob)
                 default: throw .malformed
@@ -125,41 +125,42 @@
             }
         }
 
-        private func bounded(_ count: Swift.UInt64) throws(Rule.Index.Error) -> Swift.Int {
-            guard count <= Swift.UInt64(bytes.count * 8) else { throw .malformed }
-            return Swift.Int(count)
+        private func bounded(_ count: Swift.UInt64) throws(Rule.Index.Error) -> Swift.UInt64 {
+            guard count <= end else { throw .malformed }
+            return count
         }
 
         private mutating func align() throws(Rule.Index.Error) {
-            position = (position + 31) & ~31
-            guard position <= bytes.count * 8 else { throw .malformed }
+            position = (position &+ 31) & ~31
+            guard position <= end else { throw .malformed }
         }
 
-        private mutating func fixed(_ width: Swift.Int) throws(Rule.Index.Error) -> Swift.UInt64 {
-            guard width >= 0, width <= 64, position + width <= bytes.count * 8 else { throw .malformed }
+        private mutating func fixed(_ width: Swift.UInt64) throws(Rule.Index.Error) -> Swift.UInt64 {
+            guard width <= 64 else { throw .malformed }
             var value: Swift.UInt64 = 0
-            var taken = 0
+            var taken: Swift.UInt64 = 0
             while taken < width {
                 let offset = position & 7
-                let count = Swift.min(8 - offset, width - taken)
-                let bits = (Swift.UInt64(bytes[position >> 3]) >> Swift.UInt64(offset)) & ((1 << Swift.UInt64(count)) - 1)
-                value |= bits << Swift.UInt64(taken)
-                taken += count
-                position += count
+                let count = Swift.min(8 &- offset, width &- taken)
+                let place = Swift.Int(truncatingIfNeeded: position >> 3)
+                guard place >= 0, place < bytes.count else { throw .malformed }
+                value |= (Swift.UInt64(bytes[place]) >> offset & ((1 << count) &- 1)) << taken
+                taken &+= count
+                position &+= count
             }
             return value
         }
 
-        private mutating func variable(_ width: Swift.Int) throws(Rule.Index.Error) -> Swift.UInt64 {
+        private mutating func variable(_ width: Swift.UInt64) throws(Rule.Index.Error) -> Swift.UInt64 {
             guard width >= 2 else { throw .malformed }
-            let more: Swift.UInt64 = 1 << Swift.UInt64(width - 1)
+            let more: Swift.UInt64 = 1 << (width &- 1)
             var value: Swift.UInt64 = 0
             var shift: Swift.UInt64 = 0
             while true {
                 let chunk = try fixed(width)
-                value |= (chunk & (more - 1)) << shift
+                value |= (chunk & (more &- 1)) << shift
                 guard chunk & more != 0 else { return value }
-                shift += Swift.UInt64(width - 1)
+                shift &+= width &- 1
                 guard shift < 64 else { throw .malformed }
             }
         }

@@ -15,6 +15,7 @@
         @Test func `a test is judged on its lowest processor time`() {
             #expect(Self.verdict((400, 390), (300, 250), (350, 340)) == .slow(.milliseconds(250)))
             #expect(Self.verdict((300, 200)) == nil)
+            #expect(Self.verdict((200, 1)) == .waits(wall: .milliseconds(200), processor: .milliseconds(1)))
         }
 
         @Test func `under half the limit in processor time it waits, from half to the limit it passes`() {

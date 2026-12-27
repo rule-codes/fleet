@@ -28,6 +28,47 @@
                 }
             }
 
+            @Test func `one part of a standing is replaced and the rest stays`() {
+                let standing = Rule.Repository.Standing(
+                    kind: "fork",
+                    published: false,
+                    platform: true,
+                    layer: .joined,
+                    namespaces: ["iso"],
+                    neighbours: ["iso-8824", "iso-9945"]
+                )
+                let upstream = Rule.Repository.Standing.Upstream(declarations: ["A"])
+                let all = standing.with(defaults: ["Clocks"]).with(title: "sockets").with(upstream: upstream)
+                #expect(
+                    all
+                        == .init(
+                            kind: "fork",
+                            published: false,
+                            defaults: ["Clocks"],
+                            platform: true,
+                            layer: .joined,
+                            namespaces: ["iso"],
+                            neighbours: ["iso-8824", "iso-9945"],
+                            title: "sockets",
+                            upstream: upstream
+                        )
+                )
+                #expect(all.fork)
+                #expect(!all.product)
+                #expect(Rule.Repository.Standing(kind: "product").product)
+                let environment = all.environment
+                #expect(Rule.Repository.Standing(environment: { environment[$0] }) == all.with(upstream: nil))
+            }
+
+            @Test func `only a standard has neighbours, and a row without a class states none`() {
+                let rows: [Rule.Inventory.Row] = ["iso-9945", "iso-8824"].map { .init(repository: .init(owner: "rule-codes", name: $0), kind: "standard") }
+                let inventory = Rule.Inventory(rows: rows)
+                #expect(Rule.Repository.Standing(rows[0], in: inventory).neighbours == ["iso-8824"])
+                let unstated = Rule.Inventory.Row(repository: .init(owner: "rule-codes", name: "iso-9945"))
+                #expect(Rule.Repository.Standing(unstated, in: inventory).neighbours.isEmpty)
+                #expect(Rule.Repository.Standing(unstated).kind.isEmpty)
+            }
+
             @Test func `a runner told nothing lints as for a public repository`() {
                 #expect(Rule.Repository.Standing(environment: { _ in nil }) == .init(kind: "", published: true))
             }

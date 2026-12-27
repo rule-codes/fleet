@@ -71,54 +71,54 @@
         }
 
         private func arguments(after index: Swift.Int) -> Swift.Range<Swift.Int>? {
-            if token(index + 1) == .character("(") {
-                guard let close = partners[index + 1], close > index else { return nil }
-                return index + 2..<close
-            }
-            guard script.language == .ruby, token(index - 1) == .character("."), let next = token(index + 1), next != .line else { return nil }
+            let start = index &+ 1
+            if isToken(start, "(") { return inside(start) }
+            guard script.language == .ruby, isToken(index &- 1, "."), let next = token(start), next != .line else { return nil }
             if case .symbol = next { return nil }
-            return index + 1..<end(of: index + 1) { [.line, .character(";"), .name("do")].contains($0) }
+            return span(start, end(of: start) { [.line, .character(";"), .name("do")].contains($0) })
         }
 
         private func isNamed(_ range: Swift.Range<Swift.Int>) -> Swift.Bool {
-            guard range.count > 2, case .name = tokens[range.lowerBound] else { return false }
-            return tokens[range.lowerBound + 1] == .character("=") && tokens[range.lowerBound + 2] != .character("=")
+            guard case .name? = token(range.lowerBound) else { return false }
+            return isToken(range.lowerBound &+ 1, "=") && !isToken(range.lowerBound &+ 2, "=")
         }
 
         private func named(_ name: Swift.String, in parts: [Swift.Range<Swift.Int>]) -> Swift.Range<Swift.Int>? {
-            parts.first { isNamed($0) && tokens[$0.lowerBound] == .name(name) }.map { $0.lowerBound + 2..<$0.upperBound }
+            parts.first { isNamed($0) && token($0.lowerBound) == .name(name) }.map { span($0.lowerBound &+ 2, $0.upperBound) }
         }
 
         private func receiver(before index: Swift.Int) -> Swift.Range<Swift.Int>? {
-            guard token(index - 1) == .character(".") else { return nil }
-            var start = index - 1
+            let dot = index &- 1
+            guard isToken(dot, ".") else { return nil }
+            var start = dot
             while start > 0 {
-                guard let step = primary(endingAt: start - 1) else { break }
+                guard let step = primary(endingAt: start &- 1) else { break }
                 start = step
-                guard token(start - 1) == .character(".") else { break }
-                start -= 1
+                guard isToken(start &- 1, ".") else { break }
+                start &-= 1
             }
-            return start < index - 1 ? start..<index - 1 : nil
+            return start < dot ? span(start, dot) : nil
         }
 
         private func primary(endingAt index: Swift.Int) -> Swift.Int? {
             var step = index
+            var start: Swift.Int?
             while let open = partners[step], open < step {
-                step = open
-                if case .name? = token(open - 1) { return open - 1 }
-                guard let before = partners[open - 1], before < open - 1 else { return open }
-                step = open - 1
+                step = open &- 1
+                if case .name? = token(step) { return step }
+                start = open
             }
+            if let start { return start }
             if case .symbol? = token(step) { return nil }
             return token(step) == .line ? nil : step
         }
 
         private func module(_ range: Swift.Range<Swift.Int>) -> Swift.String? {
             var words: [Swift.String] = []
-            for token in tokens[range] {
-                if case .name(let name) = token {
+            for index in range {
+                if case .name(let name)? = token(index) {
                     words.append(name)
-                } else if token != .character(".") {
+                } else if !isToken(index, ".") {
                     return nil
                 }
             }

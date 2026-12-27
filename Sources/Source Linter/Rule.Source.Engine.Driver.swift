@@ -15,14 +15,14 @@
             return Self(
                 id: id,
                 measure: { subject, profile in
-                    func unmeasured(_ detail: Swift.String) -> Rule::Rule.Source.Measurement {
+                    func unmeasured(_ detail: Swift.String, code: Swift.String = "in-process-linter-error") -> Rule::Rule.Source.Measurement {
                         .init(
                             engine: id,
                             subject: subject,
                             rules: .init(active: profile.rules, applicable: []),
                             files: subject.linted(generated: generated(subject)).map(\.description),
                             verdict: .unmeasured([
-                                .init(code: "in-process-linter-error", detail: detail)
+                                .init(code: code, detail: detail)
                             ])
                         )
                     }
@@ -33,17 +33,9 @@
                     }
                     let bakedMap = bundles(profile.environment)
                     guard let baked = bakedMap[lintProfile.bundle] else {
-                        return .init(
-                            engine: id,
-                            subject: subject,
-                            rules: .init(active: profile.rules, applicable: []),
-                            files: subject.linted(generated: generated(subject)).map(\.description),
-                            verdict: .unmeasured([
-                                .init(
-                                    code: "unknown-bundle",
-                                    detail: "runner does not bake bundle '\(lintProfile.bundle.token)'"
-                                )
-                            ])
+                        return unmeasured(
+                            "runner does not bake bundle '\(lintProfile.bundle.token)'",
+                            code: "unknown-bundle"
                         )
                     }
                     let selected: [Lint.Rule.Configuration]

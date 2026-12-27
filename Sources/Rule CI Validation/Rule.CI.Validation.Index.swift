@@ -1,6 +1,7 @@
 #if Command
     import Environment
     package import Git
+    import Git_Client
     import Process
     package import Rule
 
@@ -17,32 +18,31 @@
     extension Rule.CI.Validation.Index {
         package static func paths(
             in root: String,
-            environment: [String: String] = Environment.Snapshot.current().values
+            environment: [String: String] = Environment.Snapshot.current().values,
+            executable: String = Git.Client.installed
         ) throws(Rule::Rule.CI.Validation.Defect) -> [Git.Path] {
             let result = try git(
                 ["ls-files", "--stage", "-z"],
                 in: root,
-                environment: environment
+                environment: environment,
+                executable: executable
             )
             guard result.status == 0 else {
                 let said = Swift.String(decoding: result.error, as: Swift.UTF8.self)
                 throw .unreadableSubject(root: root, reason: "git ls-files ended with \(result.status): \(said)")
             }
-            if result.output.isEmpty { return [] }
+            let records = result.output.split(separator: 0, omittingEmptySubsequences: false)
+            guard records.last?.isEmpty == true else {
+                throw .unreadableSubject(root: root, reason: "git ls-files gave a list that does not end")
+            }
             var paths: [Git.Path] = []
-            for record in result.output.split(separator: 0, omittingEmptySubsequences: false).dropLast() {
-                guard let tab = record.firstIndex(of: 9) else { throw .unreadableSubject(root: root, reason: Self.unread(record)) }
-                let header = record[..<tab].split(separator: 32)
-                let path = Swift.String(
-                    decoding: record[record.index(after: tab)...],
-                    as: Swift.UTF8.self
-                )
-                guard header.count == 3, header[2].elementsEqual([48]), let path = Git.Path(rawValue: path)
+            for record in records.dropLast() {
+                let header = record.prefix { $0 != 9 }
+                let stage = header.split(separator: 32).dropFirst(2)
+                let path = Swift.String(decoding: record.dropFirst(header.count + 1), as: Swift.UTF8.self)
+                guard stage.elementsEqual([[48]]), let path = Git.Path(rawValue: path)
                 else { throw .unreadableSubject(root: root, reason: Self.unread(record)) }
                 paths.append(path)
-            }
-            guard result.output.last == 0 else {
-                throw .unreadableSubject(root: root, reason: "git ls-files gave a list that does not end")
             }
             return paths
         }
@@ -52,47 +52,24 @@
         }
 
         static func retryingTransientWindowsFailures<T, Failure: Swift.Error>(
-            attempts: Int = 10,
             _ operation: () throws(Failure) -> T
         ) throws(Failure) -> T {
             #if os(Windows)
-                var lastError: Failure?
-                for attempt in 0..<attempts {
-                    do throws(Failure) {
-                        return try operation()
-                    } catch {
-                        lastError = error
-                        if attempt + 1 < attempts {
-                            var milliseconds: UInt32 = 50
-                            for _ in 0..<attempt where milliseconds < 1000 {
-                                milliseconds *= 2
-                            }
-                            WinSDK.Sleep(min(milliseconds, 1000))
-                        }
-                    }
+                for milliseconds: UInt32 in [50, 100, 200, 400, 800, 1000, 1000, 1000, 1000] {
+                    do throws(Failure) { return try operation() } catch { WinSDK.Sleep(milliseconds) }
                 }
-                guard let lastError else {
-                    preconditionFailure("a retried operation runs at least once")
-                }
-                throw lastError
-            #else
-                return try operation()
             #endif
+            return try operation()
         }
 
         static func git(
             _ arguments: [String],
             in root: String,
-            environment: [String: String] = Environment.Snapshot.current().values
+            environment: [String: String],
+            executable: String
         ) throws(Rule::Rule.CI.Validation.Defect) -> (
             status: Int32, output: [UInt8], error: [UInt8]
         ) {
-            let executable: String
-            do throws(Process.Error) {
-                executable = try Process.Spawn.Executable.resolve(gitName)
-            } catch {
-                throw .missingSupportFile(path: "git")
-            }
             let output: Process.Output
             do throws(Process.Error) {
                 output = try Self.retryingTransientWindowsFailures { () throws(Process.Error) -> Process.Output in
@@ -110,18 +87,10 @@
             } catch {
                 throw .unreadableSubject(root: root, reason: "git did not start: \(error)")
             }
-            guard case .exited(let code) = output.status else {
+            guard case .exited(let code) = output.status, let listed = output.stdout, let said = output.stderr else {
                 throw .unreadableSubject(root: root, reason: "git was ended: \(output.status)")
             }
-            return (code, output.stdout ?? [], output.stderr ?? [])
-        }
-
-        private static var gitName: String {
-            #if os(Windows)
-                "git.exe"
-            #else
-                "git"
-            #endif
+            return (code, listed, said)
         }
 
         private static func controlledGitEnvironment(

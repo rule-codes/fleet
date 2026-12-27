@@ -18,49 +18,44 @@
         }
 
         package static func isGenerated(_ bytes: [Swift.UInt8]) -> Swift.Bool {
-            let directive = Swift.Array("// swift-format-ignore-file".utf8)
-            let slash = Swift.UInt8(ascii: "/")
-            let star = Swift.UInt8(ascii: "*")
-            let newline = Swift.UInt8(ascii: "\n")
-            let carriageReturn = Swift.UInt8(ascii: "\r")
-            var index = 0
-            if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { index = 3 }
-            if bytes[index...].starts(with: Swift.Array("#!".utf8)) {
-                while index < bytes.count, bytes[index] != newline { index += 1 }
-            }
-            while index < bytes.count {
-                let byte = bytes[index]
-                switch byte {
-                case Swift.UInt8(ascii: " "), Swift.UInt8(ascii: "\t"), newline, carriageReturn, 0x0B, 0x0C:
-                    index += 1
-
-                case slash where index + 1 < bytes.count && bytes[index + 1] == slash:
-                    let start = index
-                    while index < bytes.count, bytes[index] != newline, bytes[index] != carriageReturn {
-                        index += 1
-                    }
-                    if bytes[start..<index].elementsEqual(directive) { return true }
-
-                case slash where index + 1 < bytes.count && bytes[index + 1] == star:
-                    index += 2
-                    var depth = 1
-                    while index < bytes.count, depth > 0 {
-                        if bytes[index] == slash, index + 1 < bytes.count, bytes[index + 1] == star {
-                            depth += 1
-                            index += 2
-                        } else if bytes[index] == star, index + 1 < bytes.count, bytes[index + 1] == slash {
-                            depth -= 1
-                            index += 2
-                        } else {
-                            index += 1
-                        }
-                    }
-
-                default:
+            var rest = bytes[...]
+            if rest.starts(with: [0xEF, 0xBB, 0xBF]) { rest = rest.dropFirst(3) }
+            if rest.starts(with: "#!".utf8) { rest = rest.drop { $0 != newline } }
+            while true {
+                rest = rest.drop { $0 == 0x20 || (0x09...0x0D).contains($0) }
+                guard rest.first == slash else { return false }
+                let comment = rest.dropFirst()
+                if comment.first == slash {
+                    let text = comment.prefix { $0 != newline && $0 != carriageReturn }
+                    if text.count == directive.count, text.elementsEqual(directive) { return true }
+                    rest = comment.dropFirst(text.count)
+                } else if comment.first == star {
+                    rest = afterBlockComment(comment.dropFirst())
+                } else {
                     return false
                 }
             }
-            return false
         }
+
+        private static func afterBlockComment(_ text: Swift.ArraySlice<Swift.UInt8>) -> Swift.ArraySlice<Swift.UInt8> {
+            var rest = text
+            var depth = 1
+            while depth > 0, let byte = rest.popFirst() {
+                if byte == slash, rest.first == star {
+                    depth &+= 1
+                    rest = rest.dropFirst()
+                } else if byte == star, rest.first == slash {
+                    depth -= 1
+                    rest = rest.dropFirst()
+                }
+            }
+            return rest
+        }
+
+        private static let directive = Swift.Array("/ swift-format-ignore-file".utf8)
+        private static let newline: Swift.UInt8 = 0x0A
+        private static let carriageReturn: Swift.UInt8 = 0x0D
+        private static let slash: Swift.UInt8 = 0x2F
+        private static let star: Swift.UInt8 = 0x2A
     }
 #endif

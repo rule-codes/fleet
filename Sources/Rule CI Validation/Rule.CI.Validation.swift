@@ -26,10 +26,25 @@
             }
         }
 
-        internal static func names(at directory: File.Directory) -> [Swift.String]? {
-            let entries: [File.Directory.Entry]
-            do { entries = try File.Directory.Contents.list(at: directory) } catch { return nil }
-            return entries.map { Swift.String(lossy: $0.name) }
+        static func quoted(_ value: String) -> String {
+            var escaped = ""
+            for character in value {
+                switch character {
+                case "\\": escaped += "\\\\"
+                case "\n": escaped += "\\n"
+                case "\t": escaped += "\\t"
+                case "\r": escaped += "\\r"
+                default: escaped.append(character)
+                }
+            }
+            if escaped.contains("'") && !escaped.contains("\"") {
+                return "\"\(escaped)\""
+            }
+            return "'\(String(escaped.flatMap { $0 == "'" ? "\\'" : "\($0)" }))'"
+        }
+
+        static func list(_ values: [String]) -> String {
+            "[\(values.map(quoted).joined(separator: ", "))]"
         }
     }
 #endif

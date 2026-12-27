@@ -151,7 +151,7 @@
                 refuse("package validate could not read the tracked paths: \(error)")
             }
             let family = Rule.CI.Validation.Readme.Family.holding(stated: row?.readme, offersProduct: !evaluation.products.isEmpty)
-            if readmeFindings(repository: repository, root: root, family: family?.rawValue) { refused = true }
+            if readmeFindings(repository: repository, root: root, family: family) { refused = true }
 
             if refused { terminate(1) }
         }
@@ -159,7 +159,7 @@
         private static func readmeFindings(
             repository: Rule::Rule.Repository.Slug,
             root: Swift.String,
-            family: Swift.String?
+            family: Rule.CI.Validation.Readme.Family?
         ) -> Swift.Bool {
             do throws(Rule.CI.Validation.Defect) {
                 let subject = Rule.CI.Validation.Subject(repository: repository, root: root)

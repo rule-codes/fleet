@@ -73,6 +73,21 @@
             }
         }
 
+        #if !os(Windows)
+            func script(_ contents: String, at relative: String) throws(Process::Process.Error) {
+                let written = try Process.Spawn.run(
+                    .init(
+                        executable: "/bin/sh",
+                        arguments: ["-c", #"cat > "$0" && chmod 755 "$0""#, path(relative)],
+                        stdin: .bytes([UInt8](contents.utf8)),
+                        stdout: .pipe,
+                        stderr: .pipe
+                    )
+                )
+                #expect(written.status == .exited(code: 0))
+            }
+        #endif
+
         deinit {
             do {
                 try FileManager.default.removeItem(atPath: root)

@@ -15,14 +15,15 @@
             return String(text)
         }
 
-        internal var finalPathComponent: String {
-            guard let separator = lastIndex(of: "/") else { return String(self) }
-            return String(self[index(after: separator)...])
+        internal var directoryPortion: String {
+            split(separator: "/", omittingEmptySubsequences: false).dropLast().joined(separator: "/")
         }
 
-        internal var directoryPortion: String {
-            guard let separator = lastIndex(of: "/") else { return "" }
-            return String(self[..<separator])
+        internal var headingLevel: Int? {
+            let marks = prefix { $0 == "#" }
+            let title = dropFirst(marks.count)
+            guard (1...6).contains(marks.count), title.first?.isWhitespace == true else { return nil }
+            return title.contains { !$0.isWhitespace } ? marks.count : nil
         }
     }
 #endif

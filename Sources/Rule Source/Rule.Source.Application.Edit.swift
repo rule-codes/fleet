@@ -424,7 +424,7 @@
                     postconditions.append(.absent(path: path))
                     if let destination = createdByContents[original]?.popFirst() {
                         created.removeAll { $0 == destination }
-                        operations.append(.move(from: path, to: destination, expected: Self.digest(original)))
+                        operations.append(.move(from: tracked, to: try Self.tracked(destination), expected: Self.digest(original)))
                         postconditions.append(.file(path: destination, digest: Self.digest(original)))
                         moved.append(.init(from: path, to: destination))
                     } else {

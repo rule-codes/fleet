@@ -5,9 +5,4 @@
             case absent(path: Swift.String)
         }
     }
-
-    extension Rule.Source.Repair.Postcondition: JSON.Coded {
-
-        package static var coder: Coder { Coder() }
-    }
 #endif

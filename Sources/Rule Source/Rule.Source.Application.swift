@@ -266,7 +266,6 @@
                     profile: profile.digest,
                     sources: sources,
                     measurements: [planned],
-                    selection: .init(automaticRules: nil),
                     fileSystem: files
                 ).finish(remeasured: [remeasured])
             } catch {

@@ -510,19 +510,13 @@ let package = Package(
         .target(
             name: "Rule CI Validation",
             dependencies: [
-                .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .target(name: "Rule CI Workflow"),
+                .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Rule"),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
                 .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
-                .product(
-                    name: "Standard Library Extensions",
-                    package: "standard-library-extensions",
-                    condition: .when(traits: ["Command"])
-                ),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
             ]
         ),
@@ -589,10 +583,6 @@ let package = Package(
             name: "Rule Tests",
             dependencies: [
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
-                .product(name: "Linter", package: "linter", condition: .when(traits: ["Command"])),
-                .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-                .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .target(name: "Rule"),
                 .target(name: "Rule Source"),
@@ -623,6 +613,32 @@ let package = Package(
                 .target(name: "Source Measurement"),
                 .target(name: "Source Profile"),
                 .target(name: "Source Report"),
+            ]
+        ),
+        .testTarget(
+            name: "Source Repair Tests",
+            dependencies: [
+                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
+                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
+                .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
+                .target(name: "Rule"),
+                .target(name: "Source Measurement"),
+                .target(name: "Source Profile"),
+                .target(name: "Source Repair"),
+            ]
+        ),
+        .testTarget(
+            name: "Source Linter Tests",
+            dependencies: [
+                .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
+                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
+                .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
+                .target(name: "Rule"),
+                .target(name: "Source Linter"),
+                .target(name: "Source Measurement"),
+                .target(name: "Source Profile"),
             ]
         ),
         .testTarget(
@@ -685,14 +701,11 @@ let package = Package(
         .testTarget(
             name: "Rule CI Validation Tests",
             dependencies: [
-                .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Rule CI Validation"),
                 .target(name: "Rule"),
-                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
-            ],
-            exclude: ["Fixtures"]
+            ]
         ),
         .target(
             name: "Rule Shader",

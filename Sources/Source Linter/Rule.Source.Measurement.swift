@@ -39,7 +39,7 @@
             let files = outcome.files.map(\.string)
             var unmeasured: [Rule::Rule.Source.Reason] = []
             let rootPrefix = subject.root.hasSuffix("/") ? subject.root : subject.root + "/"
-            let expectedFiles = Swift.Set(linted.map { $0.hasPrefix("/") ? $0 : rootPrefix + $0 })
+            let expectedFiles = Swift.Set(linted.map { rootPrefix + $0 })
             if Swift.Set(files) != expectedFiles {
                 unmeasured.append(
                     .init(
@@ -102,33 +102,22 @@
                 )
             }
 
-            let repairByKey = Swift.Dictionary(
-                uniqueKeysWithValues: repairs.map { ($0.file + "\u{0}" + $0.rule.token, $0) }
+            let capabilities = Swift.Dictionary(
+                repairs.map { ($0.id, Self.capability(of: $0)) },
+                uniquingKeysWith: { _, _ in
+                    .unavailable(.init(code: "ambiguous-repair", detail: "more than one repair proposed"))
+                }
             )
 
             func mapFinding(_ finding: Lint.Finding) -> Rule::Rule.Source.Finding {
                 let record = finding.record
-                let fileKey = record.location.file.path?.string ?? record.location.file.id
-                let key = fileKey + "\u{0}" + record.identifier
-                let repair: Rule::Rule.Source.Repair.Capability
-                if let evidence = repairByKey[key] {
-                    switch evidence.disposition {
-                    case .edits:
-                        repair = .automatic
-
-                    case .refused(let reason):
-                        repair = .unavailable(reason)
-
-                    case .unchanged:
-                        repair = .unavailable(.init(code: "unchanged", detail: "no edits proposed"))
-                    }
-                } else {
-                    repair = .unavailable(.init(code: "repair-unavailable", detail: "repair unavailable"))
-                }
+                let rule = Rule::Rule.Source.Check.ID(engine: engine, token: record.identifier)
+                let file = record.location.file.path?.string ?? record.location.file.id
                 return .init(
-                    rule: .init(engine: engine, token: record.identifier),
+                    rule: rule,
                     diagnostic: record,
-                    repair: repair
+                    repair: capabilities[.init(file: file, rule: rule)]
+                        ?? .unavailable(.init(code: "repair-unavailable", detail: "repair unavailable"))
                 )
             }
 
@@ -192,6 +181,7 @@
         package static func unreadable(_ outcome: Lint.Run.Outcome) -> Lint.Run.Outcome {
             var findings = outcome.findings
             var repairs = outcome.repairs
+            var proposed = Swift.Dictionary(grouping: repairs, by: \.file).mapValues { Swift.Set($0.map(\.rule)) }
             let observations = outcome.observations.map { observation -> Lint.Run.Observation in
                 guard case .unmeasured(.unsupportedSourceShape(let detail)) = observation.coverage else {
                     return observation
@@ -213,7 +203,7 @@
                         )
                     )
                 )
-                if !repairs.contains(where: { $0.file == observation.file && $0.rule == observation.rule }) {
+                if proposed[observation.file, default: []].insert(observation.rule).inserted {
                     repairs.append(
                         .init(
                             file: observation.file,
@@ -238,6 +228,14 @@
                 repairs: repairs,
                 controls: outcome.controls
             )
+        }
+
+        private static func capability(of evidence: Rule::Rule.Source.Repair.Evidence) -> Rule::Rule.Source.Repair.Capability {
+            switch evidence.disposition {
+            case .edits: .automatic
+            case .refused(let reason): .unavailable(reason)
+            case .unchanged: .unavailable(.init(code: "unchanged", detail: "no edits proposed"))
+            }
         }
 
         private static func mapReason(_ reason: Lint.Rule.Reason) -> Rule::Rule.Source.Reason {

@@ -12,13 +12,4 @@
             package let postconditions: [Rule::Rule.Source.Repair.Postcondition]
         }
     }
-
-    extension Rule.Source.Repair.Plan {
-        package static let schema = 3
-    }
-
-    extension Rule.Source.Repair.Plan: JSON.Coded {
-
-        package static var coder: Coder { Coder() }
-    }
 #endif

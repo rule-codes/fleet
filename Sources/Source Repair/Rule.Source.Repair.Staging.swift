@@ -17,7 +17,6 @@
                 profile: Rule::Rule.Source.Profile.Digest,
                 sources: Rule::Rule.Source.Files.Digest,
                 measurements: [Rule::Rule.Source.Measurement],
-                selection: Rule::Rule.Source.Repair.Selection,
                 fileSystem: Disk
             ) throws(Rule::Rule.Source.Reason) {
                 var staged: [Git.Path: Staged.File] = [:]
@@ -37,16 +36,10 @@
                     throw .init(code: "stale-sources", detail: sources.hex)
                 }
 
-                if let rules = selection.automaticRules, rules.isEmpty {
-                    throw .init(code: "repair-selection", detail: "automatic rule selection is empty")
-                }
                 var selectedEvidence: Swift.Set<Rule::Rule.Source.Repair.Evidence.ID> = []
                 for measurement in measurements {
                     guard case .findings(let findings) = measurement.verdict else { continue }
-                    for finding in findings
-                    where (selection.automaticRules?.contains(finding.rule) ?? true)
-                        && finding.repair == .automatic
-                    {
+                    for finding in findings where finding.repair == .automatic {
                         selectedEvidence.insert(Self.id(finding))
                     }
                 }
@@ -55,9 +48,7 @@
                 var refusals: [Refusal] = []
                 var affected: Swift.Set<Git.Path> = []
                 var observedEvidence: Swift.Set<Rule::Rule.Source.Repair.Evidence.ID> = []
-                let sorted = measurements.sorted {
-                    (Self.rank($0.engine), $0.engine.token) < (Self.rank($1.engine), $1.engine.token)
-                }
+                let sorted = measurements.sorted { $0.engine.token < $1.engine.token }
                 let engines = Swift.Set(sorted.map(\.engine))
                 guard engines.count == sorted.count else {
                     throw .init(code: "duplicate-engine", detail: subject.identity)
@@ -102,7 +93,7 @@
                             )
 
                         case .edits(let edits):
-                            guard edits.count == 1, case .rewrite = edits[0] else {
+                            guard edits.count == 1, case .rewrite(let path, let contents)? = edits.first else {
                                 refusals.append(
                                     .init(
                                         .init(
@@ -113,15 +104,14 @@
                                 )
                                 continue
                             }
-                            for edit in edits {
-                                let operation = try Self.stage(
-                                    edit,
-                                    root: subject.root,
+                            operations.append(
+                                try Self.rewrite(
+                                    try Self.relative(path, root: subject.root),
+                                    contents: [UInt8](contents.utf8),
                                     files: &staged,
                                     affected: &affected
                                 )
-                                operations.append(operation)
-                            }
+                            )
                         }
                     }
                 }
@@ -210,78 +200,32 @@
                     refusals.append(.init(.init(code: "not-requested", detail: measurement.engine.token)))
                 }
             }
-            let postconditions = files.map { file -> Rule.Source.Repair.Postcondition in
-                if let contents = file.contents {
-                    return .file(path: file.path.description, digest: Self.digest(contents))
-                }
-                return .absent(path: file.path.description)
-            }
             return Rule.Source.Repair.Plan(
                 subject: binding,
                 profile: profile,
                 sources: sources,
                 operations: operations,
                 refusals: refusals,
-                postconditions: postconditions
+                postconditions: files.map {
+                    .file(path: $0.path.description, digest: Rule::Rule.Source.Files.digest(of: $0.contents))
+                }
             )
         }
 
-        private static func stage(
-            _ edit: Rule::Rule.Source.Repair.Evidence.Edit,
-            root: Swift.String,
+        private static func rewrite(
+            _ path: Git.Path,
+            contents: [UInt8],
             files: inout [Git.Path: Rule.Source.Repair.Staged.File],
             affected: inout Swift.Set<Git.Path>
         ) throws(Rule::Rule.Source.Reason) -> Rule.Source.Repair.Operation {
-            switch edit {
-            case .rewrite(let path, let contents):
-                let path = try relative(path, root: root)
-                try reserve(path, affected: &affected)
-                guard let original = files[path]?.contents else {
-                    throw .init(code: "malformed-rewrite", detail: path.description)
-                }
-                let replacement = [UInt8](contents.utf8)
-                files[path] = .init(path: path, contents: replacement)
-                return .rewrite(path: path, expected: digest(original), replacement: replacement)
-
-            case .create(let path, let contents):
-                let path = try relative(path, root: root)
-                try reserve(path, affected: &affected)
-                guard files[path] == nil else { throw .init(code: "create-collision", detail: path.description) }
-                let bytes = [UInt8](contents.utf8)
-                files[path] = .init(path: path, contents: bytes)
-                return .create(path: path, contents: bytes)
-
-            case .move(let from, let to):
-                let from = try relative(from, root: root)
-                let to = try relative(to, root: root)
-                try reserve(from, affected: &affected)
-                try reserve(to, affected: &affected)
-                guard let contents = files[from]?.contents else {
-                    throw .init(code: "move-source", detail: from.description)
-                }
-                guard files[to] == nil else { throw .init(code: "move-collision", detail: to.description) }
-                files[from] = .init(path: from, contents: nil)
-                files[to] = .init(path: to, contents: contents)
-                return .move(from: from.description, to: to.description, expected: digest(contents))
-
-            case .delete(let path):
-                let path = try relative(path, root: root)
-                try reserve(path, affected: &affected)
-                guard let contents = files[path]?.contents else {
-                    throw .init(code: "delete-source", detail: path.description)
-                }
-                files[path] = .init(path: path, contents: nil)
-                return .delete(path: path, expected: digest(contents))
-            }
-        }
-
-        private static func reserve(
-            _ path: Git.Path,
-            affected: inout Swift.Set<Git.Path>
-        ) throws(Rule::Rule.Source.Reason) {
             guard affected.insert(path).inserted else {
                 throw .init(code: "overlapping-engine-conflict", detail: path.description)
             }
+            guard let original = files[path]?.contents else {
+                throw .init(code: "malformed-rewrite", detail: path.description)
+            }
+            files[path] = .init(path: path, contents: contents)
+            return .rewrite(path: path, expected: Rule::Rule.Source.Files.digest(of: original), replacement: contents)
         }
 
         private static func relative(
@@ -299,19 +243,6 @@
             }
             guard let tracked = Git.Path(rawValue: relative) else { throw .init(code: "path-escape", detail: text) }
             return tracked
-        }
-
-        private static func digest(_ contents: [UInt8]) -> Swift.String {
-            NIST.FIPS.`180`.SHA256.digest(contents.map(Byte.init(_:))).hex
-        }
-
-        private static func rank(_ engine: Rule::Rule.Source.Engine.ID) -> Swift.Int {
-            switch engine.token {
-            case "swift-linter": 0
-            case "swiftlint": 1
-            case "swift-format": 2
-            default: 3
-            }
         }
 
         private static func id(_ finding: Rule::Rule.Source.Finding) -> Rule::Rule.Source.Repair.Evidence.ID {

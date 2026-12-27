@@ -16,13 +16,13 @@
     extension Rule.CI.Validation.Subject {
 
         package func path(_ relative: Swift.String) -> Swift.String {
-            relative.isEmpty ? root : "\(root)/\(relative)"
+            "\(root)/\(relative)"
         }
 
         package func text(at relative: Swift.String) throws(Rule.CI.Validation.Defect) -> Swift.String? {
             let path = path(relative)
             let file: File.Path
-            do { file = try File.Path(path) } catch { return nil }
+            do { file = try File.Path(path) } catch { throw Rule.CI.Validation.Defect.unreadableFile(path: path) }
             guard File.System.Stat.exists(at: file) else { return nil }
             guard let text = Rule::Rule.CI.Validation.text(at: file) else {
                 throw Rule.CI.Validation.Defect.unreadableFile(path: path)

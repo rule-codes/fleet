@@ -6,7 +6,7 @@
 
     extension Rule.CI.Validation {
         @Memberwise
-        package struct Finding: Sendable, Equatable, Comparable {
+        package struct Finding: Sendable, Equatable {
             package let repository: Rule::Rule.Repository.Slug
             package let rule: Code
             package let message: String
@@ -16,14 +16,7 @@
     extension Rule.CI.Validation.Finding {
 
         package var tsv: String {
-            var flattened = ""
-            flattened.reserveCapacity(message.count)
-            for character in message {
-                flattened.append(character == "\t" || character == "\n" ? " " : character)
-            }
-            return "\(repository)\t\(rule)\t\(flattened)"
+            "\(repository)\t\(rule)\t\(String(message.map { $0 == "\t" || $0 == "\n" ? " " : $0 }))"
         }
-
-        package static func < (lhs: Self, rhs: Self) -> Bool { lhs.tsv < rhs.tsv }
     }
 #endif

@@ -5,11 +5,9 @@
 
     extension Rule.CI.Validation {
         package enum Defect: Swift.Error, Sendable, Equatable {
-            case unreadableSubject(root: String, reason: String = "")
+            case unreadableSubject(root: String, reason: String)
 
             case unreadableFile(path: String)
-
-            case missingSupportFile(path: String)
         }
     }
 
@@ -18,13 +16,10 @@
         package var message: String {
             switch self {
             case .unreadableSubject(let root, let reason):
-                "subject root is not a readable directory: \(root)" + (reason.isEmpty ? "" : " (\(reason))")
+                "subject root is not a readable directory: \(root) (\(reason))"
 
             case .unreadableFile(let path):
                 "file could not be read: \(path)"
-
-            case .missingSupportFile(let path):
-                "required support file is missing: \(path)"
             }
         }
     }

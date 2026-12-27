@@ -38,7 +38,7 @@
                     case .file(let path, let expected):
                         switch member.files.read(path) {
                         case .success(let contents):
-                            guard digest(contents) == expected else {
+                            guard Rule::Rule.Source.Files.digest(of: contents) == expected else {
                                 return rollback(
                                     journal,
                                     after: .init(
@@ -78,8 +78,8 @@
             guard plan.sources == member.sources else {
                 return .init(code: "stale-sources", detail: member.sources.hex)
             }
-            guard plan.refusals.isEmpty else {
-                return .init(code: "repair-refusal", detail: plan.refusals[0].reason.detail)
+            if let refusal = plan.refusals.first {
+                return .init(code: "repair-refusal", detail: refusal.reason.detail)
             }
             return validate(plan.operations)
         }
@@ -90,20 +90,16 @@
             journal: inout [(files: Rule.Source.Repair.Disk, operation: Rule.Source.Repair.Operation)]
         ) -> Result<Void, Rule::Rule.Source.Reason> {
             let expected = operation.expected
-            func escape(_ text: Swift.String) -> Result<Void, Rule::Rule.Source.Reason> {
-                .failure(.init(code: "path-escape", detail: text))
-            }
             switch operation.edit {
             case .rewrite(let path, let replacement):
-                guard let tracked = Git.Path(rawValue: path) else { return escape(path) }
-                switch files.read(path) {
+                switch files.read(path.description) {
                 case .failure(let reason): return .failure(reason)
 
                 case .success(let original):
-                    guard digest(original) == expected else {
-                        return .failure(.init(code: "stale-file", detail: path))
+                    guard Rule::Rule.Source.Files.digest(of: original) == expected else {
+                        return .failure(.init(code: "stale-file", detail: path.description))
                     }
-                    switch files.write(path, replacement) {
+                    switch files.write(path.description, replacement) {
                     case .failure(let reason): return .failure(reason)
 
                     case .success:
@@ -111,8 +107,8 @@
                             (
                                 files,
                                 .rewrite(
-                                    path: tracked,
-                                    expected: digest(replacement),
+                                    path: path,
+                                    expected: Rule::Rule.Source.Files.digest(of: replacement),
                                     replacement: original
                                 )
                             )
@@ -122,52 +118,50 @@
                 }
 
             case .create(let path, let contents):
-                guard let tracked = Git.Path(rawValue: path) else { return escape(path) }
-                guard !files.exists(path) else {
-                    return .failure(.init(code: "create-collision", detail: path))
+                guard !files.exists(path.description) else {
+                    return .failure(.init(code: "create-collision", detail: path.description))
                 }
-                switch files.write(path, contents) {
+                switch files.write(path.description, contents) {
                 case .failure(let reason): return .failure(reason)
 
                 case .success:
-                    journal.append((files, .delete(path: tracked, expected: digest(contents))))
+                    journal.append((files, .delete(path: path, expected: Rule::Rule.Source.Files.digest(of: contents))))
                     return .success(())
                 }
 
             case .move(let from, let to):
-                guard !files.exists(to) else {
-                    return .failure(.init(code: "move-collision", detail: to))
+                guard !files.exists(to.description) else {
+                    return .failure(.init(code: "move-collision", detail: to.description))
                 }
-                switch files.read(from) {
+                switch files.read(from.description) {
                 case .failure(let reason): return .failure(reason)
 
                 case .success(let contents):
-                    guard digest(contents) == expected else {
-                        return .failure(.init(code: "stale-file", detail: from))
+                    guard Rule::Rule.Source.Files.digest(of: contents) == expected else {
+                        return .failure(.init(code: "stale-file", detail: from.description))
                     }
-                    switch files.move(from, to) {
+                    switch files.move(from.description, to.description) {
                     case .failure(let reason): return .failure(reason)
 
                     case .success:
-                        journal.append((files, .move(from: to, to: from, expected: digest(contents))))
+                        journal.append((files, .move(from: to, to: from, expected: Rule::Rule.Source.Files.digest(of: contents))))
                         return .success(())
                     }
                 }
 
             case .delete(let path):
-                guard let tracked = Git.Path(rawValue: path) else { return escape(path) }
-                switch files.read(path) {
+                switch files.read(path.description) {
                 case .failure(let reason): return .failure(reason)
 
                 case .success(let contents):
-                    guard digest(contents) == expected else {
-                        return .failure(.init(code: "stale-file", detail: path))
+                    guard Rule::Rule.Source.Files.digest(of: contents) == expected else {
+                        return .failure(.init(code: "stale-file", detail: path.description))
                     }
-                    switch files.delete(path) {
+                    switch files.delete(path.description) {
                     case .failure(let reason): return .failure(reason)
 
                     case .success:
-                        journal.append((files, .create(path: tracked, contents: contents)))
+                        journal.append((files, .create(path: path, contents: contents)))
                         return .success(())
                     }
                 }
@@ -197,24 +191,15 @@
         }
 
         private func validate(_ operations: [Rule.Source.Repair.Operation]) -> Rule::Rule.Source.Reason? {
-            var paths: Set<Swift.String> = []
+            var paths: Swift.Set<Git.Path> = []
             for operation in operations {
                 for path in operation.edit.paths {
-                    guard !path.hasPrefix("/"),
-                        !path.split(separator: "/").contains("..")
-                    else {
-                        return .init(code: "path-escape", detail: path)
-                    }
                     guard paths.insert(path).inserted else {
-                        return .init(code: "path-collision", detail: path)
+                        return .init(code: "path-collision", detail: path.description)
                     }
                 }
             }
             return nil
-        }
-
-        private func digest(_ contents: [UInt8]) -> Swift.String {
-            NIST.FIPS.`180`.SHA256.digest(contents.map(Byte.init(_:))).hex
         }
     }
 #endif

@@ -6,9 +6,4 @@
             package init(_ reason: Rule::Rule.Source.Reason) { self.reason = reason }
         }
     }
-
-    extension Rule.Source.Repair.Refusal: JSON.Coded {
-
-        package static var coder: Coder { Coder() }
-    }
 #endif

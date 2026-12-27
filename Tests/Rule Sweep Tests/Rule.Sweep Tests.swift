@@ -13,6 +13,12 @@
 
         let sha = Git.Object.ID(rawValue: "000000000000000000000000000000000000000a")!
 
+        @Test func `a key digest is the FNV-1a hash of its text, in 16 hexadecimal digits`() {
+            #expect(Rule.Sweep.Choice.Count.digest("") == "cbf29ce484222325")
+            #expect(Rule.Sweep.Choice.Count.digest("a") == "af63dc4c8601ec8c")
+            #expect(Rule.Sweep.Choice.Count.digest("foobar") == "85944171f73967e8")
+        }
+
         @Test func `the groups build the costliest package first, each in the lightest group, and except other platforms`() {
             let nodes: [Node] = [
                 .init(name: "a", kind: .atom, files: 30, dependencies: []),

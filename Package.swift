@@ -750,6 +750,7 @@ let package = Package(
         .target(
             name: "Rule Sweep",
             dependencies: [
+                .product(name: "IETF RFC 9923", package: "ietf-rfc-9923", condition: .when(traits: ["Command"])),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
                 .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),

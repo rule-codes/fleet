@@ -100,7 +100,25 @@
             #expect(Rule.Coverage.State(functions: nil, declared: ["Kit": 1], broken: broken) == .notbuilt)
             #expect(Rule.Coverage.State.broken("/p/Sources/Kit/Kit.swift:4:2: error: x", root: "/p").isEmpty)
             #expect(Rule.Coverage.State(functions: nil, declared: ["Kit": 1]) == .red)
-            #expect(Rule.Coverage.State.notbuilt.spelled == "notbuilt")
+            #expect(Rule.Coverage.State.broken("ld: error: /p", root: "/p").isEmpty)
+            #expect(Rule.Coverage.State.broken("ld.lld: error: no file", root: "/p/").isEmpty)
+            #expect(Rule.Coverage.State.broken("/p/Sources/Kit/Kit.swift:4:2: error: x", root: "/p/").isEmpty)
+            #expect(Rule.Coverage.State.broken("/q/.build/checkouts/:4:2: error: x", root: "/p").isEmpty)
+            #expect(Rule.Coverage.State(functions: nil, declared: ["Kit": 0]) == .empty)
+            #expect(Rule.Coverage.State(functions: [], declared: ["Kit": 0]) == .empty)
+            #expect(Rule.Coverage.State(functions: nil, declared: ["Kit": .max, "Other": 1]) == .red)
+        }
+
+        @Test
+        func `a state and an exception each have words of their own`() {
+            #expect(([.green, .red, .empty, .notbuilt] as [Rule.Coverage.State]).map(\.spelled) == ["green", "red", "empty", "notbuilt"])
+            #expect(
+                ([.endless, .operand, .returnsNever, .takesNever, .trapMessage, .unboundedSlice] as [Rule.Coverage.Exception]).map(\.spelled) == [
+                    "after a loop that never ends", "closure the compiler makes for the right-hand side of ||, && or ??",
+                    "returns Never, or is written inside what does", "has a Never parameter, or is written inside what does", "message of a trap",
+                    "closure the compiler makes for ... in an unbounded slice, which takes a type with no values",
+                ]
+            )
         }
 
         static func export(used: Swift.Int, read: Swift.Int) -> Swift.String {
@@ -162,6 +180,8 @@
                 fatalError("no body")
             }
             func die() -> Never { preconditionFailure("dies") }
+            struct Dead { subscript(_ value: Int) -> Swift.Never { exit(1) } }
+            func named() { Swift.fatalError("by name"); Kit.fatalError("by another"); fatalError(code: 3); assert(true) }
             func fallback(_ value: String?) -> String { value ?? String(repeating: "x", count: 1) }
             """
 
@@ -172,13 +192,13 @@
             return (line + 1, lines[line][..<range.lowerBound].utf8.count + 1)
         }
 
-        @Test(arguments: ["\"negative", "value > 4 ?", "\"no body\"", "{ preconditionFailure", "\"dies\""])
+        @Test(arguments: ["\"negative", "value > 4 ?", "\"no body\"", "{ preconditionFailure", "\"dies\"", "{ exit(1) }", "\"by name\""])
         func `a trap's message and a function that returns Never are not judged`(text: Swift.String) throws {
             let position = try Self.position(of: text)
             #expect(Rule.Coverage.Unrecordable(source: Self.trapping).exception(line: position.line, column: position.column) != nil)
         }
 
-        @Test(arguments: ["value >= 0", "value > 0 &&", "value < 9", "String(repeating", "return value"])
+        @Test(arguments: ["value >= 0", "value > 0 &&", "value < 9", "String(repeating", "return value", "\"by another\"", "3); assert"])
         func `a trap's condition and every other autoclosure stay judged`(text: Swift.String) throws {
             let position = try Self.position(of: text)
             #expect(Rule.Coverage.Unrecordable(source: Self.trapping).exception(line: position.line, column: position.column) == nil)
@@ -218,6 +238,16 @@
         }
 
         @Test
+        func `a function in a trap's message or in a property of type Never has the exception of its place`() throws {
+            let source = Rule.Coverage.Unrecordable(source: Self.trapping)
+            for (text, exception) in [("\"negative", Rule.Coverage.Exception.trapMessage), ("fatalError(\"no body", .returnsNever), ("exit(1)", .returnsNever)] {
+                let position = try Self.position(of: text)
+                let function = Rule.Coverage.Function(target: "Kit", mangled: "$sOne", file: "Kit.swift", line: position.line, column: position.column, count: 0)
+                #expect(source.exception(of: function) == exception, "\(text)")
+            }
+        }
+
+        @Test
         func `a function no test can record does not turn the state red, and another one does`() {
             var dying = Rule.Coverage.Function(target: "Kit", mangled: "$sDie", file: "Kit.swift", line: 1, count: 0)
             dying.exception = .returnsNever
@@ -243,6 +273,11 @@
             "repeat { step() }/* end */ while true",
             "do { while true { step() } }",
             "do { while true { try step() } } catch { return }",
+            "do { while true { try step() } } catch { throw E() }",
+            "do { while true { try step() } } catch { while true { step() } }",
+            "while true { func g() { while x { break } } }",
+            "while true { repeat { break } while next() }",
+            "a: do { while true { b: while true { break b } } }",
         ])
         func `what follows a loop that never ends is not judged`(loop: Swift.String) {
             #expect(Self.after(loop) == .endless)
@@ -253,6 +288,12 @@
             "while next() { step() }",
             "while true, next() { step() }",
             "a: while true { while true { break a } }",
+            "while true { repeat { step() } while next(); break }",
+            "while true { while next() { step() }; break }",
+            "while true { for a in b { step() }; break }",
+            "while true { switch next() { default: step() }; break }",
+            "do { while true { try step() } } catch {}",
+            "do { step() }",
             "while true { do { break } }",
             "do { while true { try step() } } catch { log() }",
             "a: do { while true { break a } }",
@@ -298,6 +339,42 @@
             let region = Rule.Coverage.Region(file: "Kit.swift", start: .init(line: 2, column: 22), end: .init(line: 4, column: 6), count: 0)
             #expect(region.text(in: source) == "{ return nil }")
             #expect(region.text(in: "short").isEmpty)
+        }
+
+        @Test
+        func `the text of a stretch on one line stops at its end, and a place no file has holds none`() {
+            func text(_ start: Rule.Coverage.Position, _ end: Rule.Coverage.Position) -> Swift.String {
+                Rule.Coverage.Region(file: "Kit.swift", start: start, end: end, count: 0).text(in: "let a = 1\nlet b = 2")
+            }
+            #expect(text(.init(line: 1, column: 5), .init(line: 1, column: 10)) == "a = 1")
+            #expect(text(.init(line: 1, column: 9), .init(line: 2, column: 4)) == "1 let")
+            #expect(text(.init(line: 1, column: 1), .init(line: 2, column: 90)) == "let a = 1 let b = 2")
+            for (start, end) in [((0, 1), (1, 2)), ((1, 0), (1, 2)), ((1, 1), (1, 0)), ((2, 1), (1, 1)), ((1, 1), (3, 1))] {
+                #expect(text(.init(line: start.0, column: start.1), .init(line: end.0, column: end.1)).isEmpty)
+            }
+        }
+
+        static func counted(_ count: Swift.Int, _ covered: Swift.Int, executed: Swift.Int = 1, file: Swift.String = "Kit") -> Swift.String {
+            """
+            {"data":[{"files":[{"filename":"/p/Sources/Kit/\(file).swift","summary":{"lines":{"count":\(count),"covered":\(covered)}},
+              "segments":[[\(executed),1,1,true,true,false],[\(executed),9,0,false,false,false]]}],"functions":[]}]}
+            """
+        }
+
+        @Test
+        func `the lines of the largest files are added up, and a number no file has counts as none`() throws {
+            let most = Swift.Int(Swift.UInt32.max)
+            func lines(_ exports: Swift.String...) throws -> (count: Swift.Int, covered: Swift.Int)? {
+                try Rule.Coverage.Export(exports.map { try JSON.parse($0) }).lines(root: "/p", libraries: Self.libraries)["Kit"]
+            }
+            let both = try lines(Self.counted(most, most - 1), Self.counted(most, most, file: "Other"))
+            #expect(both?.count == 2 * most)
+            #expect(both?.covered == 2 * most - 1)
+            let past = try lines(Self.counted(.max, -1), Self.counted(4, 2, file: "Other"))
+            #expect(past?.count == 4)
+            #expect(past?.covered == 2)
+            let twice = try lines(Self.counted(2, 2), Self.counted(2, 1, executed: 2))
+            #expect(twice?.covered == 2)
         }
     }
 

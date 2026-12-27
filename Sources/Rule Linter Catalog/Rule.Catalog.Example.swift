@@ -33,12 +33,13 @@
 
             case .text(let text):
                 let first = text.split(separator: "\n", omittingEmptySubsequences: true).first.map { Swift::String($0) }
-                facts.append("a LICENSE file that begins: \(first?.trimmingPrefix(while: \.isWhitespace) ?? "")")
+                facts.append("a LICENSE file that begins: \(first?.drop { $0.isWhitespace } ?? "")")
             }
             if let repository = control.repository { facts.append("the repository \(repository.name), a \(repository.kind)") }
             facts += control.documents.sorted().map { "the document \($0)" }
             facts += control.packages.sorted().map { "the nested package \($0)" }
-            self.init(path: control.path, source: control.source, files: Dictionary(uniqueKeysWithValues: control.files.map { ($0.key.portable, $0.value) }), facts: facts)
+            let files = control.files.reduce(into: [:]) { files, file in files[file.key.portable] = file.value }
+            self.init(path: control.path, source: control.source, files: files, facts: facts)
         }
 
         package var kind: Rule.Source.Kind { Rule.Catalog.kind(of: path) }

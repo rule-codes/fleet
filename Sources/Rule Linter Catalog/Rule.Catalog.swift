@@ -20,10 +20,7 @@
     extension Rule.Catalog {
         package static let option: Swift::String = "--catalog"
 
-        package func entries(for kind: Rule.Source.Kind?) -> [Entry] {
-            guard let kind else { return entries }
-            return entries.filter { $0.kinds.contains(kind) }
-        }
+        package func entries(for kind: Rule.Source.Kind) -> [Entry] { entries.filter { $0.kinds.contains(kind) } }
 
         package func summary(of bundle: Swift::String, for kind: Rule.Source.Kind? = nil) -> Swift::String {
             guard let kind else { return "bundle \(bundle): \(entries.count) rules" }
@@ -91,9 +88,9 @@
             }
             lines.append("  passes, as \(example.path.portable):")
             lines += indented(example.source)
-            for path in example.files.keys.sorted() {
+            for (path, source) in example.files.sorted(by: { $0.key < $1.key }) {
                 lines.append("  with \(path):")
-                lines += indented(example.files[path] ?? "")
+                lines += indented(source)
             }
             return lines + example.facts.map { "  with \($0)" } + [""]
         }
@@ -116,7 +113,7 @@
             }
         }
 
-        static func relocating(_ path: Path::Path, to kind: Rule.Source.Kind) -> Path::Path {
+        static func relocating(_ path: Path::Path, to kind: Rule.Source.Kind) -> Path::Path? {
             let own = Self.kind(of: path)
             guard own != kind else { return path }
             switch (own, kind) {
@@ -133,7 +130,7 @@
                 } else {
                     components.insert(to, at: 0)
                 }
-                return (try? Path::Path(validating: components.joined(separator: "/"))) ?? path
+                return try? Path::Path(validating: components.joined(separator: "/"))
             }
         }
     }

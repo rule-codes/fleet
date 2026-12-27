@@ -59,7 +59,7 @@
             }
 
             override func visitPost(_ node: VariableDeclSyntax) {
-                hidden.removeLast()
+                _ = hidden.popLast()
                 if errors.isText(Syntax(node)) { depth -= 1 }
             }
 
@@ -100,8 +100,8 @@
             }
 
             override func visitPost(_ node: FunctionDeclSyntax) {
-                within.removeLast()
-                hidden.removeLast()
+                _ = within.popLast()
+                _ = hidden.popLast()
                 if errors.isText(Syntax(node)) { depth -= 1 }
             }
 

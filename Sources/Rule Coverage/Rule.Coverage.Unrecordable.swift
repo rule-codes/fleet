@@ -5,7 +5,7 @@
 
     extension Rule.Coverage {
         package struct Unrecordable: Sendable {
-            let spans: [(range: ClosedRange<Rule.Coverage.Position>, exception: Exception)]
+            let spans: [(first: Rule.Coverage.Position, last: Rule.Coverage.Position, exception: Exception)]
             let operands: Swift.Set<Rule.Coverage.Position>
 
             package init(source: Swift.String) {
@@ -20,7 +20,8 @@
 
     extension Rule.Coverage.Unrecordable {
         package func exception(line: Swift.Int, column: Swift.Int) -> Rule.Coverage.Exception? {
-            spans.first { $0.range.contains(Rule.Coverage.Position(line: line, column: column)) }?.exception
+            let position = Rule.Coverage.Position(line: line, column: column)
+            return spans.first { $0.first <= position && position <= $0.last }?.exception
         }
 
         package func exception(of function: Rule.Coverage.Function) -> Rule.Coverage.Exception? {
@@ -35,12 +36,12 @@
 
     extension Rule.Coverage.Unrecordable {
         private final class Visitor: SyntaxVisitor {
-            private static let messages = [
-                "precondition": 1, "assert": 1, "preconditionFailure": 0, "assertionFailure": 0, "fatalError": 0,
-            ]
+            private static let traps: Swift.Set<Swift.String> = conditions.union(["preconditionFailure", "assertionFailure", "fatalError"])
+
+            private static let conditions: Swift.Set<Swift.String> = ["precondition", "assert"]
 
             let converter: SourceLocationConverter
-            var spans: [(range: ClosedRange<Rule.Coverage.Position>, exception: Rule.Coverage.Exception)] = []
+            var spans: [(first: Rule.Coverage.Position, last: Rule.Coverage.Position, exception: Rule.Coverage.Exception)] = []
             var operands: Swift.Set<Rule.Coverage.Position> = []
 
             init(converter: SourceLocationConverter) {
@@ -54,8 +55,7 @@
 
             private func leaveOut(_ start: AbsolutePosition, through end: AbsolutePosition, _ exception: Rule.Coverage.Exception) {
                 let (start, end) = (converter.location(for: start), converter.location(for: end))
-                let (first, last) = (Rule.Coverage.Position(line: start.line, column: start.column), Rule.Coverage.Position(line: end.line, column: end.column))
-                spans.append((first...last, exception))
+                spans.append((.init(line: start.line, column: start.column), .init(line: end.line, column: end.column), exception))
             }
 
             private func never(_ type: TypeSyntax?) -> Swift.Bool {
@@ -76,11 +76,8 @@
                     ?? node.calledExpression.as(MemberAccessExprSyntax.self).flatMap {
                         $0.base?.trimmedDescription == "Swift" ? $0.declName.baseName.text : nil
                     }
-                if let called, let index = Self.messages[called] {
-                    let arguments = Swift.Array(node.arguments)
-                    if arguments.indices.contains(index), arguments[index].label == nil {
-                        leaveOut(arguments[index].expression, .trapMessage)
-                    }
+                if let called, Self.traps.contains(called), let message = node.arguments.dropFirst(Self.conditions.contains(called) ? 1 : 0).first, message.label == nil {
+                    leaveOut(message.expression, .trapMessage)
                 }
                 return .visitChildren
             }

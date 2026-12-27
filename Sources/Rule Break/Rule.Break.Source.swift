@@ -24,27 +24,31 @@
 
     extension Rule.Break.Source {
         package func written(_ breaks: [Swift.Int: Rule.Break]) -> Swift.String {
-            let ordered = breaks.sorted { ($0.value.span.lowerBound, $1.value.span.upperBound) < ($1.value.span.lowerBound, $0.value.span.upperBound) }
+            let ordered = breaks.sorted { ($0.value.span.lowerBound, $1.value.span.upperBound, $0.key) < ($1.value.span.lowerBound, $0.value.span.upperBound, $1.key) }
             return Swift.String(decoding: rendered(0..<bytes.count, ordered[...]), as: Swift.UTF8.self)
         }
 
         private func rendered(_ span: Swift.Range<Swift.Int>, _ breaks: Swift.ArraySlice<(key: Swift.Int, value: Rule.Break)>) -> [Swift.UInt8] {
             var result: [Swift.UInt8] = []
             var position = span.lowerBound
-            for index in breaks.indices {
-                let (number, change) = breaks[index]
+            var rest = breaks
+            while let (number, change) = rest.popFirst() {
                 guard change.span.lowerBound >= position, change.span.upperBound <= span.upperBound else { continue }
-                result += bytes[position..<change.span.lowerBound]
+                result += text(position, change.span.lowerBound)
                 for piece in change.pieces {
                     switch piece {
                     case .text(let text): result += text.utf8
                     case .number: result += "\(number)".utf8
-                    case .source(let inner): result += rendered(inner, breaks[(index + 1)...])
+                    case .source(let inner): result += rendered(inner, rest)
                     }
                 }
                 position = change.span.upperBound
             }
-            return result + bytes[position..<span.upperBound]
+            return result + text(position, span.upperBound)
+        }
+
+        private func text(_ start: Swift.Int, _ end: Swift.Int) -> Swift.ArraySlice<Swift.UInt8> {
+            bytes.prefix(Swift.max(end, 0)).dropFirst(Swift.max(start, 0))
         }
     }
 #endif

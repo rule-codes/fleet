@@ -24,9 +24,9 @@
         }
 
         package init(functions: [Rule.Coverage.Function]?, declared: [Swift.String: Swift.Int], broken: [Swift.String] = []) {
-            let total = declared.values.reduce(0, +)
+            let isBare = declared.values.allSatisfy { $0 == 0 }
             guard let functions else {
-                self = !broken.isEmpty ? .notbuilt : total == 0 ? .empty : .red
+                self = !broken.isEmpty ? .notbuilt : isBare ? .empty : .red
                 return
             }
             let measured = Swift.Set(functions.map(\.target))
@@ -34,7 +34,7 @@
                 self = .red
                 return
             }
-            self = .init(functions: functions, declared: total)
+            self = .init(functions: functions, declared: isBare ? 0 : 1)
         }
 
         package static func broken(_ output: Swift.String, root: Swift.String) -> [Swift.String] {

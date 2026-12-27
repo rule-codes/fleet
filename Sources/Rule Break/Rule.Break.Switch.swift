@@ -30,13 +30,8 @@
             """
 
         package static func manifest(_ text: Swift.String) -> Swift.String {
-            var text = text
-            while let strict = text.firstRange(of: ".treatAllWarnings(as: .error)") {
-                var end = strict.upperBound
-                if end < text.endIndex, text[end] == "," { end = text.index(after: end) }
-                text.removeSubrange(strict.lowerBound..<end)
-            }
-            return text
+            let parts = text.split(separator: ".treatAllWarnings(as: .error)", omittingEmptySubsequences: false)
+            return (parts.prefix(1) + parts.dropFirst().map { $0.first == "," ? $0.dropFirst() : $0 }).joined()
         }
     }
 #endif

@@ -15,7 +15,7 @@
         func merged(_ other: Self) -> Self {
             var (base, added) = covered >= other.covered ? (self, other) : (other, self)
             base.count = Swift.max(count, other.count)
-            base.covered = Swift.min(base.count, base.covered + added.executed.subtracting(base.executed).count)
+            base.covered = Swift.min(base.count, base.covered &+ added.executed.subtracting(base.executed).count)
             base.executed.formUnion(added.executed)
             return base
         }

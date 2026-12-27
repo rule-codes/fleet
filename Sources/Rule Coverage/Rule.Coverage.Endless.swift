@@ -44,17 +44,18 @@
     extension Rule.Coverage.Endless {
         private final class Breaks: SyntaxVisitor {
             let label: Swift.String?
-            var depth: Swift.Int
+            let isLoop: Swift.Bool
+            var depth = 0
             var found = false
 
-            init(label: Swift.String?, depth: Swift.Int) {
+            init(label: Swift.String?, isLoop: Swift.Bool) {
                 self.label = label
-                self.depth = depth
+                self.isLoop = isLoop
                 super.init(viewMode: .sourceAccurate)
             }
 
             static func leave(_ body: some SyntaxProtocol, label: Swift.String?, isLoop: Swift.Bool) -> Swift.Bool {
-                let breaks = Breaks(label: label, depth: isLoop ? 0 : 1)
+                let breaks = Breaks(label: label, isLoop: isLoop)
                 breaks.walk(body)
                 return breaks.found
             }
@@ -65,7 +66,7 @@
             }
 
             override func visit(_ node: BreakStmtSyntax) -> SyntaxVisitorContinueKind {
-                if let target = node.label?.text { found = found || target == label } else { found = found || depth == 0 }
+                if let target = node.label?.text { found = found || target == label } else { found = found || isLoop && depth == 0 }
                 return .skipChildren
             }
 

@@ -24,20 +24,22 @@
                 return asides
             }
 
+            private func add(_ name: Swift.String) { count[name, default: 0] &+= 1 }
+
             override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
                 functions.append(node)
-                count[node.name.text, default: 0] += 1
+                add(node.name.text)
                 return .visitChildren
             }
 
             override func visit(_ node: PatternBindingSyntax) -> SyntaxVisitorContinueKind {
                 let isFunction = node.typeAnnotation?.type.trimmedDescription.contains("->") == true
-                if isFunction || node.initializer?.value.is(ClosureExprSyntax.self) == true { count[node.pattern.trimmedDescription, default: 0] += 1 }
+                if isFunction || node.initializer?.value.is(ClosureExprSyntax.self) == true { add(node.pattern.trimmedDescription) }
                 return .visitChildren
             }
 
             override func visit(_ node: FunctionParameterSyntax) -> SyntaxVisitorContinueKind {
-                if node.type.trimmedDescription.contains("->") { count[(node.secondName ?? node.firstName).text, default: 0] += 1 }
+                if node.type.trimmedDescription.contains("->") { add((node.secondName ?? node.firstName).text) }
                 return .visitChildren
             }
         }

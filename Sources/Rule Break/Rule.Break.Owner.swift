@@ -70,26 +70,23 @@
         }
 
         private init?(property node: Syntax?) {
-            if let binding = node?.as(PatternBindingSyntax.self) {
-                guard let type = binding.typeAnnotation?.type else { return nil }
-                let attributes = binding.parent?.parent?.as(VariableDeclSyntax.self)?.attributes
-                self = .value(type, isBuilt: attributes.map(Self.isBuilt) ?? false)
-            } else if let member = node?.as(SubscriptDeclSyntax.self) {
+            if let member = node?.as(SubscriptDeclSyntax.self) {
                 self = .value(member.returnClause.type, isBuilt: Self.isBuilt(member.attributes))
-            } else {
-                return nil
+                return
             }
+            guard let binding = node?.as(PatternBindingSyntax.self), let type = binding.typeAnnotation?.type else { return nil }
+            let attributes = binding.parent?.parent?.as(VariableDeclSyntax.self)?.attributes
+            self = .value(type, isBuilt: attributes.map(Self.isBuilt) == true)
         }
 
         private static func isBuilt(_ attributes: AttributeListSyntax) -> Swift.Bool {
-            attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription.first?.isUppercase ?? false }
+            attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription.first?.isUppercase == true }
         }
     }
 
     extension Rule.Break.Owner {
         func fallback(for expression: ExprSyntax?) -> Swift.String? {
             let given = expression?.trimmedDescription
-            if case .failable = self { return given == "nil" ? nil : "nil" }
             guard case .value(let type, isBuilt: false) = self else { return nil }
             let chosen: Swift.String
             if type.is(OptionalTypeSyntax.self) {
@@ -99,8 +96,9 @@
             } else if type.is(DictionaryTypeSyntax.self) {
                 chosen = "[:]"
             } else {
-                var name = type.trimmedDescription
-                for prefix in ["Swift.", "Swift::"] where name.hasPrefix(prefix) { name.removeFirst(prefix.count) }
+                let written = type.trimmedDescription
+                let module = ["Swift.", "Swift::"].first(where: written.hasPrefix) ?? ""
+                let name = written.dropFirst(module.count)
                 switch name.prefix(while: { $0 != "<" }) {
                 case "Bool": chosen = given == "false" ? "true" : "false"
 

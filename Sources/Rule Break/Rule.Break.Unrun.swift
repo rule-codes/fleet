@@ -34,7 +34,7 @@
             let declaration = tree.token(at: start).flatMap { Rule.Break.Declaration(holding: $0) }
             let tokens = (declaration?.node ?? Syntax(tree)).tokens(viewMode: .sourceAccurate)
             let before = tokens.count { $0.positionAfterSkippingLeadingTrivia < start }
-            let within = tokens.count { $0.positionAfterSkippingLeadingTrivia < end } - before
+            let within = tokens.count { $0.positionAfterSkippingLeadingTrivia >= start && $0.positionAfterSkippingLeadingTrivia < end }
             return .init(
                 [region.file.description, declaration?.title ?? "", "unrun"],
                 code: [region.file.description, declaration?.title ?? "", tokens.map(\.text).joined(separator: " "), "\(before)", "\(within)"]

@@ -32,20 +32,22 @@
 
         static func mangled(_ function: JSON) -> Swift.String {
             let written = Swift.String(function["name"])
-            return written.firstRange(of: "$s").map { Swift.String(written[$0.lowerBound...]) } ?? written
+            guard let mark = written.firstRange(of: "$s") else { return written }
+            return Swift.String(written[mark.lowerBound...])
         }
 
         package func functions(root: Swift.String, libraries: [Library]) -> [Rule.Coverage.Function] {
             var found: [Swift.String: Rule.Coverage.Function] = [:]
-            for data in documents.flatMap({ $0["data"].array ?? [] }) {
-                for function in data["functions"].array ?? [] {
-                    guard let file = (function["filenames"].array ?? []).first.map({ Swift.String($0) }),
+            for data in documents.flatMap({ Self.items($0["data"]) }) {
+                for function in Self.items(data["functions"]) {
+                    guard let file = Self.items(function["filenames"]).first.map({ Swift.String($0) }),
                         let place = Self.place(of: file, root: root, libraries: libraries)
                     else { continue }
                     let mangled = Self.mangled(function)
-                    let line = Swift.Int(function["regions"][0][0]) ?? 0
-                    let column = Swift.Int(function["regions"][0][1]) ?? 0
-                    let count = Swift.Int(function["count"]) ?? 0
+                    let start = Self.items(Self.items(function["regions"]).first ?? .null).map(Self.integer)
+                    let line = start.first ?? 0
+                    let column = start.dropFirst().first ?? 0
+                    let count = Self.integer(function["count"])
                     if let earlier = found[mangled], earlier.count >= count { continue }
                     found[mangled] = .init(target: place.target, mangled: mangled, file: place.file, line: line, column: column, count: count)
                 }
@@ -57,15 +59,15 @@
 
         package func regions(root: Swift.String, libraries: [Library], excepting: Swift.Set<Swift.String> = []) -> [Rule.Coverage.Region] {
             var counts: [Rule.Coverage.Region: Swift.Int] = [:]
-            for data in documents.flatMap({ $0["data"].array ?? [] }) {
-                for function in data["functions"].array ?? [] {
+            for data in documents.flatMap({ Self.items($0["data"]) }) {
+                for function in Self.items(data["functions"]) {
                     guard !excepting.contains(Self.mangled(function)) else { continue }
-                    let files = (function["filenames"].array ?? []).map { Self.place(of: Swift.String($0), root: root, libraries: libraries)?.file }
-                    for region in function["regions"].array ?? [] {
-                        let values = (region.array ?? []).map { Swift.Int($0) ?? 0 }
-                        guard values.count >= 8, values[7] == 0, files.indices.contains(values[5]), let file = files[values[5]],
-                            !Rule.Coverage.Function.generated(file)
-                        else { continue }
+                    let files = Self.items(function["filenames"]).map { Self.place(of: Swift.String($0), root: root, libraries: libraries)?.file }
+                    for region in Self.items(function["regions"]) {
+                        let values = Self.items(region).map(Self.integer)
+                        guard values.count >= 8, values[7] == 0 else { continue }
+                        let place = values[5]
+                        guard place >= 0, place < files.count, let file = files[place], !Rule.Coverage.Function.generated(file) else { continue }
                         let read = Rule.Coverage.Region(
                             file: file,
                             start: .init(line: values[0], column: values[1]),
@@ -82,17 +84,17 @@
 
         package func lines(root: Swift.String, libraries: [Library]) -> [Swift.String: (count: Swift.Int, covered: Swift.Int)] {
             var files: [Git::Git.Path: File] = [:]
-            for data in documents.flatMap({ $0["data"].array ?? [] }) {
-                for file in data["files"].array ?? [] {
+            for data in documents.flatMap({ Self.items($0["data"]) }) {
+                for file in Self.items(data["files"]) {
                     guard let place = Self.place(of: Swift.String(file["filename"]), root: root, libraries: libraries),
                         !Rule.Coverage.Function.generated(place.file)
                     else { continue }
                     let summary = file["summary"]["lines"]
                     let read = File(
                         target: place.target,
-                        count: Swift.Int(summary["count"]) ?? 0,
-                        covered: Swift.Int(summary["covered"]) ?? 0,
-                        executed: documents.count > 1 ? Self.executed(file["segments"].array ?? []) : []
+                        count: Self.number(of: summary["count"]),
+                        covered: Self.number(of: summary["covered"]),
+                        executed: documents.count > 1 ? Self.executed(Self.items(file["segments"])) : []
                     )
                     files[place.file] = files[place.file].map { $0.merged(read) } ?? read
                 }
@@ -100,39 +102,38 @@
             var lines: [Swift.String: (count: Swift.Int, covered: Swift.Int)] = [:]
             for file in files.values {
                 var total = lines[file.target] ?? (0, 0)
-                total.count += file.count
-                total.covered += file.covered
+                total.count &+= file.count
+                total.covered &+= file.covered
                 lines[file.target] = total
             }
             return lines
         }
 
+        private static func items(_ json: JSON) -> [JSON] { json.array ?? [] }
+
+        private static func integer(_ json: JSON) -> Swift.Int { Swift.Int(json) ?? 0 }
+
+        private static func holds(_ json: JSON) -> Swift.Bool { Swift.Bool(json) == true }
+
+        private static func number(of lines: JSON) -> Swift.Int { Swift.Int(lines).flatMap(Swift.UInt32.init(exactly:)).map(Swift.Int.init) ?? 0 }
+
         static func executed(_ segments: [JSON]) -> Swift.Set<Swift.Int> {
             typealias Segment = (line: Swift.Int, count: Swift.Int, counted: Swift.Bool, entry: Swift.Bool, gap: Swift.Bool)
-            let read: [Segment] = segments.map { segment in
-                (
-                    Swift.Int(segment[0]) ?? 0, Swift.Int(segment[2]) ?? 0, Swift.Bool(segment[3]) ?? false,
-                    Swift.Bool(segment[4]) ?? false, Swift.Bool(segment[5]) ?? false
-                )
+            let read: [Segment] = segments.compactMap { segment in
+                let values = items(segment)
+                return values.count >= 6 ? (integer(values[0]), integer(values[2]), holds(values[3]), holds(values[4]), holds(values[5])) : nil
             }
             guard let first = read.first?.line, let last = read.last?.line, first <= last else { return [] }
             var lines: Swift.Set<Swift.Int> = []
-            var wrapped: Segment?
-            var index = 0
+            var wrapped = 0
+            var rest = read[...]
             for line in first...last {
-                var own: [Segment] = []
-                while index < read.count, read[index].line == line {
-                    own.append(read[index])
-                    index += 1
-                }
+                let own = rest.prefix { $0.line == line }
+                rest = rest.dropFirst(own.count)
                 let starts = own.filter { $0.entry && $0.counted && !$0.gap }
-                let skipped = own.first.map { !$0.counted && $0.entry } ?? false
-                if !skipped {
-                    var count = (wrapped?.counted ?? false) ? (wrapped?.count ?? 0) : 0
-                    for start in starts { count = Swift.max(count, start.count) }
-                    if count > 0 { lines.insert(line) }
-                }
-                if let end = own.last { wrapped = end }
+                let isSkipped = own.first.map { !$0.counted && $0.entry } == true
+                if !isSkipped, wrapped > 0 || starts.contains(where: { $0.count > 0 }) { lines.insert(line) }
+                if let end = own.last { wrapped = end.counted ? end.count : 0 }
             }
             return lines
         }

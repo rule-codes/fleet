@@ -13,13 +13,13 @@
 
     extension Rule.Break.Edge {
         mutating func merge(_ other: Self) {
-            declared.merge(other.declared, uniquingKeysWith: +)
+            declared.merge(other.declared, uniquingKeysWith: &+)
             ends.merge(other.ends) { $0.union($1) }
             readers.merge(other.readers) { first, _ in first }
             speeders.merge(other.speeders) { first, _ in first }
         }
 
-        mutating func add(_ name: Swift.String) { declared[name, default: 0] += 1 }
+        mutating func add(_ name: Swift.String) { declared[name, default: 0] &+= 1 }
 
         mutating func add(_ binding: PatternBindingSyntax) {
             guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text, let type = binding.typeAnnotation?.type else { return }
@@ -65,7 +65,7 @@
             guard sign == "<" || sign == ">" else { return false }
             let place = (sign == "<" ? node.leftOperand : node.rightOperand).trimmedDescription
             let end = (sign == "<" ? node.rightOperand : node.leftOperand).trimmedDescription
-            return Self.later(than: node).contains { traps($0, at: place, end) }
+            return Self.later(than: Syntax(node))?.contains { traps($0, at: place, end) } == true
         }
 
         private func traps(_ condition: ExprSyntax, at place: Swift.String, _ end: Swift.String) -> Swift.Bool {
@@ -82,23 +82,17 @@
             return end.hasPrefix("\(base).") || declared[end] == 1
         }
 
-        private static func later(than node: InfixOperatorExprSyntax) -> [ExprSyntax] {
-            var later: [ExprSyntax] = []
-            var inner = Syntax(node)
-            while let outer = inner.parent {
-                if let both = outer.as(InfixOperatorExprSyntax.self) {
-                    guard both.operator.trimmedDescription == "&&" else { return [] }
-                    if both.leftOperand.id == inner.id { later.append(both.rightOperand) }
-                } else if let call = outer.as(FunctionCallExprSyntax.self) {
-                    return Rule.Break.Visitor.name(call) == "precondition" ? later : []
-                } else if let tuple = outer.as(TupleExprSyntax.self) {
-                    guard tuple.elements.count == 1 else { return [] }
-                } else if !outer.is(LabeledExprSyntax.self), !outer.is(LabeledExprListSyntax.self) {
-                    return []
-                }
-                inner = outer
+        private static func later(than node: Syntax) -> [ExprSyntax]? {
+            node.parent.flatMap { later(than: node, in: $0) }
+        }
+
+        private static func later(than node: Syntax, in outer: Syntax) -> [ExprSyntax]? {
+            if let both = outer.as(InfixOperatorExprSyntax.self), both.operator.trimmedDescription == "&&" {
+                return later(than: outer).map { both.leftOperand.id == node.id ? [both.rightOperand] + $0 : $0 }
             }
-            return []
+            if let call = outer.as(FunctionCallExprSyntax.self) { return Rule.Break.Visitor.name(call) == "precondition" ? [] : nil }
+            let isWrapped = outer.as(TupleExprSyntax.self)?.elements.count == 1 || outer.is(LabeledExprSyntax.self) || outer.is(LabeledExprListSyntax.self)
+            return isWrapped ? later(than: outer) : nil
         }
 
         private static func read(_ expression: ExprSyntax) -> (base: Swift.String, place: Swift.String)? {

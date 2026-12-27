@@ -22,11 +22,10 @@
 
         package func text(in source: Swift.String) -> Swift.String {
             let lines = source.split(separator: "\n", omittingEmptySubsequences: false)
-            guard start.line >= 1, end.line <= lines.count, start.line <= end.line else { return "" }
-            var held = lines[(start.line - 1)...(end.line - 1)].map { Swift.Array($0.utf8) }
-            let last = end.line - start.line
-            held[last] = Swift.Array(held[last].prefix(end.column - 1))
-            held[0] = Swift.Array(held[0].dropFirst(start.column - 1))
+            guard start.line >= 1, start.column >= 1, end.column >= 1, end.line <= lines.count, start.line <= end.line else { return "" }
+            var held = lines.prefix(end.line).dropFirst(start.line - 1).map(\.utf8)
+            if let last = held.popLast() { held.append(last.prefix(end.column - 1)) }
+            if let first = held.first { held = [first.dropFirst(start.column - 1)] + held.dropFirst() }
             return held.flatMap { Swift.String(decoding: $0, as: Swift.UTF8.self).split(separator: " ") }.joined(separator: " ")
         }
 

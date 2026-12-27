@@ -197,6 +197,40 @@
             #expect(changes.holds("Sources/New.swift", 40, through: 40))
         }
 
+        @Test func `a deleted file, an unchanged file and an empty stretch hold no change`() {
+            let changes = Rule.Break.Changes(diff: "+++ b/A.swift\n@@ -1 +1,3 @@\n+++ /dev/null\n@@ -1 +7 @@")
+            #expect(changes.lines == ["A.swift": [1, 2, 3]])
+            #expect(changes.holds("A.swift", 3, through: 3))
+            #expect(!changes.holds("B.swift", 1, through: 9))
+            #expect(!changes.holds("A.swift", 3, through: 1))
+        }
+
+        @Test func `a message without a place refuses nothing`() {
+            let chosen = Rule.Break.chosen(Self.breaks(Self.text).filter { $0.kind != .body }, in: [Self.region(1, 15, 1)])
+            let numbered = Swift.Dictionary(uniqueKeysWithValues: chosen.enumerated().map { ($0.offset, $0.element) })
+            #expect(Rule.Break.refused("/c/Side.swift:9: error: odd", root: "/c", breaks: numbered) == [1])
+            for line in ["swift: error: /c/Side.swift:9:3 is odd", "/c/Side.swift: error: odd", "/c/Side.swift:x: error: odd", "/c/Side.swift:1:1: error: before all"] {
+                #expect(Rule.Break.refused(line, root: "/c", breaks: numbered) == [], "\(line)")
+            }
+        }
+
+        @Test func `a break in a file without a record did not run`() {
+            #expect(Rule.Break.chosen(Self.breaks(Self.text), in: []).isEmpty)
+        }
+
+        @Test func `a line number no file has adds no line`() {
+            for numbers in ["-5", "9223372036854775807,2", "7,-3", "x", ","] {
+                let changes = Rule.Break.Changes(diff: "+++ b/A.swift\n@@ -1 +\(numbers) @@")
+                #expect(changes.lines["A.swift"] ?? [] == (numbers == "7,-3" ? [7] : []), "\(numbers)")
+            }
+        }
+
+        @Test func `a break of a longer file is not written`() {
+            let breaks = Self.breaks(Self.text).enumerated().map { ($0.offset, $0.element) }
+            let short = Rule.Break.Source("let a = 1", file: "Side.swift")
+            #expect(short.written(Swift.Dictionary(uniqueKeysWithValues: breaks)) == "let a = 1")
+        }
+
         @Test func `what a release build drops, a text for people and a call for speed are not broken`() {
             let text = """
                 struct Box: CustomStringConvertible {
@@ -532,6 +566,7 @@
 
         @Test func `the copy does not turn warnings into errors`() {
             #expect(Rule.Break.Switch.manifest("[.a, .treatAllWarnings(as: .error),]") == "[.a, ]")
+            #expect(Rule.Break.Switch.manifest("[.treatAllWarnings(as: .error)] + [.treatAllWarnings(as: .error), .b]") == "[] + [ .b]")
         }
     }
 #endif

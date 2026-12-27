@@ -47,16 +47,12 @@
                 message = message ?? first.message
                 let own = Rule.Catalog.kind(of: control.path)
                 written.insert(own)
-                kinds.insert(own)
-                for kind in Rule.Source.Kind.allCases where !kinds.contains(kind) {
-                    let moved = Self.observe(
-                        control,
-                        at: Rule.Catalog.relocating(control.path, to: kind),
-                        with: rule,
-                        severity: severity
-                    )
-                    if !moved.findings.isEmpty, moved.applicability.isApplicable { kinds.insert(kind) }
+                let others = Rule.Source.Kind.allCases.filter { kind in
+                    guard kind != own, !kinds.contains(kind), let path = Rule.Catalog.relocating(control.path, to: kind) else { return false }
+                    let moved = Self.observe(control, at: path, with: rule, severity: severity)
+                    return !moved.findings.isEmpty && moved.applicability.isApplicable
                 }
+                kinds.formUnion([own] + others)
             }
             let rank = { (example: Rule.Catalog.Example) -> Swift::Int in
                 (flagged.contains(example.source) ? 4 : 0) + (example.facts.isEmpty ? 0 : 2)
@@ -145,37 +141,31 @@
 
         private var parts: (citation: Swift::String?, description: Swift::String)? {
             guard let message, message.hasPrefix("["), let close = message.firstIndex(of: "]") else { return nil }
-            let tail = message[message.index(after: close)...]
+            let tail = message[close...].dropFirst()
             guard let colon = tail.firstRange(of: ": ") else { return nil }
-            let citation = tail[..<colon.lowerBound].trimmingPrefix(while: \.isWhitespace)
+            let citation = tail[..<colon.lowerBound].drop { $0.isWhitespace }
             guard !citation.contains(where: \.isNewline), citation.count <= 80 else { return nil }
             return (citation.isEmpty ? nil : Swift::String(citation), Swift::String(tail[colon.upperBound...]))
         }
 
         static func sentence(_ text: Swift::String) -> Swift::String {
-            let characters = Swift::Array(text)
+            var said = ""
+            var word = ""
             var code = false
             var depth = 0
-            var index = 0
-            while index < characters.count {
-                let character = characters[index]
-                if character == "`" { code.toggle() }
+            var rest = text[...]
+            while let character = rest.popFirst() {
+                said.append(character)
+                if character == "`" { code = !code }
                 if !code {
-                    if character == "(" { depth += 1 }
+                    if character == "(" { depth &+= 1 }
                     if character == ")", depth > 0 { depth -= 1 }
-                    if character == ".", depth == 0 {
-                        var next = index + 1
-                        while next < characters.count, characters[next].isWhitespace { next += 1 }
-                        let ends = next == characters.count || (next > index + 1 && !characters[next].isLowercase)
-                        var start = index
-                        while start > 0, characters[start - 1].isLetter || characters[start - 1] == "." { start -= 1 }
-                        let word = Swift::String(characters[start..<index]).lowercased()
-                        if ends, !["e.g", "i.e", "etc", "vs", "cf"].contains(word) {
-                            return Swift::String(characters[...index])
-                        }
+                    if character == ".", depth == 0, !["e.g", "i.e", "etc", "vs", "cf"].contains(word.lowercased()) {
+                        let next = rest.drop { $0.isWhitespace }.first
+                        if next == nil || (rest.first?.isWhitespace == true && next?.isLowercase == false) { return said }
                     }
                 }
-                index += 1
+                if character.isLetter || character == "." { word.append(character) } else { word = "" }
             }
             return text
         }

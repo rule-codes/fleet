@@ -12,36 +12,25 @@
     extension Rule.Coverage.Demangling {
         package static func exceptions(_ output: Swift.String) -> [Swift.String: Rule.Coverage.Exception] {
             var found: [Swift.String: Rule.Coverage.Exception] = [:]
-            var symbol: Swift.Substring = ""
-            var open: [Self] = []
-            func close(to depth: Swift.Int) {
-                while open.count > Swift.max(depth, 1) {
-                    let last = open.removeLast()
-                    open[open.count - 1].children.append(last)
-                }
+            let written = output.split(separator: "\n")
+            var lines = written[...]
+            while let line = lines.popFirst() {
+                guard line.hasPrefix("Demangling for ") else { continue }
+                if let exception = Self(taking: &lines)?.exception { found[Swift.String(line.dropFirst("Demangling for ".count))] = exception }
             }
-            func finish() {
-                close(to: 1)
-                if let exception = open.first?.exception { found[Swift.String(symbol)] = exception }
-                open = []
-            }
-            for line in output.split(separator: "\n") {
-                if line.hasPrefix("Demangling for ") {
-                    finish()
-                    symbol = line.dropFirst("Demangling for ".count)
-                    continue
-                }
-                let written = line.drop { $0 == " " }
-                guard written.hasPrefix("kind=") else { continue }
-                let depth = (line.count - written.count) / 2
-                let fields = written.dropFirst("kind=".count)
-                var node = Self(kind: fields.prefix { $0 != "," })
-                if let text = fields.firstRange(of: "text=\"") { node.text = fields[text.upperBound...].dropLast() }
-                if depth < open.count { close(to: depth) }
-                if depth == 0 { open = [node] } else { open.append(node) }
-            }
-            finish()
             return found
+        }
+
+        private init?(taking lines: inout Swift.ArraySlice<Swift.Substring>, below parent: Swift.Int = -1) {
+            guard let line = lines.first else { return nil }
+            let indent = line.prefix { $0 == " " }.count
+            let written = line.dropFirst(indent)
+            guard indent > parent, written.hasPrefix("kind=") else { return nil }
+            lines = lines.dropFirst()
+            let fields = written.dropFirst("kind=".count)
+            kind = fields.prefix { $0 != "," }
+            if let quoted = fields.split(separator: "text=\"", maxSplits: 1, omittingEmptySubsequences: false).dropFirst().first { text = quoted.dropLast() }
+            while let child = Self(taking: &lines, below: indent) { children.append(child) }
         }
 
         private var exception: Rule.Coverage.Exception? {
@@ -67,8 +56,8 @@
                 guard let parameters else { return nil }
                 if kind == "ImplicitClosure", parameters.unboundedRange { return .unboundedSlice }
                 if parameters.never { return .takesNever }
-                let elements = parameters.children.first?.kind == "Tuple" ? parameters.children[0].children : []
-                return elements.contains { $0.children.contains(where: \.never) } ? .takesNever : nil
+                guard let tuple = parameters.children.first, tuple.kind == "Tuple" else { return nil }
+                return tuple.children.contains { $0.children.contains(where: \.never) } ? .takesNever : nil
 
             default:
                 return nil
@@ -86,7 +75,7 @@
                 ["Owned", "Shared", "InOut", "Sending", "Isolated"].contains(inner.kind),
                 let wrapped = inner.children.first
             else { return self }
-            return Self(kind: "Type", children: [wrapped.kind == "Type" ? wrapped.children.first ?? wrapped : wrapped])
+            return Self(kind: "Type", children: wrapped.kind == "Type" ? wrapped.children : [wrapped])
         }
 
         private var never: Swift.Bool { standard("Never") }

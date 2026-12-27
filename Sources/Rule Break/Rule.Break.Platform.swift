@@ -55,8 +55,7 @@
 
         package func compiles(_ text: Swift.String) -> Swift.Bool {
             let tree = OperatorTable.standardOperators.foldAll(Parser.parse(source: text)) { _ in }
-            guard let file = tree.as(SourceFileSyntax.self) else { return true }
-            return holds(file.statements)
+            return tree.children(viewMode: .sourceAccurate).contains { $0.as(CodeBlockItemListSyntax.self).map(holds) == true }
         }
 
         package func tests(in text: Swift.String) -> (declared: Swift.Int, compiled: Swift.Int) {
@@ -84,8 +83,8 @@
 
             override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
                 let attributed = node.attributes.contains { element in
-                    guard let name = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription else { return false }
-                    return name == "Test" || name.hasSuffix(".Test") || name.hasSuffix("::Test")
+                    let name = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription
+                    return name == "Test" || name?.hasSuffix(".Test") == true || name?.hasSuffix("::Test") == true
                 }
                 if attributed { count += 1 }
                 return .visitChildren
@@ -100,10 +99,7 @@
         private func holds(_ items: CodeBlockItemListSyntax) -> Swift.Bool {
             items.contains { item in
                 guard let conditional = item.item.as(IfConfigDeclSyntax.self) else { return true }
-                return compiled(conditional).contains { clause in
-                    guard let elements = clause.elements else { return false }
-                    return elements.as(CodeBlockItemListSyntax.self).map(holds) ?? true
-                }
+                return compiled(conditional).contains { $0.elements?.as(CodeBlockItemListSyntax.self).map(holds) == true }
             }
         }
 

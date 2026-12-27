@@ -35,13 +35,14 @@
         package static func refused(_ output: Swift.String, root: Swift.String, breaks: [Swift.Int: Self]) -> Swift.Set<Swift.Int> {
             var refused: Swift.Set<Swift.Int> = []
             for line in Rule.Coverage.State.plain(output).split(separator: "\n") {
-                guard let error = line.firstRange(of: ": error: "), let start = line.firstRange(of: root + "/") else { continue }
-                guard start.upperBound < error.lowerBound else { continue }
-                let place = line[start.upperBound..<error.lowerBound].split(separator: ":")
+                guard let error = line.firstRange(of: ": error: ") else { continue }
+                let before = line[..<error.lowerBound]
+                guard let start = before.firstRange(of: root + "/") else { continue }
+                let place = before[start.upperBound...].split(separator: ":")
                 guard place.count >= 2, let number = Swift.Int(place[1]) else { continue }
-                let before = breaks.filter { $0.value.file.description == place[0] && $0.value.position.line <= number }
-                let holding = before.filter { number <= $0.value.last }
-                guard let nearest = (holding.isEmpty ? before : holding).max(by: { $0.value.position < $1.value.position }) else { continue }
+                let earlier = breaks.filter { $0.value.file.description == place[0] && $0.value.position.line <= number }
+                let holding = earlier.filter { number <= $0.value.last }
+                guard let nearest = (holding.isEmpty ? earlier : holding).max(by: { $0.value.position < $1.value.position }) else { continue }
                 refused.insert(nearest.key)
             }
             return refused

@@ -177,6 +177,11 @@
         }
 
         @Test
+        func `the summary of a list counts its rules`() {
+            #expect(Rule.Catalog([.enable(.`variable named impl`), .enable(.`nested tag`)]).summary(of: "rule") == "bundle rule: 2 rules")
+        }
+
+        @Test
         func `the short form of a rule is its id, its severity and its statement`() {
             #expect(
                 Rule.Catalog([.enable(.`variable named impl`)]).brief(of: "rule", for: [.source, .test]) == [
@@ -198,6 +203,7 @@
             ("Sources/Package/Package.Product.swift", .source),
             ("Tests/Byte Tests/Byte Tests.swift", .test),
             ("Tests/Support/Package.swift", .manifest),
+            ("/", .source),
         ])
         func `the kind of a file is read from its path`(path: Swift::String, kind: Rule.Source.Kind) {
             #expect(Rule.Catalog.kind(of: Path::Path(stringLiteral: path)) == kind)
@@ -213,8 +219,8 @@
             #expect(Catalog.relocating("Controls/Value.swift", to: .test) == "Tests/Controls/Value.swift")
             #expect(Catalog.relocating("Sources/Naming Core/Value.swift", to: .manifest) == "Package.swift")
             #expect(Catalog.relocating("Sources/Naming Core/Value.swift", to: .source) == "Sources/Naming Core/Value.swift")
-            #expect(Catalog.kind(of: Catalog.relocating("Package.swift", to: .source)) == .source)
-            #expect(Catalog.kind(of: Catalog.relocating("Package.swift", to: .test)) == .test)
+            #expect(Catalog.relocating("Package.swift", to: .source).map(Catalog.kind) == .source)
+            #expect(Catalog.relocating("Package.swift", to: .test).map(Catalog.kind) == .test)
         }
 
         @Test

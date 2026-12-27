@@ -20,9 +20,9 @@
                 }
                 guard let file, line.hasPrefix("@@ "), let added = line.split(separator: " ").first(where: { $0.hasPrefix("+") }) else { continue }
                 let parts = added.dropFirst().split(separator: ",")
-                guard let first = parts.first.flatMap({ Swift.Int($0) }) else { continue }
-                let count = parts.count > 1 ? Swift.Int(parts[1]) ?? 1 : 1
-                for number in first..<(first + count) { lines[file, default: []].insert(number) }
+                guard let first = parts.first.flatMap({ Swift.UInt32($0) }) else { continue }
+                let count = parts.dropFirst().first.flatMap { Swift.UInt32($0) } ?? 1
+                for number in Swift.Int(first)..<(Swift.Int(first) + Swift.Int(count)) { lines[file, default: []].insert(number) }
             }
             self.init(lines: lines, whole: Swift.Set(untracked))
         }

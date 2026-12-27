@@ -1,0 +1,146 @@
+#if Command
+    import Git
+    import Rule
+    import Rule_Break
+    import Rule_Coverage
+    import Rule_Reason
+    import Testing
+
+    @Suite struct `Rule.Break.Visitor Tests` {
+        static func small(_ text: Swift.String) -> [Swift.String] {
+            Rule.Break.Source(text, file: "Side.swift").breaks.filter { $0.kind != .body }.map(\.change)
+        }
+
+        @Test func `the condition of every loop, choice and filter is negated, and a truth that is written out is not`() {
+            let text = """
+                func a() {
+                    while true { if b { break } }
+                    repeat { c() } while d
+                    for e in f where g { h(e) }
+                    i(j ? 1 : 2)
+                }
+                """
+            #expect(
+                Self.small(text) == ["`b` negated", "`d` negated", "`c()` deleted", "`g` negated", "`h(e)` deleted", "`i(j ? 1 : 2)` deleted", "`j` negated"]
+            )
+        }
+
+        @Test func `a call is deleted behind try, await and a question mark, and one that ends the program is not`() {
+            let text = """
+                func a() {
+                    try b()
+                    try await c()
+                    d?.e()
+                    h[0]()
+                    fatalError("f")
+                    Swift.preconditionFailure("g")
+                }
+                """
+            #expect(Self.small(text) == ["`try b()` deleted", "`try await c()` deleted", "`d?.e()` deleted", "`h[0]()` deleted"])
+        }
+
+        @Test func `a call whose value is the value of a closure, a branch or a property stays`() {
+            let text = """
+                func a(_ b: Int) -> Side {
+                    let c = [b].map { d($0) }
+                    let e = if b == 1 { f() } else { g() }
+                    return e
+                }
+                func q(_ b: Int) -> Side {
+                    switch b {
+                    case 1: h()
+                    default: if b == 3 { i() } else { j() }
+                    }
+                }
+                var j: Side { k() }
+                func l(_ b: Int) {
+                    switch b {
+                    case 1: m()
+                    default: n()
+                    }
+                    if b == 2 { o() }
+                    do { p() }
+                }
+                """
+            let kept = ["`b == 1`", "`b == 3`"].flatMap { ["\($0) negated", "\($0): == became !="] }
+            #expect(Self.small(text) == kept + ["`m()` deleted", "`n()` deleted", "`b == 2` negated", "`b == 2`: == became !=", "`o()` deleted", "`p()` deleted"])
+        }
+
+        @Test func `what an attribute or a macro holds is left alone`() {
+            let text = """
+                @Flag(a == b) func c() { d() }
+                struct Side {
+                    #make(e == f)
+                    let g = #given(h == i)
+                }
+                """
+            #expect(Self.small(text) == ["`d()` deleted"])
+        }
+
+        @Test func `a body that is a choice or a trap is broken as a whole, and each return by itself`() {
+            func all(_ text: Swift.String) -> [Swift.String] { Rule.Break.Source(text, file: "Side.swift").breaks.map(\.change) }
+            #expect(all("func a() -> Int { fatalError() }") == ["the whole body returned 0"])
+            #expect(
+                all("func a() -> Int { if b { return 1 } else { return 2 } }") == [
+                    "the whole body returned 0", "`b` negated", "`return 1` returned 0", "`return 2` returned 0",
+                ]
+            )
+            #expect(
+                all("func a() -> Int { if b { c { return d } } else { 2 } }").prefix(2) == [
+                    "`if b { c { return d } } else { 2 }` returned 0", "the whole body returned 0",
+                ]
+            )
+        }
+
+        @Test func `a change shows at most 80 characters of the code, on one line`() {
+            let name = Swift.String(repeating: "a", count: 90)
+            #expect(Self.small("func b() {\n    c(\n        d\n    )\n    \(name)()\n}") == ["`c( d )` deleted", "`\(name.prefix(80))…` deleted"])
+            let exact = Swift.String(repeating: "a", count: 78)
+            #expect(Self.small("func b() { \(exact)() }") == ["`\(exact)()` deleted"])
+        }
+
+        @Test func `code at the top of a file is broken without a declaration`() {
+            let breaks = Rule.Break.Source("if a { b() }\nif a { b() }", file: "main.swift").breaks
+            #expect(breaks.map(\.change) == ["`a` negated", "`a` negated"])
+            #expect(breaks.map(\.place.name) == ["main.swift condition", "main.swift condition"])
+            #expect(breaks.map(\.isPublic) == [false, false])
+            #expect(breaks.first?.place != breaks.last?.place)
+        }
+
+        @Test func `an operator this reader does not know leaves the rest of the file as it is`() {
+            #expect(Self.small("func a() { b(c <=> d); e(f == g) }") == ["`b(c <=> d)` deleted", "`e(f == g)` deleted", "`f == g`: == became !="])
+        }
+
+        @Test func `code that is not finished yet is read without a stop`() {
+            for text in ["func a() { if b == { c() } }", "func a() -> Int { return", "func a() -> Bool { b == }", "func a() { if b == { } }", "var a: Int { get {", "func a() -> Bool { "] {
+                let source = Rule.Break.Source(text, file: "Side.swift")
+                #expect(source.written([:]) == text)
+                #expect(source.breaks.allSatisfy { $0.position.line == 1 && $0.last == 1 }, "\(text)")
+            }
+        }
+
+        @Test func `two breaks of the same code are written in each other, always in the same order`() {
+            let source = Rule.Break.Source("func a() { if b == c { d() } }", file: "Side.swift")
+            let same = source.breaks.filter { $0.kind == .condition || $0.kind == .comparison }
+            #expect(same.map(\.kind) == [.condition, .comparison])
+            let written = source.written(Swift.Dictionary(uniqueKeysWithValues: same.enumerated().map { ($0.offset, $0.element) }))
+            #expect(written == "func a() { if __ruleBreak(0, (__ruleBreak(1) ? b != c : b == c)) { d() } }")
+        }
+
+        @Test func `the write of an error that is no text of its own is broken`() {
+            let text = "enum Fault: Error { case a }\nextension Fault { func write(to b: inout Text) { b.write(\"a\") } }"
+            #expect(Self.small(text) == ["`b.write(\"a\")` deleted"])
+            #expect(Self.small(text.replacing(": Error", with: ": Error, TextOutputStreamable")) == [])
+        }
+
+        @Test func `a break says on which lines it stands`() {
+            let breaks = Rule.Break.Source("func a() {\n    b(\n        c\n    )\n}", file: "Side.swift").breaks.filter { $0.kind == .call }
+            #expect(breaks.map(\.position) == [.init(line: 2, column: 5)])
+            #expect(breaks.map(\.last) == [4])
+            func isOn(_ line: Swift.Int) -> [Swift.Bool] { breaks.map { $0.isOn(.init(diff: "+++ b/Side.swift\n@@ -1 +\(line) @@")) } }
+            #expect(isOn(1) == [false])
+            #expect(isOn(3) == [true])
+            #expect(isOn(5) == [false])
+        }
+    }
+#endif

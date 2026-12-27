@@ -186,8 +186,10 @@
         static let texts: Swift.Set<Swift.String> = ["description", "debugDescription", "errorDescription"]
 
         static func span(_ node: some SyntaxProtocol) -> Swift.Range<Swift.Int> {
-            node.positionAfterSkippingLeadingTrivia.utf8Offset..<node.endPositionBeforeTrailingTrivia.utf8Offset
+            span(node.positionAfterSkippingLeadingTrivia.utf8Offset, node.endPositionBeforeTrailingTrivia.utf8Offset)
         }
+
+        private static func span(_ start: Swift.Int, _ end: Swift.Int) -> Swift.Range<Swift.Int> { start < end ? start..<end : start..<start }
 
         static func shown(_ node: some SyntaxProtocol) -> Swift.String {
             let text = node.trimmedDescription.split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -209,7 +211,6 @@
         static func call(_ expression: ExprSyntax) -> FunctionCallExprSyntax? {
             if let node = expression.as(TryExprSyntax.self) { return call(node.expression) }
             if let node = expression.as(AwaitExprSyntax.self) { return call(node.expression) }
-            if let node = expression.as(OptionalChainingExprSyntax.self) { return call(node.expression) }
             guard let node = expression.as(FunctionCallExprSyntax.self) else { return nil }
             let isLeft = isTrap(node) || asserts.contains(name(node)) || isSpeed(node) || name(node) == "init"
             return isLeft ? nil : node
@@ -217,7 +218,7 @@
 
         static func name(_ node: FunctionCallExprSyntax) -> Swift.String {
             node.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text
-                ?? node.calledExpression.trimmedDescription.split(separator: ":").last.map(Swift.String.init) ?? ""
+                ?? node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text ?? node.calledExpression.trimmedDescription
         }
 
         static func isTrap(_ node: FunctionCallExprSyntax) -> Swift.Bool { traps.contains(name(node)) }
@@ -247,7 +248,7 @@
         func enter(_ declaration: Syntax, _ body: Syntax, _ brace: TokenSyntax, _ statements: CodeBlockItemListSyntax) {
             guard let owner = Rule.Break.Owner(declared: declaration, in: uses), let first = statements.first else { return }
             let only = statements.count == 1 ? Self.expression(first).flatMap { Self.isStatement($0) ? nil : $0 } : nil
-            let inner = brace.endPositionBeforeTrailingTrivia.utf8Offset..<body.endPositionBeforeTrailingTrivia.utf8Offset
+            let inner = Self.span(brace.endPositionBeforeTrailingTrivia.utf8Offset, body.endPositionBeforeTrailingTrivia.utf8Offset)
             let left: Swift.String?
             var rest: [Rule.Break.Piece] = [.source(inner)]
             switch owner {
@@ -262,7 +263,7 @@
                 left = fallback
                 if let only {
                     let start = Self.span(only).lowerBound
-                    rest = [.source(inner.lowerBound..<start), .text("return "), .source(start..<inner.upperBound)]
+                    rest = [.source(Self.span(inner.lowerBound, start)), .text("return "), .source(Self.span(start, inner.upperBound))]
                     add(
                         .result,
                         at: only,
@@ -287,7 +288,7 @@
             let held = [file.description, declaration?.path.joined(separator: ".") ?? "", declaration?.tokens ?? "", kind.spelled, change]
                 .joined(separator: "\n")
             let ordinal = seen[held, default: 0]
-            seen[held] = ordinal + 1
+            seen[held] = ordinal &+ 1
             breaks.append(
                 .init(
                     kind: kind,

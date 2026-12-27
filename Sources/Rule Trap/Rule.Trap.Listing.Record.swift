@@ -20,8 +20,9 @@
             ) {
                 self.gathering = gathering
                 self.texts = texts
-                near = gathering.near()
-                ground = Ground(gathering, texts: texts)
+                let near = gathering.near()
+                self.near = near
+                ground = Ground(gathering, texts: texts, near: near)
                 lower = gathering
                 live = gathering.trapping(passed: false, near: near)
                 match(reasons)
@@ -79,14 +80,15 @@
             let body = gathering.bodies[number]
             let text = texts[.init(package: body.package, path: body.file)]
             let kind = found.kind.rawValue
+            let beside = ground.beside(number, constant: found.constant)
             let place = Rule.Reason.Place(
                 [body.file.description, body.name, kind],
                 code: [
                     kind, text?.quoted(found.start, found.end) ?? "", "\(found.start - body.start)", text?.quoted(body.start, body.end) ?? "",
-                    "\(found.callees.isEmpty ? 0 : beneath(found, in: number))", "\(found.constant.map { ground.beside(number, reading: $0) } ?? ground.beside(number))",
+                    "\(found.callees.isEmpty ? 0 : beneath(found, in: number))", "\(beside.below)",
                 ]
             )
-            guard body.own, found.constant == nil, let above = ground.above(number) else { return place }
+            guard let above = beside.all else { return place }
             return .init(name: place.name, digest: ground.joined(place.digest, above))
         }
 
@@ -97,7 +99,7 @@
                 guard seen.insert(next).inserted else { continue }
                 for call in lower.bodies[next].calls where call.needs != [] { waiting += called(call, in: next) }
             }
-            return Rule.Trap.Listing.Ground.hash(seen.map { "\(ground.kept($0))" }.sorted())
+            return Rule.Trap.Listing.Ground.hash(seen.map { "\(ground.values($0))" }.sorted())
         }
 
         private func called(_ call: Rule.Trap.Found, in number: Swift.Int) -> [Swift.Int] {

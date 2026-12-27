@@ -36,6 +36,17 @@
             ]
         }
 
+        static var markers: Swift.Set<Swift.String> { ["s:s8CopyableP", "s:s9EscapableP", "s:s8SendableP", "s:s15BitwiseCopyableP"] }
+
+        static var bounds: Swift.Set<Swift.String> { ["startIndex", "endIndex", "index", "formIndex", "indices", "count", "distance", "underestimatedCount"] }
+
+        static let answered: Swift.Set<Swift.String> = requirements.union([
+            "startIndex", "endIndex", "index", "subscript", "count", "isEmpty", "indices", "underestimatedCount", "rawValue", "allCases", "id",
+            "hashValue", "description", "debugDescription", "customMirror", "zero", "magnitude", "words", "min", "max", "bitWidth", "isSigned",
+            "trailingZeroBitCount", "leadingZeroBitCount", "nonzeroBitCount", "byteSwapped", "littleEndian", "bigEndian", "wrappedValue",
+            "projectedValue", "now", "minimumResolution",
+        ])
+
         static var values: [Swift.String: Rule.Trap.Interval] {
             ["asciiValue": .init(0, 127), "hexDigitValue": .init(0, 15)]
         }

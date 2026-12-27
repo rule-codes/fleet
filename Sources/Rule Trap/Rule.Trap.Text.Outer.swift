@@ -7,23 +7,31 @@
             let range: Swift.Range<Swift.Int>
             let header: Swift.String
             let text: Swift.String
+            let words: Swift.Set<Swift.String>
+            let shape: Rule.Trap.Text.Shape?
         }
     }
 
     extension Rule.Trap.Text.Outer {
         static func all(in node: Syntax) -> [Self] {
-            var found = header(of: node).map { [Self(node, $0)] } ?? []
+            var found = header(of: node).map { [Self(node, $0.compactMap(\.self))] } ?? []
             if node.is(CodeBlockSyntax.self) || node.is(AccessorBlockSyntax.self) { return found }
             for child in node.children(viewMode: .sourceAccurate) { found += all(in: child) }
             return found
         }
 
-        private init(_ node: Syntax, _ header: Swift.String) {
+        private init(_ node: Syntax, _ header: [Syntax]) {
             let start = node.positionAfterSkippingLeadingTrivia.utf8Offset
-            self.init(range: start..<Swift.max(start, node.endPositionBeforeTrailingTrivia.utf8Offset), header: header, text: node.trimmedDescription)
+            self.init(
+                range: start..<Swift.max(start, node.endPositionBeforeTrailingTrivia.utf8Offset),
+                header: header.map(\.trimmedDescription).joined(separator: " "),
+                text: node.trimmedDescription,
+                words: Rule.Trap.Text.Shape.words(header),
+                shape: Rule.Trap.Text.Shape(node)
+            )
         }
 
-        private static func header(of node: Syntax) -> Swift.String? {
+        private static func header(of node: Syntax) -> [Syntax?]? {
             let parts: [Syntax?]
             switch node.as(SyntaxEnum.self) {
             case .extensionDecl(let it): parts = [Syntax(it.extensionKeyword), Syntax(it.extendedType), Syntax(it.genericWhereClause)]
@@ -35,9 +43,10 @@
             case .subscriptDecl(let it): parts = [Syntax(it.with(\.accessorBlock, nil))]
             case .variableDecl(let it) where it.bindings.count > 1: parts = [Syntax(it.bindingSpecifier)]
             case .variableDecl(let it): parts = [Syntax(it.with(\.bindings, .init(it.bindings.map { $0.with(\.accessorBlock, nil) })))]
+            case .typeAliasDecl(let it): parts = [Syntax(it.typealiasKeyword), Syntax(it.name)]
             default: return nil
             }
-            return parts.compactMap { $0?.trimmedDescription }.joined(separator: " ")
+            return parts
         }
     }
 #endif

@@ -14,6 +14,9 @@
             var cleared: [Swift.Int: Swift.Set<Rule.Trap.Spot>] = [:]
             var properties: [Swift.String: Rule.Trap.Property] = [:]
             var filled: [Swift.String: Swift.Set<Swift.String>] = [:]
+            var shapes: [Rule.Trap.Shape] = []
+            var enclosing: [Swift.String: Swift.Int] = [:]
+            var outside: [Swift.String: Swift.String] = [:]
         }
     }
 
@@ -23,6 +26,7 @@
             imports[module.name, default: []].formUnion(
                 trees.flatMap { $0.all("items") }.filter { $0.kind == "import_decl" }.compactMap { $0.texts["module_path"] }
             )
+            for file in module.files { shape(file.tree.all("items"), file: .init(package: module.package, path: file.path), module: module) }
             index.count(trees)
             index.release(trees)
             for _ in 0..<2 {
@@ -47,6 +51,7 @@
             let traps = trapping(passed: false)
             for number in bodies.indices.dropFirst(before.bodies) {
                 bodies[number].note(index)
+                outside.merge(bodies[number].outside) { $1 }
                 if !traps[number] { bodies[number].source = nil }
             }
             index.caps = []
@@ -106,7 +111,12 @@
 
                 case "var_decl", "subscript_decl":
                     if node.kind == "var_decl", let usr = node.texts["usr"], let start = node.start, !node.expanded {
-                        properties[usr] = .init(file: .init(package: module.package, path: file), start: start, fixed: node.flags.contains("let"))
+                        properties[usr] = .init(
+                            file: .init(package: module.package, path: file),
+                            module: module.name,
+                            start: start,
+                            wrappers: node.all("attrs").filter { $0.kind == "custom_attr" && $0.type.hasPrefix("$s") }.map { "s:\(Rule.Trap.Index.nominal($0.type))" }
+                        )
                     }
                     gather(
                         node.all("accessors"),
@@ -135,6 +145,44 @@
                     continue
                 }
             }
+        }
+
+        private mutating func shape(_ nodes: [Rule.Trap.Node], file: Rule.Trap.File, module: Rule.Trap.Module) {
+            for node in nodes where !node.implicit {
+                let extended = node.texts["extended_type"].map { "s:\(Rule.Trap.Index.nominal($0))" }
+                guard ["struct_decl", "enum_decl", "class_decl", "protocol", "typealias", "extension_decl"].contains(node.kind),
+                    let start = node.start, let usr = extended ?? node.texts["usr"]
+                else { continue }
+                let members = node.all("members")
+                let usrs = members.compactMap { $0.texts["usr"] }
+                if extended == nil { for member in usrs { enclosing[member] = shapes.count } }
+                shapes.append(
+                    .init(
+                        name: node.name,
+                        usr: usr,
+                        file: file,
+                        module: module.name,
+                        own: module.own,
+                        start: node.expanded ? -1 : start,
+                        extends: extended != nil,
+                        conforms: node.conforms,
+                        members: usrs
+                    )
+                )
+                shape(members, file: file, module: module)
+            }
+        }
+
+        func answers(to usr: Swift.String) -> [Swift.String] {
+            if let name = outside[usr] { return index.members(named: name, answering: usr) }
+            var answers = index.declarations[usr]?.requirement ?? false ? index.members(witnessing: usr) : []
+            var waiting = answers + [usr]
+            while let next = waiting.popLast() {
+                let over = (index.overriding[next] ?? []).filter { !answers.contains($0) }
+                answers += over
+                waiting += over
+            }
+            return answers
         }
 
         private mutating func fill(_ members: [Rule.Trap.Node]) {

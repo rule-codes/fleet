@@ -12,13 +12,19 @@
             private var ends: [Swift.Int: Swift.Int] = [:]
             private let file: Diagnostic.File
             private let outer: [Outer]
+            private let names: [(start: Swift.Int, name: Swift.String)]
 
             init(_ text: Swift.String) {
                 bytes = Swift.Array(text.utf8)
                 let tree = Parser.parse(source: text)
+                var names: [(start: Swift.Int, name: Swift.String)] = []
                 for token in tree.tokens(viewMode: .sourceAccurate) {
                     ends[token.positionAfterSkippingLeadingTrivia.utf8Offset] = token.endPositionBeforeTrailingTrivia.utf8Offset
+                    if case .identifier(let name) = token.tokenKind {
+                        names.append((token.positionAfterSkippingLeadingTrivia.utf8Offset, Swift.String(name.filter { $0 != "`" })))
+                    }
                 }
+                self.names = names
                 file = Diagnostic.File(content: text)
                 outer = Outer.all(in: Syntax(tree))
             }
@@ -39,6 +45,28 @@
         func property(at offset: Swift.Int) -> [Swift.String] {
             let around = outer.filter { $0.range.contains(offset) }
             return around.dropLast().map(\.header) + [around.last?.text ?? ""]
+        }
+
+        func shape(at offset: Swift.Int) -> (text: Swift.String, words: Swift.Set<Swift.String>)? {
+            outer.last { $0.range.contains(offset) && $0.shape != nil }.flatMap { one in one.shape.map { ($0.text, $0.words) } }
+        }
+
+        func words(_ start: Swift.Int, _ end: Swift.Int) -> Swift.Set<Swift.String> {
+            var low = 0
+            var high = names.count
+            while low < high {
+                let middle = low + (high - low) / 2
+                if names[middle].start < start { low = middle + 1 } else { high = middle }
+            }
+            return .init(names[low...].prefix { $0.start <= end }.map(\.name))
+        }
+
+        func words(at offset: Swift.Int) -> Swift.Set<Swift.String> {
+            outer.last { $0.range.contains(offset) }.map { words($0.range.lowerBound, $0.range.upperBound) } ?? []
+        }
+
+        func around(_ offset: Swift.Int) -> Swift.Set<Swift.String> {
+            outer.filter { $0.range.contains(offset) }.reduce(into: []) { $0.formUnion($1.words) }
         }
 
         func position(_ offset: Swift.Int) -> (line: Swift.Int, column: Swift.Int) {

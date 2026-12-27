@@ -23,8 +23,8 @@
             var open = true
             var uses: Swift.Set<Swift.String> = []
             var writes: Swift.Set<Swift.String> = []
-            var asks: Swift.Set<Swift.String> = []
-            var tests = false
+            var outside: [Swift.String: Swift.String] = [:]
+            var lent: Swift.Set<Swift.String> = []
         }
     }
 
@@ -34,7 +34,6 @@
         mutating func note(_ index: Rule.Trap.Index) {
             guard let tree = source?.tree else { return }
             let places = Swift.Set(found.map { [$0.start, $0.end] } + calls.filter { $0.needs != [] }.map { [$0.start, $0.end] })
-            let called = Swift.Set(calls.flatMap(\.callees))
 
             func named(_ node: Rule.Trap.Node) -> Swift.Set<Swift.String> {
                 var names: Swift.Set<Swift.String> = []
@@ -53,27 +52,29 @@
 
             var constants: [[Swift.Int]: Swift.Set<Swift.String>] = [:]
 
-            func visit(_ node: Rule.Trap.Node, _ asked: Swift.Bool) {
-                if let usr = node["decl"]?.texts["decl_usr"], index.declarations[usr] != nil {
-                    uses.insert(usr)
-                    if asked { asks.insert(usr) }
+            func visit(_ node: Rule.Trap.Node) {
+                if node.kind == "decl_ref", let usr = node.texts["decl_usr"], !usr.isEmpty {
+                    if index.declarations[usr] != nil {
+                        uses.insert(usr)
+                    } else if let name = node.texts["base_name"], name == "init" || Rule.Trap.Standard.answered.contains(name) {
+                        uses.insert(usr)
+                        outside[usr] = name
+                    }
                 }
-                if ["conditions", "cond", "cond_expr", "subject_expr"].contains(where: { node[$0] != nil }) { tests = true }
+                if own, !(node["decl"]?.texts["decl_usr"].map { $0.isEmpty || index.declarations[$0]?.own ?? false } ?? true) {
+                    lent.formUnion([node.type, node["base"]?.type ?? ""])
+                }
+                if own, let given = node["parsed_sequence"] ?? (node.kind == "erasure_expr" ? node["sub_expr"] : nil) { lent.insert(given.type) }
+                if node.kind == "keypath_expr" { writes.formUnion(named(node)) }
                 if node.kind == "assign_expr", let target = node["dest"] { writes.formUnion(named(target)) }
                 if node.kind == "inout_expr", let target = node["sub_expr"] { writes.formUnion(named(target)) }
                 let isPlace = node.start.flatMap { start in node.end.map { places.contains([start, $0]) } } ?? false
                 if isPlace, let start = node.start, let end = node.end, isConstant(node) { constants[[start, end], default: []].formUnion(named(node)) }
-                for part in node.parts {
-                    let isAsked =
-                        asked || isPlace || ["conditions", "cond", "cond_expr", "subject_expr", "args"].contains(part.key) || node.kind == "assign_expr" && part.key == "src"
-                        || node.kind == "pattern_entry" && part.key == "processed_init"
-                    visit(part.node, isAsked)
-                }
+                node.children.forEach(visit)
             }
 
-            tests = !found.isEmpty
-            visit(tree, usr.isEmpty)
-            if !usr.isEmpty { asks.subtract(called.filter { callee in calls.contains { $0.needs != [] && $0.callees.contains(callee) } }) }
+            visit(tree)
+            source?.parameters.forEach(visit)
             for place in found.indices where Self.valued.contains(found[place].kind) { found[place].constant = constants[[found[place].start, found[place].end]] }
             for place in calls.indices { calls[place].constant = constants[[calls[place].start, calls[place].end]] }
         }

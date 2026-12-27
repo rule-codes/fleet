@@ -10,6 +10,7 @@
             var spelled: [Swift.String: Swift.String] = [:]
             var named: [Swift.String: Swift.Set<Swift.String>] = [:]
             var overridden: Swift.Set<Swift.String> = []
+            var overriding: [Swift.String: Swift.Set<Swift.String>] = [:]
             var counters: Swift.Set<Swift.String> = []
             var free: Swift.Set<Swift.String> = []
             var empty: Swift.Set<Swift.String> = []
@@ -112,6 +113,13 @@
             return (named[name] ?? []).filter { member in types.contains { member.hasPrefix($0) } }.sorted()
         }
 
+        func members(named name: Swift.String, answering usr: Swift.String) -> [Swift.String] {
+            let types = conformers.reduce(into: Swift.Set<Swift.String>()) { types, one in
+                if !protocols.contains(one.key), usr.hasPrefix(one.key), usr.dropFirst(one.key.count).first != "s" { types.formUnion(one.value) }
+            }
+            return types.isEmpty ? [] : (named[name] ?? []).filter { member in types.contains { member.hasPrefix($0) } }
+        }
+
         static func nominal(_ type: Swift.String) -> Swift.Substring {
             var name = type.dropFirst(2)
             if name.hasSuffix("D") { name = name.dropLast() }
@@ -148,6 +156,7 @@
             if scope.overridableClass, !final, overridden.contains(node.name) { declaration.overridable = true }
             declaration.unowned = node.all("attrs").contains { $0.kind == "reference_ownership_attr" && $0.flags.contains("unowned") }
             declarations[usr] = declaration
+            if let base = node.texts["override"] { overriding[base, default: []].insert(usr) }
             if node.texts["readImpl"] == "stored" { stored.insert(usr) }
             if node.flags.contains("let") { fixed.insert(usr) }
             if !node.implicit, node["body"] != nil || node.all("accessors").contains(where: { !$0.implicit && $0["body"] != nil }) { bodied.insert(usr) }

@@ -1348,7 +1348,7 @@
             #expect(try lines(Self.table + "\nfunc make(_ i: Int) -> Table { Table() }") == [4])
         }
 
-        @Test func `a reason rests on a setter that tests its value, and on the callers of one that does not`() throws {
+        @Test func `a reason rests on a setter and on its callers, whether or not it tests its value`() throws {
             func source(_ set: Swift.String, _ move: Swift.String) -> Swift.String {
                 """
                 public struct Scanner {
@@ -1368,7 +1368,7 @@
                 #expect(try Self.own(source("\(set); _ = 1", moves[0]), reasons: reasons).harmless.isEmpty)
                 return try !Self.own(source(set, moves[1]), reasons: reasons).harmless.isEmpty
             }
-            #expect(try stands("precondition(value >= 0); offset = value"))
+            #expect(try !stands("precondition(value >= 0); offset = value"))
             #expect(try !stands("offset = value"))
         }
 
@@ -1385,6 +1385,131 @@
             #expect(try stands(source))
             #expect(try stands(source.replacing("{ middle(n) }", with: "{ middle(n &+ 1) }")))
             #expect(try !stands(source.replacing("few = 3", with: "few = 4")))
+        }
+
+        static func stands(_ source: Swift.String, _ code: Swift.String, _ old: Swift.String, _ new: Swift.String) throws -> Swift.Bool {
+            let reasons = try Self.safe(source, code)
+            #expect(try Self.own(source, reasons: reasons).harmless.map(\.code) == [code])
+            #expect(source.contains(old))
+            return try !Self.own(source.replacing(old, with: new), reasons: reasons).harmless.isEmpty
+        }
+
+        static let cells = "public enum Cells { static let cells: [Int] = [1, 2, 3, 4]; static let wide = [Int](repeating: 1, count: 256) }\n"
+
+        @Test func `a reason ends when a typealias changes, inside the type too`() throws {
+            let use = "public func at(_ key: Key) -> Int { Cells.wide[Int(key)] }"
+            #expect(try !Self.stands("\(Self.cells)public typealias Key = UInt8\n\(use)", "Cells.wide[Int(key)]", "Key = UInt8", "Key = UInt16"))
+            let inside = "\(Self.cells)public struct Box {}\nextension Box { public typealias Key = UInt8 }\nextension Box { \(use) }"
+            #expect(try !Self.stands(inside, "Cells.wide[Int(key)]", "Key = UInt8", "Key = UInt16"))
+        }
+
+        @Test func `a reason ends when an enum gets a case, and stays when an enum it does not name does`() throws {
+            let source =
+                "\(Self.cells)public enum Suit: Int { case a, b, c, d }\npublic enum Other: Int { case x }\npublic func at(_ suit: Suit) -> Int { Cells.cells[suit.rawValue] }"
+            #expect(try !Self.stands(source, "Cells.cells[suit.rawValue]", "c, d", "c, d, e"))
+            #expect(try Self.stands(source, "Cells.cells[suit.rawValue]", "case x", "case x, y"))
+        }
+
+        @Test(arguments: [("Slot {", "Slot: Codable {"), ("// more", "extension Slot: Codable {}")])
+        func `a reason ends when the type that keeps the bound gets an initializer from a conformance`(_ edit: (Swift.String, Swift.String)) throws {
+            let source =
+                "\(Self.cells)public struct Slot { public let raw: Int; public init(clamped i: Int) { raw = i < 0 ? 0 : i > 3 ? 3 : i } }\n// more\npublic func at(_ slot: Slot) -> Int { Cells.cells[slot.raw] }"
+            #expect(try !Self.stands(source, "Cells.cells[slot.raw]", edit.0, edit.1))
+        }
+
+        @Test func `a reason ends when another type conforms to the protocol of a generic place`() throws {
+            let source = "\(Self.cells)public protocol Few: FixedWidthInteger {}\nextension UInt8: Few {}\n// more\nfunc at<K: Few>(_ key: K) -> Int { Cells.wide[Int(key)] }"
+            #expect(try !Self.stands(source, "Cells.wide[Int(key)]", "// more", "extension UInt16: Few {}"))
+            #expect(try Self.stands(source, "Cells.wide[Int(key)]", "// more", "extension UInt16 { func other() {} }"))
+        }
+
+        @Test func `a reason ends when a value read through a protocol requirement changes`() throws {
+            let source =
+                "\(Self.cells)public protocol Sized { static var limit: Int { get } }\npublic struct Small: Sized { public static var limit: Int { 3 } }\nfunc at<S: Sized>(_ s: S.Type) -> Int { Cells.cells[S.limit] }\npublic func f() -> Int { at(Small.self) }"
+            #expect(try !Self.stands(source, "Cells.cells[S.limit]", "{ 3 }", "{ 4 }"))
+        }
+
+        @Test func `a reason ends when a value a subclass overrides changes, also two classes below`() throws {
+            let source =
+                "\(Self.cells)class Low { var limit: Int { 1 } }\nclass High: Low { override var limit: Int { 2 } }\nfinal class Top: High { override var limit: Int { 3 } }\nfunc at(_ low: Low) -> Int { Cells.cells[low.limit] }\npublic func f() -> Int { at(Top()) }"
+            #expect(try !Self.stands(source, "Cells.cells[low.limit]", "{ 2 }", "{ 4 }"))
+            #expect(try !Self.stands(source, "Cells.cells[low.limit]", "{ 3 }", "{ 4 }"))
+        }
+
+        @Test func `a reason ends when a bound that only the standard library reads changes`() throws {
+            let source = """
+                public struct Bytes: RandomAccessCollection {
+                    let all: [Int]
+                    public var startIndex: Int { 0 }
+                    public var endIndex: Int { all.count }
+                    public var other: Int { 7 }
+                    public subscript(_ position: Int) -> Int { all[position] }
+                }
+                """
+            #expect(try !Self.stands(source, "all[position]", "{ 0 }", "{ Int.min }"))
+            #expect(try Self.stands(source, "all[position]", "{ 7 }", "{ 8 }"))
+        }
+
+        @Test func `a reason ends when the function that gives a loop its elements changes, in the caller too`() throws {
+            let pick = "\(Self.cells)func pick() -> [Int] { [0, 3] }\n"
+            let inside = "\(pick)public func sum() -> Int { var sum = 0; for i in pick() { sum &+= Cells.cells[i] }; return sum }"
+            #expect(try !Self.stands(inside, "Cells.cells[i]", "[0, 3]", "[0, 4]"))
+            let caller = "\(pick)func at(_ i: Int) -> Int { Cells.cells[i] }\npublic func sum() -> Int { var sum = 0; for i in pick() { sum &+= at(i) }; return sum }"
+            #expect(try !Self.stands(caller, "Cells.cells[i]", "[0, 3]", "[0, 4]"))
+        }
+
+        @Test func `a reason ends when a value it reads is written through a key path`() throws {
+            let source =
+                "\(Self.cells)public struct Slot { public private(set) var raw: Int; public init(clamped i: Int) { raw = i < 0 ? 0 : i > 3 ? 3 : i }\n// more\n}\npublic func at(_ slot: Slot) -> Int { Cells.cells[slot.raw] }"
+            let bump = "public mutating func bump() { let path = \\Slot.raw as WritableKeyPath<Slot, Int>; self[keyPath: path] = 9 }"
+            #expect(try !Self.stands(source, "Cells.cells[slot.raw]", "// more", bump))
+        }
+
+        @Test func `a reason ends when a key path kept in a constant gets a new user`() throws {
+            let source =
+                "\(Self.cells)public struct Slot { public private(set) var raw = 0; public init() {}\nstatic let path = \\Slot.raw as WritableKeyPath<Slot, Int> }\n// more\npublic func at(_ slot: Slot) -> Int { Cells.cells[slot.raw] }"
+            #expect(try !Self.stands(source, "Cells.cells[slot.raw]", "// more", "public func set(_ slot: inout Slot) { slot[keyPath: Slot.path] = 9 }"))
+        }
+
+        @Test func `a reason ends when a function or a constant several steps below changes`() throws {
+            let source =
+                "\(Self.cells)enum Sizes { static let few = 3 }\nfunc low() -> Int { Sizes.few }\nfunc mid() -> Int { low() }\npublic func f() -> Int { let i = mid(); return Cells.cells[i] }\npublic func g() -> Int { 1 }"
+            #expect(try !Self.stands(source, "Cells.cells[i]", "few = 3", "few = 4"))
+            #expect(try !Self.stands(source, "Cells.cells[i]", "{ Sizes.few }", "{ Sizes.few &+ 1 }"))
+            #expect(try Self.stands(source, "Cells.cells[i]", "{ 1 }", "{ 2 }"))
+        }
+
+        @Test func `a reason ends when a step that writes the value it reads gets a caller that does not test`() throws {
+            let source = """
+                public struct Scanner {
+                    let all: [Int]
+                    private var offset = 0
+                    public init(_ all: [Int]) { self.all = all }
+                    private mutating func step() { offset &+= 1 }
+                    public mutating func next() { if offset < all.count &- 1 { step() } }
+                    // more
+                    public func now() -> Int? { all.isEmpty ? nil : all[offset] }
+                }
+                """
+            #expect(try !Self.stands(source, "all[offset]", "// more", "public mutating func skip() { step() }"))
+        }
+
+        @Test func `a reason for a call that names only constants ends when what the function called rests on changes`() throws {
+            let source =
+                "enum Sizes { static let few = 3 }\nfunc all() -> [Int] { [1, 2, 3, 4].reversed() }\nfunc low(_ n: Int) -> Int { precondition(all().count > n); return n }\npublic func f() -> Int { low(Sizes.few) }"
+            #expect(try !Self.stands(source, "low(Sizes.few)", "[1, 2, 3, 4]", "[1, 2, 3]"))
+        }
+
+        @Test func `a reason ends when a property wrapper gives another value`() throws {
+            let source =
+                "\(Self.cells)@propertyWrapper public struct Capped { var kept = 0; public init() {}; public var wrappedValue: Int { get { Swift.min(Swift.max(kept, 0), 3) } set { kept = newValue } } }\npublic struct Box { @Capped public var raw: Int; public init() {} }\npublic func at(_ box: Box) -> Int { Cells.cells[box.raw] }"
+            #expect(try !Self.stands(source, "Cells.cells[box.raw]", "0), 3)", "0), 4)"))
+        }
+
+        @Test func `a reason ends when a literal makes the type that keeps the bound`() throws {
+            let source =
+                "\(Self.cells)struct Slot: ExpressibleByIntegerLiteral { let raw: Int; init(integerLiteral value: Int) { raw = value } }\nfunc at(_ slot: Slot) -> Int { Cells.cells[slot.raw] }\nlet slot: Slot = 3\npublic func f() -> Int { at(slot) }"
+            #expect(try !Self.stands(source, "Cells.cells[slot.raw]", "Slot = 3", "Slot = 4"))
         }
 
         @Test func `code a macro writes is no place at a position of the file, and the argument it was given is`() throws {

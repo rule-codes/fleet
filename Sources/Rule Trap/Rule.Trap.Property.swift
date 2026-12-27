@@ -4,8 +4,9 @@
     extension Rule.Trap {
         struct Property {
             let file: File
+            let module: Swift.String
             let start: Swift.Int
-            let fixed: Swift.Bool
+            let wrappers: [Swift.String]
         }
     }
 #endif

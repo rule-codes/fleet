@@ -80,6 +80,13 @@
             }
 
             @Test
+            func `the files that rule codes reads are admitted in the fixtures folder of the tests alone`() {
+                let admitted: [Git.Path] = ["Tests/Fixtures/Reasons.json", "Tests/Fixtures/Standard.json"]
+                let refused: [Git.Path] = ["Standard.json", "Tests/Core Tests/Fixtures/Standard.json", "Tests/Fixtures/input.json"]
+                #expect(Rule.Repository.Policy.Tracked.findings(in: admitted + refused, class: "standard") == refused)
+            }
+
+            @Test
             func `C at the root of a Shims folder outside Sources is not admitted`() {
                 let tracked: [Git.Path] = ["Core Shims/core.c", "Sources/Shims Core/core.h"]
                 #expect(Rule.Repository.Policy.Tracked.findings(in: tracked, class: "atom") == ["Core Shims/core.c", "Sources/Shims Core/core.h"])

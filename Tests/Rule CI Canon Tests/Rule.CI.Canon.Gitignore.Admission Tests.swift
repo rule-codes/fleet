@@ -16,6 +16,7 @@
                 "Tests/A Tests/A.swift", "Tests/A Tests/script.py",
                 "Sources/A/Migrations.lock", "Sources/A Schema/Migrations.lock", "Sources/A Schema/a.lock",
                 "Tests/A Tests/Migrations.lock", "Migrations.lock",
+                "Tests/Fixtures/Reasons.json", "Tests/Fixtures/Standard.json",
                 "Scripts/run.sh", ".swiftlint.yml", ".swift-format",
                 ".editorconfig", ".env.example", "canon/a.txt", "Makefile",
                 "README.md", "LICENSE.md", "LICENSE-COMMERCIAL.md", "Package.swift", ".spi.yml", ".github/FUNDING.yml",

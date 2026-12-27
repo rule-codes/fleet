@@ -26,6 +26,7 @@
             case grew(Grew)
             case upstreams(Upstreams)
             case issues(Issues)
+            case baselines(Baselines)
         }
     }
 
@@ -97,6 +98,12 @@
                         initial: { .init() },
                         map: Self.issues
                     )
+                    Command::Command.Subcommand.Case(
+                        "baselines",
+                        help: .init(abstract: "Start a sweep for each fork whose baseline is not measured yet."),
+                        initial: { .init() },
+                        map: Self.baselines
+                    )
                 }
             }
         }
@@ -142,6 +149,10 @@
             case .issues(var command):
                 try await command.run()
                 self = .issues(command)
+
+            case .baselines(var command):
+                try await command.run()
+                self = .baselines(command)
             }
         }
     }

@@ -181,7 +181,7 @@
             return signs.contains { line.contains($0) }
         }
 
-        static func shortened(_ line: Swift.String) -> Swift.String {
+        package static func shortened(_ line: Swift.String) -> Swift.String {
             var text = line
             for folder in ["fleet", "checkouts"] {
                 for separator in ["/", "\\"] {

@@ -331,8 +331,20 @@
             status == .signaled(signal: 9) || status == .exited(code: 124) || status == .exited(code: 137)
         }
 
+        static func said(in text: Swift.String) -> [Swift.String] {
+            Rule::Rule.Composition.Log.plain(text).split(whereSeparator: \.isNewline).map(Swift.String.init).filter { line in
+                !line.allSatisfy(\.isWhitespace) && !line.contains("'--build-system native' has been deprecated")
+            }
+        }
+
         static func last(in text: Swift.String) -> Swift.String {
-            Rule::Rule.Composition.Log.plain(text).split(whereSeparator: \.isNewline).last.map { Swift.String($0.prefix(300)) } ?? ""
+            said(in: text).last.map { Swift.String($0.prefix(300)) } ?? ""
+        }
+
+        static func ending(of step: Swift.String, with status: Process.Status, in text: Swift.String) -> Swift.String {
+            let lines = said(in: text).suffix(10).map { Swift.String(Rule::Rule.Sweep.Reason.shortened($0).prefix(180)) }
+            guard !lines.isEmpty else { return "\(step) ended with \(status) and wrote nothing" }
+            return "\(step) ended with \(status) and no error line; the last lines:\n\(lines.joined(separator: "\n"))"
         }
 
         static func mirrors(_ repositories: [Swift.String], in fleet: Swift.String) -> JSON {
@@ -414,12 +426,13 @@
                 say(name, .notbuilt, "it depends on \(owner): \(Self.firstError(in: run.text) ?? "")", since: t0)
                 return
             }
-            let detail = Self.firstError(in: run.text) ?? "\(step) ended with \(run.status): \(last)"
+            let error = Self.firstError(in: run.text)
+            let detail = error ?? Self.ending(of: step, with: run.status, in: run.text)
             if let crash = Rule::Rule.Sweep.Outage.crash(in: run.text) {
                 say(name, .red, "the compiler crashed twice: \(detail == crash ? crash : "\(detail) \(crash)")", since: t0, kind: .crashed)
                 return
             }
-            if let kind = Rule::Rule.Sweep.Outage.unjudged(step: step, killed: false, error: detail, log: run.text) {
+            if let kind = Rule::Rule.Sweep.Outage.unjudged(step: step, killed: false, error: error ?? "\(step) ended with \(run.status): \(last)", log: run.text) {
                 say(name, .notrun, "\(step) failed without a verdict on the package: \(detail)", since: t0, kind: kind)
                 return
             }
@@ -433,7 +446,7 @@
 
         static func firstError(in text: Swift.String) -> Swift.String? {
             let lines = Rule::Rule.Composition.Log.plain(text).replacing("\r", with: "").split(separator: "\n")
-            let signs = [": error: ", "recorded an issue", "✘", "Fatal error", "Assertion failed", "Precondition failed", "exited with signal"]
+            let signs = [": error: ", ": fatal error", "recorded an issue", "✘", "Fatal error", "Assertion failed", "Precondition failed", "exited with signal"]
             guard let line = lines.first(where: Rule::Rule.Sweep.Reason.compiler) ?? lines.first(where: { line in signs.contains { line.contains($0) } || line.hasPrefix("error: ") })
             else { return nil }
             var shown = Swift.String(line)
@@ -516,7 +529,8 @@
                     attempts: attempts.isEmpty ? nil : attempts
                 ).proved(by: proof).naming(unpassed)
                 results.append(result)
-                print("\(result.state) \(name) \(devices.count > 1 ? "\(platform) " : "")\(result.detail.prefix(200))")
+                let shown = state == .red ? Rule::Rule.Sweep.Reason.limit : 200
+                print("\(result.state) \(name) \(devices.count > 1 ? "\(platform) " : "")\(result.detail.prefix(shown))")
             }
         }
 

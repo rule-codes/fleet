@@ -209,7 +209,7 @@
                     )
                     Command::Command.Subcommand.Case(
                         "context",
-                        help: .init(abstract: "Print what to know before the work in the current checkout: the judgement texts that fit it and the lint rules it must obey."),
+                        help: .init(abstract: "Print what to know before the work in the current checkout: the rules no tool checks, then the rules rule codes lint checks."),
                         initial: { .init() },
                         map: Self.context
                     )

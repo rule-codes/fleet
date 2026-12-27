@@ -36,7 +36,7 @@
 
         public static func message(_ path: Git.Path, class: Swift.String) -> Swift.String {
             "`\(path)` (\(kind(of: path))) is a kind of file a library does not track; this repository's class is \(`class`). "
-                + "A library tracks Swift, README.md, LICENSE.md, LICENSE-COMMERCIAL.md, .gitignore, .spi.yml and YAML under "
+                + "A library tracks Swift, README.md, LICENSE.md, LICENSE-COMMERCIAL.md, NOTICE.md, .gitignore, .spi.yml and YAML under "
                 + ".github, C, headers and module maps only in a target named … Shims, Migrations.lock only under Tests or in a "
                 + "target named … Schema, and Reasons.json and Standard.json only in Tests/Fixtures. Remove it, or fold what it holds into Swift."
         }

@@ -12,7 +12,7 @@
             @Test
             func `a kind of file a library does not track fails validate`() {
                 let findings = Rule.Repository.Policy.Index.findings(
-                    in: ["Package.swift", "README.md", "NOTICE.md", "Sources/Core/Core.swift"],
+                    in: ["Package.swift", "README.md", "CHANGES", "Sources/Core/Core.swift"],
                     repository: Self.repository,
                     class: "atom"
                 )

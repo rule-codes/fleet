@@ -37,6 +37,7 @@
             var attempts: [Swift.String: [Sweep::Sweep.Attempt]] = [:]
             var unpassed: [Swift.String: [Sweep::Sweep.Unpassed]] = [:]
             var builds = 0
+            var least = 300
             var timing: Sweep::Sweep.Timing? = nil
             var measures = ""
             var lines: [Swift.String] = []
@@ -933,7 +934,7 @@
                 let platforms = graph[name]?.platforms.joined(separator: ",") ?? ""
                 say(name, .offplatform, "its inventory row names platforms \(platforms), not \(platform.hasPrefix("linux") ? "linux" : "apple")")
             }
-            guard remaining > Self.least else {
+            guard remaining > least else {
                 notrun("the part's time ran out before its build could start")
                 try measured()
                 return []
@@ -941,7 +942,7 @@
             let built = try await build(fleet: fleet, logs: logs)
             guard built.lost == nil else {
                 let reason = built.lost ?? ""
-                let halves = remaining > Self.least ? division.halves(of: plan, without: done).sorted { $0.files < $1.files } : []
+                let halves = remaining > least ? division.halves(of: plan, without: done).sorted { $0.files < $1.files } : []
                 if halves.isEmpty { notrun(Self.verdictless(reason, among: plan.tested.count { !done.contains($0) })) } else { print("the part is divided: \(reason)") }
                 try measured()
                 return halves
@@ -954,7 +955,7 @@
             print("tests: \(seconds) s")
             notrun("the part ended before this repository's tests ran")
             try time(built, tests: seconds)
-            guard !apart.isEmpty, remaining > Self.least else {
+            guard !apart.isEmpty, remaining > least else {
                 notrun("\(Rule.Application.Compose.apart), and the part's time ran out before it was built apart", of: apart)
                 try measured()
                 return []
@@ -963,11 +964,9 @@
             return [division.part(plan.id, testing: apart)]
         }
 
-        static let least = 300
-
         static func verdictless(_ reason: Swift.String, among repositories: Swift.Int) -> Swift.String {
             guard repositories > 1, reason.hasPrefix(Built.overdue) else { return reason }
-            return "the part's time ran out: \(reason)"
+            return "\(Built.overdue)the part's time ran out on one build of \(repositories) repositories: \(reason.dropFirst(Built.overdue.count))"
         }
 
         static func move(_ folder: Swift.String, to place: Swift.String) throws(Rule::Rule.Error) {

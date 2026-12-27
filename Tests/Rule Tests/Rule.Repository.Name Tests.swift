@@ -38,7 +38,10 @@ import Testing
 
     @Test func `a service's initials and a publication's own plural name are no plural`() {
         #expect(
-            ["amazon-sts", "amazon-sqs", "amazon-kms", "amazon-ses", "amazon-cloudwatch-logs", "google-sheets"].allSatisfy {
+            [
+                "amazon-sts", "amazon-sqs", "amazon-kms", "amazon-ses", "amazon-cloudwatch-logs", "google-sheets", "amazon-creators",
+                "amazon-ads",
+            ].allSatisfy {
                 Rule.Repository.Name.plural($0) == nil
             }
         )

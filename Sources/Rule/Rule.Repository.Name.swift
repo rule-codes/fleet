@@ -23,7 +23,9 @@ extension Rule.Repository.Name {
         "swift", "c", "cpp", "objc", "js", "javascript", "typescript", "python", "rust", "go", "kotlin", "java",
     ]
 
-    public static let publications: Swift.Set<Swift.String> = ["meta-threads", "amazon-cloudwatch-logs", "google-sheets"]
+    public static let publications: Swift.Set<Swift.String> = [
+        "meta-threads", "amazon-cloudwatch-logs", "google-sheets", "amazon-creators", "amazon-ads",
+    ]
 
     private static let singulars: Swift.Set<Swift.String> = ["windows", "dns", "dtls", "tls", "sts", "sqs", "kms", "ses"]
 

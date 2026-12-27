@@ -17,7 +17,7 @@
                 check: .detector(
                     sees: "a linear search with a closure inside a loop or an iterating closure, on a collection whose name is "
                         + "declared outside it; a literal, a static list, the rows of a `fetch.all` and a comparison other than "
-                        + "equality (a method of one value given the other, or an ordering) are passed over",
+                        + "equality (a method of one value given the other, or an ordering), also beside an exclusion by `!=`, are passed over",
                     repair: .cheap
                 ),
                 examples: [

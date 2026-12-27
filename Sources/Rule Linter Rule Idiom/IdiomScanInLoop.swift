@@ -97,7 +97,7 @@
             else { return false }
             let elements = closure.signature.map { idiomDeclaredNames(in: $0) } ?? ["$0", "$1"]
             let terms = Self.terms(of: body)
-            let equates = terms.joined().contains { ["==", "!=", "===", "!=="].contains(Self.operator(of: $0)) }
+            let equates = terms.joined().contains { ["==", "==="].contains(Self.operator(of: $0)) }
             return !equates && terms.contains { compares($0, elements: elements) }
         }
 

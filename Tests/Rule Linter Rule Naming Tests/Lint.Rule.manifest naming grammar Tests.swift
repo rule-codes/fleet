@@ -59,6 +59,22 @@
         }
 
         @Test
+        func `brand names in a spaced name are not flagged`() {
+            let source = """
+                let package = Package(
+                  name: "workos-api",
+                  products: [
+                    .library(name: "WorkOS HTTP Client", targets: ["WorkOS HTTP Client"]),
+                    .library(name: "Amazon DynamoDB", targets: ["Amazon DynamoDB"]),
+                    .library(name: "Amazon CloudWatch Logs", targets: ["Amazon CloudWatch Logs"])
+                  ]
+                )
+                """
+            let findings = `Lint.Rule Tests`.`manifest naming grammar Tests`.findings(in: source)
+            #expect(findings.isEmpty)
+        }
+
+        @Test
         func `non kebab package name is flagged`() {
             for bad in ["SwiftRule", "rule_application", "Rule-Application"] {
                 let source = """

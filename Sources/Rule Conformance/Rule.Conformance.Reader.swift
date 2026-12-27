@@ -114,7 +114,10 @@
             }
 
             override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
-            override func visit(_ node: ProtocolDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+            override func visit(_ node: ProtocolDeclSyntax) -> SyntaxVisitorContinueKind {
+                reading.protocols.insert(Rule.Conformance.key((scopes.isEmpty ? "" : nesting + ".") + node.name.text))
+                return .skipChildren
+            }
             override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
                 if node.name.text == "==", !scopes.isEmpty { reading.equated.insert(Rule.Conformance.key(nesting)) }
                 return member(node)

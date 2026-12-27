@@ -18,6 +18,35 @@
             package var equated: Swift.Set<Swift.String> = []
             package var clauses: [Swift.Int] = []
             package var importsSyntax: Swift.Bool = false
+            package var protocols: Swift.Set<Swift.String> = []
+            package var borrowed: [Swift.String: [Swift.String]?] = [:]
+            package var conformers: [Rule.Conformance.Conformer] = []
+        }
+    }
+
+    extension Rule.Conformance.Reading {
+        package mutating func borrow(from whole: Self, libraries: [(reading: Self, module: Swift.String)]) {
+            for (key, shape) in whole.shapes where shapes[key] == nil && Rule.Conformance.standard[key] == nil {
+                borrowed.updateValue(shape, forKey: key)
+                if requirements[key] == nil { requirements[key] = whole.requirements[key] }
+            }
+            protocols = whole.protocols
+            var found: [Rule.Conformance.Conformer] = []
+            let extended = Swift.Dictionary(whole.extensions.map { ($0.type, $0.protocols) }) { $0.union($1) }
+            for library in libraries {
+                for subject in library.reading.resolved
+                where subject.condition == nil && subject.clause == nil && library.reading.parameters(of: subject) == [] {
+                    let declared = subject.declared.union(extended[subject.key] ?? [])
+                    guard !declared.isDisjoint(with: protocols), let type = library.reading.expression(of: subject, module: library.module)
+                    else { continue }
+                    found.append(.init(type: type, protocols: declared))
+                }
+            }
+            let asked = Swift.Set(Rule.Conformance.Name.allCases.map(\.spelled))
+            conformers = found.sorted {
+                let counts = ($0.protocols.intersection(asked).count, $1.protocols.intersection(asked).count)
+                return counts.0 == counts.1 ? $0.type < $1.type : counts.0 > counts.1
+            }
         }
     }
 
@@ -37,6 +66,7 @@
             stored += other.stored
             marked.merge(other.marked) { $0.union($1) }
             equated.formUnion(other.equated)
+            protocols.formUnion(other.protocols)
         }
 
         package var resolved: [Rule.Conformance.Subject] {
@@ -61,7 +91,7 @@
             for (index, part) in parts.enumerated() {
                 let key = Rule.Conformance.key(parts[...index].joined(separator: "."))
                 let given: [Swift.String]
-                if let shape = shapes[key] {
+                if let shape = shapes[key] ?? borrowed[key] {
                     guard let shape else { return nil }
                     given = requirements[key]?.map(argument(meeting:)) ?? shape.map { _ in "Swift.Int" }
                 } else if part.contains("<") {
@@ -80,6 +110,8 @@
             let names = required.split(separator: "&").map { Rule.Conformance.key(Swift.String($0)) }
             if let found = names.compactMap(classNamed).first { return found }
             if names.contains("AnyObject") { return Rule.Conformance.Probe.object }
+            let own = Swift.Set(names).intersection(protocols)
+            if !own.isEmpty, let conformer = conformers.first(where: { own.isSubset(of: $0.protocols) }) { return conformer.type }
             return Rule.Conformance.argument(meeting: required)
         }
 
@@ -104,7 +136,7 @@
             let parts = Rule.Conformance.parts(subject.name)
             for index in parts.indices {
                 let key = Rule.Conformance.key(parts[...index].joined(separator: "."))
-                guard let shape = shapes[key] else { continue }
+                guard let shape = shapes[key] ?? borrowed[key] else { continue }
                 guard let shape else { return nil }
                 all += shape
             }
@@ -122,8 +154,17 @@
             let names = required.split(separator: "&").map { key(Swift.String($0)) }
             if names.contains("Error") { return "Swift.Never" }
             if names.contains(where: { $0.contains("FloatingPoint") }) { return "Swift.Double" }
+            if let found = names.compactMap({ standardArguments[$0] }).first { return found }
             return "Swift.Int"
         }
+
+        static let standardArguments: [Swift.String: Swift.String] = [
+            "StringProtocol": "Swift.String", "UnsignedInteger": "Swift.UInt",
+            "Sequence": "Swift.Array<Swift.Int>", "Collection": "Swift.Array<Swift.Int>",
+            "BidirectionalCollection": "Swift.Array<Swift.Int>", "RandomAccessCollection": "Swift.Array<Swift.Int>",
+            "MutableCollection": "Swift.Array<Swift.Int>", "RangeReplaceableCollection": "Swift.Array<Swift.Int>",
+            "Clock": "Swift.ContinuousClock", "InstantProtocol": "Swift.ContinuousClock.Instant",
+        ]
 
         static func parts(_ name: Swift.String) -> [Swift.String] {
             var parts: [Swift.String] = [""]

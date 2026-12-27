@@ -19,9 +19,15 @@
             return .unknown(first.message)
         }
 
-        package var broken: Swift.Bool {
+        package var broken: Swift.Bool { broken(given: []) }
+
+        package func broken(given types: [Swift.String]) -> Swift.Bool {
             guard case .unknown(let why) = self else { return false }
-            return !Rule.Conformance.Diagnostic.unmet(why)
+            let names = types.flatMap { type in
+                let written = type.firstRange(of: "::").map { Swift.String(type[$0.upperBound...]) } ?? type
+                return [written, Rule.Conformance.parts(written).last ?? written]
+            }
+            return !Rule.Conformance.Diagnostic.unmet(why, given: names)
         }
 
         package var spelled: Swift.String {

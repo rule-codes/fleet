@@ -54,8 +54,8 @@
                 || message.contains("conform to protocol '\(conformance.spelled)'")
         }
 
-        package static func unmet(_ message: Swift.String) -> Swift.Bool {
-            let given = ["Int", "Double", "Never"]
+        package static func unmet(_ message: Swift.String, given others: [Swift.String] = []) -> Swift.Bool {
+            let given = ["Int", "Double", "Never", "String", "UInt", "[Int]", "ContinuousClock"] + others
             let requirement =
                 message.contains("does not conform to protocol") || message.contains("be equivalent")
                 || message.contains("requires that") || message.contains("is not a member type of")

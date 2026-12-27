@@ -43,9 +43,11 @@
                     each library target, an enum without a case left out, and asks the compiler from a scratch package \
                     under <build>/conformances, which names this one by its path, whether each type conforms to \
                     Sendable, Equatable and Hashable, inferred conformances included; each generic parameter is given \
-                    Int, one constrained to AnyObject a class that is Sendable and Hashable, and one constrained to a \
-                    class of the target that class. A question that cannot be asked is not judged, and the package is \
-                    then not green, unless the compiler refuses the type because Int, Double or Never does not meet a \
+                    Int, one constrained to AnyObject a class that is Sendable and Hashable, one constrained to a \
+                    class of the target that class, one constrained to a protocol of the package a public type of its \
+                    libraries without a generic parameter that declares it, and one constrained to a standard protocol \
+                    that Int does not meet a standard type that does, such as Never for Error. A question that cannot be asked is not judged, and the package is \
+                    then not green, unless the compiler refuses the type because a given type does not meet a \
                     requirement of a generic parameter. A type with a stored weak or unowned property is not asked \
                     Equatable or Hashable: a weak reference turns nil, so its hash would change, and an unowned one traps \
                     once its object is gone. Nor is a type with a deinit: \
@@ -152,6 +154,12 @@
                     reading.merge(Rule::Rule.Conformance.Reading(text, file: path))
                 }
                 targets.append(.init(library: library, reading: reading, files: files))
+            }
+            let libraries = targets.map { (reading: $0.reading, module: $0.module) }
+            targets = targets.map { target in
+                var reading = target.reading
+                reading.borrow(from: whole, libraries: libraries)
+                return .init(library: target.library, reading: reading, files: target.files)
             }
             var answers: [Rule::Rule.Conformance.Question: Rule::Rule.Conformance.Answer] = [:]
             var questions: [Rule::Rule.Conformance.Question] = []
@@ -293,7 +301,9 @@
                         message = why
                     }
                     if finding != nil { findings += 1 }
-                    let blind = answer.broken || (answer.spelled == "unknown" && target.reading.classed(question.subject))
+                    let blind =
+                        answer.broken(given: target.reading.conformers.map(\.type))
+                        || (answer.spelled == "unknown" && target.reading.classed(question.subject))
                     if blind { unjudged += 1 }
                     if json {
                         var fields: [(Swift.String, JSON)] = [

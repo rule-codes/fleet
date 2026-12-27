@@ -503,6 +503,47 @@
     }
 
     extension `Rule.Conformance Tests` {
+        @Test
+        func `a type nested in another target's generic type gets every argument on its path`() throws {
+            let shared = Rule.Conformance.Reading(
+                "public struct Shared<Value: Swift.Sendable> {}",
+                file: "Sources/Shared/Shared.swift"
+            )
+            var source = Rule.Conformance.Reading(
+                "extension Shared { public struct Source<Failure: Swift.Error> { public struct Status {} } }",
+                file: "Sources/Shared Source/Shared.Source.swift"
+            )
+            var whole = shared
+            whole.merge(source)
+            source.borrow(from: whole, libraries: [(shared, "Shared"), (source, "Shared_Source")])
+            let status = try #require(source.resolved.first { $0.name == "Shared.Source.Status" })
+            #expect(source.expression(of: status, module: "Shared_Source") == "Shared<Swift.Int>.Source<Swift.Never>.Status")
+            #expect(source.parameters(of: status) == ["Value", "Failure"])
+        }
+
+        @Test
+        func `a protocol constraint gets a type that declares the protocol`() throws {
+            var reading = Rule.Conformance.Reading(
+                """
+                public protocol Key {}
+                public struct First: Key { public var x: Int }
+                public struct Second: Key, Sendable, Hashable { public var x: Int }
+                public struct Box<K: Key, Items: Swift.Collection, Other: Missing> {}
+                public protocol Unmet {}
+                public struct Lone<U: Unmet> {}
+                """,
+                file: "Sources/Kit/Kit.swift"
+            )
+            reading.borrow(from: reading, libraries: [(reading, "Kit")])
+            let box = try #require(reading.resolved.first { $0.name == "Box" })
+            let lone = try #require(reading.resolved.first { $0.name == "Lone" })
+            #expect(reading.expression(of: box, module: "Kit") == "Kit::Box<Kit::Second, Swift.Array<Swift.Int>, Swift.Int>")
+            #expect(reading.expression(of: lone, module: "Kit") == "Kit::Lone<Swift.Int>")
+            let refused = Rule.Conformance.Answer.unknown("requires the types 'Second.Element' and 'UInt8' be equivalent")
+            #expect(refused.broken)
+            #expect(!refused.broken(given: reading.conformers.map(\.type)))
+        }
+
         static let written = """
             public struct Plain {
                 public var x: Int

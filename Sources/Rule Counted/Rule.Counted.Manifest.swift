@@ -82,6 +82,7 @@
             let tree = Parser.parse(source: text)
             let calls = Self.calls(in: tree)
             let shared = Self.shared(in: tree)
+            let variables = Self.variables(in: tree)
             var named: [Swift.String] = []
             var products: [Swift.String: Swift.String] = [:]
             var dynamic: Swift.Set<Swift.String> = []
@@ -98,7 +99,7 @@
                     if Self.isDynamic(call) { dynamic.insert(name) }
                 }
             }
-            return named.compactMap { name in Self.library(name, product: products[name] ?? name, shared: shared, dynamic: dynamic.contains(name), calls: calls) }
+            return named.compactMap { name in Self.library(name, product: products[name] ?? name, shared: shared, variables: variables, dynamic: dynamic.contains(name), calls: calls) }
         }
 
         package func libraries(exporting modules: [Swift.String], of product: Package::Package.Product.Name) -> [Rule.Counted.Manifest.Library] {
@@ -108,11 +109,12 @@
                 Self.member($0) == "library" && Self.argument($0, "name").flatMap(Self.literal) == "\(product)" && Self.isDynamic($0)
             }
             let shared = Self.shared(in: tree)
+            let variables = Self.variables(in: tree)
             return calls.filter { Self.member($0) == "target" }.compactMap { call in
                 guard let name = Self.argument(call, "name").flatMap(Self.literal), !name.hasSuffix("Test Support"),
                     modules.contains(Package::Package.Module(of: name).name)
                 else { return nil }
-                return Self.library(name, product: "\(product)", shared: shared, dynamic: dynamic, calls: calls)
+                return Self.library(name, product: "\(product)", shared: shared, variables: variables, dynamic: dynamic, calls: calls)
             }
         }
 
@@ -124,16 +126,39 @@
             }
         }
 
+        private static func variables(in tree: SourceFileSyntax) -> [Swift.String: [Swift.String]] {
+            var variables: [Swift.String: [Swift.String]] = [:]
+            for statement in tree.statements {
+                let name =
+                    if let declaration = statement.item.as(VariableDeclSyntax.self) {
+                        declaration.bindings.first?.pattern.trimmedDescription
+                    } else {
+                        statement.item.firstToken(viewMode: .sourceAccurate)?.text
+                    }
+                guard let name else { continue }
+                variables[name, default: []] += Self.settings(in: Syntax(statement))
+            }
+            return variables
+        }
+
+        private static func names(in node: Syntax) -> [Swift.String] {
+            node.tokens(viewMode: .sourceAccurate).compactMap { token in
+                token.parent?.is(DeclReferenceExprSyntax.self) == true ? token.text : nil
+            }
+        }
+
         private static func library(
             _ name: Swift.String,
             product: Swift.String,
             shared: [Swift.String],
+            variables: [Swift.String: [Swift.String]],
             dynamic: Swift.Bool,
             calls: [FunctionCallExprSyntax]
         ) -> Rule.Counted.Manifest.Library? {
             let declaration = calls.first { member($0) == "target" && argument($0, "name").flatMap(literal) == name }
             let path = declaration.flatMap { argument($0, "path") }.flatMap(literal)
-            let own = declaration.flatMap { argument($0, "swiftSettings") }.map { Self.settings(in: Syntax($0)) } ?? []
+            let stated = declaration.flatMap { argument($0, "swiftSettings") }.map { Syntax($0) }
+            let own = stated.map { Self.settings(in: $0) + Self.names(in: $0).flatMap { variables[$0] ?? [] } } ?? []
             var settings: [Swift.String] = []
             for setting in shared + own where !settings.contains(setting) { settings.append(setting) }
             guard let location = Git.Path(rawValue: trimmed(path ?? "Sources/\(name)")) else { return nil }

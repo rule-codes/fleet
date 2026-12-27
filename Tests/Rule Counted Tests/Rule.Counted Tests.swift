@@ -347,6 +347,20 @@
         }
 
         @Test
+        func `a setting that a target takes through a variable of the manifest is copied into the scratch package`() {
+            let manifest = #"""
+                var settings: [SwiftSetting] = []
+                settings += [.enableExperimentalFeature("BuiltinModule")]
+                let package = Package(
+                    name: "kit",
+                    products: [.library(name: "Kit", targets: ["Kit"])],
+                    targets: [.target(name: "Kit", swiftSettings: settings)]
+                )
+                """#
+            #expect(Rule.Counted.Manifest(manifest).libraries.map(\.settings) == [[#".enableExperimentalFeature("BuiltinModule")"#]])
+        }
+
+        @Test
         func `the cause of a failed build is its first compiler error`() {
             let lines = ["error: 'kit': Invalid manifest", "/kit/Package.swift:27:65: error: cannot find 'name' in scope"]
             #expect(Rule.Counted.Outcome.cause(lines) == lines[1])

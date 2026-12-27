@@ -66,6 +66,14 @@
             }
 
             @Test
+            func `a build of several repositories that did not end says that the part's time ran out`() {
+                let overdue = "the build did not end before the part's deadline: rule: time limit of 3578 s reached"
+                #expect(Rule.Application.Sweep.Part.Run.verdictless(overdue, among: 6) == "the part's time ran out: \(overdue)")
+                #expect(Rule.Application.Sweep.Part.Run.verdictless(overdue, among: 1) == overdue)
+                #expect(Rule.Application.Sweep.Part.Run.verdictless("rule codes compose failed: x", among: 6) == "rule codes compose failed: x")
+            }
+
+            @Test
             func `a fork left out of the graph of its part is built after the others`() async throws {
                 let results = try await Self.results(
                     of: #"""

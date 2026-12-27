@@ -14,6 +14,8 @@
             var rounds: Swift.Int
             var lost: Swift.String? = nil
             var apart: [Swift.String] = []
+
+            static let overdue = "the build did not end before the part's deadline: "
         }
 
         mutating func build(fleet: Swift.String, logs: Swift.String) async throws(Rule::Rule.Error) -> Built {
@@ -80,7 +82,7 @@
                 return .init(seconds: seconds, rounds: rounds, lost: "the build wrote no output for \(command.silence) s: \(line)")
             }
             if case .signaled = run.status {
-                return .init(seconds: seconds, rounds: rounds, lost: "the build did not end before the part's deadline: \(last)")
+                return .init(seconds: seconds, rounds: rounds, lost: "\(Built.overdue)\(last)")
             }
             let verdicts = try Rule.Application.Sweep.lines("\(composed)/results.jsonl")
             if case .exited(let code) = run.status, code > 1 || verdicts.isEmpty {

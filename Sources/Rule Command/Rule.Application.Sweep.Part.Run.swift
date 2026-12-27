@@ -937,7 +937,7 @@
             guard built.lost == nil else {
                 let reason = built.lost ?? ""
                 let halves = remaining > Self.least ? division.halves(of: plan, without: done).sorted { $0.files < $1.files } : []
-                if halves.isEmpty { notrun(reason) } else { print("the part is divided: \(reason)") }
+                if halves.isEmpty { notrun(Self.verdictless(reason, among: plan.tested.count { !done.contains($0) })) } else { print("the part is divided: \(reason)") }
                 try measured()
                 return halves
             }
@@ -959,6 +959,11 @@
         }
 
         static let least = 300
+
+        static func verdictless(_ reason: Swift.String, among repositories: Swift.Int) -> Swift.String {
+            guard repositories > 1, reason.hasPrefix(Built.overdue) else { return reason }
+            return "the part's time ran out: \(reason)"
+        }
 
         static func move(_ folder: Swift.String, to place: Swift.String) throws(Rule::Rule.Error) {
             let from = try Rule.Application.Compose.path(folder)

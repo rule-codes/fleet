@@ -26,8 +26,7 @@
                 var current = call.parent
                 while let node = current, !node.is(CodeBlockItemSyntax.self) {
                     if let sequence = node.as(SequenceExprSyntax.self) {
-                        let elements = Swift.Array(sequence.elements.prefix(2))
-                        if elements.count == 2, elements[1].is(AssignmentExprSyntax.self) { return elements[0] }
+                        if let left = sequence.elements.first, sequence.elements.dropFirst().first?.is(AssignmentExprSyntax.self) == true { return left }
                     }
                     current = node.parent
                 }

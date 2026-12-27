@@ -16,7 +16,7 @@
             .holds(
                 Guidance.Fact(
                     "in the target that has the name of its repository",
-                    test: Predicate { place in place.repository.map { $0.words == place.targetWords } ?? false }
+                    test: Predicate { place in place.repository.map { $0.words == place.targetWords } == true }
                 )
             )
         }

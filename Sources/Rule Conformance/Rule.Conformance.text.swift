@@ -9,54 +9,47 @@
             keys: Swift.Set<Swift.String>,
             emptied: Swift.Bool = false
         ) -> Swift.String {
-            var bytes = Swift.Array(text.utf8)
+            let bytes = Swift.Array(text.utf8)
             let finder = Remover(keys: keys, emptied: emptied, bytes: bytes, viewMode: .sourceAccurate)
             finder.walk(Parser.parse(source: text))
-            for range in finder.ranges.sorted(by: { $0.lowerBound > $1.lowerBound }) {
-                bytes.removeSubrange(range)
+            var kept: [Swift.UInt8] = []
+            var position = 0
+            for span in finder.spans.sorted(by: { $0.start < $1.start }) {
+                kept += bytes.prefix(Swift.max(span.start, 0)).dropFirst(Swift.max(position, 0))
+                position = Swift.max(position, span.end)
             }
-            return Swift.String(decoding: bytes, as: Swift.UTF8.self)
+            return Swift.String(decoding: kept + bytes.dropFirst(Swift.max(position, 0)), as: Swift.UTF8.self)
         }
 
-        static func lines(holding range: Swift.Range<Swift.Int>, in bytes: [Swift.UInt8]) -> Swift.Range<Swift.Int>? {
+        static func lines(holding span: Span, in bytes: [Swift.UInt8]) -> Span? {
             let newline = Swift.UInt8(ascii: "\n")
             func blank(_ byte: Swift.UInt8) -> Swift.Bool { byte == Swift.UInt8(ascii: " ") || byte == Swift.UInt8(ascii: "\t") }
-            var start = range.lowerBound
-            while start > 0, bytes[start - 1] != newline {
-                guard blank(bytes[start - 1]) else { return nil }
-                start -= 1
-            }
-            var end = range.upperBound
-            while end < bytes.count, bytes[end] != newline {
-                guard blank(bytes[end]) || bytes[end] == Swift.UInt8(ascii: "\r") else { return nil }
-                end += 1
-            }
-            if end < bytes.count { end += 1 }
-            if start >= 2, bytes[start - 1] == newline, bytes[start - 2] == newline, end == bytes.count || bytes[end] == newline {
-                start -= 1
-            }
-            return start..<end
+            let head = bytes.prefix(Swift.max(span.start, 0))
+            let before = head.dropLast(head.reversed().prefix(while: blank).count)
+            let after = bytes.dropFirst(Swift.max(span.end, 0)).drop { blank($0) || $0 == Swift.UInt8(ascii: "\r") }
+            guard before.last ?? newline == newline, after.first ?? newline == newline else { return nil }
+            let rest = after.dropFirst()
+            let isApart = before.dropLast().last == newline && rest.first ?? newline == newline
+            return Span(start: before.dropLast(isApart ? 1 : 0).endIndex, end: rest.startIndex)
         }
 
-        static func ranges(removingSendableFrom clause: InheritanceClauseSyntax) -> [Swift.Range<Swift.Int>] {
-            let elements = Swift.Array(clause.inheritedTypes)
-            let sendable = elements.indices.filter { index in
-                !elements[index].type.is(AttributedTypeSyntax.self) && key(elements[index].type.trimmedDescription) == "Sendable"
+        static func spans(removingSendableFrom clause: InheritanceClauseSyntax) -> [Span] {
+            let elements = clause.inheritedTypes.map { element in
+                (element: element, goes: !element.type.is(AttributedTypeSyntax.self) && key(element.type.trimmedDescription) == "Sendable")
             }
-            guard !sendable.isEmpty else { return [] }
-            if sendable.count == elements.count {
-                return [clause.position.utf8Offset..<clause.endPositionBeforeTrailingTrivia.utf8Offset]
-            }
-            var ranges: [Swift.Range<Swift.Int>] = []
-            for index in sendable {
-                let element = elements[index]
-                if element.trailingComma != nil {
-                    ranges.append(element.position.utf8Offset..<element.endPosition.utf8Offset)
-                } else if let previous = (0..<index).last(where: { !sendable.contains($0) }), let comma = elements[previous].trailingComma {
-                    ranges.append(comma.position.utf8Offset..<element.endPositionBeforeTrailingTrivia.utf8Offset)
+            if elements.allSatisfy(\.goes) { return [Span(start: clause.position.utf8Offset, end: clause.endPositionBeforeTrailingTrivia.utf8Offset)] }
+            var spans: [Span] = []
+            var comma: TokenSyntax?
+            for (element, goes) in elements {
+                if !goes {
+                    comma = element.trailingComma
+                } else if element.trailingComma != nil {
+                    spans.append(Span(start: element.position.utf8Offset, end: element.endPosition.utf8Offset))
+                } else if let comma {
+                    spans.append(Span(start: comma.position.utf8Offset, end: element.endPositionBeforeTrailingTrivia.utf8Offset))
                 }
             }
-            return ranges
+            return spans
         }
     }
 
@@ -65,7 +58,7 @@
         let emptied: Swift.Bool
         let bytes: [Swift.UInt8]
         var names: [Swift.String] = []
-        var ranges: [Swift.Range<Swift.Int>] = []
+        var spans: [Rule.Conformance.Span] = []
 
         init(keys: Swift.Set<Swift.String>, emptied: Swift.Bool, bytes: [Swift.UInt8], viewMode: SyntaxTreeViewMode) {
             self.keys = keys
@@ -74,42 +67,41 @@
             super.init(viewMode: viewMode)
         }
 
-        @discardableResult
-        func enter(_ name: Swift.String, clause: InheritanceClauseSyntax?) -> [Swift.Range<Swift.Int>] {
+        func enter(_ name: Swift.String, clause: InheritanceClauseSyntax?) -> [Rule.Conformance.Span] {
             names.append(name)
             guard let clause, keys.contains(Rule.Conformance.key(names.joined(separator: "."))) else { return [] }
-            return Rule.Conformance.ranges(removingSendableFrom: clause)
+            return Rule.Conformance.spans(removingSendableFrom: clause)
         }
 
         override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
-            ranges += enter(node.name.text, clause: node.inheritanceClause)
+            spans += enter(node.name.text, clause: node.inheritanceClause)
             return .visitChildren
         }
-        override func visitPost(_ node: StructDeclSyntax) { names.removeLast() }
+        override func visitPost(_ node: StructDeclSyntax) { _ = names.popLast() }
 
         override func visit(_ node: EnumDeclSyntax) -> SyntaxVisitorContinueKind {
-            ranges += enter(node.name.text, clause: node.inheritanceClause)
+            spans += enter(node.name.text, clause: node.inheritanceClause)
             return .visitChildren
         }
-        override func visitPost(_ node: EnumDeclSyntax) { names.removeLast() }
+        override func visitPost(_ node: EnumDeclSyntax) { _ = names.popLast() }
 
         override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
             let clause = node.genericWhereClause == nil ? node.inheritanceClause : nil
             let found = enter(node.extendedType.trimmedDescription, clause: clause)
-            let whole = clause.map { [$0.position.utf8Offset..<$0.endPositionBeforeTrailingTrivia.utf8Offset] }
+            let whole = clause.map { [Rule.Conformance.Span(start: $0.position.utf8Offset, end: $0.endPositionBeforeTrailingTrivia.utf8Offset)] }
             if emptied, !found.isEmpty, found == whole, node.memberBlock.members.isEmpty, node.attributes.isEmpty, node.modifiers.isEmpty,
                 let lines = Rule.Conformance.lines(
-                    holding: node.positionAfterSkippingLeadingTrivia.utf8Offset..<node.endPositionBeforeTrailingTrivia.utf8Offset,
+                    holding: .init(start: node.positionAfterSkippingLeadingTrivia.utf8Offset, end: node.endPositionBeforeTrailingTrivia.utf8Offset),
                     in: bytes
                 )
             {
-                ranges.append(lines)
+                spans.append(lines)
                 return .skipChildren
             }
-            ranges += found
+            spans += found
             return .visitChildren
         }
-        override func visitPost(_ node: ExtensionDeclSyntax) { names.removeLast() }
+        override func visitPost(_ node: ExtensionDeclSyntax) { _ = names.popLast() }
 
         override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
         override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }

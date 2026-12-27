@@ -39,7 +39,7 @@
                     counting + [command + "Allocations", command + "Rename", command + "Sweep.Lint.swift", "Sources/Rule Counted/"]
 
                 case .validate:
-                    counting + ["Sources/Rule Command/Rule.CI.Command", "Sources/Rule CI Validation/", "Sources/Rule CI Workflow/", "Sources/Rule Repository Policy/"]
+                    counting + ["Sources/Rule Command/Rule.CI.Command", "Sources/Rule CI Validation/", "Sources/Rule Repository Policy/"]
 
                 case .hops:
                     counting + [command + "Hops", command + "Allocations"]

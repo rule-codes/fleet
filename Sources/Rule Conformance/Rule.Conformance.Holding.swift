@@ -22,13 +22,13 @@
             var line = 1
             func write(_ part: Swift.String) {
                 output += part
-                line += part.utf8.count { $0 == Swift.UInt8(ascii: "\n") }
+                line &+= part.utf8.count { $0 == Swift.UInt8(ascii: "\n") }
             }
             for stored in Rule.Conformance.Reading(text, file: "Asked.swift").stored.sorted(by: { $0.end < $1.end }) {
                 var seen = answered
                 let holdings = stored.types.map { Self(owner: stored.owner, type: $0) }.filter { seen.insert($0).inserted }
                 guard !holdings.isEmpty else { continue }
-                write(Swift.String(decoding: bytes[start..<stored.end], as: Swift.UTF8.self))
+                write(Swift.String(decoding: bytes.prefix(Swift.max(stored.end, 0)).dropFirst(Swift.max(start, 0)), as: Swift.UTF8.self))
                 start = stored.end
                 write("\n@available(*, deprecated, message: \"\(marker)\") private static func conformanceNode<T: SwiftSyntax::SyntaxProtocol>(_: T.Type) {}\n")
                 write("private static func conformanceNode<T: ~Swift.Copyable & ~Swift.Escapable>(_: T.Type) {}\n")
@@ -39,7 +39,7 @@
                 }
                 write("}\n")
             }
-            write(Swift.String(decoding: bytes[start...], as: Swift.UTF8.self))
+            write(Swift.String(decoding: bytes.dropFirst(Swift.max(start, 0)), as: Swift.UTF8.self))
             return (output, lines)
         }
     }
@@ -47,39 +47,32 @@
     extension Rule.Conformance.Reading {
         package func node(of subject: Rule.Conformance.Subject, among nodes: Swift.Set<Rule.Conformance.Holding>) -> Rule.Conformance.Holding? {
             let types = Swift.Dictionary(stored.map { ($0.owner, $0.types) }, uniquingKeysWith: +)
+            var seen: Swift.Set<Swift.String> = [subject.key]
             var owners = [subject.key]
-            var next = 0
-            while next < owners.count {
-                let owner = owners[next]
-                next += 1
-                for type in types[owner] ?? [] {
-                    let holding = Rule.Conformance.Holding(owner: owner, type: type)
-                    if nodes.contains(holding) { return holding }
-                    guard let own = Self.resolved(type, in: owner, among: types), !equated.contains(own), !owners.contains(own) else { continue }
-                    owners.append(own)
+            while !owners.isEmpty {
+                var next: [Swift.String] = []
+                for (owner, held) in owners.compactMap({ owner in types[owner].map { (owner, $0) } }) {
+                    for type in held {
+                        let holding = Rule.Conformance.Holding(owner: owner, type: type)
+                        if nodes.contains(holding) { return holding }
+                        guard let own = Self.resolved(type, in: owner, among: types), !equated.contains(own), seen.insert(own).inserted else { continue }
+                        next.append(own)
+                    }
                 }
+                owners = next
             }
             return nil
         }
 
         private static func resolved(_ type: Swift.String, in owner: Swift.String, among types: [Swift.String: [Swift.String]]) -> Swift.String? {
-            let name = Rule.Conformance.key(unspecialized(type))
+            let name = Rule.Conformance.key(Rule.Conformance.unspecialized(type))
             var scope = owner.split(separator: ".")
             while !scope.isEmpty {
                 let nested = scope.joined(separator: ".") + ".\(name)"
                 if types[nested] != nil { return nested }
-                scope.removeLast()
+                scope = scope.dropLast()
             }
             return types[name] == nil ? nil : name
-        }
-
-        private static func unspecialized(_ type: Swift.String) -> Swift.String {
-            var depth = 0
-            return type.filter { character in
-                if character == "<" { depth += 1 }
-                defer { if character == ">" { depth -= 1 } }
-                return depth == 0
-            }
         }
     }
 #endif

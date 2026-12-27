@@ -54,6 +54,7 @@
                 scopes.append(.init(name: name, open: visible, defaultPublic: false))
                 guard visible else { return }
                 let (declared, sendable) = Self.protocols(inherits)
+                let items = Self.items(members.members)
                 reading.subjects.append(
                     .init(
                         name: full,
@@ -61,12 +62,12 @@
                         file: file,
                         frozen: attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "frozen" },
                         parameters: parameters,
-                        inhabited: kind == .struct || Self.hasCase(members.members),
+                        inhabited: kind == .struct || items.contains { $0.is(EnumCaseDeclSyntax.self) },
                         condition: conditions.isEmpty ? nil : conditions.joined(separator: " && "),
                         clause: self.clause,
                         nested: guards.isEmpty ? nil : guards.joined(separator: " && "),
-                        holdsWeakly: Self.holdsWeakly(members.members),
-                        deinitializes: Self.deinitializes(members.members),
+                        holdsWeakly: Self.holdsWeakly(items),
+                        deinitializes: items.contains { $0.is(DeinitializerDeclSyntax.self) },
                         declared: declared,
                         sendableWritten: sendable,
                         written: sendable ? [written] : []
@@ -88,7 +89,7 @@
                 )
                 return .visitChildren
             }
-            override func visitPost(_ node: StructDeclSyntax) { scopes.removeLast() }
+            override func visitPost(_ node: StructDeclSyntax) { _ = scopes.popLast() }
 
             override func visit(_ node: EnumDeclSyntax) -> SyntaxVisitorContinueKind {
                 type(
@@ -104,7 +105,7 @@
                 )
                 return .visitChildren
             }
-            override func visitPost(_ node: EnumDeclSyntax) { scopes.removeLast() }
+            override func visitPost(_ node: EnumDeclSyntax) { _ = scopes.popLast() }
 
             override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
                 let full = (scopes.isEmpty ? "" : nesting + ".") + node.name.text
@@ -140,8 +141,11 @@
             override func visit(_ node: MacroDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
 
             override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
-                guard scopes.isEmpty else { return .skipChildren }
                 let extended = node.extendedType.trimmedDescription
+                guard scopes.isEmpty else {
+                    scopes.append(.init(name: extended, open: false, defaultPublic: false))
+                    return .skipChildren
+                }
                 if node.inheritanceClause != nil {
                     let (protocols, sendable) = Self.protocols(node.inheritanceClause)
                     reading.extensions.append(
@@ -162,9 +166,7 @@
                 )
                 return .visitChildren
             }
-            override func visitPost(_ node: ExtensionDeclSyntax) {
-                if scopes.count == 1 { scopes.removeLast() }
-            }
+            override func visitPost(_ node: ExtensionDeclSyntax) { _ = scopes.popLast() }
 
             override func visit(_ node: IfConfigDeclSyntax) -> SyntaxVisitorContinueKind {
                 var earlier: [Swift.String] = []
@@ -172,11 +174,9 @@
                 let outer = (traited: traited, clause: clause, guards: guards)
                 defer { (traited, clause, guards) = outer }
                 var refused: [Swift.String] = []
-                let clauses = Swift.Array(node.clauses)
-                for (index, clause) in clauses.enumerated() {
+                for (clause, next) in zip(node.clauses, node.clauses.dropFirst().map(\.poundKeyword) + [node.poundEndif]) {
                     let written = clause.condition.map { $0.trimmedDescription.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
                     if scopes.isEmpty {
-                        let next = clauses.indices.contains(index + 1) ? clauses[index + 1].poundKeyword : node.poundEndif
                         self.clause = reading.clauses.count
                         reading.clauses.append(next.positionAfterSkippingLeadingTrivia.utf8Offset)
                     } else {
@@ -225,8 +225,7 @@
                     guard let attribute = element.as(AttributeSyntax.self) else { return false }
                     let name = attribute.attributeName.trimmedDescription
                     if name == "_spi" { return true }
-                    guard name == "available" else { return false }
-                    let text = attribute.arguments?.trimmedDescription ?? ""
+                    guard name == "available", let text = attribute.arguments?.trimmedDescription else { return false }
                     return text.contains("deprecated") || text.contains("unavailable") || text.contains("obsoleted")
                 }
             }
@@ -238,22 +237,24 @@
             static func stored(_ owner: Swift.String, in block: MemberBlockSyntax) -> Rule.Conformance.Stored {
                 let leaves = Leaves(viewMode: .sourceAccurate)
                 var names: Swift.Set<Swift.String> = []
-                func read(_ members: MemberBlockItemListSyntax) {
-                    for item in members {
-                        if let variable = item.decl.as(VariableDeclSyntax.self), !Self.has(variable.modifiers, ["static", "class", "lazy"]) {
-                            for binding in variable.bindings where Self.stores(binding) {
-                                names.insert(Rule.Conformance.key(binding.pattern.trimmedDescription))
-                                if let annotation = binding.typeAnnotation { leaves.walk(annotation.type) }
-                            }
-                        } else if let cases = item.decl.as(EnumCaseDeclSyntax.self) {
-                            for parameter in cases.elements.compactMap(\.parameterClause).flatMap(\.parameters) { leaves.walk(parameter.type) }
-                        } else if let config = item.decl.as(IfConfigDeclSyntax.self) {
-                            for clause in config.clauses { if case .decls(let decls) = clause.elements { read(decls) } }
+                for item in items(block.members) {
+                    if let variable = item.as(VariableDeclSyntax.self), !Self.has(variable.modifiers, ["static", "class", "lazy"]) {
+                        for binding in variable.bindings where Self.stores(binding) {
+                            names.insert(Rule.Conformance.key(binding.pattern.trimmedDescription))
+                            if let annotation = binding.typeAnnotation { leaves.walk(annotation.type) }
                         }
+                    } else if let cases = item.as(EnumCaseDeclSyntax.self) {
+                        for parameter in cases.elements.compactMap(\.parameterClause).flatMap(\.parameters) { leaves.walk(parameter.type) }
                     }
                 }
-                read(block.members)
                 return .init(owner: owner, names: names, types: leaves.types, end: block.rightBrace.positionAfterSkippingLeadingTrivia.utf8Offset)
+            }
+
+            static func items(_ members: MemberBlockItemListSyntax) -> [DeclSyntax] {
+                members.flatMap { member in
+                    guard let config = member.decl.as(IfConfigDeclSyntax.self) else { return [member.decl] }
+                    return config.clauses.compactMap { $0.elements?.as(MemberBlockItemListSyntax.self) }.flatMap(items)
+                }
             }
 
             static func stores(_ binding: PatternBindingSyntax) -> Swift.Bool {
@@ -264,40 +265,9 @@
                 }
             }
 
-            static func hasCase(_ members: MemberBlockItemListSyntax) -> Swift.Bool {
-                members.contains { item in
-                    if item.decl.is(EnumCaseDeclSyntax.self) { return true }
-                    guard let config = item.decl.as(IfConfigDeclSyntax.self) else { return false }
-                    return config.clauses.contains { clause in
-                        guard case .decls(let decls) = clause.elements else { return false }
-                        return hasCase(decls)
-                    }
-                }
-            }
-
-            static func holdsWeakly(_ members: MemberBlockItemListSyntax) -> Swift.Bool {
-                members.contains { item in
-                    if let variable = item.decl.as(VariableDeclSyntax.self) {
-                        let names = variable.modifiers.map(\.name.text)
-                        return !names.contains("static") && (names.contains("weak") || names.contains("unowned"))
-                    }
-                    guard let config = item.decl.as(IfConfigDeclSyntax.self) else { return false }
-                    return config.clauses.contains { clause in
-                        guard case .decls(let decls) = clause.elements else { return false }
-                        return holdsWeakly(decls)
-                    }
-                }
-            }
-
-            static func deinitializes(_ members: MemberBlockItemListSyntax) -> Swift.Bool {
-                members.contains { item in
-                    if item.decl.is(DeinitializerDeclSyntax.self) { return true }
-                    guard let config = item.decl.as(IfConfigDeclSyntax.self) else { return false }
-                    return config.clauses.contains { clause in
-                        guard case .decls(let decls) = clause.elements else { return false }
-                        return deinitializes(decls)
-                    }
-                }
+            static func holdsWeakly(_ members: [DeclSyntax]) -> Swift.Bool {
+                members.compactMap { $0.as(VariableDeclSyntax.self)?.modifiers.map(\.name.text) }
+                    .contains { !$0.contains("static") && ($0.contains("weak") || $0.contains("unowned")) }
             }
 
             static func protocols(_ clause: InheritanceClauseSyntax?) -> (names: Swift.Set<Swift.String>, sendable: Swift.Bool) {

@@ -71,13 +71,7 @@
         package static let alias = "ProbeAsked"
 
         private static func isNamedProtocol(_ type: Swift.String) -> Swift.Bool {
-            var depth = 0
-            let unspecialized = type.filter { character in
-                if character == "<" { depth += 1 }
-                defer { if character == ">" { depth -= 1 } }
-                return depth == 0
-            }
-            return Rule.Conformance.parts(unspecialized).last?.filter { $0 != "`" } == "Protocol"
+            Rule.Conformance.parts(Rule.Conformance.unspecialized(type)).last?.filter { $0 != "`" } == "Protocol"
         }
     }
 #endif

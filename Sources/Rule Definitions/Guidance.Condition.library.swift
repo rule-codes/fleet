@@ -7,7 +7,7 @@
                 Guidance.Fact(
                     "in a library layer of the fleet",
                     test: Predicate { place in
-                        place.repository.map { ["atom", "standard", "composition", "extensions"].contains($0.kind) } ?? false
+                        place.repository.map { ["atom", "standard", "composition", "extensions"].contains($0.kind) } == true
                     }
                 )
             )

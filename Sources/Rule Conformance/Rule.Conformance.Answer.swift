@@ -24,8 +24,9 @@
         package func broken(given types: [Swift.String]) -> Swift.Bool {
             guard case .unknown(let why) = self else { return false }
             let names = types.flatMap { type in
-                let written = type.firstRange(of: "::").map { Swift.String(type[$0.upperBound...]) } ?? type
-                return [written, Rule.Conformance.parts(written).last ?? written]
+                var written = type
+                if let selector = type.firstRange(of: "::") { written = Swift.String(type[selector.upperBound...]) }
+                return [written] + Rule.Conformance.parts(written).suffix(1)
             }
             return !Rule.Conformance.Diagnostic.unmet(why, given: names)
         }

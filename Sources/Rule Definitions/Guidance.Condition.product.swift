@@ -43,9 +43,8 @@
         fileprivate var folders: Swift::ArraySlice<Swift::Substring> { components.dropLast() }
 
         fileprivate func isInSources(below anchors: Swift::Set<Swift::Substring>) -> Swift::Bool {
-            let parts = components
-            guard let anchor = parts.dropLast().firstIndex(where: anchors.contains) else { return false }
-            return anchor + 2 < parts.count && parts[anchor] == "Sources"
+            let anchored = components.drop { !anchors.contains($0) }
+            return anchored.first == "Sources" && anchored.count > 2
         }
     }
 #endif

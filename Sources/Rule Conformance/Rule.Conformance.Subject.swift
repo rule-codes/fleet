@@ -37,7 +37,7 @@
         package var key: Swift.String { Rule.Conformance.key(name) }
 
         package var simple: Swift.String {
-            Swift.String(key.split(separator: ".").last ?? "")
+            key.split(separator: ".").suffix(1).joined()
         }
 
         package func asks(_ conformance: Rule.Conformance.Name) -> Swift.Bool {
@@ -58,17 +58,16 @@
             var raw = false
             var text = written.filter { character in
                 if character == "`" {
-                    raw.toggle()
+                    raw = !raw
                     return false
                 }
                 return raw || !character.isWhitespace
             }
             while let range = text.firstRange(of: "::") {
-                let start = text[..<range.lowerBound].lastIndex { !($0.isLetter || $0.isNumber || $0 == "_") }
-                let from = start.map { text.index(after: $0) } ?? text.startIndex
-                text.removeSubrange(from..<range.upperBound)
+                let before = text[..<range.lowerBound].reversed().drop { $0.isLetter || $0.isNumber || $0 == "_" }.reversed()
+                text = Swift.String(before) + text[range.upperBound...]
             }
-            while text.hasPrefix("Swift.") { text.removeFirst(6) }
+            while text.hasPrefix("Swift.") { text = Swift.String(text.dropFirst("Swift.".count)) }
             return text
         }
     }

@@ -21,8 +21,8 @@
                 for (marker, error) in [(": error: ", true), (": warning: ", false)] {
                     guard let range = line.firstRange(of: marker) else { continue }
                     let place = line[..<range.lowerBound].split(separator: ":", omittingEmptySubsequences: false)
-                    guard place.count >= 3, let number = Swift.Int(place[place.endIndex - 2]), let column = place.last, Swift.Int(column) != nil else { continue }
-                    let file = place.dropLast(2).joined(separator: ":").trimmingPrefix(while: \.isWhitespace)
+                    guard let column = place.last, Swift.Int(column) != nil, let number = place.dropLast().last.flatMap({ Swift.Int($0) }) else { continue }
+                    let file = place.dropLast(2).joined(separator: ":").drop { $0.isWhitespace }
                     guard let path = Path::Path(checking: Swift.String(file)) else { continue }
                     let diagnostic = Self(file: path, line: number, error: error, message: Swift.String(line[range.upperBound...]))
                     if seen.insert(diagnostic).inserted { found.append(diagnostic) }

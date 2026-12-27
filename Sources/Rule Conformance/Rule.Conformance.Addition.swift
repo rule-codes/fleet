@@ -23,27 +23,29 @@
             let clauses = Rule.Conformance.Reading(text, file: file).clauses
             let bytes = Swift.Array(text.utf8)
             var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(Swift.String.init)
-            if lines.last?.isEmpty == true { lines.removeLast() }
-            let groups = Swift.Dictionary(grouping: additions) { addition in
-                guard let clause = addition.subject.clause, clauses.indices.contains(clause) else { return lines.count }
-                return bytes[..<clauses[clause]].count { $0 == Swift.UInt8(ascii: "\n") }
+            if lines.last?.isEmpty == true { lines = lines.dropLast() }
+            let groups = Swift.Dictionary(grouping: additions) { addition -> Swift.Int? in
+                guard let clause = clauses.enumerated().first(where: { $0.offset == addition.subject.clause }) else { return nil }
+                return bytes.prefix(Swift.max(clause.element, 0)).count { $0 == Swift.UInt8(ascii: "\n") }
             }
             var written: [Swift.String] = []
             var placed: [Swift.Int: Self] = [:]
-            for index in 0...lines.count {
-                if let group = groups[index] {
-                    let last = written.last { !$0.allSatisfy(\.isWhitespace) } ?? ""
-                    let indentation = index == lines.count ? "" : Swift.String(last.prefix(while: \.isWhitespace))
-                    written.append("")
-                    for addition in group {
-                        if let nested = addition.subject.nested { written.append("\(indentation)#if \(nested)") }
-                        written.append(indentation + (addition.subject.nested == nil ? "" : "    ") + addition.line)
-                        placed[written.count] = addition
-                        if addition.subject.nested != nil { written.append("\(indentation)#endif") }
-                    }
+            func write(_ group: [Self], indentation: Swift.String) {
+                written.append("")
+                for addition in group {
+                    if let nested = addition.subject.nested { written.append("\(indentation)#if \(nested)") }
+                    written.append(indentation + (addition.subject.nested == nil ? "" : "    ") + addition.line)
+                    placed[written.count] = addition
+                    if addition.subject.nested != nil { written.append("\(indentation)#endif") }
                 }
-                if index < lines.count { written.append(lines[index]) }
             }
+            for (index, line) in lines.enumerated() {
+                if let group = groups[index] {
+                    write(group, indentation: written.reduce("") { $1.allSatisfy(\.isWhitespace) ? $0 : Swift.String($1.prefix(while: \.isWhitespace)) })
+                }
+                written.append(line)
+            }
+            if let group = groups[nil] { write(group, indentation: "") }
             return (written.joined(separator: "\n") + "\n", placed)
         }
     }

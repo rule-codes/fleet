@@ -10,11 +10,12 @@
         public var orphan: Orphan? {
             guard let namespaces else { return nil }
             let held = Swift::Set(namespaces.map { $0.lowercased() })
-            let words = words
-            for index in words.indices.dropFirst()
-            where words[index - 1].first?.isNumber == true && words[index].first?.isNumber == true {
-                let family = words[..<index].joined(separator: "-")
-                if !held.contains(family) { return Orphan(number: words[index], family: family) }
+            var family: [Swift::String] = []
+            for word in words {
+                if word.first?.isNumber == true, family.last?.first?.isNumber == true, !held.contains(family.joined(separator: "-")) {
+                    return Orphan(number: word, family: family.joined(separator: "-"))
+                }
+                family.append(word)
             }
             return nil
         }

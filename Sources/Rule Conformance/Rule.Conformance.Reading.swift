@@ -28,7 +28,7 @@
         package mutating func borrow(from whole: Self, libraries: [(reading: Self, module: Swift.String)]) {
             for (key, shape) in whole.shapes where shapes[key] == nil && Rule.Conformance.standard[key] == nil {
                 borrowed.updateValue(shape, forKey: key)
-                if requirements[key] == nil { requirements[key] = whole.requirements[key] }
+                requirements[key] = whole.requirements[key]
             }
             protocols = whole.protocols
             var found: [Rule.Conformance.Conformer] = []
@@ -73,7 +73,7 @@
             let names = Swift.Dictionary(stored.map { ($0.owner, $0.names) }) { $0.union($1) }
             return subjects.filter(\.inhabited).map { subject in
                 var subject = subject
-                subject.secret = marked[subject.key]?.intersection(names[subject.key] ?? []).min()
+                subject.secret = names[subject.key].flatMap { marked[subject.key]?.intersection($0).min() }
                 for written in extensions where written.type == subject.key {
                     subject.declared.formUnion(written.protocols)
                     if written.sendableWritten {
@@ -86,10 +86,9 @@
         }
 
         package func expression(of subject: Rule.Conformance.Subject, module: Swift.String) -> Swift.String? {
-            let parts = Rule.Conformance.parts(subject.name)
+            let path = Rule.Conformance.path(subject.name)
             var written: [Swift.String] = []
-            for (index, part) in parts.enumerated() {
-                let key = Rule.Conformance.key(parts[...index].joined(separator: "."))
+            for (part, key) in path {
                 let given: [Swift.String]
                 if let shape = shapes[key] ?? borrowed[key] {
                     guard let shape else { return nil }
@@ -97,13 +96,12 @@
                 } else if part.contains("<") {
                     given = []
                 } else {
-                    given = (Rule.Conformance.standard[key] ?? 0) > 0 ? Swift.Array(repeating: "Swift.Int", count: Rule.Conformance.standard[key] ?? 0) : []
+                    given = Rule.Conformance.standard[key] ?? []
                 }
                 written.append(given.isEmpty ? part : part + "<" + given.joined(separator: ", ") + ">")
             }
-            let first = parts.first.map(Rule.Conformance.key) ?? ""
-            let qualified = shapes[first] != nil && first != module ? "\(module)::" : ""
-            return qualified + written.joined(separator: ".")
+            let isOwn = path.first.map { shapes[$0.key] != nil && $0.key != module } == true
+            return (isOwn ? "\(module)::" : "") + written.joined(separator: ".")
         }
 
         package func argument(meeting required: Swift.String) -> Swift.String {
@@ -116,13 +114,9 @@
         }
 
         package func classed(_ subject: Rule.Conformance.Subject) -> Swift.Bool {
-            let parts = Rule.Conformance.parts(subject.name)
-            return parts.indices.contains { index in
-                let key = Rule.Conformance.key(parts[...index].joined(separator: "."))
-                return (requirements[key] ?? []).contains { required in
-                    required.split(separator: "&").map { Rule.Conformance.key(Swift.String($0)) }
-                        .contains { $0 == "AnyObject" || classNamed($0) != nil }
-                }
+            Rule.Conformance.path(subject.name).flatMap { requirements[$0.key] ?? [] }.contains { required in
+                required.split(separator: "&").map { Rule.Conformance.key(Swift.String($0)) }
+                    .contains { $0 == "AnyObject" || classNamed($0) != nil }
             }
         }
 
@@ -133,9 +127,7 @@
 
         package func parameters(of subject: Rule.Conformance.Subject) -> [Swift.String]? {
             var all: [Swift.String] = []
-            let parts = Rule.Conformance.parts(subject.name)
-            for index in parts.indices {
-                let key = Rule.Conformance.key(parts[...index].joined(separator: "."))
+            for (_, key) in Rule.Conformance.path(subject.name) {
                 guard let shape = shapes[key] ?? borrowed[key] else { continue }
                 guard let shape else { return nil }
                 all += shape
@@ -145,9 +137,10 @@
     }
 
     extension Rule.Conformance {
-        static let standard: [Swift.String: Swift.Int] = [
-            "Array": 1, "ArraySlice": 1, "ContiguousArray": 1, "Set": 1, "Optional": 1, "Dictionary": 2,
-            "CollectionOfOne": 1, "EmptyCollection": 1, "Range": 1, "ClosedRange": 1,
+        static let standard: [Swift.String: [Swift.String]] = [
+            "Array": ["Swift.Int"], "ArraySlice": ["Swift.Int"], "ContiguousArray": ["Swift.Int"], "Set": ["Swift.Int"], "Optional": ["Swift.Int"],
+            "Dictionary": ["Swift.Int", "Swift.Int"], "CollectionOfOne": ["Swift.Int"], "EmptyCollection": ["Swift.Int"], "Range": ["Swift.Int"],
+            "ClosedRange": ["Swift.Int"],
         ]
 
         static func argument(meeting required: Swift.String) -> Swift.String {
@@ -167,17 +160,36 @@
         ]
 
         static func parts(_ name: Swift.String) -> [Swift.String] {
-            var parts: [Swift.String] = [""]
+            var parts: [Swift.String] = []
+            var part = ""
             var raw = false
             for character in name {
-                if character == "`" { raw.toggle() }
+                if character == "`" { raw = !raw }
                 if character == ".", !raw {
-                    parts.append("")
+                    parts.append(part)
+                    part = ""
                 } else if raw || !character.isWhitespace {
-                    parts[parts.endIndex - 1].append(character)
+                    part.append(character)
                 }
             }
-            return parts.filter { !$0.isEmpty }
+            return (parts + [part]).filter { !$0.isEmpty }
+        }
+
+        static func path(_ name: Swift.String) -> [(part: Swift.String, key: Swift.String)] {
+            var outer: [Swift.String] = []
+            return parts(name).map { part in
+                outer.append(part)
+                return (part, key(outer.joined(separator: ".")))
+            }
+        }
+
+        static func unspecialized(_ type: Swift.String) -> Swift.String {
+            var depth = 0
+            return type.filter { character in
+                if character == "<" { depth &+= 1 }
+                defer { if character == ">", depth > 0 { depth -= 1 } }
+                return depth == 0
+            }
         }
     }
 #endif

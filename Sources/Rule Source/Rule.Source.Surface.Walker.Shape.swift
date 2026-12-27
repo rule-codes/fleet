@@ -77,6 +77,17 @@
             return [.init(text: "type \(name(of: decl))", parts: parts)]
         }
 
+        static func function(respelledBy binding: PatternBindingSyntax) -> Swift.String? {
+            guard binding.initializer == nil, let type = binding.typeAnnotation?.type, let block = binding.accessorBlock else {
+                return nil
+            }
+            if case .accessors(let accessors) = block.accessors {
+                let reads = accessors.allSatisfy { $0.accessorSpecifier.tokenKind == .keyword(.get) && $0.effectSpecifiers == nil }
+                guard reads else { return nil }
+            }
+            return ["func \(normalized(binding.pattern))", "", "", "", "-> \(normalized(type))"].joined(separator: " ")
+        }
+
         private static func effects(_ block: AccessorBlockSyntax?) -> Shape {
             guard case .accessors(let accessors)? = block?.accessors else { return .init(text: "", parts: []) }
             var text = ""

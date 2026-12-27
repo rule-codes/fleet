@@ -384,6 +384,33 @@
             #expect(Self.passes(original: "raw concept", at: "_ path", in: narrow))
         }
 
+        @Test func `a computed property passes as a raw concept where the upstream declares it as a function without parameters`() {
+            let surface = Rule.Source.Surface.upstream(of: [
+                (
+                    path: "Sources/Fixture/Fragment.swift",
+                    text: """
+                    public struct Fragment {
+                        private func timestamp() -> String { "" }
+                        public func checksum() -> String { "" }
+                        private func url(_ host: String) -> String { host }
+                        private func commit() async -> String { "" }
+                    }
+                    """
+                )
+            ])
+            func passes(_ word: Swift.String, _ member: Swift.String) -> Swift.Bool {
+                Self.passes("raw concept", at: word, in: "extension Fragment {\n    \(member)\n}\n", upstream: surface)
+            }
+            #expect(passes("timestamp", "private var timestamp: String { \"\" }"))
+            #expect(passes("timestamp", "private var timestamp: String {\n        get { \"\" }\n    }"))
+            #expect(passes("checksum", "public var checksum: String { \"\" }"))
+            #expect(!passes("timestamp", "private var timestamp: Substring { \"\" }"))
+            #expect(!passes("timestamp", "private var timestamp: String = \"\""))
+            #expect(!passes("url", "private var url: String { \"\" }"))
+            #expect(!passes("commit", "private var commit: String { \"\" }"))
+            #expect(!passes("revision", "private var revision: String { \"\" }"))
+        }
+
         @Test func `a stored property and a parameter the fork adds are found as raw concepts`() {
             let text = """
                 struct Sample {

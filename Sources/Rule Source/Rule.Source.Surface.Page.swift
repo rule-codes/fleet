@@ -162,7 +162,15 @@
                 Rule.Source.Surface.Declaration.holds(Syntax(binding.pattern), position),
                 let type = binding.typeAnnotation.map(Syntax.init)
             else { return false }
-            return declarations.contains { $0.parts.contains(type) && upstream.declarations.contains($0.key) }
+            let function = Rule.Source.Surface.Walker.function(respelledBy: binding)
+            return declarations.contains { declaration in
+                guard declaration.parts.contains(type) else { return false }
+                if upstream.declarations.contains(declaration.key) { return true }
+                guard let function, let scope = declaration.key.split(separator: "|", omittingEmptySubsequences: false).first
+                else { return false }
+                let text = Rule.Source.Surface.Walker.relative(function, to: Swift.String(scope))
+                return upstream.declarations.contains("\(scope)|\(text)")
+            }
         }
 
         private func declares(at position: AbsolutePosition, in upstream: Rule.Repository.Standing.Upstream) -> Swift.Bool {

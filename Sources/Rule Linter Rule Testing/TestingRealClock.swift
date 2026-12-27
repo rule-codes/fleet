@@ -8,11 +8,13 @@
         private let tree: SourceFileSyntax
         private let declared: Swift::Set<Swift::String>
         private let measures: Swift::Bool
+        private let dates: Swift::Bool
 
         init(in tree: SourceFileSyntax) {
             self.tree = tree
             declared = Swift::Set(Lint.Syntax.collect(FunctionDeclSyntax.self, in: tree).map { Lint.Syntax.Identifier.unescaped($0.name.text) })
             measures = Lint.Syntax.contains(ImportDeclSyntax.self, in: tree, where: { $0.path.first?.name.text == "XCTest" })
+            dates = !Self.declaresDate(tree)
         }
     }
 
@@ -20,12 +22,15 @@
         private static let clocks: Swift::Set<Swift::String> = ["ContinuousClock", "SuspendingClock"]
         private static let sleeps: Swift::Set<Swift::String> = ["sleep", "usleep", "nanosleep"]
         private static let systems: Swift::Set<Swift::String> = ["Darwin", "Glibc", "Musl", "Android", "Foundation"]
+        private static let foundation: Swift::Set<Swift::String> = ["Date", "Foundation.Date", "Foundation::Date"]
 
         func found() -> [Lint.Rule.Site] {
             var found: [Lint.Rule.Site] = []
             Lint.Syntax.walk(in: tree) { node in
                 if let name = clock(node) {
                     found.append(Lint.Rule.Site(node, case: "clock", ["name": name]))
+                } else if dates, let name = date(node) {
+                    found.append(Lint.Rule.Site(node, case: "date", ["name": name]))
                 } else if let call = node.as(FunctionCallExprSyntax.self), let name = wait(call) {
                     found.append(Lint.Rule.Site(node, case: name == "measure" ? "measure" : "sleep", ["name": name]))
                 }
@@ -43,6 +48,23 @@
             }
             let name = node.as(DeclReferenceExprSyntax.self)?.baseName ?? node.as(IdentifierTypeSyntax.self)?.name ?? node.as(MemberTypeSyntax.self)?.name
             return name.flatMap { Self.clocks.contains($0.text) ? $0.text : nil }
+        }
+
+        private func date(_ node: Syntax) -> Swift::String? {
+            if let member = node.as(MemberAccessExprSyntax.self) {
+                guard member.declName.baseName.text == "now", let base = member.base else { return nil }
+                return Self.foundation.contains(base.trimmedDescription) ? "Date.now" : nil
+            }
+            guard let call = node.as(FunctionCallExprSyntax.self), call.arguments.isEmpty, call.trailingClosure == nil else { return nil }
+            return Self.foundation.contains(call.calledExpression.trimmedDescription) ? "Date()" : nil
+        }
+
+        /// Whether the file declares its own `Date`, whose value need not read a clock.
+        private static func declaresDate(_ tree: SourceFileSyntax) -> Swift::Bool {
+            Lint.Syntax.contains(StructDeclSyntax.self, in: tree, where: { $0.name.text == "Date" })
+                || Lint.Syntax.contains(ClassDeclSyntax.self, in: tree, where: { $0.name.text == "Date" })
+                || Lint.Syntax.contains(EnumDeclSyntax.self, in: tree, where: { $0.name.text == "Date" })
+                || Lint.Syntax.contains(TypeAliasDeclSyntax.self, in: tree, where: { $0.name.text == "Date" })
         }
 
         private func wait(_ call: FunctionCallExprSyntax) -> Swift::String? {

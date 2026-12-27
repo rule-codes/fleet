@@ -27,6 +27,10 @@
             ("let clock = Swift.SuspendingClock()", "SuspendingClock"),
             ("let moment: ContinuousClock.Instant? = nil", "ContinuousClock"),
             ("let end = DispatchTime.now() + 1", "DispatchTime.now"),
+            ("let start = Date()", "Date()"),
+            ("let start = Foundation.Date()", "Date()"),
+            ("let start = Foundation::Date()", "Date()"),
+            ("let start = Date.now", "Date.now"),
             ("try await Task.sleep(for: .seconds(1))", "Task.sleep"),
             ("try await Task<Never, Never>.sleep(nanoseconds: 1)", "Task.sleep"),
             ("Thread.sleep(forTimeInterval: 1)", "Thread.sleep"),
@@ -50,6 +54,11 @@
             #expect(Self.findings("func sleep(_ count: Int) {}\n@Test func `a`() { sleep(1) }").isEmpty)
             #expect(Self.findings("@Test func `a`() async throws { try await clock.sleep(for: .seconds(1)); robot.sleep() }").isEmpty)
             #expect(Self.findings("@Test func `a`() { let clock = Clock.Test(); clock.advance(by: .seconds(1)) }").isEmpty)
+        }
+
+        @Test func `a date with a value and a Date that the file declares are none`() {
+            #expect(Self.findings("@Test func `a`() { let start = Date(timeIntervalSince1970: 0) }").isEmpty)
+            #expect(Self.findings("struct Date {}\n@Test func `a`() { let start = Date() }").isEmpty)
         }
 
         @Test func `a file under an upstream's licence is passed over`() {

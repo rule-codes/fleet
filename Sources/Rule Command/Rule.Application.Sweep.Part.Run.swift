@@ -943,7 +943,7 @@
             guard built.lost == nil else {
                 let reason = built.lost ?? ""
                 let halves = remaining > least ? division.halves(of: plan, without: done).sorted { $0.files < $1.files } : []
-                if halves.isEmpty { notrun(reason) } else { print("the part is divided: \(reason)") }
+                if halves.isEmpty { notrun(Self.verdictless(reason, among: plan.tested.count { !done.contains($0) })) } else { print("the part is divided: \(reason)") }
                 try measured()
                 return halves
             }
@@ -962,6 +962,11 @@
             }
             try measured()
             return [division.part(plan.id, testing: apart)]
+        }
+
+        static func verdictless(_ reason: Swift.String, among repositories: Swift.Int) -> Swift.String {
+            guard repositories > 1, reason.hasPrefix(Built.overdue) else { return reason }
+            return "\(Built.overdue)the part's time ran out on one build of \(repositories) repositories: \(reason.dropFirst(Built.overdue.count))"
         }
 
         static func move(_ folder: Swift.String, to place: Swift.String) throws(Rule::Rule.Error) {

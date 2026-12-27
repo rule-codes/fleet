@@ -80,8 +80,8 @@
                 return .init(seconds: seconds, rounds: rounds, lost: "the build wrote no output for \(command.silence) s: \(line)")
             }
             if case .signaled = run.status {
-                let reason = builds > 1 || !outages.isEmpty ? "the part's time ran out before its build ended" : "the build did not end before the part's deadline"
-                return .init(seconds: seconds, rounds: rounds, lost: "\(reason): \(last)")
+                let reason = builds > 1 || !outages.isEmpty ? "the part's time ran out before its build ended: " : Built.overdue
+                return .init(seconds: seconds, rounds: rounds, lost: "\(reason)\(last)")
             }
             let verdicts = try Rule.Application.Sweep.lines("\(composed)/results.jsonl")
             if case .exited(let code) = run.status, code > 1 || verdicts.isEmpty {
@@ -191,5 +191,9 @@
             let line = Rule::Rule.Composition.Log.plain(text).split(separator: "\n").last { !$0.allSatisfy(\.isWhitespace) }
             return line.map { "\(newest): \(Rule.Application.Sweep.Part.shortened(Swift.String($0.prefix(400))))" }
         }
+    }
+
+    extension Rule.Application.Sweep.Part.Run.Built {
+        static let overdue = "the build did not end before the part's deadline: "
     }
 #endif

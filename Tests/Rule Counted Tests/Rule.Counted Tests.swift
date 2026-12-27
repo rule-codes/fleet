@@ -1839,11 +1839,33 @@
             #expect(suite.text.contains("let count = Self.calls(call, { scheduled = Driver.run(body) }, idle: { _ = Driver.run {} })"))
             #expect(suite.text.contains("count: count > scheduled ? count - scheduled : 0)"))
             #expect(suite.text.contains("@inline(never)\n            static func run(_ body: () async -> Swift.Void) -> Swift.UInt {"))
-            #expect(suite.text.contains("if kind(of: job) != 0 { scheduled.add(1, ordering: .relaxed) }"))
+            #expect(suite.text.contains("if isScheduling { scheduled += 1 }"))
             #expect(suite.text.contains("@_silgen_name(\"$ss11ExecutorJobV4kindAB4KindVvg\")"))
             #expect(!suite.text.contains("@_spi"))
-            #expect(suite.text.contains("final class Driver: TaskExecutor {"))
-            #expect(suite.text.contains("    import Synchronization\n"))
+            #expect(suite.text.contains("final class Driver: TaskExecutor, @unchecked Swift.Sendable {"))
+            #expect(!suite.text.contains("import Synchronization"))
+        }
+
+        @Test
+        func `a type a module nests in another module's type is written with the module`() {
+            let source = """
+                extension Bool {
+                    public struct Cell {
+                        public typealias Value = Bool
+                        public init(_ value: Value) {}
+                        public func read() -> Value { true }
+                    }
+                }
+                public struct Kit { public struct Cell { public init() {} } }
+                """
+            let types = Rule.Counted.types(in: source)
+            let declarations = Rule.Counted.declarations(in: source)
+            let selected = types.selected(among: declarations)
+            #expect(selected == ["Bool.Cell"])
+            let plan = Rule.Counted.plan(declarations, types: types)
+            let suite = Rule.Counted.Suite(module: "Kit", imports: [], plan: plan, selected: selected)
+            #expect(suite.text.contains("Bool.Kit::Cell("))
+            #expect(!suite.text.contains("consume(Bool.Cell("))
         }
 
         static let boxed = """

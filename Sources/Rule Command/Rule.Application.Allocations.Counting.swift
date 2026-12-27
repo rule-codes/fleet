@@ -111,7 +111,15 @@
         }
 
         var suite: Rule::Rule.Counted.Suite {
-            .init(module: module, imports: imports, guarded: guarded + plan.imports, plan: plan, shadowed: shadowed, limit: limit)
+            .init(
+                module: module,
+                imports: imports,
+                guarded: guarded + plan.imports,
+                plan: plan,
+                shadowed: shadowed,
+                selected: types.selected(among: declarations),
+                limit: limit
+            )
         }
 
         var names: Swift.String {
@@ -162,9 +170,10 @@
         var failures: [Swift.String] {
             let unread = unread.map(Rule::Rule.Counted.Records.advice(for:))
             if let broken { return ["the hand-written file of \(library.target) does not compile: \(broken)"] + unread }
-            return halted.map(\.text) + unread + uncounted.filter { $0.reason == Rule::Rule.Counted.Refusal.silent }.map {
-                "the hand-written counted call for \($0.declaration) printed no count"
-            }
+            return halted.map(\.text) + unread
+                + uncounted.filter { $0.reason == Rule::Rule.Counted.Refusal.silent }.map {
+                    "the hand-written counted call for \($0.declaration) printed no count"
+                }
         }
 
         private var everyUncounted: [(declaration: Swift.String, reason: Swift.String, message: Swift.String?)] {

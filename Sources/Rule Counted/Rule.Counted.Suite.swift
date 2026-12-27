@@ -15,10 +15,13 @@
                 guarded: [Swift.String] = [],
                 plan: Rule.Counted.Plan,
                 shadowed: [Swift.String] = [],
+                selected: [Swift.String] = [],
                 limit: Swift.Int = Self.limit
             ) {
                 let nested = Self.nested(in: plan)
-                func written(_ expression: Swift.String) -> Swift.String { Self.aliased(expression, nested) }
+                func written(_ expression: Swift.String) -> Swift.String {
+                    Self.aliased(Self.selecting(selected, of: module, in: expression), nested)
+                }
                 var lines: [Swift.String] = []
                 var owners: [Swift.Int: Swift.String] = [:]
                 func line(_ text: Swift.String, owner: Swift.String? = nil) {
@@ -28,7 +31,7 @@
                     }
                 }
                 line("#if (os(macOS) || os(Linux)) && !DEBUG")
-                for text in Self.imports(of: imports + ["Benchmark", "Dispatch", module, "Synchronization", "Testing"], guarded: guarded) { line(text) }
+                for text in Self.imports(of: imports + ["Benchmark", "Dispatch", module, "Testing"], guarded: guarded) { line(text) }
                 line("")
                 line("    #if os(macOS)")
                 line("        import Apple_Darwin")
@@ -174,15 +177,27 @@
                 line("        /// The executor an async counted body runs on: the calling thread takes each of its jobs in turn,")
                 line("        /// until the body returns. A job that is not a task is one the runtime made to schedule work on this")
                 line("        /// executor, such as an actor's turn, and is counted in `scheduled`.")
-                line("        final class Driver: TaskExecutor {")
-                line("            let jobs = Mutex<[UnownedJob]>([])")
-                line("            let done = Atomic<Swift.Bool>(false)")
-                line("            let scheduled = Atomic<Swift.UInt>(0)")
+                line("        final class Driver: TaskExecutor, @unchecked Swift.Sendable {")
+                line("            /// A lock of Dispatch: Synchronization's names, such as `AtomicRepresentation`, clash with a counted")
+                line("            /// module's own.")
+                line("            private let lock = DispatchSemaphore(value: 1)")
+                line("            private var jobs: [UnownedJob] = []")
+                line("            private var done = false")
+                line("            private var scheduled: Swift.UInt = 0")
+                line("")
+                line("            private func locked<Result>(_ body: () -> Result) -> Result {")
+                line("                lock.wait()")
+                line("                defer { lock.signal() }")
+                line("                return body()")
+                line("            }")
                 line("")
                 line("            func enqueue(_ job: consuming ExecutorJob) {")
                 line("                let job = UnownedJob(job)")
-                line("                if kind(of: job) != 0 { scheduled.add(1, ordering: .relaxed) }")
-                line("                jobs.withLock { $0.append(job) }")
+                line("                let isScheduling = kind(of: job) != 0")
+                line("                locked {")
+                line("                    if isScheduling { scheduled += 1 }")
+                line("                    jobs.append(job)")
+                line("                }")
                 line("            }")
                 line("")
                 line("            /// Not inlined, so an empty idle body takes the same path as a counted one.")
@@ -193,13 +208,13 @@
                 line("                    let driver = Driver()")
                 line("                    Task.detached(executorPreference: driver) {")
                 line("                        await operation()")
-                line("                        driver.done.store(true, ordering: .releasing)")
+                line("                        driver.locked { driver.done = true }")
                 line("                    }")
-                line("                    while !driver.done.load(ordering: .acquiring) {")
-                line("                        let job = driver.jobs.withLock { $0.isEmpty ? nil : $0.removeFirst() }")
+                line("                    while !driver.locked({ driver.done }) {")
+                line("                        let job = driver.locked { driver.jobs.isEmpty ? nil : driver.jobs.removeFirst() }")
                 line("                        if let job { unsafe job.runSynchronously(on: driver.asUnownedTaskExecutor()) }")
                 line("                    }")
-                line("                    return driver.scheduled.load(ordering: .relaxed)")
+                line("                    return driver.locked { driver.scheduled }")
                 line("                }")
                 line("            }")
                 line("        }")
@@ -217,7 +232,10 @@
                 line("        }")
                 if !plan.values.isEmpty { line("") }
                 for value in plan.values {
-                    line("        nonisolated(unsafe) private static let \(value.name): \(Rule.Counted.qualified(value.type)) = \(written(value.expression))", owner: value.name)
+                    line(
+                        "        nonisolated(unsafe) private static let \(value.name): \(Self.selecting(selected, of: module, in: Rule.Counted.qualified(value.type))) = \(written(value.expression))",
+                        owner: value.name
+                    )
                 }
                 for call in plan.calls {
                     line("")
@@ -296,6 +314,28 @@
         }
 
         static func alias(of name: Swift.String) -> Swift.String { "Counted_\(name)" }
+
+        static func selecting(_ paths: [Swift.String], of module: Swift.String, in text: Swift.String) -> Swift.String {
+            func isWord(_ character: Swift.Character?) -> Swift.Bool {
+                character.map { $0.isLetter || $0.isNumber || $0 == "_" } ?? false
+            }
+            return paths.reduce(text) { text, path in
+                guard let dot = path.lastIndex(of: ".") else { return text }
+                let selected = "\(path[...dot])\(module)::\(path[path.index(after: dot)...])"
+                var result = ""
+                var copied = text.startIndex
+                for range in text.ranges(of: path) {
+                    let before = text[..<range.lowerBound]
+                    guard !isWord(before.last), before.last != "." || before.hasSuffix("Swift."),
+                        !isWord(text[range.upperBound...].first)
+                    else { continue }
+                    result += text[copied..<range.lowerBound]
+                    result += selected
+                    copied = range.upperBound
+                }
+                return result + text[copied...]
+            }
+        }
 
         static func imports(of modules: [Swift.String], guarded: [Swift.String]) -> [Swift.String] {
             let modules = Swift.Set(modules)

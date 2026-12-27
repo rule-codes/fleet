@@ -26,6 +26,13 @@
             return shapes[type] != nil || shapes[plain] != nil || aliases[plain] != nil || protocols[plain] != nil
         }
 
+        package func selected(among declarations: [Rule.Counted.Declaration]) -> [Swift.String] {
+            Swift.Set(declarations.compactMap { $0.owner.map(Rule.Counted.plain) }).filter { path in
+                guard let dot = path.firstIndex(of: ".") else { return false }
+                return shapes[path] != nil && shapes[Swift.String(path[..<dot])] == nil
+            }.sorted()
+        }
+
         package func canonical(_ key: Swift.String) -> Swift.String {
             guard !key.contains("<") else { return key }
             var components = key.split(separator: ".").map(Swift.String.init)

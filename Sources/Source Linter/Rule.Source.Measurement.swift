@@ -139,7 +139,7 @@
                 let expectation: Rule::Rule.Source.Artifact.Purpose.Control.Expectation =
                     switch control.expectation {
                     case .clean: .clean
-                    case .findings(let count): .findings(count)
+                    case .findings: .findings(control.expectation.count)
                     }
                 let verdict: Rule::Rule.Source.Artifact.Verdict
                 switch control.coverage {

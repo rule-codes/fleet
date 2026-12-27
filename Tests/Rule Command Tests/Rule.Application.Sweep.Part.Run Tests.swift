@@ -15,6 +15,7 @@
                 of script: Swift.String,
                 silence: Swift.Int = 900,
                 deadline: Swift.Int = 18000,
+                least: Swift.Int = 300,
                 alpha platforms: Swift.String = ""
             ) async throws -> [Swift.String: Sweep::Sweep.Result] {
                 let work = "/tmp/rule-sweep-part-\(Swift.Int.random(in: 0..<1_000_000_000))"
@@ -43,6 +44,7 @@
                 try Rule.Application.Compose.write("#!/bin/sh\nexec /bin/sh \(work)/compose.sh \"$@\"\n", at: "\(work)/rule")
                 try File.System.Metadata.Permissions.set(.executable, at: try Rule.Application.Compose.path("\(work)/rule"))
                 var run = try Rule.Application.Sweep.Part.Run(.init(part: "linux-1", work: work, rule: "\(work)/rule", platform: "linux", deadline: deadline, silence: silence))
+                run.least = least
                 try await run.divide(fleet: "\(work)/fleet", logs: "\(work)/logs")
                 return Swift.Dictionary(uniqueKeysWithValues: run.results.map { ($0.name, $0) })
             }
@@ -82,6 +84,32 @@
                 #expect(details.count == 2)
                 #expect(details.count { $0.hasPrefix("its sources do not compile: ") } == 1)
                 #expect(details.contains("the part's time ran out before its build could start"))
+            }
+
+            @Test
+            func `a half that still builds when the time is spent names the time of the part, not its own build`() async throws {
+                let results = try await Self.results(
+                    of: #"""
+                        if [ -n "$both" ]; then
+                            for name in alpha beta; do printf '{"name":"%s","state":"notrun","detail":"the build was killed (round 1); it may have run out of memory"}\n' $name; done > composed/results.jsonl
+                            exit 1
+                        fi
+                        sleep 60
+                        """#,
+                    deadline: 10,
+                    least: 1
+                )
+                let details = results.values.map(\.detail)
+                #expect(details.count == 2)
+                #expect(details.count { $0.hasPrefix("the part's time ran out before its build ended: ") } == 1)
+                #expect(details.contains("the part's time ran out before its build could start"))
+            }
+
+            @Test
+            func `a first build that has the whole time and does not end names the build`() async throws {
+                let results = try await Self.results(of: "sleep 60", deadline: 4, least: 1)
+                #expect(results.count == 2)
+                #expect(results.values.allSatisfy { $0.detail.hasPrefix("the build did not end before the part's deadline: ") })
             }
 
             @Test

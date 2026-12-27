@@ -51,7 +51,7 @@
                 )
                 guard let outage = Self.outage(run, verdicts: try Rule.Application.Sweep.lines("\(composed)/results.jsonl")) else { break }
                 outages.append(outage)
-                guard outages.count < Rule::Rule.Sweep.Outage.most, remaining > Self.least else { break }
+                guard outages.count < Rule::Rule.Sweep.Outage.most, remaining > least else { break }
                 if outage.detail.contains(Rule::Rule.Sweep.Outage.memory), plan.tested.count(where: { !done.contains($0) }) > 1 { break }
                 print("the build failed by the \(outage.kind), not by a package; it runs again: \(outage.detail)")
                 Rule.Application.Sweep.remove("\(composed)/results.jsonl")
@@ -80,7 +80,8 @@
                 return .init(seconds: seconds, rounds: rounds, lost: "the build wrote no output for \(command.silence) s: \(line)")
             }
             if case .signaled = run.status {
-                return .init(seconds: seconds, rounds: rounds, lost: "the build did not end before the part's deadline: \(last)")
+                let reason = builds > 1 || !outages.isEmpty ? "the part's time ran out before its build ended" : "the build did not end before the part's deadline"
+                return .init(seconds: seconds, rounds: rounds, lost: "\(reason): \(last)")
             }
             let verdicts = try Rule.Application.Sweep.lines("\(composed)/results.jsonl")
             if case .exited(let code) = run.status, code > 1 || verdicts.isEmpty {

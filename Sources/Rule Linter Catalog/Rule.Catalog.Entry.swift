@@ -112,14 +112,14 @@
                 repository: repository ?? control.repository
             )
             var manager = Source.Manager()
-            let fileID = manager.register(
+            let registered = manager.register(
                 fileID: path.portable,
                 filePath: path,
                 content: [Byte](utf8: control.source)
             )
             let tree = Parser.parse(source: control.source)
             let parsed = Lint.Source.Parsed(
-                file: manager.file(for: fileID),
+                file: registered,
                 path: path,
                 tree: tree,
                 converter: SourceLocationConverter(fileName: path.portable, tree: tree),

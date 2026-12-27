@@ -24,9 +24,9 @@
             let tree = Parser.parse(source: source)
             let converter = SourceLocationConverter(fileName: file, tree: tree)
             var manager = Source.Manager()
-            let id = manager.register(fileID: file, filePath: "\(file)", content: [Byte](utf8: source))
+            let registered = manager.register(fileID: file, filePath: "\(file)", content: [Byte](utf8: source))
             let parsed = Lint.Source.Parsed(
-                file: manager.file(for: id),
+                file: registered,
                 path: Path::Path(stringLiteral: file),
                 tree: tree,
                 converter: converter
@@ -91,13 +91,13 @@
             let tree = Parser.parse(source: source)
             let converter = SourceLocationConverter(fileName: "test.swift", tree: tree)
             var manager = Source.Manager()
-            let id = manager.register(
+            let registered = manager.register(
                 fileID: "test.swift",
                 filePath: "test.swift",
                 content: [Byte](utf8: source)
             )
             let parsed = Lint.Source.Parsed(
-                file: manager.file(for: id),
+                file: registered,
                 path: "test.swift",
                 tree: tree,
                 converter: converter

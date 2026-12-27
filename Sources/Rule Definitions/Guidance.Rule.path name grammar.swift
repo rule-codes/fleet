@@ -51,6 +51,13 @@
                 examples: [
                     .breach("concatenated directory", at: "Sources/RuleArchitectureCLI/Command.swift", command),
                     .passes("spaced directory", at: "Sources/Rule Architecture CLI/Command.swift", command),
+                    .passes(
+                        "publisher brand in a directory and a file name",
+                        at: "Sources/Amazon DynamoDB Types/Amazon.DynamoDB.swift",
+                        "extension Amazon { public enum DynamoDB {} }"
+                    ),
+                    .passes("publisher brand directory", at: "Sources/Amazon CloudWatch Logs/Command.swift", command),
+                    .passes("publisher brand file", at: "Sources/WorkOS Types 1/WorkOS.swift", "public enum WorkOS {}"),
                     .passes("out of surface", at: "Plugins/BadPluginName/Plugin.swift", command),
                     .passes("file named after its escaped type path", at: "Sources/ISO 8825/ISO.8825.EncodingRules.swift", escaped),
                     .passes(

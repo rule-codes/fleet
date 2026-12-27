@@ -449,8 +449,8 @@
     }
 
     extension `Lint.Rule Tests`.`compound type name Tests`.Unit {
-        @Test(arguments: ["MessagePack", "LinkedIn"])
-        func `brand tokens MessagePack and LinkedIn are NOT flagged`(brand: Swift::String) {
+        @Test(arguments: ["MessagePack", "LinkedIn", "DynamoDB", "WorkOS", "CloudWatch"])
+        func `a publisher's brand token is NOT flagged`(brand: Swift::String) {
             let findings = `Lint.Rule Tests`.`compound type name Tests`.findings(in: "public enum \(brand) {}")
             #expect(findings.isEmpty, "\(brand)")
         }

@@ -320,8 +320,8 @@
     }
 
     extension `Lint.Rule Tests`.`path name grammar Tests`.Unit {
-        @Test(arguments: ["MessagePack", "LinkedIn"])
-        func `brand tokens MessagePack and LinkedIn name a module folder and a file`(brand: Swift::String) {
+        @Test(arguments: ["MessagePack", "LinkedIn", "DynamoDB", "WorkOS", "CloudWatch"])
+        func `a publisher's brand token names a module folder and a file`(brand: Swift::String) {
             let findings = `Lint.Rule Tests`.`path name grammar Tests`.findings(
                 in: "public enum \(brand) {}",
                 file: "Sources/\(brand) HTTP Client/\(brand).swift"

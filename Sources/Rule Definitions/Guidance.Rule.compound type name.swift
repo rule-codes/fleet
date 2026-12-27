@@ -66,6 +66,11 @@
                         "public struct XUnit {}"
                     ),
                     .passes(
+                        "publisher brands",
+                        at: "Sources/Naming Core/Brands.swift",
+                        "public enum WorkOS {}\nextension Amazon { public enum DynamoDB {}\npublic enum CloudWatch {} }"
+                    ),
+                    .passes(
                         "single token",
                         at: "Sources/Naming Core/SingleTokenType.swift",
                         "public struct Directory {}"

@@ -43,7 +43,7 @@
             var matches: [Lint.Rule.Site] = []
             for type in types {
                 guard counts(type.node) else { continue }
-                topLevelCount += .one
+                topLevelCount = topLevelCount.add.saturating(.one)
                 guard topLevelCount > .one else { continue }
                 matches.append(Lint.Rule.Site(at: type.position))
             }

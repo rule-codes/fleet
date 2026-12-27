@@ -974,9 +974,9 @@
         private mutating func time(_ built: Built, tests: Swift.Int) throws(Rule::Rule.Error) {
             let next = Sweep::Sweep.Timing(
                 part: plan.id,
-                build: Cardinal(UInt(clamping: built.seconds)) + (timing?.build ?? .zero),
-                rounds: Cardinal(UInt(clamping: built.rounds)) + (timing?.rounds ?? .zero),
-                test: Cardinal(UInt(clamping: tests)) + (timing?.test ?? .zero)
+                build: Cardinal(UInt(clamping: built.seconds)).add.saturating(timing?.build ?? .zero),
+                rounds: Cardinal(UInt(clamping: built.rounds)).add.saturating(timing?.rounds ?? .zero),
+                test: Cardinal(UInt(clamping: tests)).add.saturating(timing?.test ?? .zero)
             )
             timing = next
             let text = next.json.serialize() + "\n"

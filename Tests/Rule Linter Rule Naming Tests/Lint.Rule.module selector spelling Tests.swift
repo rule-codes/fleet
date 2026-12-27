@@ -290,4 +290,12 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`module selector spelling Tests`.`Edge Case` {
+        @Test(arguments: [("RFC_6265x", 1), ("RFC_x6265", 1), ("RFC_6265", 0), ("CSS_", 1), ("CSS", 0)])
+        func `a module is a specification's namespace when its last part is a number`(module: Swift::String, count: Swift::Int) {
+            typealias Tests = `Lint.Rule Tests`.`module selector spelling Tests`
+            #expect(Tests.findings("import \(module)\nlet value: \(module).Color? = nil").count == count)
+        }
+    }
 #endif

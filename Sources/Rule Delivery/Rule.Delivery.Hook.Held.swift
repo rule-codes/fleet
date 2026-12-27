@@ -12,7 +12,7 @@
     }
 
     extension Rule.Delivery.Hook.Held {
-        var size: Swift.Int { named.reduce(part.text.count) { $0 + $1.text.count } }
+        var texts: [Swift.String] { [part.text] + named.map(\.text) }
 
         static func all(_ parts: [Rule.Checkout.Answer.Part], named: [Guidance.Fitting], isShown: (Swift.String) -> Swift.Bool) -> [Self] {
             var had = Swift.Set(parts.flatMap(\.judgements))

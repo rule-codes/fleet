@@ -455,4 +455,37 @@
             #expect(findings.isEmpty, "\(brand)")
         }
     }
+
+    extension `Lint.Rule Tests`.`compound type name Tests`.Unit {
+        @Test(arguments: [
+            ("DirectoryWalk", "Directory Walk"), ("IOError", "IO Error"), ("OnceUponATime", "Once Upon A Time"), ("Walk", "Walk"),
+            ("URL", "URL"), ("LinkedIn", "LinkedIn"), ("directoryWalk", "directoryWalk"), ("Path4Walk", "Path4Walk"), ("", ""),
+        ])
+        func `the words of a concatenated name are written apart`(name: Swift::String, words: Swift::String) {
+            #expect(spaced(name) == words)
+        }
+
+        @Test(arguments: [
+            "func walk() { struct DirectoryWalk {} }", "let walk = { struct DirectoryWalk {} }", "var walk: Int { struct DirectoryWalk {}; return 1 }",
+        ])
+        func `a type inside a body is not flagged`(source: Swift::String) {
+            #expect(`Lint.Rule Tests`.`compound type name Tests`.findings(in: source).isEmpty)
+        }
+
+        @Test func `a type nested in a type inside a body is flagged with the nesting advice`() {
+            let findings = `Lint.Rule Tests`.`compound type name Tests`.findings(in: "func walk() { struct Walk { struct DirectoryWalk {} } }")
+            #expect(findings.count == 1)
+            #expect(findings.first?.message.contains("raw identifier with spaces") == false)
+        }
+
+        @Test func `a class that extends a syntax visitor is not flagged`() {
+            typealias Tests = `Lint.Rule Tests`.`compound type name Tests`
+            #expect(Tests.findings(in: "final class DirectoryWalk: SyntaxVisitor {}").isEmpty)
+            #expect(Tests.findings(in: "final class DirectoryWalk: Walk {}").count == 1)
+        }
+
+        @Test func `the keys of a coder are not flagged`() {
+            #expect(`Lint.Rule Tests`.`compound type name Tests`.findings(in: "struct Walk { enum CodingKeys {} }").isEmpty)
+        }
+    }
 #endif

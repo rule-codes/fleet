@@ -111,8 +111,8 @@
             var parts: [Rule.Checkout.Answer.Part] = []
             var cut: [Swift.String] = []
             for part in found.fresh {
-                let size = Held.all(parts + [part], named: found.named, isShown: isShown).reduce(0) { $0 + $1.size }
-                guard cut.isEmpty, parts.isEmpty || size <= Rule.Delivery.limit else {
+                let texts = Held.all(parts + [part], named: found.named, isShown: isShown).flatMap(\.texts)
+                guard cut.isEmpty, parts.isEmpty || texts.joined().count <= Rule.Delivery.limit else {
                     cut.append(part.id)
                     _ = store.first("owed " + part.id, session: session, agent: agent)
                     continue
@@ -140,7 +140,7 @@
                 if let age = kept.age { found.age = Swift.max(found.age ?? .zero, age) }
                 found.unjudged = found.unjudged ?? Rule.Checkout.Answer.Unjudged.message(kept.answer.unjudged, repository: work.checkout.repository)
                 found.named += kept.answer.named
-                if kept.answer.past != .zero, store.first("past " + query, session: session, agent: agent) { found.past += kept.answer.past }
+                if kept.answer.past != .zero, store.first("past " + query, session: session, agent: agent) { found.past.append(kept.answer.past) }
                 found.short += kept.answer.parts.filter { $0.text.count <= 40 }.map(\.id).filter { !found.short.contains($0) }
                 let long = kept.answer.parts.filter { $0.text.count > 40 }
                 let brought = Rule.Checkout.Answer.Part.brought(long, by: texts(work, call: call)) {

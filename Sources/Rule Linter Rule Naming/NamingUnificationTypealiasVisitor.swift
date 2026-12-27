@@ -20,13 +20,10 @@
 
     extension NamingUnificationTypealiasVisitor {
 
-        private func enclosingTypeName(of node: Syntax) -> Swift::String? {
-            var current = node.parent
-            while let candidate = current {
-                if let decl = Lint.Scope.Declaration.implementation(candidate) { return Lint.Scope.Declaration.written(decl) }
-                current = candidate.parent
+        private func enclosingTypeName(of node: TypeAliasDeclSyntax) -> Swift::String? {
+            node.ancestorOrSelf { ancestor in
+                Lint.Scope.Declaration.implementation(ancestor).map { Lint.Scope.Declaration.written($0) }
             }
-            return nil
         }
 
         private func conformsToProtocolDeclaredElsewhere(_ type: Swift::String) -> Swift::Bool {
@@ -41,24 +38,10 @@
             "BitwiseCopyable",
         ]
 
-        private static func isLocal(_ syntax: Syntax) -> Swift::Bool {
-            var current = syntax.parent
-            while let candidate = current {
-                if candidate.is(CodeBlockSyntax.self) || candidate.is(ClosureExprSyntax.self) { return true }
-                if candidate.is(MemberBlockSyntax.self) || candidate.is(SourceFileSyntax.self) { return false }
-                current = candidate.parent
+        private static func holder(of node: TypeAliasDeclSyntax) -> Syntax? {
+            node.ancestorOrSelf { ancestor in
+                ancestor.is(MemberBlockSyntax.self) || ancestor.is(CodeBlockSyntax.self) || ancestor.is(ClosureExprSyntax.self) ? ancestor : nil
             }
-            return false
-        }
-
-        private static func isFileScope(_ syntax: Syntax) -> Swift::Bool {
-            var current = syntax.parent
-            while let candidate = current {
-                if candidate.is(MemberBlockSyntax.self) || candidate.is(CodeBlockSyntax.self) { return false }
-                if candidate.is(SourceFileSyntax.self) { return true }
-                current = candidate.parent
-            }
-            return false
         }
 
         private static let elementNames: Set<Swift::String> = [
@@ -263,54 +246,34 @@
             "Swift", "Synchronization", "Dispatch", "Foundation",
         ]
 
-        private func isElementOfItsMarkup(_ node: TypeAliasDeclSyntax) -> Swift::Bool {
-            let name = Lint.Syntax.Identifier.unescaped(node.name.text)
-            guard let owner = enclosingTypeName(of: Syntax(node)).map({ Swift::String($0.split(separator: ".").last ?? "") })
-            else { return false }
-            return (owner == "SVG" && Self.elementNames.contains(name)) || (owner == "HTML" && Self.markupTagNames.contains(name))
-        }
-
-        private static func isDesignation(_ leaf: Swift::String) -> Swift::Bool {
-            let name = Lint.Syntax.Identifier.unescaped(leaf)
-            return !name.isEmpty && name.allSatisfy(\.isNumber)
+        private static func isElement(_ name: Swift::String, of owner: Swift::String) -> Swift::Bool {
+            switch owner.split(separator: ".").last {
+            case "SVG": elementNames.contains(name)
+            case "HTML": markupTagNames.contains(name)
+            default: false
+            }
         }
 
         func reports(_ node: TypeAliasDeclSyntax) -> Swift::Bool {
-            let lhsName = node.name.text
-            guard let member = node.initializer.value.as(MemberTypeSyntax.self) else { return false }
-            if member.genericArgumentClause != nil { return false }
-            if node.modifiers.contains(where: {
-                $0.name.tokenKind == .keyword(.private) || $0.name.tokenKind == .keyword(.fileprivate)
-            }) || Self.isLocal(Syntax(node)) {
-                return false
-            }
-            let rhsLeaf = member.name.text
-            guard
-                Lint.Syntax.Identifier.unescaped(rhsLeaf).lowercased()
-                    != Lint.Syntax.Identifier.unescaped(lhsName).lowercased()
+            guard let member = node.initializer.value.as(MemberTypeSyntax.self), member.genericArgumentClause == nil,
+                !node.modifiers.contains(where: { [.keyword(.private), .keyword(.fileprivate)].contains($0.name.tokenKind) })
             else { return false }
-            if let baseIdentifier = member.baseType.as(IdentifierTypeSyntax.self),
-                Self.bridgedModules.contains(baseIdentifier.name.text)
-            {
-                return false
+            let name = Lint.Syntax.Identifier.unescaped(node.name.text)
+            let leaf = Lint.Syntax.Identifier.unescaped(member.name.text)
+            guard leaf.lowercased() != name.lowercased(), !Naming.isProtocolSentinel(member.name.text),
+                member.baseType.as(IdentifierTypeSyntax.self).map({ Self.bridgedModules.contains($0.name.text) }) != true
+            else { return false }
+            guard let holder = Self.holder(of: node) else {
+                return !leaf.allSatisfy(\.isNumber) && !Self.elementNames.contains(name)
             }
-            if Naming.isInsideConformingContext(Syntax(node)) { return false }
-            if let owner = enclosingTypeName(of: Syntax(node)),
-                index.witnesses(associatedType: lhsName, on: owner)
-                    || conformsToProtocolDeclaredElsewhere(owner)
-            {
-                return false
-            }
-            if Naming.isProtocolSentinel(rhsLeaf) { return false }
-            if Self.isDesignation(rhsLeaf), Self.isFileScope(Syntax(node)) { return false }
-            if Self.elementNames.contains(Lint.Syntax.Identifier.unescaped(lhsName)), Self.isFileScope(Syntax(node)) {
-                return false
-            }
-            return !isElementOfItsMarkup(node)
+            guard holder.is(MemberBlockSyntax.self), !Naming.isInsideConformingContext(Syntax(node)) else { return false }
+            guard let owner = enclosingTypeName(of: node) else { return true }
+            return !index.witnesses(associatedType: node.name.text, on: owner) && !conformsToProtocolDeclaredElsewhere(owner)
+                && !Self.isElement(name, of: owner)
         }
 
         static func isInternalFileScope(_ node: TypeAliasDeclSyntax) -> Swift::Bool {
-            isFileScope(Syntax(node))
+            holder(of: node) == nil
                 && !node.modifiers.contains(where: {
                     [.keyword(.public), .keyword(.package), .keyword(.open)].contains($0.name.tokenKind)
                 })

@@ -1,8 +1,7 @@
 #if Command && !os(Windows)
-    import Environment
     import File_System
     import Kernel
-    package import Rule
+    import Rule
     import Rule_Shell
     package import Time
 
@@ -19,8 +18,8 @@
     }
 
     extension Rule.Delivery.Store {
-        package static func current(home: Swift.String) -> Rule.Delivery.Store {
-            Self(root: Environment.read("GUIDANCE_DELIVERY_HOME") ?? home + "/.local/state/guidance-delivery", now: Time.Instant.realtime)
+        package static func root(stated: Swift.String?, home: Swift.String) -> Swift.String {
+            stated ?? home + "/.local/state/guidance-delivery"
         }
 
         func path(_ parts: Swift.String...) -> Swift.String { ([root] + parts).joined(separator: "/") }
@@ -30,7 +29,7 @@
                 try File.Directory(validating: folder).create.recursive()
                 return true
             } catch {
-                return Rule.Shell.Disk.isFolder(folder)
+                return false
             }
         }
 
@@ -72,7 +71,7 @@
         func tidy() {
             guard isOlder(path("tidied"), than: .seconds(86_400)) else { return }
             write("", path("tidied"))
-            for (part, days) in [("sessions", 14), ("answers", 30)] {
+            for (part, limit) in [("sessions", Swift.Duration.seconds(1_209_600)), ("answers", .seconds(2_592_000))] {
                 let entries: [File.Directory.Entry]
                 do {
                     entries = try File.Directory(validating: path(part)).entries()
@@ -81,7 +80,7 @@
                 }
                 for entry in entries {
                     let held = path(part, entry.name.description)
-                    if let age = age(held), age > .seconds(days * 86_400) { remove(held) }
+                    if let age = age(held), age > limit { remove(held) }
                 }
             }
         }

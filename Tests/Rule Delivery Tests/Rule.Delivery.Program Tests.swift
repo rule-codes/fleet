@@ -1,5 +1,6 @@
 #if Command && !os(Windows)
     import Byte
+    import Guidance
     import JSON
     import Rule
     @testable import Rule_Delivery
@@ -19,6 +20,7 @@
                 #expect(run("off").status == 0)
                 #expect(run("status").output == "off\n")
                 #expect(run("on").output == "On.\n")
+                #expect(run("status").output == "on\n")
                 #expect(run("back", "sql") == .init(output: "This machine holds no earlier version of sql.\n", status: 1))
                 #expect(run().status == 0)
                 #expect(run("other").status == 2)
@@ -44,6 +46,23 @@
                 let fixture = try Fixture()
                 let program = Rule.Delivery.Program(hook: fixture.hook { _ in nil })
                 #expect(program.run(["hook"]) { payload.utf8.map(Byte.init(bitPattern:)) } == .init())
+            }
+
+            @Test func `a text is turned back by name, and the use is told`() throws {
+                let fixture = try Fixture()
+                let program = Rule.Delivery.Program(hook: fixture.hook { _ in nil })
+                for text in ["one", "two"] { _ = program.hook.store.current(.init(id: "sql", text: text, facts: [])) }
+                #expect(
+                    program.run(["back", "sql"]) { [] }
+                        == .init(output: "sql is shown in version \(Fixture.version("one")) until rule.codes serves another.\n")
+                )
+                let usage = "usage: guidance-delivery off | on | status | back <text> | hook\n"
+                #expect(program.run([]) { [] } == .init(output: usage))
+                #expect(program.run(["back"]) { [] } == .init(output: usage, status: 2))
+                #expect(
+                    program.run(["off"]) { [] }
+                        == .init(output: "Off for every session on this machine, from its next call. `guidance-delivery on` switches it on.\n")
+                )
             }
         }
     }

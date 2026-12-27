@@ -118,52 +118,36 @@
     }
 
     internal func namingWordIsCompound(_ name: Swift::String, words: Naming.Words) -> Bool {
-        if words.contains(name) {
-            return false
-        }
-        if namingCompoundTypeStdlibMethodMirrorCitations[name] != nil {
-            return false
-        }
-        if namingCompoundTypeBrandTokenCitations[name] != nil {
-            return false
-        }
-        if name.contains("_") { return false }
-        guard name.count >= 2 else { return false }
-        let chars = Array(name)
-        guard chars[0].isUppercase else { return false }
-        var words = 1
-        var i = 1
-        while i < chars.count {
-            let previous = chars[chars.index(before: i)]
-            let curr = chars[i]
-            let nextIndex = chars.index(after: i)
-            let next: Swift::Character? = nextIndex < chars.endIndex ? chars[nextIndex] : nil
-            if curr.isUppercase {
-                if previous.isLowercase {
-                    words += 1
-                } else if previous.isUppercase, let next, next.isLowercase {
-                    words += 1
-                }
-            }
-            if words >= 2 { return true }
-            i += 1
+        guard name.first?.isUppercase == true, !name.contains("_"), !words.contains(name),
+            namingCompoundTypeStdlibMethodMirrorCitations[name] == nil, namingCompoundTypeBrandTokenCitations[name] == nil
+        else { return false }
+        var rest = name[...]
+        var previous = rest.popFirst()
+        while let character = rest.popFirst() {
+            if namingStartsWord(character, after: previous, before: rest.first) { return true }
+            previous = character
         }
         return false
     }
 
     package func spaced(_ name: Swift::String) -> Swift::String {
         guard namingWordIsCompound(name, words: []) else { return name }
-        let chars = Array(name)
-        var spaced = Swift::String(chars[0])
-        for i in chars.indices.dropFirst() {
-            let previous = chars[i - 1]
-            let next: Swift::Character? = i + 1 < chars.endIndex ? chars[i + 1] : nil
-            if chars[i].isUppercase, previous.isLowercase || (previous.isUppercase && next?.isLowercase == true) {
-                spaced.append(" ")
-            }
-            spaced.append(chars[i])
+        var words = ""
+        var rest = name[...]
+        while let character = rest.popFirst() {
+            if namingStartsWord(character, after: words.last, before: rest.first) { words.append(" ") }
+            words.append(character)
         }
-        return spaced
+        return words
+    }
+
+    private func namingStartsWord(
+        _ character: Swift::Character,
+        after previous: Swift::Character?,
+        before next: Swift::Character?
+    ) -> Swift::Bool {
+        guard character.isUppercase, let previous else { return false }
+        return previous.isLowercase || (previous.isUppercase && next?.isLowercase == true)
     }
 
     extension NamingCompoundType {
@@ -182,27 +166,15 @@
         }
 
         private static func isLocal(_ syntax: Syntax) -> Swift::Bool {
-            var current = syntax.parent
-            while let candidate = current {
-                if candidate.is(CodeBlockSyntax.self) || candidate.is(ClosureExprSyntax.self)
-                    || candidate.is(AccessorBlockSyntax.self)
-                {
-                    return true
-                }
-                if candidate.is(MemberBlockSyntax.self) || candidate.is(SourceFileSyntax.self) { return false }
-                current = candidate.parent
+            let holder = syntax.ancestorOrSelf { ancestor in
+                ancestor.is(MemberBlockSyntax.self) || ancestor.is(CodeBlockSyntax.self) || ancestor.is(ClosureExprSyntax.self)
+                    || ancestor.is(AccessorBlockSyntax.self) ? ancestor : nil
             }
-            return false
+            return holder?.is(MemberBlockSyntax.self) == false
         }
 
         static func isTopLevel(_ syntax: Syntax) -> Swift::Bool {
-            var current = syntax.parent
-            while let candidate = current {
-                if candidate.is(MemberBlockSyntax.self) { return false }
-                if candidate.is(SourceFileSyntax.self) { return true }
-                current = candidate.parent
-            }
-            return false
+            syntax.ancestorOrSelf { $0.as(MemberBlockSyntax.self) } == nil
         }
     }
 #endif

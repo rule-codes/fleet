@@ -25,17 +25,11 @@
 
     extension `Try Optional Visitor` {
         static func isCleanup(_ syntax: Syntax) -> Swift::Bool {
-            var current = syntax.parent
-            while let candidate = current {
-                if candidate.is(DeferStmtSyntax.self) { return true }
-                if candidate.is(ClosureExprSyntax.self) || candidate.is(FunctionDeclSyntax.self)
-                    || candidate.is(InitializerDeclSyntax.self) || candidate.is(AccessorDeclSyntax.self)
-                {
-                    return false
-                }
-                current = candidate.parent
+            let holder = syntax.ancestorOrSelf { ancestor in
+                ancestor.is(DeferStmtSyntax.self) || ancestor.is(ClosureExprSyntax.self) || ancestor.is(FunctionDeclSyntax.self)
+                    || ancestor.is(InitializerDeclSyntax.self) || ancestor.is(AccessorDeclSyntax.self) ? ancestor : nil
             }
-            return false
+            return holder?.is(DeferStmtSyntax.self) == true
         }
     }
 #endif

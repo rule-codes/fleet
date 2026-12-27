@@ -301,4 +301,42 @@
             #expect(`Lint.Rule Tests`.`unification typealias Tests`.findings(in: source).isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`unification typealias Tests`.`Edge Case` {
+        @Test(arguments: [
+            "private typealias Location = Text.Position", "fileprivate typealias Location = Text.Position",
+            "func walk() { typealias Location = Text.Position }", "let walk = { typealias Location = Text.Position }",
+        ])
+        func `an alias that no other file sees is NOT flagged`(source: String) {
+            #expect(`Lint.Rule Tests`.`unification typealias Tests`.findings(in: source).isEmpty)
+        }
+
+        @Test(arguments: [
+            "internal typealias Location = Text.Position", "protocol Walk { typealias Location = Text.Position }",
+            "func walk() { struct Walk { typealias Location = Text.Position } }",
+            "extension SVG { typealias location = Text.Position }", "extension HTML { typealias location = Text.Position }",
+            "extension Page.Body { typealias div = Text.Position }",
+        ])
+        func `an alias that another file can see IS flagged`(source: String) {
+            #expect(`Lint.Rule Tests`.`unification typealias Tests`.findings(in: source).count == 1)
+        }
+
+        @Test func `an alias of a nested protocol is NOT flagged`() {
+            #expect(`Lint.Rule Tests`.`unification typealias Tests`.findings(in: "typealias Walking = Walk.`Protocol`").isEmpty)
+        }
+
+        @Test func `an element name in a nested namespace of its markup is not a rename bridge`() {
+            #expect(`Lint.Rule Tests`.`unification typealias Tests`.findings(in: "extension W3C.SVG { typealias circle = Shape.Round }").isEmpty)
+        }
+
+        @Test func `the repair leaves a package and an open alias`() throws {
+            for access in ["package", "open"] {
+                let fixture = try Lint.Source.Fixture(files: [
+                    "Package.swift": "let package = Package(name: \"fixture\", targets: [.target(name: \"Core\")])",
+                    "Sources/Core/Alias.swift": "\(access) typealias SourceLocation = Text.Location\n",
+                ])
+                #expect(Lint.Rule.`unification typealias`.repair(fixture.parsed("Sources/Core/Alias.swift")) == .unchanged)
+            }
+        }
+    }
 #endif

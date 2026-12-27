@@ -15,7 +15,7 @@
 
         static func digest(_ text: Swift.String) -> Swift.String {
             let hex = Swift.String(IETF.RFC.`9923`.`FNV-1a`<Swift.UInt64>.hash(text.utf8), radix: 16)
-            return Swift.String(repeating: "0", count: 16 - hex.count) + hex
+            return Swift.String(("000000000000000" + hex).suffix(16))
         }
 
         static func owned(_ remote: Swift.String) -> Rule.Repository.Slug? {

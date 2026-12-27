@@ -151,4 +151,18 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`try optional Tests`.`Edge Case` {
+        @Test func `try? in the clean-up of a function is NOT flagged`() {
+            #expect(`Lint.Rule Tests`.`try optional Tests`.findings(in: "func read() { defer { try? remove() } }").isEmpty)
+        }
+
+        @Test(arguments: [
+            "let remove = { try? file.remove() }", "func remove() { try? file.remove() }", "struct Row { init() { try? file.remove() } }",
+            "struct Row { var one: Int { get { try? file.remove() } } }",
+        ])
+        func `try? in what a clean-up declares is flagged`(declared: String) {
+            #expect(`Lint.Rule Tests`.`try optional Tests`.findings(in: "defer { \(declared) }").count == 1)
+        }
+    }
 #endif

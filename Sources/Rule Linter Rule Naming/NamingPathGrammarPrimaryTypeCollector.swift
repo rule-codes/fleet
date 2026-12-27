@@ -4,38 +4,26 @@
     internal import SwiftSyntax
 
     internal struct NamingPathGrammarPrimaryTypeCollector {
-        var declaresPrimaryType: Swift::Bool = false
-        var paths: Swift::Set<Swift::String> = []
+        let paths: Swift::Set<Swift::String>
 
         init(in tree: SourceFileSyntax) {
-            for item in Lint.Syntax.Conditional.statements(tree.statements) {
-                guard case .decl(let decl) = item.item else { continue }
-                if let extensionDecl = decl.as(ExtensionDeclSyntax.self) {
-                    let base = extensionDecl.extendedType.trimmedDescription.filter { $0 != "`" }
-                    for member in extensionDecl.memberBlock.members where Self.isPrimary(member.decl) {
-                        declaresPrimaryType = true
-                        if let name = Self.name(of: member.decl) { paths.insert("\(base).\(name)") }
-                    }
-                    continue
+            let declarations = Lint.Syntax.Conditional.statements(tree.statements).compactMap { $0.item.as(DeclSyntax.self) }
+            paths = Swift::Set(
+                declarations.flatMap { declaration in
+                    guard let extended = declaration.as(ExtensionDeclSyntax.self) else { return Self.names(of: declaration) }
+                    let base = Self.unescaped(extended.extendedType.trimmedDescription)
+                    return extended.memberBlock.members.flatMap { Self.names(of: $0.decl) }.map { "\(base).\($0)" }
                 }
-                if Self.isPrimary(decl) {
-                    declaresPrimaryType = true
-                    if let name = Self.name(of: decl) { paths.insert(name) }
-                }
-            }
+            )
         }
     }
 
     extension NamingPathGrammarPrimaryTypeCollector {
-        private static func name(of decl: DeclSyntax) -> Swift::String? {
-            Lint.Scope.Declaration.type(decl)?.name.text.filter { $0 != "`" }
-        }
+        private static func unescaped(_ name: Swift::String) -> Swift::String { name.filter { $0 != "`" } }
 
-        private static func isPrimary(_ decl: DeclSyntax) -> Swift::Bool {
-            if let classDecl = decl.as(ClassDeclSyntax.self) {
-                return !Naming.Visitor.extends(classDecl.inheritanceClause)
-            }
-            return Lint.Scope.Declaration.type(decl) != nil
+        private static func names(of declaration: DeclSyntax) -> [Swift::String] {
+            if let type = declaration.as(ClassDeclSyntax.self), Naming.Visitor.extends(type.inheritanceClause) { return [] }
+            return Lint.Scope.Declaration.type(declaration).map { [unescaped($0.name.text)] } ?? []
         }
     }
 #endif

@@ -342,7 +342,6 @@ let package = Package(
             dependencies: [
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
-                .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
                 .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
@@ -388,6 +387,7 @@ let package = Package(
                 .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
                 .product(name: "Process Current", package: "process", condition: .when(traits: ["Command"])),
                 .product(name: "Thread", package: "thread", condition: .when(traits: ["Command"])),
+                .product(name: "Time", package: "time", condition: .when(traits: ["Command"])),
                 .target(name: "Rule"),
                 .target(name: "Rule Delivery"),
                 .target(name: "Rule Hook"),
@@ -613,6 +613,28 @@ let package = Package(
                 .target(name: "Source SwiftLint"),
             ],
             path: "Tests/Rule Tests"
+        ),
+        .testTarget(
+            name: "Source Report Tests",
+            dependencies: [
+                .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
+                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
+                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
+                .target(name: "Source Measurement"),
+                .target(name: "Source Profile"),
+                .target(name: "Source Report"),
+            ]
+        ),
+        .testTarget(
+            name: "Source Execution Tests",
+            dependencies: [
+                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
+                .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
+                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
+                .target(name: "Source Execution"),
+                .target(name: "Source Measurement"),
+                .target(name: "Source Profile"),
+            ]
         ),
         .testTarget(
             name: "Rule CI Canon Tests",

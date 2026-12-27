@@ -47,11 +47,10 @@
         paths: Swift::Set<Swift::String>,
         words: Naming.Words
     ) -> [Swift::String] {
-        var segments = basename.split(separator: ".").map(Swift::String.init)
-        if paths.contains(basename) { segments.removeLast() }
-        return segments.enumerated().compactMap { index, segment in
-            if index > 0, segments[index - 1] == "Swift" { return nil }
-            return namingWordIsCompound(segment, words: words) ? segment : nil
+        let all = basename.split(separator: ".").map(Swift::String.init)
+        let segments = paths.contains(basename) ? all.dropLast() : all[...]
+        return zip([""] + segments, segments).compactMap { previous, segment in
+            previous != "Swift" && namingWordIsCompound(segment, words: words) ? segment : nil
         }
     }
 
@@ -60,31 +59,16 @@
         words: Naming.Words,
         scope: NamingPathGrammarScope
     ) -> Lint.Rule.Repair.Proposal {
-        guard scope == .directoriesAndFiles else { return .unchanged }
         let path = source.path.portable
-        let parts = path.split(separator: "/", omittingEmptySubsequences: true).map(Swift::String.init)
-        guard parts.count >= 2, parts.contains(where: { $0 == "Sources" || $0 == "Tests" }),
-            let filename = parts.last, filename.hasSuffix(".swift")
-        else { return .unchanged }
-        var basename = Swift::String(filename.dropLast(".swift".count))
-        var suffix = ""
-        if let plusIndex = basename.firstIndex(of: "+") {
-            suffix = Swift::String(basename[plusIndex...])
-            basename = Swift::String(basename[basename.startIndex..<plusIndex])
-        }
-        if let whereRange = basename.range(of: " where ") {
-            suffix = Swift::String(basename[whereRange.lowerBound...]) + suffix
-            basename = Swift::String(basename[basename.startIndex..<whereRange.lowerBound])
-        }
+        guard scope == .directoriesAndFiles, let file = Naming.File(path) else { return .unchanged }
         let collector = NamingPathGrammarPrimaryTypeCollector(in: source.tree)
-        guard collector.declaresPrimaryType, collector.paths.count == 1, let declared = collector.paths.first,
-            declared != basename, !declared.contains("/"), !declared.contains(where: \.isWhitespace),
-            !namingPathGrammarCompoundSegments(basename: basename, paths: collector.paths, words: words).isEmpty,
+        guard collector.paths.count == 1, let declared = collector.paths.first,
+            declared != file.stem, !declared.contains(where: { $0 == "/" || $0.isWhitespace }),
+            !namingPathGrammarCompoundSegments(basename: file.stem, paths: collector.paths, words: words).isEmpty,
             namingPathGrammarCompoundSegments(basename: declared, paths: collector.paths, words: words).isEmpty
         else { return .unchanged }
 
-        let directory = path.lastIndex(of: "/").map { Swift::String(path[...$0]) } ?? ""
-        let target = directory + declared + suffix + ".swift"
+        let target = path.dropLast((file.name + ".swift").count) + declared + file.suffix + ".swift"
         let folded = target.lowercased()
         let module = folded.split(separator: "/")
         for other in source.index.imports.keys.map(\.portable) where other != path {
@@ -93,21 +77,22 @@
             let components = candidate.split(separator: "/")
             if components.prefix(2).elementsEqual(module.prefix(2)), components.last == module.last { return .unchanged }
         }
-        guard let moved = try? Path::Path(validating: target) else { return .unchanged }
-        return .edits([.move(from: source.path, to: moved)])
+        do throws(Path::Path.Error) {
+            return .edits([.move(from: source.path, to: try Path::Path(validating: Swift::String(target)))])
+        } catch {
+            return .unchanged
+        }
     }
 
     internal func namingPathGrammarDirectoryIsExempt(_ segment: Swift::String) -> Swift::Bool {
-        if segment.hasSuffix(".docc") { return true }
-        if segment == ".snapshots" { return true }
-        return false
+        segment.hasSuffix(".docc") || segment == ".snapshots"
     }
 
     internal func namingPathGrammarSnapshotDirectoryIsInvalid(
         _ segment: Swift::String
     ) -> Swift::Bool {
         guard segment != ".snapshots" else { return false }
-        return segment.filter { $0.isLetter }.lowercased() == "snapshots"
+        return segment.filter(\.isLetter).lowercased() == "snapshots"
     }
 
     internal func namingPathGrammarCompoundWords(
@@ -122,11 +107,8 @@
         among files: [Swift::String]
     ) -> Swift::Bool {
         guard stem.hasSuffix(" Tests") else { return false }
-        let name = stem.dropLast(" Tests".count) + ".swift"
-        return files.contains { file in
-            let parts = file.split(separator: "/")
-            return parts.contains("Sources") && parts.last.map { $0 == name } == true
-        }
+        let name = "/" + stem.dropLast(" Tests".count) + ".swift"
+        return files.contains { $0.hasSuffix(name) && $0.split(separator: "/").contains("Sources") }
     }
 
     private func namingPathGrammarSites(
@@ -136,13 +118,7 @@
         words: Naming.Words,
         scope: NamingPathGrammarScope
     ) -> [Lint.Rule.Site] {
-        let parts = path.portable.split(separator: "/", omittingEmptySubsequences: true).map(Swift::String.init)
-        guard parts.count >= 2 else { return [] }
-        guard let rootIndex = parts.firstIndex(where: { $0 == "Sources" || $0 == "Tests" })
-        else { return [] }
-        guard let filename = parts.last else { return [] }
-        guard filename.hasSuffix(".swift") else { return [] }
-
+        guard let file = Naming.File(path.portable) else { return [] }
         var sites: [Lint.Rule.Site] = []
         func emit(_ name: Swift::String, _ values: [Swift::String: Swift::String]) {
             let site = Lint.Rule.Site(at: AbsolutePosition(utf8Offset: 0), case: name, values)
@@ -150,9 +126,7 @@
             sites.append(site)
         }
 
-        let firstDirectory = parts.index(after: rootIndex)
-        let fileIndex = parts.index(before: parts.endIndex)
-        for segment in parts[firstDirectory..<fileIndex] {
+        for segment in file.directories {
             if namingPathGrammarSnapshotDirectoryIsInvalid(segment) {
                 emit("snapshot directory", ["segment": segment])
                 continue
@@ -171,19 +145,13 @@
             }
         }
 
-        guard scope == .directoriesAndFiles else { return sites }
-        var basename = Swift::String(filename.dropLast(".swift".count))
-        if parts[rootIndex] == "Tests", namingPathGrammarNamesSourceFile(test: basename, among: files) { return sites }
-        if let plusIndex = basename.firstIndex(of: "+") {
-            basename = Swift::String(basename[basename.startIndex..<plusIndex])
+        guard scope == .directoriesAndFiles, !file.isTest || !namingPathGrammarNamesSourceFile(test: file.name, among: files) else {
+            return sites
         }
-        if let whereRange = basename.range(of: " where ") {
-            basename = Swift::String(basename[basename.startIndex..<whereRange.lowerBound])
-        }
-        let collector = NamingPathGrammarPrimaryTypeCollector(in: tree)
-        guard collector.declaresPrimaryType else { return sites }
-        for segment in namingPathGrammarCompoundSegments(basename: basename, paths: collector.paths, words: words) {
-            emit("file name", ["segment": segment, "basename": Swift::String(filename.dropLast(".swift".count))])
+        let paths = NamingPathGrammarPrimaryTypeCollector(in: tree).paths
+        guard !paths.isEmpty else { return sites }
+        for segment in namingPathGrammarCompoundSegments(basename: file.stem, paths: paths, words: words) {
+            emit("file name", ["segment": segment, "basename": file.name])
         }
         return sites
     }

@@ -12,20 +12,17 @@
     }
 
     private func namingMacroExpansionShortNameIsMessage(_ node: StringLiteralExprSyntax) -> Swift::Bool {
-        var current = Syntax(node).parent
-        while let candidate = current, !candidate.is(CodeBlockItemSyntax.self) {
-            if candidate.is(ThrowStmtSyntax.self) { return true }
-            if let argument = candidate.as(LabeledExprSyntax.self), argument.label?.text == "message" { return true }
-            if let call = candidate.as(FunctionCallExprSyntax.self) {
-                let callee =
-                    call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text
-                    ?? call.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text
-                    ?? ""
-                if ["Message", "Diagnostic", "Error"].contains(where: { callee.hasSuffix($0) }) { return true }
+        let found = node.ancestorOrSelf { ancestor -> Syntax? in
+            if let argument = ancestor.as(LabeledExprSyntax.self) { return argument.label?.text == "message" ? ancestor : nil }
+            guard let call = ancestor.as(FunctionCallExprSyntax.self) else {
+                return ancestor.is(ThrowStmtSyntax.self) || ancestor.is(CodeBlockItemSyntax.self) ? ancestor : nil
             }
-            current = candidate.parent
+            let callee =
+                call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName
+                ?? call.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName
+            return ["Message", "Diagnostic", "Error"].contains { callee?.text.hasSuffix($0) == true } ? ancestor : nil
         }
-        return false
+        return found?.is(CodeBlockItemSyntax.self) == false
     }
 
     private func namingMacroExpansionShortNameGeneratedSource(
@@ -52,45 +49,49 @@
         delimiter: Swift::String
     ) -> Swift::String {
         let escape = "\\" + delimiter
-        guard text.contains(escape) else { return text }
-        var result = ""
-        var rest = Swift::Substring(text)
-        while let range = rest.firstRange(of: escape) {
-            result += rest[..<range.lowerBound]
-            rest = rest[range.upperBound...]
-            guard let next = rest.first else {
-                result += escape
-                break
-            }
-            rest = rest.dropFirst()
-            switch next {
+        var parts = Swift::ArraySlice(text.split(separator: escape, omittingEmptySubsequences: false))
+        var result = parts.prefix(1).joined()
+        parts = parts.dropFirst()
+        while var part = parts.popFirst() {
+            switch part.popFirst() {
+            case nil:
+                part = "\\" + delimiter + parts.prefix(1).joined()
+                parts = parts.dropFirst()
+
+            case "\\": result += "\\"
             case "n": result += "\n"
             case "t": result += "\t"
             case "r": result += "\r"
             case "0": result += "\0"
-            case "\\", "\"", "'": result.append(next)
+            case "\"": result += "\""
+            case "'": result += "'"
 
             case "u":
-                guard rest.first == "{", let close = rest.firstIndex(of: "}"),
-                    let value = Swift::UInt32(rest[rest.index(after: rest.startIndex)..<close], radix: 16),
+                let digits = part.dropFirst().prefix { $0 != "}" }
+                let after = part.dropFirst().dropFirst(digits.count)
+                if part.first == "{", after.first == "}", let value = Swift::UInt32(digits, radix: 16),
                     let scalar = Swift::Unicode.Scalar(value)
-                else {
+                {
+                    result.unicodeScalars.append(scalar)
+                    part = after.dropFirst()
+                } else {
                     result += escape + "u"
-                    continue
                 }
-                result.unicodeScalars.append(scalar)
-                rest = rest[rest.index(after: close)...]
 
-            default:
-                result += " "
+            default: result += " "
             }
+            result += part
         }
-        result += rest
         return result
     }
 
     private func namingMacroExpansionShortNameAliases(in source: Swift::String) -> [Swift::String] {
-        source.matches(of: /typealias\s+(\w+)\s*=/).map { Swift::String($0.output.1) }
+        source.split(separator: "typealias", omittingEmptySubsequences: false).dropFirst().compactMap { rest in
+            let spaced = rest.drop(while: \.isWhitespace)
+            let name = spaced.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+            let isAlias = rest.first?.isWhitespace == true && spaced.dropFirst(name.count).first { !$0.isWhitespace } == "="
+            return isAlias ? Swift::String(name) : nil
+        }
     }
 
     extension NamingMacroExpansionShortNameFinder {

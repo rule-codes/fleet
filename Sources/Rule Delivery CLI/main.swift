@@ -8,6 +8,7 @@
     import Rule_Delivery
     import Rule_Hook
     import Thread
+    import Time
 
     let home = Environment.read("HOME") ?? "/"
     let arguments = Swift.Array(CommandLine.arguments.dropFirst())
@@ -19,7 +20,11 @@
             Process.Exit.now(0)
         }
     }
-    let hook = Rule.Delivery.Hook(store: .current(home: home), home: home, ask: Rule.Delivery.Host.ask)
+    let root = Rule.Delivery.Store.root(stated: Environment.read("GUIDANCE_DELIVERY_HOME"), home: home)
+    let address = Rule.Delivery.Host.address(stated: Environment.read("RULE_GUIDANCE"))
+    let hook = Rule.Delivery.Hook(store: .init(root: root, now: Time.Instant.realtime), home: home) { query, limit in
+        Rule.Delivery.Host.ask(address + "?" + query, within: limit, by: "/usr/bin/curl")
+    }
     let outcome = Rule.Delivery.Program(hook: hook).run(arguments) {
         do throws(Console.Input.Error) {
             return try Console.Input.bytes()

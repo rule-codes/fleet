@@ -366,4 +366,71 @@
             #expect(Lint.Rule.`path name grammar`.observe(parsed, .warning).findings.count == count, "\(test)")
         }
     }
+
+    extension `Lint.Rule Tests`.`path name grammar Tests`.`Edge Case` {
+        static func messages(_ file: Swift::String, _ source: Swift::String = "extension A { struct B {} }") -> [Swift::String] {
+            `Lint.Rule Tests`.`path name grammar Tests`.findings(in: source, file: file).map(\.message)
+        }
+
+        @Test func `a file named with dots alone, after a type of that name, is read to its end`() {
+            #expect(Self.messages("Sources/A/..swift", "struct `.` {}").isEmpty)
+        }
+
+        @Test func `a folder is reported once, with each of its concatenated words`() throws {
+            #expect(Self.messages("Sources/FooBar/FooBar/A.B.swift").count == 1)
+            let one = try #require(Self.messages("Sources/FooBar Baz/A.B.swift").first)
+            #expect(one.contains("word 'FooBar'"))
+            let two = try #require(Self.messages("Sources/FooBar BazQux/A.B.swift").first)
+            #expect(two.contains("words 'FooBar', 'BazQux'"))
+        }
+
+        @Test(arguments: [
+            ("Sources/A/FooBar where X == Y.swift", 1), ("Sources/A/A.B where FooBar == Y.swift", 0), ("Sources/A/A.B+FooBar.swift", 0),
+            ("Sources/A/Swift.FooBar.swift", 0), ("Sources/A/FooBar.txt", 0), ("Sources/FooBar.swift", 1), ("Sources/A/Sources/A.B.swift", 0),
+        ])
+        func `the words of a file name up to its condition or its addition are read`(file: Swift::String, count: Swift::Int) {
+            #expect(Self.messages(file).count == count)
+        }
+
+        @Test func `a class that extends a syntax visitor gives its file no name to follow`() {
+            #expect(Self.messages("Sources/A/FooBar.swift", "final class Walk: SyntaxVisitor {}").isEmpty)
+            #expect(Self.messages("Sources/A/FooBar.swift", "final class Walk {}").count == 1)
+            #expect(Self.messages("Sources/A/FooBar.swift", "extension A { final class Walk: SyntaxVisitor {} }").isEmpty)
+            #expect(Self.messages("Sources/A/FooBar.swift", "let a = 1\nprint(a)").isEmpty)
+        }
+
+        @Test func `the examples of both rules hold`() {
+            for rule in [Lint.Rule.`path name grammar`, Lint.Rule.`path name grammar of directories`] {
+                for outcome in rule.outcomes() { #expect(outcome.holds, "\(outcome)") }
+            }
+        }
+
+        @Test func `the rule of directories alone reads no file name`() {
+            let source = Lint.Source.parsed(from: "struct A {}", file: "Sources/FooBar/BazQux.swift")
+            #expect(Lint.Rule.`path name grammar of directories`.observe(source, .warning).findings.count == 1)
+        }
+
+        @Test(arguments: [
+            ("Tests/A Tests/FooBar Tests.swift", "Sources/A/FooBar.swift", 0), ("Tests/A Tests/FooBar Tests.swift", "Tests/A/FooBar.swift", 1),
+            ("Tests/A Tests/FooBar Tests.swift", "Sources/A/XFooBar.swift", 1), ("Tests/A Tests/FooBarTested.swift", "Sources/A/FooBar.swift", 1),
+            ("Sources/A/FooBar Tests.swift", "Sources/B/FooBar.swift", 1),
+        ])
+        func `only a test file takes the name of a source file`(file: Swift::String, other: Swift::String, count: Swift::Int) {
+            let source = "struct Probe {}"
+            let control = Lint.Rule.Control(
+                id: "probe",
+                source: source,
+                path: Path::Path(stringLiteral: file),
+                expectation: .clean,
+                files: [Path::Path(stringLiteral: other): "extension Clip {}"]
+            )
+            let parsed = Lint.Source.parsed(
+                from: source,
+                file: Lint.Source.Name(file),
+                path: Path::Path(stringLiteral: file),
+                index: control.index(tree: Parser.parse(source: source)) { Parser.parse(source: $0) }
+            )
+            #expect(Lint.Rule.`path name grammar`.observe(parsed, .warning).findings.count == count)
+        }
+    }
 #endif

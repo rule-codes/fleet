@@ -13,433 +13,278 @@
                 guard report.scope == .workspace else { throw .partial }
                 guard report.references.isEmpty else { throw .references }
                 guard report.commitment == commitment else { throw .commitment }
-                guard !commitment.subjects.isEmpty else { throw .subjects }
-                let identities = commitment.subjects.map(\.identity)
-                guard Set(identities).count == identities.count,
-                    report.subjects == commitment.subjects
+                guard !commitment.subjects.isEmpty, Self.isUnique(commitment.subjects.map(\.identity)), report.subjects == commitment.subjects
                 else { throw .subjects }
-                let engineIDs = commitment.engines.map(\.id)
-                guard Set(engineIDs).count == engineIDs.count,
-                    commitment.engines.allSatisfy({
-                        !$0.artifactKinds.isEmpty
-                            && Set($0.artifactKinds).count == $0.artifactKinds.count
-                    })
-                else { throw .commitment }
-                let engines = Dictionary(commitment.engines.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                let artifacts = Dictionary(
-                    grouping: commitment.subjects.flatMap { subject in
-                        subject.artifacts.map { (key: Self.key(subject.identity, $0.path), artifact: $0) }
-                    },
-                    by: \.key
-                ).mapValues { $0.map(\.artifact) }
-                let ruleIDs = commitment.rules.map(\.id)
-                let committedControls = commitment.rules.flatMap { rule in
-                    rule.controls.map { (identity: $0, rule: rule.id) }
-                }
-                let measuredRuleIDs = Set(commitment.requirements.flatMap(\.rules))
-                guard Set(ruleIDs).count == ruleIDs.count,
-                    commitment.rules.allSatisfy({ rule in
-                        guard let engine = engines[rule.id.engine] else { return false }
-                        return engineIDs.contains(rule.id.engine)
-                            && Set(rule.controls).count == rule.controls.count
-                            && rule.controls.allSatisfy({ !$0.isEmpty })
-                            && (!measuredRuleIDs.contains(rule.id)
-                                || engine.controlPolicy == .transitionalExternal
-                                || !rule.controls.isEmpty)
-                    }),
-                    Set(committedControls.map(\.identity)).count == committedControls.count
-                else { throw .commitment }
-                let predicateIDs = commitment.predicates.map(\.id)
-                guard Set(predicateIDs).count == predicateIDs.count,
-                    commitment.predicates.allSatisfy({
-                        !$0.artifactKinds.isEmpty
-                            && Set($0.artifactKinds).count == $0.artifactKinds.count
-                            && engineIDs.contains($0.id.engine)
-                            && ruleIDs.contains($0.id)
-                    })
-                else { throw .commitment }
-                let predicates = Dictionary(
-                    commitment.predicates.map { ($0.id, $0) },
-                    uniquingKeysWith: { first, _ in first }
-                )
-                let subjectIDs = Set(identities)
-                let requirementKeys = commitment.requirements.map {
-                    "\($0.subject)\u{0}\($0.engine.token)"
-                }
-                guard Set(requirementKeys).count == requirementKeys.count else { throw .commitment }
-                for requirement in commitment.requirements {
-                    guard subjectIDs.contains(requirement.subject),
-                        engineIDs.contains(requirement.engine),
-                        !requirement.artifacts.isEmpty,
-                        Set(requirement.artifacts).count == requirement.artifacts.count,
-                        !requirement.rules.isEmpty,
-                        Set(requirement.rules).count == requirement.rules.count,
-                        requirement.rules.allSatisfy({ $0.engine == requirement.engine }),
-                        requirement.rules.allSatisfy(ruleIDs.contains),
-                        let engine = engines[requirement.engine],
-                        requirement.artifacts.allSatisfy({ path in
-                            artifacts[Self.key(requirement.subject, path)]?
-                                .contains(where: { engine.artifactKinds.contains($0.kind) }) == true
-                        })
-                    else { throw .commitment }
-                }
-                var predicateArtifactKeys: [Swift.String] = []
-                for requirement in commitment.predicateRequirements {
-                    guard subjectIDs.contains(requirement.subject),
-                        !requirement.artifacts.isEmpty,
-                        Set(requirement.artifacts).count == requirement.artifacts.count,
-                        !requirement.predicates.isEmpty,
-                        Set(requirement.predicates).count == requirement.predicates.count,
-                        requirement.predicates.allSatisfy(predicateIDs.contains),
-                        requirement.artifacts.allSatisfy({ path in
-                            guard let artifact = artifacts[Self.key(requirement.subject, path)]?.first else {
-                                return false
-                            }
-                            return requirement.predicates.allSatisfy { predicateID in
-                                predicates[predicateID]?.artifactKinds.contains(artifact.kind) == true
-                            }
-                        })
-                    else { throw .commitment }
-                    predicateArtifactKeys.append(
-                        contentsOf: requirement.artifacts.map { Self.key(requirement.subject, $0) }
-                    )
-                }
-                guard Set(predicateArtifactKeys).count == predicateArtifactKeys.count else {
-                    throw .commitment
-                }
-                let usedEngines = Set(commitment.requirements.map(\.engine))
-                    .union(commitment.predicates.map(\.id.engine))
-                let usedRules = Set(commitment.requirements.flatMap(\.rules))
-                    .union(commitment.predicateRequirements.flatMap(\.predicates))
-                guard usedEngines == Set(engineIDs), usedRules == Set(ruleIDs),
-                    Set(commitment.predicateRequirements.flatMap(\.predicates)) == Set(predicateIDs)
-                else { throw .commitment }
-
-                let artifactControls = commitment.subjects.flatMap { subject in
-                    subject.artifacts.compactMap {
-                        artifact
-                            -> (
-                                identity: Swift.String, rule: Rule::Rule.Source.Check.ID, subject: Swift.String,
-                                path: Git.Path
-                            )? in
-                        guard case .control(let control) = artifact.purpose else { return nil }
-                        return (control.identity, control.predicate, subject.identity, artifact.path)
-                    }
-                }
-                let committedKeys = Set(committedControls.map { Self.key($0.identity, $0.rule) })
-                let artifactControlsByKey = Dictionary(
-                    artifactControls.map { (Self.key($0.identity, $0.rule), $0) },
-                    uniquingKeysWith: { first, _ in first }
-                )
-                guard Set(artifactControls.map(\.identity)).count == artifactControls.count,
-                    artifactControlsByKey.keys.allSatisfy(committedKeys.contains),
-                    committedControls.filter({ !measuredRuleIDs.contains($0.rule) }).allSatisfy({
-                        artifactControlsByKey[Self.key($0.identity, $0.rule)] != nil
-                    })
-                else { throw .commitment }
-                let reportControls = Dictionary(grouping: report.controls) { Self.key($0.identity, $0.rule) }
-                guard report.controls.count == committedControls.count,
-                    Set(report.controls.map(\.identity)).count == report.controls.count,
-                    reportControls.keys.allSatisfy(committedKeys.contains)
-                else { throw .coverage("control evidence") }
-                let transportedControls = report.measurements.flatMap(\.controls)
-                let transported = Dictionary(grouping: transportedControls) { Self.key($0.identity, $0.rule) }
-                guard
-                    report.controls.filter({ measuredRuleIDs.contains($0.rule) }).allSatisfy({ expected in
-                        transported[Self.key(expected.identity, expected.rule)]?
-                            .contains(where: { Self.same($0, expected) }) == true
-                    }),
-                    transportedControls.allSatisfy({ measured in
-                        reportControls[Self.key(measured.identity, measured.rule)]?
-                            .contains(where: { Self.same(measured, $0) }) == true
-                    }),
-                    report.measurements.allSatisfy({ measurement in
-                        Set(measurement.controls.map(\.identity)).count == measurement.controls.count
-                    })
-                else { throw .coverage("transported control evidence") }
-                for control in committedControls {
-                    let evidence = reportControls[Self.key(control.identity, control.rule)] ?? []
-                    guard evidence.count == 1, let measured = evidence.first, measured.actualFindings >= 0
-                    else { throw .coverage(control.identity) }
-                    if let artifactControl = artifactControlsByKey[Self.key(control.identity, control.rule)] {
-                        guard
-                            let artifact = artifacts[Self.key(artifactControl.subject, artifactControl.path)]?.first,
-                            case .control(let declaration) = artifact.purpose,
-                            measured.expectation == declaration.expectation
-                        else { throw .coverage(control.identity) }
-                    }
-                    let expectedFindings: Swift.Int
-                    switch measured.expectation {
-                    case .clean:
-                        expectedFindings = 0
-
-                    case .findings(let count):
-                        guard count > 0 else { throw .commitment }
-                        expectedFindings = count
-                    }
-                    switch measured.verdict {
-                    case .clean:
-                        guard measured.actualFindings == expectedFindings else {
-                            throw .coverage(control.identity)
-                        }
-
-                    case .findings(let reasons):
-                        guard measured.actualFindings != expectedFindings, !reasons.isEmpty else {
-                            throw .coverage(control.identity)
-                        }
-
-                    case .unmeasured:
-                        throw .coverage(control.identity)
-                    }
-                }
-
-                let measurementsBySubject = Dictionary(grouping: report.measurements, by: \.subject.identity)
-                let requirementsBySubject = Dictionary(grouping: commitment.requirements, by: \.subject)
-                let predicatesByArtifact = Dictionary(
-                    grouping: commitment.predicateRequirements.flatMap { requirement in
-                        requirement.artifacts.flatMap { path in
-                            requirement.predicates.map { (key: Self.key(requirement.subject, path), predicate: $0) }
-                        }
-                    },
-                    by: \.key
-                ).mapValues { $0.map(\.predicate) }
-                let evidenceByPredicate = Dictionary(grouping: report.artifacts) {
-                    Self.key(Self.key($0.subject, $0.artifact.path), $0.predicate)
-                }
-                for subject in commitment.subjects {
-                    let paths = subject.artifacts.map(\.path)
-                    guard !paths.isEmpty, Set(paths).count == paths.count,
-                        subject.artifacts.allSatisfy({ !$0.digest.hex.isEmpty })
-                    else {
-                        throw .artifacts(subject.identity)
-                    }
-                    for artifact in subject.artifacts {
-                        if case .generatedPolicy = artifact.purpose,
-                            case .authored = artifact.provenance
-                        {
-                            throw .artifacts(subject.identity)
-                        }
-                        if case .control(let control) = artifact.purpose,
-                            control.identity.isEmpty
-                        {
-                            throw .artifacts(subject.identity)
-                        }
-                        guard case .generated(let binding) = artifact.provenance else { continue }
-                        guard !binding.owner.identity.isEmpty,
-                            subjectIDs.contains(binding.owner.identity),
-                            !binding.input.isEmpty,
-                            !binding.revision.value.isEmpty,
-                            !binding.digest.hex.isEmpty
-                        else { throw .artifacts(subject.identity) }
-                    }
-                    let measurements = measurementsBySubject[subject.identity] ?? []
-                    let requirements = requirementsBySubject[subject.identity] ?? []
-                    let measurementsByEngine = Dictionary(grouping: measurements, by: \.engine)
-                    for requirement in requirements {
-                        let artifacts = subject.artifacts.filter {
-                            requirement.artifacts.contains($0.path)
-                        }
-                        let matching = measurementsByEngine[requirement.engine] ?? []
-                        guard matching.count == 1, let measurement = matching.first else {
-                            throw .engines(subject.identity)
-                        }
-                        guard measurement.subject == subject else {
-                            throw .coverage("\(subject.identity): the measurement names another subject than the commitment")
-                        }
-                        guard
-                            measurement.files
-                                == Self.absolute(
-                                    artifacts.map { $0.path },
-                                    under: subject.root
-                                )
-                        else {
-                            throw .coverage("\(subject.identity): the files measured for \(requirement.engine.token) differ from the files committed")
-                        }
-                        guard Set(measurement.rules.active) == Set(requirement.rules),
-                            measurement.rules.active.count == requirement.rules.count
-                        else {
-                            throw .coverage("\(subject.identity): the rules active for \(requirement.engine.token) differ from the rules committed")
-                        }
-                        try Self.validate(measurement)
-                    }
-                    let requiredEngines = Set(requirements.map(\.engine))
-                    guard Set(measurements.map(\.engine)) == requiredEngines else {
-                        throw .engines(subject.identity)
-                    }
-
-                    let requiredPaths = Set(requirements.flatMap(\.artifacts))
-                    for artifact in subject.artifacts {
-                        let engineCoverage = requiredPaths.contains(artifact.path)
-                        let controlCoverage: Swift.Bool =
-                            if case .control(let control) = artifact.purpose {
-                                reportControls[Self.key(control.identity, control.predicate)] != nil
-                            } else {
-                                false
-                            }
-                        let requiredPredicateIDs = predicatesByArtifact[Self.key(subject.identity, artifact.path)] ?? []
-                        guard engineCoverage || controlCoverage || !requiredPredicateIDs.isEmpty else {
-                            throw .artifacts(subject.identity)
-                        }
-                        for predicate in requiredPredicateIDs {
-                            let evidence =
-                                (evidenceByPredicate[
-                                    Self.key(Self.key(subject.identity, artifact.path), predicate)
-                                ] ?? []).filter { $0.artifact == artifact }
-                            guard evidence.count == 1, let measured = evidence.first else {
-                                throw .artifacts(subject.identity)
-                            }
-                            if case .unmeasured = measured.verdict {
-                                throw .artifacts(subject.identity)
-                            }
-                            switch measured.verdict {
-                            case .clean:
-                                guard measured.actual == measured.expected else {
-                                    throw .artifacts(subject.identity)
-                                }
-
-                            case .findings:
-                                guard measured.actual != measured.expected else {
-                                    throw .artifacts(subject.identity)
-                                }
-
-                            case .unmeasured:
-                                break
-                            }
-                            if case .findings(let reasons) = measured.verdict, reasons.isEmpty {
-                                throw .artifacts(subject.identity)
-                            }
-                        }
-                    }
-                }
-                guard report.measurements.count == commitment.requirements.count else {
-                    throw .engines("unexpected measurement")
-                }
-                let expectedEvidence = commitment.subjects.flatMap { subject in
-                    subject.artifacts.flatMap { artifact in
-                        (predicatesByArtifact[Self.key(subject.identity, artifact.path)] ?? [])
-                            .map { (subject.identity, artifact, $0) }
-                    }
-                }
-                guard report.artifacts.count == expectedEvidence.count else {
-                    throw .artifacts("unexpected evidence")
-                }
+                try Self.validate(commitment)
+                try Self.validate(controls: report, commitment)
+                try Self.validate(subjects: report, commitment)
                 self.report = report
             }
         }
     }
 
     extension Rule.Source.Report.Complete {
+        private static func isUnique<Element: Swift.Hashable>(_ elements: [Element]) -> Swift.Bool {
+            Swift.Set(elements).count == elements.count
+        }
+
+        private static func isListed<Element: Swift.Hashable>(_ elements: [Element]) -> Swift.Bool {
+            !elements.isEmpty && isUnique(elements)
+        }
+
+        private static func indexed<Key: Swift.Hashable, Value>(_ values: [Value], by key: (Value) -> Key) -> [Key: Value] {
+            Swift.Dictionary(grouping: values, by: key).compactMapValues(\.first)
+        }
+
+        private static func artifacts(
+            _ commitment: Rule::Rule.Source.Report.Commitment
+        ) -> [Swift.String: Rule::Rule.Source.Artifact] {
+            indexed(commitment.subjects.flatMap { subject in subject.artifacts.map { (key: key(subject.identity, $0.path), artifact: $0) } }, by: \.key)
+                .mapValues(\.artifact)
+        }
+
+        private static func validate(_ commitment: Rule::Rule.Source.Report.Commitment) throws(Error) {
+            guard isUnique(commitment.engines.map(\.id)), commitment.engines.allSatisfy({ isListed($0.artifactKinds) }),
+                isUnique(commitment.rules.map(\.id)), isUnique(commitment.predicates.map(\.id))
+            else { throw .commitment }
+            let engines = indexed(commitment.engines) { $0.id }
+            let predicates = indexed(commitment.predicates) { $0.id }
+            let rules = Swift.Set(commitment.rules.map(\.id))
+            let measured = Swift.Set(commitment.requirements.flatMap(\.rules))
+            let controls = commitment.rules.flatMap(\.controls)
+            guard isUnique(controls), !controls.contains(""),
+                commitment.rules.allSatisfy({ rule in
+                    guard let engine = engines[rule.id.engine] else { return false }
+                    return !measured.contains(rule.id) || engine.controlPolicy == .transitionalExternal || !rule.controls.isEmpty
+                }),
+                commitment.predicates.allSatisfy({ isListed($0.artifactKinds) && rules.contains($0.id) })
+            else { throw .commitment }
+
+            let artifacts = artifacts(commitment)
+            guard isUnique(commitment.requirements.map { $0.subject + "\u{0}" + $0.engine.token }),
+                commitment.requirements.allSatisfy({ requirement in
+                    isListed(requirement.artifacts) && isListed(requirement.rules)
+                        && requirement.rules.allSatisfy { $0.engine == requirement.engine && rules.contains($0) }
+                        && requirement.artifacts.allSatisfy { path in
+                            guard let artifact = artifacts[key(requirement.subject, path)] else { return false }
+                            return engines[requirement.engine]?.artifactKinds.contains(artifact.kind) == true
+                        }
+                }),
+                isUnique(commitment.predicateRequirements.flatMap { requirement in requirement.artifacts.map { key(requirement.subject, $0) } }),
+                commitment.predicateRequirements.allSatisfy({ requirement in
+                    !requirement.artifacts.isEmpty && isListed(requirement.predicates)
+                        && requirement.artifacts.allSatisfy { path in
+                            guard let artifact = artifacts[key(requirement.subject, path)] else { return false }
+                            return requirement.predicates.allSatisfy { predicates[$0]?.artifactKinds.contains(artifact.kind) == true }
+                        }
+                })
+            else { throw .commitment }
+
+            let asked = Swift.Set(commitment.predicateRequirements.flatMap(\.predicates))
+            guard Swift.Set(commitment.requirements.map(\.engine)).union(asked.map(\.engine)) == Swift.Set(engines.keys),
+                measured.union(asked) == rules, asked == Swift.Set(predicates.keys)
+            else { throw .commitment }
+        }
+
+        private static func validate(
+            controls report: Rule::Rule.Source.Report,
+            _ commitment: Rule::Rule.Source.Report.Commitment
+        ) throws(Error) {
+            let measured = Swift.Set(commitment.requirements.flatMap(\.rules))
+            let committed = commitment.rules.flatMap { rule in rule.controls.map { (key: key($0, rule.id), rule: rule.id) } }
+            let keys = Swift.Set(committed.map(\.key))
+            let declared = commitment.subjects.flatMap(\.artifacts).compactMap { artifact in
+                if case .control(let control) = artifact.purpose { control } else { nil }
+            }
+            let expectations = indexed(declared) { key($0.identity, $0.predicate) }.mapValues(\.expectation)
+            guard isUnique(declared.map(\.identity)), keys.isSuperset(of: expectations.keys),
+                committed.allSatisfy({ measured.contains($0.rule) || expectations[$0.key] != nil })
+            else { throw .commitment }
+
+            let evidence = indexed(report.controls) { key($0.identity, $0.rule) }
+            guard report.controls.count == committed.count, Swift.Set(evidence.keys) == keys else { throw .coverage("control evidence") }
+            let transported = Swift.Dictionary(
+                grouping: report.measurements.flatMap(\.controls),
+                by: { key($0.identity, $0.rule) }
+            )
+            guard keys.isSuperset(of: transported.keys),
+                evidence.allSatisfy({ key, expected in
+                    let given = transported[key] ?? []
+                    return given.allSatisfy { same($0, expected) } && (!given.isEmpty || !measured.contains(expected.rule))
+                }),
+                report.measurements.allSatisfy({ isUnique($0.controls.map(\.identity)) })
+            else { throw .coverage("transported control evidence") }
+            for control in report.controls {
+                try validate(control, declared: expectations[key(control.identity, control.rule)])
+            }
+        }
+
+        private static func validate(
+            _ control: Rule::Rule.Source.Check.Control.Evidence,
+            declared expectation: Rule::Rule.Source.Artifact.Purpose.Control.Expectation?
+        ) throws(Error) {
+            guard control.actualFindings >= 0, expectation == nil || expectation == control.expectation else {
+                throw .coverage(control.identity)
+            }
+            let expected: Swift.Int
+            switch control.expectation {
+            case .clean: expected = 0
+
+            case .findings(let count):
+                guard count > 0 else { throw .commitment }
+                expected = count
+            }
+            guard isSound(control.verdict, isMet: control.actualFindings == expected) else { throw .coverage(control.identity) }
+        }
+
+        private static func isSound(_ verdict: Rule::Rule.Source.Artifact.Verdict, isMet: Swift.Bool) -> Swift.Bool {
+            switch verdict {
+            case .clean: isMet
+            case .findings(let reasons): !isMet && !reasons.isEmpty
+            case .unmeasured: false
+            }
+        }
+
+        private static func validate(
+            subjects report: Rule::Rule.Source.Report,
+            _ commitment: Rule::Rule.Source.Report.Commitment
+        ) throws(Error) {
+            let owners = Swift.Set(commitment.subjects.map(\.identity))
+            let measurements = Swift.Dictionary(grouping: report.measurements, by: \.subject.identity)
+            let requirements = Swift.Dictionary(grouping: commitment.requirements, by: \.subject)
+            let predicates = indexed(
+                commitment.predicateRequirements.flatMap { requirement in
+                    requirement.artifacts.map { (key: key(requirement.subject, $0), predicates: requirement.predicates) }
+                },
+                by: \.key
+            ).mapValues(\.predicates)
+            let evidence = Swift.Dictionary(grouping: report.artifacts) { key(key($0.subject, $0.artifact.path), $0.predicate) }
+            for subject in commitment.subjects {
+                guard isListed(subject.artifacts.map(\.path)), subject.artifacts.allSatisfy({ isSound($0, owners: owners) }) else {
+                    throw .artifacts(subject.identity)
+                }
+                let required = requirements[subject.identity] ?? []
+                try validate(measurements[subject.identity] ?? [], of: subject, required)
+
+                let read = Swift.Set(required.flatMap(\.artifacts))
+                for artifact in subject.artifacts {
+                    let key = key(subject.identity, artifact.path)
+                    let asked = predicates[key] ?? []
+                    let isControl = if case .control = artifact.purpose { true } else { false }
+                    guard read.contains(artifact.path) || isControl || !asked.isEmpty else { throw .artifacts(subject.identity) }
+                    for predicate in asked {
+                        guard let given = evidence[Self.key(key, predicate)], given.count == 1,
+                            given.allSatisfy({ $0.artifact == artifact && isSound($0.verdict, isMet: $0.actual == $0.expected) })
+                        else {
+                            throw .artifacts(subject.identity)
+                        }
+                    }
+                }
+            }
+            guard report.measurements.count == commitment.requirements.count else { throw .engines("unexpected measurement") }
+            guard report.artifacts.count == predicates.values.joined().count else { throw .artifacts("unexpected evidence") }
+        }
+
+        private static func isSound(_ artifact: Rule::Rule.Source.Artifact, owners: Swift.Set<Swift.String>) -> Swift.Bool {
+            guard !artifact.digest.hex.isEmpty else { return false }
+            switch artifact.provenance {
+            case .authored: return artifact.purpose != .generatedPolicy
+
+            case .generated(let binding):
+                return !binding.owner.identity.isEmpty && owners.contains(binding.owner.identity) && !binding.input.isEmpty
+                    && !binding.revision.value.isEmpty && !binding.digest.hex.isEmpty
+            }
+        }
+
+        private static func validate(
+            _ measurements: [Rule::Rule.Source.Measurement],
+            of subject: Rule::Rule.Source.Subject,
+            _ requirements: [Rule::Rule.Source.Report.Commitment.Requirement]
+        ) throws(Error) {
+            let engines = indexed(measurements) { $0.engine }
+            guard measurements.count == requirements.count else { throw .engines(subject.identity) }
+            for requirement in requirements {
+                guard let measurement = engines[requirement.engine] else { throw .engines(subject.identity) }
+                guard measurement.subject == subject else {
+                    throw .coverage("\(subject.identity): the measurement names another subject than the commitment")
+                }
+                let root = subject.root.hasSuffix("/") ? subject.root : subject.root + "/"
+                guard measurement.files == requirement.artifacts.map({ root + $0.description }).sorted() else {
+                    throw .coverage("\(subject.identity): the files measured for \(requirement.engine.token) differ from the files committed")
+                }
+                guard Swift.Set(measurement.rules.active) == Swift.Set(requirement.rules),
+                    measurement.rules.active.count == requirement.rules.count
+                else {
+                    throw .coverage("\(subject.identity): the rules active for \(requirement.engine.token) differ from the rules committed")
+                }
+                try validate(measurement)
+            }
+        }
+
         private static func validate(_ measurement: Rule::Rule.Source.Measurement) throws(Error) {
-            let files = measurement.files
-            let rules = measurement.rules.active
-            let observationKeys = measurement.observations.map {
-                Self.key($0.file, $0.rule)
-            }
-            guard Set(files).count == files.count,
-                Set(rules).count == rules.count,
-                rules.allSatisfy({ $0.engine == measurement.engine }),
-                measurement.observations.count == files.count * rules.count,
-                Set(observationKeys).count == observationKeys.count
-            else { throw .coverage("\(measurement.subject.identity): file or rule lists repeat, an engine differs, or the observation count is not files times rules") }
-            var observed: [Swift.String: Rule::Rule.Source.Check.Observation] = [:]
-            observed.reserveCapacity(observationKeys.count)
-            for (key, observation) in zip(observationKeys, measurement.observations) {
-                observed[key] = observation
-            }
-            for file in files {
-                for rule in rules {
-                    guard let observation = observed[Self.key(file, rule)] else {
-                        throw .coverage("\(measurement.subject.identity): a file and rule pair has no observation")
+            let subject = measurement.subject.identity
+            var observed = indexed(measurement.observations) { key($0.file, $0.rule) }
+            guard observed.count == measurement.observations.count else { throw .coverage("\(subject): an observation repeats") }
+            for file in measurement.files {
+                for rule in measurement.rules.active {
+                    guard let observation = observed.removeValue(forKey: key(file, rule)) else {
+                        throw .coverage("\(subject): a file and rule pair has no observation")
                     }
-                    guard case .measured = observation.coverage else {
-                        throw .coverage("\(measurement.subject.identity): a file and rule pair was not measured")
+                    guard observation.coverage == .measured else {
+                        throw .coverage("\(subject): a file and rule pair was not measured")
                     }
                 }
             }
-            let applicable = Set(
-                measurement.observations.compactMap {
-                    $0.applicable ? $0.rule : nil
-                }
-            )
-            guard applicable == Set(measurement.rules.applicable),
-                measurement.rules.applicable.count == applicable.count,
-                measurement.rules.applicable.allSatisfy(rules.contains)
-            else { throw .coverage("\(measurement.subject.identity): the applicable rules differ from the observations") }
-            let applicableKeys = Set(
-                measurement.observations.compactMap {
-                    $0.applicable ? Self.key($0.file, $0.rule) : nil
-                }
-            )
-            let suppressionIdentities = measurement.suppressions.map(Self.identity)
-            for finding in measurement.suppressions {
-                guard let path = finding.diagnostic.location.file.path?.string,
-                    applicableKeys.contains(Self.key(path, finding.rule)),
-                    !finding.diagnostic.message.isEmpty
-                else { throw .coverage("\(measurement.subject.identity): a suppression has no applicable file and rule, or no message") }
+            guard observed.isEmpty else { throw .coverage("\(subject): an observation names another file or rule") }
+            let applied = measurement.observations.filter(\.applicable)
+            guard isUnique(measurement.rules.applicable), Swift.Set(applied.map(\.rule)) == Swift.Set(measurement.rules.applicable) else {
+                throw .coverage("\(subject): the applicable rules differ from the observations")
             }
-            guard Set(suppressionIdentities).count == suppressionIdentities.count else {
-                throw .coverage("\(measurement.subject.identity): two suppressions have the same identity")
+            let applicable = Swift.Set(applied.map { key($0.file, $0.rule) })
+            guard measurement.suppressions.allSatisfy({ isSound($0, applicable: applicable) }) else {
+                throw .coverage("\(subject): a suppression has no applicable file and rule, or no message")
             }
-            let repairKeys = measurement.repairs.map {
-                Self.key($0.file, $0.rule)
+            guard isUnique(measurement.suppressions.map(identity)) else {
+                throw .coverage("\(subject): two suppressions have the same identity")
             }
-            for repair in measurement.repairs {
-                guard applicableKeys.contains(Self.key(repair.file, repair.rule)) else {
-                    throw .coverage("\(measurement.subject.identity): a repair has no applicable file and rule")
-                }
+            let repairs = measurement.repairs.map { key($0.file, $0.rule) }
+            guard applicable.isSuperset(of: repairs) else {
+                throw .coverage("\(subject): a repair has no applicable file and rule")
             }
-            guard Set(repairKeys).count == repairKeys.count else {
-                throw .coverage("\(measurement.subject.identity): two repairs have the same file and rule")
-            }
+            guard isUnique(repairs) else { throw .coverage("\(subject): two repairs have the same file and rule") }
+            let suppressed = measurement.suppressions.map { key($0.diagnostic.location.file.path?.string, $0.rule) }
             switch measurement.verdict {
             case .clean:
-                guard
-                    Set(repairKeys)
-                        == Set(
-                            measurement.suppressions.compactMap { finding in
-                                finding.diagnostic.location.file.path.map { path in
-                                    Self.key(path.string, finding.rule)
-                                }
-                            }
-                        )
-                else { throw .coverage("\(measurement.subject.identity): a clean verdict whose repairs differ from its suppressions") }
+                guard Swift.Set(repairs) == Swift.Set(suppressed) else {
+                    throw .coverage("\(subject): a clean verdict whose repairs differ from its suppressions")
+                }
 
             case .findings(let findings):
-                let findingIdentities = findings.map(Self.identity)
-                guard !findings.isEmpty,
-                    Set(findingIdentities).count == findingIdentities.count,
-                    findings.allSatisfy({ finding in
-                        guard let path = finding.diagnostic.location.file.path?.string else { return false }
-                        return applicableKeys.contains(Self.key(path, finding.rule))
-                            && !finding.diagnostic.message.isEmpty
-                    }),
-                    Set(repairKeys)
-                        == Set(
-                            (findings + measurement.suppressions).compactMap { finding in
-                                finding.diagnostic.location.file.path.map {
-                                    Self.key($0.string, finding.rule)
-                                }
-                            }
-                        )
+                guard isListed(findings.map(identity)), findings.allSatisfy({ isSound($0, applicable: applicable) }),
+                    Swift.Set(repairs) == Swift.Set(suppressed + findings.map { key($0.diagnostic.location.file.path?.string, $0.rule) })
                 else {
                     throw .coverage(
-                        "\(measurement.subject.identity): a findings verdict that is empty, repeats a finding, names a file and rule not applicable, or whose repairs differ from its findings"
+                        "\(subject): a findings verdict that is empty, repeats a finding, names a file and rule not applicable, or whose repairs differ from its findings"
                     )
                 }
 
             case .unmeasured(let reasons):
-                guard !reasons.isEmpty,
-                    reasons.allSatisfy({ !$0.code.isEmpty && !$0.detail.isEmpty })
-                else { throw .coverage("\(measurement.subject.identity): an unmeasured verdict with no reason or an empty reason") }
-                throw .coverage("\(measurement.subject.identity): an unmeasured verdict")
+                guard !reasons.isEmpty, reasons.allSatisfy({ !$0.code.isEmpty && !$0.detail.isEmpty }) else {
+                    throw .coverage("\(subject): an unmeasured verdict with no reason or an empty reason")
+                }
+                throw .coverage("\(subject): an unmeasured verdict")
 
             case .notRequested:
-                throw .coverage("\(measurement.subject.identity): a verdict that was not requested")
+                throw .coverage("\(subject): a verdict that was not requested")
             }
         }
 
-        private static func key(_ name: Swift.String, _ rule: Rule::Rule.Source.Check.ID) -> Swift.String {
-            name + "\u{0}" + rule.engine.token + "\u{0}" + rule.token
+        private static func isSound(_ finding: Rule::Rule.Source.Finding, applicable: Swift.Set<Swift.String>) -> Swift.Bool {
+            applicable.contains(key(finding.diagnostic.location.file.path?.string, finding.rule)) && !finding.diagnostic.message.isEmpty
+        }
+
+        private static func key(_ name: Swift.String?, _ rule: Rule::Rule.Source.Check.ID) -> Swift.String {
+            (name ?? "") + "\u{0}" + rule.engine.token + "\u{0}" + rule.token
         }
 
         private static func key(_ subject: Swift.String, _ path: Git.Path) -> Swift.String {
@@ -463,11 +308,7 @@
             _ lhs: Rule::Rule.Source.Check.Control.Evidence,
             _ rhs: Rule::Rule.Source.Check.Control.Evidence
         ) -> Swift.Bool {
-            lhs.identity == rhs.identity
-                && lhs.rule == rhs.rule
-                && lhs.expectation == rhs.expectation
-                && lhs.actualFindings == rhs.actualFindings
-                && same(lhs.verdict, rhs.verdict)
+            lhs.expectation == rhs.expectation && lhs.actualFindings == rhs.actualFindings && same(lhs.verdict, rhs.verdict)
         }
 
         private static func same(
@@ -475,27 +316,11 @@
             _ rhs: Rule::Rule.Source.Artifact.Verdict
         ) -> Swift.Bool {
             switch (lhs, rhs) {
-            case (.clean, .clean):
-                true
-
-            case (.findings(let left), .findings(let right)):
-                left == right
-
-            case (.unmeasured(let left), .unmeasured(let right)):
-                left == right
-
-            default:
-                false
+            case (.clean, .clean): true
+            case (.findings(let left), .findings(let right)): left == right
+            case (.unmeasured(let left), .unmeasured(let right)): left == right
+            default: false
             }
-        }
-
-        private static func absolute(
-            _ paths: [Git.Path],
-            under root: Swift.String
-        ) -> [Swift.String] {
-            paths.map { path in
-                root.hasSuffix("/") ? root + path.description : root + "/" + path.description
-            }.sorted()
         }
     }
 #endif

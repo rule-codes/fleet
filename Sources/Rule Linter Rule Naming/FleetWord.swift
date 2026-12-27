@@ -57,10 +57,10 @@
         }
 
         private static func enclosing(_ node: Syntax) -> Swift::Bool {
-            sequence(first: node, next: \.parent).dropFirst().contains { ancestor in
-                guard isType(ancestor), let source = Lint.Word.source(in: ancestor.leadingTrivia) else { return false }
-                return !source.isEmpty
+            let source = node.parent?.ancestorOrSelf { ancestor in
+                isType(ancestor) ? Lint.Word.source(in: ancestor.leadingTrivia).flatMap { $0.isEmpty ? nil : $0 } : nil
             }
+            return source != nil
         }
 
         static func scan(_ tree: SourceFileSyntax, standards: Swift::Bool) -> (found: [Found], unsourced: [Syntax]) {

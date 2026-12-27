@@ -19,8 +19,9 @@
             cut.isEmpty ? nil : "More fits than one hold carries and comes with the next write: \(cut.joined(separator: ", "))."
         }
 
-        static func beyond(_ past: Cardinal) -> Swift.String? {
-            past == .zero ? nil : "rule.codes left \(past == .one ? "1 part" : "\(past) parts") out of its answer, which holds no more."
+        static func beyond(_ past: [Cardinal]) -> Swift.String? {
+            let parts = past.map { $0 == .one ? "1 part" : "\($0) parts" }
+            return parts.isEmpty ? nil : "rule.codes left \(parts.joined(separator: " and ")) out of its answer, which holds no more."
         }
 
         static func message(_ held: [Held], age: Swift.Duration?) -> Swift.String {

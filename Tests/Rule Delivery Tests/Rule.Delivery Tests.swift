@@ -80,6 +80,57 @@
                 #expect(Rule.Delivery.digest("") == "cbf29ce484222325")
                 #expect(Rule.Delivery.digest("a") == "af63dc4c8601ec8c")
             }
+
+            @Test(arguments: [
+                ("cd /new && git clone -b main --depth 1 https://github.com/coenttb/shop && echo x > /new/shop/Package.swift", "repository=coenttb/shop&kind=manifest"),
+                ("git -C /new clone https://github.com/coenttb/shop; echo x > /new/shop/Package.swift", "repository=coenttb/shop&kind=manifest"),
+                (
+                    "git clone https://github.com/coenttb/shop /new/Sources/shop; echo x > /new/Sources/shop/Package.swift",
+                    "repository=coenttb/shop&kind=manifest"
+                ),
+                ("git clone; echo x > /new/shop/Package.swift", ""), ("gh repo view coenttb/shop /new/shop; echo x > /new/shop/Package.swift", ""),
+                ("git -C /new/shop remote remove origin https://github.com/coenttb/shop; echo x > /new/shop/Package.swift", ""),
+                ("git -C /new/shop remote add origin https://github.com/apple/shop; echo x > /new/shop/Package.swift", ""),
+                ("cp -r https://github.com/coenttb/shop /new/shop; echo x > /new/shop/Package.swift", ""),
+                (
+                    "git clone https://github.com/coenttb/outer /new; git clone https://github.com/coenttb/shop /new/shop; echo x > /new/shop/Package.swift",
+                    "repository=coenttb/shop&kind=manifest"
+                ),
+                ("git clone https://github.com/coenttb/shop /new/shop; echo x > /new/shopping/Package.swift", ""),
+            ])
+            func `a repository is known by its clone or its remote, and by nothing else`(command: Swift.String, query: Swift.String) throws {
+                let fixture = try Fixture()
+                #expect(fixture.hook { _ in nil }.works(fixture.bash(command, in: "/")).map(\.checkout.query).joined() == query)
+            }
+
+            @Test func `a work is named by its repository and its targets`() throws {
+                let scratch = try Rule.Shell.Scratch()
+                func names(_ paths: Swift.String...) -> [Swift.String] {
+                    Rule.Delivery.Work.written(paths.map { scratch.package + "/" + $0 }, origins: []).map(\.name)
+                }
+                #expect(names("Sources/A/B.swift", "Sources/C/D.swift") == ["rule-codes/shop (A, C)"])
+                #expect(names("Package.swift") == ["rule-codes/shop"])
+            }
+
+            @Test(arguments: [".build", "DerivedData", "checkouts", "SourcePackages"])
+            func `what a build puts in a folder is not asked about`(folder: Swift.String) throws {
+                let scratch = try Rule.Shell.Scratch()
+                #expect(Rule.Delivery.Work.written([scratch.package + "/\(folder)/Sources/A/B.swift"], origins: []).isEmpty)
+                #expect(Rule.Delivery.Work.written(["Sources/A/B.swift"], origins: []).isEmpty)
+            }
+
+            @Test func `an owner is known in any case, and a digest keeps its leading zeros`() throws {
+                #expect(Rule.Delivery.owned("https://github.com/CoenTTB/shop") != nil)
+                #expect(Rule.Delivery.owned("https://github.com/apple/shop") == nil)
+                #expect((0..<64).map { Rule.Delivery.digest("\($0)").count } == .init(repeating: 16, count: 64))
+            }
+
+            @Test func `a command that names no folder, and an origin without one, make no work`() throws {
+                let fixture = try Fixture()
+                #expect(fixture.hook { _ in nil }.works(fixture.bash("git -C; echo x > /new/shop/Package.swift", in: "/")).isEmpty)
+                let slug = try #require(Rule.Repository.Slug("coenttb/shop"))
+                #expect(Rule.Delivery.Work.written(["/nowhere/A.swift"], origins: [.init(repository: slug, root: "")]).isEmpty)
+            }
         }
     }
 #endif

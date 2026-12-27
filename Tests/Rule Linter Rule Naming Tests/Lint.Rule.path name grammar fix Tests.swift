@@ -108,4 +108,48 @@
             )
         }
     }
+
+    extension `Lint.Rule Tests`.`path name grammar fix Tests` {
+        static let command = "extension Institute { struct Command {} }"
+
+        @Test(arguments: [
+            ("Tests/Institute Tests/InstituteCommand.swift", "Tests/Institute Tests/Institute.Command.swift"),
+            ("Sources/Institute/InstituteCommand where A == B.swift", "Sources/Institute/Institute.Command where A == B.swift"),
+            ("Sources/Institute/InstituteCommand where A == B+C.swift", "Sources/Institute/Institute.Command where A == B+C.swift"),
+            ("Sources/Institute/InstituteCommand+C where A == B.swift", "Sources/Institute/Institute.Command+C where A == B.swift"),
+        ])
+        func `only the part of the name that stands for the type changes`(from: Swift::String, to: Swift::String) {
+            #expect(
+                Self.proposal(Self.command, file: from)
+                    == .edits([.move(from: Path::Path(stringLiteral: from), to: Path::Path(stringLiteral: to))])
+            )
+        }
+
+        @Test(arguments: ["Package/InstituteCommand.swift", "InstituteCommand.swift", "Sources/Institute/InstituteCommand.txt", "Sources/Institute/Command.swift"])
+        func `a file outside Sources and Tests, and one without a concatenated name, is left`(file: Swift::String) {
+            #expect(Self.proposal(Self.command, file: file) == .unchanged)
+        }
+
+        @Test(arguments: ["struct `a/b` {}", "struct `a b` {}", "struct `a\u{0}b` {}"])
+        func `a file is left when its type's name cannot be a file name of one word`(source: Swift::String) {
+            #expect(Self.proposal(source, file: "Sources/Institute/InstituteCommand.swift") == .unchanged)
+        }
+
+        @Test func `a file is renamed beside files of other names, folders and targets, and left where only capitals differ`() {
+            let file = "Sources/Institute/InstituteCommand.swift"
+            func proposal(beside other: Swift::String) -> Lint.Rule.Repair.Proposal {
+                Self.proposal(Self.command, file: file, files: [other: "let other = 1"])
+            }
+            let moved = Lint.Rule.Repair.Proposal.edits([.move(from: Path::Path(stringLiteral: file), to: "Sources/Institute/Institute.Command.swift")])
+            #expect(proposal(beside: "Sources/Institute/Other.swift") == moved)
+            #expect(proposal(beside: "Sources/Other/Institute.Command.swift") == moved)
+            #expect(proposal(beside: "Sources/Institute/institute.command.swift") == .unchanged)
+        }
+
+        @Test func `the rule of directories alone renames no file`() {
+            let file = "Sources/Institute/InstituteCommand.swift"
+            let source = Lint.Source.parsed(from: Self.command, file: Lint.Source.Name(file), path: Path::Path(stringLiteral: file))
+            #expect(Lint.Rule.`path name grammar of directories`.repair(source) == .unchanged)
+        }
+    }
 #endif

@@ -13,6 +13,12 @@
 
     extension Rule.Delivery.Program {
         package func run(_ arguments: [Swift.String], input: () -> [Byte]) -> Rule.Hook.Outcome {
+            if let text = arguments.last, arguments == ["back", text] {
+                guard let version = hook.store.back(text) else {
+                    return .init(output: "This machine holds no earlier version of \(text).\n", status: 1)
+                }
+                return .init(output: "\(text) is shown in version \(version) until rule.codes serves another.\n")
+            }
             switch arguments.first {
             case "hook": return .init(output: Rule.Hook.Call(input()).flatMap(hook.answer)?.text ?? "")
 
@@ -25,12 +31,6 @@
                 return .init(output: "On.\n")
 
             case "status": return .init(output: hook.store.isOff ? "off\n" : "on\n")
-
-            case "back" where arguments.count == 2:
-                guard let version = hook.store.back(arguments[1]) else {
-                    return .init(output: "This machine holds no earlier version of \(arguments[1]).\n", status: 1)
-                }
-                return .init(output: "\(arguments[1]) is shown in version \(version) until rule.codes serves another.\n")
 
             default:
                 return .init(output: "usage: guidance-delivery off | on | status | back <text> | hook\n", status: arguments.isEmpty ? 0 : 2)

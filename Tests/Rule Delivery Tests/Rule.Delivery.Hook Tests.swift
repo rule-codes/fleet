@@ -1,6 +1,7 @@
 #if Command && !os(Windows)
     import File_System
     import Guidance
+    import JSON
     import Kernel
     import Rule
     import Rule_Checkout
@@ -8,6 +9,7 @@
     @testable import Rule_Delivery
     import Rule_Hook
     import Rule_Shell
+    import Rule_Shell_Test_Support
     import Testing
     import Time
 
@@ -196,10 +198,10 @@
 
             @Test func `slow answers end within the time limit, with one line`() throws {
                 let fixture = try Fixture()
-                var clock = Time.Instant(secondsSinceUnixEpoch: 0)
+                var clock = Swift.Duration.zero
                 var asked = 0
-                let hook = fixture.hook(now: { clock }) { _ in
-                    clock = clock + .seconds(2)
+                let hook = fixture.hook(now: { Time.Instant(secondsSinceUnixEpoch: 0) + clock }) { _ in
+                    clock += .seconds(2)
                     asked += 1
                     return Fixture.served([:])
                 }
@@ -210,13 +212,226 @@
 
             @Test func `a held text names the packages the time did not reach`() throws {
                 let fixture = try Fixture()
-                var clock = Time.Instant(secondsSinceUnixEpoch: 0)
-                let hook = fixture.hook(now: { clock }) { _ in
-                    clock = clock + .seconds(4)
+                var clock = Swift.Duration.zero
+                let hook = fixture.hook(now: { Time.Instant(secondsSinceUnixEpoch: 0) + clock }) { _ in
+                    clock += .seconds(4)
                     return Fixture.served(["sql": Fixture.long])
                 }
                 let text = try #require(Fixture.held(hook.answer(try fixture.four())))
                 #expect(text.hasSuffix(Rule.Delivery.Hook.unreached(["rule-codes/shop (B)", "rule-codes/shop (C)", "rule-codes/shop (D)"])))
+            }
+
+            @Test func `only a write in a session is answered, and the store forgets at its start`() throws {
+                let fixture = try Fixture()
+                let hook = fixture.hook { _ in Fixture.served(["sql": Fixture.long]) }
+                #expect(hook.answer(fixture.write("PostToolUse")) == nil)
+                let call = fixture.write()
+                #expect(hook.answer(.init(session: nil, agent: nil, event: call.event, tool: call.tool, input: call.input, folder: call.folder)) == nil)
+                #expect(Fixture.held(hook.answer(call)) != nil)
+                #expect(hook.answer(fixture.write("SessionStart")) == nil)
+                #expect(Fixture.held(hook.answer(call)) != nil)
+            }
+
+            @Test func `a tool that writes no file, and a call without its file, are not asked about`() throws {
+                let fixture = try Fixture()
+                let hook = fixture.hook { _ in Fixture.served(["sql": Fixture.long]) }
+                func works(_ tool: Swift.String, _ input: [(Swift.String, JSON)], folder: Swift.String? = nil) -> [Rule.Delivery.Work] {
+                    hook.works(.init(session: "s", agent: nil, event: "PreToolUse", tool: tool, input: .object(input), folder: folder))
+                }
+                let file = JSON.string(fixture.scratch.package + "/Sources/Shop/New.swift")
+                #expect(works("Write", [("file_path", file)]).count == 1)
+                #expect(works("Read", [("file_path", file)]).isEmpty)
+                #expect(works("Write", []).isEmpty)
+                #expect(works("Bash", []).isEmpty)
+                let relative = JSON.string(Swift.String(fixture.scratch.package.dropFirst()) + "/Sources/Shop/New.swift")
+                #expect(works("Write", [("file_path", relative)]).map(\.files) == [[fixture.scratch.package + "/Sources/Shop/New.swift"]])
+            }
+
+            @Test(arguments: [
+                ("echo x > Sources/Shop/New.swift", 1), ("sed -i s/a/b/ 'Sources/Shop SQL/Order.swift'", 1), ("rm 'Sources/Shop SQL/Order.swift'", 0),
+                ("git checkout -- 'Sources/Shop SQL/Order.swift'", 0), ("cat 'Sources/Shop SQL/Order.swift'", 0), ("echo x > notes.txt", 0),
+            ])
+            func `a command that writes text is asked about, and one that removes or restores a file is not`(command: Swift.String, count: Swift.Int) throws {
+                let fixture = try Fixture()
+                #expect(fixture.hook { _ in nil }.works(fixture.bash(command)).count == count)
+            }
+
+            @Test func `a host that is silent is asked again after a minute, and a kept answer lasts an hour`() throws {
+                let fixture = try Fixture()
+                var asked = 0
+                var later = Swift.Duration.zero
+                var answer: Swift.String?
+                let hook = fixture.hook(now: { Time.Instant.realtime() + later }) { _ in
+                    asked += 1
+                    return answer
+                }
+                _ = hook.answer(fixture.write())
+                _ = hook.answer(fixture.write())
+                #expect(asked == 1)
+                later = .seconds(70)
+                answer = Fixture.served(["sql": Fixture.long])
+                #expect(Fixture.held(hook.answer(fixture.write())) != nil)
+                #expect(asked == 2)
+                later = .seconds(3_500)
+                #expect(hook.answer(fixture.write()) == nil)
+                #expect(asked == 2)
+                later = .seconds(3_800)
+                #expect(hook.answer(fixture.write()) == nil)
+                #expect(asked == 3)
+            }
+
+            @Test(arguments: ["{\"parts\":[],\"past\":0}", "{\"release\":\"host 1\",\"parts\":[{\"id\":\"\",\"text\":\"x\",\"facts\":[]}],\"past\":0}"])
+            func `an answer without its release or the name of a text is broken`(answer: Swift.String) throws {
+                let fixture = try Fixture()
+                #expect(fixture.hook { _ in answer }.answer(fixture.write()) == .noted(Rule.Delivery.Hook.missing))
+            }
+
+            @Test func `sessions of two weeks and answers of a month ago are tidied away, once a day`() throws {
+                let fixture = try Fixture()
+                var later = Swift.Duration.zero
+                let store = fixture.hook(now: { Time.Instant.realtime() + later }) { _ in nil }.store
+                #expect(store.first("a", session: "s", agent: nil))
+                store.write("x", store.path("answers", "one.json"))
+                store.tidy()
+                let day = 86_400
+                let held = { [store.had("a", session: "s", agent: nil), Rule.Shell.Disk.holds(store.path("answers", "one.json"))] }
+                #expect(held() == [true, true])
+                later = .seconds(13 * day)
+                store.tidy()
+                #expect(held() == [true, true])
+                later = .seconds(15 * day)
+                store.remove(store.path("tidied"))
+                store.tidy()
+                #expect(held() == [false, true])
+                later = .seconds(31 * day)
+                store.tidy()
+                #expect(held() == [false, false])
+                store.write("x", store.path("answers", "one.json"))
+                later = .seconds(62 * day)
+                store.write("", store.path("tidied"))
+                later = .seconds(day / 2)
+                store.tidy()
+                #expect(Rule.Shell.Disk.holds(store.path("answers", "one.json")))
+            }
+
+            @Test func `a store where nothing can be written gives nothing back`() throws {
+                let store = Rule.Delivery.Store(root: "/dev/null/x", now: Time.Instant.realtime)
+                #expect(!store.made(store.path("a")))
+                store.write("x", store.path("a"))
+                store.record(.init(id: "a", text: "x", facts: []), isDelivered: true)
+                store.remove(store.path("a"))
+                store.tidy()
+                #expect(!store.first("a", session: "s", agent: nil) && !store.had("a", session: "s", agent: nil))
+                #expect(store.age(store.path("a")) == nil && store.isOlder(store.path("a"), than: .seconds(1)))
+                #expect(Rule.Shell.Disk.text(store.path("a")) == nil)
+            }
+
+            @Test func `a text is refused only in the version that was turned back`() throws {
+                let fixture = try Fixture()
+                let store = fixture.hook { _ in nil }.store
+                func part(_ text: Swift.String) -> Guidance.Fitting { .init(id: "sql", text: text, facts: ["fact"]) }
+                #expect(store.current(part("one")) == part("one"))
+                #expect(store.current(part("one")) == part("one"))
+                #expect(store.back("sql") == nil)
+                #expect(store.current(part("two")) == part("two"))
+                #expect(store.back("sql") != nil)
+                #expect(store.current(part("two")) == part("one"))
+            }
+
+            @Test func `counts of left out parts are named each, and the largest ones too`() throws {
+                #expect(Rule.Delivery.Hook.beyond([]) == nil)
+                #expect(Rule.Delivery.Hook.beyond([.one]) == "rule.codes left 1 part out of its answer, which holds no more.")
+                let fixture = try Fixture()
+                let hook = fixture.hook { _ in "{\"release\":\"host 1\",\"parts\":[],\"past\":9223372036854775807}" }
+                let count = "9223372036854775807 parts"
+                #expect(
+                    hook.answer(try fixture.four())
+                        == .noted("rule.codes left \([count, count, count, count].joined(separator: " and ")) out of its answer, which holds no more.")
+                )
+                #expect(hook.answer(try fixture.four()) == nil)
+            }
+
+            @Test func `a missing answer is recorded as not delivered`() throws {
+                let fixture = try Fixture()
+                _ = fixture.hook { _ in nil }.answer(fixture.write())
+                #expect(Rule.Shell.Disk.text(fixture.root + "/record") == "unknown \(Fixture.version("")) not delivered\n")
+            }
+
+            @Test(arguments: [("a-b", "an a b"), ("Fork", "a  fork"), ("fork", "a fork"), ("", "a ")])
+            func `a class has its article`(name: Swift.String, words: Swift.String) throws {
+                let slug = try #require(Rule.Repository.Slug("a/b"))
+                let message = Rule.Checkout.Answer.Unjudged.message([.init(id: "R11", classes: [name])], repository: slug)
+                #expect(message?.contains("R11 (fits \(words)). ") == true)
+            }
+
+            @Test func `a judgement stands under the text it is part of, and no other`() throws {
+                let slug = try #require(Rule.Repository.Slug("a/b"))
+                let parts = ["forks", "forks/F1", "forks/F2", "forks/F1/a", "forksmith"].map { Rule.Checkout.Answer.Unjudged(id: $0, classes: []) }
+                #expect(
+                    Rule.Checkout.Answer.Unjudged.message(parts, repository: slug)?
+                        .contains(": forks with /F1 and /F2 and /F1/a, forksmith. ") == true
+                )
+            }
+
+            @Test func `the line for an answer that came too late names what it was for`() {
+                #expect(Rule.Delivery.Hook.unreached([]) == "No text came before this write: the host did not answer in time. `rule codes context` prints it.")
+                #expect(
+                    Rule.Delivery.Hook.unreached(["a", "b"])
+                        == "No text came for a; b: the host did not answer in time. `rule codes context` prints it."
+                )
+            }
+
+            @Test func `a call that writes no Swift is let through in silence, and leaves no store`() throws {
+                let fixture = try Fixture()
+                let hook = fixture.hook { _ in nil }
+                #expect(hook.answer(fixture.bash("ls")) == nil)
+                #expect(!Rule.Shell.Disk.isFolder(fixture.root))
+            }
+
+            @Test func `the new text is read from the call of each tool that edits`() throws {
+                func texts(_ tool: Swift.String, _ input: [(Swift.String, JSON)]) -> [Swift.String] {
+                    Rule.Delivery.Hook.texts(.init(session: "s", agent: nil, event: "PreToolUse", tool: tool, input: .object(input), folder: nil))
+                }
+                let edits = JSON.array(["a", "b"].map { .object([("new_string", .string($0))]) })
+                #expect(texts("Write", [("content", .string("a"))]) == ["a"])
+                #expect(texts("Edit", [("new_string", .string("a"))]) == ["a"])
+                #expect(texts("MultiEdit", [("edits", edits)]) == ["a", "b"])
+                #expect(texts("Bash", [("content", .string("a")), ("new_string", .string("a")), ("edits", edits)]).isEmpty)
+                #expect(["Write", "Edit", "MultiEdit"].allSatisfy { texts($0, []).isEmpty })
+            }
+
+            @Test func `where a folder stands in the place of a file, the store leaves it`() throws {
+                let store = try Fixture().hook { _ in nil }.store
+                for name in ["record", "a"] { #expect(store.made(store.path(name, "inside"))) }
+                store.record(.init(id: "a", text: "x", facts: []), isDelivered: true)
+                store.write("x", store.path("a"))
+                #expect(["record", "a"].allSatisfy { Rule.Shell.Disk.isFolder(store.path($0, "inside")) })
+            }
+
+            @Test func `the store is in the stated folder, else under the home folder`() {
+                #expect(Rule.Delivery.Store.root(stated: "/stated", home: "/home/a") == "/stated")
+                #expect(Rule.Delivery.Store.root(stated: nil, home: "/home/a") == "/home/a/.local/state/guidance-delivery")
+            }
+
+            @Test func `a write tidies the store, and marks the day`() throws {
+                let fixture = try Fixture()
+                let hook = fixture.hook { _ in nil }
+                _ = hook.answer(fixture.write())
+                #expect(Rule.Shell.Disk.holds(hook.store.path("tidied")))
+            }
+
+            @Test func `a host that is silent for all the time it may take is not asked again in the same call`() throws {
+                let fixture = try Fixture()
+                var clock = Swift.Duration.zero
+                var asked = 0
+                let hook = fixture.hook(now: { Time.Instant(secondsSinceUnixEpoch: 0) + clock }) { _ in
+                    asked += 1
+                    guard asked == 1 else { return nil }
+                    clock += Rule.Delivery.time - Rule.Delivery.patience
+                    return Fixture.served([:])
+                }
+                _ = hook.answer(try fixture.four())
+                #expect(asked == 2)
             }
         }
     }

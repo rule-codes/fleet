@@ -151,5 +151,51 @@
                 }
             }
         }
+
+        static func findings(_ id: Lint.Rule.ID, in source: Swift::String, file: Swift::String = "Sources/Shop/Shop.swift", bundle: [Lint.Rule.Configuration]) -> Swift::Int? {
+            bundle.first { $0.rule.id == id }.map { entry in
+                entry.rule.observe(Lint.Source.parsed(from: source, file: Lint.Source.Name(file)), .warning).findings.count
+            }
+        }
+
+        @Test
+        func `a product may use Apple's names and brands as one word, and the rule bundle's may not`() {
+            for (id, source, file) in [
+                ("compound type name", "extension Shop { public enum MetricKit {} }", "Sources/Shop/Shop.swift"),
+                ("path name grammar", "let shop = 1", "Sources/MetricKit/Shop.swift"),
+            ] as [(Lint.Rule.ID, Swift::String, Swift::String)] {
+                #expect(Self.findings(id, in: source, file: file, bundle: Lint.Rule.Bundle.product) == 0)
+                #expect(Self.findings(id, in: source, file: file, bundle: Lint.Rule.Bundle.rule) == 1)
+            }
+            #expect(Lint.Rule.Bundle.words.isSuperset(of: ["MetricKit", "SQLite", "YouTube"]))
+        }
+
+        @Test(arguments: [(": Statement", 0), ("", 1)])
+        func `a concatenated type that another package's protocol asks for is spared in a product too`(conformance: Swift::String, count: Swift::Int) throws {
+            let fixture = try Lint.Source.Fixture(files: [
+                "Package.swift": """
+                let package = Package(
+                    name: "shop",
+                    dependencies: [.package(url: "https://github.com/rule-codes/iso-9075", branch: "main")],
+                    targets: [.target(name: "Shop", dependencies: [.product(name: "ISO 9075", package: "iso-9075")])]
+                )
+                """,
+                "Sources/Shop/Runner.swift": "public struct Runner\(conformance) { public struct DirectoryWalk {} }",
+                ".build/checkouts/iso-9075/Package.swift": "let package = Package(name: \"iso-9075\")",
+                ".build/checkouts/iso-9075/Sources/ISO 9075/Statement.swift": "public protocol Statement { associatedtype DirectoryWalk }",
+            ])
+            let entry = try #require(Lint.Rule.Bundle.product.first { $0.rule.id == "compound type name" })
+            #expect(entry.rule.observe(fixture.parsed("Sources/Shop/Runner.swift"), .warning).findings.count == count)
+        }
+
+        @Test
+        func `a rule that the product reads another way keeps its severity`() throws {
+            for entry in Lint.Rule.Bundle.rule where !Lint.Rule.Bundle.library.contains(entry.rule.id.underlying) {
+                let own = try #require(Lint.Rule.Bundle.product.first { $0.rule.id == entry.rule.id })
+                #expect(own.severity == entry.severity && own.mode == entry.mode, "\(entry.rule.id)")
+            }
+            let errors = Lint.Rule.Bundle.product.filter { ["reduced fetch", "view state", "view logic"].contains($0.rule.id.underlying) }
+            #expect(errors.map(\.severity) == [.error, .error, .error])
+        }
     }
 #endif

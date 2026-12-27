@@ -9,7 +9,7 @@
         struct Found {
             var fresh: [Rule.Checkout.Answer.Part] = []
             var named: [Guidance.Fitting] = []
-            var past = Cardinal.zero
+            var past: [Cardinal] = []
             var age: Swift.Duration?
             var missed: [Swift.String] = []
             var isLate = false

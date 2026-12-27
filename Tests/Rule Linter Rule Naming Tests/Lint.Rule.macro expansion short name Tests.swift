@@ -183,4 +183,64 @@
             #expect(findings.map(\.message) == [`Lint.Rule Tests`.`macro expansion short name Tests`.message("Wrapper")])
         }
     }
+
+    extension `Lint.Rule Tests`.`macro expansion short name Tests`.Unit {
+        static func names(_ body: Swift::String) -> [Swift::String] {
+            let source = "struct ValueMacro: MemberMacro {\n    static func expansion() -> [DeclSyntax] {\n\(body)\n    }\n}"
+            typealias Tests = `Lint.Rule Tests`.`macro expansion short name Tests`
+            return Tests.findings(in: source).map(\.message).compactMap { message in
+                ["Value", "Other", "Third"].first { Tests.message($0) == message }
+            }
+        }
+
+        @Test(arguments: [
+            #"throw "extension Value {}""#, #"note(message: "extension Value {}")"#, #"ValueMessage("extension Value {}")"#,
+            #"Value.Diagnostic("extension Value {}")"#, #"fail(Value.syntaxError("extension Value {}"))"#,
+            #"func help() { emit("extension Value {}") }"#,
+        ])
+        func `the text of a message and of a helper is no generated source`(body: Swift::String) {
+            #expect(Self.names(body).isEmpty)
+        }
+
+        @Test(arguments: [
+            #"emit("extension Value {}")"#, #"emit(source: "extension Value {}")"#, #"Value.emit("extension Value {}")"#,
+            #"emitters[0]("extension Value {}")"#, #"ValueError(); emit("extension Value {}")"#,
+        ])
+        func `the text of any other call is generated source`(body: Swift::String) {
+            #expect(Self.names(body) == ["Value"])
+        }
+
+        @Test(arguments: [
+            (#"emit("let a: \u{56}alue")"#, ["Value"]),
+            (#"emit("let a:\tValue\nlet b:\rOther\nlet c:\0Third")"#, ["Value", "Other", "Third"]),
+            (#"emit("let a = \"Text\"; let b: Value")"#, ["Value"]),
+            (#"emit("let a = \"\'\"; let b: Value")"#, ["Value"]),
+            (#"emit("let a = \"\\nText\"\nlet b: Value")"#, ["Value"]),
+            (#"emit("let a: \qValue")"#, ["Value"]),
+            (##"emit(#"let a = "\n"; let b:\#nValue"#)"##, ["Value"]),
+            (##"emit(#"let a = "\#\nText"\#nlet b: Value"#)"##, ["Value"]),
+        ])
+        func `an escape in generated source stands for its character`(body: Swift::String, names: [Swift::String]) {
+            #expect(Self.names(body) == names)
+        }
+
+        @Test(arguments: [
+            #"emit("let a: \uValue")"#, #"emit("let a: \u{Other}Value")"#, #"emit("let a: \u{D800}Value")"#, #"emit("let a: \u{56Value")"#, #"emit("let a: \u56}Value")"#,
+        ])
+        func `an escape that gives no character stays in the source, which then names no type there`(body: Swift::String) {
+            #expect(Self.names(body).isEmpty)
+        }
+
+        @Test func `a type named in two literals is a finding in each, and an alias of either is none`() {
+            #expect(Self.names("emit(\"let a: Value\")\nemit(\"let b: Value\")") == ["Value", "Value"])
+            #expect(Self.names("emit(\"typealias Value = Swift.Int\")\nemit(\"let b: Value\")").isEmpty)
+            #expect(Self.names("emit(\"typealias  Value=Swift.Int; let a: Other\")\nemit(\"let b: Value\")") == ["Other"])
+            #expect(Self.names("emit(\"struct Row<Value> { let typealiasValue: Other }\")") == ["Other"])
+        }
+
+        @Test func `text around an interpolation is one source`() {
+            #expect(Self.names(#"emit("let a: \(name)Value")"#).isEmpty)
+            #expect(Self.names(#"emit("let a: \(name)\(name); let b: Value; let c: \(name)")"#) == ["Value"])
+        }
+    }
 #endif

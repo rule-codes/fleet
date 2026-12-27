@@ -82,4 +82,51 @@
             #expect(`Lint.Rule Tests`.`fleet word Tests`.findings(source) == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`fleet word Tests`.Unit {
+        @Test(arguments: ["public", "open"])
+        func `a yes-or-no parameter with a label is reported of a function that users call`(access: Swift::String) {
+            typealias Tests = `Lint.Rule Tests`.`fleet word Tests`
+            #expect(Tests.findings("extension SQL.Table {\n  \(access) func insert(now: Bool) {}\n}") == 1)
+            #expect(Tests.findings("extension SQL.Table {\n  \(access) func insert(_ now: Bool) {}\n}") == 0)
+            #expect(Tests.findings("extension SQL.Table {\n  \(access) func insert(now: Text) {}\n}") == 0)
+        }
+
+        @Test func `a yes-or-no parameter of a function that users cannot call is clean`() {
+            #expect(`Lint.Rule Tests`.`fleet word Tests`.findings("extension SQL.Table {\n  func insert(now: Bool) {}\n}") == 0)
+        }
+
+        @Test func `the name of a function and of a property is reported without a source, and clean with one`() {
+            typealias Tests = `Lint.Rule Tests`.`fleet word Tests`
+            #expect(Tests.findings("func mapError() {}") == 1)
+            #expect(Tests.findings("let rim = 1, other = 2") == 1)
+            #expect(Tests.findings("let (rim, other) = (1, 2)") == 0)
+            #expect(Tests.findings("// SOURCE: CSS Backgrounds 3\nlet rim = 1") == 0)
+        }
+
+        @Test func `the methods that a result builder must have keep their names`() {
+            typealias Tests = `Lint.Rule Tests`.`fleet word Tests`
+            #expect(Tests.findings("func buildBlock(max value: Text) {}") == 0)
+            #expect(Tests.findings("func build(max value: Text) {}") == 1)
+        }
+
+        @Test func `an enum case of a standards package is clean, and an empty source on it is reported`() {
+            typealias Tests = `Lint.Rule Tests`.`fleet word Tests`
+            #expect(Tests.findings("enum Case { case uppercase }", standards: true) == 0)
+            #expect(Tests.findings("enum Case {\n  // SOURCE:\n  case uppercase\n}", standards: true) == 1)
+        }
+
+        @Test func `an empty source on a type is reported, and admits nothing inside it`() {
+            #expect(`Lint.Rule Tests`.`fleet word Tests`.findings("// SOURCE:\nstruct Row {\n  let rim = 1\n}") == 2)
+        }
+
+        @Test func `an empty source inside a type with a source is all that is reported`() {
+            #expect(`Lint.Rule Tests`.`fleet word Tests`.findings("// SOURCE: CSS Backgrounds 3\nstruct Row {\n  // SOURCE:\n  let rim = 1\n}") == 1)
+        }
+
+        @Test func `a declaration in a function inside a type with a source is clean`() {
+            let source = "// SOURCE: CSS Backgrounds 3\nstruct Row {\n  func other() {\n    let rim = 1\n  }\n}\nlet rim = 2"
+            #expect(`Lint.Rule Tests`.`fleet word Tests`.findings(source) == 1)
+        }
+    }
 #endif

@@ -11,8 +11,8 @@
 
         var judgements: [Swift.String] {
             text.split(separator: "\n").compactMap { line in
-                guard line.first == "[", let end = line.firstIndex(of: "]"), line[line.index(after: end)...].first == ":" else { return nil }
-                return Swift.String(line[line.index(after: line.startIndex)..<end])
+                let id = line.dropFirst().prefix { $0 != "]" }
+                return line.hasPrefix("[\(id)]:") ? Swift.String(id) : nil
             }
         }
 

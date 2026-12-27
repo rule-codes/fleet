@@ -24,7 +24,7 @@
         ) -> Swift::Set<Swift::String> {
             let namespaces = index.kinds.keys.compactMap { key -> Swift::String? in
                 let components = key.split(separator: ".")
-                return components.count == 2 ? Swift::String(components[0]) : nil
+                return components.count == 2 ? components.first.map(Swift::String.init) : nil
             }
             return names.subtracting(types).subtracting(namespaces)
         }
@@ -38,9 +38,7 @@
         }
 
         static func isSpecificationNamespace(_ module: Swift::String) -> Swift::Bool {
-            guard let last = module.split(separator: "_").last, module.split(separator: "_").count > 1
-            else { return false }
-            return last.allSatisfy(\.isNumber)
+            module.split(separator: "_").last?.allSatisfy(\.isNumber) == true
         }
     }
 #endif

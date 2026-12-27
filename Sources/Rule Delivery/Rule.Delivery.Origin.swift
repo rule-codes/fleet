@@ -26,11 +26,12 @@
         }
 
         private init?(git words: [Swift.String], in folder: Swift.String, shell: Rule.Shell) {
-            guard let command = Git.Command(words: ["git"] + words) else { return nil }
-            let folder = command.directories.reduce(folder) { shell.absolute($1.description, in: $0) }
-            if let clone = words.firstIndex(of: "clone") {
-                self.init(clone: words[(clone + 1)...], in: folder, shell: shell)
-            } else if let remote = words.firstIndex(of: "remote"), words.dropFirst(remote + 1).first == "add",
+            let command = [Git.Command(words: ["git"] + words)].compactMap(\.self)
+            let folder = command.flatMap(\.directories).reduce(folder) { shell.absolute($1.description, in: $0) }
+            let clone = words.drop { $0 != "clone" }
+            if !clone.isEmpty {
+                self.init(clone: clone.dropFirst(), in: folder, shell: shell)
+            } else if words.drop(while: { $0 != "remote" }).starts(with: ["remote", "add"]),
                 let repository = words.last.flatMap(Rule.Delivery.owned)
             {
                 self.init(repository: repository, root: folder)
@@ -40,10 +41,9 @@
         }
 
         private init?(clone words: Swift.ArraySlice<Swift.String>, in folder: Swift.String, shell: Rule.Shell) {
-            guard let place = words.firstIndex(where: { Rule.Delivery.owned($0) != nil }), let repository = Rule.Delivery.owned(words[place]) else {
-                return nil
-            }
-            let stated = words[(place + 1)...].first { !$0.hasPrefix("-") }
+            let words = words.drop { Rule.Delivery.owned($0) == nil }
+            guard let repository = words.first.flatMap(Rule.Delivery.owned) else { return nil }
+            let stated = words.dropFirst().first { !$0.hasPrefix("-") }
             self.init(repository: repository, root: shell.absolute(stated ?? Rule.Shell.name(of: repository.description), in: folder))
         }
     }

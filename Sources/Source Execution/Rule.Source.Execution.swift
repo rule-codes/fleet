@@ -32,18 +32,16 @@
             engines selected: Set<Rule.Source.Engine.ID>? = nil
         ) async -> [Rule.Source.Measurement] {
             var measurements: [Rule.Source.Measurement] = []
-            let governed = subject.governed.artifacts
-            let indicesByKind = Swift.Dictionary(grouping: governed.indices) { governed[$0].kind }
+            let governed = Swift.Dictionary(grouping: subject.governed.artifacts, by: \.kind)
             for engine in profile.engines {
                 if let selected, !selected.contains(engine.id) { continue }
-                let artifacts = Swift.Set(engine.artifactKinds.flatMap { indicesByKind[$0] ?? [] }).sorted().map { governed[$0] }
                 guard let driver = drivers[engine.id] else {
                     measurements.append(
                         .init(
                             engine: engine.id,
                             subject: subject,
                             rules: .init(active: engine.rules, applicable: []),
-                            files: artifacts.map(\.path.description),
+                            files: Swift.Set(engine.artifactKinds).flatMap { governed[$0] ?? [] }.map(\.path.description),
                             verdict: .unmeasured([
                                 .init(
                                     code: "missing-driver",
@@ -64,7 +62,7 @@
             of subject: Rule.Source.Subject,
             engine: Rule.Source.Profile.Engine
         ) -> Rule.Source.Measurement {
-            let prefix = subject.root.hasSuffix("/") ? subject.root : subject.root + "/"
+            let prefix = prefix(subject)
             let declared = subject.artifacts.compactMap {
                 artifact -> (path: Swift.String, control: Rule.Source.Artifact.Purpose.Control)? in
                 guard case .control(let control) = artifact.purpose else { return nil }
@@ -157,87 +155,75 @@
             profile: Rule.Source.Profile,
             engines selected: Set<Rule.Source.Engine.ID>? = nil
         ) async -> [Rule.Source.Measurement] {
-            let measurements = await measure(subject, profile: profile, engines: selected)
             var planned: [Rule.Source.Measurement] = []
-            let engines = Swift.Dictionary(profile.engines.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            for measurement in measurements {
-                guard case .findings = measurement.verdict,
+            let engines = Swift.Dictionary(grouping: profile.engines, by: \.id)
+            for measurement in await measure(subject, profile: profile, engines: selected) {
+                guard case .findings(let findings) = measurement.verdict,
                     measurement.repairs.isEmpty,
-                    let driver = drivers[measurement.engine],
-                    let engine = engines[measurement.engine],
+                    let engine = engines[measurement.engine]?.first,
+                    let rule = engine.rules.first,
                     engine.rules.count == 1,
-                    let rule = engine.rules.first
+                    let proposal = await drivers[measurement.engine]?.repair(subject, engine)
                 else {
                     planned.append(measurement)
                     continue
                 }
-                let proposal = await driver.repair(subject, engine)
-                let governedPaths = Swift.Set(subject.governed.artifacts.map(\.path.description))
-                let artifactsByPath = Swift.Dictionary(grouping: subject.artifacts, by: \.path)
-                let prefix = subject.root.hasSuffix("/") ? subject.root : subject.root + "/"
-                var repairs: [Rule.Source.Repair.Evidence] = proposal.edits.filter { edit in
-                    !edit.path.hasPrefix(prefix)
-                        || governedPaths.contains(Swift.String(edit.path.dropFirst(prefix.count)))
-                }.map { edit in
-                    let disposition: Rule.Source.Repair.Evidence.Disposition =
-                        if edit.path.hasPrefix(prefix),
-                            let path = Git.Path(rawValue: Swift.String(edit.path.dropFirst(prefix.count))),
-                            artifactsByPath[path]?.contains(where: { $0.digest.hex == edit.expected }) == true
-                        {
-                            .edits([
-                                .rewrite(
-                                    path: edit.path,
-                                    contents: Swift.String(decoding: edit.replacement, as: UTF8.self)
-                                )
-                            ])
-                        } else {
-                            .refused(.init(code: "stale-repair-evidence", detail: edit.path))
-                        }
-                    return .init(file: edit.path, rule: rule, disposition: disposition)
-                }
-                repairs.append(
-                    contentsOf: proposal.refusals.map {
-                        .init(file: subject.root, rule: rule, disposition: .refused($0))
-                    }
-                )
-                let repairable = Set(
-                    repairs.compactMap { evidence -> Swift.String? in
-                        if case .edits = evidence.disposition { return evidence.file }
-                        return nil
-                    }
-                )
-                let verdict: Rule.Source.Measurement.Verdict =
-                    if case .findings(let findings) = measurement.verdict {
-                        .findings(
-                            findings.map { finding in
-                                guard let file = finding.diagnostic.location.file.path?.string,
-                                    repairable.contains(file)
-                                else { return finding }
-                                return .init(
-                                    rule: finding.rule,
-                                    diagnostic: finding.diagnostic,
-                                    repair: .automatic
-                                )
-                            }
-                        )
-                    } else {
-                        measurement.verdict
-                    }
+                let repairs = Self.evidence(proposal, of: subject, rule: rule)
                 planned.append(
                     .init(
                         engine: measurement.engine,
                         subject: measurement.subject,
-                        rules: .init(active: measurement.rules.active, applicable: measurement.rules.applicable),
+                        rules: measurement.rules,
                         files: measurement.files,
                         observations: measurement.observations,
                         suppressions: measurement.suppressions,
                         repairs: repairs,
                         controls: measurement.controls,
-                        verdict: verdict
+                        verdict: .findings(Self.repairable(findings, by: repairs))
                     )
                 )
             }
-            return planned.sorted { $0.engine.token < $1.engine.token }
+            return planned
+        }
+
+        private static func prefix(_ subject: Rule.Source.Subject) -> Swift.String {
+            subject.root.hasSuffix("/") ? subject.root : subject.root + "/"
+        }
+
+        private static func evidence(
+            _ proposal: Rule.Source.Repair.Proposal,
+            of subject: Rule.Source.Subject,
+            rule: Rule.Source.Check.ID
+        ) -> [Rule.Source.Repair.Evidence] {
+            let prefix = prefix(subject)
+            let governed = Swift.Dictionary(grouping: subject.governed.artifacts) { prefix + $0.path.description }
+            let edits = proposal.edits.compactMap { edit -> Rule.Source.Repair.Evidence? in
+                let current = governed[edit.path]
+                guard current != nil || !edit.path.hasPrefix(prefix) else { return nil }
+                let disposition: Rule.Source.Repair.Evidence.Disposition =
+                    if current?.contains(where: { $0.digest.hex == edit.expected }) == true {
+                        .edits([.rewrite(path: edit.path, contents: Swift.String(decoding: edit.replacement, as: UTF8.self))])
+                    } else {
+                        .refused(.init(code: "stale-repair-evidence", detail: edit.path))
+                    }
+                return .init(file: edit.path, rule: rule, disposition: disposition)
+            }
+            return edits + proposal.refusals.map { .init(file: subject.root, rule: rule, disposition: .refused($0)) }
+        }
+
+        private static func repairable(
+            _ findings: [Rule.Source.Finding],
+            by repairs: [Rule.Source.Repair.Evidence]
+        ) -> [Rule.Source.Finding] {
+            let files = Swift.Set(
+                repairs.compactMap { evidence in
+                    if case .edits = evidence.disposition { evidence.file } else { nil }
+                }
+            )
+            return findings.map { finding in
+                guard let file = finding.diagnostic.location.file.path?.string, files.contains(file) else { return finding }
+                return .init(rule: finding.rule, diagnostic: finding.diagnostic, repair: .automatic)
+            }
         }
     }
 #endif

@@ -34,12 +34,12 @@
 
         private init?(_ files: [Swift.String], in folder: Swift.String, origin: Rule.Delivery.Origin) {
             guard let root = File.Path(checking: origin.root) else { return nil }
-            let places = files.map { Rule.Checkout.Place(Swift.String($0.dropFirst(folder.count + 1))) }
+            let places = files.map { Rule.Checkout.Place(Swift.String($0.dropFirst(folder.count).dropFirst())) }
             self.init(
                 checkout: Rule.Checkout(
                     reading: root,
                     repository: origin.repository,
-                    folder: Git.Path(rawValue: Swift.String(folder.dropFirst(origin.root.count + 1))),
+                    folder: Git.Path(rawValue: Swift.String(folder.dropFirst(origin.root.count).dropFirst())),
                     targets: places.compactMap(\.target),
                     kinds: places.compactMap(\.kind)
                 ),
@@ -56,9 +56,10 @@
 
         private static func folder(of path: Swift.String, under root: Swift.String) -> Swift.String {
             let inside = path.dropFirst(root.count).split(separator: "/")
-            let above = inside.firstIndex(where: Rule.Checkout.Place.holds).map { "/" + (inside[..<$0] + ["-"]).joined(separator: "/") }
-            guard let folder = Rule.Shell.ancestor(of: above.map { root + $0 } ?? path, holding: "Package.swift"),
-                folder == root || folder.hasPrefix(root + "/")
+            let above = inside.prefix { !Rule.Checkout.Place.holds($0) }
+            let place = above.count < inside.count ? ([root] + above.map(Swift.String.init) + ["-"]).joined(separator: "/") : path
+            guard let folder = Rule.Shell.ancestor(of: place, holding: "Package.swift"),
+                folder.hasPrefix(root + "/")
             else { return root }
             return folder
         }

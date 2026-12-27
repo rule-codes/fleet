@@ -20,6 +20,17 @@
             return (small: amounts[1], large: amounts[2])
         }
 
+        package mutating func lower(to again: Self) {
+            for (index, other) in zip(amounts.indices, again.amounts) where other.size == amounts[index].size {
+                amounts[index] = .init(
+                    size: amounts[index].size,
+                    calls: Swift.min(amounts[index].calls, other.calls),
+                    bytes: Swift.min(amounts[index].bytes, other.bytes),
+                    instructions: amounts[index].instructions
+                )
+            }
+        }
+
         package mutating func take(instructions: [Swift.Int: Swift.Int]) {
             for index in amounts.indices { amounts[index].instructions = instructions[amounts[index].size] }
         }

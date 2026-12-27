@@ -94,6 +94,20 @@
             plan = planned(knowing: types, spent: spent).plan.removing(values: [], calls: dropped)
         }
 
+        mutating func lower(_ outcome: Rule::Rule.Counted.Outcome) {
+            for (name, count) in outcome.counted {
+                let call = entries[name] ?? name
+                if let before = counts[call] { counts[call] = Swift.min(before, count) }
+            }
+            for (name, value) in outcome.expected {
+                let call = entries[name] ?? name
+                if let before = expected[call] { expected[call] = Swift.min(before, value) }
+            }
+            for (name, again) in outcome.grown {
+                grown[name]?.lower(to: again)
+            }
+        }
+
         mutating func take(counted: [Swift.String: Swift.Int], expected: [Swift.String: Swift.Int]) {
             counts = [:]
             self.expected = [:]

@@ -12,6 +12,13 @@
         }
 
         @Test
+        func `a later run keeps the fewer bytes at each size, and the instructions of the first`() {
+            var first = Self.grown(bytes: [1024, 2048, 4096], instructions: [3000, 6000, 12000])
+            first.lower(to: Self.grown(bytes: [512, 4096, 4096], instructions: [nil, nil, nil]))
+            #expect(first == Self.grown(bytes: [512, 2048, 4096], instructions: [3000, 6000, 12000]))
+        }
+
+        @Test
         func `linear counts are read at n and 2n`() throws {
             let pair = try #require(Self.grown(bytes: [1024, 2048, 4096], instructions: [3000, 6000, 12000]).pair)
             #expect(pair.small.size == 1024)

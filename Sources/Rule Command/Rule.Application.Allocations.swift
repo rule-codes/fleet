@@ -74,7 +74,8 @@
                     It enables every trait the package declares, and each scratch test target takes the Swift settings of its library target \
                     (all but MemberImportVisibility and those that turn warnings into errors or pass flags); nothing \
                     is written into this package. A hand-written call may count an async declaration: `Self.record` also takes an async \
-                    body, which it runs to its end on the counting thread. A call is expected to make no allocation, or at most one when it returns a string or \
+                    body, which it runs to its end on the counting thread. A count holds the allocations of every thread of the process \
+                    while the call runs, until no thread allocates any more, and is the least of up to \(Rule::Rule.Counted.Suite.samples) counts in each of \(Rule::Rule.Counted.Suite.runs) runs of the suite. A call is expected to make no allocation, or at most one when it returns a string or \
                     collection, or a class instance, one more when that collection holds collections, and at most four when it returns a `Mirror`, whose \
                     children the standard library copies into storage of its own. An async method that only forwards to a call on an HTTP interface it \
                     stores, as a generated package's chain of calls does, is expected to make no more than that call, counted just before it over an \
@@ -649,7 +650,10 @@
                     if try Self.halt(crashed, why: "timed out", in: &countings) { continue }
                     return .stopped("the hand-written counted call \"\(crashed)\" timed out")
                 }
-                guard let crashed else { return .ran }
+                guard let crashed else {
+                    try await lower(&countings, scratch: scratch)
+                    return .ran
+                }
                 var found = false
                 for index in countings.indices where countings[index].plan.calls.contains(where: { $0.test == crashed }) {
                     found = true
@@ -659,6 +663,20 @@
                 for index in countings.indices where countings[index].take(stopped: crashed) { found = true }
                 if !found { found = try Self.halt(crashed, why: "stopped the run", in: &countings) }
                 guard found else { return .stopped("the hand-written counted call \"\(crashed)\" stopped the run") }
+            }
+        }
+
+        private func lower(_ countings: inout [Counting], scratch: Swift.String) async throws(Rule::Rule.Error) {
+            for _ in 1..<Rule::Rule.Counted.Suite.runs {
+                let run = try await self.run(scratch, skipping: countings.flatMap(\.halted))
+                for index in countings.indices where countings[index].live {
+                    let outcome = Rule::Rule.Counted.Outcome.run(
+                        run.text,
+                        file: try Self.component(Self.basename(countings[index].file)),
+                        suite: countings[index].suite
+                    )
+                    countings[index].lower(outcome)
+                }
             }
         }
 

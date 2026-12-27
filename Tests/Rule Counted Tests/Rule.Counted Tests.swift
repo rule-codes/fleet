@@ -158,11 +158,20 @@
             let suite = Rule.Counted.Suite(module: "Kit", imports: [], plan: plan)
             let first = suite.text.split(separator: "\n").first.map(Swift.String.init) ?? ""
             #expect(first.hasPrefix("#if") && first.contains("!DEBUG"))
-            #expect(suite.text.contains("Allocation.Count.measure"))
+            #expect(suite.text.contains("private typealias Counted_Count = Linux.Memory.Allocation.Count"))
             #expect(suite.text.contains("@Suite(.serialized, Watched())\n    struct Allocations {"))
             #expect(suite.text.contains("Self.record(\"top(_:) makes no allocation\", expected: 0) { Benchmark.consume(top(Self."))
             #expect(suite.text.contains("Self.record(\"Kit.Box.name(prefix:) makes at most one allocation\", expected: 1)"))
             #expect(suite.text.contains("static func record(_ call: Swift.String, expected: Swift.UInt, _ body: () -> Swift.Void) {"))
+        }
+
+        @Test
+        func `a suite counts every thread of the process and keeps the least of several counts`() {
+            let suite = Rule.Counted.Suite(module: "Kit", imports: [], plan: Rule.Counted.plan([]))
+            #expect(suite.text.contains("let before = Self.settled()\n            body()\n            let after = Self.settled()"))
+            #expect(!suite.text.contains("Count.measure"))
+            #expect(suite.text.contains("static let samples = \(Rule.Counted.Suite.samples)"))
+            #expect(suite.text.contains("let counted = Self.least(bodies)"))
         }
 
         @Test
@@ -1836,8 +1845,7 @@
         func `a hand-written call can count an async body, which runs on the counting thread`() {
             let suite = Rule.Counted.Suite(module: "Kit", imports: [], plan: Rule.Counted.plan([]))
             #expect(suite.text.contains("static func record(_ call: Swift.String, expected: Swift.UInt, _ body: () async -> Swift.Void) {"))
-            #expect(suite.text.contains("let count = Self.calls(call, { scheduled = Driver.run(isDeep: isDeep, body) }, idle: { _ = Driver.run(isDeep: isDeep) {} })"))
-            #expect(suite.text.contains("return count > scheduled ? count - scheduled : 0"))
+            #expect(suite.text.contains("return Self.calls(call, { scheduled = Driver.run(isDeep: isDeep, body) }, idle: { _ = Driver.run(isDeep: isDeep) {} }, besides: { scheduled })"))
             #expect(suite.text.contains("@inline(never)\n            static func run(isDeep: Swift.Bool, _ body: () async -> Swift.Void) -> Swift.UInt {"))
             #expect(suite.text.contains("if isScheduling { scheduled += 1 }"))
             #expect(suite.text.contains("@_silgen_name(\"$ss11ExecutorJobV4kindAB4KindVvg\")"))

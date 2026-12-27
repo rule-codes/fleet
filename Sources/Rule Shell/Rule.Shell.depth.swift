@@ -1,5 +1,6 @@
 #if Command && !os(Windows)
     import ISO_9945_Utility_Write
+    import Path
     package import Rule
 
     extension Rule.Shell {
@@ -11,7 +12,7 @@
 
         private func runs(_ text: Swift.String, in folder: Swift.String, input: Swift.String?, depth: Swift.Int) -> [Run] {
             ISO.`9945`.ShellCommandLanguage.Program(reading: text, options: .bash)
-                .expansions(folder: folder, home: home)
+                .expansions(folder: Path(checking: folder) ?? ".", home: home)
                 .flatMap { runs($0, input: input, depth: depth) }
         }
 
@@ -22,7 +23,7 @@
         ) -> [Run] {
             let outer = self.input(of: expansion) ?? input
             return table.commands(running: expansion, home: home).flatMap { inner in
-                let run = Run(folder: inner.folder, command: Self.named(inner.command), input: self.input(of: inner) ?? outer)
+                let run = Run(folder: inner.folder.description, command: Self.named(inner.command), input: self.input(of: inner) ?? outer)
                 return [run] + fed(run, depth: depth)
             }
         }
@@ -39,7 +40,7 @@
                 return run.input.map { runs($0, in: run.folder, input: nil, depth: depth + 1) } ?? []
             }
             if table.rules[Self.name(of: script)] != nil {
-                return runs(.init(folder: run.folder, command: .init(words: Swift.Array(words))), input: run.input, depth: depth + 1)
+                return runs(.init(folder: Path(checking: run.folder) ?? ".", command: .init(words: Swift.Array(words))), input: run.input, depth: depth + 1)
             }
             guard following == .files, let text = Disk.script(absolute(script, in: run.folder)) else { return [] }
             return runs(text, in: run.folder, input: run.input, depth: depth + 1)
@@ -61,7 +62,7 @@
                 switch redirection.operator {
                 case .hereDocument, .hereDocumentStrippingTabs: return redirection.hereDocument?.body
                 case .hereString: return redirection.target.text
-                case .input: return Disk.script(absolute(redirection.target.text, in: expansion.folder))
+                case .input: return Disk.script(absolute(redirection.target.text, in: expansion.folder.description))
                 default: continue
                 }
             }

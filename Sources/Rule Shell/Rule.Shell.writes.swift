@@ -2,6 +2,7 @@
     import Git
     import Git_Command
     import ISO_9945_Utility_Write
+    import Path
     package import Rule
 
     extension Rule.Shell {
@@ -20,7 +21,7 @@
             var words = run.command.words
             if let rule = table.rules[run.tool], case .operands = rule.effect {} else { words = [] }
             let command = ISO.`9945`.ShellCommandLanguage.Command.Simple(words: words, redirections: run.command.redirections)
-            return table.writes(of: [.init(folder: run.folder, command: command)], home: home) { Disk.isFolder($0.description) }
+            return table.writes(of: [.init(folder: Path(checking: run.folder) ?? ".", command: command)], home: home) { Disk.isFolder($0.description) }
                 .map { write in
                     let path = write.path.description
                     guard write.manner != .removed else { return Write(path: path, manner: .removed) }

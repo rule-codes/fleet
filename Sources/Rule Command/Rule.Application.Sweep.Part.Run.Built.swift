@@ -14,8 +14,6 @@
             var rounds: Swift.Int
             var lost: Swift.String? = nil
             var apart: [Swift.String] = []
-
-            static let overdue = "the build did not end before the part's deadline: "
         }
 
         mutating func build(fleet: Swift.String, logs: Swift.String) async throws(Rule::Rule.Error) -> Built {
@@ -192,5 +190,9 @@
             let line = Rule::Rule.Composition.Log.plain(text).split(separator: "\n").last { !$0.allSatisfy(\.isWhitespace) }
             return line.map { "\(newest): \(Rule.Application.Sweep.Part.shortened(Swift.String($0.prefix(400))))" }
         }
+    }
+
+    extension Rule.Application.Sweep.Part.Run.Built {
+        static let overdue = "the build did not end before the part's deadline: "
     }
 #endif

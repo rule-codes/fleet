@@ -59,7 +59,6 @@
             return Self.foundation.contains(call.calledExpression.trimmedDescription) ? "Date()" : nil
         }
 
-        /// Whether the file declares its own `Date`, whose value need not read a clock.
         private static func declaresDate(_ tree: SourceFileSyntax) -> Swift::Bool {
             Lint.Syntax.contains(StructDeclSyntax.self, in: tree, where: { $0.name.text == "Date" })
                 || Lint.Syntax.contains(ClassDeclSyntax.self, in: tree, where: { $0.name.text == "Date" })

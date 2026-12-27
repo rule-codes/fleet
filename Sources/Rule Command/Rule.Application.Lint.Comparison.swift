@@ -105,7 +105,7 @@
             do throws(Git.Client.Error) {
                 let contents = try git.contents(of: files.compactMap { Git.Path(rawValue: prefix + $0) }, at: commit, in: root)
                 return Swift.Dictionary(
-                    contents.map { (Swift.String($0.key.rawValue.dropFirst(prefix.count)), $0.value) },
+                    contents.map { (Swift.String($0.key.description.dropFirst(prefix.count)), $0.value) },
                     uniquingKeysWith: { first, _ in first }
                 )
             } catch {

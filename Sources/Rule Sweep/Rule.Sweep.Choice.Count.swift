@@ -1,4 +1,5 @@
 #if Command
+    internal import IETF_RFC_9923
     package import JSON
     internal import Rule
 
@@ -50,12 +51,7 @@
         }
 
         static func digest(_ text: Swift.String) -> Swift.String {
-            var hash: Swift.UInt64 = 0xcbf2_9ce4_8422_2325
-            for byte in text.utf8 {
-                hash ^= Swift.UInt64(byte)
-                hash = hash &* 0x0000_0100_0000_01b3
-            }
-            let hex = Swift.String(hash, radix: 16)
+            let hex = Swift.String(IETF.RFC.`9923`.`FNV-1a`<Swift.UInt64>.hash(text.utf8), radix: 16)
             return Swift.String(repeating: "0", count: 16 - hex.count) + hex
         }
     }

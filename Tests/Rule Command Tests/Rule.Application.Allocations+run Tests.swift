@@ -8,7 +8,7 @@
 
     @testable import Rule_Command
 
-    @Suite
+    @Suite(.serialized)
     struct `Rule.Application.Allocations+run Tests` {
         static let manifest = """
             // swift-tools-version: 6.4
@@ -80,6 +80,103 @@
             }
         }
 
+        static func committed(_ files: [Swift.String: Swift.String], under root: Swift.String) async throws -> (checkout: Swift.String, scratch: Swift.String) {
+            let checkout = "\(root)/gate"
+            try Self.place(files, in: checkout)
+            for step in [
+                ["git", "-C", checkout, "init", "--initial-branch=main"],
+                ["git", "-C", checkout, "add", "."],
+                ["git", "-C", checkout, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--message=gate"],
+            ] {
+                let run = try await Rule.Application.Sweep.Lint.run(step)
+                #expect(run.code == 0, "\(step): \(run.err)")
+            }
+            let scratch = "\(root)/build/allocations"
+            try Rule.Application.Allocations.create("\(scratch)/.swiftpm/configuration")
+            let mirrors = """
+                {"object":[{"original":"https://github.com/rule-codes/gate","mirror":"\(checkout)"}],"version":1}
+                """
+            try Rule.Application.Rename.write(mirrors, to: Rule.Application.Compose.path("\(scratch)/.swiftpm/configuration/mirrors.json"))
+            return (checkout, scratch)
+        }
+
+        static let parts = [
+            "Package.swift": """
+            // swift-tools-version: 6.4
+
+            import PackageDescription
+
+            let package = Package(
+                name: "gate",
+                platforms: [.macOS(.v27)],
+                products: [.library(name: "Gate", targets: ["Gate"])],
+                targets: [.target(name: "Gate", dependencies: ["Low"]), .target(name: "Low")],
+                swiftLanguageModes: [.v6]
+            )
+
+            """,
+            "Sources/Low/Low.swift": """
+            public struct Split<Base: Sequence> {
+                @usableFromInline enum Separation {
+                    case element(Base.Element, equals: (Base.Element, Base.Element) -> Bool)
+                    case predicate((Base.Element) -> Bool)
+                }
+                public struct Iterator {
+                    @usableFromInline var base: Base.Iterator
+                    @usableFromInline var remaining: Int
+                    @usableFromInline let separation: Separation
+                    @usableFromInline var finished: Bool
+                    @inlinable init(base: Base.Iterator, separation: Separation) {
+                        self.base = base
+                        self.remaining = .max
+                        self.separation = separation
+                        self.finished = false
+                    }
+                }
+                @usableFromInline let base: Base
+                @usableFromInline let separation: Separation
+                @inlinable public init(_ base: Base, where separates: @escaping (Base.Element) -> Bool) {
+                    self.base = base
+                    self.separation = .predicate(separates)
+                }
+                @inlinable public func makeIterator() -> Iterator { Iterator(base: base.makeIterator(), separation: separation) }
+            }
+
+            """,
+            "Sources/Gate/Gate.swift": """
+            public import Low
+
+            public struct Parts<Base: Sequence> {
+                public struct Iterator {
+                    @usableFromInline var inner: Split<Base>.Iterator
+                    @inlinable init(inner: Split<Base>.Iterator) { self.inner = inner }
+                }
+                @usableFromInline let inner: Split<Base>
+                @inlinable public init(_ base: Base, where separates: @escaping (Base.Element) -> Bool) {
+                    inner = Split(base, where: separates)
+                }
+                @inlinable public func makeIterator() -> Iterator { Iterator(inner: inner.makeIterator()) }
+            }
+
+            """,
+            "Tests/Allocations/Gate/Written.swift": """
+            #if (os(macOS) || os(Linux)) && !DEBUG
+                import Benchmark
+                import Gate
+                import Testing
+
+                extension Allocations {
+                    @Test
+                    func `the iterator of a generic sequence`() {
+                        let base = Parts(stride(from: 0, to: 5, by: 1).lazy) { $0 == 2 }
+                        Self.record("Parts.makeIterator()", expected: 0) { Benchmark.consume(base.makeIterator()) }
+                    }
+                }
+            #endif
+
+            """,
+        ]
+
         static func root() -> Swift.String { "/tmp/rule-allocations-run-\(Swift.UInt.random(in: 0...Swift.UInt.max))" }
 
         @Test
@@ -125,28 +222,13 @@
         func `a count with a call that crashes and one that hangs ends, names both and counts the rest`() async throws {
             let root = Self.root()
             defer { Rule.Application.Sweep.remove(root) }
-            let checkout = "\(root)/gate"
-            try Self.place(
+            let (checkout, scratch) = try await Self.committed(
                 [
                     "Package.swift": Self.manifest, "Sources/Gate/Gate.swift": Self.gate,
                     "Sources/Gate Contracts 1/Contract.swift": Self.contracts, "Tests/Allocations/Gate/Written.swift": Self.written,
                 ],
-                in: checkout
+                under: root
             )
-            for step in [
-                ["git", "-C", checkout, "init", "--initial-branch=main"],
-                ["git", "-C", checkout, "add", "."],
-                ["git", "-C", checkout, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--message=gate"],
-            ] {
-                let run = try await Rule.Application.Sweep.Lint.run(step)
-                #expect(run.code == 0, "\(step): \(run.err)")
-            }
-            let scratch = "\(root)/build/allocations"
-            try Rule.Application.Allocations.create("\(scratch)/.swiftpm/configuration")
-            let mirrors = """
-                {"object":[{"original":"https://github.com/rule-codes/gate","mirror":"\(checkout)"}],"version":1}
-                """
-            try Rule.Application.Rename.write(mirrors, to: Rule.Application.Compose.path("\(scratch)/.swiftpm/configuration/mirrors.json"))
 
             let command = Rule.Application.Allocations(build: "\(root)/build", count: true, path: checkout, limit: 2)
             var (source, countings) = try command.gathered()
@@ -162,6 +244,22 @@
             #expect(results.contains("Contract.init()") && results.contains("Contract.signed()"), "\(results)")
             #expect(failures.contains("the hand-written counted call \"Contract.signed() falls\" stopped the run"), "\(failures)")
             #expect(failures.contains("the hand-written counted call \"Gate.kept() waits before it is counted\" timed out"), "\(failures)")
+        }
+
+        @Test(.timeLimit(.minutes(30)))
+        func `what the first instantiation of a generic call allocates is not counted`() async throws {
+            let root = Self.root()
+            defer { Rule.Application.Sweep.remove(root) }
+            let (checkout, scratch) = try await Self.committed(Self.parts, under: root)
+            let command = Rule.Application.Allocations(build: "\(root)/build", count: true, path: checkout)
+            var (source, countings) = try command.gathered()
+            let settled = try await command.settled(&countings, source: source, scratch: scratch)
+            guard case .ran = settled else {
+                Issue.record("the count run did not run to its end: \(settled)")
+                return
+            }
+            let results = countings.flatMap(\.results)
+            #expect(results.filter { $0.call == "Parts.makeIterator()" }.map(\.count) == [0])
         }
     }
 #endif

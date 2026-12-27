@@ -116,4 +116,22 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`statement where expression fits Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("if a { x = 1 } else if b { x = 2 } else { x = 3 }", 1),
+            ("if a { x = 1 } else if b { x = 2 }", 0),
+            ("if a { x = 1 } else if b { y = 2 } else { x = 3 }", 0),
+            ("if a { x = 1 } else { return 2 }", 0),
+            ("if a { x += 1 } else { x += 2 }", 0),
+            ("if a { x.y = 1 } else { x.y = 2 }", 0),
+            ("if a { x = y + 1 } else { x = y + 2 }", 0),
+            ("if a { f() } else { f() }", 0),
+            ("if a { } else { }", 0),
+            ("if a { let x = 1 } else { let x = 2 }", 0),
+        ])
+        func `a chain is found where every branch is one return or one assignment to the same name`(body: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`statement where expression fits Tests`.findings("func f() { \(body); g() }").count == count)
+        }
+    }
 #endif

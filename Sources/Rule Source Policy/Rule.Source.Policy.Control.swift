@@ -16,7 +16,6 @@
                 rule: Rule.Source.Check.ID,
                 findings: Swift.Int = 1
             ) {
-                precondition(findings > 0, "a negative control must expect at least one finding")
                 self.repository = repository
                 self.path = path
                 self.rule = rule

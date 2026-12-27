@@ -71,10 +71,7 @@
                                 relativePath:
                                     "Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-format"
                             )
-                        ),
-                        manifest: nil,
-                        inventory: nil,
-                        checksums: nil
+                        )
                     ),
                     .init(
                         id: swiftLintID,
@@ -96,10 +93,7 @@
                                 ),
                                 member: "swiftlint"
                             )
-                        ),
-                        manifest: nil,
-                        inventory: nil,
-                        checksums: nil
+                        )
                     ),
                     .init(
                         id: .init("swift-format"),
@@ -118,10 +112,7 @@
                                 distribution: "ubuntu24.04",
                                 executable: "swift-format"
                             )
-                        ),
-                        manifest: nil,
-                        inventory: nil,
-                        checksums: nil
+                        )
                     ),
                     .init(
                         id: swiftLintID,
@@ -143,10 +134,7 @@
                                 ),
                                 member: "swiftlint"
                             )
-                        ),
-                        manifest: nil,
-                        inventory: nil,
-                        checksums: nil
+                        )
                     ),
                 ]
                 self.bundles = Bundle.allCases
@@ -294,7 +282,7 @@
             ])
             return .init(
                 path: "source-linter-profile.json",
-                contents: document.serialize(layout: false ? .indented : .compacted) + "\n",
+                contents: document.serialize(layout: .compacted) + "\n",
                 schema: "swift-linter-profile:2"
             )
         }
@@ -316,6 +304,8 @@
             let swiftLintID = Rule::Rule.Source.Engine.ID("swiftlint")
             let linterID = Rule::Rule.Source.Engine.ID("swift-linter")
             let formatConfiguration = repair ? format.repair : format.document
+            var environment = ["SWIFT_LINTER_BUNDLE": bundle.token]
+            if let repository { environment[Rule::Rule.Repository.Coordinate.variable] = repository.description }
             return Rule::Rule.Source.Profile(
                 revision: revision,
                 engines: [
@@ -339,10 +329,7 @@
                         id: linterID,
                         executable: linterExecutable,
                         tool: linterTool,
-                        environment: ["SWIFT_LINTER_BUNDLE": bundle.token].merging(
-                            repository.map { [Rule::Rule.Repository.Coordinate.variable: $0.description] } ?? [:],
-                            uniquingKeysWith: { bundle, _ in bundle }
-                        ).merging(linterEnvironment, uniquingKeysWith: { policy, _ in policy }),
+                        environment: environment.merging(linterEnvironment, uniquingKeysWith: { policy, _ in policy }),
                         artifactKinds: [.swift],
                         rules: linterRules,
                         configuration: .init(digest: linter(bundle: bundle, rules: linterRules).digest, path: linterConfigurationPath)
@@ -440,7 +427,7 @@
                 ("fileScopedDeclarationPrivacy", JSON.object([("accessLevel", "private")])),
                 ("rules", JSON.object(rules.map { ($0.0, JSON(booleanLiteral: $0.1)) })),
             ])
-            return document.serialize(layout: true ? .indented : .compacted) + "\n"
+            return document.serialize(layout: .indented) + "\n"
         }
     }
 

@@ -38,13 +38,9 @@
             return statement.expression == nil ? nil : "return"
         }
         let expression = item.as(ExpressionStmtSyntax.self)?.expression ?? item.as(ExprSyntax.self)
-        guard let sequence = expression?.as(SequenceExprSyntax.self),
-            sequence.elements.count == 3
-        else {
-            return nil
-        }
+        guard let sequence = expression?.as(SequenceExprSyntax.self) else { return nil }
         let elements = Swift::Array(sequence.elements)
-        guard elements[1].is(AssignmentExprSyntax.self),
+        guard elements.count == 3, elements[1].is(AssignmentExprSyntax.self),
             let target = elements[0].as(DeclReferenceExprSyntax.self)
         else {
             return nil

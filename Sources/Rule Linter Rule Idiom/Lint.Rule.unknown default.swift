@@ -8,35 +8,28 @@
     extension Lint.Rule {
         public static let `unknown default` = Lint.Rule(.`unknown default`) { source in
             let caseNames = Swift::Set(Lint.Syntax.collect(EnumCaseElementSyntax.self, in: source.tree).map(\.name.text))
-            return Lint.Syntax.collect(SwitchCaseSyntax.self, in: source.tree).compactMap { node in
-                guard let attribute = node.attribute,
-                    attribute.attributeName.trimmedDescription == "unknown",
-                    idiomIsDefaultLikeLabel(node.label),
-                    idiomSwitchesOverLocalEnum(node, caseNames: caseNames)
-                else { return nil }
-                return Lint.Rule.Site(attribute)
-            }
+            return Lint.Syntax.collect(SwitchCaseListSyntax.self, in: source.tree)
+                .filter { idiomSwitchesOverLocalEnum($0, caseNames: caseNames) }
+                .flatMap { cases in cases.compactMap { $0.as(SwitchCaseSyntax.self) } }
+                .filter { idiomIsDefaultLikeLabel($0.label) }
+                .compactMap(\.attribute)
+                .filter { $0.attributeName.trimmedDescription == "unknown" }
+                .map { Lint.Rule.Site($0) }
+        }
+    }
+
+    private func idiomIsDefaultLikeLabel(_ label: SwitchCaseSyntax.Label) -> Swift::Bool {
+        switch label {
+        case .default: true
+        case .case(let label): label.caseItems.allSatisfy { idiomIsWildcard($0.pattern) }
         }
     }
 
     private func idiomIsWildcard(_ pattern: PatternSyntax) -> Swift::Bool {
-        if pattern.is(WildcardPatternSyntax.self) { return true }
-        if let expressionPattern = pattern.as(ExpressionPatternSyntax.self) {
-            return expressionPattern.expression.is(DiscardAssignmentExprSyntax.self)
-        }
-        return false
+        pattern.as(ExpressionPatternSyntax.self)?.expression.is(DiscardAssignmentExprSyntax.self) == true
     }
 
-    private func idiomIsDefaultLikeLabel(_ label: SwitchCaseSyntax.Label) -> Swift::Bool {
-        if case .default = label { return true }
-        if case .case(let caseLabel) = label {
-            return caseLabel.caseItems.allSatisfy { idiomIsWildcard($0.pattern) }
-        }
-        return false
-    }
-
-    private func idiomSwitchesOverLocalEnum(_ node: SwitchCaseSyntax, caseNames: Swift::Set<Swift::String>) -> Swift::Bool {
-        guard let cases = node.parent?.as(SwitchCaseListSyntax.self) else { return false }
+    private func idiomSwitchesOverLocalEnum(_ cases: SwitchCaseListSyntax, caseNames: Swift::Set<Swift::String>) -> Swift::Bool {
         var named: [Swift::String] = []
         for element in cases {
             guard case .switchCase(let switchCase) = element,

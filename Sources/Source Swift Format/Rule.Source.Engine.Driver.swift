@@ -45,8 +45,10 @@
                     }
                     var edits: [Rule::Rule.Source.Repair.Proposal.Edit] = []
                     var refusals: [Rule::Rule.Source.Reason] = []
-                    let artifacts = Swift.Dictionary(subject.artifacts.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
-                    for file in Set(findings.compactMap(\.diagnostic.location.file.path?.string)).sorted() {
+                    let found = Set(findings.map(\.diagnostic.location.file.id))
+                    for artifact in subject.artifacts where artifact.kind == .swift {
+                        let file = sourceSwiftFormatFile(artifact.path, in: subject)
+                        guard found.contains(file) else { continue }
                         let repair = await process.run(
                             profile.executable,
                             ["format", "--configuration", profile.configuration.path.description, file],
@@ -60,13 +62,6 @@
                                     detail: "status \(repair.status)" + (repair.diagnostics.isEmpty ? "" : "; stderr: \(repair.diagnostics)")
                                 )
                             )
-                            continue
-                        }
-                        let prefix = subject.root.hasSuffix("/") ? subject.root : subject.root + "/"
-                        guard file.hasPrefix(prefix),
-                            let artifact = Git.Path(rawValue: Swift.String(file.dropFirst(prefix.count))).flatMap({ artifacts[$0] })
-                        else {
-                            refusals.append(.init(code: "repair-file-mismatch", detail: file))
                             continue
                         }
                         edits.append(
@@ -84,9 +79,10 @@
     }
 
     internal func sourceSwiftFormatFiles(_ subject: Rule::Rule.Source.Subject) -> [Swift.String] {
-        subject.paths(of: .swift).map { file in
-            if subject.root.hasSuffix("/") { return subject.root + file.description }
-            return subject.root + "/" + file.description
-        }.sorted()
+        subject.paths(of: .swift).map { sourceSwiftFormatFile($0, in: subject) }.sorted()
+    }
+
+    private func sourceSwiftFormatFile(_ path: Git.Path, in subject: Rule::Rule.Source.Subject) -> Swift.String {
+        (subject.root.hasSuffix("/") ? subject.root : subject.root + "/") + path.description
     }
 #endif

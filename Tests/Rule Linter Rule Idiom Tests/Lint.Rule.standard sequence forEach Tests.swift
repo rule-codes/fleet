@@ -194,4 +194,97 @@
             #expect(Idiom.ForEach.rewritten("func f(n: Int) { (0..<n).forEach { use($0) } }\n") != nil)
         }
     }
+
+    extension `Lint.Rule Tests`.`standard sequence forEach Tests`.`Edge Case` {
+        @Test(arguments: [
+            "(0..<n)", "(0...n)", "[a, b]", "[a: b]", "\"text\"", "([a, b])", "zip(a, b)", "stride(from: a, to: b, by: c)", "x.enumerated()",
+            "[a].map { $0 }", "[a].reversed()", "[a: b].keys", "[a: b].values", "[a].lazy", "([a].indices)", "[a].lazy.filter { $0 }.dropFirst()",
+        ])
+        func `a receiver the syntax shows to be of the standard library is reported`(receiver: String) {
+            #expect(`Lint.Rule Tests`.`standard sequence forEach Tests`.findings(in: "func f() { \(receiver).forEach { use($0) } }").count == 1)
+        }
+
+        @Test(arguments: [
+            "(a + b)", "(a..<b, c)", "(range: a..<b)", "(a < b ? c : d)", "make()", "v.map { $0 }", "[a].custom()", "[a].count", "v.keys", ".all", "self", "v[0]", "[a]?",
+            "(a ..< b + 1)", "makers[0]()", ".make()",
+        ])
+        func `a receiver that may be anything is not reported`(receiver: String) {
+            #expect(`Lint.Rule Tests`.`standard sequence forEach Tests`.findings(in: "func f() { \(receiver).forEach { use($0) } }").isEmpty)
+        }
+
+        @Test(arguments: [
+            "[1, 2]", "[1.5]", "[true]", "[nil]", "[\"a\"]", "[-1]", "[.a(1)]", "[(1, .b)]", "[[1]]", "[[1: 2]]", "[[:]]", "[1: a]", "[a: 1]", "[:]", "([1])",
+            "(1...2)", "zip([1], a)", "stride(from: 1, to: 2, by: 1)", "[1].reversed()", "[1: 2].keys", "[1].map { $0 }",
+        ])
+        func `a receiver of literals alone is reported and keeps its closure, which gives them their type`(receiver: String) {
+            let text = "func f() { \(receiver).forEach { use($0) } }\n"
+            #expect(`Lint.Rule Tests`.`standard sequence forEach Tests`.findings(in: text).count == 1)
+            #expect(Idiom.ForEach.rewritten(text) == nil)
+        }
+
+        @Test(arguments: [
+            ("[1, a]", "[1, a]"), ("[a: b]", "[a: b]"), ("[[a]]", "[[a]]"), ("[[a: 1]]", "[[a: 1]]"), ("[(1, a)]", "[(1, a)]"), ("[a.b]", "[a.b]"), ("[a.b()]", "[a.b()]"),
+            ("[-a]", "[-a]"), ("[f(1)]", "[f(1)]"), ("(1...a)", "1...a"), ("(a...1)", "a...1"), ("zip(a, b)", "zip(a, b)"), ("zip(.make(), a)", "zip(.make(), a)"),
+            ("stride(from: a, to: 2, by: 1)", "stride(from: a, to: 2, by: 1)"),
+            ("[a].lazy", "[a].lazy"), ("f(1).enumerated()", "f(1).enumerated()"), ("v[0].enumerated()", "v[0].enumerated()"),
+        ])
+        func `a receiver with one value of a known type becomes a loop`(receiver: String, sequence: String) {
+            #expect(Idiom.ForEach.rewritten("func f() { \(receiver).forEach { use($0) } }\n") == "func f() { for element in \(sequence) { use(element) } }\n")
+        }
+
+        @Test(arguments: [
+            "(0..<n).forEach(1) { use($0) }", "(0..<n).forEach() { use($0) }", "(0..<n).forEach { use($0) } then: { }", "(0..<n).forEach(_:) { use($0) }",
+            "(0..<n).map { use($0) }", "forEach { use($0) }", "try? (0..<n).forEach { use($0) }", "try! (0..<n).forEach { use($0) }", "[a?.b].forEach { use($0) }",
+            "try [g()].forEach { use($0) }", "try [v[0]].forEach { use($0) }", "(0..<n).forEach { @MainActor x in use(x) }", "(0..<n).forEach { x throws in use(x) }",
+            "(0..<n).forEach { x -> Void in use(x) }", "(0..<n).forEach { () in use() }", "(0..<n).forEach { (x y) in use(y) }", "(0..<n).forEach { (x...) in use(x) }",
+            "(0..<n).forEach { x in use($0) }", "(0..<n).forEach { x in use($1) }", "zip(a, b).forEach { use($2) }", "(0..<n).forEach { use($0, element, item, value) }",
+            "(0..<n).forEach { while a { return } }", "(0..<n).forEach { repeat { return } while a }", "/* swift-format-ignore */ (0..<n).forEach { use($0) }",
+            "await (0..<n).forEach { use($0) }",
+        ])
+        func `a call that is no plain loop, or whose loop could mean something else, is left as it is`(statement: String) {
+            let text = "func f() {\n    \(statement)\n}\n"
+            #expect(`Lint.Rule Tests`.`standard sequence forEach Tests`.findings(in: text).isEmpty)
+            #expect(Idiom.ForEach.rewritten(text) == nil)
+        }
+
+        @Test(arguments: [
+            ("(0..<n).forEach { _ in use() }", "for _ in 0..<n { use() }"),
+            ("(0..<n).forEach { use() }", "for _ in 0..<n { use() }"),
+            ("(0..<n).forEach { (x) in use(x) }", "for x in 0..<n { use(x) }"),
+            ("(0..<n).forEach { use($0, element) }", "for item in 0..<n { use(item, element) }"),
+            ("(0..<n).forEach { use($0, element, item) }", "for value in 0..<n { use(value, element, item) }"),
+            ("(0..<n).forEach { x in run { return x } }", "for x in 0..<n { run { return x } }"),
+            ("(0..<n).forEach { x in func g() { return } }", "for x in 0..<n { func g() { return } }"),
+            ("(0..<n).forEach { x in var a: Int { return x } }", "for x in 0..<n { var a: Int { return x } }"),
+            ("(0..<n).forEach { x in if x == 1 { return } }", "for x in 0..<n { if x == 1 { continue } }"),
+            ("(0..<n).forEach { run { use($0) } }", "for _ in 0..<n { run { use($0) } }"),
+            ("(0..<n).forEach { x in use(x) } // all", "for x in 0..<n { use(x) } // all"),
+            ("(0..<n).forEach { x in // each\n        use(x)\n    }", "for x in 0..<n { // each\n        use(x)\n    }"),
+            ("/* a */ (0..<n).forEach { x in use(x) }", "/* a */ for x in 0..<n { use(x) }"),
+            ("/* a */ try (0..<n).forEach { x in try use(x) }", "/* a */ for x in 0..<n { try use(x) }"),
+            ("[a].map({ $0 }).forEach { x in use(x) }", "for x in ([a].map({ $0 })) { use(x) }"),
+        ])
+        func `a closure becomes the body of a loop that does the same`(statement: String, loop: String) {
+            #expect(Idiom.ForEach.rewritten("func f() {\n    \(statement)\n}\n") == "func f() {\n    \(loop)\n}\n")
+        }
+
+        @Test
+        func `the rule's repair rewrites the file, and leaves one it cannot read or change`() {
+            func proposal(_ text: String) -> Lint.Rule.Repair.Proposal {
+                Lint.Rule.`standard sequence forEach`.repair(Lint.Source.parsed(from: text, file: "Sources/A/A.swift"))
+            }
+            guard case .edits(let edits) = proposal("(0..<n).forEach { use($0) }\n") else {
+                Issue.record("expected an edit")
+                return
+            }
+            #expect(edits.count == 1)
+            #expect("\(edits)".contains("for element in 0..<n"))
+            for text in ["use(1)\n", "func f( { (0..<n).forEach { use($0) } }\n"] {
+                guard case .unchanged = proposal(text) else {
+                    Issue.record("expected no edit of \(text)")
+                    continue
+                }
+            }
+        }
+    }
 #endif

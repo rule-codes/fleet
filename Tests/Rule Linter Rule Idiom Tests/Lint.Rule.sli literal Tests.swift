@@ -127,4 +127,14 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`sli literal Tests`.`Edge Case` {
+        @Test(arguments: [
+            "Other(Ordinal(UInt(0)))", "a.Index(Ordinal(UInt(0)))", "a.Index<E>(Ordinal(UInt(0)))", "Index(Cardinal(UInt(0)))", "Index(Ordinal(Int(0)))",
+            "Index(Ordinal(0))", "Index(0)", "Index(Ordinal(UInt(0)), 1)", "Index(Ordinal(UInt(0))) { }", "Index(Ordinal(UInt(0))) { } b: { }", "Index()",
+        ])
+        func `another chain, another name and another argument are none`(expression: String) {
+            #expect(`Lint.Rule Tests`.`sli literal Tests`.findings(in: "let i = \(expression)").isEmpty)
+        }
+    }
 #endif

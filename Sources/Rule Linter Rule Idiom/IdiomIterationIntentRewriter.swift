@@ -17,7 +17,7 @@
             let visited = super.visit(node)
             guard let loop = visited.as(ForStmtSyntax.self),
                 let counted = idiomCountedLoop(loop),
-                idiomCounterOnlySubscripts(loop, collection: counted.collection),
+                idiomCounterOnlySubscripts(loop, counted),
                 let name = idiomCollectionName(counted.collection), arrays.contains(name)
             else { return visited }
             var sequence = ExprSyntax(
@@ -82,7 +82,7 @@
                 if let annotation = node.typeAnnotation {
                     record(name, array: idiomIsArrayType(annotation.type))
                 } else {
-                    record(name, array: node.initializer?.value.is(ArrayExprSyntax.self) ?? false)
+                    record(name, array: node.initializer?.value.is(ArrayExprSyntax.self) == true)
                 }
             }
             return .visitChildren

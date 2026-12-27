@@ -63,4 +63,42 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`task sleep Tests` {
+        @Test(arguments: [
+            ("Scripts/A.swift", 0), ("/w/p/Sources/A/A.swift", 1), ("/w/p/Tests/A Tests/A.swift", 0), ("Sources/A Live Tests/A.swift", 1),
+        ])
+        func `a sleep is read in Sources alone`(file: Swift.String, count: Int) {
+            #expect(Self.findings("func f() async { await Task.sleep(1) }", file: file) == count)
+        }
+
+        @Test(arguments: [
+            ("Tests/A Tests/A Live Tests", 1), ("Tests/A Live Tests/A.swift", 0), ("/w/p/Tests/A Live Tests/A.swift", 0), ("/w/p/Tests/A Tests/A.swift", 1),
+        ])
+        func `a yield is read in tests that are not live`(file: Swift.String, count: Int) {
+            #expect(Self.findings("func f() async { await Task.yield() }", file: file) == count)
+        }
+
+        @Test(arguments: [
+            ("Task.cancel()", 0), ("Thread.yield()", 0), ("Other.sleep(1)", 0), ("Other.yield()", 0), ("yield()", 0), (".sleep(1)", 0),
+            ("Task(executorPreference: e, operation: run { Task.yield() })", 1),
+            ("Task(priority: .high) { Task.yield() }", 1),
+            ("[1].map { Task.yield() }", 1),
+            ("let g = { Task.yield() }", 1),
+            ("Task(executorPreference: e, f: [{ Task.yield() }])", 1),
+        ])
+        func `only the closure given to a preferred executor may yield`(statement: Swift.String, count: Int) {
+            #expect(Self.findings("func f() async { \(statement) }") == count)
+        }
+
+        @Test(arguments: [
+            ("struct S: Concurrency.AsyncSequence { func f() { Task.yield() } }", 0), ("struct S: Other { func f() { Task.yield() } }", 1),
+            ("struct S { func f() { Task.yield() } }", 1), ("struct S: TaskExecutor { struct T { func f() { Task.yield() } } }", 0),
+            ("protocol P: AsyncSequence {}\nstruct S: P { func f() { Task.yield() } }", 0),
+            ("struct S: AsyncSequence {}\nextension S { func f() { Task.yield() } }", 0),
+        ])
+        func `a type that yields as its protocol asks is found through its extensions and protocols`(source: Swift.String, count: Int) {
+            #expect(Self.findings(source) == count)
+        }
+    }
 #endif

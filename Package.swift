@@ -662,8 +662,18 @@ let package = Package(
             ]
         ),
         .testTarget(
+            name: "Source Swift Format Tests",
+            dependencies: [
+                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
+                .target(name: "Source Measurement"),
+                .target(name: "Source Profile"),
+                .target(name: "Source Swift Format"),
+            ]
+        ),
+        .testTarget(
             name: "Rule Source Policy Tests",
             dependencies: [
+                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Source Policy"),

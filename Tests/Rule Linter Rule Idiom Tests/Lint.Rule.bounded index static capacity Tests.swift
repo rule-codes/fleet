@@ -172,4 +172,37 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`bounded index static capacity Tests`.`Edge Case` {
+        @Test(arguments: ["Int?", "Int!", "borrowing Int", "borrowing Int?", "Swift.Int?", "Swift::Int"])
+        func `an Int in any wrapping is an Int`(type: String) {
+            let source = "struct Buffer<let N: Int> { subscript(i: \(type)) -> Element { fatalError() } }"
+            #expect(`Lint.Rule Tests`.`bounded index static capacity Tests`.findings(in: source).count == 1)
+        }
+
+        @Test(arguments: ["UInt", "Other.Int", "[Int]", "Int.Type"])
+        func `a type that is not Int is none`(type: String) {
+            let source = "struct Buffer<let N: Int> { subscript(i: \(type)) -> Element { fatalError() } }"
+            #expect(`Lint.Rule Tests`.`bounded index static capacity Tests`.findings(in: source).isEmpty)
+        }
+
+        @Test(arguments: [
+            "struct Buffer<let N: Int> {}\nextension Buffer { subscript(i: Int) -> Int { 0 } }",
+            "actor Buffer<let N: Int> {}\nextension Buffer { subscript(i: Int) -> Int { 0 } }",
+            "extension Space { enum Buffer<let N: Int> {} }\nextension Space.Buffer { subscript(i: Int) -> Int { 0 } }",
+            "struct Buffer<let N: Int> {}\nextension Buffer<3> { subscript(i: Int) -> Int { 0 } }",
+            "struct `Ring Buffer`<let N: Int> {}\nextension `Ring Buffer` { subscript(i: Int) -> Int { 0 } }",
+            "struct Buffer<let N: Int> { struct View { subscript(i: Int) -> Int { 0 } } }",
+        ])
+        func `an extension of a value-generic type of the file, and a type inside one, are checked`(source: String) {
+            #expect(`Lint.Rule Tests`.`bounded index static capacity Tests`.findings(in: source).count == 1)
+        }
+
+        @Test
+        func `each Int parameter of one subscript is a finding at its own place`() {
+            let source = "struct Grid<let N: Int> { subscript(row: Int, name: String, column: Int) -> Int { 0 } }"
+            let findings = `Lint.Rule Tests`.`bounded index static capacity Tests`.findings(in: source)
+            #expect(findings.map(\.location.column) == [37, 61])
+        }
+    }
 #endif

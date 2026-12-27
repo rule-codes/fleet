@@ -185,4 +185,75 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`counter loop iteration Tests`.`Edge Case` {
+        @Test(arguments: [
+            "func op(_ items: [Int]) { for i in (0..<items.count).reversed(by: 1) { use(items[i]) } }",
+            "func op(_ items: [Int]) { for i in (0..<items.count, 1).reversed() { use(items[i]) } }",
+            "func op(_ items: [Int]) { for i in (range: 0..<items.count).reversed() { use(items[i]) } }",
+            "func op(_ items: [Int]) { for i in (0..<items.count).shuffled() { use(items[i]) } }",
+            "func op(_ items: [Int]) { for (i, _) in 0..<items.count { use(items[i]) } }",
+            "func op(_ items: [Int]) { for i in 0..<count { use(items[i]) } }",
+            "func op(_ items: [Int]) { for i in 0..<items.size { use(items[i]) } }",
+            "func op(_ items: [Int]) { for i in 0..<items.count + 1 { use(items[i]) } }",
+            "func op(_ items: [Int]) { for i in 0 + items.count { use(items[i]) } }",
+            "func op(_ items: [Int]) { for i in 0..<items.count { use(items[i, 0], items[j]) } }",
+            "func op(_ items: [Int]) { for i in 0..<items.count(where:) { use(items[i]) } }",
+        ])
+        func `a loop that is not over the whole of the collection it reads is none`(source: String) {
+            #expect(`Lint.Rule Tests`.`counter loop iteration Tests`.findings(in: source).isEmpty)
+        }
+
+        @Test
+        func `the rule's repair rewrites the file, and says so when nothing changes`() {
+            func repaired(_ text: String) -> Lint.Rule.Repair.Proposal {
+                Lint.Rule.`counter loop iteration`.repair(Lint.Source.parsed(from: text, file: "Sources/A/A.swift"))
+            }
+            guard case .edits(let edits) = repaired("func op(_ v: [Int]) { for i in 0..<v.count { use(v[i]) } }") else {
+                Issue.record("expected an edit")
+                return
+            }
+            #expect(edits.count == 1)
+            #expect("\(edits)".contains("v.indices"))
+            guard case .unchanged = repaired("func op(_ v: V) { for i in 0..<v.count { use(v[i]) } }") else {
+                Issue.record("expected no edit")
+                return
+            }
+        }
+
+        @Test(arguments: [
+            ("_ v: [Int]", true), ("_ v: borrowing [Int]", true), ("_ v: Swift.Array<Int>", true), ("_ v: ArraySlice<Int>", true),
+            ("_ v: Mine.Array<Int>", false), ("_ v: Swift.Set<Int>", false), ("_ v: some Collection", false), ("v: [Int]", true), ("by v: [Int]", true),
+        ])
+        func `a parameter is repaired where its type is an array of the standard library`(parameter: String, repairs: Bool) {
+            let source = "func op(\(parameter)) { for i in 0..<v.count { use(v[i]) } }"
+            #expect((`Lint.Rule Tests`.`counter loop iteration Tests`.repaired(source) != nil) == repairs)
+        }
+
+        @Test
+        func `a name that is an array in one place and unknown in another is not repaired`() {
+            let loop = "for i in 0..<v.count { use(v[i]) }"
+            for other in ["run { v in \(loop) }", "run { (v: Other) in \(loop) }", "run { (_ v) in \(loop) }", "let v = make(); \(loop)", "let v: Other = make(); \(loop)"] {
+                #expect(`Lint.Rule Tests`.`counter loop iteration Tests`.repaired("func a(v: [Int]) {}\nfunc b() { \(other) }") == nil, "\(other)")
+            }
+            #expect(`Lint.Rule Tests`.`counter loop iteration Tests`.repaired("func b() { run { (v: [Int]) in \(loop) } }") != nil)
+        }
+
+        @Test
+        func `a collection reached through another value is not repaired`() {
+            for base in ["other.v", "make()", "self.a.v"] {
+                let source = "func op(v: [Int], a: A) { for i in 0..<\(base).count { use(\(base)[i]) } }"
+                #expect(`Lint.Rule Tests`.`counter loop iteration Tests`.findings(in: source).count == 1)
+                #expect(`Lint.Rule Tests`.`counter loop iteration Tests`.repaired(source) == nil)
+            }
+        }
+
+        @Test
+        func `the repair keeps the spaces and comments around the range`() {
+            #expect(
+                `Lint.Rule Tests`.`counter loop iteration Tests`.repaired("func op(v: [Int]) { for i in /* all */ 0..<v.count /* of it */ { use(v[i]) } }")
+                    == "func op(v: [Int]) { for i in /* all */ v.indices /* of it */ { use(v[i]) } }"
+            )
+        }
+    }
 #endif

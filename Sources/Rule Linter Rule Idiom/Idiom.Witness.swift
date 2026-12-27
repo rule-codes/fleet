@@ -128,8 +128,7 @@
 
         static func conforms(_ member: Syntax, to accepted: Set<Swift::String>, index: Lint.Source.Index) -> Bool {
             guard
-                let group = sequence(first: member, next: \.parent)
-                    .dropFirst()
+                let group = Idiom.ancestors(of: member)
                     .lazy
                     .compactMap({ $0.asProtocol((any DeclGroupSyntax).self) })
                     .first
@@ -141,16 +140,7 @@
             {
                 return true
             }
-            let owner: Swift::String? =
-                if let decl = group.as(ExtensionDeclSyntax.self) {
-                    decl.extendedType.trimmedDescription
-                } else if let decl = group.asProtocol((any NamedDeclSyntax).self) {
-                    decl.name.text
-                } else {
-                    nil
-                }
-            guard let owner else { return false }
-            return !index.protocols(reachableFrom: owner).isDisjoint(with: accepted)
+            return !index.protocols(reachableFrom: Lint.Scope.Declaration.written(group)).isDisjoint(with: accepted)
         }
     }
 #endif

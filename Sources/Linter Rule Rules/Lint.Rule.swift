@@ -8,15 +8,15 @@
                 id: id,
                 default: severity.default,
                 suppression: suppression,
-                controls: [
+                controls: controls.prefix(1).map { control in
                     .init(
                         id: "\(id.underlying) \(place)",
-                        source: controls.first?.source ?? "",
-                        path: controls.first?.path ?? "Package.swift",
+                        source: control.source,
+                        path: control.path,
                         expectation: .clean,
                         applicability: .inapplicable
                     )
-                ],
+                },
                 observe: { _, _ in
                     Lint.Rule.Observation(findings: [], coverage: .measured, applicability: .inapplicable)
                 },

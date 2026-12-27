@@ -41,11 +41,6 @@
             }
             return false
         }
-        if let infix = expression.as(InfixOperatorExprSyntax.self),
-            let binary = infix.operator.as(BinaryOperatorExprSyntax.self)
-        {
-            return ["..<", "..."].contains(binary.operator.text)
-        }
         if let call = expression.as(FunctionCallExprSyntax.self) {
             if let function = call.calledExpression.as(DeclReferenceExprSyntax.self) {
                 return ["zip", "stride"].contains(function.baseName.text)
@@ -79,9 +74,6 @@
         if let sequence = expression.as(SequenceExprSyntax.self) {
             let elements = Swift::Array(sequence.elements)
             return elements.count == 3 && idiomLiteral(elements[0]) && idiomLiteral(elements[2])
-        }
-        if let infix = expression.as(InfixOperatorExprSyntax.self) {
-            return idiomLiteral(infix.leftOperand) && idiomLiteral(infix.rightOperand)
         }
         if let call = expression.as(FunctionCallExprSyntax.self) {
             if let function = call.calledExpression.as(DeclReferenceExprSyntax.self) {
@@ -145,9 +137,8 @@
             guard !tree.hasError else { return nil }
             let rewriter = Rewriter(viewMode: .sourceAccurate)
             let result = rewriter.visit(tree)
-            guard rewriter.changed else { return nil }
             let output = result.description
-            guard !Parser.parse(source: output).hasError else { return nil }
+            guard rewriter.changed, !Parser.parse(source: output).hasError else { return nil }
             return output
         }
     }
@@ -226,13 +217,13 @@
                     let used = Self.identifiers(in: Syntax(statements))
                     guard let name = ["element", "item", "value"].first(where: { !used.contains($0) }) else { return nil }
                     pattern = name
-                    body = Renamer(name: name).rewrite(Syntax(statements)).as(CodeBlockItemListSyntax.self) ?? statements
+                    body = Renamer(name: name).visit(statements)
                 } else {
                     pattern = "_"
                 }
             }
             guard !Self.refusesReturns(in: Syntax(body)) else { return nil }
-            body = Continuer().rewrite(Syntax(body)).as(CodeBlockItemListSyntax.self) ?? body
+            body = Continuer().visit(body)
 
             var unwrapped = base
             if let tuple = base.as(TupleExprSyntax.self), tuple.elements.count == 1, let only = tuple.elements.first,
@@ -242,16 +233,11 @@
             }
             var sequence = unwrapped.trimmed.description
             if sequence.contains("{") { sequence = "(" + sequence + ")" }
-            var opening = closure.leftBrace
-            if closure.signature != nil, body.first?.leadingTrivia.contains(where: \.isNewline) == true {
-                opening = opening.with(\.trailingTrivia, [])
-            }
-            let block = "{" + opening.trailingTrivia.description + body.description + closure.rightBrace.description
+            let opening = closure.signature?.inKeyword.trailingTrivia ?? closure.leftBrace.trailingTrivia
+            let block = "{" + opening.description + body.description + closure.rightBrace.description
             let text = "for \(pattern) in \(sequence) " + block
-            guard let statement = Parser.parse(source: text).statements.first?.item.as(StmtSyntax.self),
-                let loop = statement.as(ForStmtSyntax.self)
-            else { return nil }
-            return loop.with(\.leadingTrivia, leading).with(\.trailingTrivia, expression.trailingTrivia)
+            return Parser.parse(source: text).statements.first?.item.as(ForStmtSyntax.self)?
+                .with(\.leadingTrivia, leading).with(\.trailingTrivia, expression.trailingTrivia)
         }
     }
 
@@ -306,7 +292,7 @@
             )
             return returns.contains { node in
                 node.expression != nil
-                    || sequence(first: Syntax(node), next: \.parent).prefix { $0 != body }.contains { ancestor in
+                    || Idiom.ancestors(of: node).prefix { $0 != body }.contains { ancestor in
                         ancestor.is(ForStmtSyntax.self) || ancestor.is(WhileStmtSyntax.self) || ancestor.is(RepeatStmtSyntax.self)
                     }
             }

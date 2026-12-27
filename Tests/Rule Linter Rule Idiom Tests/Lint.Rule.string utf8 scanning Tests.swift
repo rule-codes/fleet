@@ -211,4 +211,60 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`string utf8 scanning Tests`.`Edge Case` {
+        @Test(arguments: ["import Foundation.NSString", "import struct Foundation.Data", "import FoundationNetworking", "import FoundationXML", "import A\nimport Foundation"])
+        func `each module of Foundation takes the file out of scope`(imports: String) {
+            #expect(`Lint.Rule Tests`.`string utf8 scanning Tests`.findings(in: "\(imports)\nlet a = text.unicodeScalars.count").isEmpty)
+        }
+
+        @Test(arguments: [
+            ("text.unicodeScalars.append(x)", 0), ("text.unicodeScalars.insert(x, at: i)", 0), ("text.unicodeScalars.removeAll()", 0),
+            ("text.unicodeScalars.reserveCapacity(1)", 0), ("text.unicodeScalars.removeFirst()", 1), ("text.unicodeScalars", 1),
+        ])
+        func `a write to the view is no scan`(expression: String, count: Int) {
+            #expect(`Lint.Rule Tests`.`string utf8 scanning Tests`.findings(in: "func f() { _ = \(expression) }").count == count)
+        }
+
+        @Test(arguments: [
+            ("for s in text.unicodeScalars where s.properties.isEmoji { use(s) }", 0),
+            ("for s in other(text.unicodeScalars) { use(s.properties) }", 1),
+            ("_ = text.unicodeScalars.map({ $0.properties.name })", 0),
+            ("_ = text.unicodeScalars.reduce(0) { a, s in a } next: { $0.properties }", 0),
+            ("_ = text.unicodeScalars.reduce(marker.properties)", 1),
+            ("_ = text.unicodeScalars.map { properties[$0] }", 1),
+            ("_ = f(text.unicodeScalars) { $0.properties }", 1),
+        ])
+        func `the properties count where the scan itself reads them`(statement: String, count: Int) {
+            #expect(`Lint.Rule Tests`.`string utf8 scanning Tests`.findings(in: "func f() { \(statement) }").count == count)
+        }
+
+        @Test(arguments: [
+            ("func f(_ t: String) -> Unicode.Scalar? { t.unicodeScalars.first }", 0),
+            ("func f(_ t: String, _ where: (Unicode.Scalar) -> Bool) { _ = t.unicodeScalars.first }", 0),
+            ("func f(_ t: String, _ s: Unicode.Scalar) { _ = t.unicodeScalars.first }", 1),
+            ("func f(_ t: String, _ g: (Int) -> Bool) -> Int { t.unicodeScalars.count }", 1),
+            ("init(_ t: String, _ g: (Unicode.Scalar) -> Bool) { _ = t.unicodeScalars.first }", 0),
+            ("subscript(_ g: (Unicode.Scalar) -> Bool) -> Unicode.Scalar { t.unicodeScalars.first }", 1),
+            ("func f(_ t: String) -> Int { t.unicodeScalars.filter { $0.value > 0x7F }.count }", 0),
+            ("init(_ t: String) { for s in t.unicodeScalars { if s.value < 32 { use(s) } } }", 0),
+            ("subscript(t: String) -> Int { t.unicodeScalars.filter { $0.value > 127 }.count }", 0),
+            ("var a: Int { t.unicodeScalars.filter { $0.value > 127 }.count }", 0),
+            ("var a: Int { get { t.unicodeScalars.filter { $0.value > 127 }.count } }", 0),
+            ("deinit { _ = t.unicodeScalars.filter { $0.value > 127 }.count }", 0),
+            ("func f(_ t: String) -> Int { t.unicodeScalars.filter { (32...126).contains($0.value) }.count }", 0),
+            ("func f(_ t: String) -> Int { t.unicodeScalars.filter { ok.contains($0.value) }.count }", 1),
+            ("func f(_ t: String) -> Int { t.unicodeScalars.filter { $0.value > limit }.count }", 1),
+            ("func f(_ t: String) -> Int { for s in t.unicodeScalars { use(s.value) }; return 1 + 2 }", 1),
+            ("func f(_ t: String) -> Int { for s in t.unicodeScalars { let v = s.value }; return 1 }", 1),
+            ("func f(_ t: String) -> Int { value = 1; return t.unicodeScalars.count }", 1),
+            ("func f(_ t: String) -> Int { for s in t.unicodeScalars { if s.value - (a + 1) > b { use(s) } }; return 0 }", 0),
+            ("let a = t.unicodeScalars.filter { $0.value > 127 }.count", 1),
+            ("func f(_ t: String) -> Bool { t.unicodeScalars.count > 3 }", 1),
+        ])
+        func `a declaration that works in code points may read them`(declaration: String, count: Int) {
+            let source = declaration.hasPrefix("func") || declaration.hasPrefix("let") ? declaration : "final class S { \(declaration) }"
+            #expect(`Lint.Rule Tests`.`string utf8 scanning Tests`.findings(in: source).count == count)
+        }
+    }
 #endif

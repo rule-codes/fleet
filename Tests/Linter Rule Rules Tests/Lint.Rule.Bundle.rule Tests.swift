@@ -573,4 +573,35 @@
             #expect(composition?.observe(parsed, .warning).findings.count == 1)
         }
     }
+
+    extension Lint.Rule.Bundle.Test.Unit {
+        @Test(arguments: ["agpl license", "commercial license"])
+        func `a published repository shows its licence and a private one need not`(id: Swift::String) {
+            func observation(published: Swift::Bool) -> Lint.Rule.Observation? {
+                let text = "let package = Package(name: \"fixture\")"
+                var index = Lint.Source.Index.collect(from: Parser.parse(source: text))
+                index.license = .absent
+                let parsed = Lint.Source.parsed(from: text, file: "Package.swift", index: index)
+                return Lint.Rule.Bundle.Test.located(id, standing: .init(kind: "composition", published: published))?.observe(parsed, .error)
+            }
+            #expect(observation(published: true)?.findings.count == 1)
+            #expect(observation(published: false)?.findings.isEmpty == true)
+            #expect(observation(published: false)?.applicability == .inapplicable)
+        }
+
+        @Test
+        func `a rule that does not apply leaves the file as it is, and keeps its name, severity and mode`() {
+            let id = "field copies"
+            let written = Lint.Rule.Bundle.rule.first { $0.rule.id.underlying == id }
+            let located = Lint.Rule.Bundle.rule.located(in: nil, standing: .init(kind: "fork")).first { $0.rule.id.underlying == id }
+            #expect(located?.severity == written?.severity)
+            #expect(located?.mode == written?.mode)
+            #expect(located?.rule.severity.default == written?.rule.severity.default)
+            #expect(located?.rule.controls.map(\.id.underlying) == ["field copies in a fork"])
+            guard case .unchanged = located?.rule.repair(Lint.Source.parsed(from: "let a = 1", file: "Sources/A/A.swift")) else {
+                Issue.record("expected no repair")
+                return
+            }
+        }
+    }
 #endif

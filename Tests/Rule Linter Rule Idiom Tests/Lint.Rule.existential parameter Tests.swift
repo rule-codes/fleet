@@ -236,4 +236,56 @@
             #expect(other.count == 2)
         }
     }
+
+    extension `Lint.Rule Tests`.`existential parameter Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("_ a: isolated any Actor", 0), ("_ a: sending any P", 1), ("_ a: (any P)", 1), ("_ a: (any P, Int)", 1), ("_ a: some P", 0),
+            ("_ t: any MTLTexture", 0), ("_ t: any NSCopying", 0), ("_ t: any CAction", 1), ("_ t: any CI", 1), ("_ t: any MTLtexture", 1), ("_ t: any MTLT", 1),
+            ("_ e: any Swift::Error", 0), ("_ k: any AnyKeyPath & Sendable", 0), ("_ k: any Other.KeyPath<A, B> & Sendable", 1),
+            ("_ k: any KeyPath<A, B> & Swift::Sendable", 0), ("_ k: any KeyPath<A, B> & P", 1), ("_ k: any KeyPath<A, B> & Sendable & P", 1),
+            ("_ k: any [Int] & Sendable", 1),
+        ])
+        func `a type the language, a framework or a key path fixes is admitted, and one like it is not`(parameter: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`existential parameter Tests`.findings("func f(\(parameter)) {}").count == count)
+        }
+
+        @Test
+        func `an existential that is the parameter's whole type is told apart from one inside it`() {
+            func message(_ type: Swift::String) -> Swift::String? {
+                `Lint.Rule Tests`.`existential parameter Tests`.findings("func f(_ a: \(type)) {}").first?.message
+            }
+            let whole = message("any P")
+            #expect(whole != nil)
+            for type in ["sending any P", "(any P)?", "(any P)"] { #expect(message(type) == whole, "\(type)") }
+            for type in ["[any P]", "(any P, Int)", "Box<any P>"] { #expect(message(type) != whole, "\(type)") }
+        }
+
+        @Test(arguments: [
+            ("repeat any A.Loading<Record, each V>", 0), ("repeat any A.Loading<each V>", 1), ("repeat any Loading", 1), ("repeat some Loading<Record, each V>", 0),
+            ("repeat any Loading<Record, Value>", 1),
+        ])
+        func `a pack is admitted where one argument is fixed and another is of the pack`(type: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`existential parameter Tests`.findings("func f<each V>(_ a: \(type)) {}").count == count)
+        }
+
+        @Test(arguments: [
+            ("struct P: BuildToolPlugin { func createBuildCommands(context: Context, target: any Target) {} }", 0),
+            ("struct P: PackagePlugin.BuildToolPlugin { func createBuildCommands(context: Context, target: any PackagePlugin.Target) {} }", 0),
+            ("struct P { func createBuildCommands(context: Context, target: any Target) {} }", 1),
+            ("struct P: BuildToolPlugin { func createBuildCommands(target: any Target) {} }", 1),
+            ("struct P: BuildToolPlugin { func createBuildCommands(context: Context, to: any Target) {} }", 1),
+            ("struct P: BuildToolPlugin { func createBuildCommands(context: Context, target: any Other) {} }", 1),
+            ("struct V: MarkupVisitor { func defaultVisit(markup: any Markup) {} }", 1),
+            ("struct V: MarkupVisitor { func defaultVisit(_ markup: any Other) {} }", 1),
+            ("struct V: Encodable { func encode(into encoder: any Encoder) {} }", 1),
+            ("struct V: Decodable { init(from decoder: any Decoder) {} }", 0),
+            ("struct V: Decodable { init(with decoder: any Decoder) {} }", 1),
+            ("struct V: Decodable { subscript(from decoder: any Decoder) -> Int { 0 } }", 1),
+            ("struct V { struct W: Encodable {}; func encode(to encoder: any Encoder) {} }", 1),
+            ("struct V: Encodable { struct W { func encode(to encoder: any Encoder) {} } }", 1),
+        ])
+        func `a requirement's witness is admitted with its exact shape, in the type that conforms`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`existential parameter Tests`.findings(source).count == count)
+        }
+    }
 #endif

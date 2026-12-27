@@ -83,10 +83,7 @@
         if let binding = block.parent?.as(PatternBindingSyntax.self) {
             return binding.typeAnnotation.map { idiomIsNever($0.type) } ?? false
         }
-        if let subscriptDecl = block.parent?.as(SubscriptDeclSyntax.self) {
-            return idiomIsNever(subscriptDecl.returnClause.type)
-        }
-        return false
+        return block.parent?.as(SubscriptDeclSyntax.self).map { idiomIsNever($0.returnClause.type) } == true
     }
 
     internal func idiomIsNever(_ type: TypeSyntax) -> Swift::Bool {

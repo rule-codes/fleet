@@ -108,7 +108,9 @@
             }
             guard let sequence = expression.as(SequenceExprSyntax.self) else { return [[expression]] }
             let parts = Swift::Array(sequence.elements).split { ["&&", "||"].contains(Self.operator(of: $0)) }
-            return parts.flatMap { $0.count == 1 ? $0.first.map { terms(of: $0) } ?? [] : [Swift::Array($0)] }
+            return parts.flatMap { part in
+                if part.count == 1, let only = part.first { terms(of: only) } else { [Swift::Array(part)] }
+            }
         }
 
         private static func `operator`(of expression: ExprSyntax) -> Swift::String {
@@ -130,9 +132,8 @@
         }
 
         private static func between(_ left: ExprSyntax, _ right: ExprSyntax, elements: Swift::Set<Swift::String>) -> Swift::Bool {
-            let sides = [left, right].map { references(in: $0) }
-            let held = sides.map { !$0.isDisjoint(with: elements) }
-            return held[0] != held[1] && sides.allSatisfy { !$0.isEmpty }
+            let (left, right) = (references(in: left), references(in: right))
+            return left.isDisjoint(with: elements) != right.isDisjoint(with: elements) && !left.isEmpty && !right.isEmpty
         }
 
         private static func references(in expression: ExprSyntax) -> Swift::Set<Swift::String> {
@@ -172,7 +173,7 @@
                     nil
                 }
             guard let call, let member = call.calledExpression.as(MemberAccessExprSyntax.self) else { return false }
-            return iterating.contains(member.declName.baseName.text) && !(member.base.map(fixed) ?? false)
+            return iterating.contains(member.declName.baseName.text) && member.base.map(fixed) != true
                 && !defaulted(call)
         }
 
@@ -188,12 +189,8 @@
             while let parent = current.parent, parent.is(TryExprSyntax.self) || parent.is(AwaitExprSyntax.self) {
                 current = parent
             }
-            guard let list = current.parent?.as(ExprListSyntax.self),
-                let index = list.firstIndex(where: { Syntax($0) == current })
-            else { return false }
-            let next = list.index(after: index)
-            guard next != list.endIndex else { return false }
-            return list[next].as(BinaryOperatorExprSyntax.self)?.operator.text == "??"
+            let next = current.parent?.as(ExprListSyntax.self)?.drop { Syntax($0) != current }.dropFirst().first
+            return next?.as(BinaryOperatorExprSyntax.self)?.operator.text == "??"
         }
 
         private static func root(of receiver: ExprSyntax) -> Swift::String? {
@@ -240,14 +237,8 @@
         }
 
         private static func elements(of loop: Syntax) -> Swift::Set<Swift::String> {
-            var found: Swift::Set<Swift::String> = []
-            if let statement = loop.as(ForStmtSyntax.self) {
-                found = idiomDeclaredNames(in: statement.pattern)
-            } else if let closure = loop.as(ClosureExprSyntax.self), let signature = closure.signature {
-                found = idiomDeclaredNames(in: signature)
-            }
-            if loop.is(ClosureExprSyntax.self) { found.insert("$0") }
-            return found
+            if let statement = loop.as(ForStmtSyntax.self) { return idiomDeclaredNames(in: statement.pattern) }
+            return loop.as(ClosureExprSyntax.self)?.signature.map { idiomDeclaredNames(in: $0) } ?? []
         }
 
         private static func function(around node: Syntax) -> Syntax? {

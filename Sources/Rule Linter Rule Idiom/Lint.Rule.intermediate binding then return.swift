@@ -14,11 +14,8 @@
     }
 
     private func idiomIntermediateBindings(in node: CodeBlockItemListSyntax) -> [VariableDeclSyntax] {
-        let items = Array(node)
         var found: [VariableDeclSyntax] = []
-        for i in items.indices.dropLast() {
-            let first = items[i]
-            let second = items[items.index(after: i)]
+        for (first, second) in Swift::zip(node, node.dropFirst()) {
             guard let varDecl = first.item.as(VariableDeclSyntax.self) else { continue }
             guard case .keyword(.let) = varDecl.bindingSpecifier.tokenKind else { continue }
             guard varDecl.bindings.count == 1,

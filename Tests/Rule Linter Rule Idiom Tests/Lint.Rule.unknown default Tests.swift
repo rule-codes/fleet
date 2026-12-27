@@ -205,4 +205,22 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`unknown default Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("case .byte: a\n@unknown case .word: b", 0),
+            ("case .byte: a\n@unknown case let value: b", 0),
+            ("case .byte: a\n@unknown case _, _: b", 1),
+            ("case .byte: a\n@frozen default: b", 0),
+            ("@unknown default: b", 0),
+            ("case 1: a\n@unknown default: b", 0),
+            ("case .byte, .other: a\n@unknown default: b", 0),
+            ("case .word(let x) where x == .byte: a\n@unknown default: b", 1),
+            ("#if os(Linux)\ncase .other: a\n#endif\ncase .byte: a\n@unknown default: b", 1),
+        ])
+        func `the rule reads the label, the attribute and the cases beside it`(cases: String, count: Int) {
+            let source = "enum Kind { case byte, word }\nswitch value {\n\(cases)\n}"
+            #expect(`Lint.Rule Tests`.`unknown default Tests`.findings(source: source).count == count)
+        }
+    }
 #endif

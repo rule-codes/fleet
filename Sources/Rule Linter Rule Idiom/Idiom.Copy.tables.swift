@@ -21,7 +21,7 @@
 
         static func isTable(_ attributes: AttributeListSyntax) -> Swift::Bool {
             attributes.contains { element in
-                element.as(AttributeSyntax.self).map { ["Table", "Selection"].contains($0.attributeName.trimmedDescription) } ?? false
+                element.as(AttributeSyntax.self).map { ["Table", "Selection"].contains($0.attributeName.trimmedDescription) } == true
             }
         }
 
@@ -59,8 +59,8 @@
             if let member = callee.as(MemberAccessExprSyntax.self), member.declName.baseName.text == "init", let base = member.base {
                 callee = base
             }
-            guard let name = callee.trimmedDescription.split(separator: ".").last.map(Swift::String.init) else { return nil }
-            return name == "self" || name == "Self" ? enclosing(Syntax(call)) : Lint.Syntax.Identifier.unescaped(name)
+            let name = callee.trimmedDescription.split(separator: ".").last.map(Swift::String.init)
+            return name == "self" || name == "Self" ? enclosing(Syntax(call)) : name.map { Lint.Syntax.Identifier.unescaped($0) }
         }
 
         private static func enclosing(_ node: Syntax) -> Swift::String? {

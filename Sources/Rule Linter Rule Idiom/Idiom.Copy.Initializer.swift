@@ -97,12 +97,14 @@
         }
 
         private static func spelling(_ type: TypeSyntax) -> Swift::String {
-            type.tokens(viewMode: .sourceAccurate).map(\.text).joined().replacing("@escaping", with: "")
+            let escaping = Lint.Syntax.collect(AttributeSyntax.self, in: type, where: { $0.attributeName.trimmedDescription == "escaping" })
+                .flatMap { $0.tokens(viewMode: .sourceAccurate).map(\.id) }
+            return type.tokens(viewMode: .sourceAccurate).filter { !escaping.contains($0.id) }.map(\.text).joined()
         }
 
         private static func names(_ value: ExprSyntax) -> Swift::Bool {
             Lint.Syntax.collect(LabeledExprSyntax.self, in: value).contains { argument in
-                argument.expression.as(MemberAccessExprSyntax.self).map { $0.base == nil } ?? false
+                argument.expression.as(MemberAccessExprSyntax.self).map { $0.base == nil } == true
             }
         }
 

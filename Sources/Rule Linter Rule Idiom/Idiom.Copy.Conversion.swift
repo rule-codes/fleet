@@ -9,8 +9,7 @@
 
     extension Idiom.Copy.Conversion {
         func isAnswered(by other: Self) -> Swift::Bool {
-            guard let value, let answer = other.value else { return false }
-            return table == other.table && value == answer
+            value != nil && value == other.value && table == other.table
         }
     }
 #endif

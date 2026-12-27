@@ -352,4 +352,24 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`for loop in result builder Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("Array(build: { for i in 0..<10 { i } })", 1),
+            ("Array(build: { for i in 0..<10 { i } }) { for i in 0..<10 { i } }", 2),
+            ("Array(build: { 1 }, of: 3)", 0),
+            (".Array { for i in 0..<10 { i } }", 0),
+            ("make().Array { for i in 0..<10 { i } }", 0),
+            ("makers[0] { for i in 0..<10 { i } }", 0),
+        ])
+        func `a builder is read from any closure of the call, and its name from a written type alone`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`for loop in result builder Tests`.findings(in: "let a = \(source)").count == count)
+        }
+
+        @Test(arguments: [("Tests/A Tests/A.swift", 0), ("/w/p/Tests/A Tests/A.swift", 0), ("Sources/Tests.swift", 1), ("Sources/A/Tests", 1)])
+        func `a file under Tests is not read, and one only named Tests is`(file: Swift::String, count: Swift::Int) {
+            let findings = `Lint.Rule Tests`.`for loop in result builder Tests`.findings(in: "let a = Array<Int> { for i in 0..<10 { i } }", file: file)
+            #expect(findings.count == count)
+        }
+    }
 #endif

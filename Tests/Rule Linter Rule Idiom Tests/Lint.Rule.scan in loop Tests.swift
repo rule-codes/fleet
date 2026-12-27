@@ -122,4 +122,82 @@
             for outcome in outcomes { #expect(outcome.holds, "\(outcome)") }
         }
     }
+
+    extension `Lint.Rule Tests`.`scan in loop Tests`.Unit {
+        @Test(arguments: [
+            "func f(_ rows: [Row], _ ids: [Int]) { var i = 0; repeat { _ = rows.first { $0.id == ids[i] }; i += 1 } while i < 3 }",
+            "func f(_ rows: [Row], _ ids: [Int]) { while more() { for id in ids { _ = rows.first { $0.id == id } } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { ids.map({ id in rows.first { $0.id == id } }) }",
+            "func f(_ rows: [Row], _ ids: [Int]) { ids.map { (id: Int) in rows.first { (row: Row) in row.id == id } } }",
+            "func f(_ rows: [Row]?, _ ids: [Int]) { for id in ids { _ = rows?.first { $0.id == id } } }",
+            "func f(_ rows: [Row]?, _ ids: [Int]) { for id in ids { _ = rows!.first { $0.id == id } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = (rows).first { $0.id == id } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = rows.first { ($0.id == id) } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = rows.first { let a = $0; return a.id == id } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = rows.first { !id.isEmpty } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = rows.first { $0.id !== id } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = rows.first { $0.id + id } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = rows.first { $0.has(id, 1) } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = rows.first { has($0, id) } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) -> [Row] { try ids.map { id in rows.first { $0.id == id } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) -> [Row] { try ids.map { id in rows.first { $0.id == id } } + [] }",
+            "func f(_ rows: [Row], _ ids: [Int]) -> [Row] { ids.lazy.map { id in rows.first { $0.id == id } } }",
+            "let all = ids.map { id in rows.first { $0.id == id } }",
+            "let other = rows, kept = 1; let all = ids.map { id in other.first { $0.id == id } }",
+            "var known = [1]; let all = ids.map { id in known.first { $0 == id } }",
+            "func a() { let rows = [1] }; let all = ids.map { id in rows.first { $0 == id } }",
+            "struct S { var a: [Row] { get { ids.map { id in rows.first { $0.id == id } } } } }",
+            "struct S { init(_ rows: [Row]) { for id in ids { _ = rows.first { $0.id == id } } } }",
+        ])
+        func `a search in any kind of loop, through any spelling of the collection, is found`(source: String) {
+            #expect(`Lint.Rule Tests`.`scan in loop Tests`.findings(in: source).count == 1)
+        }
+
+        @Test(arguments: [
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = rows.first } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = rows.first(id) } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = first { $0.id == id } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = .first { $0.id == id } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = Table.first { $0.id == id } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = Table.rows.first { $0.id == id } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = (rows, 1).first { $0.id == id } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = [1].first { $0 == id } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = load(id).first { $0.id == id } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = .all.first { $0.id == id } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { let near = rows; _ = near.first { $0.id == id } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { func g() { _ = rows.first { $0.id == id } } } }",
+            "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { run { _ = $0.first { $0.id == id } } } }",
+            "func f(_ groups: [G]) { for g in groups { for id in ids { _ = g.first { $0.id == id } } } }",
+            "func f(_ groups: [G]) { groups.map { g in ids.map { id in g.first { $0.id == id } } } }",
+            "func f(_ groups: [G]) { groups.map { (_ g: G) in ids.map { id in g.first { $0.id == id } } } }",
+            "func f(_ rows: [Row]) { run { id in rows.first { $0.id == id } } }",
+            "func f(_ rows: [Row]) { group.run { id in rows.first { $0.id == id } } }",
+            "func f(_ rows: [Row]) { let g = { id in rows.first { $0.id == id } } }",
+            "func f(_ rows: [Row], _ ids: Int?) -> Row? { try ids.map { id in rows.first { $0.id == id } } ?? nil }",
+            "func f(_ rows: [Row], _ ids: Int?) async -> Row? { await ids.map { id in rows.first { $0.id == id } } ?? nil }",
+            "func f(_ rows: [Row]) { [1, 2].map { id in rows.first { $0.id == id } } }",
+            "let known = [1]; let all = ids.map { id in known.first { $0 == id } }",
+            "let known = [1: 2]; let all = ids.map { id in known.first { $0 == id } }",
+            "func f(_ ids: [Int]) { let known = [1: 2]; for id in ids { _ = known.first { $0.key == id } } }",
+            "struct S { let known = [1]; func f(_ ids: [Int]) { for id in ids { _ = known.first { $0 == id } } } }",
+        ])
+        func `a call that searches nothing, or nothing that outlives the loop, is clean`(source: String) {
+            #expect(`Lint.Rule Tests`.`scan in loop Tests`.findings(in: source).isEmpty)
+        }
+
+        @Test(arguments: [
+            "$0.depth > id", "$0.depth >= id", "$0.depth <= id", "range ~= $0 && $0 < id", "!($0.depth < id)", "$0.isOpen || $0.depth < id",
+            "$0.names.contains { $0.hasPrefix(id) }", "!!($0.covers(id))",
+        ])
+        func `a search whose test orders or matches two sides is clean`(test: String) {
+            #expect(`Lint.Rule Tests`.`scan in loop Tests`.findings(in: "func f(_ rows: [Row], _ ids: [Int]) { for id in ids { _ = rows.first { \(test) } } }").isEmpty)
+        }
+
+        @Test
+        func `the finding is at the name of the search`() {
+            let findings = `Lint.Rule Tests`.`scan in loop Tests`.findings(in: "func f(_ rows: [Row]) {\n  for id in ids {\n    _ = rows.first { $0.id == id }\n  }\n}")
+            #expect(findings.map(\.location.line) == [3])
+            #expect(findings.map(\.location.column) == [14])
+        }
+    }
 #endif

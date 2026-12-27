@@ -20,7 +20,7 @@
         }
     }
 
-    internal func idiomCountedLoop(_ node: ForStmtSyntax) -> (collection: ExprSyntax, reversed: Swift::Bool)? {
+    internal func idiomCountedLoop(_ node: ForStmtSyntax) -> (collection: ExprSyntax, reversed: Swift::Bool, counter: Swift::String)? {
         guard let counted = idiomCountedCollection(node.sequence),
             let counter = node.pattern.as(IdentifierPatternSyntax.self)?.identifier.text
         else { return nil }
@@ -32,12 +32,15 @@
                 idiomSubscripts(call, collection: collection, counter: counter)
             }
         )
-        return found ? counted : nil
+        return found ? (counted.collection, counted.reversed, counter) : nil
     }
 
-    internal func idiomCounterOnlySubscripts(_ node: ForStmtSyntax, collection: ExprSyntax) -> Swift::Bool {
-        guard let counter = node.pattern.as(IdentifierPatternSyntax.self)?.identifier.text else { return false }
-        let name = idiomUnqualified(collection.trimmedDescription)
+    internal func idiomCounterOnlySubscripts(
+        _ node: ForStmtSyntax,
+        _ counted: (collection: ExprSyntax, reversed: Swift::Bool, counter: Swift::String)
+    ) -> Swift::Bool {
+        let counter = counted.counter
+        let name = idiomUnqualified(counted.collection.trimmedDescription)
         let references = Lint.Syntax.collect(DeclReferenceExprSyntax.self, in: node.body, where: { $0.baseName.text == counter })
         let subscripts = Lint.Syntax.collect(
             SubscriptCallExprSyntax.self,
@@ -74,21 +77,12 @@
     }
 
     private func idiomCountedRangeCollection(_ expression: ExprSyntax) -> ExprSyntax? {
-        let parts: (lower: ExprSyntax, operator: Swift::String, upper: ExprSyntax)
-        if let sequence = expression.as(SequenceExprSyntax.self) {
-            let elements = Swift::Array(sequence.elements)
-            guard elements.count == 3, let binary = elements[1].as(BinaryOperatorExprSyntax.self) else { return nil }
-            parts = (elements[0], binary.operator.text, elements[2])
-        } else if let infix = expression.as(InfixOperatorExprSyntax.self),
-            let binary = infix.operator.as(BinaryOperatorExprSyntax.self)
-        {
-            parts = (infix.leftOperand, binary.operator.text, infix.rightOperand)
-        } else {
-            return nil
-        }
-        guard parts.operator == "..<",
-            parts.lower.as(IntegerLiteralExprSyntax.self)?.literal.text == "0",
-            let count = parts.upper.as(MemberAccessExprSyntax.self),
+        guard let sequence = expression.as(SequenceExprSyntax.self) else { return nil }
+        let elements = Swift::Array(sequence.elements)
+        guard elements.count == 3,
+            elements[1].as(BinaryOperatorExprSyntax.self)?.operator.text == "..<",
+            elements[0].as(IntegerLiteralExprSyntax.self)?.literal.text == "0",
+            let count = elements[2].as(MemberAccessExprSyntax.self),
             count.declName.baseName.text == "count", count.declName.argumentNames == nil,
             let collection = count.base
         else { return nil }

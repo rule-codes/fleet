@@ -170,4 +170,127 @@
             #expect(Self.findings(in: "@Table struct R {}; let v = V(a: r.a, b: r.b, c: r.c, d: r.d, e: r.e)", file: file).isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`field copies Tests` {
+        static let five = "self.a = a; self.b = b; self.c = c; self.d = d; self.e = e"
+
+        @Test(arguments: [
+            ("struct S { let a, b, c, d: Int; fileprivate let e: Int; fileprivate init", 1),
+            ("struct S { let a, b, c, d: Int; private let e: Int; init", 0),
+            ("struct S { let a, b, c, d: Int; private let e: Int; private init", 1),
+            ("public struct S { public let a, b, c, d, e: Int; init", 0),
+            ("public struct S { public let a, b, c, d, e: Int; internal init", 0),
+            ("public struct S { public let a, b, c, d: Int; package let e: Int; package init", 1),
+            ("open struct S { open let a, b, c, d, e: Int; open init", 1),
+            ("public extension N { struct S { public let a, b, c, d, e: Int; public init", 1),
+            ("extension N { enum M { struct S { let a, b, c, d, e: Int; init", 1),
+            ("public extension N { internal struct S { public let a, b, c, d, e: Int; internal init", 1),
+            ("package struct S { package let a, b, c, d, e: Int; init", 0),
+            ("package struct S { package let a, b, c, d, e: Int; package init", 1),
+            ("public extension N { enum M { public struct S { public let a, b, c, d, e: Int; public init", 1),
+            ("struct S { nonisolated let a: Int; let b, c, d, e: Int; init", 1),
+            ("struct S { let a, b, c, d: Int; public private(set) var e: Int; private init", 1),
+            ("struct S { let a, b, c, d, e: Int; let f = 1; init", 1),
+            ("struct S { let a, b, c, d, e: Int; static let f: Int = 1; class var g: Int = 1; lazy var h: Int = 1; init", 1),
+            ("struct S { let a, b, c, d, e: Int; var f: Int { 1 }; var g: Int { get { 1 } }; init", 1),
+            ("struct S { let a, b, c, d: Int; var e: Int { willSet {} didSet {} }; init", 1),
+            ("struct S { let a, b, c, d, e: Int; func f() {}; let (g, h) = (1, 2); init", 1),
+            ("struct S {\n#if DEBUG\nlet a: Int\n#else\nlet z: Int\n#endif\nlet b, c, d, e: Int; init", 1),
+            ("struct S {\n#if DEBUG\n#endif\nlet a, b, c, d, e: Int; init", 1),
+            ("struct S { let a, b, c, d, e: Int; @inlinable init", 0),
+            ("struct S { let a, b, c, d: Int; var e: Int = 1; init", 0),
+            ("struct S { let a, b, c, d: Int; var e: Int?; init", 0),
+            ("struct S { let a, b, c, d: Int; let e: Int?; init", 0),
+            ("struct S { let a, b, c, d, e: Int; let f: Int; init", 0),
+            ("struct S { let `a`, b, c, d, e: Int; init", 1),
+            ("actor S { let a, b, c, d, e: Int; init", 0),
+            ("struct T { class S { let a, b, c, d, e: Int; init", 0),
+            ("init", 0),
+        ])
+        func `an initializer is found where the macro would write the same one, access and properties read as Swift does`(head: String, count: Int) {
+            let open = head.count { $0 == "{" } - head.count { $0 == "}" }
+            let source = head + "(a: Int, b: Int, c: Int, d: Int, e: Int) { \(Self.five) }" + Swift.String(repeating: " }", count: open)
+            #expect(Self.findings(in: source).count == count, "\(source)")
+        }
+
+        @Test(arguments: [
+            ("init(a: Int, b: Int, c: Int, d: Int, e: Int) throws", 0), ("init<T>(a: Int, b: Int, c: Int, d: Int, e: Int)", 0),
+            ("init(a: Int, b: Int, c: Int, d: Int, e: Int) where A: B", 0), ("init(_ a: Int, b: Int, c: Int, d: Int, e: Int)", 0),
+            ("init(z a: Int, b: Int, c: Int, d: Int, e: Int)", 0), ("init(a z: Int, b: Int, c: Int, d: Int, e: Int)", 0),
+            ("init(a: Int, b: Int, c: Int, d: Int)", 0), ("init(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int)", 0),
+            ("init(a: Int, b: Int, c: Int, d: Int, e: Int = 1)", 1), ("init(`a`: Int, b: Int, c: Int, d: Int, e: Int)", 1),
+        ])
+        func `the initializer's own signature decides as well`(signature: String, count: Int) {
+            #expect(Self.findings(in: "struct S { let a, b, c, d, e: Int; \(signature) { \(Self.five) } }").count == count)
+        }
+
+        @Test
+        func `a property without a stated type fits a parameter that gives one`() {
+            let source = "struct S { var a = 1; let b, c, d, e: Int; init(a: Int = 1, b: Int, c: Int, d: Int, e: Int) { \(Self.five) } }"
+            #expect(Self.findings(in: source).count == 1)
+        }
+
+        @Test(arguments: [
+            ("self.a = a; self.b = b; self.c = c; self.d = d", 0), ("\(five); self.f = g", 0), ("a = a; b = b; c = c; d = d; e = e", 0),
+            ("x.a = a; x.b = b; x.c = c; x.d = d; x.e = e", 0), ("self.a += a; self.b = b; self.c = c; self.d = d; self.e = e", 0),
+            (".a = a; .b = b; .c = c; .d = d; .e = e", 0),
+        ])
+        func `a body that does anything but store its parameters is none`(body: String, count: Int) {
+            #expect(Self.findings(in: "struct S { let a, b, c, d, e: Int; init(a: Int, b: Int, c: Int, d: Int, e: Int) { \(body) } }").count == count)
+        }
+
+        @Test
+        func `two rows of one file come in the order of the source`() {
+            let row = "a: r.a, b: r.b, c: r.c, d: r.d, e: r.e"
+            let source = "@Table struct R {}\nlet v = V(\(row))\nfunc f() { x.a = y.a; x.b = y.b; x.c = y.c; x.d = y.d; x.e = y.e }\nlet w = W(\(row))"
+            #expect(Self.findings(in: source).map(\.location.line) == [2, 3, 4])
+        }
+
+        @Test
+        func `assignments to two values are two rows`() {
+            #expect(Self.findings(in: "@Table struct R {}; func f() { x.a = y.a; x.b = y.b; x.c = y.c; z.d = y.d; z.e = y.e; z.f = y.f }").isEmpty)
+        }
+
+        @Test(arguments: [
+            ("func f(_ r: V) -> R { .init(PASSED) }", 0), ("func f(_ r: V) -> N.R { .init(PASSED) }", 0), ("func f(_ r: V) { .init(PASSED) }", 1),
+            ("let v = .init(PASSED)", 1), ("func f(_ r: V) -> R { R.init(PASSED) }", 0), ("func f(_ r: V) -> R { N.R(PASSED) }", 0),
+            ("struct R { func f(_ r: V) { Self(PASSED) } }", 0), ("extension N.R { init(_ r: V) { self.init(PASSED) } }", 0),
+            ("func f(_ r: V) { self.init(PASSED) }", 1), ("func f(_ r: R) { V(PASSED) }", 0), ("func f(of r: N.R) { V(PASSED) }", 0),
+            ("func f(r: R) { V(PASSED) }", 0), ("func f(_ s: R) { V(PASSED) }", 1), ("func f(_ r: R) { func g() { V(PASSED) } }", 0),
+            ("func f(_ r: R) { func g(_ r: V) { V(PASSED) } }", 1), ("func f(_ `r`: `R`) { V(PASSED) }", 0), ("func f(_ r: R) { V(id: r.id, PASSED) }", 1),
+            ("func f(_ r: R) { V(id: other, PASSED) }", 1), ("func f(_ r: V) -> R { R(id: other, PASSED) }", 0), ("func f(_ r: V) -> R { R(id: g(r), PASSED) }", 1),
+        ])
+        func `the table a call makes or reads is found in what the call names, returns and stands in`(source: String, count: Int) {
+            let table = "@Table struct R { let id: Int; let a: Int; let b: Int; let c: Int; let d: Int; let e: Int }\n"
+            let text = source.replacing("PASSED", with: "a: r.a, b: r.b, c: r.c, d: r.d, e: r.e")
+            #expect(Self.findings(in: table + text).count == count, "\(text)")
+        }
+
+        @Test(arguments: [
+            "static let f: Int = 1", "class var f: Int = 1", "lazy var f: Int = 1", "var f: Int { 1 }", "func f() {}", "let (f, g) = (1, 2)",
+        ])
+        func `a member that is no column is not asked for`(member: String) {
+            let table = "@Selection struct R { let a, b, c, d, e: Int; \(member) }\n"
+            #expect(Self.findings(in: table + "func f(_ r: R) { V(a: r.a, b: r.b, c: r.c, d: r.d, e: r.e) }").count == 1)
+            let column = "@Selection struct R { let a, b, c, d, e: Int; var f: Int { didSet {} } }\n"
+            #expect(Self.findings(in: column + "func f(_ r: R) { V(a: r.a, b: r.b, c: r.c, d: r.d, e: r.e) }").isEmpty)
+        }
+
+        @Test
+        func `a row handed to a macro or a subscript makes no table and is a finding`() {
+            let table = "@Table struct R { let id: Int; let a: Int }\n"
+            for call in ["#V(PASSED)", "v[PASSED]"] {
+                let text = call.replacing("PASSED", with: "a: r.a, b: r.b, c: r.c, d: r.d, e: r.e")
+                #expect(Self.findings(in: table + "func f(_ r: R) { \(text) }").count == 1)
+            }
+        }
+
+        @Test
+        func `another macro makes no table, and an argument without a label ends the row`() {
+            #expect(Self.findings(in: "@Other struct R {}; let v = V(a: r.a, b: r.b, c: r.c, d: r.d, e: r.e)").isEmpty)
+            #expect(Self.findings(in: "@Table struct R {}; let v = V(a: r.a, b: r.b, r.c, c: r.c, d: r.d, e: r.e)").isEmpty)
+            #expect(Self.findings(in: "@Table struct R {}; let v = V(a: .a, b: .b, c: .c, d: .d, e: .e)").isEmpty)
+            #expect(Self.findings(in: "@Table struct R {}; let v = V(a: `r`.`a`, b: `r`.b, c: `r`.c, d: `r`.d, `e`: `r`.e)").count == 1)
+        }
+    }
 #endif

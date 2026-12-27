@@ -25,10 +25,7 @@
     internal func idiomFileImportsFoundation(_ tree: SourceFileSyntax) -> Swift::Bool {
         for statement in tree.statements {
             guard let importDecl = statement.item.as(ImportDeclSyntax.self) else { continue }
-            let firstComponent =
-                importDecl.path.trimmedDescription.split(separator: ".").first.map(Swift::String.init)
-                ?? importDecl.path.trimmedDescription
-            if idiomFoundationModuleFamily.contains(firstComponent) {
+            if let module = importDecl.path.first?.name.text, idiomFoundationModuleFamily.contains(module) {
                 return true
             }
         }
@@ -71,21 +68,16 @@
     internal func idiomDeclarationWorksInCodePoints(_ node: Syntax) -> Swift::Bool {
         var current: Syntax? = node.parent
         var declaration: Syntax?
-        var signature: Syntax?
+        var signature: FunctionSignatureSyntax?
         while let candidate = current {
             if let function = candidate.as(FunctionDeclSyntax.self) {
                 declaration = candidate
-                signature = Syntax(function.signature)
+                signature = function.signature
                 break
             }
             if let initializer = candidate.as(InitializerDeclSyntax.self) {
                 declaration = candidate
-                signature = Syntax(initializer.signature)
-                break
-            }
-            if let subscriptDecl = candidate.as(SubscriptDeclSyntax.self) {
-                declaration = candidate
-                signature = Syntax(subscriptDecl.parameterClause)
+                signature = initializer.signature
                 break
             }
             if candidate.is(AccessorDeclSyntax.self) || candidate.is(AccessorBlockSyntax.self)
@@ -123,14 +115,11 @@
         }
     }
 
-    internal func idiomSignatureWorksInCodePoints(_ signature: Syntax) -> Swift::Bool {
+    internal func idiomSignatureWorksInCodePoints(_ signature: FunctionSignatureSyntax) -> Swift::Bool {
         func names(_ node: some SyntaxProtocol) -> Swift::Bool { node.trimmedDescription.contains("Unicode.Scalar") }
-        if let function = signature.as(FunctionSignatureSyntax.self) {
-            if let returned = function.returnClause, names(returned) { return true }
-            return function.parameterClause.parameters.contains { parameter in
-                names(parameter.type) && parameter.type.tokens(viewMode: .sourceAccurate).contains { $0.tokenKind == .arrow }
-            }
+        if let returned = signature.returnClause, names(returned) { return true }
+        return signature.parameterClause.parameters.contains { parameter in
+            names(parameter.type) && parameter.type.tokens(viewMode: .sourceAccurate).contains { $0.tokenKind == .arrow }
         }
-        return false
     }
 #endif

@@ -152,4 +152,37 @@
             #expect(Self.count("struct S { var x: Never { get { fatalError() } set { fatalError() } } }") == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`fatal error outside tests Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("@available(*, unavailable) func f() { fatalError() }", 0),
+            ("@available(*, unavailable) struct S { func f() { fatalError() } }", 0),
+            ("@available(macOS 27, *) func f() { fatalError() }", 1),
+            ("@inlinable func f() { fatalError() }", 1),
+            ("@objc(unavailable) func f() { fatalError() }", 1),
+            ("@available(*, deprecated) @available(*, unavailable) func f() { fatalError() }", 0),
+            ("#if DEBUG\nfunc f() { fatalError() }\n#endif", 1),
+        ])
+        func `a trap in a declaration that nobody can call is admitted`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`fatal error outside tests Tests`.findings(source).count == count)
+        }
+
+        @Test(arguments: [
+            ("Sources/A Test Support/A.swift", 0), ("/w/p/Sources/A Test Support/A.swift", 0), ("Sources/A Test Support Kit/A.swift", 1), ("Scripts/A.swift", 0),
+        ])
+        func `test support and code outside Sources are not read`(file: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`fatal error outside tests Tests`.findings("func f() { fatalError() }", file: file).count == count)
+        }
+
+        @Test(arguments: [
+            ("func f() -> Swift::Never { fatalError() }", 0), ("func f() -> Other::Never { fatalError() }", 1),
+            ("func f() -> Other.Never { fatalError() }", 1), ("func f() -> [Never] { fatalError() }", 1), ("func f() -> Swift.Int { fatalError() }", 1),
+            ("struct S { var a = { fatalError() }() }", 1), ("struct S { init() { fatalError() } }", 1), ("struct S { var a: Never { set { fatalError() } } }", 1),
+            ("struct S { subscript(i: Int) -> Int { fatalError() } }", 1), ("make().fatalError()", 0), ("run(fatalError())", 1),
+            ("struct S { var a { fatalError() } }", 1), ("handlers[0]()", 0),
+        ])
+        func `only a body whose own type is the standard Never may trap`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`fatal error outside tests Tests`.findings(source).count == count)
+        }
+    }
 #endif

@@ -92,4 +92,20 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`intermediate binding then return Tests`.`Edge Case` {
+        @Test(arguments: [
+            "var a = f(); return a", "let a = f(), b = g(); return a", "let (a, b) = f(); return a", "let a: Int; return a", "let a; return a",
+            "let a = f(); return", "let a = f(); a", "let a = f(); return b", "let a = f(); return a.b", "f(); return a", "let a = f()",
+        ])
+        func `anything but one plain let returned at once is none`(body: String) {
+            #expect(`Lint.Rule Tests`.`intermediate binding then return Tests`.findings(in: "func op() -> Int { \(body) }").isEmpty)
+        }
+
+        @Test
+        func `the finding is at the let, wherever the pair stands in the body`() {
+            let findings = `Lint.Rule Tests`.`intermediate binding then return Tests`.findings(in: "func op() -> Int { log(); let a = f(); return a }")
+            #expect(findings.map(\.location.column) == [27])
+        }
+    }
 #endif

@@ -69,9 +69,7 @@
         while let candidate = current {
             if let declared = Lint.Scope.Declaration.implementation(candidate) {
                 let written =
-                    declared.inheritanceClause?.inheritedTypes.map { inherited in
-                        inherited.type.trimmedDescription.split(separator: ".").last.map(Swift::String.init) ?? ""
-                    } ?? []
+                    declared.inheritanceClause?.inheritedTypes.map { Lint.Scope.Declaration.leaf($0.type) } ?? []
                 let conformances = Swift::Set(written).union(index.protocols(reachableFrom: Lint.Scope.Declaration.written(declared)))
                 if !conformances.isDisjoint(with: idiomYieldingProtocols) { return true }
             }

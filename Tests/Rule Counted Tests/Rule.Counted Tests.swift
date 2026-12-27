@@ -511,6 +511,43 @@
         }
 
         @Test
+        func `a constraint that a nested associated type is the parameter itself leaves the conformer usable`() {
+            let source = """
+                public protocol Stored {
+                    associatedtype Storage
+                }
+                extension Int: Stored {
+                    public struct Storage {
+                        public typealias Value = Int
+                    }
+                }
+                public struct Slot<Value: Stored> where Value.Storage.Value == Value {
+                    public init(_ value: Value) {}
+                    public func take() -> Int { 0 }
+                }
+                """
+            let plan = Rule.Counted.plan(Rule.Counted.declarations(in: source), types: Rule.Counted.types(in: source))
+            #expect(plan.calls.map(\.declaration).contains("Slot.take()"))
+            #expect(plan.refusals.isEmpty)
+        }
+
+        @Test
+        func `an ordering that the compiler requires to be constant is written in the call`() {
+            let source = """
+                public struct LoadOrdering {
+                    public static var relaxed: Self { Self() }
+                }
+                public enum Cell {
+                    @_semantics("atomics.requires_constant_orderings")
+                    public static func load(ordering: LoadOrdering) -> Int { 0 }
+                }
+                """
+            let plan = Rule.Counted.plan(Rule.Counted.declarations(in: source), types: Rule.Counted.types(in: source))
+            let call = plan.calls.first { $0.declaration == "Cell.load(ordering:)" }
+            #expect(call?.expression.contains("LoadOrdering.relaxed)") == true)
+        }
+
+        @Test
         func `values of the standard library's types are built from literals`() {
             let source = """
                 public func take(

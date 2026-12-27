@@ -385,7 +385,16 @@
             }
             let rewrite = rewriting(opened, binding: binding)
             let isOperator = [.infixOperator, .prefixOperator, .postfixOperator].contains(declaration.kind)
-            guard let made = arguments(for: opened.parameters, rewrite: rewrite, depth: 0, avoiding: nil, labeled: !isOperator, call: true)
+            guard
+                let made = arguments(
+                    for: opened.parameters,
+                    rewrite: rewrite,
+                    depth: 0,
+                    avoiding: nil,
+                    labeled: !isOperator,
+                    call: true,
+                    constant: declaration.code.contains("requires_constant_orderings")
+                )
             else {
                 let missing = opened.parameters.first { !$0.defaulted && $0.closure == nil && value(probing: rewrite($0.type)) == nil }
                 return .failure(.init(declaration: entry(declaration), reason: "no value for a parameter of type \(missing.map { rewrite($0.type) } ?? "a closure's result")"))
@@ -464,6 +473,7 @@
             avoiding: Swift.String?,
             labeled: Swift.Bool = true,
             call: Swift.Bool = false,
+            constant: Swift.Bool = false,
             length: Swift.Int? = nil
         ) -> (arguments: [Swift.String], uses: [Swift.String], setup: [Swift.String])? {
             var uses: [Swift.String] = []
@@ -506,6 +516,10 @@
                     let room = Planner.isArray(type) ? "; \(variable).reserveCapacity(4096)" : ""
                     setup.append("var \(variable) = Self.\(name)\(room)")
                     arguments.append(labeled ? "\(label)&\(variable)" : variable)
+                    continue
+                }
+                if constant, Planner.key(of: type).hasSuffix("Ordering"), let written = values.first(where: { $0.name == name })?.expression {
+                    arguments.append("\(label)\(written)")
                     continue
                 }
                 arguments.append("\(label)Self.\(name)")
@@ -692,6 +706,7 @@
                         let subject = Rule.Counted.normalized(requirement.subject)
                         guard subject.hasPrefix("\(parameter).") else { continue }
                         let name = Swift.String(subject.dropFirst(parameter.count + 1))
+                        if name.contains("."), requirement.same == parameter { continue }
                         var entry = associated[name] ?? ([], nil)
                         entry.protocols.formUnion(requirement.protocols)
                         if let same = requirement.same {
@@ -1603,6 +1618,7 @@
                 let subject = Planner.subject(requirement.subject, parameters: Swift.Array(binding.types.keys), protocol: false)
                 let parts = subject.split(separator: ".").map(Swift.String.init)
                 guard let type = binding.types[parts[0]] else { continue }
+                if parts.count > 2, requirement.same == parts[0] { continue }
                 let concrete = parts.count == 1 ? type : binding.associated[parts[0]]?[parts[1]]
                 guard let concrete else { return false }
                 if let same = requirement.same, !isSame(Planner.substitute(same, binding.named), concrete) { return false }

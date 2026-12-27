@@ -14,7 +14,8 @@
                 applies: .always,
                 check: .detector(
                     sees: "a public enum whose cases include a known pair of platform or encoding names; an enum with a "
-                        + "`String` raw value and one that is not public are passed over",
+                        + "`String` raw value, an open vocabulary (`RawRepresentable` with a case for any other `String`) and one that "
+                        + "is not public are passed over",
                     repair: .cheap
                 ),
                 examples: [
@@ -27,6 +28,11 @@
                         "string vocabulary",
                         at: "Sources/Platform Core/Platform.swift",
                         "public enum Platform: String { case macOS = \"macos\"; case linux = \"linux\" }"
+                    ),
+                    .passes(
+                        "open vocabulary",
+                        at: "Sources/Platform Core/OperatingSystem.swift",
+                        "public enum OperatingSystem: RawRepresentable { case windows; case linux; case macOS; case other(String) }"
                     ),
                     .breach(
                         "integer raw value",

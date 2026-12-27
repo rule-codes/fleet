@@ -38,6 +38,22 @@
         return rawType == "String" || rawType == "Swift.String" || rawType == "Swift::String"
     }
 
+    internal func platformDeadCasePerPlatformIsOpenVocabulary(_ node: EnumDeclSyntax) -> Swift::Bool {
+        let conforms = node.inheritanceClause?.inheritedTypes.contains {
+            ["RawRepresentable", "Swift.RawRepresentable", "Swift::RawRepresentable"].contains($0.type.trimmedDescription)
+        }
+        guard conforms == true else { return false }
+        return Lint.Syntax.Conditional.members(node.memberBlock).contains { member in
+            guard let caseDecl = member.decl.as(EnumCaseDeclSyntax.self) else { return false }
+            return caseDecl.elements.contains { element in
+                guard let parameters = element.parameterClause?.parameters, parameters.count == 1,
+                    let parameter = parameters.first, parameter.firstName == nil
+                else { return false }
+                return ["String", "Swift.String", "Swift::String"].contains(parameter.type.trimmedDescription)
+            }
+        }
+    }
+
     internal enum PlatformDeadCasePerPlatform {}
 
     extension PlatformDeadCasePerPlatform {
@@ -48,7 +64,7 @@
                 guard Lint.Visibility.isDeclared(minimum: .public, in: node.modifiers, orExtensionAround: Syntax(node)) else {
                     return .visitChildren
                 }
-                guard !platformDeadCasePerPlatformIsStringVocabulary(node) else {
+                guard !platformDeadCasePerPlatformIsStringVocabulary(node), !platformDeadCasePerPlatformIsOpenVocabulary(node) else {
                     return .visitChildren
                 }
                 var caseNames: [Swift::String] = []

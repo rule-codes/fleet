@@ -112,6 +112,33 @@
         }
 
         @Test
+        func `open vocabulary with a catch-all String case is NOT flagged`() {
+            let source = """
+                public enum OperatingSystem: Hashable, Sendable, RawRepresentable, CustomStringConvertible {
+                    case windows
+                    case macOS
+                    case linux
+                    case other(String)
+                }
+                """
+            let findings = `Lint.Rule Tests`.`dead case per platform Tests`.findings(in: source)
+            #expect(findings.isEmpty)
+        }
+
+        @Test
+        func `RawRepresentable without a catch-all is flagged`() {
+            let source = """
+                public enum Encoding: RawRepresentable {
+                    case posix
+                    case windows
+                    case unknown
+                }
+                """
+            let findings = `Lint.Rule Tests`.`dead case per platform Tests`.findings(in: source)
+            #expect(findings.count == 1)
+        }
+
+        @Test
         func `macOS linux pair is flagged`() {
             let source = """
                 public enum Encoding {

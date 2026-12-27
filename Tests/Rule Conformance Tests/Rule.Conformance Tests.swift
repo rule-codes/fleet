@@ -185,6 +185,26 @@
         }
 
         @Test
+        func `the probe asks a type named Protocol through an alias`() throws {
+            let shown = try #require(Self.reading.resolved.first { $0.name == "Shown" })
+            let plain = try #require(Self.reading.resolved.first { $0.name == "Plain" })
+            let questions = [
+                Rule.Conformance.Question(subject: plain, conformance: .sendable, type: "Kit::Plain.`Protocol`"),
+                Rule.Conformance.Question(subject: shown, conformance: .hashable, type: "Kit::Shown.`Protocol`<Kit.Plain>"),
+            ]
+            let probe = Rule.Conformance.Probe(imports: ["Kit"], questions: questions)
+            let lines = probe.text.split(separator: "\n", omittingEmptySubsequences: false)
+            let placed = questions.map { question in probe.lines.filter { $0.value == question }.keys.sorted().map { lines[$0 - 1] } }
+            #expect(placed[0] == ["    typealias ProbeAsked0 = Kit::Plain.`Protocol`", "    ask(sendable: ProbeAsked0.self)"])
+            #expect(
+                placed[1] == [
+                    "    typealias ProbeAsked1 = Kit::Shown.`Protocol`<Kit.Plain>", "    ask(hashable: ProbeAsked1.self)",
+                    "    #warning(\"absent on this platform\")",
+                ]
+            )
+        }
+
+        @Test
         func `the compiler's diagnostics answer the questions`() throws {
             let output = """
                 \u{1B}[1m/tmp/p/Sources/ConformanceProbe/Probe.swift:8:5: \u{1B}[1;31merror: \u{1B}[1;39mtype 'Plain' does not conform to the 'Sendable' protocol\u{1B}[0;0m

@@ -22,19 +22,29 @@
                     "func probe() {",
                 ]
                 var lines: [Swift.Int: Question] = [:]
-                for question in questions {
-                    let call = "    ask(\(question.conformance.label): \(question.type).self)"
+                for (index, question) in questions.enumerated() {
+                    var type = question.type
+                    var call: [Swift.String] = []
+                    if Self.isNamedProtocol(type) {
+                        call.append("    typealias \(Self.alias)\(index) = \(type)")
+                        type = "\(Self.alias)\(index)"
+                    }
+                    call.append("    ask(\(question.conformance.label): \(type).self)")
+                    func ask() {
+                        for line in call {
+                            text.append(line)
+                            lines[text.count] = question
+                        }
+                    }
                     if let condition = question.subject.condition {
                         text.append("    #if \(condition)")
-                        text.append(call)
-                        lines[text.count] = question
+                        ask()
                         text.append("    #else")
                         text.append("    #warning(\"\(Self.absent)\")")
                         lines[text.count] = question
                         text.append("    #endif")
                     } else {
-                        text.append(call)
-                        lines[text.count] = question
+                        ask()
                     }
                 }
                 text.append("}")
@@ -58,5 +68,16 @@
 
         package static let absent = "absent on this platform"
         package static let object = "ProbeObject"
+        package static let alias = "ProbeAsked"
+
+        private static func isNamedProtocol(_ type: Swift.String) -> Swift.Bool {
+            var depth = 0
+            let unspecialized = type.filter { character in
+                if character == "<" { depth += 1 }
+                defer { if character == ">" { depth -= 1 } }
+                return depth == 0
+            }
+            return Rule.Conformance.parts(unspecialized).last?.filter { $0 != "`" } == "Protocol"
+        }
     }
 #endif

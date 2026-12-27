@@ -156,9 +156,9 @@
             return results
         }
 
-        var growth: [(call: Swift.String, grown: Rule::Rule.Counted.Outcome.Grown)] {
+        var growth: [(call: Swift.String, small: Rule::Rule.Counted.Outcome.Grown.Amounts, large: Rule::Rule.Counted.Outcome.Grown.Amounts)] {
             plan.growth.compactMap { call in
-                grown[call.test].map { (call.declaration, $0) }
+                grown[call.test]?.pair.map { (call.declaration, $0.small, $0.large) }
             }.sorted { $0.call < $1.call }
         }
 
@@ -236,6 +236,7 @@
         }
 
         mutating func take(stopped test: Swift.String) -> Swift.Bool {
+            if keep(measured: test) { return true }
             let growth = plan.growth.filter { $0.test == test }
             guard !growth.isEmpty else { return false }
             unmeasured += growth.map { ($0.declaration, Rule::Rule.Counted.Refusal.stopped) }
@@ -251,7 +252,13 @@
             return true
         }
 
-        mutating func take(timedOut tests: Swift.Set<Swift.String>) -> [Swift.String] {
+        private mutating func keep(measured test: Swift.String) -> Swift.Bool {
+            guard let index = plan.growth.firstIndex(where: { $0.test == test }) else { return false }
+            return plan.growth[index].keep(first: grown[test]?.amounts.count ?? 0)
+        }
+
+        mutating func take(timedOut all: Swift.Set<Swift.String>) -> [Swift.String] {
+            let tests = all.filter { !keep(measured: $0) }
             guard !tests.isEmpty else { return [] }
             let calls = plan.calls.filter { tests.contains($0.test) }
             let growth = plan.growth.filter { tests.contains($0.test) }

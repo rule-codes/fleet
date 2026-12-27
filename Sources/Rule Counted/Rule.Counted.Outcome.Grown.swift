@@ -1,19 +1,27 @@
 #if Command
-    import Product_Macro
     package import Rule
 
     extension Rule.Counted.Outcome {
-        @Memberwise
         package struct Grown: Sendable, Hashable {
-            @Memberwise
-            package struct Amounts: Sendable, Hashable {
-                package let calls: Swift.Int
-                package let bytes: Swift.Int
-            }
+            package var amounts: [Amounts]
 
-            package let size: Swift.Int
-            package let small: Amounts
-            package let large: Amounts
+            package init(_ amounts: [Amounts] = []) {
+                self.amounts = amounts
+            }
+        }
+    }
+
+    extension Rule.Counted.Outcome.Grown {
+        package var pair: (small: Amounts, large: Amounts)? {
+            guard amounts.count > 1 else { return nil }
+            let first = (small: amounts[0], large: amounts[1])
+            guard amounts.count > 2, first.large.isPastLinear(from: first.small) else { return first }
+            guard first.large.instructions == nil || amounts[2].instructions != nil else { return first }
+            return (small: amounts[1], large: amounts[2])
+        }
+
+        package mutating func take(instructions: [Swift.Int: Swift.Int]) {
+            for index in amounts.indices { amounts[index].instructions = instructions[amounts[index].size] }
         }
     }
 #endif

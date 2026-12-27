@@ -8,6 +8,7 @@
     extension Rule.Counted.Suite.Marker {
         package static let counted = "counted"
         package static let grown = "grown"
+        package static let growing = "grows with its input"
         package static let timedOut = "timedout"
         package static let stuck = "stuck"
     }

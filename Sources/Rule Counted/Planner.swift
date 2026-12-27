@@ -313,9 +313,9 @@
             let planned = Swift.Set(calls.map(\.declaration))
             for declaration in declarations where declaration.kind != .enumCase && !declaration.stored && declaration.refusal == nil {
                 guard planned.contains(entry(declaration)), !declaration.isLiteral else { continue }
-                var written: [Written] = []
+                var written: [Rule.Counted.Plan.Growth.Written] = []
                 var measured = true
-                for count in [Rule.Counted.Growth.size, 2 * Rule.Counted.Growth.size] {
+                for count in Rule.Counted.Growth.sizes {
                     (size, sizedParameters, unsizable) = (count, 0, nil)
                     defer { size = nil }
                     guard case .success(let result) = call(for: declaration) else {
@@ -331,24 +331,17 @@
                         measured = false
                         break
                     }
-                    written.append(result)
+                    written.append(.init(size: count, expression: result.expression, uses: result.uses, setup: result.setup))
                 }
-                guard measured, written.count == 2 else { continue }
-                let base = declaration.spelled.replacing("`", with: "") + " grows with its input"
+                guard measured else { continue }
+                let base = declaration.spelled.replacing("`", with: "") + " \(Rule.Counted.Suite.Marker.growing)"
                 var test = base
                 var index = 2
                 while !tests.insert(test).inserted {
                     test = "\(base) \(index)"
                     index += 1
                 }
-                grown.append(
-                    .init(
-                        test: test,
-                        declaration: entry(declaration),
-                        small: .init(expression: written[0].expression, uses: written[0].uses, setup: written[0].setup),
-                        large: .init(expression: written[1].expression, uses: written[1].uses, setup: written[1].setup)
-                    )
-                )
+                grown.append(.init(test: test, declaration: entry(declaration), sizes: written))
             }
             return (grown, unsized)
         }

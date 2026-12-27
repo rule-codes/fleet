@@ -111,6 +111,13 @@
                     are kept under --baselines for the next run. A call the original lacks, or one that cannot be \
                     counted there, is held as above and named. A call's line then ends with what the original gave, and \
                     its expected number is the original's count.
+
+                    A call that takes a string or a collection is also counted at \(Rule::Rule.Counted.Growth.size) and twice as many \
+                    elements: its growth line has the allocation calls and the bytes at both sizes and, on Linux where valgrind is \
+                    installed, the instructions the call executes, which callgrind counts in the call alone. A line without \
+                    instructions says that they were not counted. When one of these numbers grows by more than two and a half times, the line has \
+                    the counts at twice and four times the size instead, so a buffer that first outgrows its room between two \
+                    sizes does not read as growth past linear.
                     """
             )
         }
@@ -320,6 +327,7 @@
             }
             let scratch = "\(build)/allocations"
             let settled = try await settled(&countings, source: source, scratch: scratch)
+            if settled.isRun { try await Self.execute(&countings, scratch: scratch, limit: limit) }
             let revision = try await Self.revision(of: source, scratch: scratch)
             var baseline: Rule::Rule.Counted.Baseline?
             if settled.isRun { baseline = await self.baseline(of: countings, source: source) }
@@ -378,7 +386,7 @@
                     }
                 } else if !grown.isEmpty || !counting.unmeasured.isEmpty || !counting.plan.unsized.isEmpty {
                     print(
-                        "    growth: \(grown.count) calls counted at \(Rule::Rule.Counted.Growth.size) and \(2 * Rule::Rule.Counted.Growth.size) elements, \(counting.unmeasured.count + counting.plan.unsized.count) not measured"
+                        "    growth: \(grown.count) calls counted at n and 2n elements, \(grown.count { $0.large.instructions != nil }) with their instructions, \(counting.unmeasured.count + counting.plan.unsized.count) not measured"
                     )
                 }
                 if json {
@@ -492,15 +500,19 @@
 
         static func line(
             target: Swift.String,
-            grown: (call: Swift.String, grown: Rule::Rule.Counted.Outcome.Grown),
+            grown: (call: Swift.String, small: Rule::Rule.Counted.Outcome.Grown.Amounts, large: Rule::Rule.Counted.Outcome.Grown.Amounts),
             revision: Revision? = nil
         ) -> Swift.String {
-            JSON.object(
+            var executed: [(Swift.String, JSON)] = []
+            if let small = grown.small.instructions, let large = grown.large.instructions {
+                executed = [("small instructions", .number(small)), ("large instructions", .number(large))]
+            }
+            return JSON.object(
                 [
-                    ("target", .string(target)), ("growth", .string(grown.call)), ("size", .number(grown.grown.size)),
-                    ("small", .number(grown.grown.small.calls)), ("large", .number(grown.grown.large.calls)),
-                    ("small bytes", .number(grown.grown.small.bytes)), ("large bytes", .number(grown.grown.large.bytes)),
-                ] + (revision?.fields ?? [])
+                    ("target", .string(target)), ("growth", .string(grown.call)), ("size", .number(grown.small.size)),
+                    ("small", .number(grown.small.calls)), ("large", .number(grown.large.calls)),
+                    ("small bytes", .number(grown.small.bytes)), ("large bytes", .number(grown.large.bytes)),
+                ] + executed + (revision?.fields ?? [])
             ).serialize()
         }
 
@@ -710,6 +722,10 @@
             Rule.Application.Sweep.remove("\(scratch)/Tests")
             Rule.Application.Sweep.remove("\(scratch)/Package.resolved")
             try Self.create("\(scratch)/Tests")
+            let callgrind = "\(scratch)/Sources/\(Rule::Rule.Counted.Callgrind.target)"
+            try Self.create("\(callgrind)/include")
+            try Rule.Application.Rename.write(Rule::Rule.Counted.Callgrind.header, to: Rule.Application.Compose.path("\(callgrind)/include/callgrind.h"))
+            try Rule.Application.Rename.write(Rule::Rule.Counted.Callgrind.source, to: Rule.Application.Compose.path("\(callgrind)/callgrind.c"))
             try Rule.Application.Rename.write(manifest, to: Rule.Application.Compose.path("\(scratch)/Package.swift"))
             for counting in countings.filter(\.live) {
                 let directory = "\(scratch)/Tests/\(Rule::Rule.Counted.Scratch.test(counting.library.target))"

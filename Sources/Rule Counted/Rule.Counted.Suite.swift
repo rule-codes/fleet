@@ -31,7 +31,7 @@
                     }
                 }
                 line("#if (os(macOS) || os(Linux)) && !DEBUG")
-                for text in Self.imports(of: imports + ["Benchmark", "Dispatch", module, "Testing"], guarded: guarded) { line(text) }
+                for text in Self.imports(of: imports + ["Benchmark", "Counted_Callgrind", "Dispatch", module, "Testing"], guarded: guarded) { line(text) }
                 line("")
                 line("    #if os(macOS)")
                 line("        import Apple_Darwin")
@@ -112,6 +112,11 @@
                 line("            let watch = DispatchWorkItem { Self.timedOut(call) }")
                 line("            DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(Self.secondsPerCall), execute: watch)")
                 line("            defer { watch.cancel() }")
+                line("            guard !Self.isExecuting else {")
+                line("                body()")
+                line("                Self.execute(body)")
+                line("                return (calls: 0, bytes: 0)")
+                line("            }")
                 line("            _ = Self.count(idle)")
                 line("            _ = Self.count(body)")
                 line("            let empty = Self.count(idle)")
@@ -120,6 +125,17 @@
                 line("                calls: counted.calls > empty.calls ? counted.calls - empty.calls : 0,")
                 line("                bytes: counted.bytes > empty.bytes ? counted.bytes - empty.bytes : 0")
                 line("            )")
+                line("        }")
+                line("")
+                line("        /// Whether callgrind runs this process to count the instructions of the calls and not their allocations.")
+                line("        static let isExecuting = unsafe getenv(\"\(Self.executing)\") != nil")
+                line("")
+                line("        /// Runs `body` with callgrind collecting, which it does nowhere else in the process.")
+                line("        @inline(never)")
+                line("        static func execute(_ body: () -> Swift.Void) {")
+                line("            counted_callgrind_toggle()")
+                line("            body()")
+                line("            counted_callgrind_toggle()")
                 line("        }")
                 line("")
                 line("        /// Allocation calls made and bytes allocated.")
@@ -155,9 +171,14 @@
                 line("            Self.report(call, expected: expected, count: count > scheduled ? count - scheduled : 0)")
                 line("        }")
                 line("")
-                line("        /// Prints the counts of `call` at `size` elements and at twice that, for census to read against each other.")
-                line("        static func grown(_ call: Swift.String, size: Swift.Int, small: Amounts, large: Amounts) {")
-                line("            Swift.print(\"\(Self.Marker.grown)\\t\\(call)\\t\\(size)\\t\\(small.calls)\\t\\(large.calls)\\t\\(small.bytes)\\t\\(large.bytes)\\t\(module)\")")
+                line("        /// Prints the counts of `call` at `size` elements, for the command to read against those at its other sizes.")
+                line("        /// Under callgrind it closes the count of the instructions instead, under the name of the call and the size.")
+                line("        static func grown(_ call: Swift.String, size: Swift.Int, _ amounts: Amounts) {")
+                line("            guard !Self.isExecuting else {")
+                line("                unsafe counted_callgrind_dump(\"\\(call)\\t\\(size)\")")
+                line("                return")
+                line("            }")
+                line("            Swift.print(\"\(Self.Marker.grown)\\t\\(call)\\t\\(size)\\t\\(amounts.calls)\\t\\(amounts.bytes)\\t\(module)\")")
                 line("            _ = fflush(nil)")
                 line("        }")
                 line("")
@@ -249,14 +270,13 @@
                     line("")
                     line("        @Testing::Test", owner: call.test)
                     line("        func `\(call.test)`() {", owner: call.test)
-                    for (name, sized) in [("small", call.small), ("large", call.large)] {
-                        line("            var \(name): Amounts = (calls: 0, bytes: 0)", owner: call.test)
+                    for sized in call.sizes {
                         line("            do {", owner: call.test)
                         for setup in sized.setup { line("                \(written(setup))", owner: call.test) }
-                        line("                \(name) = Self.amounts(\"\(call.test)\") { Benchmark.consume(\(written(sized.expression))) }", owner: call.test)
+                        line("                let amounts = Self.amounts(\"\(call.test)\") { Benchmark.consume(\(written(sized.expression))) }", owner: call.test)
+                        line("                Self.grown(\"\(call.test)\", size: \(sized.size), amounts)", owner: call.test)
                         line("            }", owner: call.test)
                     }
-                    line("            Self.grown(\"\(call.test)\", size: \(Rule.Counted.Growth.size), small: small, large: large)", owner: call.test)
                     line("        }", owner: call.test)
                 }
                 line("    }")
@@ -285,7 +305,7 @@
         }
 
         static func isEmptySequenceUsed(by plan: Rule.Counted.Plan) -> Swift.Bool {
-            let grown = plan.growth.flatMap { [$0.small, $0.large] }.flatMap { $0.setup + [$0.expression] }
+            let grown = plan.growth.flatMap(\.sizes).flatMap { $0.setup + [$0.expression] }
             let written = plan.values.flatMap { [$0.type, $0.expression] } + plan.calls.flatMap { $0.setup + [$0.expression] } + grown
             return written.contains { $0.contains("\(Rule.Counted.Standard.empty)<") }
         }
@@ -295,7 +315,7 @@
         static func nested(in plan: Rule.Counted.Plan) -> [Swift.String] {
             var found: Swift.Set<Swift.String> = []
             let written = plan.values.map(\.expression) + plan.calls.flatMap { $0.setup + [$0.expression] }
-            let grown = plan.growth.flatMap { [$0.small, $0.large] }.flatMap { $0.setup + [$0.expression] }
+            let grown = plan.growth.flatMap(\.sizes).flatMap { $0.setup + [$0.expression] }
             for expression in written + grown { found.formUnion(paths(in: expression)) }
             return found.sorted { ($0.count, $0) > ($1.count, $1) }
         }
@@ -352,6 +372,8 @@
         package static let limit = 30
 
         package static let progress = "COUNTED_PROGRESS"
+
+        package static let executing = "COUNTED_INSTRUCTIONS"
 
         package static func patience(_ limit: Swift.Int) -> Swift.Int { 2 * limit + 30 }
     }

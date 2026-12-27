@@ -1,21 +1,26 @@
 #if Command
+    internal import Product_Macro
     package import Rule
 
     extension Rule.Counted.Plan {
+        @Memberwise
         package struct Growth: Sendable, Hashable {
             package let test: Swift.String
             package let declaration: Swift.String
-            package let small: Written
-            package let large: Written
-            package let uses: [Swift.String]
+            package var sizes: [Written]
+        }
+    }
 
-            init(test: Swift.String, declaration: Swift.String, small: Written, large: Written) {
-                self.test = test
-                self.declaration = declaration
-                self.small = small
-                self.large = large
-                self.uses = small.uses + large.uses.filter { !small.uses.contains($0) }
-            }
+    extension Rule.Counted.Plan.Growth {
+        package var uses: [Swift.String] {
+            var seen: Swift.Set<Swift.String> = []
+            return sizes.flatMap(\.uses).filter { seen.insert($0).inserted }
+        }
+
+        package mutating func keep(first count: Swift.Int) -> Swift.Bool {
+            guard count > 1, count < sizes.count else { return false }
+            sizes.removeLast(sizes.count - count)
+            return true
         }
     }
 #endif

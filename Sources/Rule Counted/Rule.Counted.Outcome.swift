@@ -76,15 +76,10 @@
                     outcome.stuck.insert(Self.named(Swift.String(fields[1])))
                     continue
                 }
-                if fields.count == 8, fields[0].hasSuffix(Rule.Counted.Suite.Marker.grown), fields[7] == suite.module,
-                    let size = Swift.Int(fields[2]), let smallCalls = Swift.Int(fields[3]), let largeCalls = Swift.Int(fields[4]),
-                    let smallBytes = Swift.Int(fields[5]), let largeBytes = Swift.Int(fields[6])
+                if fields.count == 6, fields[0].hasSuffix(Rule.Counted.Suite.Marker.grown), fields[5] == suite.module,
+                    let size = Swift.Int(fields[2]), let calls = Swift.Int(fields[3]), let bytes = Swift.Int(fields[4])
                 {
-                    outcome.grown[Swift.String(fields[1])] = .init(
-                        size: size,
-                        small: .init(calls: smallCalls, bytes: smallBytes),
-                        large: .init(calls: largeCalls, bytes: largeBytes)
-                    )
+                    outcome.grown[Swift.String(fields[1]), default: .init()].amounts.append(.init(size: size, calls: calls, bytes: bytes))
                     continue
                 }
                 guard fields.count == 5, fields[0].hasSuffix(Rule.Counted.Suite.Marker.counted), fields[4] == suite.module,

@@ -45,6 +45,7 @@
                                 name: "\(test(library.target))",
                                 dependencies: [
                                     .product(name: "\(library.product)", package: "\(identity)"),\(others)\(supported)
+                                    .target(name: "\(Rule.Counted.Callgrind.target)"),
                                     .product(name: "Benchmark", package: "benchmark"),
                                     .product(name: "Apple Darwin", package: "apple-darwin", condition: .when(platforms: [.macOS])),
                                     .product(name: "Apple Darwin Memory", package: "apple-darwin", condition: .when(platforms: [.macOS])),
@@ -81,6 +82,7 @@
                 \(dependencies.joined(separator: "\n"))
                     ],
                     targets: [
+                        .target(name: "\(Rule.Counted.Callgrind.target)"),
                 \(targets.joined(separator: "\n"))
                     ],
                     swiftLanguageModes: [.v6]

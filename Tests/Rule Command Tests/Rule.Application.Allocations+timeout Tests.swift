@@ -99,6 +99,35 @@
         }
 
         @Test
+        func `a growth test that ends only at its largest size is counted again at the sizes it had`() {
+            let source = """
+                public enum Kit {
+                    public static func sum(_ values: [Int]) -> Int { 0 }
+                }
+                """
+            var counting = Rule.Application.Allocations.Counting(
+                library: .init(product: "Kit", target: "Kit", path: "Sources/Kit"),
+                declarations: Rule.Counted.declarations(in: source),
+                types: Rule.Counted.types(in: source),
+                written: [],
+                recorded: []
+            )
+            guard let test = counting.plan.growth.first?.test else {
+                Issue.record("no growth test of Kit.sum(_:)")
+                return
+            }
+            counting.grown[test] = .init([.init(size: 1024, calls: 0, bytes: 0), .init(size: 2048, calls: 0, bytes: 0)])
+            let unknown = counting.take(timedOut: [test])
+            #expect(unknown.isEmpty)
+            #expect(counting.plan.growth.first?.sizes.map(\.size) == [1024, 2048])
+            #expect(counting.unmeasured.isEmpty)
+            let again = counting.take(timedOut: [test])
+            #expect(again.isEmpty)
+            #expect(counting.plan.growth.isEmpty)
+            #expect(counting.unmeasured.map(\.reason) == [Rule.Counted.Refusal.timedOut])
+        }
+
+        @Test
         func `a value whose initializer threw is made with the next throwing initializer`() {
             let source = """
                 public struct Failure: Error {}

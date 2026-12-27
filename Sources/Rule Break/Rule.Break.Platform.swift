@@ -32,10 +32,14 @@
         private static let libraries = [
             "Darwin": "macOS", "Glibc": "Linux", "Musl": "Linux", "Android": "Android", "Bionic": "Android", "WinSDK": "Windows", "ucrt": "Windows",
             "CRT": "Windows", "WASILibc": "WASI", "AppKit": "macOS", "AVFoundation": "macOS", "Cocoa": "macOS", "Combine": "macOS", "CoreData": "macOS",
-            "CoreGraphics": "macOS", "CoreImage": "macOS", "CoreLocation": "macOS", "CoreText": "macOS", "CryptoKit": "macOS", "Metal": "macOS",
+            "CoreGraphics": "macOS", "CoreImage": "macOS", "CoreLocation": "macOS", "CoreText": "macOS", "CryptoKit": "macOS", "Metal": "macOS", "ObjectiveC": "macOS", "OSLog": "macOS",
             "Network": "macOS", "QuartzCore": "macOS", "Security": "macOS", "SwiftData": "macOS", "SwiftUI": "macOS", "UIKit": "macOS", "WatchKit": "macOS",
-            "WebKit": "macOS",
+            "WebKit": "macOS", "os": "macOS",
         ]
+
+        private static let wide: Swift.Set<Swift.String> = ["arm64", "x86_64"]
+
+        private static let apple: Swift.Set<Swift.String> = ["macOS", "iOS", "tvOS", "watchOS", "visionOS"]
 
         private static let machines: Swift.Set<Swift.String> = ["simulator", "macCatalyst"]
 
@@ -120,6 +124,9 @@
             case "os": return given == system
             case "arch": return given == architecture
             case "targetEnvironment": return Self.machines.contains(given) ? false : nil
+            case "_runtime": return (given == "_ObjC") == Self.apple.contains(system)
+            case "_endian": return Self.wide.contains(architecture) ? given == "little" : nil
+            case "_pointerBitWidth": return Self.wide.contains(architecture) ? given == "_64" : nil
             case "canImport": return Self.libraries[given].flatMap { $0 == system ? nil : false }
             default: return nil
             }

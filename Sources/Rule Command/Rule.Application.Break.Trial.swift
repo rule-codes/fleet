@@ -28,6 +28,7 @@
 
     extension Rule.Application.Break.Trial {
         typealias Regions = (all: [Rule::Rule.Coverage.Region], unrun: [Rule::Rule.Coverage.Region], processor: Swift.Duration)
+        typealias Unrun = (found: [Rule::Rule.Break.Unrun], judged: Rule::Rule.Reason.Judged)
         typealias Runner = (path: Swift.String, place: Swift.String, skipped: [Rule::Rule.Limits.Test], seconds: Swift.Int, capped: Swift.Bool)
 
         init(root: Swift.String, build: Swift.String, bodies: Swift.Bool, exported: Swift.Bool = false) throws(Rule::Rule.Error) {
@@ -78,6 +79,13 @@
             return (regions.all, unrun, regions.processor)
         }
 
+        func unrun(_ regions: Regions) -> Unrun {
+            let found = Rule::Rule.Break.Unrun.outermost(regions.unrun, in: sources)
+            let judged = Rule::Rule.Reason.Judged(reasons.filter { $0.claim == .unreachable }, at: Swift.Set(found.map(\.place)))
+            let shown = found.filter { changes?.holds($0.region.file, $0.region.start.line, through: $0.region.end.line) ?? true }
+            return (shown, judged)
+        }
+
         func regions() async throws(Rule::Rule.Error) -> Regions {
             let (exports, failed, output, processor) = try await Rule.Application.Coverage.exports(manifest: manifest, root: root, build: build)
             guard failed == 0 else { throw .unmeasured("the tests fail before anything is broken:\n\(Self.tail(output))") }
@@ -114,7 +122,7 @@
             }
             var left = Swift.Dictionary(uniqueKeysWithValues: Rule::Rule.Break.chosen(found, in: regions).enumerated().map { ($0.offset, $0.element) })
             var outcome = Rule.Application.Break.Outcome()
-            outcome.judged = .init(reasons, at: Swift.Set(every.map(\.place)))
+            outcome.judged = .init(reasons.filter { $0.claim == .unnoticeable }, at: Swift.Set(every.map(\.place)))
             try await prepare(copy)
             let release = try await built(left, read, in: copy, .release)
             outcome.builds = release.builds
@@ -315,35 +323,43 @@
             if changes == nil { print(line) } else { Console.Output.error("\(line)\n") }
         }
 
-        func show(_ regions: Regions, json: Swift.Bool) {
-            let shown = Rule::Rule.Coverage.Region.outermost(regions.unrun)
-            for region in shown {
-                let text = sources[region.file.description].map(region.text) ?? ""
+        func show(_ regions: Regions, _ unrun: Unrun, json: Swift.Bool) {
+            for stretch in unrun.found {
+                let region = stretch.region
+                let reason = unrun.judged.reason(at: stretch.place)
+                let state = reason == nil ? "unrun" : "reasoned"
                 if json {
                     print(
                         JSON.object([
-                            ("state", .string("unrun")), ("file", .string(region.file.description)), ("line", .number(region.start.line)),
+                            ("state", .string(state)), ("kind", .string("unrun")), ("file", .string(region.file.description)), ("line", .number(region.start.line)),
                             ("column", .number(region.start.column)), ("last line", .number(region.end.line)),
-                            ("last column", .number(region.end.column)), ("text", .string(text)),
+                            ("last column", .number(region.end.column)), ("text", .string(stretch.text)), ("place", .string(stretch.place.name)),
+                            ("digest", .string(stretch.place.digest.description)), ("recorded", .string(unrun.judged.said(at: stretch.place))),
                         ]).serialize()
                     )
                 } else {
                     let place = "\(region.file):\(region.start.line):\(region.start.column)-\(region.end.line):\(region.end.column)"
-                    tell("unrun\t\(place)\t\(text.prefix(80))")
+                    tell("\(state)\t\(place)\t\(stretch.text.prefix(80))\t\(stretch.place.name)\t\(stretch.place.digest)\t\(unrun.judged.said(at: stretch.place))")
                 }
             }
+            let reasoned = unrun.found.count { unrun.judged.reason(at: $0.place) != nil }
             if json {
                 print(
                     JSON.object([
-                        ("stretches", .number(regions.all.count)), ("unrun", .number(regions.unrun.count)), ("outermost", .number(shown.count)),
+                        ("stretches", .number(regions.all.count)), ("unrun", .number(regions.unrun.count)), ("outermost", .number(unrun.found.count)),
+                        ("unrun with a reason", .number(reasoned)),
                         ("coverage processor", .number(regions.processor.milliseconds)),
                     ]).serialize()
                 )
             } else {
                 tell(
-                    "\(regions.unrun.count) of \(regions.all.count) stretches never ran, \(shown.count) of them not inside another; the build and run with coverage used \(Rule::Rule.Limits.spelled(regions.processor)) of processor time"
+                    "\(regions.unrun.count) of \(regions.all.count) stretches never ran, \(unrun.found.count) of them not inside another, \(reasoned) of those with a reason that counts; the build and run with coverage used \(Rule::Rule.Limits.spelled(regions.processor)) of processor time"
                 )
             }
+        }
+
+        func show(_ judged: Rule::Rule.Reason.Judged, json: Swift.Bool) {
+            for line in Rule.Application.Reasons.lines(judged, json: json) { if json { print(line) } else { tell(line) } }
         }
 
         func show(_ outcome: Rule.Application.Break.Outcome, json: Swift.Bool) {
@@ -385,7 +401,7 @@
                     tell("unsteady test\t\(test.name)\tfails now and then in the \(configuration.rawValue) build with nothing broken; it was left out")
                 }
             }
-            for line in Rule.Application.Reasons.lines(outcome.judged, json: json) { if json { print(line) } else { tell(line) } }
+            show(outcome.judged, json: json)
             let tried = outcome.unnoticed.count + outcome.reasoned.count + outcome.noticed + outcome.stopped
             if json {
                 print(

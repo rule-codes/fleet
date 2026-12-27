@@ -12,7 +12,6 @@
             _ facts: inout Rule.Trap.Facts
         ) {
             guard Rule.Trap.Standard.demands(usr, name, labels) else { return }
-            if name == "init", Rule.Trap.Interval.of(type: arguments[0].type) == nil, !Self.abstract(arguments[0].type) { return }
             let on = name != "init" && !node.implicit && handsOn(arguments, receiver, facts)
             let after = labels == ["after"] ? arguments.first.flatMap { key($0, facts) } : nil
             if let receiver, let end = key(receiver, facts).map({ "\($0).endIndex" }), let after, facts.isBelow(after, end) {
@@ -58,7 +57,7 @@
                 if name.hasPrefix("/") || name.hasPrefix("%") { return fixed ? nil : open(arguments[1], facts) }
                 return fixed && !name.hasPrefix("*") ? open(arguments[0], facts) : nil
             }
-            if name == "init" { return open(arguments[0], facts) }
+            if name == "init" { return Self.isFraction(arguments[0].type) ? number(arguments[0], facts) : open(arguments[0], facts) }
             guard let receiver, let place = arguments.first.map(Self.bare), place.kind == "member_ref_expr", let base = place["base"],
                 let edge = place.reference?.name, key(base, facts) == key(receiver, facts), key(base, facts) != nil
             else { return arguments.lazy.compactMap { reach($0, facts) == nil ? nil : outside($0, facts) }.first }

@@ -18,6 +18,10 @@
             self.init(counted: counted, refused: refused)
         }
 
+        package func joined(_ other: Self) -> Self {
+            .init(counted: counted + other.counted, refused: refused + other.refused)
+        }
+
         package func reason(at place: Rule.Reason.Place) -> Rule.Reason? {
             counted.first { $0.place == place }
         }

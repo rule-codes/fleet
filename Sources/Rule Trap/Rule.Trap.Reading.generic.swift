@@ -264,6 +264,10 @@
             return name == "x" || name == "q_" || name.hasPrefix("qd_") || (name.hasPrefix("q") && name.hasSuffix("_"))
         }
 
+        static func isFraction(_ type: Swift.String) -> Swift.Bool {
+            ["$sSdD", "$sSfD", "$ss7Float16VD", "$ss7Float80VD", "$s14CoreFoundation7CGFloatVD", "$s10Foundation7CGFloatVD"].contains(type)
+        }
+
         private mutating func initialize(
             _ node: Rule.Trap.Node,
             _ arguments: [Rule.Trap.Node],
@@ -290,12 +294,15 @@
                 add(.conversion, node, "the value may not fit", shown: open(arguments[0], facts))
                 return type
             }
-            if source.hasPrefix("$sS") == false && source.hasPrefix("$ss") == false { return type }
-            if ["$sSdD", "$sSfD", "$ss7Float16VD", "$s14CoreFoundation7CGFloatVD"].contains(source) {
+            if source == "$ss7UnicodeO6ScalarVD" { return type }
+            if Self.isFraction(source) {
                 add(.conversion, node, "the number may not fit, or be no number", shown: number(arguments[0], facts))
                 return type
             }
-            guard Rule.Trap.Interval.of(type: source) != nil else { return type }
+            guard Rule.Trap.Interval.of(type: source) != nil else {
+                add(.conversion, node, "the value may not fit", shown: open(arguments[0], facts))
+                return type
+            }
             let wide = source == "$ss7UInt128VD" && node.type != source && values[0]?.high == Swift.Int128.max
             guard let value = values[0], value.within(type), !wide else {
                 let reach = reach(arguments[0], facts)

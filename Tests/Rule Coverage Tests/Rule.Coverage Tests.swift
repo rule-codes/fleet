@@ -228,6 +228,44 @@
     }
 
     extension `Rule.Coverage Tests` {
+        static func after(_ loop: Swift.String, _ rest: Swift.String = "") -> Rule.Coverage.Exception? {
+            let source = "func f() throws {\n\(loop)/* end */\(rest)\n}"
+            let before = source[..<(source.firstRange(of: "/* end */")?.lowerBound ?? source.endIndex)].split(separator: "\n", omittingEmptySubsequences: false)
+            return Rule.Coverage.Unrecordable(source: source).exception(line: before.count, column: (before.last?.utf8.count ?? 0) + 1)
+        }
+
+        @Test(arguments: [
+            "while true { guard try next() else { return } }",
+            "while true { switch next() { case 1: break; default: throw E() } }",
+            "while true { for a in b { if a { break } } }",
+            "a: while true { b: while next() { break b } }",
+            "while true { run { while x { break } }; let c = { for a in b { break } } }",
+            "repeat { step() }/* end */ while true",
+            "do { while true { step() } }",
+            "do { while true { try step() } } catch { return }",
+        ])
+        func `what follows a loop that never ends is not judged`(loop: Swift.String) {
+            #expect(Self.after(loop) == .endless)
+        }
+
+        @Test(arguments: [
+            "while true { if next() { break } }",
+            "while next() { step() }",
+            "while true, next() { step() }",
+            "a: while true { while true { break a } }",
+            "while true { do { break } }",
+            "do { while true { try step() } } catch { log() }",
+            "a: do { while true { break a } }",
+            "if x { while true { step() } }",
+            "if x { return }",
+            "repeat { step() }/* end */ while next()",
+        ])
+        func `what a loop that ends or a branch leads to stays judged`(loop: Swift.String) {
+            #expect(Self.after(loop, "\n    rest()") == nil)
+        }
+    }
+
+    extension `Rule.Coverage Tests` {
         static let stretches = """
             {"data":[{"files":[],"functions":[
               {"name":"$sOne","count":4,"filenames":["/p/Sources/Kit/Kit.swift"],

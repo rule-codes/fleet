@@ -629,6 +629,31 @@
             #expect(split.undecided == ["index c[c.index(after: i)]", "arithmetic +", "index c.swapAt(index, index)"])
         }
 
+        @Test func `a conversion to a generic integer, or of a number the tool does not know, is a place whatever type it comes from`() throws {
+            let split = try Self.split(
+                """
+                public func whole<V: BinaryInteger>(_ part: V, _ share: Double) -> V { V((Double(part) * 100 / share).rounded()) }
+                public func plain<V: BinaryInteger>(_ d: Double) -> V { V(d) }
+                public func fixed<V: FixedWidthInteger>(_ e: Float) -> V { V(e) }
+                public func given<V: BinaryInteger>(_ d: Double) -> V { .init(d * 2) }
+                public func every<V: BinaryInteger>(_ d: [Double]) -> [V] { d.map(V.init(_:)) }
+                public func moved<S: Strideable>(_ s: S, _ n: Double) -> S.Stride where S.Stride: BinaryInteger { S.Stride(n) }
+                public func exact<V: BinaryInteger>(_ d: Double) -> V? { V(exactly: d) }
+                public func code(_ u: Unicode.Scalar) -> UInt32 { UInt32(u) }
+                public func back<V: BinaryInteger>(_ v: V) -> Double { Double(v) }
+                extension BinaryInteger { public init(half h: Double) { self.init(h / 2) } }
+                """
+            )
+            #expect(split.findings == ["conversion V(d)", "conversion V(e)", "conversion .init(d * 2)", "conversion S.Stride(n)", "conversion self.init(h / 2)"])
+            #expect(split.undecided == ["conversion V((Double(part) * 100 / share).rounded())", "conversion V.init(_:)"])
+        }
+
+        #if os(Linux) && arch(x86_64)
+            @Test func `the widest float is a number that may not fit`() throws {
+                #expect(try Self.split("public func f(_ x: Float80) -> Int { Int(x) }").findings == ["conversion Int(x)"])
+            }
+        #endif
+
         @Test func `a requirement of our own given a value of the caller's own is undecided where a conformance can trap on it`() throws {
             let split = try Self.split(
                 """

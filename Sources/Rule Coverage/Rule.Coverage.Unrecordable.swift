@@ -49,8 +49,11 @@
             }
 
             private func leaveOut(_ node: some SyntaxProtocol, _ exception: Rule.Coverage.Exception) {
-                let start = converter.location(for: node.positionAfterSkippingLeadingTrivia)
-                let end = converter.location(for: node.endPositionBeforeTrailingTrivia)
+                leaveOut(node.positionAfterSkippingLeadingTrivia, through: node.endPositionBeforeTrailingTrivia, exception)
+            }
+
+            private func leaveOut(_ start: AbsolutePosition, through end: AbsolutePosition, _ exception: Rule.Coverage.Exception) {
+                let (start, end) = (converter.location(for: start), converter.location(for: end))
                 let (first, last) = (Rule.Coverage.Position(line: start.line, column: start.column), Rule.Coverage.Position(line: end.line, column: end.column))
                 spans.append((first...last, exception))
             }
@@ -58,6 +61,13 @@
             private func never(_ type: TypeSyntax?) -> Swift.Bool {
                 guard let type else { return false }
                 return ["Never", "Swift.Never", "Swift::Never"].contains(type.trimmedDescription)
+            }
+
+            override func visit(_ node: CodeBlockItemListSyntax) -> SyntaxVisitorContinueKind {
+                if let end = node.lazy.compactMap(Rule.Coverage.Endless.end).first {
+                    leaveOut(end, through: Swift.max(end, node.endPositionBeforeTrailingTrivia), .endless)
+                }
+                return .visitChildren
             }
 
             override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {

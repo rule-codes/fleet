@@ -31,8 +31,8 @@
                     Run it in a package directory, on Linux (rule-codes/Issues#270, rules N1 and N2). It first runs the \
                     tests as rule codes coverage does and prints as unrun each stretch of a library target between two \
                     branches that no test ran, with its text; a stretch inside another unrun one is counted and not \
-                    printed. The right side of ??, && and || is a stretch of its own. The message of a trap and the body \
-                    of a declaration that returns Never are left out. What an exit test ran has run; only the code \
+                    printed. The right side of ??, && and || is a stretch of its own. The message of a trap, the body \
+                    of a declaration that returns Never and what follows a while true or repeat while true without a break are left out. What an exit test ran has run; only the code \
                     between a trap and the end of its stretch is wrongly read as run.
 
                     It then breaks the code that ran, in a copy of the package: a comparison is shifted (< becomes <=, == \
@@ -60,7 +60,12 @@
                     declarations. With --since, standard output has one line for each unnoticed break, with its file, line and \
                     change, and at the end their number; the rest goes to standard error, and --json is as without it. An unnoticed break is printed with a digest of the exact code of its declaration. A \
                     reason with the claim unnoticeable records why no test can or should notice it; the break is printed \
-                    as reasoned once that reason counts.
+                    as reasoned once that reason counts. An unrun stretch has a place and a digest too, of the code of its \
+                    declaration and where the stretch stands in it. A reason with the claim unreachable records why no \
+                    input can reach it, such as a catch that the compiler asks for behind a call that cannot fail; the \
+                    stretch is then printed as reasoned. Neither digest holds other declarations, so such a reason names \
+                    the ones it rests on. Code that a test could reach gets a test, and code that can be written without \
+                    the stretch is written so.
 
                     \(Rule.Application.Reasons.help)
 
@@ -120,9 +125,16 @@
                 var trial = try Trial(root: root, build: build.hasPrefix("/") ? build : "\(root)/\(build)", bodies: bodies, exported: exported)
                 trial.reasons = try Rule.Application.Reasons.read(reasons, in: root, claims: Rule::Rule.Reason.Claim.breaks)
                 if !since.isEmpty { trial.changes = try await trial.changes(since: since) }
-                let regions = trial.narrowed(try await trial.regions())
-                trial.show(regions, json: json)
-                if !unrun { trial.show(try await trial.tried(regions.all), json: json) }
+                let regions = try await trial.regions()
+                let stretches = trial.unrun(regions)
+                trial.show(trial.narrowed(regions), stretches, json: json)
+                if unrun {
+                    trial.show(stretches.judged, json: json)
+                } else {
+                    var outcome = try await trial.tried(regions.all)
+                    outcome.judged = outcome.judged.joined(stretches.judged)
+                    trial.show(outcome, json: json)
+                }
             } catch {
                 Console.Output.error("rule codes break: \(error)\n")
                 Process.Exit.normal(2)

@@ -888,6 +888,7 @@ let package = Package(
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Break"),
                 .target(name: "Rule Coverage"),
+                .target(name: "Rule Reason"),
                 .target(name: "Rule"),
             ]
         ),

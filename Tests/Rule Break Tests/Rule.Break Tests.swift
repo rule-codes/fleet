@@ -3,6 +3,7 @@
     import Rule
     import Rule_Break
     import Rule_Coverage
+    import Rule_Reason
     import Testing
 
     @Suite struct `Rule.Break Tests` {
@@ -349,6 +350,45 @@
             #expect(linux.compiles("import Testing\n#if os(Windows)\n    let a = 1\n#endif\n"))
             #expect(linux.compiles("#if os(Windows)\n    let a = 1\n#else\n    let a = 2\n#endif\n"))
             #expect(Rule.Break.Platform(system: "Windows").compiles("#if os(Windows)\n    let a = 1\n#endif\n"))
+        }
+
+        @Test func `a branch for the Objective-C runtime, another byte order or another pointer width is not broken`() {
+            for condition in ["_runtime(_ObjC)", "canImport(ObjectiveC)", "_endian(big)", "_pointerBitWidth(_32)"] {
+                let text = "func a() {\n    #if \(condition)\n        apple()\n    #else\n        other()\n    #endif\n}"
+                #expect(Self.lines(Self.breaks(text)) == [5], "\(condition)")
+            }
+            #expect(Rule.Break.Platform(system: "macOS").compiles("#if _runtime(_ObjC)\n    let a = 1\n#endif\n"))
+            #expect(!Rule.Break.Platform(system: "macOS").compiles("#if _runtime(_Native)\n    let a = 1\n#endif\n"))
+        }
+
+        static func unrun(_ text: Swift.String, _ stretches: [(first: Swift.Int, last: Swift.Int)]) -> [Rule.Break.Unrun] {
+            Rule.Break.Unrun.outermost(stretches.map { region($0.first, $0.last, 0) }, in: ["Side.swift": text])
+        }
+
+        @Test func `an unrun stretch has a digest of its declaration and of where it stands, which other code and a comment leave as it is`() {
+            func text(_ first: Swift.String, after: Swift.String = "", note: Swift.String = "") -> Swift.String {
+                """
+                struct Side {
+                    func a() -> Int {
+                        if x { \(note)
+                            return 1
+                        }
+                        if y {
+                            return 1
+                        }
+                        return \(first)
+                    }
+                }
+                func other() { \(after) }
+                """
+            }
+            let found = Self.unrun(text("2"), [(4, 4), (7, 7)])
+            #expect(found.map(\.text) == ["return 1", "return 1"])
+            #expect(found.map(\.place.name) == ["Side.swift Side.a unrun", "Side.swift Side.a unrun"])
+            #expect(Swift.Set(found.map(\.place.digest)).count == 2)
+            #expect(Self.unrun(text("2", after: "b()", note: "// why"), [(4, 4), (7, 7)]).map(\.place) == found.map(\.place))
+            #expect(Self.unrun(text("2"), [(7, 7)]).map(\.place) == [found[1].place])
+            #expect(Swift.Set(Self.unrun(text("3"), [(4, 4), (7, 7)]).map(\.place)).isDisjoint(with: found.map(\.place)))
         }
 
         @Test func `a private value that only feeds reserveCapacity and otherwise reads only itself is not broken, and one read elsewhere or not private is`() {

@@ -3,6 +3,7 @@
 
     extension Rule.Coverage {
         package enum Exception: Sendable, Hashable {
+            case endless
             case operand
             case returnsNever
             case takesNever
@@ -14,6 +15,7 @@
     extension Rule.Coverage.Exception {
         package var spelled: Swift.String {
             switch self {
+            case .endless: "after a loop that never ends"
             case .operand: "closure the compiler makes for the right-hand side of ||, && or ??"
             case .unboundedSlice: "closure the compiler makes for ... in an unbounded slice, which takes a type with no values"
             case .returnsNever: "returns Never, or is written inside what does"

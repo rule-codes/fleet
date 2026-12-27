@@ -119,13 +119,21 @@
                 let place = try #require(breaks.first { $0.change == "`length > 10`: > became >=" }?.place)
                 let agreed = try #require(breaks.first { $0.change == "`width > 20`: > became >=" }?.place)
                 let writer = try #require(Rule::Rule.Reason.Job(1))
+                let stretch = try #require(trial.unrun(regions).found.first { $0.region.start.line == 35 })
+                #expect(stretch.text == "7")
                 trial.reasons = [
                     .init(place: .init(name: place.name, digest: "0000000000000000"), claim: .unnoticeable, text: "of older code", writer: writer),
                     .init(place: agreed, claim: .unnoticeable, text: "20 never comes", writer: writer),
+                    .init(place: stretch.place, claim: .unreachable, text: "every caller has a value", writer: writer),
                 ]
+                let unrun = trial.unrun(regions)
+                #expect(unrun.judged.reason(at: stretch.place)?.text == "every caller has a value")
+                #expect(unrun.found.filter { unrun.judged.reason(at: $0.place) != nil } == [stretch])
+                #expect(unrun.judged.refused.isEmpty)
                 let outcome = try await trial.tried(regions.all)
                 #expect(outcome.reasoned.map(\.1) == ["20 never comes"])
                 #expect(outcome.judged.fault(at: place) == .changed)
+                #expect(outcome.judged.refused.count == 1)
                 #expect(outcome.unnoticed.map { "\($0.position.line) \($0.change)" } == ["11 `length > 10`: > became >="])
                 #expect(outcome.refused.map(\.change) == ["`stop(value)` deleted"])
                 #expect(outcome.builds == 2)

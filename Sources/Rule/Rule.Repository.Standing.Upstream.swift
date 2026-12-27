@@ -6,6 +6,7 @@ extension Rule.Repository.Standing {
         public var declarations: Swift.Set<Swift.String> = []
         public var renamed: Swift.Set<Swift.String> = []
         public var unexposed: Swift.Set<Swift.String> = []
+        public var local: Swift.Set<Swift.String> = []
         public var stored: Swift.Set<Swift.String> = []
         public var imports: [Swift.String: Swift.Set<Swift.String>] = [:]
         public var targets: Swift.Set<Swift.String> = []

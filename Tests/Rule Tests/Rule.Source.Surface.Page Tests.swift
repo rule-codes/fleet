@@ -94,7 +94,8 @@
             _ rule: Swift.String,
             at word: Swift.String,
             in text: Swift.String,
-            path: Git.Path = "Sources/Combine/Fork.swift"
+            path: Git.Path = "Sources/Combine/Fork.swift",
+            upstream surface: Rule.Repository.Standing.Upstream = upstream
         ) -> Swift.Bool {
             let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
             for (index, line) in lines.enumerated() {
@@ -103,7 +104,7 @@
                     rule: rule,
                     line: index + 1,
                     column: line.utf8.distance(from: line.startIndex, to: found) + 1,
-                    in: upstream
+                    in: surface
                 )
             }
             return false
@@ -398,6 +399,28 @@
             #expect(!Self.passes(original: "raw concept", at: "lang: Substring", in: text))
             #expect(!Self.passes(original: "raw concept", at: "_ path", in: text))
             #expect(!Self.passes(original: "raw concept", at: "lang: String", in: text))
+        }
+
+        @Test func `a local function the upstream declares in the same function passes, and no other one`() {
+            func text(holder: Swift.String, local: Swift.String) -> Swift.String {
+                """
+                extension URL {
+                    static func \(holder)(_ path: String) -> [String] {
+                        func \(local)(of path: String) -> [String] { [] }
+                        return \(local)(of: path)
+                    }
+                }
+                """
+            }
+            let surface = Rule.Source.Surface.upstream(
+                of: [(path: "Sources/Fixture/URL.swift", text: text(holder: "resolved", local: "components"))]
+            )
+            func passes(_ fork: Swift.String) -> Swift.Bool {
+                Self.passes("raw concept", at: "path: String) -> [String] { [] }", in: fork, upstream: surface)
+            }
+            #expect(passes(text(holder: "resolved", local: "components")))
+            #expect(!passes(text(holder: "resolved", local: "parts")))
+            #expect(!passes(text(holder: "other", local: "components")))
         }
 
         @Test func `a box class and a stored lock the upstream declares pass`() {

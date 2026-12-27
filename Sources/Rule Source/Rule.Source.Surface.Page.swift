@@ -66,6 +66,7 @@
                 if Self.yielding.contains(rule) { return yields(at: position, in: upstream) }
                 if Self.naming.contains(rule) {
                     return names(at: position, among: walker.declarations, in: upstream) || unexposed(at: position, in: upstream)
+                        || local(at: position, in: upstream)
                 }
                 return Self.witnessing.contains(rule) && (declares(at: position, in: upstream) || witnesses(at: position, in: upstream))
             }
@@ -117,6 +118,12 @@
             widened.declarations = upstream.unexposed
             let hidden = self.hidden()
             return hidden.contains { $0.passes(at: position, in: widened) } || names(at: position, among: hidden, in: widened)
+        }
+
+        private func local(at position: AbsolutePosition, in upstream: Rule.Repository.Standing.Upstream) -> Swift.Bool {
+            var widened = upstream
+            widened.declarations = upstream.local
+            return Rule.Source.Surface.locals(in: tree).contains { $0.passes(at: position, in: widened) }
         }
 
         private func hidden() -> [Rule.Source.Surface.Declaration] {

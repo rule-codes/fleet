@@ -14,6 +14,7 @@
             static func results(
                 of script: Swift.String,
                 silence: Swift.Int = 900,
+                deadline: Swift.Int = 18000,
                 alpha platforms: Swift.String = ""
             ) async throws -> [Swift.String: Sweep::Sweep.Result] {
                 let work = "/tmp/rule-sweep-part-\(Swift.Int.random(in: 0..<1_000_000_000))"
@@ -41,7 +42,7 @@
                 )
                 try Rule.Application.Compose.write("#!/bin/sh\nexec /bin/sh \(work)/compose.sh \"$@\"\n", at: "\(work)/rule")
                 try File.System.Metadata.Permissions.set(.executable, at: try Rule.Application.Compose.path("\(work)/rule"))
-                var run = try Rule.Application.Sweep.Part.Run(.init(part: "linux-1", work: work, rule: "\(work)/rule", platform: "linux", silence: silence))
+                var run = try Rule.Application.Sweep.Part.Run(.init(part: "linux-1", work: work, rule: "\(work)/rule", platform: "linux", deadline: deadline, silence: silence))
                 try await run.divide(fleet: "\(work)/fleet", logs: "\(work)/logs")
                 return Swift.Dictionary(uniqueKeysWithValues: run.results.map { ($0.name, $0) })
             }
@@ -71,6 +72,24 @@
                 #expect(Rule.Application.Sweep.Part.Run.verdictless(overdue, among: 6) == "the part's time ran out: \(overdue)")
                 #expect(Rule.Application.Sweep.Part.Run.verdictless(overdue, among: 1) == overdue)
                 #expect(Rule.Application.Sweep.Part.Run.verdictless("rule codes compose failed: x", among: 6) == "rule codes compose failed: x")
+            }
+
+            @Test
+            func `a half whose turn comes after the time is spent is not built`() async throws {
+                let results = try await Self.results(
+                    of: #"""
+                        if [ -n "$both" ]; then
+                            for name in alpha beta; do printf '{"name":"%s","state":"notrun","detail":"the build was killed (round 1); it may have run out of memory"}\n' $name; done > composed/results.jsonl
+                            exit 1
+                        fi
+                        sleep 3
+                        """#,
+                    deadline: 303
+                )
+                let details = results.values.map(\.detail)
+                #expect(details.count == 2)
+                #expect(details.count { $0.hasPrefix("its sources do not compile: ") } == 1)
+                #expect(details.contains("the part's time ran out before its build could start"))
             }
 
             @Test

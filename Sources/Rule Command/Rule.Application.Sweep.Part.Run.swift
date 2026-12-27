@@ -933,6 +933,11 @@
                 let platforms = graph[name]?.platforms.joined(separator: ",") ?? ""
                 say(name, .offplatform, "its inventory row names platforms \(platforms), not \(platform.hasPrefix("linux") ? "linux" : "apple")")
             }
+            guard remaining > Self.least else {
+                notrun("the part's time ran out before its build could start")
+                try measured()
+                return []
+            }
             let built = try await build(fleet: fleet, logs: logs)
             guard built.lost == nil else {
                 let reason = built.lost ?? ""

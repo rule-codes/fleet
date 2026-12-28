@@ -165,6 +165,15 @@
             }
 
             @Test(.timeLimit(.minutes(2)))
+            func `a run that builds reads the code as it is now, not the trees the last run kept`() async throws {
+                let stage = try await Self.stage()
+                try stage.write("public func same(_ a: Swift.Int) -> Swift.Int { a }\n", to: "kit/Sources/Kit/Kit.swift")
+                #expect(try await Self.run(stage).out.contains("0 findings in 2 lines"))
+                try stage.write(Self.kit, to: "kit/Sources/Kit/Kit.swift")
+                #expect(try await Self.run(stage).out.contains("1 findings in 4 lines"))
+            }
+
+            @Test(.timeLimit(.minutes(2)))
             func `a call below that can trap names the place where the trap is written`() async throws {
                 let stage = try await Self.stage()
                 try stage.write("import Low\npublic func whole(_ a: Swift.Int?) -> Swift.Int { Low.gone(a, 1) }\n", to: "kit/Sources/Kit/Kit.swift")

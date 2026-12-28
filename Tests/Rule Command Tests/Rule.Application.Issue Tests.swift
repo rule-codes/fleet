@@ -13,7 +13,13 @@
                 #expect(Issue.named(in: "see (rule-codes/Issues#303), o/n.x#7: done") == [.init(repository: "rule-codes/Issues", number: "303"), .init(repository: "o/n.x", number: "7")])
                 #expect(Issue.named(in: "o/n#7th") == [.init(repository: "o/n", number: "7")])
                 for text in ["#7", "n#7", "/n#7", "o/#7", "o/n/x#7", "o/n#x", "o/n#7#8", "o/n"] { #expect(Issue.named(in: text).isEmpty, "\(text)") }
-                #expect(Issue.linked(in: "https://github.com/o/n.x/issues/12#a and https://github.com/o/n/pull/3") == [.init(repository: "o/n.x", number: "12")])
+                #expect(
+                    Issue.linked(in: "https://github.com/o/n.x/issues/12#a, https://github.com/o/n/pull/3 and github.com/o_p/n-q/issues/7/x")
+                        == [.init(repository: "o/n.x", number: "12"), .init(repository: "o_p/n-q", number: "7")]
+                )
+                for text in ["github.com/o/n/issues/", "github.com/o/n/issues/x1", "github.com//n/issues/1", "github.com/o/n x/issues/1", "github.com/o/\u{e9}/issues/1", "o/n/issues/1"] {
+                    #expect(Issue.linked(in: text).isEmpty, "\(text)")
+                }
             }
 
             @Test

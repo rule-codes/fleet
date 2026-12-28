@@ -18,7 +18,7 @@
                     "rule.codes' inventory",
                     from: "https://rule.codes/inventory",
                     option: "--inventory",
-                    pause: .zero,
+                    waits: [.zero, .zero, .zero],
                     attempt
                 )
             }
@@ -102,20 +102,21 @@
                     #expect(!Rule.Inventory.transient(status: 22, said: "no code"))
                 }
 
-                @Test(.hang) func `each attempt waits longer than the one before, and one attempt is always made`() async throws {
+                @Test(.hang) func `the waits that are stated stand between the attempts, and one attempt is always made`() async throws {
                     let clock = Rule.Application.Stage.Still()
                     let error = await #expect(throws: Rule.Error.self) {
-                        _ = try await Rule.Inventory.retrying("a", from: "b", option: "--c", attempts: 3, pause: .seconds(5), clock: clock) { () async throws(Rule.Error) -> Answer in (nil, "no", true)
+                        _ = try await Rule.Inventory.retrying("a", from: "b", option: "--c", waits: [.seconds(5), .seconds(10)], clock: clock) { () async throws(Rule.Error) -> Answer in
+                            (nil, "no", true)
                         }
                     }
                     #expect(error.map { "\($0)" } == "UNMEASURED: cannot read a from b (3 of 3 attempts): no; give a copy with --c <path>")
                     #expect(clock.slept.withLock { $0 } == [.seconds(5), .seconds(10)])
-                    let once = try await Rule.Inventory.retrying("a", from: "b", option: "--c", attempts: 0, pause: .zero, clock: clock) { () async throws(Rule.Error) -> Answer in ("text", "", false)
+                    let once = try await Rule.Inventory.retrying("a", from: "b", option: "--c", waits: [], clock: clock) { () async throws(Rule.Error) -> Answer in ("text", "", false)
                     }
                     #expect(once == "text")
                     let cancelled = Rule.Application.Stage.Still(isCancelled: true)
                     await #expect(throws: Rule.Error.self) {
-                        _ = try await Rule.Inventory.retrying("a", from: "b", option: "--c", attempts: 2, pause: .zero, clock: cancelled) { () async throws(Rule.Error) -> Answer in (nil, "no", true) }
+                        _ = try await Rule.Inventory.retrying("a", from: "b", option: "--c", waits: [.zero], clock: cancelled) { () async throws(Rule.Error) -> Answer in (nil, "no", true) }
                     }
                 }
 

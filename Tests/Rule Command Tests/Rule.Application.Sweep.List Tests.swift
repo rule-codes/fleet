@@ -1,5 +1,6 @@
 #if Command && !os(Windows)
     import Git
+    import NIST_FIPS_180
     import Rule
     import Rule_Sweep
     import Testing
@@ -20,13 +21,13 @@
                 try stage.write(Self.rows("a"), to: "snapshot.json")
                 let list = try Rule::Rule.Sweep.List(json: Self.rows("a"))
                 let shown = try await stage.run("sweep", "list", "snapshot.json")
-                #expect(shown.out == "2 repositories, 1 of them rows, and 1 packages from outside, in work/sweeps/lists/\(list.digest).json\n\(list.digest)\n")
-                #expect(try stage.text("work/sweeps/lists/\(list.digest).json") == list.text)
+                #expect(shown.out == "2 repositories, 1 of them rows, and 1 packages from outside, in work/sweeps/lists/\(list.digest.hex).json\n\(list.digest.hex)\n")
+                #expect(try stage.text("work/sweeps/lists/\(list.digest.hex).json") == list.text)
                 #expect(try !stage.exists("work/sweeps/lists/named"))
                 let other = try Rule::Rule.Sweep.List(json: Self.rows("c"))
                 let replaced = "core@" + Swift.String(repeating: "c", count: 40)
-                #expect(try await stage.run("sweep", "list", "--replace", replaced, "--named", "--sweeps", "s", "snapshot.json").out.hasSuffix("\n\(other.digest)\n"))
-                #expect(try stage.text("s/lists/named") == other.digest + "\n")
+                #expect(try await stage.run("sweep", "list", "--replace", replaced, "--named", "--sweeps", "s", "snapshot.json").out.hasSuffix("\n\(other.digest.hex)\n"))
+                #expect(try stage.text("s/lists/named") == other.digest.hex + "\n")
             }
 
             @Test

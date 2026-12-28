@@ -76,7 +76,6 @@
             } catch {
                 throw .repository("cannot derive the release form of \(root): \(error)")
             }
-            try Rule.Application.Compose.make("\(root)/.git/refs/tags")
             try Rule.Application.Compose.write("\(head)\n", at: "\(root)/.git/refs/tags/\(version)")
             return head
         }

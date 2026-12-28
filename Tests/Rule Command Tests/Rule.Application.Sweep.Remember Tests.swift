@@ -1,6 +1,8 @@
 #if Command && !os(Windows)
+    import Command
     import Git
     import JSON
+    import NIST_FIPS_180
     import Rule
     import Rule_Sweep
     import Sweep
@@ -14,6 +16,14 @@
 
             static func run(_ stage: Stage, _ options: Swift.String..., exit code: Swift.Int32 = 0) async throws -> Stage.Ended {
                 try await stage.run(["sweep", "remember", "--platform", "linux", "--started", "then"] + options, exit: code)
+            }
+
+            @Test
+            func `each option is taken under its name`() throws {
+                let options = ["--work", "w", "--sweeps", "s", "--platform", "p", "--run", "r", "--started", "t", "--full"]
+                let command = try Command.parse(Rule.Application.Sweep.Remember.self, from: options, initial: .init())
+                #expect([command.work, command.sweeps, command.platform, command.run, command.started] == ["w", "s", "p", "r", "t"])
+                #expect(command.full)
             }
 
             @Test
@@ -43,11 +53,12 @@
                 try stage.write(line.json.serialize() + "\n", to: "work/keyed-linux--1.jsonl")
                 try stage.write("{}", to: "work/sweeps/records/linux/now-7.json")
                 let ended = try await Self.run(stage, "--run", "runs/7")
-                #expect(ended.out == "listed/linux.jsonl keeps 1 results of this list\n1 records name the list \(list.digest)\ndifferences=\n")
+                #expect(ended.out == "listed/linux.jsonl keeps 1 results of this list\n1 records name the list \(list.digest.hex)\ndifferences=\n")
+                #expect(try stage.text("work/sweeps/listed/.gitattributes") == "*.jsonl merge=union\n")
                 #expect(try stage.text("work/sweeps/listed/linux.jsonl").contains(#""origin":{"run":"runs/7","at":"then"}"#))
                 try stage.write("{}", to: "work/post/records/linux/now-7.json")
                 _ = try await Self.run(stage, "--run", "runs/7")
-                #expect(try stage.text("work/post/records/linux/now-7.json") == #"{"list":"\#(list.digest)"}"# + "\n")
+                #expect(try stage.text("work/post/records/linux/now-7.json") == #"{"list":"\#(list.digest.hex)"}"# + "\n")
                 #expect(try await Self.run(stage, "--run", "runs/8", exit: 2).err == "rule codes sweep remember: work/sweeps/records holds no record of runs/8\n")
             }
 

@@ -29,14 +29,20 @@
                 #expect(await said("m", "1.0.0", file) == "m is not owner/name")
                 #expect(await said("rule-forks/m", "1.0.0", "\(stage.root)/torn.json").hasPrefix("census's comparison of rule-forks/m is no JSON: "))
                 #expect(await Fork.compiles("rule-forks/m", matching: "1.0.0", comparison: file))
-                #expect(await !Fork.compiles("rule-forks/m", matching: "2.0.0", comparison: file))
+                let other = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [file = file as Swift.String] in
+                    #expect(await !Fork.compiles("rule-forks/m", matching: "2.0.0", comparison: file))
+                }
+                #expect(
+                    Swift.String(decoding: try #require(other).standardOutputContent, as: Swift.UTF8.self)
+                        == "rule codes fork: census's comparison of rule-forks/m is with version 1.0.0, and the fork matches 2.0.0; whether the original compiles is seen here\n"
+                )
             }
 
             @Test
             func `an original that does not compile is named by its own first error`() async throws {
                 let stage = try Rule.Application.Stage()
-                try stage.tool("swift", "[ -e broken ] || exit 0; echo \"$PWD/Sources/A.swift:3:1: error: no such type\"; exit 1")
-                await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
+                try stage.tool("swift", "echo 'Working copy of https://x/a resolved at main (abc)'; [ -e broken ] || exit 0; echo \"$PWD/Sources/A.swift:3:1: error: no such type\"; exit 1")
+                let told = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = stage.root as Swift.String] in
                     try Rule.Application.Stage.enter(root)
                     try Rule.Application.Compose.make("\(root)/m")
                     #expect(try await Fork.failure(of: "\(root)/m", log: "\(root)/m.log") == nil)
@@ -44,6 +50,8 @@
                     try Rule.Application.Compose.write("", at: "\(root)/m/broken")
                     #expect(try await Fork.uncompiled("\(root)/m", log: "\(root)/m.log") == "Sources/A.swift:3:1: error: no such type")
                 }
+                let line = "Working copy of https://x/a resolved at main (abc)\n"
+                #expect(Swift.String(decoding: try #require(told).standardOutputContent, as: Swift.UTF8.self) == line + line + line)
             }
         }
     }

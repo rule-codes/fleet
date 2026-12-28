@@ -6,13 +6,22 @@
 
     extension Rule.Application.Sweep.Expiry {
         @Suite struct Test {
+            static func day(_ number: Swift.Int) -> Swift.Int { number * 86_400 }
+
+            @Test
+            func `a day begins at midnight, before 1970 too, and the farthest days are apart`() {
+                #expect([-86_401, -86_400, -1, 0, 86_399, 86_400].map(Rule.Application.Sweep.Expiry.day) == [-2, -1, -1, 0, 0, 1])
+                #expect(Rule.Application.Sweep.Expiry.verdict(expires: .min, now: .max) == .expired)
+                #expect(Rule.Application.Sweep.Expiry.verdict(expires: .max, now: .min) == .valid(left: 213_503_982_334_601))
+            }
+
             @Test
             func `a token warns from 30 days before its day and fails from that day on`() {
-                #expect(Rule.Application.Sweep.Expiry.verdict(expires: 100, today: 69) == .valid(left: 31))
-                #expect(Rule.Application.Sweep.Expiry.verdict(expires: 100, today: 70) == .expiring(left: 30))
-                #expect(Rule.Application.Sweep.Expiry.verdict(expires: 100, today: 99) == .expiring(left: 1))
-                #expect(Rule.Application.Sweep.Expiry.verdict(expires: 100, today: 100) == .expired)
-                #expect(Rule.Application.Sweep.Expiry.verdict(expires: 100, today: 140) == .expired)
+                #expect(Rule.Application.Sweep.Expiry.verdict(expires: Self.day(100), now: Self.day(69)) == .valid(left: 31))
+                #expect(Rule.Application.Sweep.Expiry.verdict(expires: Self.day(100), now: Self.day(70)) == .expiring(left: 30))
+                #expect(Rule.Application.Sweep.Expiry.verdict(expires: Self.day(100), now: Self.day(99)) == .expiring(left: 1))
+                #expect(Rule.Application.Sweep.Expiry.verdict(expires: Self.day(100), now: Self.day(100)) == .expired)
+                #expect(Rule.Application.Sweep.Expiry.verdict(expires: Self.day(100), now: Self.day(140)) == .expired)
             }
 
             #if !os(Windows)

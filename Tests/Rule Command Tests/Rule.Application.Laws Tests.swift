@@ -1,4 +1,5 @@
 #if Command && os(Linux)
+    import Command
     import Rule
     import Testing
 
@@ -50,6 +51,13 @@
 
             static func run(_ stage: Rule.Application.Stage, _ options: Swift.String..., exit code: Swift.Int32) async throws -> Rule.Application.Stage.Ended {
                 try await stage.run(["laws"] + options, exit: code, in: "kit", environment: ["COVERAGE": "\(stage.root)/answers"])
+            }
+
+            @Test
+            func `each option is taken under its name`() throws {
+                let options = ["--build", "b", "--built", "--json"]
+                let command = try Command.parse(Rule.Application.Laws.self, from: options, initial: .init())
+                #expect(command.build == "b" && command.built && command.json)
             }
 
             @Test

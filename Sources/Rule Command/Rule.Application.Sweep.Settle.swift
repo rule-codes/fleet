@@ -77,7 +77,7 @@
             let kept = "\(folder)/\(platform).jsonl"
             var steadiness = Rule::Rule.Sweep.Steadiness(lines: try Rule.Application.Sweep.lines(kept))
             var first = 0
-            var unstable = 0
+            var unstable: [Swift.String] = []
             for file in try Rule.Application.Sweep.Reason.files(["\(work)/"]) {
                 var lines = ""
                 for line in try Rule.Application.Sweep.lines(file) {
@@ -85,13 +85,15 @@
                     do throws(JSON.Error) { result = try .init(json: line) } catch { throw .configuration("a line of \(file) is no result: \(error)") }
                     let settled = steadiness.settle(result)
                     if settled.failedFirst { first += 1 }
-                    unstable += settled.unstable?.count ?? 0
-                    if let tests = settled.unstable, !tests.isEmpty { print("unstable \(settled.name): \(tests.joined(separator: ", "))") }
+                    if let tests = settled.unstable, !tests.isEmpty {
+                        print("unstable \(settled.name): \(tests.joined(separator: ", "))")
+                        unstable += tests
+                    }
                     lines += settled.json.serialize() + "\n"
                 }
                 try Rule.Application.Compose.write(lines, at: file)
             }
-            print("first failures: \(first), unstable tests: \(unstable)")
+            print("first failures: \(first), unstable tests: \(unstable.count)")
             if !aside {
                 try Rule.Application.Compose.make(folder)
                 try Rule.Application.Compose.write("*.jsonl merge=union\n", at: "\(folder)/.gitattributes")

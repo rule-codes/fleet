@@ -188,7 +188,7 @@
             for each in outside.sorted() {
                 let listing = try await Rule.Application.Sweep.step(
                     ["git", "ls-remote", "--tags", "https://github.com/\(each)"],
-                    until: Swift.ContinuousClock.now.advanced(by: .seconds(120))
+                    until: Swift.ContinuousClock.now + .seconds(120)
                 )
                 if listing.code == 0, let tag = Rule::Rule.Sweep.Tag.latest(in: listing.out) { newest[each] = "\(tag.head)" }
             }
@@ -248,7 +248,7 @@
                     untraited: Rule.Application.Sweep.Part.names(untraited)
                 )
             guard !commit.isEmpty, commit != Rule.Application.Version.built else { return Rule.Application.Sweep.Measuring.check(method, settings) }
-            let end = Swift.ContinuousClock.now.advanced(by: .seconds(600))
+            let end = Swift.ContinuousClock.now + .seconds(600)
             let bare = "\(work)/measuring.git"
             for arguments in [
                 ["init", "-q", "--bare", bare],

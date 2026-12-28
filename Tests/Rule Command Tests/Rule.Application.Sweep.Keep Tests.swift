@@ -1,4 +1,5 @@
 #if Command
+    import Command
     import Process
     import Process_Current
     import Rule
@@ -9,6 +10,13 @@
 
     extension Rule.Application.Sweep.Keep {
         @Suite struct Test {
+            @Test
+            func `each option is taken under its name`() throws {
+                let options = ["--directory", "d", "--branch", "b", "--message", "m", "--body", "t", "--name", "n", "--email", "e"]
+                let command = try Command.parse(Rule.Application.Sweep.Keep.self, from: options, initial: .init())
+                #expect([command.directory, command.branch, command.message, command.body, command.name, command.email] == ["d", "b", "m", "t", "n", "e"])
+            }
+
             @Test
             func `a commit names its author and subject, and a body only when there is one`() {
                 let plain = Rule.Application.Sweep.Keep(message: "The linux sweep", name: "A", email: "a@example.com")

@@ -104,7 +104,6 @@
             let clone = "\(work)/upstream"
             let json = self.json
             return try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
-                Rule.Application.Sweep.remove(clone)
                 try Rule.Application.Fork.clone(subject.upstream, at: subject.matches, to: clone)
                 defer { Rule.Application.Sweep.remove(clone) }
                 let fork = Rule::Rule.Fork.Own(files: try Self.sources(of: checkout))
@@ -138,7 +137,8 @@
             let root = try Rule.Application.Compose.path(directory.isEmpty ? checkout : "\(checkout)/\(directory)")
             guard File(root).stat.isDirectory else { return [] }
             let folder = directory.isEmpty ? "" : directory + "/"
-            return try Rule.Application.Allocations.swiftFiles(under: "\(root)").map { folder + $0.trimmingPrefix("\(root)/") }
+            let prefix = "\(root)/"
+            return try Rule.Application.Allocations.swiftFiles(under: "\(root)").map { folder + $0.dropFirst(prefix.count) }
         }
     }
 #endif

@@ -109,10 +109,14 @@
                     let before = try Rename.text(at: try Rename.path(path))
                     guard before.contains("deprecated") else { continue }
                     let retirement = Rule::Rule.Rename.retire(before, keeping: used)
-                    for forwarder in retirement.deleted { print("deleted \(path):\(forwarder.line): \(forwarder.name)") }
-                    for forwarder in retirement.kept { print("kept \(path):\(forwarder.line): \(forwarder.name), still used") }
-                    deleted += retirement.deleted.count
-                    kept += retirement.kept.count
+                    for forwarder in retirement.deleted {
+                        print("deleted \(path):\(forwarder.line): \(forwarder.name)")
+                        deleted += 1
+                    }
+                    for forwarder in retirement.kept {
+                        print("kept \(path):\(forwarder.line): \(forwarder.name), still used")
+                        kept += 1
+                    }
                     guard !retirement.deleted.isEmpty else { continue }
                     if retirement.empty {
                         try Self.delete(try Rename.path(path))

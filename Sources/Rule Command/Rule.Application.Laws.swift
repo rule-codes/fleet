@@ -160,12 +160,11 @@
         }
 
         static func sources(under directories: [Swift.String]) throws(Rule::Rule.Error) -> [Rule::Rule.Laws.Source] {
-            let prefix = "\(try Rule.Application.Conformances.absolute("."))/"
             var sources: [Rule::Rule.Laws.Source] = []
             for directory in directories {
                 for file in try Rule.Application.Allocations.swiftFiles(under: directory) {
                     let text = try Rule.Application.Rename.text(at: Rule.Application.Compose.path(file))
-                    guard let path = Git.Path(rawValue: Swift.String(file.trimmingPrefix(prefix))) else {
+                    guard let path = Git.Path(rawValue: file) else {
                         throw .configuration("\(file) is no path inside the package")
                     }
                     sources.append((path, text))

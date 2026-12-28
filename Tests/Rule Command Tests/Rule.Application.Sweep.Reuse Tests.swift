@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import Command
     import Git
     import JSON
     import Rule
@@ -55,6 +56,14 @@
                 environment: [Swift.String: Swift.String] = [:]
             ) async throws -> Stage.Ended {
                 try await stage.run(["sweep", "reuse"] + Self.options + options, exit: code, environment: environment)
+            }
+
+            @Test
+            func `each option is taken under its name`() throws {
+                let options = ["--configuration", "release", "--default-traits", "--without-traits", "a", "--without-traits", "b", "--rule-commit", "c"]
+                let command = try Command.parse(Rule.Application.Sweep.Reuse.self, from: options, initial: .init())
+                #expect(command.configuration == "release" && command.commit == "c" && command.defaults)
+                #expect(command.untraited == ["a", "b"])
             }
 
             @Test
@@ -136,6 +145,7 @@
                 let rows = ["a", "b"].map { #"{"name":"\#($0)","sha":"\#(Self.sha)","role":"row"}"# }
                 try stage.write("[\(rows.joined(separator: ","))]", to: "work/list.json")
                 #expect(try await Self.run(stage, "--open", "none").out.hasSuffix("\n2 repositories: 1 reused, 0 in an earlier run, 1 to run\n"))
+                #expect(try Sweep::Sweep.Result(json: JSON.parse(stage.text("work/results-reused.jsonl"))).part == "linux-reused")
                 try stage.write(try stage.text("work/keyed-linux--reused.jsonl"), to: "work/listed-linux.jsonl")
                 try stage.tool("gh", "echo 'no branch' >&2; exit 1")
                 let ended = try await Self.run(stage)

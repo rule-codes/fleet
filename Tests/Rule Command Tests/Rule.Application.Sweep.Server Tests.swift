@@ -1,4 +1,5 @@
 #if Command
+    import Command
     import Rule
     import Testing
 
@@ -9,6 +10,13 @@
             static let errors = [
                 ".build/checkouts/iso-9945/Sources/A.swift:3:1: error: x", "Packages/json/Sources/B.swift:1:1: error: y", "Sources/C.swift:2:2: error: z",
             ]
+
+            @Test
+            func `each option is taken under its name`() throws {
+                let options = ["--keep", "k", "--work", "w", "--at", "a@b", "--sdk", "s"]
+                let command = try Command.parse(Rule.Application.Sweep.Server.self, from: options, initial: .init())
+                #expect([command.keep, command.work, command.at, command.sdk] == ["k", "w", "a@b", "s"])
+            }
 
             @Test
             func `an error names the package whose folder holds its file, and the server for its own files`() {
@@ -55,7 +63,10 @@
                 @Test(.timeLimit(.minutes(5)))
                 func `the server is built without its pins, with the packages at the commits that are named`() async throws {
                     let (stage, head) = try await Self.stage()
-                    _ = try await Self.run(stage, "o/host", "--at", "path@abc json@def", exit: 0)
+                    try stage.write("stale", to: "work/server/stale")
+                    let ended = try await Self.run(stage, "o/host", "--at", "path@abc json@def", exit: 0)
+                    #expect(ended.out.contains("$ swift --version\nSwift version 6.4.4\n"))
+                    #expect(ended.out.contains("$ swift build -c release "))
                     let row = "| json | \(head) |\n| path | \(head) |\n</details>\n"
                     let green = try stage.text("work/summary.md")
                     #expect(green.hasPrefix("## The server for static Linux (musl, static)\n\nServer at \(head).\n\nGreen.\n"))

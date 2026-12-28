@@ -1,12 +1,20 @@
 #if Command
+    import Command
     import Rule
     import Testing
 
     @testable import Rule_Command
 
     extension Rule.Application.Sweep.Reader {
-        @Suite struct Test {
+        @Suite(.timeLimit(.minutes(5))) struct Test {
             static let versions = ["d": 21, "c": 21, "b": 20, "a": 20]
+
+            @Test
+            func `each option is taken under its name`() throws {
+                let options = ["--commit", "c", "--repository", "r", "--file", "f", "--site", "s"]
+                let command = try Command.parse(Rule.Application.Sweep.Reader.self, from: options, initial: .init())
+                #expect([command.commit, command.repository, command.file, command.site] == ["c", "r", "f", "s"])
+            }
 
             @Test
             func `the version is read from the reader's source and from the server's answer`() {
@@ -28,7 +36,7 @@
             }
 
             #if !os(Windows)
-                @Test(.timeLimit(.minutes(5)))
+                @Test
                 func `the newest commit whose reader the server accepts is chosen, and the clone does not stay`() async throws {
                     let stage = try Rule.Application.Stage()
                     try stage.write("let version: Version = 20\n", to: "origin/o/n/file")
@@ -46,7 +54,7 @@
                     #expect(try await stage.run(options + ["--commit", "abc"]).out == "sha=abc\n")
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test
                 func `a repository that cannot be read, or holds no commit, ends with the status 2`() async throws {
                     let stage = try Rule.Application.Stage()
                     let none = try await stage.run("sweep", "reader", "--repository", "o/none", exit: 2, environment: stage.redirected)

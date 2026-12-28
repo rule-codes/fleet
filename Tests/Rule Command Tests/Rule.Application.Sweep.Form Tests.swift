@@ -190,7 +190,9 @@
             }
             try stage.write(readme(nil), to: "app/README.md")
             _ = try await `Rule.Application.Sweep.Pinned Tests`.commit(in: root)
+            for setting in [["commit.gpgsign", "true"], ["gpg.program", "false"]] { _ = try await Self.run(["git", "config"] + setting, in: root) }
             try Rule.Application.Sweep.Form.apply(to: root)
+            #expect(try await Self.run(["git", "log", "-1", "--format=%an|%ae"], in: root) == "rule|rule@rule.codes")
             #expect(try stage.text("app/README.md") == readme(.init(major: 0, minor: 1, patch: 0)))
             #expect(try await Self.run(["git", "status", "--porcelain"], in: root).isEmpty)
             let released = try await Self.run(["git", "rev-parse", "HEAD"], in: root)
@@ -208,6 +210,28 @@
             #expect(try !stage.exists("app/README.md"))
             #expect(try stage.text("app/Package.swift").contains("branch: \"main\""))
             for reference in ["HEAD", "refs/heads/main"] { #expect(try await Self.run(["git", "rev-parse", reference], in: root) == sha.description) }
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `a package that names nothing of the fleet is its own release form`() async throws {
+            let stage = try Rule.Application.Stage()
+            _ = try await Self.package("leaf", taking: "", in: stage.root)
+            try stage.write("# leaf\n", to: "leaf/README.md")
+            let head = try await `Rule.Application.Sweep.Pinned Tests`.commit(in: "\(stage.root)/leaf")
+            #expect(try Rule.Application.Sweep.Form.apply(to: "\(stage.root)/leaf").description == head)
+        }
+
+        @Test
+        func `a former name is written anew in each manifest, that of the tests included`() throws {
+            let stage = try Rule.Application.Stage()
+            let taken = ".package(url: \"https://github.com/rule-codes/old\", branch: \"main\")"
+            for file in ["Package.swift", "Package@swift-6.0.swift", "Tests/Package.swift", "Other.swift"] { try stage.write(taken, to: file) }
+            #expect(try Rule.Application.Sweep.Form.manifests(in: stage.root) == ["Package.swift", "Package@swift-6.0.swift", "Tests/Package.swift"])
+            let renames = Rule.Application.Sweep.renames(in: ["core": .init(sha: "1", former: ["rule-codes/old"])])
+            try Rule.Application.Sweep.Form.rename(in: stage.root, by: renames)
+            #expect(try stage.text("Tests/Package.swift") == taken.replacing("old", with: "core"))
+            #expect(try stage.text("Package.swift") == taken.replacing("old", with: "core"))
+            #expect(try stage.text("Other.swift") == taken)
         }
 
         @Test(.timeLimit(.minutes(5)))

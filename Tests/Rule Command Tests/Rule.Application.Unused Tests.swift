@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import Command
     import Rule
     import Testing
 
@@ -39,6 +40,13 @@
 
             static func run(_ stage: Rule.Application.Stage, _ options: Swift.String..., exit code: Swift.Int32 = 0) async throws -> Rule.Application.Stage.Ended {
                 try await stage.run(["unused", "--fleet", "\(stage.root)/fleet"] + options, exit: code, in: "kit")
+            }
+
+            @Test
+            func `each option is taken under its name`() throws {
+                let options = ["--build", "b", "--fleet", "f", "--json"]
+                let command = try Command.parse(Rule.Application.Unused.self, from: options, initial: .init())
+                #expect(command.build == "b" && command.fleet == "f" && command.json)
             }
 
             @Test

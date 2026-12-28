@@ -18,6 +18,8 @@
             private let members: [Swift.String: [Swift.String]]
             private let parents: [Swift.String: Swift.String]
             private let conforms: [Swift.String: Swift.Set<Swift.String>]
+            private let kin: [Swift.String: [Swift.Int]]
+            private var lenders: Lenders
             private var nexts: [Item: [Item]] = [:]
             private var alls: [Item: [Item]] = [:]
             private var hashes: [Swift.Int: Swift.UInt64] = [:]
@@ -67,6 +69,14 @@
                 self.members = members
                 self.parents = parents
                 self.conforms = conforms
+                var kin: [Swift.String: [Swift.Int]] = [:]
+                var lenders = Lenders()
+                for (number, shape) in gathering.shapes.enumerated() where shape.own {
+                    if !shape.conforms.isEmpty { for usr in shape.extends ? shape.conforms.union([shape.usr]) : shape.conforms { kin[usr, default: []].append(number) } }
+                    if !shape.extends, !(conforms[shape.usr] ?? []).isSubset(of: Rule.Trap.Standard.markers) { lenders.add(number, name: shape.name, usr: shape.usr) }
+                }
+                self.kin = kin
+                self.lenders = lenders
             }
         }
     }
@@ -207,12 +217,7 @@
                 next = (writers[usr] ?? []).map { .body($0, entered: true) } + items(wrapped, in: gathering.properties[usr]?.file.package ?? "")
 
             case .shape(let number):
-                let shape = gathering.shapes[number]
-                let others = gathering.shapes.indices.filter { other in
-                    let one = gathering.shapes[other]
-                    return one.own && !one.conforms.isEmpty && (one.extends && one.usr == shape.usr || one.conforms.contains(shape.usr))
-                }
-                next = others.map { .shape($0) }
+                next = (kin[gathering.shapes[number].usr] ?? []).map { .shape($0) }
             }
             alls[item] = next
             return next
@@ -255,13 +260,8 @@
         }
 
         private func lent(_ body: Rule.Trap.Body) -> [Swift.String] {
-            guard !body.lent.isEmpty else { return [] }
-            return gathering.shapes.filter { shape in
-                guard shape.own, !shape.extends, !(conforms[shape.usr] ?? []).isSubset(of: Rule.Trap.Standard.markers) else { return false }
-                let name = "\(shape.name.utf8.count)\(shape.name)"
-                let whole = shape.usr.dropFirst(2)
-                return body.lent.contains { type in type.contains(whole) || ["V", "O", "C"].contains { type.contains("\(name)\($0)") } }
-            }.flatMap { witnesses(of: $0.usr, Rule.Trap.Standard.answered) }
+            body.lent.reduce(into: Swift.Set<Swift.Int>()) { $0.formUnion(lenders.shapes(in: $1)) }
+                .flatMap { witnesses(of: gathering.shapes[$0].usr, Rule.Trap.Standard.answered) }
         }
 
         private func siblings(_ body: Rule.Trap.Body) -> [Swift.String] {

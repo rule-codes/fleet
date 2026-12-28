@@ -1,6 +1,7 @@
 #if Command
     import Cardinal
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -52,10 +53,19 @@
         }
 
         @Test func `as many modules are dumped at once as the processors and the free memory allow`() {
-            #expect(Rule.Application.Traps.jobs(meminfo: "MemTotal: 64000000 kB\nMemAvailable:   40000000 kB\n", processors: 4) == 4)
-            #expect(Rule.Application.Traps.jobs(meminfo: "MemAvailable: 100 kB", processors: 4) == 1)
-            #expect(Rule.Application.Traps.jobs(meminfo: "", processors: 4) == 1)
+            typealias Traps = Rule.Application.Traps
+            #expect(Traps.free(meminfo: "MemTotal: 64000000 kB\nMemAvailable:   40000000 kB\n") == 40_000_000)
+            #expect(Traps.free(meminfo: "") == nil)
+            #expect([40_000_000, 3_000_000, 100, nil].map { Traps.jobs(free: $0, processors: 4) } == [4, 2, 1, 1])
         }
+
+        #if os(Linux)
+            @Test(.hang)
+            func `the free memory of this machine is read`() async throws {
+                let read = try await Rule.Application.Sweep.Lint.run(["cat", "/proc/meminfo"]).out
+                #expect(try #require(Rule.Application.Traps.free(meminfo: read)) > 0)
+            }
+        #endif
 
         @Test func `the file of a syntax tree is read from its text`() {
             typealias Invocation = Rule.Application.Traps.Invocation

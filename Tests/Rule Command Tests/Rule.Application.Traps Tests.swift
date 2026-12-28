@@ -200,7 +200,7 @@
             }
 
             @Test(
-                .timeLimit(.minutes(5)),
+                .hang,
                 arguments: [
                     (file: "kit/Sources/Kit/Whole.swift", text: "// moved\npublic func whole(_ a: Swift.Int?) -> Swift.Int { a! + 1 }\n", again: ["Kit"]),
                     (file: "kit/Sources/Kit/Whole.swift", text: "", again: ["Kit"]),

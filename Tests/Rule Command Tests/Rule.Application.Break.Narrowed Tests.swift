@@ -4,6 +4,7 @@
     import Package_Manager_Model
     import Rule
     import Rule_Reason
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -49,7 +50,7 @@
             return .init(try Package.Manager().evaluation(at: File.Directory(try Rule.Application.Compose.path(folder))))
         }
 
-        @Test(.timeLimit(.minutes(2)))
+        @Test(.hang)
         func `the package is cut to the targets, their tests and what those need`() throws {
             let folder = "/tmp/rule-break-narrowed-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
             defer { Rule.Application.Sweep.remove(folder) }
@@ -77,7 +78,7 @@
             #expect(outer.cuts["."]?.contains("\"Lines\"") == true)
         }
 
-        @Test(.timeLimit(.minutes(2)))
+        @Test(.hang)
         func `a target without code to break, or without a test, is refused by its name`() throws {
             let folder = "/tmp/rule-break-refused-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
             defer { Rule.Application.Sweep.remove(folder) }

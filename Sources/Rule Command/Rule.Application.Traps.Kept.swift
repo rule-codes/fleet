@@ -82,7 +82,7 @@
                 if let sources = try invocation.sources(), try !holds(invocation) { waiting.append((invocation, sources)) }
             }
             guard !waiting.isEmpty else { return }
-            let jobs = try Rule.Application.Traps.jobs()
+            let jobs = try await Rule.Application.Traps.jobs()
             for one in waiting where one.sources.count >= Self.large { _ = try await dump(one.invocation, of: one.sources, jobs: jobs) }
             let dumped: [Swift.Result<Swift.Void, Rule::Rule.Error>] = await Async.Fanout(jobs: jobs).map(waiting.filter { $0.sources.count < Self.large }) { one in
                 do throws(Rule::Rule.Error) {

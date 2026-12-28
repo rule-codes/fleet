@@ -9,36 +9,6 @@
     }
 
     extension Rule.Application.Traps.Log {
-        struct Target: Hashable {
-            let spelled: Swift.String
-        }
-
-        struct Call {
-            let target: Target?
-            let line: Swift.String
-            let invocation: Rule.Application.Traps.Invocation
-        }
-    }
-
-    extension Rule.Application.Traps.Log.Target {
-        init?(quoted line: Swift.Substring) {
-            guard let first = line.firstIndex(of: "'"), let last = line.lastIndex(of: "'"), first < last else { return nil }
-            self.init(spelled: Swift.String(line[first...last]))
-        }
-
-        init?(list path: Swift.String) {
-            let folders = path.split(separator: "/")
-            guard let place = folders.lastIndex(of: "Intermediates.noindex") else { return nil }
-            let below = folders[place...].dropFirst().prefix(3)
-            guard below.count == 3, let project = below.first, let target = below.last, project.hasSuffix(".build") else { return nil }
-            let name =
-                if target.hasSuffix("-t.build") { "\(target.dropLast(8))" } else if target.hasSuffix("-p.build") { "\(target.dropLast(8))-product" } else { "" }
-            guard !name.isEmpty else { return nil }
-            self.init(spelled: "'\(name)' in project '\(project.dropLast(6))'")
-        }
-    }
-
-    extension Rule.Application.Traps.Log {
         static let target = "info: Target '"
 
         static let dependency = "info: ➜ "

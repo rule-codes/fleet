@@ -42,11 +42,10 @@
                 return
             }
             print("rule codes fork oracle: the Swift Testing half hung, so it runs once more one test at a time")
-            let name = report.hasSuffix(".xml") ? Swift.String(report.dropLast(4)) : report
             let serial = try await Self.run(
                 ["--disable-xctest", "--no-parallel"],
                 in: directory,
-                report: "\(name)-serial.xml",
+                report: report.replacing(".xml", with: "-serial.xml"),
                 log: "\(log)-serial",
                 silence: silence,
                 timeout: timeout
@@ -68,8 +67,6 @@
             silence: Swift.Int,
             timeout: Swift.Int
         ) async throws(Rule::Rule.Error) -> Self {
-            let log = try Self.absolute(log)
-            let report = try Self.absolute(report)
             let events = "\(log).events"
             let running = Rule.Application.Compose.running(of: log)
             for stale in [events, running, report, report.replacing(".xml", with: "-swift-testing.xml")] {
@@ -91,8 +88,8 @@
             if let limit {
                 let found = Rule::Rule.Fork.Oracle.Hang(
                     limit: Swift.String(limit.dropFirst("rule: ".count)),
-                    events: Rule.Application.Fork.Surface.text(events) ?? "",
-                    running: Rule.Application.Fork.Surface.text(running) ?? "",
+                    events: Self.written(events),
+                    running: Self.written(running),
                     log: run.text
                 )
                 print("rule codes fork oracle: \(found.message)")
@@ -102,11 +99,7 @@
             return .init(status: run.status, text: run.text, reports: reports, hang: hang)
         }
 
-        private static func absolute(_ file: Swift.String) throws(Rule::Rule.Error) -> Swift.String {
-            let slash = file.lastIndex(of: "/")
-            let folder = try Rule.Application.Sweep.Part.absolute(slash.map { Swift.String(file[..<$0]) } ?? ".")
-            return "\(folder)/\(slash.map { Swift.String(file[file.index(after: $0)...]) } ?? file)"
-        }
+        private static func written(_ file: Swift.String) -> Swift.String { Rule.Application.Fork.Surface.text(file) ?? "" }
 
         static func reports(at report: Swift.String, events: Swift.String, log: Swift.String) -> [Swift.String] {
             let text = Rule.Application.Fork.Surface.text

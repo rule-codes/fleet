@@ -213,6 +213,15 @@
             }
 
             @Test
+            func `another platform has reasons of its own, one that is unknown and a folder that cannot be told have none`() throws {
+                let macos = ["A.swift": Self.test(behind: "os(Linux)")]
+                #expect(try Self.absent(macos, manifest: Self.manifest, on: "macos") == .elsewhere)
+                #expect(try Self.absent(macos, manifest: Self.manifest, on: "ios") == nil)
+                let elsewhere = ["A.swift": Self.test(behind: "os(Windows)")]
+                #expect(try Self.absent(elsewhere, manifest: Self.manifest.replacing("Box Tests\")", with: "Box Tests\"), .testTarget(name: \"Gone\")")) == nil)
+            }
+
+            @Test
             func `test files that declare no test, and a sweep of every trait, give no reason`() throws {
                 #expect(try Self.absent(["A.swift": "import Testing\n#if Lid\n    let a = 1\n#endif\n"], manifest: Self.manifest) == nil)
                 #expect(try Self.absent(["A.swift": Self.test(behind: "Lid")], manifest: Self.manifest, traits: false) == nil)

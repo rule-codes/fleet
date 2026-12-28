@@ -27,6 +27,7 @@
             package var comparison: Swift.String = ""
             package var silence: Swift.Int = 600
             var more: Swift.Int = Rule::Rule.Fork.Oracle.Load.more
+            var limit: Swift.Duration = Rule::Rule.Fork.Oracle.Load.limit
         }
     }
 
@@ -496,35 +497,17 @@
         }
 
         static func classes(in directory: Swift.String) throws(Rule::Rule.Error) -> [Swift.String] {
-            let path = try Rule.Application.Compose.path(directory)
-            guard File(path).stat.isDirectory else { return [] }
-            var files: [Swift.String] = []
-            do throws(File.Directory.Walk.Error) {
-                try File.Directory(path).walk.files { file in
-                    let name = "\(file.path)"
-                    if [".m", ".mm"].contains(where: name.hasSuffix) { files.append(name) }
-                    return .continue
-                }
-            } catch {
-                throw .filesystem("cannot list \(directory): \(error)")
+            var names: [Swift.String] = []
+            for file in try Rule.Application.Fork.Own.paths(of: directory, under: "", ending: [".m", ".mm"]) {
+                let text = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(directory)/\(file)"))
+                names += Rule::Rule.Fork.Oracle.Listing.classes(inObjectiveC: text)
             }
-            return files.sorted().flatMap { Rule::Rule.Fork.Oracle.Listing.classes(inObjectiveC: Rule.Application.Fork.Surface.text($0) ?? "") }
+            return names
         }
 
         private static func supports(_ directory: Swift.String) throws(Rule::Rule.Error) -> Swift.Bool {
-            let path = try Rule.Application.Compose.path(directory)
-            guard File(path).stat.isDirectory else { return false }
-            var sources = false
-            do throws(File.Directory.Walk.Error) {
-                try File.Directory(path).walk.files { file in
-                    let name = "\(file.path)"
-                    if [".swift", ".m", ".mm", ".c", ".cpp"].contains(where: name.hasSuffix) { sources = true }
-                    return .continue
-                }
-            } catch {
-                throw .filesystem("cannot list \(directory): \(error)")
-            }
-            return !sources
+            guard File(try Rule.Application.Compose.path(directory)).stat.isDirectory else { return false }
+            return try Rule.Application.Fork.Own.paths(of: directory, under: "", ending: [".swift", ".m", ".mm", ".c", ".cpp"]).isEmpty
         }
 
         private static func tests(of checkout: Swift.String, in upstream: Swift.String) throws(Rule::Rule.Error) -> [Swift.String] {

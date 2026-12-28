@@ -172,7 +172,7 @@
                 }
             }
             let known = listed.union(here)
-            let unsteady = try await Self.loaded(run, in: package, against: &untouched, known: known, logs: logs, silence: silence, more: more)
+            let unsteady = try await Self.loaded(run, in: package, against: &untouched, known: known, logs: logs, silence: silence, more: more, limit: limit)
             let alone = Rule::Rule.Fork.Oracle.Listing(tests: run.alone.tests.filter { !unsteady.tests.contains($0) })
             let failures = alone.unfailed(run.unpassed).map { Rule::Rule.Fork.Oracle.explained($0, in: run.texts) }
             let split = Rule::Rule.Fork.Oracle.gaps(failures: failures, failing: known)

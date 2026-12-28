@@ -12,7 +12,8 @@
             known: Swift.Set<Swift.String>,
             logs: Swift.String,
             silence: Swift.Int,
-            more: Swift.Int
+            more: Swift.Int,
+            limit: Swift.Duration
         ) async throws(Rule::Rule.Error) -> Rule::Rule.Fork.Oracle.Listing {
             let measured = Swift.Set(run.measured.tests)
             for test in run.alone.tests where measured.contains(test) {
@@ -68,7 +69,7 @@
             var isLate = false
             while theirs.runs > 0, !theirs.isOver(for: sought, more: more) {
                 let before = clock.now
-                isLate = Rule::Rule.Fork.Oracle.Load.isLate(spent: started.duration(to: before), last: last)
+                isLate = Rule::Rule.Fork.Oracle.Load.isLate(spent: started.duration(to: before), last: last, limit: limit)
                 guard !isLate, let whole = await untouched.whole(theirs.runs + 1) else { break }
                 theirs.take(reports: whole.reports, spread: whole.spread)
                 last = before.duration(to: clock.now)

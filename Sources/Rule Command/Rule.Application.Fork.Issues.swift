@@ -61,7 +61,7 @@
                 Rule.CI.Command.text(atPath: file).map(Rule.Application.Fork.Upstreams.rows) ?? []
             }
             let measured = Swift.Set(rows(compared).map(\.repository))
-            let token = !(Environment.read("GH_TOKEN") ?? "").isEmpty
+            let token = Environment.read("GH_TOKEN")?.isEmpty == false
             var failed = false
             for row in rows(grew) where Release.newer(row.latest, than: row.matches) {
                 do throws(Rule::Rule.Error) {
@@ -92,7 +92,7 @@
             }
             let gaps = (Rule.CI.Command.text(atPath: "\(work)/surface-\(name).jsonl") ?? "")
                 .split(separator: "\n").compactMap { Rule.Application.Sweep.Start.parsed(Swift.String($0)) }
-            for release in await releases(of: row) {
+            for release in try await releases(of: row) {
                 if Self.known(known, latest: release.tag) {
                     print("\(row.repository) has an issue for \(release.tag) already")
                     continue
@@ -114,29 +114,25 @@
             }
         }
 
-        func releases(of row: Rule.Application.Fork.Grew.Row) async -> [Release] {
+        func releases(of row: Rule.Application.Fork.Grew.Row) async throws(Rule::Rule.Error) -> [Release] {
             let clone = "\(work)/tags/\(Rule.Application.Fork.Upstreams.name(of: row.repository))"
             Rule.Application.Sweep.remove(clone)
             defer { Rule.Application.Sweep.remove(clone) }
-            func git(_ arguments: [Swift.String]) async -> Swift.String? {
-                do throws(Rule::Rule.Error) {
-                    let ran = try await Rule.Application.Sweep.Lint.run(["git"] + arguments)
-                    return ran.code == 0 ? ran.out : nil
-                } catch {
-                    return nil
-                }
+            func git(_ arguments: [Swift.String]) async throws(Rule::Rule.Error) -> Swift.String? {
+                let ran = try await Rule.Application.Sweep.Lint.run(["git"] + arguments)
+                return ran.code == 0 ? ran.out : nil
             }
-            let listed = await git(["ls-remote", "--tags", "--refs", row.upstream]) ?? ""
+            let listed = try await git(["ls-remote", "--tags", "--refs", row.upstream]) ?? ""
             let advisories = await advisories(of: row.upstream)
-            var isReady = await git(["init", "--quiet", "--bare", clone]) != nil
-            if isReady { isReady = await git(["-C", clone, "remote", "add", "origin", row.upstream]) != nil }
+            var isReady = try await git(["init", "--quiet", "--bare", clone]) != nil
+            if isReady { isReady = try await git(["-C", clone, "remote", "add", "origin", row.upstream]) != nil }
             let fetch = ["-C", clone, "fetch", "--quiet", "--depth", "1", "--filter=blob:none", "origin"]
-            if isReady { isReady = await git(fetch + ["refs/tags/\(row.matches):refs/tags/\(row.matches)"]) != nil }
+            if isReady { isReady = try await git(fetch + ["refs/tags/\(row.matches):refs/tags/\(row.matches)"]) != nil }
             var releases: [Release] = []
             for tag in Release.tags(listed, after: row.matches, to: row.latest) {
                 var native: [Swift.String]?
-                if isReady, await git(fetch + ["refs/tags/\(tag):refs/tags/\(tag)"]) != nil {
-                    native = await git(["-C", clone, "diff", "--no-renames", "--name-only", "refs/tags/\(row.matches)", "refs/tags/\(tag)"]).map(Release.native)
+                if isReady, try await git(fetch + ["refs/tags/\(tag):refs/tags/\(tag)"]) != nil {
+                    native = try await git(["-C", clone, "diff", "--no-renames", "--name-only", "refs/tags/\(row.matches)", "refs/tags/\(tag)"]).map(Release.native)
                 }
                 releases.append(.init(tag: tag, native: native, advisories: advisories?.filter { $0.isRepaired(by: tag) }))
             }

@@ -70,19 +70,18 @@
             }
         }
 
-        func lint() async throws(Rule::Rule.Error) {
+        func lint(site: Swift.String = "https://github.com", clock: some Swift.Clock<Swift.Duration> = Swift.ContinuousClock()) async throws(Rule::Rule.Error) {
             let started = Swift.ContinuousClock.now
-            let end = started.advanced(by: .seconds(deadline))
+            let end = started + .seconds(deadline)
             let work = try Rule.Application.Sweep.Part.absolute(self.work)
             let shards = try Rule.Application.Sweep.read("\(work)/lint.json")["shards"].array ?? []
-            guard shard >= 1, shard <= shards.count else { throw .configuration("lint.json has no shard \(shard)") }
-            let names = (shards[shard - 1].array ?? []).map { Swift.String($0) }
+            guard shard >= 1, let named = shards.dropFirst(shard - 1).first?.array else { throw .configuration("lint.json has no shard \(shard)") }
+            let names = named.map { Swift.String($0) }
             let heads = try Rule.Application.Sweep.heads("\(work)/heads.json")
             let fleet = "\(work)/lintfleet"
             let logs = "\(work)/lintlogs"
-            try Rule.Application.Compose.make(fleet)
             try Rule.Application.Compose.make(logs)
-            let rule = rule.isEmpty ? (CommandLine.arguments.first ?? "rule") : rule
+            let rule = try Self.program(self.rule)
             let document = try await Rule::Rule.Inventory.text(self.inventory)
             let placed = try Rule::Rule.Inventory(Swift.Array(document.utf8))
             let copy = "\(work)/inventory.json"
@@ -96,13 +95,13 @@
             let graph = try Rule.Application.Sweep.Listing(in: work) == nil ? [] : try Rule.Application.Sweep.graph("\(work)/graph.json")
             let version = graph.isEmpty ? "" : try await Rule.Application.Sweep.step(["swift", "--version"], until: end).out
             let measuring = Rule.Application.Sweep.Measuring(
-                graph: Dictionary(graph.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }),
+                graph: graph.reduce(into: [:]) { $0[$1.name] = $1 },
                 version: version,
                 machine: Rule.Application.Compose.platformName
             )
             let listed = try Rule.Application.Sweep.Listing.Shard(in: work, id: "lint-\(shard)", measuring: measuring, kinds: ["lint"])
             let pinned = Rule.Application.Sweep.Pinned(heads: heads, graph: measuring.graph, directory: "\(work)/lintpinned", versions: listed?.listing.list.resolved)
-            let rules = Self.rules
+            let rules = Self.rules(listing: Rule.Application.Version.listing, built: Rule.Application.Version.built)
             for name in names {
                 let head = heads[name] ?? .init(sha: "")
                 let sha = head.sha
@@ -119,7 +118,7 @@
                     continue
                 }
                 do throws(Rule::Rule.Error) {
-                    try await Rule.Application.Sweep.fetch(name, at: head, into: fleet)
+                    try await Rule.Application.Sweep.fetch(name, at: head, into: fleet, site: site, clock: clock)
                 } catch {
                     try Rule.Application.Compose.write("\(error)\n", at: "\(logs)/\(name).fetch.txt")
                     lines += Rule::Rule.Sweep.Lint.unfetched(name: name, owner: head.owner, sha: commit).json.serialize() + "\n"
@@ -166,7 +165,7 @@
                     let resolve = try await Rule.Application.Sweep.step(
                         ["swift", "package", "resolve", "--enable-all-traits"],
                         in: root,
-                        until: Swift.min(end, Swift.ContinuousClock.now.advanced(by: .seconds(1200)))
+                        until: Swift.min(end, Swift.ContinuousClock.now + .seconds(1200))
                     )
                     try Rule.Application.Compose.write(resolve.out + resolve.err, at: "\(logs)/\(name).resolve.txt")
                     for file in [Rule.Application.Sweep.Pinned.file, Rule.Application.Sweep.Pinned.listed] where listed != nil {
@@ -213,9 +212,12 @@
             print("shard \(shard): \(names.count - left) of \(names.count) repositories in \((Swift.ContinuousClock.now - started).components.seconds) s")
         }
 
-        static var rules: Swift.String {
-            let listing = Rule.Application.Version.listing
-            return listing.isEmpty ? "lint:commit \(Rule.Application.Version.built)" : Rule::Rule.Sweep.Lint.Identity.id(listing: listing)
+        static func rules(listing: Swift.String, built: Swift.String) -> Swift.String {
+            listing.isEmpty ? "lint:commit \(built)" : Rule::Rule.Sweep.Lint.Identity.id(listing: listing)
+        }
+
+        static func program(_ stated: Swift.String) throws(Rule::Rule.Error) -> Swift.String {
+            stated.isEmpty ? "\(try Rule::Rule.Source.Application.Executable.path())" : stated
         }
 
         static let cut = "the shard's time ran out while this repository was linted; it has no line"

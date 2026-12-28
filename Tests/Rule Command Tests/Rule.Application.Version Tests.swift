@@ -3,6 +3,7 @@
     import Environment
     import File_System
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -69,7 +70,7 @@
             }
 
             #if (os(Linux) && arch(x86_64)) || (os(macOS) && arch(arm64))
-                @Test(.timeLimit(.minutes(1))) func `a rule does not follow from a .build folder, from no path, in CI or without a commit`() async {
+                @Test(.hang) func `a rule does not follow from a .build folder, from no path, in CI or without a commit`() async {
                     await #expect(processExitsWith: .success) {
                         try Environment.write.unset("CI")
                         typealias Version = Rule.Application.Version
@@ -110,7 +111,7 @@
                     ["ANSWERS": "\(root)/answers", "XDG_CACHE_HOME": "\(root)/cache"]
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `the release build's commits and main's head are what the network answers`() async throws {
                     let stage = try Self.stage()
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
@@ -130,7 +131,7 @@
                     #expect(try stage.calls.contains("git ls-remote https://github.com/rule-codes/rule refs/heads/main"))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `the command prints its commit, main's head, the release build and whether it follows`() async throws {
                     let stage = try Self.stage()
                     let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = stage.root as Swift.String] in
@@ -149,7 +150,7 @@
                     #expect(lines == expected)
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `an answer that begins with no commit is no head`() async throws {
                     let stage = try Self.stage()
                     try stage.tool("git", "echo refs/heads/main")
@@ -159,7 +160,7 @@
                     }
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `an installed build replaces the file, can be run and leaves nothing beside it`() async throws {
                     let stage = try Self.stage()
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
@@ -172,7 +173,7 @@
                     #expect(left.out == "rule\n")
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a build that cannot be downloaded, expanded or put in place is refused, and the old file stays`() async throws {
                     let stage = try Self.stage()
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
@@ -198,7 +199,7 @@
                     #expect(left.out == "rule\n")
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a tool that expands nothing leaves nothing to run, and the old file stays`() async throws {
                     let stage = try Self.stage()
                     for tool in ["xz", "gzip"] { try stage.tool(tool, "exit 0") }
@@ -210,7 +211,7 @@
                     #expect(try stage.text("home/rule") == "old")
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `an installed rule behind the release build takes it, says so and runs the command again`() async throws {
                     let stage = try Self.stage(asset: "exit 3")
                     let result = await #expect(processExitsWith: .exitCode(3), observing: [\.standardErrorContent, \.standardOutputContent]) {
@@ -226,7 +227,7 @@
                     )
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a new rule that a signal ends gives the shell's status for it`() async throws {
                     let stage = try Self.stage(asset: "kill -KILL $$")
                     await #expect(processExitsWith: .exitCode(137)) { [root = stage.root as Swift.String] in
@@ -235,7 +236,7 @@
                     }
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a new rule that cannot be started ends the command`() async throws {
                     let stage = try Self.stage()
                     try stage.write("#!/no/such/interpreter\n", to: "answers/asset")
@@ -247,7 +248,7 @@
                     #expect(said.contains("rule: cannot run \(stage.root)/home/rule again: "))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a rule at the release build, one it does not list and one asked before ten minutes passed stay as they are`() async throws {
                     let stage = try Self.stage()
                     let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [root = stage.root as Swift.String] in
@@ -268,7 +269,7 @@
                     #expect(try #require(result).standardErrorContent.isEmpty)
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a build that cannot be taken is named, and the old rule goes on`() async throws {
                     let stage = try Self.stage()
                     try stage.write("", to: "answers/asset")
@@ -283,7 +284,7 @@
             #endif
 
             #if !os(Windows)
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `the path a rule was started by is its argument, or the first folder of PATH that holds it`() async throws {
                     let stage = try Rule.Application.Stage()
                     try stage.write("", to: "second/rule")
@@ -300,7 +301,7 @@
                     }
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a rule is due once in ten minutes, by the stamp in the cache folder`() async throws {
                     let stage = try Rule.Application.Stage()
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in

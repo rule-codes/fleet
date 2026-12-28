@@ -7,6 +7,7 @@
     import Rule
     import Rule_Fork
     import Rule_Source
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -119,7 +120,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `a fork's checkout is found in the inventory by origin's address, with its commit`() async throws {
                 let stage = try Rule.Application.Stage()
                 let head = try await stage.repository("fork", origin: "https://github.com/rule-forks/a-m")
@@ -139,7 +140,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `a folder that is no checkout, or whose origin names no repository, is refused`() async throws {
                 let stage = try Rule.Application.Stage()
                 _ = try await stage.repository("alone", origin: "nowhere")
@@ -152,7 +153,7 @@
                 #expect(await said("gone").contains("cannot resolve \(stage.root)/gone: "))
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `a tool's folder for a repository is under the folder given, else under the temporary one`() async throws {
                 let stage = try Rule.Application.Stage()
                 #expect(try Fork.work("\(stage.root)/given", tool: "own", for: "a/b") == "\(stage.root)/given/a-b")
@@ -167,7 +168,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `an upstream is cloned at the version's tag, with or without a v`() async throws {
                 let stage = try Rule.Application.Stage()
                 try stage.write("one", to: "upstream/a.txt")
@@ -187,7 +188,7 @@
                 #expect(try !stage.exists("clone"))
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `an upstream is fetched at one commit, and a commit that is none or is not there is refused`() async throws {
                 let stage = try Rule.Application.Stage()
                 try stage.write("one", to: "upstream/a.txt")
@@ -204,7 +205,7 @@
                 )
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `the differences a README lists are printed and written, and a fallback without an open issue fails`() async throws {
                 let stage = try Rule.Application.Stage()
                 try stage.write(Self.inventory(#"{"repository": "rule-codes/box", "class": "atom"}"#), to: "inventory.json")
@@ -252,7 +253,7 @@
                 return (stage, try await stage.repository("upstream", tags: [tag]))
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `a fork's standing takes its upstream's default traits and its API at the baseline`() async throws {
                 let (stage, head) = try await Self.upstream(#"let package = Package(name: "m", traits: [.default(enabledTraits: ["A"])])"#)
                 try stage.write("## What is kept from it\n\n- `Sources/M`: the same\n", to: "fork/README.md")
@@ -292,7 +293,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `what a fork's row or its upstream does not state is said, a line each`() async throws {
                 let (stage, _) = try await Self.upstream("let package = Package(name: \"m\", traits: traits)")
                 try stage.write(#"{"traits": [{"name": "default", "enabledTraits": ["B"]}]}"#, to: "answers/dump")
@@ -320,7 +321,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `an upstream without a manifest is said to have none`() async throws {
                 let (stage, _) = try await Self.upstream("")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
@@ -331,7 +332,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `an upstream declares traits when a manifest names them and its dump holds one`() async throws {
                 let (stage, _) = try await Self.upstream("let package = Package(name: \"m\")")
                 try stage.write("noise\n{\"traits\": [{\"name\": \"A\", \"enabledTraits\": []}]}", to: "answers/dump")
@@ -354,7 +355,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `without swift no default traits are read`() async throws {
                 let (stage, _) = try await Self.upstream("let package = Package(name: \"m\", traits: traits)")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in

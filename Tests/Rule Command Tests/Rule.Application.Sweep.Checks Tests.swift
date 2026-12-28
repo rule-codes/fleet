@@ -6,13 +6,14 @@
     import Rule
     import Rule_Composition
     import Rule_Sweep
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
 
     extension Rule.Application.Sweep.Checks {
         @Suite struct Test {
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `a repository reached after the deadline gets a notrun line for each check, and none is fetched`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-checks-tests", key: "", suffix: "")
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-checks-"))"
@@ -39,7 +40,7 @@
                 for folder in ["userfleet", "reports/unused"] { #expect(File(File.Path("\(work)/\(folder)")).stat.isDirectory, "\(folder)") }
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `the hidden-dependency count also writes the hop count of each repository, with the key of its build`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-hidden-tests", key: "", suffix: "")
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-hidden-"))"
@@ -63,7 +64,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `the reports, not the checks, write the README line, also for a repository reached after the deadline`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-reports-tests", key: "", suffix: "")
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-reports-"))"
@@ -84,7 +85,7 @@
             }
 
             #if !os(Windows)
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a step the deadline passes is stopped with every process it started, and is late`() async throws {
                     let started = Swift.ContinuousClock.now
                     let ran = try await Rule.Application.Sweep.step(
@@ -96,7 +97,7 @@
                     #expect(Swift.ContinuousClock.now - started < .seconds(20))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a step that ends before the deadline gives its output and is not late`() async throws {
                     let ran = try await Rule.Application.Sweep.step(
                         ["sh", "-c", "echo out; echo err >&2; exit 3"],

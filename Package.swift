@@ -1186,6 +1186,7 @@ let package = Package(
                 .target(name: "Rule Sweep"),
                 .target(name: "Source Measurement"),
                 .target(name: "Source Report"),
+                .product(name: "Async", package: "async", condition: .when(traits: ["Command"])),
                 .product(name: "Async Fanout", package: "async", condition: .when(traits: ["Command"])),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
@@ -1249,6 +1250,11 @@ let package = Package(
         .testTarget(
             name: "Rule Command Tests",
             dependencies: [
+                .product(
+                    name: "Standard Library Extensions Test Support",
+                    package: "standard-library-extensions",
+                    condition: .when(traits: ["Command"])
+                ),
                 .target(name: "Rule Conformance"),
                 .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
                 .product(name: "Process Current", package: "process", condition: .when(traits: ["Command"])),

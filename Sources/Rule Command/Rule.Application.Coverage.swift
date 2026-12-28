@@ -88,12 +88,7 @@
         }
 
         private func measured() async throws(Rule::Rule.Error) -> Swift.Int32 {
-            let root: Swift.String
-            do throws(File.System.Canonical.Error) {
-                root = "\(try File.System.Canonical.resolve("."))"
-            } catch {
-                throw .filesystem("cannot resolve the current directory: \(error)")
-            }
+            let root = "\(try Rule.Application.Rename.resolved("."))"
             let text = try Rule.Application.Rename.text(at: Rule.Application.Compose.path("Package.swift"))
             let manifest = Rule::Rule.Counted.Manifest(text)
             guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
@@ -106,7 +101,7 @@
                 where !file.split(separator: "/").dropLast().contains("Generated") {
                     let text = try Rule.Application.Rename.text(at: Rule.Application.Compose.path(file))
                     declarations[library.target, default: []] += Rule::Rule.Counted.declarations(in: text, traits: traits)
-                    unrecordable[file.hasPrefix("\(root)/") ? Swift.String(file.dropFirst(root.count + 1)) : file] = .init(source: text)
+                    unrecordable[file] = .init(source: text)
                 }
             }
             let absent = try await Self.absent(declarations, scratch: "\(build)/coverage")
@@ -178,7 +173,7 @@
                 } else {
                     let line = lines[library.target] ?? (0, 0)
                     let skipped = own.count { $0.generated }
-                    let excepted = own.filter { !$0.generated && $0.exception != nil }
+                    let excepted = own.filter { !$0.generated }.compactMap { function in function.exception.map { (function, $0.spelled) } }
                     let own = own.filter { !$0.generated && $0.exception == nil }
                     print(
                         "\(library.target): \(own.count { $0.count > 0 }) of \(own.count) functions executed, \(line.covered) of \(line.count) lines; \(gone.count) public declarations not on this platform; \(skipped) generated functions not judged, \(excepted.count) exceptions"
@@ -186,15 +181,15 @@
                     for function in own where function.count == 0 {
                         print("    never executed\t\(function.name)\t\(function.file):\(function.line)")
                     }
-                    for function in excepted {
-                        print("    exception\t\(function.name)\t\(function.file):\(function.line)\t\(function.exception?.spelled ?? "")")
+                    for (function, reason) in excepted {
+                        print("    exception\t\(function.name)\t\(function.file):\(function.line)\t\(reason)")
                     }
                     for declaration in gone { print("    absent\t\(declaration)") }
                 }
             }
             let total = judged?.count ?? 0
-            let covered = lines.values.reduce(0) { $0 + $1.covered }
-            let count = lines.values.reduce(0) { $0 + $1.count }
+            let covered = lines.values.reduce(0) { $0 &+ $1.covered }
+            let count = lines.values.reduce(0) { $0 &+ $1.count }
             let excused = absent.values.joined().count
             if failed != 0 {
                 if !broken.isEmpty { Console.Output.error("it depends on \(broken.joined(separator: ", ")), which does not compile\n") }
@@ -208,7 +203,7 @@
                 print(
                     JSON.object([
                         ("package", .string(package)), ("state", .string(state.spelled)), ("functions", .number(total)),
-                        ("executed", .number(total - never)), ("never executed", .number(never)), ("absent", .number(excused)),
+                        ("executed", .number(judged?.count { $0.count > 0 } ?? 0)), ("never executed", .number(never)), ("absent", .number(excused)),
                         ("exceptions", .number(exceptions)),
                         ("lines", .number(count)), ("lines executed", .number(covered)), ("tests passed", .bool(failed == 0)),
                     ]).serialize()
@@ -225,9 +220,9 @@
                     print("notbuilt: \(package) depends on \(broken.joined(separator: ", ")), which does not compile")
 
                 case .red:
-                    let unmeasured = libraries.filter { library in
-                        (declared[library.target] ?? 0) > 0 && !(written ?? []).contains { $0.target == library.target }
-                    }
+                    let measured = Swift.Set((written ?? []).map(\.target))
+                    let declaring = Swift.Set(declared.filter { $0.value > 0 }.keys)
+                    let unmeasured = libraries.filter { declaring.contains($0.target) && !measured.contains($0.target) }
                     let none = unmeasured.isEmpty ? "" : "; nothing measured in \(unmeasured.map(\.target).joined(separator: ", "))"
                     print(
                         "red: \(never) of \(total) functions never executed; \(covered) of \(count) lines\(none)\(failed != 0 ? "; the tests failed" : "")"
@@ -334,10 +329,10 @@
 
         static func demangled(_ mangled: [Swift.String], _ flags: [Swift.String]) async throws(Rule::Rule.Error) -> Swift.String {
             var output = ""
-            var start = 0
-            while start < mangled.count {
-                let chunk = Swift.Array(mangled[start..<Swift.min(start + 200, mangled.count)])
-                start += chunk.count
+            var left = mangled[...]
+            while !left.isEmpty {
+                let chunk = left.prefix(200)
+                left = left.dropFirst(200)
                 let read = try await Rule.Application.Sweep.Lint.run(["swift", "demangle", "--simplified"] + flags + chunk)
                 output += read.out + "\n"
             }

@@ -3,17 +3,28 @@
     import Process
     import Process_Current
     import Rule
+    import Testing
+
+    #if canImport(Glibc)
+        import Glibc
+    #else
+        import Darwin
+    #endif
 
     @testable import Rule_Command
 
     extension Rule.Application.Stage {
-        static func enter(_ root: Swift.String, _ stated: [Swift.String: Swift.String] = [:]) throws {
+        static func enter(_ root: Swift.String, _ stated: [Swift.String: Swift.String] = [:], in directory: Swift.String? = nil) throws {
             let bin = "\(root)/bin"
             _ = try Process.Spawn.run(.init(executable: "/bin/sh", arguments: ["-c", install], directory: Rule.Application.Compose.path(bin)))
             for name in ["CI", "GITHUB_OUTPUT", "GITHUB_REPOSITORY", "GH_TOKEN"] { try Environment.write.unset(name) }
             try Environment.write("PATH", to: "\(bin):\(Environment.read("PATH") ?? "/usr/bin:/bin")")
             try Environment.write("TMPDIR", to: root)
             for (name, value) in stated { try Environment.write(name, to: value) }
+            if let directory {
+                let isThere = unsafe chdir(directory) == 0
+                try #require(isThere)
+            }
         }
 
         func repository(_ folder: Swift.String, tags: [Swift.String] = [], origin: Swift.String = "") async throws -> Swift.String {

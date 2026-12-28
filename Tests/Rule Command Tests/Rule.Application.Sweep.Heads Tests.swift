@@ -3,6 +3,7 @@
     import JSON
     import Rule
     import Rule_Sweep
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -139,7 +140,7 @@
                     )
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `the heads of three organizations are written, with those asked for in their place`() async throws {
                     let stage = try Self.stage()
                     let ended = try await Self.run(stage, "--only", "text", "--at", "text@\(Self.shas[3])")
@@ -156,7 +157,7 @@
                     for (call, organization) in zip(asked, Rule.Application.Sweep.Heads.organizations) { #expect(call.contains("org=\(organization) ")) }
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `the organizations are what a census holds, and a lost page gives the status 1`() async throws {
                     let stage = try Self.stage()
                     try stage.write(#"{"owners": ["rule-codes"]}"#, to: "held.json")
@@ -174,7 +175,7 @@
                     #expect(try await Self.run(stage, exit: 1).err == "read 2 of \(Swift.Int.max) repositories\n")
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `the output holds the start and each pinned head`() async throws {
                     let stage = try Self.stage()
                     let ended = try await Self.run(stage, "--output", "--pin", "json", "--pin", "rule=\(Self.shas[2])", environment: ["GITHUB_OUTPUT": "\(stage.root)/output"])
@@ -188,7 +189,7 @@
                     #expect(try stage.text("output").isEmpty)
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `what cannot be asked or read is named, with the status 2`() async throws {
                     let stage = try Self.stage()
                     let unnamed = try await Self.run(stage, "--at", "json@1", "--only", "", exit: 2)
@@ -202,7 +203,7 @@
                     #expect(refused.err.contains("gh failed: no token"))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `gh that cannot be started is named`() async throws {
                     await #expect(processExitsWith: .success) {
                         try Environment.write("PATH", to: "/none")
@@ -220,7 +221,7 @@
                     )
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a list gives its own commits, is kept beside the file with its earlier results, and pins tools at their pushed heads`() async throws {
                     let stage = try Self.stage()
                     let list = try Self.list()
@@ -240,7 +241,7 @@
                     #expect(try stage.calls.count { $0.contains("commits/main") } == 2)
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a list is read from the repository of the run, and no earlier result is no fault`() async throws {
                     let stage = try Self.stage()
                     let list = try Self.list()
@@ -250,7 +251,7 @@
                     #expect(try stage.calls.first?.contains("repos/a/b/contents/lists/") == true)
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a list with other commits, another digest or without a repository asked for is refused`() async throws {
                     let stage = try Self.stage()
                     let list = try Self.list()

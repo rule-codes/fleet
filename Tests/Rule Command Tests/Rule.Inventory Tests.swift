@@ -1,5 +1,6 @@
 #if Command
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -27,7 +28,7 @@
                 #expect(try Rule.Inventory(Swift.Array(text.utf8))["rule-forks/kit"]?.baseline == second)
             }
 
-            @Test(.timeLimit(.minutes(1))) func `a fetch that answers 503 once and then answers well succeeds`() async throws {
+            @Test(.hang) func `a fetch that answers 503 once and then answers well succeeds`() async throws {
                 var answers = 0
                 let text = try await Self.retrying { () async throws(Rule.Error) -> Answer in
                     answers += 1
@@ -40,7 +41,7 @@
                 #expect(answers == 2)
             }
 
-            @Test(.timeLimit(.minutes(1))) func `a fetch that always fails is unmeasured after every attempt`() async {
+            @Test(.hang) func `a fetch that always fails is unmeasured after every attempt`() async {
                 var answers = 0
                 let error = await #expect(throws: Rule.Error.self) {
                     _ = try await Self.retrying { () async throws(Rule.Error) -> Answer in
@@ -56,7 +57,7 @@
                 #expect("\(error.map { "\($0)" } ?? "")".hasPrefix("UNMEASURED: cannot read rule.codes' inventory"))
             }
 
-            @Test(.timeLimit(.minutes(1))) func `a refused connection is tried again and then unmeasured`() async {
+            @Test(.hang) func `a refused connection is tried again and then unmeasured`() async {
                 var answers = 0
                 let error = await #expect(throws: Rule.Error.self) {
                     _ = try await Self.retrying { () async throws(Rule.Error) -> Answer in
@@ -71,7 +72,7 @@
                 #expect(text.contains("\(Rule.Inventory.attempts) of \(Rule.Inventory.attempts) attempts"))
             }
 
-            @Test(.timeLimit(.minutes(1))) func `an answer that says there is nothing is not tried again`() async {
+            @Test(.hang) func `an answer that says there is nothing is not tried again`() async {
                 var answers = 0
                 await #expect(throws: Rule.Error.self) {
                     _ = try await Self.retrying { () async throws(Rule.Error) -> Answer in

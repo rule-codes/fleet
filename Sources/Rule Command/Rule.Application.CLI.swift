@@ -43,7 +43,7 @@
                     Self.step(Rule.Application.Hops())
                     Self.step(Rule.Application.Hidden())
                     Self.step(Rule.Application.Secrets())
-                    Self.step(Rule.Application.Sweep.fetch(.init()))
+                    Self.step(Rule.Application.Sweep(Rule.Application.Sweep.Fetch()))
                     Self.step(Rule.Application.Fork(Rule.Application.Fork.Oracle()))
                     Self.step(Rule.Application.Words())
                     Self.step(Rule.Application.Readme())

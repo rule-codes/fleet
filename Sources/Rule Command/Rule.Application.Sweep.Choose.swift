@@ -107,8 +107,8 @@
                 lines.append("owed=\(choice.owed.count)")
                 lines.append("started=\(Swift.String(state["started"]))")
                 lines.append("record=\(Swift.String(state["record"]))")
-                lines.append("shards=[\(choice.shards.indices.map { "\($0 + 1)" }.joined(separator: ","))]")
-                let dependencies = Swift.Dictionary(nodes.map { ($0.name, $0.dependencies) }, uniquingKeysWith: { first, _ in first })
+                lines.append("shards=\(Self.numbers(choice.shards.count))")
+                let dependencies = nodes.reduce(into: [:]) { $0[$1.name] = $1.dependencies }
                 let tested =
                     narrow && !nodes.isEmpty
                     ? Rule::Rule.Sweep.Choice.Tested(heads: heads, names: names, dependencies: dependencies, state: state, owed: try Rule.Application.Sweep.owed("\(work)/owed.txt")).names
@@ -121,7 +121,7 @@
                     let shards = Rule::Rule.Sweep.Choice.shards(names.filter { (only.isEmpty || only.contains($0)) && (tested?.contains($0) ?? true) })
                     let json = JSON.object([("shards", .array(shards.map { .array($0.map(JSON.string)) }))])
                     try Rule.Application.Compose.write(json.serialize() + "\n", at: "\(work)/checks.json")
-                    lines.append("checks=[\(shards.indices.map { "\($0 + 1)" }.joined(separator: ","))]")
+                    lines.append("checks=\(Self.numbers(shards.count))")
                 }
                 if hidden {
                     let owed = Rule::Rule.Sweep.Choice.Count(
@@ -134,8 +134,7 @@
                         under: ["hidden", "hops"]
                     )
                     try Rule.Application.Compose.write(owed.json.serialize() + "\n", at: "\(work)/hidden.json")
-                    let count = Rule::Rule.Sweep.Choice.shards(owed.owed).count
-                    lines.append("hidden=[\((0..<count).map { "\($0 + 1)" }.joined(separator: ","))]")
+                    lines.append("hidden=\(Self.numbers(Rule::Rule.Sweep.Choice.shards(owed.owed).count))")
                 }
                 for line in lines { print(line) }
                 if output {
@@ -147,19 +146,23 @@
             }
         }
 
+        static func numbers(_ count: Swift.Int) -> Swift.String {
+            count > 0 ? "[\((1...count).map { "\($0)" }.joined(separator: ","))]" : "[]"
+        }
+
         private func write(_ lines: [Swift.String]) throws(Rule::Rule.Error) {
-            func value(_ key: Swift.String) -> Swift.String? {
-                lines.first { $0.hasPrefix(key + "=") }.map { Swift.String($0.dropFirst(key.count + 1)) }
+            func value(_ key: Swift.String, or other: Swift.String) -> Swift.String {
+                lines.first { $0.hasPrefix(key + "=") }.map { Swift.String($0.dropFirst(key.count).dropFirst()) } ?? other
             }
             var outputs: [Swift.String] = []
             for key in ["shards", "checks", "hidden"] {
-                outputs.append("\(key)=\(value(key) ?? "[]")")
+                outputs.append("\(key)=\(value(key, or: "[]"))")
             }
-            let narrow = value("narrow") ?? "false"
+            let narrow = value("narrow", or: "false")
             outputs.append("narrow=\(narrow)")
-            let tested = value("tested") ?? ""
+            let tested = value("tested", or: "")
             try Rule.Application.Compose.write(tested + "\n", at: "\(work)/tested.txt")
-            print("\(value("owed") ?? "0") repositories to lint")
+            print("\(value("owed", or: "0")) repositories to lint")
             if narrow == "true" {
                 print("Narrow: tests \(tested.split(separator: " ").count) repositories: \(tested)")
             }

@@ -189,8 +189,8 @@
             #expect(try judged.runs("tests-original") == 0)
             #expect(try judged.stage.text("work/rule-forks-a-m/package/Tests/M Tests/T.swift").contains("let a = 2"))
             #expect(try judged.stage.text("work/rule-forks-a-m/package/Tests/Own.txt") == "own\n")
-            for folder in ["Tests", "Tests/M Tests"] {
-                #expect(!File(try Rule.Application.Compose.path("\(judged.work)/package/\(folder)")).stat.isSymlink)
+            for own in ["Package.swift", "Tests", "Tests/M Tests"] {
+                #expect(!File(try Rule.Application.Compose.path("\(judged.work)/package/\(own)")).stat.isSymlink)
             }
         }
 

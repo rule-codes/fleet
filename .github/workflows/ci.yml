@@ -25,3 +25,6 @@ jobs:
     if: ${{ !github.event.repository.private }}
     name: ci / matrix
     uses: rule-codes/.github/.github/workflows/swift-ci.yml@main
+    # The tests take over 30 minutes on one runner, where `rule codes test` stops them (run 52306386222).
+    with:
+      parts: "[1, 2, 3]"

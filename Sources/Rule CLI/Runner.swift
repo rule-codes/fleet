@@ -1,7 +1,7 @@
 #if Command
     import Console
     import Environment
-    import Linter
+    import Lint_Engine
     import Linter_Product_Rules
     import Linter_Rule_Rules
     import Process

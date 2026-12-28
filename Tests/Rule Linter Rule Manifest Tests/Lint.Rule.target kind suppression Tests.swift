@@ -1,8 +1,8 @@
 #if Command
     import Lint
+    import Lint_Engine
     import Lint_Place
     import Lint_Rule_Test_Support
-    import Linter
     import SwiftParser
     import SwiftSyntax
     import Testing

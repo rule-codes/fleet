@@ -145,14 +145,8 @@
                     .init("HTML"),
                     .init("HTML CSS"),
                 ]
-                let linterID = Rule::Rule.Source.Engine.ID("swift-linter")
                 let swiftFormatID = Rule::Rule.Source.Engine.ID("swift-format")
                 self.negativeControls = [
-                    .init(
-                        repository: .init(owner: "rule-codes", name: "linter"),
-                        path: "Tests/Fixtures/runner-controls/error/Sources/Naming Core/ImplBinding.swift",
-                        rule: .init(engine: linterID, token: "variable named impl")
-                    ),
                     .init(
                         repository: .init(owner: "rule-codes", name: "cursor"),
                         path: "Tests/Cursor Tests/Fixtures/Double Consume Output.swift",

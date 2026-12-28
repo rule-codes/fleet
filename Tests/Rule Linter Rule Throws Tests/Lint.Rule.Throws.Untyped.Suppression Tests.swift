@@ -1,7 +1,7 @@
 #if Command
     import Lint
+    import Lint_Engine
     import Lint_Place
-    import Linter
     import SwiftParser
     import SwiftSyntax
     import Testing

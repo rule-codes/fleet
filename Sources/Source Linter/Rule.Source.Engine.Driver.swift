@@ -2,8 +2,8 @@
     internal import File_System
     package import Git
     package import Lint
+    internal import Lint_Engine
     package import Lint_Place
-    internal import Linter
     import Path
 
     extension Rule.Source.Engine.Driver {

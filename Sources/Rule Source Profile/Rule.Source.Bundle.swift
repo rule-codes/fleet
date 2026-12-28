@@ -1,7 +1,7 @@
 #if Command
     package import Lint
+    internal import Lint_Engine
     package import Lint_Place
-    internal import Linter
     internal import Linter_Product_Rules
     internal import Linter_Rule_Rules
     package import Rule

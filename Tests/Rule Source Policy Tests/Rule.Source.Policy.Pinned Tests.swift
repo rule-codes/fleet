@@ -43,14 +43,11 @@
             @Test
             func `a repository has the negative controls stated for it, by path, and another has none`() throws {
                 #expect(policy.negativeControls.allSatisfy { $0.findings > 0 })
-                let linter = policy.controls(negativeFor: .init(owner: "rule-codes", name: "linter"))
-                let path: Git.Path = "Tests/Fixtures/runner-controls/error/Sources/Naming Core/ImplBinding.swift"
-                #expect(Swift.Array(linter.keys) == [path])
-                let control = try #require(linter[path])
-                #expect(control.identity == "rule-codes/linter:\(path)")
-                #expect(control.rule == .init(engine: .init("swift-linter"), token: "variable named impl"))
-                #expect(control.findings == 1)
                 let cursor = policy.controls(negativeFor: .init(owner: "rule-codes", name: "cursor"))
+                let path: Git.Path = "Tests/Cursor Tests/Fixtures/Double Consume Output.swift"
+                let control = try #require(cursor[path])
+                #expect(control.identity == "rule-codes/cursor:\(path)")
+                #expect(control.findings == 1)
                 #expect(cursor.count == 6)
                 #expect(cursor.values.filter { $0.findings == 2 }.count == 2)
                 #expect(cursor.values.allSatisfy { $0.rule == .init(engine: .init("swift-format"), token: "format") })

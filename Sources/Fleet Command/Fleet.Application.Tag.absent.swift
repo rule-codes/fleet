@@ -58,8 +58,8 @@
                     guard !organizations.contains(slug.owner) else {
                         throw .configuration("\(slug) resolved to no version, so no list can hold it: it is a repository of the fleet that the list does not hold")
                     }
-                    guard pin.branch == nil else {
-                        throw .configuration("\(slug) resolved to no version, so no list can hold it: it is held by the branch \(pin.branch ?? ""), which moves")
+                    guard !pin.isBranch else {
+                        throw .configuration("\(slug) resolved to no version, so no list can hold it: it is held by a branch, which moves")
                     }
                 }
                 return .init(name: "\(slug)", sha: pin.revision, role: .package, version: pin.version)

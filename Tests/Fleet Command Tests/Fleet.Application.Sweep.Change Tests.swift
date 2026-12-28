@@ -141,7 +141,11 @@
             let held = try await `Fleet.Application.Sweep.Pinned Tests`.run(["git", "rev-parse", "HEAD"], in: "\(stage.root)/origin/acme/codec")
             func fleet(_ name: Swift.String) -> Swift.String { ".package(url: \"https://github.com/rule-codes/\(name)\", branch: \"main\")" }
             let taken = [
-                ("app", [fleet("old-core"), fleet("side")]), ("core", [fleet("leaf"), ".package(url: \"file://\(stage.root)/origin/acme/log\", from: \"1.0.0\")", ".package(url: \"file://\(stage.root)/origin/acme/codec\", revision: \"\(held)\")"]), ("leaf", []), ("side", []),
+                ("app", [fleet("old-core"), fleet("side")]),
+                (
+                    "core",
+                    [fleet("leaf"), ".package(url: \"file://\(stage.root)/origin/acme/log\", from: \"1.0.0\")", ".package(url: \"file://\(stage.root)/origin/acme/codec\", revision: \"\(held)\")"]
+                ), ("leaf", []), ("side", []),
             ]
             for (name, dependencies) in taken {
                 let sha = try await Outside.package(name, taking: dependencies, in: "\(stage.root)/origin/rule-codes")

@@ -35,7 +35,7 @@
                     checkout: parts[1],
                     revision: revision,
                     version: Swift.String(entry["state"]["version"] as JSON?).flatMap(Version.Semantic.init(parsing:)),
-                    branch: Swift.String(entry["state"]["branch"] as JSON?)
+                    isBranch: Swift.String(entry["state"]["branch"] as JSON?) != nil
                 )
             }
             self.init(pins)

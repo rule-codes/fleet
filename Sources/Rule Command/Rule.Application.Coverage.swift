@@ -192,9 +192,11 @@
             let count = lines.values.reduce(0) { $0 &+ $1.count }
             let excused = absent.values.joined().count
             if failed != 0 {
+                let ending = Rule.Application.Break.Ending(code: failed, output: output)
+                let ended = ending.isKilled ? ending.said : "swift test ended with \(failed)"
                 if !broken.isEmpty { Console.Output.error("it depends on \(broken.joined(separator: ", ")), which does not compile\n") }
                 Console.Output.error(
-                    functions == nil ? "the tests gave no coverage record (swift test ended with \(failed))\n" : "the tests failed (swift test ended with \(failed))\n"
+                    functions == nil ? "the tests gave no coverage record (\(ended))\n" : ending.isKilled ? "\(ended)\n" : "the tests failed (\(ended))\n"
                 )
                 let failures = Rule.Application.Sweep.Failures.lines(output)
                 for line in failures.isEmpty ? output.split(separator: "\n").suffix(20).map(Swift.String.init) : failures { Console.Output.error(line + "\n") }
@@ -251,7 +253,9 @@
             manifest: Swift.String,
             root: Swift.String,
             build: Swift.String,
-            running: Swift.Bool = true
+            running: Swift.Bool = true,
+            forked: Swift.Bool? = nil,
+            only: Swift.Set<Swift.String>? = nil
         ) async throws(Rule::Rule.Error) -> (exports: [JSON], failed: Swift.Int, output: Swift.String, processor: Rule.Application.Break.Spent) {
             let nested = File.System.Stat.exists(at: try Rule.Application.Compose.path("\(root)/Tests/Package.swift"))
             let scratch = build.hasPrefix("/") ? build : "\(root)/\(build)"
@@ -260,8 +264,8 @@
             var failed = 0
             var output = ""
             var processor = Rule.Application.Break.Spent.zero
-            let traits = Rule::Rule.Repository.forked(at: root) ? [] : ["--enable-all-traits"]
-            for suite in Self.suites(manifest: manifest, nested: nested, build: scratch) {
+            let traits = forked ?? Rule::Rule.Repository.forked(at: root) ? [] : ["--enable-all-traits"]
+            for suite in Self.suites(manifest: manifest, nested: nested, build: scratch) where only?.contains(suite.package) ?? true {
                 let test = ["env", "-C", root, "swift", "test"] + suite.arguments + traits
                 let located = try await Rule.Application.Sweep.Lint.run(test + ["--show-codecov-path"])
                 let path = located.out.split(separator: "\n").last.map(Swift.String.init) ?? ""

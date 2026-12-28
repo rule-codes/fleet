@@ -150,11 +150,11 @@
                 #expect(lines.first?.hasPrefix("finding\tindex\tSources/Kit/Kit.swift:2:52\ta[0]\t") == true)
                 #expect(lines.first?.hasSuffix("\tno reason") == true)
                 #expect(lines.last?.hasPrefix("1 findings in 4 lines, 250 per 1,000; 0 undecided; done: 0 stated, 0 harmless; 0 reasons that count in the packages below; ") == true)
-                #expect(try stage.calls.first == "swift build --package-path \(stage.root)/kit --scratch-path \(stage.root)/kit/.build/traps --enable-all-traits -v")
+                #expect(try stage.calls.first { $0.hasPrefix("swift build ") } == "swift build --package-path \(stage.root)/kit --scratch-path \(stage.root)/kit/.build/traps --enable-all-traits -v")
 
                 let again = try await Self.run(stage, "--again", "--json")
                 #expect(try stage.calls.count { $0.hasPrefix("compiler ") } == 2)
-                #expect(try stage.calls.count { $0.hasPrefix("swift ") } == 1)
+                #expect(try stage.calls.count { $0.hasPrefix("swift build ") } == 1)
                 let objects = again.out.split(separator: "\n")
                 #expect(objects.first?.hasPrefix(#"{"list":"finding","kind":"index","file":"Sources/Kit/Kit.swift","line":2,"column":52,"code":"a[0]","reason":"#) == true)
                 #expect(
@@ -172,6 +172,63 @@
                 #expect(try await Self.run(stage).out.contains("0 findings in 2 lines"))
                 try stage.write(Self.kit, to: "kit/Sources/Kit/Kit.swift")
                 #expect(try await Self.run(stage).out.contains("1 findings in 4 lines"))
+            }
+
+            private static func built() throws -> Rule.Application.Stage {
+                let stage = try Rule.Application.Stage()
+                func manifest(_ name: Swift.String, _ rest: Swift.String) -> Swift.String {
+                    "// swift-tools-version: 6.2\nimport PackageDescription\nlet package = Package(name: \"\(name)\", \(rest))\n"
+                }
+                try stage.write(manifest("low", #"products: [.library(name: "Low", targets: ["Low"])], targets: [.target(name: "Low")]"#), to: "low/Package.swift")
+                try stage.write(Self.low, to: "low/Sources/Low/Low.swift")
+                try stage.write(
+                    manifest(
+                        "kit",
+                        #"products: [.library(name: "Kit", targets: ["Kit", "Free"])], dependencies: [.package(path: "../low")], "#
+                            + #"targets: [.target(name: "Kit", dependencies: [.product(name: "Low", package: "low")]), .target(name: "Free")]"#
+                    ),
+                    to: "kit/Package.swift"
+                )
+                try stage.write(Self.kit, to: "kit/Sources/Kit/Kit.swift")
+                try stage.write("public func whole(_ a: Swift.Int?) -> Swift.Int { a! }\n", to: "kit/Sources/Kit/Whole.swift")
+                try stage.write("public func free(_ a: [Swift.Int]) -> Swift.Int { a[1] }\n", to: "kit/Sources/Free/Free.swift")
+                return stage
+            }
+
+            private static func places(_ ended: Rule.Application.Stage.Ended) -> [Swift.Substring] {
+                ended.out.split(separator: "\n").map { line in line[..<(line.firstRange(of: "\"milliseconds\"")?.lowerBound ?? line.endIndex)] }
+            }
+
+            @Test(
+                .timeLimit(.minutes(5)),
+                arguments: [
+                    (file: "kit/Sources/Kit/Whole.swift", text: "// moved\npublic func whole(_ a: Swift.Int?) -> Swift.Int { a! + 1 }\n", again: ["Kit"]),
+                    (file: "kit/Sources/Kit/Whole.swift", text: "", again: ["Kit"]),
+                    (
+                        file: "low/Sources/Low/Low.swift", text: "public func divided(_ a: Swift.Int, by b: Swift.Int, _ c: Swift.Int = 0) -> Swift.Int { a / (b - 2) + c }\n",
+                        again: ["Kit", "Low"]
+                    ),
+                ]
+            )
+            func `after a changed or removed file or a changed dependency the answer is that of a run from nothing, and only what changed is dumped again`(
+                file: Swift.String,
+                text: Swift.String,
+                again: [Swift.String]
+            ) async throws {
+                let stage = try Self.built()
+                let modules = ["Free", "Kit", "Low"]
+                let first = try await stage.run(["traps", "--json"], in: "kit")
+                #expect(first.out.contains("Sources/Kit/Whole.swift") && first.out.contains("Sources/Free/Free.swift"), "\(first)")
+                for module in modules {
+                    let tree = "kit/.build/traps/trees/\(module).json"
+                    try stage.write("\(try stage.text(tree))\nkept", to: tree)
+                }
+                if text.isEmpty { Rule.Application.Sweep.remove("\(stage.root)/\(file)") } else { try stage.write(text, to: file) }
+                let later = try await stage.run(["traps", "--json"], in: "kit")
+                #expect(try modules.filter { try !stage.text("kit/.build/traps/trees/\($0).json").hasSuffix("\nkept") } == again)
+                let nothing = try await stage.run(["traps", "--json", "--build", "\(stage.root)/new"], in: "kit")
+                #expect(Self.places(later) == Self.places(nothing))
+                #expect(Self.places(later) != Self.places(first))
             }
 
             @Test(.timeLimit(.minutes(2)))
@@ -212,6 +269,9 @@
                 let broken = try await Self.run(stage, exit: 2)
                 #expect(broken.err.hasPrefix("rule codes traps: "))
                 #expect(broken.err.contains("the package does not build:\nerror: it is broken\n"))
+                try stage.write("137", to: "answers/code")
+                let killed = try await Self.run(stage, exit: 2)
+                #expect(killed.err.contains("the build was killed by signal 9 (SIGKILL), which Linux sends when no memory is left:\nerror: it is broken\n"))
                 try stage.write("0", to: "answers/code")
                 #expect(try await Self.run(stage, exit: 2).err.contains("the build printed no call of the compiler"))
                 for (tool, said) in [("true", "the compiler printed no tree of Kit:\n"), ("false", "the compiler named no call of its own for one file of Kit")] {

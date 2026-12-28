@@ -275,44 +275,49 @@
         }
 
         func carrying(_ trapping: [Swift.Bool]) -> [Swift.Bool] {
-            var carrying = bodies.map { body in
+            let start = bodies.map { body in
                 body.found.contains(where: \.carried)
                     || body.calls.contains { call in call.vague && call.handed && call.callees.contains { (owners[$0] ?? []).contains { trapping[$0] } } }
             }
-            var changed = true
-            while changed {
-                changed = false
-                for (number, body) in bodies.enumerated() where !carrying[number] {
-                    guard body.calls.contains(where: { call in call.handed && call.callees.contains { (owners[$0] ?? []).contains { carrying[$0] } } }) else { continue }
-                    carrying[number] = true
-                    changed = true
-                }
-            }
-            return carrying
+            return spread(from: start) { _, call, _ in call.handed ? .follows : .none }
         }
 
         func trapping(passed: Swift.Bool, carrying: [Swift.Bool]? = nil, near: [Swift.String: Swift.Set<Swift.String>]? = nil) -> [Swift.Bool] {
-            var trapping = bodies.map { body in body.found.contains { (carrying == nil || !$0.carried) && ($0.kind != .unseen || $0.filled) && ($0.passed || !passed) } }
-            var changed = true
-            while changed {
-                changed = false
-                for (number, body) in bodies.enumerated() where !trapping[number] {
-                    let reaches = body.calls.contains { call in
-                        call.needs != [] && (call.passed || !passed)
-                            && call.callees.contains { usr in
-                                (owners[usr] ?? []).contains { callee in
-                                    (trapping[callee] || !call.handed && carrying?[callee] ?? false)
-                                        && near.map { $0[body.module]?.contains(bodies[callee].module) ?? false } ?? true
-                                }
-                            }
-                    }
-                    if reaches {
-                        trapping[number] = true
-                        changed = true
+            let start = bodies.map { body in body.found.contains { (carrying == nil || !$0.carried) && ($0.kind != .unseen || $0.filled) && ($0.passed || !passed) } }
+            return spread(from: start) { number, call, callee in
+                guard call.needs != [], call.passed || !passed, near.map({ $0[bodies[number].module]?.contains(bodies[callee].module) ?? false }) ?? true else { return .none }
+                return !call.handed && carrying?[callee] ?? false ? .holds : .follows
+            }
+        }
+
+        private enum Link {
+            case none
+            case follows
+            case holds
+        }
+
+        private func spread(from start: [Swift.Bool], _ link: (Swift.Int, Rule.Trap.Found, Swift.Int) -> Link) -> [Swift.Bool] {
+            var marked = start
+            var callers: [Swift.Int: [Swift.Int]] = [:]
+            for number in bodies.indices where !start[number] {
+                for call in bodies[number].calls {
+                    for callee in call.callees.flatMap({ owners[$0] ?? [] }) {
+                        switch link(number, call, callee) {
+                        case .none: continue
+                        case .follows: callers[callee, default: []].append(number)
+                        case .holds: marked[number] = true
+                        }
                     }
                 }
             }
-            return trapping
+            var waiting = marked.indices.filter { marked[$0] }
+            while let next = waiting.popLast() {
+                for caller in callers[next] ?? [] where !marked[caller] {
+                    marked[caller] = true
+                    waiting.append(caller)
+                }
+            }
+            return marked
         }
 
         func shown() -> [[Swift.Set<Swift.String>]] {

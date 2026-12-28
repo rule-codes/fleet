@@ -4,6 +4,8 @@
     import File_System
     import Git
     import JSON
+    import Package_Manager
+    import Package_Manager_Model
     import Rule
     import Rule_Break
     import Rule_Counted
@@ -23,6 +25,7 @@
             var exported: Swift.Bool = false
             var changes: Rule::Rule.Break.Changes? = nil
             var reasons: [Rule::Rule.Reason] = []
+            var part: Rule.Application.Break.Narrowed? = nil
         }
     }
 
@@ -33,17 +36,7 @@
 
         init(root: Swift.String, build: Swift.String, bodies: Swift.Bool, exported: Swift.Bool = false) throws(Rule::Rule.Error) {
             let text = try Rule.Application.Rename.text(at: Rule.Application.Compose.path("\(root)/Package.swift"))
-            var targets: [(target: Swift.String, directory: Swift.String)] = []
-            var sources: [Swift.String: Swift.String] = [:]
-            for target in Rule::Rule.Counted.Manifest(text).libraries {
-                let files = try Rule.Application.Allocations.swiftFiles(under: "\(root)/\(target.path)")
-                if !files.isEmpty { targets.append((target.target, "\(root)/\(target.path)")) }
-                for file in files {
-                    let relative = Swift.String(file.dropFirst(root.count + 1))
-                    guard let path = Git::Git.Path(rawValue: relative), !Rule::Rule.Coverage.Function.generated(path) else { continue }
-                    sources[relative] = try Rule.Application.Rename.text(at: Rule.Application.Compose.path(file))
-                }
-            }
+            let (targets, sources) = try Self.read(Rule::Rule.Counted.Manifest(text).libraries.map { ($0.target, "\($0.path)") }, in: root)
             var tests: [Swift.String] = []
             for file in try Rule.Application.Allocations.swiftFiles(under: "\(root)/Tests") where !file.contains("/.build/") {
                 tests.append(try Rule.Application.Rename.text(at: Rule.Application.Compose.path(file)))
@@ -59,6 +52,68 @@
             )
             self.exported = exported
         }
+
+        private static func read(
+            _ targets: [(target: Swift.String, path: Swift.String)],
+            in root: Swift.String
+        ) throws(Rule::Rule.Error) -> (libraries: [Rule::Rule.Coverage.Export.Library], sources: [Swift.String: Swift.String]) {
+            var libraries: [Rule::Rule.Coverage.Export.Library] = []
+            var sources: [Swift.String: Swift.String] = [:]
+            for target in targets {
+                let files = try Rule.Application.Allocations.swiftFiles(under: "\(root)/\(target.path)")
+                if !files.isEmpty { libraries.append((target.target, "\(root)/\(target.path)")) }
+                for file in files {
+                    let relative = Swift.String(file.dropFirst(root.count + 1))
+                    guard let path = Git::Git.Path(rawValue: relative), !Rule::Rule.Coverage.Function.generated(path) else { continue }
+                    sources[relative] = try Rule.Application.Rename.text(at: Rule.Application.Compose.path(file))
+                }
+            }
+            return (libraries, sources)
+        }
+
+        func narrowed(to wanted: [Swift.String]) async throws(Rule::Rule.Error) -> Self {
+            let nested = File.System.Stat.exists(at: try Rule.Application.Compose.path("\(root)/Tests/Package.swift"))
+            let part = try Rule.Application.Break.Narrowed(
+                to: wanted,
+                root: try await Self.graph(of: root),
+                nested: nested ? try await Self.graph(of: "\(root)/Tests") : nil
+            )
+            let (libraries, sources) = try Self.read(part.targets, in: root)
+            guard !sources.isEmpty else { throw .unmeasured("\(wanted.joined(separator: ", ")) has no Swift file") }
+            Console.Output.error("rule codes break: only \(part.targets.map(\.target).joined(separator: ", ")), with the tests of \(part.tests.joined(separator: ", "))\n")
+            return .init(
+                root: root,
+                build: build,
+                bodies: bodies,
+                manifest: manifest,
+                sources: sources,
+                tests: tests,
+                libraries: libraries,
+                exported: exported,
+                changes: changes,
+                reasons: reasons,
+                part: part
+            )
+        }
+
+        private static func graph(of package: Swift.String) async throws(Rule::Rule.Error) -> Rule.Application.Break.Graph {
+            .init(
+                try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
+                    let directory = File.Directory(try Rule.Application.Compose.path(package))
+                    do throws(Package.Manager.Error) {
+                        return try Package.Manager().evaluation(at: directory)
+                    } catch {
+                        throw .unmeasured("SwiftPM cannot read the manifest of \(package): \(error)")
+                    }
+                }
+            )
+        }
+
+        func holds(_ reason: Rule::Rule.Reason) -> Swift.Bool {
+            part?.targets.contains { reason.place.name.hasPrefix("\($0.path)/") } ?? true
+        }
+
+        private var copy: Swift.String { "\(build)/break/\(Rule.Application.Allocations.basename(root))" }
 
         func changes(since commit: Swift.String) async throws(Rule::Rule.Error) -> Rule::Rule.Break.Changes {
             func git(_ arguments: [Swift.String]) async throws(Rule::Rule.Error) -> Swift.String {
@@ -85,13 +140,25 @@
         }
 
         func regions() async throws(Rule::Rule.Error) -> Regions {
-            let (exports, failed, output, processor) = try await Rule.Application.Coverage.exports(manifest: manifest, root: root, build: build)
-            guard failed == 0 else { throw .unmeasured("the tests fail before anything is broken:\n\(Self.tail(output))") }
+            if part != nil { try await prepare(copy) }
+            let place = part == nil ? root : copy
+            let (exports, failed, output, processor) = try await Rule.Application.Coverage.exports(
+                manifest: manifest,
+                root: place,
+                build: part == nil ? build : "\(copy)/.build/coverage",
+                forked: Rule::Rule.Repository.forked(at: root),
+                only: part?.suites
+            )
+            guard failed == 0 else {
+                let ending = Rule.Application.Break.Ending(code: failed, output: output)
+                throw .unmeasured("\(ending.said)\(ending.isKilled ? "," : "") before anything is broken:\n\(Self.tail(output))")
+            }
             guard !exports.isEmpty else { throw .unmeasured("the tests gave no coverage record") }
             let export = Rule::Rule.Coverage.Export(exports)
-            let mangled = export.functions(root: root, libraries: libraries).map(\.mangled)
+            let libraries = libraries.map { (target: $0.target, directory: "\(place)\($0.directory.dropFirst(root.count))") }
+            let mangled = export.functions(root: place, libraries: libraries).map(\.mangled)
             let excepted = Rule::Rule.Coverage.Demangling.exceptions(try await Rule.Application.Coverage.demangled(mangled, ["--expand"]))
-            let all = export.regions(root: root, libraries: libraries, excepting: Swift.Set(excepted.keys))
+            let all = export.regions(root: place, libraries: libraries, excepting: Swift.Set(excepted.keys))
             let unrecordable = sources.mapValues { Rule::Rule.Coverage.Unrecordable(source: $0) }
             let judged = all.filter { region in
                 unrecordable[region.file.description].map { $0.exception(line: region.start.line, column: region.start.column) == nil } ?? false
@@ -112,7 +179,7 @@
         }
 
         func tried(_ regions: [Rule::Rule.Coverage.Region]) async throws(Rule::Rule.Error) -> Rule.Application.Break.Outcome {
-            let copy = "\(build)/break/\(Rule.Application.Allocations.basename(root))"
+            let copy = copy
             let read = read()
             let every = read.flatMap(\.source.breaks)
             let found = every.filter { candidate in
@@ -179,6 +246,8 @@
                 let compiled = try await compile(copy, configuration)
                 builds.append(compiled.processor)
                 if compiled.code == 0 { return (refused, builds.count, builds.reduce(.zero, +)) }
+                let ending = Rule.Application.Break.Ending(code: compiled.code, output: compiled.output)
+                guard !ending.isKilled else { throw .unmeasured("\(ending.said), in the \(configuration.rawValue) copy:\n\(Self.tail(compiled.output))") }
                 let found = Rule::Rule.Break.refused(compiled.output, root: copy, breaks: left)
                 guard !found.isEmpty else { throw .unmeasured("the broken copy does not build, and no break is the cause:\n\(Self.tail(compiled.output))") }
                 refused.formUnion(found)
@@ -194,7 +263,11 @@
                 """
             let copied = try await Rule.Application.Sweep.Lint.run(["bash", "-o", "pipefail", "-c", script, "bash", root, copy])
             guard copied.code == 0 else { throw .filesystem("cannot copy the package to \(copy): \(copied.err)") }
-            try Rule.Application.Compose.write(Rule::Rule.Break.Switch.manifest(manifest), at: "\(copy)/Package.swift")
+            try Rule.Application.Compose.write(Rule::Rule.Break.Switch.manifest(manifest) + (part?.cuts["."] ?? ""), at: "\(copy)/Package.swift")
+            if let cut = part?.cuts["Tests"] {
+                let tests = try Rule.Application.Rename.text(at: Rule.Application.Compose.path("\(root)/Tests/Package.swift"))
+                try Rule.Application.Compose.write(tests + cut, at: "\(copy)/Tests/Package.swift")
+            }
             for library in libraries {
                 let directory = library.directory.dropFirst(root.count)
                 try Rule.Application.Compose.write(Rule::Rule.Break.Switch.source, at: "\(copy)\(directory)/\(Rule::Rule.Break.Switch.file)")
@@ -204,7 +277,7 @@
         private var directories: [Swift.String] {
             get throws(Rule::Rule.Error) {
                 let nested = File.System.Stat.exists(at: try Rule.Application.Compose.path("\(root)/Tests/Package.swift"))
-                return Rule.Application.Coverage.suites(manifest: manifest, nested: nested, build: "").map(\.package)
+                return Rule.Application.Coverage.suites(manifest: manifest, nested: nested, build: "").map(\.package).filter { part?.suites.contains($0) ?? true }
             }
         }
 

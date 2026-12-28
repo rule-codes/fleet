@@ -64,6 +64,7 @@
             var since = ""
             var build = ".build"
             var exported = false
+            var targets: [Swift.String] = []
         }
 
         static func run(_ stated: Stated, in scene: Scene, exits code: Swift.Int32) async throws -> (lines: [Swift.String], said: Swift.String) {
@@ -72,7 +73,7 @@
                 observing: [\.standardOutputContent, \.standardErrorContent]
             ) { [scene = scene as Scene, stated = stated as Stated] in
                 try scene.enter()
-                var command = Rule.Application.Break(build: stated.build, unrun: stated.unrun, json: stated.json, since: stated.since, exported: stated.exported)
+                var command = Rule.Application.Break(build: stated.build, unrun: stated.unrun, json: stated.json, since: stated.since, targets: stated.targets, exported: stated.exported)
                 try await command.run()
             }
             let result = try #require(ended)
@@ -139,12 +140,55 @@
         }
 
         @Test
+        func `a target alone is broken in a copy that holds it and its tests, and a reason elsewhere is not judged`() async throws {
+            func target(_ name: Swift.String, _ type: Swift.String, _ lower: Swift.String = "") -> Swift.String {
+                #"{"name": "\#(name)", "type": "\#(type)", "dependencies": [\#(lower)], "exclude": [], "settings": []}"#
+            }
+            let targets = [
+                target("Kit", "regular"), target("Large", "regular", #"{"byName": ["Kit", null]}"#), target("Kit Tests", "test", #"{"byName": ["Kit", null]}"#),
+                target("Large Tests", "test", #"{"byName": ["Large", null]}"#),
+            ]
+            let dump = #"{"name": "kit", "toolsVersion": {"_version": "6.4.0"}, "dependencies": [], "products": [], "targets": [\#(targets.joined(separator: ", "))]}"#
+            let scene = try await Self.scene(
+                runner: "exit 0",
+                [
+                    "dump-package": "cat \"$root/dump.json\"",
+                    "test": """
+                    case " $* " in *" --show-codecov-path "*) echo "$root/copied.json"; exit 0 ;; esac
+                    sed "s#/kit/Sources#/kit/.build/break/kit/Sources#g" "$root/record.json" > "$root/copied.json"
+                    pwd >> "$root/places"
+                    """,
+                ]
+            )
+            defer { scene.remove() }
+            try Rule.Application.Compose.write(dump, at: "\(scene.root)/dump.json")
+            try scene.write([
+                "Sources/Large/Large.swift": "public func large(_ a: Int) -> Bool { a > 1 }\n",
+                "Tests/Fixtures/Reasons.json": #"[{"place": "Sources/Large/Large.swift large", "digest": "0000000000000000", "claim": "unnoticeable", "reason": "none", "writer": 1}]"#,
+            ])
+            let (lines, said) = try await Self.run(.init(targets: ["Kit"]), in: scene, exits: 0)
+            #expect(said.contains("rule codes break: only Kit, with the tests of Kit Tests\n"))
+            #expect(lines.contains { $0.hasPrefix("unrun\tSources/Kit/Kit.swift:4:38-4:43\t") }, "\(lines)")
+            #expect(lines.count { $0.hasPrefix("unnoticed\tSources/Kit/Kit.swift:") } == 2)
+            #expect(!lines.contains { $0.contains("Sources/Large") })
+            let copy = "\(scene.checkout)/.build/break/kit"
+            #expect(Rule.CI.Command.text(atPath: "\(scene.root)/places") == "\(copy)\n")
+            #expect(Rule.CI.Command.text(atPath: "\(copy)/Package.swift")?.contains(#"package.targets.removeAll { !(["Kit", "Kit Tests"] as Set<String>).contains($0.name) }"#) == true)
+            #expect(try await Self.run(.init(targets: ["Gone"]), in: scene, exits: 2).said.contains("the package has no target Gone whose code can be broken"))
+        }
+
+        @Test
         func `what keeps the package from being measured is said on standard error`() async throws {
             for (runner, scripts, since, reason) in [
                 (
                     "exit 0", ["test": "case \" $* \" in *\" --show-codecov-path \"*) exit 0 ;; esac; echo 'error: a test fails'; exit 1"], "",
                     "the tests fail before anything is broken:\nerror: a test fails"
                 ),
+                (
+                    "exit 0", ["test": "case \" $* \" in *\" --show-codecov-path \"*) exit 0 ;; esac; echo '[5 / 9] Kit'; kill -KILL $$"], "",
+                    "the build was killed by signal 9 (SIGKILL), which Linux sends when no memory is left, before anything is broken:\n[5 / 9] Kit"
+                ),
+                ("exit 0", ["build": "kill -KILL $$"], "", "the build was killed by signal 9 (SIGKILL), which Linux sends when no memory is left, in the release copy"),
                 ("exit 0", ["test": "exit 0"], "", "the tests gave no coverage record"),
                 ("exit 0", ["build": "echo 'error: no space left'; exit 1"], "", "the broken copy does not build, and no break is the cause:\nerror: no space left"),
                 ("exit 0", ["build": "exit 0"], "", "the build wrote no test runner; breaks are tried on Linux"),
@@ -302,10 +346,11 @@
         func `the options are read by their names`() throws {
             let command = try Command.parse(
                 Rule.Application.Break.self,
-                from: ["--build", "b", "--bodies", "--unrun", "--since", "c", "--public", "--reasons", "r", "--json"],
+                from: ["--build", "b", "--bodies", "--unrun", "--since", "c", "--public", "--reasons", "r", "--json", "--target", "A", "--target", "B"],
                 initial: .init()
             )
             #expect(command.bodies && command.unrun && command.exported && command.json)
+            #expect(command.targets == ["A", "B"])
             #expect([command.build, command.since, command.reasons] == ["b", "c", "r"])
             #expect(Rule.Application.Break.configuration.name == "break")
         }

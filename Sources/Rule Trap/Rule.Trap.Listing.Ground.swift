@@ -8,6 +8,7 @@
             private let gathering: Gathering
             private let texts: [Rule.Trap.File: Rule.Trap.Text]
             private let near: [Swift.String: Swift.Set<Swift.String>]
+            private let firsts: [Rule.Trap.File: [Swift.Int: Swift.Int]]
             private let users: [Swift.String: Swift.Set<Swift.Int>]
             private let writers: [Swift.String: Swift.Set<Swift.Int>]
             private let initial: [Rule.Trap.File: [Swift.Int]]
@@ -26,10 +27,12 @@
                 self.gathering = gathering
                 self.texts = texts
                 self.near = near
+                var firsts: [Rule.Trap.File: [Swift.Int: Swift.Int]] = [:]
                 var users: [Swift.String: Swift.Set<Swift.Int>] = [:]
                 var writers: [Swift.String: Swift.Set<Swift.Int>] = [:]
                 var initial: [Rule.Trap.File: [Swift.Int]] = [:]
                 for (number, body) in gathering.bodies.enumerated() {
+                    if firsts[Self.file(body)]?[body.start] == nil { firsts[Self.file(body), default: [:]][body.start] = number }
                     if body.usr.isEmpty, !body.expanded { initial[Self.file(body), default: []].append(number) }
                     guard body.own else { continue }
                     for usr in body.uses {
@@ -42,6 +45,7 @@
                         }
                     }
                 }
+                self.firsts = firsts
                 self.users = users
                 self.writers = writers
                 self.initial = initial
@@ -70,8 +74,7 @@
     extension Rule.Trap.Listing.Ground {
         func position(_ found: Rule.Trap.Found, in number: Swift.Int) -> Rule.Trap.Site {
             let body = gathering.bodies[number]
-            let first = gathering.bodies.firstIndex { $0.package == body.package && $0.file == body.file && $0.start == body.start } ?? number
-            return .init(body: first, spot: found.spot)
+            return .init(body: firsts[Self.file(body)]?[body.start] ?? number, spot: found.spot)
         }
 
         static var base: Swift.Int { 16 }

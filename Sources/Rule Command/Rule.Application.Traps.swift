@@ -1,7 +1,6 @@
 #if Command
     package import Command
     import Console
-    import File_System
     import JSON
     import Process
     import Process_Current
@@ -60,7 +59,9 @@
                     @available(*, unavailable), which nothing can call. Exhausted memory and stack are not counted. \
                     A file whose syntax tree the compiler does not print with its module is asked again in a call \
                     of its own; one that still has none is named on standard error, and under unread in the totals of \
-                    --json.
+                    --json. The build and the trees are kept under the build directory. A later run builds what changed and \
+                    reads again only the modules that the build compiled again, for their sources, their arguments or a \
+                    module they use changed; the answer is that of a run from nothing. Delete the folder traps to start from nothing.
 
                     A package is done when two lists are empty: finding and undecided. Two kinds \
                     of place are done, and the last line counts them: stated, a place whose reason counts with the claim \
@@ -123,7 +124,7 @@
                 Command::Command.Flag(
                     \.again,
                     name: .long(.literal("again")),
-                    help: .init(abstract: "Read the trees the last run kept, without building: the code has not changed.")
+                    help: .init(abstract: "Read what the last run kept, without building: the code has not changed.")
                 )
                 Command::Command.Flag(
                     \.json,
@@ -146,21 +147,10 @@
             let start = Swift.ContinuousClock.now
             let root = try Rule.Application.Test.Required.here(json: json).root
             let directory = "\(build.hasPrefix("/") ? build : "\(root)/\(build)")/traps"
-            let log = "\(directory)/calls.log"
-            if !again {
-                for folder in ["out", "debug", "trees"] { Rule.Application.Sweep.remove("\(directory)/\(folder)") }
-                let built = try await Rule.Application.Sweep.Lint.run([
-                    "swift", "build", "--package-path", root, "--scratch-path", directory, "--enable-all-traits", "-v",
-                ])
-                guard built.code == 0 else {
-                    throw .unmeasured("the package does not build:\n\(Rule.Application.Break.Trial.tail(built.out + built.err))")
-                }
-                try Rule.Application.Compose.make("\(directory)/trees")
-                try Rule.Application.Compose.write(built.out + "\n" + built.err, at: log)
-            }
-            let invocations = Rule.Application.Traps.Invocation.read(try Rule.Application.Rename.text(at: Rule.Application.Compose.path(log)))
-            guard !invocations.isEmpty else { throw .unmeasured("the build printed no call of the compiler") }
-
+            let kept = Kept(directory: directory)
+            if !again { try await kept.build(root) }
+            let invocations = try kept.invocations()
+            try await kept.dump(invocations)
             var reader = Rule::Rule.Trap.Listing.Reader()
             var lines = 0
             var packages: [Swift.String: Swift.String] = [:]
@@ -196,50 +186,23 @@
             root: Swift.String,
             directory: Swift.String
         ) async throws(Rule::Rule.Error) -> (module: Rule::Rule.Trap.Module, package: Package?, unread: [Swift.String])? {
-            let list = invocation.program.first { $0.hasPrefix("@") && $0.hasSuffix(".SwiftFileList") }
-            guard let list else { return nil }
-            let sources = try Rule.Application.Rename.text(at: Rule.Application.Compose.path(Swift.String(list.dropFirst())))
-                .split(separator: "\n")
-                .map { Rule.Application.Traps.Invocation.words($0).joined(separator: " ") }
-            guard let first = sources.first, !first.contains("/checkouts/swift-") else { return nil }
+            guard let sources = try invocation.sources() else { return nil }
             let written = sources.filter { !$0.hasPrefix("\(directory)/out/") }
             let package = try written.first.flatMap { path throws(Rule::Rule.Error) in try Package(holding: path) }
             let own = package?.root == root && written.contains { !$0.hasPrefix("\(root)/Tests/") && !$0.hasPrefix("\(root)/.build/") }
             let base = package?.root ?? root
             var files: [(path: Path::Path, tree: Rule::Rule.Trap.Node, text: Swift.String)] = []
             var seen: Swift.Set<Swift.String> = []
+            let kept = Kept(directory: directory)
             var failure = ""
-            func take(_ documents: [Swift.String]) throws(Rule::Rule.Error) {
-                for document in documents {
-                    let tree = try Rule::Rule.Trap.Node.read(document)
-                    guard let path = tree.path?.description, !path.hasPrefix("\(directory)/out/"), seen.insert(path).inserted else { continue }
-                    files.append((try Rule.Application.Compose.path(Self.relative(path, to: base)), tree, try Rule.Application.Rename.text(at: Rule.Application.Compose.path(path))))
-                }
+            var documents = try kept.documents(of: invocation)
+            if documents == nil { (documents, failure) = try await kept.dump(invocation, of: sources) }
+            for document in documents ?? [] {
+                let tree = try Rule::Rule.Trap.Node.read(document)
+                guard let path = tree.path?.description, !path.hasPrefix("\(directory)/out/"), seen.insert(path).inserted else { continue }
+                files.append((try Rule.Application.Compose.path(Self.relative(path, to: base)), tree, try Rule.Application.Rename.text(at: Rule.Application.Compose.path(path))))
             }
-            func missing() -> [Swift.String] {
-                sources.filter { !seen.contains($0) && !$0.hasPrefix("\(directory)/out/") }
-            }
-            let kept = "\(directory)/trees/\(invocation.module).json"
-            var printed: [Swift.String] = []
-            if File.System.Stat.exists(at: try Rule.Application.Compose.path(kept)) {
-                printed = Rule.Application.Traps.Invocation.documents(try Rule.Application.Rename.text(at: Rule.Application.Compose.path(kept)))
-            }
-            try take(printed)
-            if printed.isEmpty {
-                let dumped = try await Rule.Application.Sweep.Lint.run(invocation.program)
-                printed = Rule.Application.Traps.Invocation.documents(dumped.out + "\n" + dumped.err)
-                try take(printed)
-                if dumped.code != 0 {
-                    failure = Rule.Application.Break.Trial.tail(dumped.err.split(separator: "\n").filter { !$0.hasPrefix("{") }.joined(separator: "\n"))
-                    if !missing().isEmpty {
-                        let alone = try await invocation.alone(missing(), of: sources, at: "\(directory)/\(invocation.module).files")
-                        printed += alone
-                        try take(alone)
-                    }
-                }
-                try Rule.Application.Compose.write(printed.joined(separator: "\n"), at: kept)
-            }
-            let unread = missing()
+            let unread = sources.filter { !seen.contains($0) && !$0.hasPrefix("\(directory)/out/") }
             if files.isEmpty { throw .unmeasured("the compiler printed no tree of \(invocation.module):\n\(failure)") }
             if !unread.isEmpty {
                 Console.Output.error("rule codes traps: not read, the compiler printed no tree: \(unread.joined(separator: ", "))\n")

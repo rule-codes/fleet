@@ -21,6 +21,39 @@
             }
         }
 
+        var list: Swift.String? {
+            program.first { $0.hasPrefix("@") && $0.hasSuffix(".SwiftFileList") }.map { Swift.String($0.dropFirst()) }
+        }
+
+        func sources() throws(Rule::Rule.Error) -> [Swift.String]? {
+            guard let list else { return nil }
+            let sources = try Rule.Application.Rename.text(at: Rule.Application.Compose.path(list))
+                .split(separator: "\n")
+                .map { Self.words($0).joined(separator: " ") }
+            guard let first = sources.first, !first.contains("/checkouts/swift-") else { return nil }
+            return sources
+        }
+
+        static func file(of document: Swift.String) -> Swift.String? {
+            let marker = "\"filename\":\""
+            guard let start = document.firstRange(of: marker)?.upperBound else { return nil }
+            var file = ""
+            var escaped = false
+            for character in document[start...] {
+                if escaped {
+                    file.append(character)
+                    escaped = false
+                } else if character == "\\" {
+                    escaped = true
+                } else if character == "\"" {
+                    return file
+                } else {
+                    file.append(character)
+                }
+            }
+            return nil
+        }
+
         static func documents(_ output: Swift.String) -> [Swift.String] {
             let bytes = Swift.Array(output.utf8)
             let marker = Swift.Array("{\"_kind\":\"source_file\"".utf8)

@@ -1,11 +1,12 @@
 #if Command && !os(Windows)
     import JSON
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
 
-    @Suite(.timeLimit(.minutes(5))) struct `Rule.Application.Fork.Oracle+run Tests` {
+    @Suite(.hang) struct `Rule.Application.Fork.Oracle+run Tests` {
         typealias Judged = Rule.Application.Stage.Judged
 
         static let platform = Rule.Application.Compose.platformName

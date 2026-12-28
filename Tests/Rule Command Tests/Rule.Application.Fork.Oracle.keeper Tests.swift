@@ -1,11 +1,12 @@
 #if Command && !os(Windows)
     import File_System
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
 
-    @Suite(.timeLimit(.minutes(5))) struct `Rule.Application.Fork.Oracle.keeper Tests` {
+    @Suite(.hang) struct `Rule.Application.Fork.Oracle.keeper Tests` {
         typealias Judged = Rule.Application.Stage.Judged
 
         typealias Oracle = Rule.Application.Fork.Oracle

@@ -1,10 +1,11 @@
 #if Command && !os(Windows)
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
 
-    @Suite(.timeLimit(.minutes(5))) struct `Rule.Application.Fork.Oracle.Judged Tests` {
+    @Suite(.hang) struct `Rule.Application.Fork.Oracle.Judged Tests` {
         typealias Judged = Rule.Application.Stage.Judged
 
         static let bare = "// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: \"m\", targets: [.target(name: \"M\")])\n"

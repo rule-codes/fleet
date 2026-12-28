@@ -2,12 +2,13 @@
     import Cardinal
     import Rule
     import Rule_Sweep
+    import Standard_Library_Extensions_Test_Support
     import Sweep
     import Testing
 
     @testable import Rule_Command
 
-    @Suite(.timeLimit(.minutes(5))) struct `Rule.Application.Sweep.Part.Run+test Tests` {
+    @Suite(.hang) struct `Rule.Application.Sweep.Part.Run+test Tests` {
         typealias Tested = Rule.Application.Stage.Tested
 
         static let fork = #""owner": "rule-forks""#
@@ -88,16 +89,16 @@
         @Test
         func `tests that hang or take too long are stopped, and the test that started last is named`() async throws {
             var silent = try Tested()
-            try await silent.add("hangs", ["Hangs_Tests.S/a()"], chunk: "begin 'Hangs_Tests.S/a()'; sleep 60", alone: "begin 'Hangs_Tests.S/a()'; sleep 60")
-            try await silent.add("still", ["Still_Tests.S/b()"], chunk: "sleep 60", alone: "sleep 60")
-            _ = try await silent.sweep("--chunk", "1", "--silence", "10")
+            try await silent.add("hangs", ["Hangs_Tests.S/a()"], chunk: "begin 'Hangs_Tests.S/a()'; sleep 600", alone: "begin 'Hangs_Tests.S/a()'; sleep 600")
+            try await silent.add("still", ["Still_Tests.S/b()"], chunk: "sleep 600", alone: "sleep 600")
+            _ = try await silent.sweep("--chunk", "1", "--silence", "50")
             let results = try silent.results()
-            #expect(try silent.said("hangs") == "red: a test hangs: no output for 10 s after a() started")
+            #expect(try silent.said("hangs") == "red: a test hangs: no output for 50 s after a() started")
             #expect(results["hangs"]?.attempts?.map(\.kind) == [.limit, .limit])
-            #expect(results["hangs"]?.attempts?.first?.detail == "a test hangs: no output for 10 s after a() started")
+            #expect(results["hangs"]?.attempts?.first?.detail == "a test hangs: no output for 50 s after a() started")
             #expect(results["hangs"]?.attempts?.first?.tests == ["Hangs_Tests.S/a()"])
             #expect(results["hangs"]?.attempts?.last?.detail == "its tests reached a time limit while they ran alone, after a() started")
-            #expect(try silent.said("still") == "red: a test hangs: no output for 10 s and no test had started")
+            #expect(try silent.said("still") == "red: a test hangs: no output for 50 s and no test had started")
             #expect(results["still"]?.attempts?.last?.detail == "its tests reached a time limit while they ran alone")
         }
 

@@ -38,7 +38,7 @@
             var unpassed: [Swift.String: [Sweep::Sweep.Unpassed]] = [:]
             var builds = 0
             var least = 300
-            var brief = 60
+            var now: @Sendable () -> Swift.ContinuousClock.Instant = { .now }
             var timing: Sweep::Sweep.Timing? = nil
             var measures = ""
             var lines: [Swift.String] = []
@@ -159,7 +159,7 @@
             for (offset, group) in groups.enumerated() {
                 let chunk = group.entries
                 let number = offset + 1
-                guard remaining > brief else { break }
+                guard remaining > 60 else { break }
                 let limit = Swift.min(command.chunkTimeout, remaining)
                 let started = Swift.ContinuousClock.now
                 let run = try await run(
@@ -740,14 +740,14 @@
 
     extension Rule.Application.Sweep.Part.Run {
 
-        var late: Swift.Bool { Swift.ContinuousClock.now >= end }
+        var late: Swift.Bool { now() >= end }
 
         var remaining: Swift.Int {
-            Self.seconds(until: end)
+            Self.seconds(from: now(), until: end)
         }
 
-        static func seconds(until end: Swift.ContinuousClock.Instant) -> Swift.Int {
-            Swift.max(1, Swift.Int((end - .now).components.seconds))
+        static func seconds(from now: Swift.ContinuousClock.Instant = .now, until end: Swift.ContinuousClock.Instant) -> Swift.Int {
+            Swift.max(1, Swift.Int((end - now).components.seconds))
         }
 
         mutating func say(

@@ -3,12 +3,13 @@
     import JSON
     import Rule
     import Rule_Sweep
+    import Standard_Library_Extensions_Test_Support
     import Sweep
     import Testing
 
     @testable import Rule_Command
 
-    @Suite(.timeLimit(.minutes(5))) struct `Rule.Application.Sweep.Part.Run+go Tests` {
+    @Suite(.hang) struct `Rule.Application.Sweep.Part.Run+go Tests` {
         typealias Tested = Rule.Application.Stage.Tested
 
         static let passing = "pass 'A_Tests.S/a()'; close; ran 1"
@@ -132,11 +133,11 @@
             var silent = try Tested()
             try await silent.add("a", ["A_Tests.S/a()"])
             try silent.stage.write(
-                "echo old > \"$into/logs/build-9.log\"; printf 'first\\n/w/fleet/a/A.swift: last\\n  \\n' > \"$into/logs/build-10.log\"; sleep 60\n",
+                "echo old > \"$into/logs/build-9.log\"; printf 'first\\n/w/fleet/a/A.swift: last\\n  \\n' > \"$into/logs/build-10.log\"; sleep 600\n",
                 to: "answers/compose"
             )
-            _ = try await silent.sweep("--silence", "10")
-            #expect(try silent.said("a") == "notrun: the build wrote no output for 10 s: build-10.log: a/A.swift: last")
+            _ = try await silent.sweep("--silence", "50")
+            #expect(try silent.said("a") == "notrun: the build wrote no output for 50 s: build-10.log: a/A.swift: last")
         }
 
         @Test
@@ -173,7 +174,7 @@
             #expect(try none.calls("rule").isEmpty)
             var halves = try Tested()
             for name in ["a", "b"] { try await halves.add(name) }
-            try halves.stage.write("/bin/sleep 6; for name in $names; do state $name notrun 'nothing'; done\n", to: "answers/compose")
+            try halves.stage.write("echo 6 > \"$TMPDIR/spent\"; for name in $names; do state $name notrun 'nothing'; done\n", to: "answers/compose")
             _ = try await halves.go(deadline: 100, least: 94)
             #expect(try halves.said("a") == "notrun: nothing" && halves.said("b") == "notrun: nothing")
             #expect(try halves.calls("rule").count == 1)
@@ -262,7 +263,7 @@
         func `a part whose time is spent does not run a repository's tests alone`() async throws {
             var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"])
-            try part.stage.write("cat \"$TMPDIR/listed\"; /bin/sleep 6\n", to: "answers/list")
+            try part.stage.write("cat \"$TMPDIR/listed\"; echo 5 > \"$TMPDIR/spent\"\n", to: "answers/list")
             _ = try await part.go(deadline: 5, least: 1)
             #expect(try part.said("a") == "notrun: the part's time ran out before its tests ran alone")
             #expect(try part.calls("swift", containing: "--filter").isEmpty)
@@ -271,9 +272,9 @@
         @Test
         func `a test that hung until the part's time was spent is red without a run alone`() async throws {
             var part = try Tested(sleep: "")
-            try await part.add("a", ["A_Tests.S/a()"], chunk: "begin 'A_Tests.S/a()'; sleep 60")
-            _ = try await part.go(deadline: 10, least: 1, brief: 1, silence: 2)
-            #expect(try part.said("a").hasPrefix("red: a test hangs: no output for 2 s after a() started"))
+            try await part.add("a", ["A_Tests.S/a()"], chunk: "begin 'A_Tests.S/a()'; echo 100 > \"$TMPDIR/spent\"; sleep 60")
+            _ = try await part.go(deadline: 100, least: 1, silence: 10)
+            #expect(try part.said("a").hasPrefix("red: a test hangs: no output for 10 s after a() started"))
             #expect(try part.calls("swift", containing: "--filter").count == 1)
         }
 
@@ -282,7 +283,7 @@
             var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"], chunk: Self.passing)
             try await part.add("b", ["B_Tests.S/a()"])
-            try part.stage.write("state a green; state b notrun 'it cannot stand in one graph with the packages beside it: x'\n", to: "answers/compose")
+            try part.stage.write("echo 2 > \"$TMPDIR/spent\"; state a green; state b notrun 'it cannot stand in one graph with the packages beside it: x'\n", to: "answers/compose")
             _ = try await part.go(deadline: 302, least: 300)
             #expect(try part.said("a") == "green: its tests pass")
             #expect(try part.said("b") == "notrun: it cannot stand in one graph with the packages beside it, and the part's time ran out before it was built apart")

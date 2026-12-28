@@ -1,10 +1,11 @@
 #if Command && !os(Windows)
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
 
-    @Suite(.timeLimit(.minutes(5))) struct `Rule.Application.Fork.Oracle.loaded Tests` {
+    @Suite(.hang) struct `Rule.Application.Fork.Oracle.loaded Tests` {
         typealias Judged = Rule.Application.Stage.Judged
 
         static func beside(_ tests: Swift.String, on side: Swift.String, runs: Swift.String = "*") -> Swift.String {
@@ -159,12 +160,12 @@
             #expect(try fewer.stage.exists("work/rule-forks-a-m/logs/alone-50-1.log"))
         }
 
-        static let endless = "[ -z \"$serial\" ] && [ -z \"$filters\" ] && { begin 'M_Tests.S/a()'; begin 'M_Tests.S/b()'; sleep 60; }"
+        static let endless = "[ -z \"$serial\" ] && [ -z \"$filters\" ] && { begin 'M_Tests.S/a()'; begin 'M_Tests.S/b()'; sleep 600; }"
 
         @Test
         func `tests that hang only beside each other are a gap where the original's do not, and none where they do`() async throws {
             let fork = try await Judged(answers: ["run-fork": Self.endless])
-            let lines = try await fork.judge(silence: 10, exit: 1)
+            let lines = try await fork.judge(silence: 50, exit: 1)
             #expect(try fork.gaps() == ["run : these tests hang beside each other, where the original's do not: M_Tests.S/a(), M_Tests.S/b()"])
             #expect(lines.contains("rule codes fork oracle: the Swift Testing half hung, so it runs once more one test at a time"))
             #expect(
@@ -174,11 +175,11 @@
             #expect(try fork.stage.exists("work/rule-forks-a-m/logs/test.log-serial"))
             #expect(try fork.stage.calls.contains { $0.contains("/xunit-serial.xml ") && $0.hasSuffix(" --disable-xctest --no-parallel") })
             let both = try await Judged(answers: ["run": Self.endless])
-            #expect(try await both.judge(silence: 10).contains("the original's Swift Testing tests hang beside each other too, so it is no gap of the fork"))
+            #expect(try await both.judge(silence: 50).contains("the original's Swift Testing tests hang beside each other too, so it is no gap of the fork"))
         }
 
         static func hanging(after report: Swift.String) -> Swift.String {
-            "[ -z \"$serial$filters\" ] && { echo '\(report)' > \"$xunit\"; begin 'M_Tests.S/a()'; sleep 60; }"
+            "[ -z \"$serial$filters\" ] && { echo '\(report)' > \"$xunit\"; begin 'M_Tests.S/a()'; sleep 600; }"
         }
 
         @Test
@@ -186,12 +187,12 @@
             let tests = ["M_Tests.S/a()", "M_Tests.X/testA"]
             let passed = "<testsuites><testsuite><testcase classname=\"M_Tests.X\" name=\"testA\"></testcase>"
             let whole = try await Judged(tests, answers: ["run": Self.hanging(after: passed + "</testsuite></testsuites>")])
-            #expect(try await !whole.judge(silence: 10).contains { $0.hasSuffix(" tests without a result run apart") })
+            #expect(try await !whole.judge(silence: 50).contains { $0.hasSuffix(" tests without a result run apart") })
             let cut = try await Judged(
                 tests,
                 answers: ["run": Self.hanging(after: passed), "run-fork": Self.hanging(after: passed) + "\n[ -n \"$serial\" ] && { pass 'M_Tests.S/a()'; close; exit 0; }"]
             )
-            #expect(try await cut.judge(silence: 10, exit: 1).contains("1 tests without a result run apart"))
+            #expect(try await cut.judge(silence: 50, exit: 1).contains("1 tests without a result run apart"))
             #expect(try cut.gaps().count == 1)
             #expect(try cut.gaps().allSatisfy { $0.hasPrefix("run : the run lost tests that end well when they run apart: ") })
         }
@@ -210,10 +211,10 @@
         func `where the original cannot be asked, or the hanging tests cannot be told, a hang beside each other is a gap`() async throws {
             let judged = try await Judged(
                 answers: [
-                    "run-fork": "[ -z \"$serial$filters\" ] && { echo '◇ Test a() started.'; echo '✔ Test a() passed after 0.1 seconds.'; sleep 60; }", "tests-original": "exit 1",
+                    "run-fork": "[ -z \"$serial$filters\" ] && { echo '◇ Test a() started.'; echo '✔ Test a() passed after 0.1 seconds.'; sleep 600; }", "tests-original": "exit 1",
                 ]
             )
-            let lines = try await judged.judge(silence: 10, exit: 1)
+            let lines = try await judged.judge(silence: 50, exit: 1)
             #expect(try judged.gaps() == ["run : these tests hang beside each other, where the original's do not: tests that cannot be told"])
             #expect(lines.contains { $0.hasPrefix("the original's tests do not run on ") })
             #expect(try judged.runs("run-original") == 0)
@@ -221,9 +222,9 @@
 
         @Test
         func `a test that hangs by itself too is named by the gap of the run`() async throws {
-            let judged = try await Judged(answers: ["run-fork": "begin 'M_Tests.S/a()'; sleep 60"])
-            let lines = try await judged.judge(silence: 10, exit: 1)
-            let gap = "the oracle ended `swift test` at its time limit (no output for 10 s), so this is no crash of the tests; started and not ended: M_Tests.S/a()"
+            let judged = try await Judged(answers: ["run-fork": "begin 'M_Tests.S/a()'; sleep 600"])
+            let lines = try await judged.judge(silence: 50, exit: 1)
+            let gap = "the oracle ended `swift test` at its time limit (no output for 50 s), so this is no crash of the tests; started and not ended: M_Tests.S/a()"
             #expect(try judged.gaps() == ["run : \(gap)"])
             #expect(lines.contains("rule codes fork oracle: \(gap)"))
         }

@@ -144,11 +144,11 @@
             return try await stage.run(arguments + options, exit: code)
         }
 
-        func go(deadline: Swift.Int, least: Swift.Int, brief: Swift.Int = 60, silence: Swift.Int = 900) async throws -> Swift.String {
+        func go(deadline: Swift.Int, least: Swift.Int, silence: Swift.Int = 900) async throws -> Swift.String {
             try lay()
             let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
                 [
-                    root = stage.root as Swift.String, deadline = deadline as Swift.Int, least = least as Swift.Int, brief = brief as Swift.Int,
+                    root = stage.root as Swift.String, deadline = deadline as Swift.Int, least = least as Swift.Int,
                     silence = silence as Swift.Int
                 ] in
                 try Rule.Application.Stage.enter(root)
@@ -156,10 +156,14 @@
                     .init(part: "p", work: "\(root)/work", rule: "\(root)/bin/rule", platform: "linux", deadline: deadline, silence: silence)
                 )
                 run.least = least
-                run.brief = brief
+                run.now = Self.clock(from: run.started, spent: "\(root)/spent")
                 try await run.go()
             }
             return Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self)
+        }
+
+        static func clock(from start: Swift.ContinuousClock.Instant, spent file: Swift.String) -> @Sendable () -> Swift.ContinuousClock.Instant {
+            { start + .seconds(Rule.Application.Fork.Surface.text(file).flatMap { Swift.Int($0.filter(\.isNumber)) } ?? 0) }
         }
 
         func results(_ file: Swift.String = "results-p.jsonl") throws -> [Swift.String: Sweep::Sweep.Result] {

@@ -4,6 +4,7 @@
     import Git_Client
     import Process
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -217,7 +218,7 @@
                 #expect(Rule.CI.Command.text(atPath: "\(package)/Tests/Header/A.h") == "header\n")
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `an original without a test target gets the fork's targets of its own tests, and builds them against its own code`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-fork-oracle-tests", key: "", suffix: "")
                 let root = File.Directory(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-fork-oracle-adopt-"))

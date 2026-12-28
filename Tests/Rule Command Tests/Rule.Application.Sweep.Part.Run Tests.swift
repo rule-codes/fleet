@@ -4,13 +4,14 @@
     import Rule
     import Rule_Composition
     import Rule_Sweep
+    import Standard_Library_Extensions_Test_Support
     import Sweep
     import Testing
 
     @testable import Rule_Command
 
     extension Rule.Application.Sweep.Part.Run {
-        @Suite struct Test {
+        @Suite(.hang) struct Test {
             static func results(
                 of script: Swift.String,
                 silence: Swift.Int = 900,
@@ -45,6 +46,7 @@
                 try File.System.Metadata.Permissions.set(.executable, at: try Rule.Application.Compose.path("\(work)/rule"))
                 var run = try Rule.Application.Sweep.Part.Run(.init(part: "linux-1", work: work, rule: "\(work)/rule", platform: "linux", deadline: deadline, silence: silence))
                 run.least = least
+                run.now = Rule.Application.Stage.Tested.clock(from: run.started, spent: "\(work)/spent")
                 try await run.divide(fleet: "\(work)/fleet", logs: "\(work)/logs")
                 return Swift.Dictionary(uniqueKeysWithValues: run.results.map { ($0.name, $0) })
             }
@@ -71,7 +73,7 @@
 
             @Test
             func `a part whose build stalls is divided, and each half has a result of its own`() async throws {
-                let results = try await Self.results(of: #"if [ -n "$both" ]; then sleep 60; fi"#, silence: 4)
+                let results = try await Self.results(of: #"if [ -n "$both" ]; then sleep 60; fi"#, silence: 10)
                 #expect(results.mapValues(\.detail) == ["alpha": "its sources do not compile: alpha", "beta": "its sources do not compile: beta"])
             }
 
@@ -92,9 +94,8 @@
                             for name in alpha beta; do printf '{"name":"%s","state":"notrun","detail":"the build was killed (round 1); it may have run out of memory"}\n' $name; done > composed/results.jsonl
                             exit 1
                         fi
-                        sleep 15
-                        """#,
-                    deadline: 315
+                        echo 17800 > spent
+                        """#
                 )
                 let details = results.values.map(\.detail)
                 #expect(details.count == 2)
@@ -108,11 +109,12 @@
                     of: #"""
                         if [ -n "$both" ]; then
                             for name in alpha beta; do printf '{"name":"%s","state":"notrun","detail":"the build was killed (round 1); it may have run out of memory"}\n' $name; done > composed/results.jsonl
+                            echo 17980 > spent
                             exit 1
                         fi
+                        echo 18000 > spent
                         sleep 60
                         """#,
-                    deadline: 10,
                     least: 1
                 )
                 let details = results.values.map(\.detail)
@@ -123,7 +125,7 @@
 
             @Test
             func `a first build that has the whole time and does not end names the build`() async throws {
-                let results = try await Self.results(of: "sleep 60", deadline: 4, least: 1)
+                let results = try await Self.results(of: "echo 10 > spent; sleep 60", deadline: 10, least: 4)
                 #expect(results.count == 2)
                 #expect(results.values.allSatisfy { $0.detail.hasPrefix("the build did not end before the part's deadline: ") })
             }

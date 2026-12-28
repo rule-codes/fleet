@@ -63,7 +63,7 @@
         }
 
         package var container: Fleet.Application.Sweep.Container {
-            .init(image: image, packages: ["libsqlite3-dev"] + packages, naming: false, environment: environment, network: false, mounts: mounts)
+            .init(image: image, packages: ["libsqlite3-dev", "curl"] + packages, naming: false, environment: environment, network: false, mounts: mounts)
         }
 
         package mutating func run() async throws(Fleet::Fleet.Error) {

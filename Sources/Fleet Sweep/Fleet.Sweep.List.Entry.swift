@@ -30,8 +30,8 @@
             else { throw .configuration("the list holds a row with no repository, commit or role: \(json.serialize())") }
             let written = Swift.String(json["version"] as JSON?)
             let version = written.flatMap(Version.Semantic.init(parsing:))
-            guard written == nil || version != nil, role != .package || (version != nil && parts.count == 2) else {
-                throw .configuration("a version is semantic, and a package from outside is named as owner/name and has one: \(json.serialize())")
+            guard written == nil || version != nil, role != .package || parts.count == 2 else {
+                throw .configuration("a version is semantic, and a package from outside is named as owner/name: \(json.serialize())")
             }
             self.init(name: name, sha: sha, role: role, version: version)
         }

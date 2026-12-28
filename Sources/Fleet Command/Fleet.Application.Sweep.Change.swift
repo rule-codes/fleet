@@ -105,26 +105,24 @@
             return changes
         }
 
-        func lists(site: Swift.String = "https://github.com") async throws(Fleet::Fleet.Error) -> (before: Fleet::Fleet.Sweep.List, after: Fleet::Fleet.Sweep.List)? {
+        func lists(
+            site: Swift.String = "https://github.com",
+            asking: @escaping @Sendable (Swift.String) async -> Fleet.Application.Sweep.Fetch.Answer = Fleet.Application.Sweep.Fetch.answer
+        ) async throws(Fleet::Fleet.Error) -> (before: Fleet::Fleet.Sweep.List, after: Fleet::Fleet.Sweep.List)? {
             let heads = try Fleet.Application.Sweep.heads("\(work)/heads.json")
             let nodes = try Fleet.Application.Sweep.graph("\(work)/graph.json")
             let changes = try changes(among: heads)
-            let renames = Fleet.Application.Sweep.renames(in: heads)
+            var renames = Fleet.Application.Sweep.renames(in: heads)
             let names = changes.map(\.name)
             let rows = names.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion(Self.dependents(of: $1, among: nodes)) }
             guard !rows.isEmpty else { return nil }
-            var sides: [[Fleet::Fleet.Composition.Member]] = []
-            for (commit, commits) in [(before, changes.map(\.before)), (after, changes.map(\.after))] {
-                sides.append(
-                    try await Fleet.Application.Tag.members(
-                        names,
-                        at: zip(commits, changes).map { .init(sha: $0, owner: $1.owner) },
-                        tested: rows.intersection(names),
-                        in: "\(work)/change-\(commit)",
-                        site: site,
-                        renames: renames
-                    )
-                )
+            var sides = try await self.sides(of: changes, tested: rows.intersection(names), site: site, renames: renames)
+            let former = Self.strangers(among: sides.flatMap(\.self), at: heads, renamed: renames)
+            let present = await Fleet.Application.Sweep.Fetch.present(of: former, at: heads, asking: asking).present
+            if !present.isEmpty {
+                for (name, slug) in present.sorted(by: { $0.key < $1.key }) { print("\(name) is now \(slug)") }
+                renames = .init(renames.present.merging(present) { known, _ in known })
+                sides = try await self.sides(of: changes, tested: rows.intersection(names), site: site, renames: renames)
             }
             let taken = sides.joined().reduce(into: Swift.Set<Swift.String>()) { $0.formUnion($1.dependencies) }
             let needed = Self.needed(by: rows, and: nodes.map(\.name).filter { taken.contains($0.lowercased()) }, but: Swift.Set(names), among: nodes)
@@ -151,6 +149,28 @@
             return (try .init(earlier), try .init(later))
         }
 
+        private func sides(
+            of changes: [(name: Swift.String, owner: Swift.String, before: Swift.String, after: Swift.String)],
+            tested: Swift.Set<Swift.String>,
+            site: Swift.String,
+            renames: Fleet::Fleet.Sweep.Renames
+        ) async throws(Fleet::Fleet.Error) -> [[Fleet::Fleet.Composition.Member]] {
+            var sides: [[Fleet::Fleet.Composition.Member]] = []
+            for (commit, commits) in [(before, changes.map(\.before)), (after, changes.map(\.after))] {
+                sides.append(
+                    try await Fleet.Application.Tag.members(
+                        changes.map(\.name),
+                        at: zip(commits, changes).map { .init(sha: $0, owner: $1.owner) },
+                        tested: tested,
+                        in: "\(work)/change-\(commit)",
+                        site: site,
+                        renames: renames
+                    )
+                )
+            }
+            return sides
+        }
+
         private static func entry(
             _ name: Swift.String,
             at commit: Swift.String,
@@ -163,6 +183,26 @@
     }
 
     extension Fleet.Application.Sweep.Change {
+        static func strangers(
+            among members: [Fleet::Fleet.Composition.Member],
+            at heads: [Swift.String: Fleet.Application.Sweep.Head],
+            renamed renames: Fleet::Fleet.Sweep.Renames
+        ) -> [Swift.String] {
+            let organizations = Swift.Set((Fleet.organizations + heads.values.map(\.owner)).map { $0.lowercased() })
+            let held = Swift.Set(heads.map { "\($0.value.owner)/\($0.key)".lowercased() })
+            var strangers: Swift.Set<Swift.String> = []
+            for member in members {
+                for address in member.addresses {
+                    guard let slug = Fleet::Fleet.Repository.Slug(remote: address) else { continue }
+                    let name = slug.description.lowercased()
+                    if organizations.contains(slug.owner.lowercased()), !held.contains(name), renames.present[name] == nil {
+                        strangers.insert(name)
+                    }
+                }
+            }
+            return strangers.sorted()
+        }
+
         static func dependents(of name: Swift.String, among nodes: [Fleet::Fleet.Composition.Plan.Node]) -> Swift.Set<Swift.String> {
             var reached: Swift.Set<Swift.String> = [name]
             var next = [name]

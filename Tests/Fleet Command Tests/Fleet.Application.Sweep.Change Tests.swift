@@ -137,9 +137,11 @@
             var heads: [Swift.String] = []
             typealias Outside = Fleet.Application.Sweep.Outside.Test
             try await Outside.release("1.0.0", of: "log", in: "\(stage.root)/origin/acme")
+            try await Outside.release("1.0.0", of: "codec", in: "\(stage.root)/origin/acme")
+            let held = try await `Fleet.Application.Sweep.Pinned Tests`.commit(in: "\(stage.root)/origin/acme/codec")
             func fleet(_ name: Swift.String) -> Swift.String { ".package(url: \"https://github.com/rule-codes/\(name)\", branch: \"main\")" }
             let taken = [
-                ("app", [fleet("old-core"), fleet("side")]), ("core", [fleet("leaf"), ".package(url: \"file://\(stage.root)/origin/acme/log\", from: \"1.0.0\")"]), ("leaf", []), ("side", []),
+                ("app", [fleet("old-core"), fleet("side")]), ("core", [fleet("leaf"), ".package(url: \"file://\(stage.root)/origin/acme/log\", from: \"1.0.0\")", ".package(url: \"file://\(stage.root)/origin/acme/codec\", revision: \"\(held)\")"]), ("leaf", []), ("side", []),
             ]
             for (name, dependencies) in taken {
                 let sha = try await Outside.package(name, taking: dependencies, in: "\(stage.root)/origin/rule-codes")
@@ -173,6 +175,9 @@
                 #expect(list.entries.first { $0.name == "rule-works/hidden" }?.role == .row)
                 #expect(list.entries.first { $0.name == "side" }?.role == .outside)
                 #expect(list.entries.first { $0.name == "acme/log" }?.version?.description == "1.0.0")
+                let codec = list.entries.first { $0.name == "acme/codec" }
+                #expect(codec?.sha.description == held)
+                #expect(codec?.version == nil)
             }
 
             #expect(try await run("app", "--before", before, "--after", after).out == "no package takes app\nbefore=\nafter=\ndependents=0\n")
@@ -182,6 +187,60 @@
             }
             for name in ["gone", "acme/leaf", "/"] {
                 #expect(try await run(name, "--before", before, "--after", after, exit: 2).err.contains("the heads hold no repository \(name)"))
+            }
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `a former name that only the commit before the change writes is asked for, and composed as the present one`() async throws {
+            let work = try Listings.folder()
+            defer { Fleet.Application.Sweep.remove(work) }
+            typealias Outside = Fleet.Application.Sweep.Outside.Test
+            let origin = "\(work)/origin/rule-codes"
+            func fleet(_ name: Swift.String) -> Swift.String { ".package(url: \"https://github.com/rule-codes/\(name)\", branch: \"main\")" }
+            let core = try await Outside.package("core", taking: [], in: origin)
+            _ = try await Outside.package("leaf", taking: [fleet("core")], in: origin)
+            let manifest = "\(origin)/leaf/Package.swift"
+            let present = try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(manifest))
+            let former = present.replacing("rule-codes/core\"", with: "rule-codes/old-core\"").replacing("package: \"core\"", with: "package: \"old-core\"")
+            #expect(former != present)
+            try Fleet.Application.Compose.write(former, at: manifest)
+            let before = try await `Fleet.Application.Sweep.Pinned Tests`.commit(in: "\(origin)/leaf")
+            try Fleet.Application.Compose.write(present, at: manifest)
+            let after = try await `Fleet.Application.Sweep.Pinned Tests`.commit(in: "\(origin)/leaf")
+            let app = try await Outside.package("app", taking: [fleet("leaf")], in: origin)
+            try Fleet.Application.Compose.write(
+                Fleet.Application.Sweep.Heads.text([("app", app), ("core", core), ("leaf", after)].map { .init(name: $0.0, owner: "rule-codes", sha: $0.1) }),
+                at: "\(work)/heads.json"
+            )
+            try Fleet.Application.Compose.write(#"[{"name": "app", "deps": ["leaf"]}, {"name": "core"}, {"name": "leaf", "deps": ["core"]}]"#, at: "\(work)/graph.json")
+            var command = Fleet.Application.Sweep.Change()
+            command.repository = "leaf"
+            command.before = before
+            command.after = after
+            command.work = work
+            command.fleet = "\(work)/fleet"
+            let lists = try #require(
+                try await command.lists(site: "\(work)/origin") {
+                    $0 == "rule-codes/old-core" ? .address("https://github.com/rule-codes/core") : .lost
+                }
+            )
+            #expect(lists.before.repositories.map(\.name) == ["app", "core", "leaf"])
+            #expect(lists.before.versions.isEmpty)
+        }
+
+        @Test
+        func `a package from outside held by its commit is listed, and one held by a branch or of the fleet is refused`() throws {
+            let commit = Swift.String(repeating: "a", count: 40)
+            func resolved(_ location: Swift.String, state: Swift.String = "") -> Swift.String {
+                #"{"pins":[{"location":"https://github.com/\#(location)","state":{"revision":"\#(commit)"\#(state)}}],"version":3}"#
+            }
+            let list = try Fleet::Fleet.Sweep.List(try Fleet.Application.Tag.packages(in: resolved("acme/codec")))
+            #expect(try Fleet::Fleet.Sweep.List(json: list.text) == list)
+            #expect(list.entries.map(\.version) == [nil])
+            #expect(list.resolved.contains(commit))
+            #expect(!list.resolved.contains("\"version\":\"\""))
+            for refused in [resolved("acme/codec", state: #","branch":"main""#), resolved("rule-codes/meta")] {
+                #expect(throws: Fleet::Fleet.Error.self) { try Fleet.Application.Tag.packages(in: refused) }
             }
         }
 

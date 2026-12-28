@@ -52,9 +52,17 @@
 
         static func packages(in resolved: Swift.String) throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Sweep.List.Entry] {
             let pins = try Fleet::Fleet.Compare.Pins(json: resolved)
+            let organizations = Swift.Set(Fleet.organizations.map { $0.lowercased() })
             return try pins.pins.sorted { "\($0.key)" < "\($1.key)" }.map { slug, pin throws(Fleet::Fleet.Error) in
-                guard let version = pin.version else { throw .configuration("\(slug) resolved to no version, so no list can hold it") }
-                return .init(name: "\(slug)", sha: pin.revision, role: .package, version: version)
+                if pin.version == nil {
+                    guard !organizations.contains(slug.owner) else {
+                        throw .configuration("\(slug) resolved to no version, so no list can hold it: it is a repository of the fleet that the list does not hold")
+                    }
+                    guard pin.branch == nil else {
+                        throw .configuration("\(slug) resolved to no version, so no list can hold it: it is held by the branch \(pin.branch ?? ""), which moves")
+                    }
+                }
+                return .init(name: "\(slug)", sha: pin.revision, role: .package, version: pin.version)
             }
         }
     }

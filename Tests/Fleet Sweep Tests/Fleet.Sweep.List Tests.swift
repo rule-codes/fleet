@@ -60,7 +60,7 @@
 
         @Test(arguments: [
             "[]", "{", #"[{"name":"app","sha":"main","role":"row"}]"#, #"[{"name":"app","sha":"\#(commit("a"))","role":"else"}]"#,
-            #"[{"name":"app","sha":"\#(commit("a"))","role":"row","version":"main"}]"#, #"[{"name":"o/x","sha":"\#(commit("a"))","role":"package"}]"#,
+            #"[{"name":"app","sha":"\#(commit("a"))","role":"row","version":"main"}]"#, #"[{"name":"x","sha":"\#(commit("a"))","role":"package"}]"#,
             #"[{"name":"app","sha":"\#(commit("a"))","role":"row"},{"name":"rule-forks/app","sha":"\#(commit("b"))","role":"row"}]"#,
             #"[{"name":"a/../b","sha":"\#(commit("a"))","role":"row"}]"#,
         ])

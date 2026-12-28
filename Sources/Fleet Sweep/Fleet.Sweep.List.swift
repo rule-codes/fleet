@@ -69,7 +69,7 @@
                     ("identity", .string(entry.repository.lowercased())),
                     ("kind", .string("remoteSourceControl")),
                     ("location", .string("https://github.com/\(entry.name)")),
-                    ("state", .object([("revision", .string(entry.sha.description)), ("version", .string(entry.version?.description ?? ""))])),
+                    ("state", .object([("revision", .string(entry.sha.description))] + (entry.version.map { [("version", .string($0.description))] } ?? []))),
                 ])
             }
             return JSON.object([("pins", .array(pins)), ("version", .number(3))]).serialize() + "\n"

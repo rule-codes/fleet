@@ -34,7 +34,8 @@
                 pins[.init(owner: parts[0].lowercased(), name: parts[1].lowercased())] = Pin(
                     checkout: parts[1],
                     revision: revision,
-                    version: Swift.String(entry["state"]["version"] as JSON?).flatMap(Version.Semantic.init(parsing:))
+                    version: Swift.String(entry["state"]["version"] as JSON?).flatMap(Version.Semantic.init(parsing:)),
+                    branch: Swift.String(entry["state"]["branch"] as JSON?)
                 )
             }
             self.init(pins)

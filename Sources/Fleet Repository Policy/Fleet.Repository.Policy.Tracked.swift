@@ -38,12 +38,18 @@
             "`\(path)` (\(kind(of: path))) is a kind of file a library does not track; this repository's class is \(`class`). "
                 + "A library tracks Swift, README.md, LICENSE.md, LICENSE-COMMERCIAL.md, NOTICE.md, .gitignore, .spi.yml and YAML under "
                 + ".github, C, headers and module maps only in a target named … Shims, Migrations.lock only under Tests or in a "
-                + "target named … Schema, and Reasons.json and Standard.json only in Tests/Fixtures. Remove it, or fold what it holds into Swift."
+                + "target named … Schema, and data other than code only in a Fixtures or __Snapshots__ folder under Tests. "
+                + "Remove it, or fold what it holds into Swift."
         }
 
         static func `extension`(of name: Swift.String) -> Swift.String {
             guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return "" }
             return Swift.String(name[name.index(after: dot)...]).lowercased()
+        }
+
+        static func isData(_ components: [Swift.Substring], suffix: Swift.String) -> Swift.Bool {
+            guard components.count > 2, components.first == "Tests", !Admitted.code.contains(suffix) else { return false }
+            return components.dropFirst().dropLast().contains { Admitted.data.contains(Swift.String($0)) }
         }
 
         static func isAdmitted(_ path: Git.Path) -> Swift.Bool {
@@ -54,7 +60,7 @@
             if suffix == "swift" { return true }
             if Admitted.names.contains(name) { return true }
             if Admitted.root.contains(path) { return true }
-            if Admitted.fixtures.contains(path) { return true }
+            if isData(components, suffix: suffix) { return true }
             if components.first == ".github", Admitted.yaml.contains(suffix) { return true }
             if name == Admitted.lock, components.count > 2 {
                 if components[0] == "Tests" { return true }

@@ -5,5 +5,12 @@
     "claim": "unnoticeable",
     "reason": "The flush only moves the moment at which the printed lines leave the buffer: rule codes errors ends by returning from run() or by Process.Exit.normal, and both flush standard output, so the text and its order are the same. Swift Testing leaves the standard output of a test process unbuffered, so no test sees the moment either.",
     "writer": 9803
+  },
+  {
+    "place": "Sources/Fleet Command/Fleet.Application.Release.Make.swift push unseen",
+    "digest": "1b1678d960895766-23148368d50e0ea0",
+    "claim": "safe",
+    "reason": "clock.sleep(for:) takes every duration, and a cancelled wait throws, which push catches. push hands over only the six literals of its own list, 60 to 1920 seconds. Its one caller is made(clock:), and run() calls that with its default, a ContinuousClock.",
+    "writer": 9972
   }
 ]

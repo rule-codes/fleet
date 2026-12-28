@@ -193,6 +193,9 @@
                     #expect(ended.out.contains("the resolve of slow ended with \(Process.Status.exited(code: 124)); once more on a clean scratch folder\n"))
                     #expect(ended.out.contains("Please submit a bug report; once more\n"))
                     #expect(try fleet.calls(of: "twice", "build") == 2 && fleet.calls(of: "broken", "build") == 1)
+                    let tests = try fleet.stage.calls.filter { $0.hasPrefix("swift test ") }
+                    let bound = Fleet.Application.Test.bound().joined(separator: " ")
+                    #expect(!tests.isEmpty && tests.allSatisfy { $0.contains(bound) })
                     let mirrors = try fleet.stage.text("work/mirrors.json")
                     #expect(mirrors.contains("https://github.com/rule-codes/passes") && !mirrors.contains("unborn"))
                     #expect(try fleet.stage.text("work/fleet/passes/.swiftpm/configuration/mirrors.json") == mirrors)

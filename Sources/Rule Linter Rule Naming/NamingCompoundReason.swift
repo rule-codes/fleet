@@ -276,15 +276,10 @@
             if Naming.isBackticked(node.name) {
                 return
             }
-            if Naming.isTestScaffolding(Syntax(node), attributes: node.attributes) {
+            if Naming.isTestScaffolding(Syntax(node), attributes: node.attributes) || overrides(node.modifiers) {
                 return
             }
             let name = node.name.text
-            if name == "visitPost",
-                node.modifiers.contains(where: { $0.name.tokenKind == .keyword(.override) })
-            {
-                return
-            }
             guard isCompoundIdentifier(name) else {
                 return
             }
@@ -320,7 +315,7 @@
             if isInsideFunctionLikeContext(Syntax(node)) {
                 return
             }
-            if Naming.isTestScaffolding(Syntax(node), attributes: node.attributes) {
+            if Naming.isTestScaffolding(Syntax(node), attributes: node.attributes) || overrides(node.modifiers) {
                 return
             }
             for binding in node.bindings {
@@ -359,6 +354,10 @@
                 }
                 emit(reason, at: pattern.identifier.positionAfterSkippingLeadingTrivia)
             }
+        }
+
+        private func overrides(_ modifiers: DeclModifierListSyntax) -> Swift::Bool {
+            modifiers.contains { $0.name.tokenKind == .keyword(.override) }
         }
 
         private func isInsidePropertyWrapper(_ node: Syntax) -> Swift::Bool {

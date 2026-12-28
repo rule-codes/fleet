@@ -403,7 +403,7 @@
             }
             let arguments = made.arguments
             let list = arguments.joined(separator: ", ")
-            let owner = binding.owner ?? declaration.owner ?? ""
+            let owner = selecting(binding.owner ?? declaration.owner ?? "")
             let attempt = (declaration.throwing ? "try? " : "") + (declaration.isAsync ? "await " : "")
             let result = declaration.kind == .initializer ? owner : declaration.result.map(rewrite)
             if declaration.kind != .initializer, let result, isNonescapable(result) {
@@ -428,7 +428,7 @@
                 expression = "\(attempt)\(declaration.name)(\(list))"
 
             case .instanceFunction, .instanceProperty, .instanceSubscript:
-                guard let receiver = value(of: selecting(owner), depth: 0) else {
+                guard let receiver = value(of: owner, depth: 0) else {
                     return .failure(.init(declaration: entry(declaration), reason: "no value of \(declaration.owner ?? owner) to call it on"))
                 }
                 var base = "Self.\(receiver)"
@@ -1318,7 +1318,14 @@
         func selecting(_ type: Swift.String) -> Swift.String {
             let shadowing = types.shadowing
             guard !shadowing.isEmpty else { return type }
-            return Planner.substitute(type, bases: true) { path in shadowing[path].map { "\($0)::\(path)" } }
+            return Planner.substitute(type, bases: true) { path in
+                if let module = shadowing[path] { return "\(module)::\(path)" }
+                let components = path.split(separator: ".", maxSplits: 2)
+                guard !path.contains("::"), components.count > 1, let module = shadowing[Swift.String(components[0])],
+                    types.names("\(components[0]).\(components[1])")
+                else { return nil }
+                return "\(module)::\(path)"
+            }
         }
 
         func isNonescapable(_ result: Swift.String) -> Swift.Bool {

@@ -41,7 +41,7 @@
                     hash(into:) reaches, in the package and in its tests. Code under an #if that this platform does not \
                     compile is not broken; under a condition that the platform alone does not decide it is. All breaks are in one release build, each \
                     behind a number that the tests read from \(Rule::Rule.Break.Switch.variable). A break that the compiler refuses is dropped and the \
-                    build goes on. The tests first run \(Trial.rounds) times with nothing broken, and a test that fails now and then \
+                    build goes on. The tests first run \(Trial.rounds.count) times with nothing broken, and a test that fails now and then \
                     is printed as unsteady and left out, since its failure says nothing about a break. The tests then run once per break, stopped by a limit on processor time and by the \
                     clock; a stopped run has noticed the break. The limits follow from one run with nothing broken; a package whose tests take more than \
                     \(Trial.longest) seconds, one after another, is not measured. Each run has a fifth of the memory of the machine, unless the tests need more with nothing broken. What a run started \

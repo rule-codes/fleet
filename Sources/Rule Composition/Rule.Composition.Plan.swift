@@ -31,7 +31,8 @@
                         var set = closures[seed] ?? []
                         var total = weight(set)
                         let cap = Swift.max(budget, total)
-                        while chosen.count < most {
+                        let limit = total > budget ? Swift.min(most, Self.oversized) : most
+                        while chosen.count < limit {
                             let fitting = group == 3 ? rest.filter { !division.clash(closures[$0] ?? [], set) } : rest
                             guard var next = fitting.first else { break }
                             var cost = weight((closures[next] ?? []).subtracting(set))
@@ -56,6 +57,7 @@
     }
 
     extension Rule.Composition.Plan {
+        package static var oversized: Swift.Int { 10 }
     }
 
     extension Rule.Composition.Plan {

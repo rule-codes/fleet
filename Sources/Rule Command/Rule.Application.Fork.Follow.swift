@@ -172,7 +172,7 @@
                 "read the fork's check on that push: each gap it names is work on the fork",
             ]
             let all = (manifest ? ["apply the upstream's changes to its manifest to Package.swift, and commit"] : []) + steps
-            return ["next:"] + all.enumerated().map { "  \($0.offset + 1). \($0.element)" }
+            return ["next:"] + zip(1...5, all).map { "  \($0). \($1)" }
         }
     }
 #endif

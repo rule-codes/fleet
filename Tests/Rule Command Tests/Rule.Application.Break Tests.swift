@@ -203,10 +203,13 @@
             }
 
             static func measured(_ script: Swift.String, named name: Swift.String, longest: Swift.Int = 60) async throws -> Rule.Application.Break.Trial.Runner {
-                let copy = "\(try Rule.Application.Test.Required.here(json: false).root)/.build/break tests/\(name)"
+                let copy = "/tmp/rule-break-\(name)-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
+                defer { Rule.Application.Sweep.remove(copy) }
                 try Rule.Application.Compose.make(copy)
-                try Rule.Application.Compose.write("#!/bin/bash\n\(script)\n", at: "\(copy)/runner")
-                _ = try await Rule.Application.Sweep.Lint.run(["chmod", "+x", "\(copy)/runner"])
+                let made = try await Rule.Application.Sweep.Lint.run([
+                    "bash", "-c", "printf %s \"$1\" > \"$0\" && chmod +x \"$0\"", "\(copy)/runner", "#!/bin/bash\n\(script)\n",
+                ])
+                #expect(made.code == 0, "\(made.err)")
                 return try await Rule.Application.Break.Trial.measured(("\(copy)/runner", copy, [], 1, false), in: copy, .debug, longest: longest)
             }
 
@@ -219,6 +222,7 @@
                 #expect(slow.seconds >= 3)
                 #expect(slow.capped)
                 #expect(Rule.Application.Break.Trial.notice(slow, .debug) == nil)
+                #expect(Rule.Application.Break.Trial.notice(("/copy/runner", "", [], Rule::Rule.Limits.runaway, true), .debug) == nil)
                 let long = Rule.Application.Break.Trial.notice(("/copy/Slow Tests-test-runner", "", [], 330, true), .release)
                 #expect(
                     long

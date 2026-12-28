@@ -16,6 +16,8 @@
     }
 
     extension Rule.Application.Allocations.Source {
+        var folder: Swift.String { checkout ?? "." }
+
         var identity: Swift.String { location.map(Rule::Rule.Counted.Scratch.identity(of:)) ?? package }
     }
 #endif

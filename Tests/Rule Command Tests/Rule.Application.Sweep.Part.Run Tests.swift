@@ -49,6 +49,13 @@
                 return Swift.Dictionary(uniqueKeysWithValues: run.results.map { ($0.name, $0) })
             }
 
+            @Test func `a build of several repositories leaves a third of the time for its halves`() {
+                typealias Run = Rule.Application.Sweep.Part.Run
+                #expect(Run.share(of: 3600, building: 29, least: 300) == 2400)
+                #expect(Run.share(of: 3600, building: 1, least: 300) == 3600)
+                #expect(Run.share(of: 900, building: 29, least: 300) == 900)
+            }
+
             @Test
             func `a part whose build is killed is divided, and each half has a result of its own`() async throws {
                 let results = try await Self.results(

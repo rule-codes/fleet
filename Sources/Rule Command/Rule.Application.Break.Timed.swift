@@ -45,7 +45,7 @@
             limits: [Swift.String] = [],
             times: Swift.String,
             contained: Swift.Bool = false
-        ) async throws(Rule::Rule.Error) -> (code: Swift.Int, output: Swift.String, processor: Swift.Duration) {
+        ) async throws(Rule::Rule.Error) -> (code: Swift.Int, output: Swift.String, processor: Rule.Application.Break.Spent) {
             let ended = try await Rule.Application.Sweep.Lint.ended(
                 (contained ? ["setsid", "--wait", "bash", "-c", Self.contained, "bash"] : []) + ["bash", "-c", script, "bash", times] + limits + program
             )
@@ -62,11 +62,11 @@
             times: Swift.String,
             of program: Swift.String,
             ended: Process.Output
-        ) throws(Rule::Rule.Error) -> Swift.Duration {
+        ) throws(Rule::Rule.Error) -> Rule.Application.Break.Spent {
             let held: Swift.String
             do throws(Rule::Rule.Error) {
                 let text = try Rule.Application.Rename.text(at: Rule.Application.Compose.path(times))
-                if let processor = Rule::Rule.Limits.Cost.processor(text) { return processor }
+                if let processor = Rule::Rule.Limits.Cost.processor(text).flatMap(Rule.Application.Break.Spent.init) { return processor }
                 held = "the times file held \(Swift.String(reflecting: Swift.String(text.suffix(400))))"
             } catch {
                 held = "\(error)"

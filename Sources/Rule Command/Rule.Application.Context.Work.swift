@@ -44,7 +44,7 @@
                 let changed = try Rule.Application.Lint.Comparison(at: place.root, git: git).files
                 let own = changed.filter { path in
                     let package = place.package(changed: path)
-                    if let package, package != place.folder { elsewhere.insert(package.isEmpty ? "." : package) }
+                    if let package, package != place.folder { elsewhere.insert(package) }
                     return package == place.folder
                 }
                 guard own.isEmpty else {

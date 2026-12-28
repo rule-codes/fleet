@@ -18,7 +18,7 @@
     }
 
     extension Rule.Application.Benchmark {
-        static let runs = 5
+        static let runs: Swift.UInt64 = 5
 
         package static var configuration: Command::Command.Configuration {
             .init(
@@ -122,7 +122,7 @@
             } else if results.isEmpty {
                 print("empty: no test that matches \(filter) prints a line \"benchmark <name>: <number> ns per operation\"")
             } else {
-                let judged = results.count - count(.missing)
+                let judged = results.count { $0.verdict != .missing }
                 print(
                     "\(state.name): \(commits.after.prefix(12)) against \(commits.before.prefix(12)): \(judged) benchmarks judged, \(count(.slower)) slower, "
                         + "\(count(.faster)) faster, \(count(.same)) same, \(count(.noisy)) noisy; \(count(.missing)) only on one side"

@@ -45,7 +45,7 @@
                     shown: "rule codes compose --build (\(plan.members.count - removed.count) repositories)",
                     in: File.Directory(try Rule.Application.Compose.path(work)),
                     log: log,
-                    timeout: .seconds(remaining),
+                    timeout: .seconds(Self.share(of: remaining, building: plan.tested.count { !done.contains($0) }, least: least)),
                     silence: .seconds(command.silence),
                     watching: "\(composed)/logs"
                 )
@@ -123,6 +123,10 @@
             print("build: \(lost == nil ? "yes" : "no") after \(rounds) builds, \(seconds) s")
             if lost == nil { try weigh(composed) }
             return .init(seconds: seconds, rounds: rounds, lost: lost, apart: apart)
+        }
+
+        static func share(of remaining: Swift.Int, building repositories: Swift.Int, least: Swift.Int) -> Swift.Int {
+            repositories > 1 && remaining / 3 > least ? remaining / 3 * 2 : remaining
         }
 
         static func isOwn(_ detail: Swift.String) -> Swift.Bool {

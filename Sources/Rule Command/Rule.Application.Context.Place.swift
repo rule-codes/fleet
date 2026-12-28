@@ -31,7 +31,7 @@
             let top = try Self.canonical(try Rule.Application.Compose.path(root))
             let manifests = Swift.Set(
                 listed.filter { $0 == "Package.swift" || $0.hasSuffix("/Package.swift") }
-                    .filter { File.Path(checking: $0).map { File(top / $0).stat.isFile } ?? false }
+                    .filter { path in File.Path(checking: path).map { File(top / $0).stat.isFile } == true }
                     .map(Self.folder(of:))
             )
             var paths: [Swift.String] = []
@@ -41,7 +41,7 @@
             self.manifests = manifests
             self.paths = paths
             guard let first = paths.first else {
-                self.folder = Self.nearest(Self.local(current, in: top) ?? "", among: manifests)
+                self.folder = Self.local(current, in: top).flatMap { Self.nearest($0, among: manifests) }
                 return
             }
             let folder = Self.package(of: first, among: manifests)
@@ -75,7 +75,7 @@
                 if manifest == folder { return "" }
                 return manifest.hasPrefix(prefix) ? Swift.String(manifest.dropFirst(prefix.count)) : nil
             }
-            return Self.package(of: path, among: Swift.Set(nested)).map { $0.isEmpty ? folder ?? "" : prefix + $0 }
+            return Self.package(of: path, among: Swift.Set(nested)).flatMap { $0.isEmpty ? folder : prefix + $0 }
         }
 
         package static func named(_ folder: Swift.String?) -> Swift.String {
@@ -101,7 +101,7 @@
         }
 
         private static func folder(of path: Swift.String) -> Swift.String {
-            path.lastIndex(of: "/").map { Swift.String(path[..<$0]) } ?? ""
+            path.split(separator: "/").dropLast().joined(separator: "/")
         }
     }
 
@@ -112,8 +112,8 @@
             var present = whole
             while !File.System.Stat.exists(at: present), let above = File(present).parent?.path { present = above }
             let real = try canonical(present)
-            let resolved = whole.route(from: present).map { $0 == "." ? real : real / $0 } ?? whole
-            guard let local = local(resolved, in: top) else {
+            let resolved = whole.route(from: present).map { $0 == "." ? real : real / $0 }
+            guard let resolved, let local = local(resolved, in: top) else {
                 throw .configuration("\(stated) is not in the Git checkout at \(top)")
             }
             guard stated.hasSuffix("/") || File(resolved).stat.isDirectory else { return local }

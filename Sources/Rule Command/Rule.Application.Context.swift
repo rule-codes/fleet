@@ -104,7 +104,13 @@
     }
 
     extension Rule.Application.Context {
-        func answer(at directory: File.Path, asking address: Swift.String) async throws(Rule::Rule.Error) -> (text: Swift.String, code: Swift.Int32) {
+        typealias List = (Rule.Application.Lint.Setting) -> (_ kinds: [Rule::Rule.Source.Kind], _ brief: Swift.Bool) async throws(Rule::Rule.Error) -> Swift.String
+
+        func answer(
+            at directory: File.Path,
+            asking address: Swift.String,
+            listing list: List = Rule.Application.Lint.Setting.rules
+        ) async throws(Rule::Rule.Error) -> (text: Swift.String, code: Swift.Int32) {
             let part = try Part.stated(part)
             let place = try Place(at: directory, paths: paths)
             let graph = Self.graph(of: place)
@@ -122,7 +128,7 @@
             var rules: Swift.Result<Listing, Rule::Rule.Error>?
             if part != .texts {
                 do throws(Rule::Rule.Error) {
-                    rules = .success(try await Self.rules(for: work.kinds, in: place))
+                    rules = .success(try await Self.rules(for: work.kinds, in: place, listing: list))
                 } catch {
                     rules = .failure(error)
                 }
@@ -218,7 +224,11 @@
             return (text, code)
         }
 
-        private static func rules(for kinds: [Rule::Rule.Source.Kind], in place: Place) async throws(Rule::Rule.Error) -> Listing {
+        private static func rules(
+            for kinds: [Rule::Rule.Source.Kind],
+            in place: Place,
+            listing list: List
+        ) async throws(Rule::Rule.Error) -> Listing {
             guard place.folder != nil else {
                 return Listing(
                     text: "Lint judges a package, and there is none here. "
@@ -252,7 +262,7 @@
                 git: git
             )
             if inventory != nil { notes += setting.notes }
-            return Listing(listed: try await setting.rules(for: kinds, brief: true), notes: notes)
+            return Listing(listed: try await list(setting)(kinds, true), notes: notes)
         }
     }
 
@@ -263,12 +273,11 @@
                 output = try Self.fetched(address, query: checkout.bare.query)
             }
             guard case .exited(0) = output.status else {
-                let said =
-                    Swift.String(decoding: output.stderr ?? [], as: Swift.UTF8.self)
-                    .trimmingPrefix("curl: ").split(separator: "\n").first.map(Swift.String.init) ?? "\(output.status)"
+                let line = output.error.split(separator: "\n").first.map(Swift.String.init) ?? "\(output.status)"
+                let said = line.hasPrefix("curl: ") ? Swift.String(line.dropFirst("curl: ".count)) : line
                 throw .process("no guidance was received: \(address) did not answer: \(said)")
             }
-            return Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self)
+            return output.output
         }
 
         private static func fetched(_ address: Swift.String, query: Swift.String) throws(Rule::Rule.Error) -> Process.Output {

@@ -473,6 +473,9 @@
         #expect(lines.count == 4)
         #expect(lines[3].contains("2 errors, 1 warnings, 0 notes"))
 
+        let warned = `Policy Report`.report(findings: [`Policy Report`.finding(.warning)])
+        #expect(!Lint.errors(in: warned, root: root, only: same))
+
         let control = `Policy Report`.report(controlFinding: true)
         #expect(Lint.errors(in: control, root: root, only: other))
         #expect(Lint.lines(control, root: root, only: other, overruns: [], subject: "s", exitCode: 1).count == 2)

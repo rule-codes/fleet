@@ -82,7 +82,6 @@
                 return try await judge(subject, checkout, work: work, traits: traits)
             } catch {
                 let clone = "\(work)/original-build"
-                Rule.Application.Sweep.remove(clone)
                 try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
                     try Rule.Application.Fork.clone(subject.upstream, at: subject.matches, to: clone)
                 }
@@ -108,9 +107,7 @@
             let report = "\(work)/xunit"
             if !traits.isEmpty { print("the tests run once more, with the traits \(traits.joined(separator: ", ")) on") }
             let laid = try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
-                for stale in [logs, "\(work)/originals", "\(report).xml", "\(report)-swift-testing.xml"] {
-                    Rule.Application.Sweep.remove(stale)
-                }
+                for stale in [logs, "\(work)/originals"] { Rule.Application.Sweep.remove(stale) }
                 try Rule.Application.Compose.make(logs)
                 return try Self.lay("\(checkout)", with: upstream, at: matches, clone: clone, into: package)
             }

@@ -249,7 +249,7 @@
             clone: Swift.String,
             into package: Swift.String
         ) throws(Rule::Rule.Error) -> Laid {
-            for stale in [package, clone] { Rule.Application.Sweep.remove(stale) }
+            Rule.Application.Sweep.remove(package)
             try Rule.Application.Compose.make(package)
             let theirs = try Self.lay(upstream, at: version, to: clone)
             let ours = try Self.tests(of: checkout)

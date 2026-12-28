@@ -140,6 +140,16 @@
         }
 
         @Test
+        func `a repository of which a failed run shows only some tests runs alone too`() async throws {
+            var part = try Tested()
+            try await part.add("alpha", ["Alpha_Tests.S/a()", "Alpha_Tests.S/b()"], alone: "ran 2")
+            try await part.add("beta", ["Beta_Tests.S/c()"], alone: "ran 1")
+            try part.stage.write("pass 'Alpha_Tests.S/a()'; fail 'Beta_Tests.S/c()'; close; exit 1\n", to: "answers/Alpha")
+            _ = try await part.sweep()
+            #expect(try part.results()["alpha"]?.attempts?.map(\.kind) == [.shared, .passed])
+        }
+
+        @Test
         func `tests too many for one filter run in two, and their logs and counts are taken together`() async throws {
             var part = try Tested()
             let long = Swift.String(repeating: "x", count: 100)

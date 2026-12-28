@@ -96,6 +96,7 @@
             done
             state() { printf '{"name":"%s","state":"%s","detail":"%s"}\\n' "$1" "$2" "$3" >> "$into/results.jsonl"; }
             mkdir -p "$into/logs"
+            cp "$TMPDIR/declared" "$into/tests.jsonl"
             number=$(($(cat "$TMPDIR/answers/.compose" 2> /dev/null || echo 0) + 1))
             mkdir -p "$TMPDIR/answers"; echo "$number" > "$TMPDIR/answers/.compose"
             if [ -e "$TMPDIR/answers/compose-$number" ]; then . "$TMPDIR/answers/compose-$number"; exit 0; fi
@@ -141,7 +142,7 @@
             try stage.write("[\(nodes.joined(separator: ",\n"))]\n", to: "work/graph.json")
             let part = #"{"id": "p", "tested": [\#(quoted(tested ?? members))], "members": [\#(quoted(members))], "files": 1}"#
             try stage.write(#"{"parts": [\#(part)]}"#, to: "work/plan.json")
-            try stage.write(modules.joined(separator: "\n"), to: "work/composed/tests.jsonl")
+            try stage.write(modules.joined(separator: "\n"), to: "declared")
             if try !stage.exists("answers/list") { try stage.write("cat \"$TMPDIR/listed\"\n", to: "answers/list") }
             try stage.write(listed.joined(separator: "\n") + "\n", to: "listed")
         }

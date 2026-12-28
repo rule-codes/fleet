@@ -69,7 +69,7 @@
         ) async throws(Rule::Rule.Error) -> Self {
             let events = "\(log).events"
             let running = Rule.Application.Compose.running(of: log)
-            for stale in [events, running, "\(report).xml", "\(report)-swift-testing.xml"] {
+            for stale in ["\(report).xml", "\(report)-swift-testing.xml"] {
                 Rule.Application.Sweep.remove(stale)
             }
             let run = try await Rule.Application.Compose().swift(

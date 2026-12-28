@@ -346,7 +346,7 @@
                 #expect(listed == ["Slug.Slug/Test/`a slug folds`()", "Slug_Tests.Other/`b`()"])
                 let modules = ["Slug_Tests"]
                 let keys = Rule.Application.Sweep.Part.Run.keys(modules, listed: listed, among: Swift.Set(modules))
-                let filter = try Regex(Rule.Application.Sweep.Part.Run.filter(keys))
+                let filter = try Regex(Rule.Application.Sweep.Part.Run.filters(keys, listed: listed, limit: 64_000).joined())
                 #expect(listed.allSatisfy { $0.firstMatch(of: filter) != nil })
                 #expect("Slugs.Slug/Test/`c`()".firstMatch(of: filter) == nil)
             }

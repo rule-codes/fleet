@@ -91,6 +91,7 @@
             let listed = ["A_Tests.S/a()", "A_Tests.T/b()", "B_Tests.S/c()"]
             #expect(Run.filters(["A_Tests", "B_Tests"], listed: listed, limit: 42) == [#"^(A_Tests\.|B_Tests\.)"#])
             #expect(Run.filters(["A_Tests", "B_Tests"], listed: listed, limit: 41) == [#"^(A_Tests\.)"#, #"^(B_Tests\.)"#])
+            #expect(Run.filters(["A_Tests"], listed: listed, limit: 28) == [#"^(A_Tests\.)"#])
             #expect(Run.filters(["A_Tests"], listed: listed, limit: 27) == [#"^(A_Tests[./]S(/|$))"#, #"^(A_Tests[./]T(/|$))"#])
             #expect(Run.filters(["A_Tests", "C_Tests"], listed: listed, limit: 27) == [#"^(A_Tests[./]S(/|$))"#, #"^(A_Tests[./]T(/|$)|C_Tests\.)"#])
             #expect(Run.filters(["C_Tests"], listed: listed, limit: 0) == [#"^(C_Tests\.)"#])

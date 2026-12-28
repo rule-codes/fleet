@@ -37,6 +37,13 @@
                 )
             }
 
+            @Test
+            func `the work folder is made where it is not there yet`() throws {
+                let stage = try Rule.Application.Stage()
+                #expect(try Rule.Application.Sweep.Part.absolute("\(stage.root)/new/work") == "\(stage.root)/new/work")
+                #expect(try stage.exists("new/work"))
+            }
+
             typealias Run = Rule.Application.Sweep.Part.Run
 
             static let chunk = [(name: "alpha", modules: ["Alpha_Tests"]), (name: "beta", modules: ["Beta_Tests"])]
@@ -91,7 +98,7 @@
                 #expect(Run.key(listed: "Chart.Chart/Bar/Test/`a/b of a bar`()", among: keys) == "Chart.Chart.Bar.Test")
                 #expect(Run.key(listed: "Chart_Tests.Suite/a()", among: keys) == "Chart_Tests")
                 #expect(Run.key(of: "Chart.Chart.Bar.Test", among: keys) == "Chart.Chart.Bar.Test")
-                #expect(Run.filter(["Chart_Tests", "Chart.Chart.Bar.Test"]) == #"^(Chart_Tests\.|Chart[./]Chart[./]Bar[./]Test/)"#)
+                #expect(Run.filters(["Chart_Tests", "Chart.Chart.Bar.Test"], listed: [], limit: 0) == [#"^(Chart_Tests\.|Chart[./]Chart[./]Bar[./]Test/)"#])
                 let report = #"<testsuite><testcase classname="Chart.Chart.Bar.Test" name="a()" time="1"></testcase><testcase classname="Chart_Tests.Suite" name="b()"></testcase></testsuite>"#
                 let read = Rule.Sweep.XUnit(reports: [report]) { Run.key(of: Swift.String($0), among: keys) }
                 #expect(read.modules["Chart.Chart.Bar.Test"]?.tests == 1)
@@ -133,7 +140,7 @@
                     }
                     #expect(!listed.contains { matched[$0] != 1 })
                 }
-                #expect(Run.filters(keys, listed: Self.listed, limit: 64_000) == [Run.filter(keys)])
+                #expect(Run.filters(keys, listed: Self.listed, limit: 64_000).count == 1)
             }
 
             @Test

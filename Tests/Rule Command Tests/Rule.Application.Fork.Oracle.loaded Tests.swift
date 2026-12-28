@@ -148,6 +148,29 @@
             #expect(try judged.runs("run-original") == 0)
         }
 
+        @Test(arguments: [
+            ("apart", "[ -z \"$filters\" ] && { echo 'Fatal error: gone'; exit 132; }; failing='M_Tests.S/a()'"), ("alone", "failing='M_Tests.S/a()'"),
+            ("again", beside("M_Tests.S/a()", on: "fork")),
+        ])
+        func `what a test writes when it runs apart, alone or again is shown with its failure`(run: Swift.String, answer: Swift.String) async throws {
+            let error = "/w/T.swift:1: error: M_Tests.S.a() : it broke \(run)"
+            let judged = try await Judged(answers: ["run-fork": "\(answer)\ncase \"$events\" in */\(run)-*) selected 'M_Tests.S/a()' && echo '\(error)' ;; esac"])
+            #expect(try await judged.judge(exit: 1).contains("  M_Tests.S.a() says: \(error)"))
+        }
+
+        @Test
+        func `a test that in the original fails for the spread of its times alone, beside the other failed tests, is a gap`() async throws {
+            let spread = "The relative standard deviation of the measurements is 10.1% which is higher than the max allowed of 10.0%."
+            let answer = """
+                case "$events" in */together-original-*)
+                    selected 'M_Tests.S/a' && { echo "/w/T.swift:1: error: M_Tests.S.a : failed: \(spread)"; failing='M_Tests.S/a'; } ;;
+                esac
+                """
+            let judged = try await Judged(["M_Tests.S/a", "M_Tests.S/b()"], answers: ["run": Self.beside("M_Tests.S/a M_Tests.S/b()", on: "fork") + "\n" + answer])
+            _ = try await judged.judge(exit: 1)
+            #expect(try judged.gaps().count == 2)
+        }
+
         @Test
         func `more than fifty failed tests do not run alone`() async throws {
             let tests = (0..<51).map { "M_Tests.S/t\($0)()" }

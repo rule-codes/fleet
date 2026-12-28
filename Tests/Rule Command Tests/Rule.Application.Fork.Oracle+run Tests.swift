@@ -1,6 +1,8 @@
 #if Command && !os(Windows)
+    import File_System
     import JSON
     import Rule
+    import Rule_Fork
     import Standard_Library_Extensions_Test_Support
     import Testing
 
@@ -116,6 +118,7 @@
             #expect(lines.contains("  | -x") && lines.contains("  | +ours"))
             #expect(try judged.gaps() == ["compile Tests/M Tests/New.swiftx: cannot find 'x' in scope"])
             #expect(lines.contains { $0.contains(": 1 test files set aside in 4 builds, ") })
+            #expect(try judged.stage.text("work/rule-forks-a-m/original/Tests/M Tests/Old.swift") == "ours\n")
             let stopped = try await Judged(answers: ["tests": "echo \"$PWD/Sources/M/M.swift:1:2: error: no\"; exit 1"])
             #expect(
                 try await stopped.judge(exit: 2).contains {
@@ -186,12 +189,15 @@
             #expect(try judged.runs("tests-original") == 0)
             #expect(try judged.stage.text("work/rule-forks-a-m/package/Tests/M Tests/T.swift").contains("let a = 2"))
             #expect(try judged.stage.text("work/rule-forks-a-m/package/Tests/Own.txt") == "own\n")
+            for folder in ["Tests", "Tests/M Tests"] {
+                #expect(!File(try Rule.Application.Compose.path("\(judged.work)/package/\(folder)")).stat.isSymlink)
+            }
         }
 
         @Test
         func `an original that builds only without its pins is laid once more without them`() async throws {
             let pinned = ["Package.resolved": "{}", "Tests/M Tests/T.swift": "import Testing\n"]
-            let failing = "[ -e Package.resolved ] && { echo \"$PWD/Sources/M/M.swift:1:2: error: old\"; exit 1; }"
+            let failing = "[ -e Package.resolved ] && { touch left; echo \"$PWD/Sources/M/M.swift:1:2: error: old\"; exit 1; }"
             let judged = try await Judged(original: pinned, answers: ["build-original": failing], before: nil)
             #expect(
                 try await judged.judge().contains(
@@ -199,10 +205,37 @@
                 )
             )
             #expect(try judged.runs("build-original") == 2)
+            #expect(try !judged.stage.exists("work/rule-forks-a-m/original/left"))
             let tests = try await Judged(original: pinned, answers: ["tests-original": failing, "run": "failing='M_Tests.S/a()'"], before: Judged.green)
             let lines = try await tests.judge()
             #expect(lines.contains { $0.hasPrefix("the original does not build with the versions its Package.resolved pins (") })
             #expect(try tests.runs("tests-original") == 2)
+            #expect(try !tests.stage.exists("work/rule-forks-a-m/original/left"))
+        }
+
+        @Test
+        func `what an earlier run left in the work folder has no part in the next`() async throws {
+            let judged = try await Judged()
+            for file in ["originals/old", "logs/old.log", "package/old"] { try judged.stage.write("old\n", to: "work/rule-forks-a-m/\(file)") }
+            let failed = #"<testsuites><testsuite><testcase classname="M_Tests.S" name="a()"><failure message="old"></failure></testcase></testsuite></testsuites>"#
+            try judged.stage.write(failed, to: "work/rule-forks-a-m/xunit.xml")
+            #expect(try await judged.judge().contains("the original's tests: 3 listed, 3 ran, 3 passed, 0 failed, 0 skipped, 0 not measured"))
+            #expect(try judged.runs("run-fork") == 1)
+            for file in ["originals/old", "logs/old.log", "package/old"] { #expect(try !judged.stage.exists("work/rule-forks-a-m/\(file)")) }
+        }
+
+        @Test
+        func `a test target with a dot in its name is renamed in each copy, and the fork's own manifest is left as it is`() async throws {
+            let dotted = Judged.manifest.replacing("M Tests", with: "M.Tests")
+            let files = ["Package.swift": dotted, "Tests/M.Tests/T.swift": "import Testing\n"]
+            let judged = try await Judged(
+                original: files, fork: files, answers: ["build-original": "echo \"$PWD/Sources/M/M.swift:1:2: error: no\"; exit 1"], before: nil
+            )
+            _ = try await judged.judge()
+            for copy in ["upstream", "original", "package"] {
+                #expect(try judged.stage.text("work/rule-forks-a-m/\(copy)/Package.swift") == dotted + Rule.Fork.Oracle.Adopted.undotted)
+            }
+            #expect(try judged.stage.text("checkout/Package.swift") == dotted)
         }
 
         @Test

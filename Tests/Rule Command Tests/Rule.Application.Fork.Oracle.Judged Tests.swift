@@ -33,6 +33,7 @@
             #expect(lines.contains { $0.contains(" test files set aside in 2 builds, ") })
             let manifest = try judged.stage.text("work/rule-forks-a-m/traits/package/Package.swift")
             #expect(manifest.contains(#".default(enabledTraits: ["A", "B"])"#))
+            #expect(try judged.stage.text("work/rule-forks-a-m/traits/original/Package.swift").contains(#".default(enabledTraits: ["A", "B"])"#))
             #expect(try !judged.stage.text("work/rule-forks-a-m/package/Package.swift").contains("package.traits ="))
         }
 
@@ -77,6 +78,7 @@
                     "the original does not build with A, B on, so its tests do not run that way: Sources/M/M.swift:1:2: error: no"
                 )
             )
+            #expect(try judged.stage.text("work/rule-forks-a-m/traits/original-build/Package.swift").contains(#".default(enabledTraits: ["A", "B"])"#))
             #expect(lines.contains("the original does not build with A on, so its tests do not run that way: Sources/M/M.swift:1:2: error: no"))
             #expect(lines.contains("the original's tests ran with the default traits; the counts are those with the default traits"))
         }

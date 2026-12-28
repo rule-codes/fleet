@@ -19,7 +19,7 @@
             var part = try Tested()
             part.state("unfetched", sha: "")
             try await part.add("above", node: #""deps": ["unfetched"]"#)
-            try await part.add("higher", node: #""deps": ["above", "unfetched"]"#)
+            try await part.add("higher", node: #""deps": ["above"]"#)
             try await part.add("closed")
             part.heads[3] = part.heads[3].replacing("}", with: #", "unreadable": true}"#)
             part.state("unformed", sha: Swift.String(repeating: "b", count: 40))
@@ -107,10 +107,78 @@
             #expect(call.contains(" --without-traits a --default-traits --build --platform linux --configuration release --rounds 7 "))
             #expect(!call.contains("gone"))
             #expect(try part.calls("swift", containing: "test --skip-build -c release -Xswiftc -enable-testing --list-tests").count == 1)
-            #expect(ended.out.contains("build: yes after 2 builds, "))
+            #expect(ended.out.contains("build: yes after 2 builds, ") && ended.out.contains("\ntests: "))
             let timing = try JSON.parse(part.stage.text("work/timing-p.json"))
             #expect(Swift.Int(timing["rounds"]) == 2)
             #expect(try part.stage.text("work/measures-p.jsonl").contains(#""measures":[{"suite":"A","metric":"compile","value":12}]"#))
+        }
+
+        @Test
+        func `a repository built apart takes along what built, and leaves out the tests that did not compile`() async throws {
+            var part = try Tested()
+            for name in ["untests", "refused", "below"] { try await part.add(name) }
+            try await part.add("apart", ["Apart_Tests.S/a()"], node: #""deps": ["untests", "refused", "below"]"#, chunk: "pass 'Apart_Tests.S/a()'; close; ran 1")
+            try await part.add("a", ["A_Tests.S/a()"], chunk: Self.passing)
+            try part.stage.write(
+                """
+                state a green; state untests red 'its tests do not compile: x'; state refused notrun 'its manifest is refused: x'
+                state below notbuilt 'it depends on x'; state apart notrun 'it cannot stand in one graph with the packages beside it: x'
+
+                """,
+                to: "answers/compose-1"
+            )
+            _ = try await part.sweep()
+            #expect(try part.said("apart") == "green: its tests pass")
+            let calls = try part.calls("rule")
+            #expect(calls.count == 2)
+            #expect(calls.last?.contains("/fleet/untests --without-tests untests ") == true)
+            #expect(calls.last?.contains("/fleet/refused") == false && calls.last?.contains("/fleet/below") == false)
+        }
+
+        @Test
+        func `a refused manifest is the result of its own repository, and the others are not built again without it`() async throws {
+            var part = try Tested()
+            for name in ["a", "b"] { try await part.add(name) }
+            try part.stage.write("state a notrun 'its manifest is refused: x'; state b notrun 'nothing'; exit 1\n", to: "answers/compose")
+            _ = try await part.sweep()
+            #expect(try part.said("a") == "notrun: its manifest is refused: x" && part.said("b") == "notrun: nothing")
+            #expect(try part.calls("rule").count == 1)
+        }
+
+        @Test
+        func `a build reads no result that an earlier one left`() async throws {
+            var part = try Tested()
+            try await part.add("a", ["A_Tests.S/a()"], chunk: Self.passing)
+            try part.stage.write(#"{"name":"a","state":"red","detail":"old"}"# + "\n", to: "work/composed/results.jsonl")
+            _ = try await part.sweep()
+            #expect(try part.said("a") == "green: its tests pass")
+        }
+
+        @Test
+        func `each result is measured with the versions of the build it comes from`() async throws {
+            func resolved(_ digit: Swift.String) -> Swift.String {
+                let pin = #"{"location":"https://github.com/swiftlang/swift-syntax","state":{"revision":"\#(Swift.String(repeating: digit, count: 40))"}}"#
+                return "echo '{\"pins\":[\(pin)]}' > \"$into/Package.resolved\"; "
+            }
+            var part = try Tested()
+            for name in ["a", "b"] { try await part.add(name, node: #""outside": ["swiftlang/swift-syntax"]"#) }
+            try part.stage.write(
+                resolved("1") + "state a red 'its sources do not compile: x'; state b notrun 'it cannot stand in one graph with the packages beside it: x'; exit 1\n",
+                to: "answers/compose-1"
+            )
+            try part.stage.write(resolved("2") + "state b red 'its sources do not compile: x'; exit 1\n", to: "answers/compose")
+            _ = try await part.sweep()
+            let measured = try ["a", "b"].map { try #require(try part.results()[$0]?.measurement).outside }
+            #expect(measured[0] != measured[1])
+        }
+
+        @Test
+        func `with a minute left no run is shared, and each repository's tests run alone`() async throws {
+            var part = try Tested()
+            try await part.add("a", ["A_Tests.S/a()"], chunk: Self.passing, alone: "ran 1")
+            _ = try await part.go(deadline: 60, least: 1)
+            #expect(try part.results()["a"]?.attempts?.map(\.kind) == [.shared, .passed])
+            #expect(try part.calls("swift", containing: "--filter").count == 1)
         }
 
         @Test

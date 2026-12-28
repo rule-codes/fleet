@@ -142,20 +142,16 @@
             var entries: [(name: Swift.String, modules: [Swift.String], tests: [Swift.String], product: Swift.String?)] = []
             for group in groups {
                 for entry in group.entries {
-                    let tests = group.product == nil ? Self.lines(listed, of: entry.modules) : group.listed
+                    let tests = Self.lines(group.listed, of: entry.modules)
                     entries.append((entry.name, entry.modules, tests, group.product))
                     print("listed \(entry.name): \(tests.count) tests")
                 }
             }
-            let common = Swift.Set(entries.filter { $0.product == nil }.flatMap(\.modules))
-            var failing: Swift.Set<Swift.String> = []
-            var ran: Swift.Set<Swift.String> = []
             var partial: Swift.Set<Swift.String> = []
             var reports: [Swift.String: [Swift.String]] = [:]
             var told: [Swift.String: Sweep::Sweep.Attempt] = [:]
             var texts: [Swift.String: Swift.String] = [:]
-            var whole: [Swift.Int: Swift.Bool] = [:]
-            var chunks: [Swift.String: Swift.Int] = [:]
+            var whole: Swift.Set<Swift.String> = []
             for (offset, group) in groups.enumerated() {
                 let chunk = group.entries
                 let number = offset + 1
@@ -171,51 +167,32 @@
                     in: composed,
                     timeout: limit
                 )
-                let names = chunk.map(\.name)
-                ran.formUnion(names)
                 texts[group.product ?? "", default: ""] += run.text + "\n"
                 print("chunk \(number): \(chunk.count) repositories, \(run.status) after \((Swift.ContinuousClock.now - started).components.seconds) s")
                 reports[group.product ?? "", default: []] += run.reports
-                if run.status != .exited(code: 0) {
-                    partial.formUnion(Self.cut(chunk, listed: group.listed, reports: run.reports))
-                }
                 if case .exited(code: 0) = run.status {
                     let expected = group.listed.count
-                    if expected > 0, Rule::Rule.Composition.Log.tests(in: run.text) == expected, let proof = Rule::Rule.Sweep.Proof(log: run.text) {
-                        whole[number] = proof == .tests(ran: expected, passed: expected)
+                    if expected > 0, Rule::Rule.Composition.Log.tests(in: run.text) == expected,
+                        Rule::Rule.Sweep.Proof(log: run.text) == .tests(ran: expected, passed: expected)
+                    {
+                        whole.formUnion(chunk.map(\.name))
                     }
-                    for name in names { chunks[name] = number }
                     continue
                 }
-                let signs = ["✘", ": error: ", "Fatal error", "Assertion failed", "Precondition failed", "exited with signal", "crashed"]
-                let unmeasured = Rule::Rule.Composition.Log.unmeasured(in: run.text)
-                var failures = Rule::Rule.Composition.Log.plain(run.text).split(separator: "\n").filter { line in
-                    signs.contains { line.contains($0) } && !Rule::Rule.Composition.Log.isSpread(line, of: unmeasured)
-                }
+                partial.formUnion(Self.cut(chunk, listed: group.listed, reports: run.reports))
                 for (name, attempt) in try Self.told(by: run.text, among: chunk, listed: group.listed, fleet: fleet) { told[name] = attempt }
-                var timedOut = false
-                if case .signaled = run.status, Self.silent(run.text) {
-                    timedOut = true
-                    let test = Self.started(in: run.text)
-                    failures.append("the chunk's run wrote no output for \(command.silence) s")
-                    if let test, let place = Self.place(of: test, among: chunk, listed: group.listed) {
-                        told[place.name] = .init(kind: .limit, detail: "a test hangs: no output for \(command.silence) s after \(test) started", tests: [place.test])
-                    }
-                } else if case .signaled = run.status {
-                    timedOut = true
-                    failures.append("the chunk's run did not end within \(limit) s")
+                if case .signaled = run.status, Self.silent(run.text), let test = Self.started(in: run.text),
+                    let place = Self.place(of: test, among: chunk, listed: group.listed)
+                {
+                    told[place.name] = .init(kind: .limit, detail: "a test hangs: no output for \(command.silence) s after \(test) started", tests: [place.test])
                 }
-                guard !failures.isEmpty else { continue }
-                let named = try Self.named(by: failures, among: names, fleet: fleet)
-                if !timedOut, !named.isEmpty { failing.formUnion(named) } else { failing.formUnion(names) }
             }
             for entry in entries {
                 let theirs = Swift.Set(entry.modules)
                 let own = entry.tests
                 let scope = entry.product ?? ""
-                let known = entry.product == nil ? common : theirs
                 let written = reports[scope, default: []]
-                let xunit = Rule::Rule.Sweep.XUnit(reports: written) { Self.key(of: Swift.String($0), among: known) }
+                let xunit = Rule::Rule.Sweep.XUnit(reports: written) { Self.key(of: Swift.String($0), among: theirs) }
                 let names = forwarded[entry.name] ?? [:]
                 unpassed[entry.name] = Self.unpassed(in: texts[scope, default: ""], reports: written, of: own, forwarded: names)
                 let counts = entry.modules.compactMap { xunit.modules[$0] }
@@ -223,12 +200,10 @@
                 if isWhole, counts.allSatisfy({ $0.failed == 0 }), !partial.contains(entry.name) {
                     let longest = counts.reduce(0) { Swift.max($0, $1.longest) }
                     say(entry.name, .green, "its tests pass", proof: .init(modules: counts), seconds: longest)
-                } else if !isWhole, !own.isEmpty, ran.contains(entry.name), !failing.contains(entry.name),
-                    chunks[entry.name].flatMap({ whole[$0] }) == true
-                {
+                } else if !isWhole, !own.isEmpty, whole.contains(entry.name) {
                     say(entry.name, .green, "its tests pass (its chunk's run, without a report)", proof: .tests(ran: own.count, passed: own.count))
                 } else {
-                    let messages = Swift.Dictionary(grouping: Rule::Rule.Sweep.XUnit.failures(in: written)) { Self.key(of: $0.suite, among: known) }
+                    let messages = Swift.Dictionary(grouping: Rule::Rule.Sweep.XUnit.failures(in: written)) { Self.key(of: $0.suite, among: theirs) }
                     let failures = entry.modules.flatMap { messages[$0] ?? [] }
                     let first: Sweep::Sweep.Attempt =
                         if let message = failures.first {
@@ -244,7 +219,7 @@
                     attempts[entry.name, default: []].append(first)
                     if !late {
                         let before = Rule::Rule.Sweep.XUnit.outcomes(in: written).filter {
-                            theirs.contains(Self.key(of: Swift.String($0.key.prefix { $0 != "/" }), among: known))
+                            theirs.contains(Self.key(of: Swift.String($0.key.prefix { $0 != "/" }), among: theirs))
                         }
                         try await alone(
                             entry.name,
@@ -358,10 +333,6 @@
             return key(of: (suite.isEmpty ? line : Swift.String(suite)).split(separator: "/", omittingEmptySubsequences: false).joined(separator: "."), among: keys)
         }
 
-        static func filter(_ keys: [Swift.String]) -> Swift.String {
-            "^(\(keys.map(alternative).joined(separator: "|")))"
-        }
-
         private static func alternative(_ key: Swift.String) -> Swift.String {
             escaped(key) + (key.contains(".") ? "/" : "\\.")
         }
@@ -393,7 +364,6 @@
             func size(_ lines: some Swift.Sequence<Swift.String>) -> Cardinal {
                 lines.reduce(.zero) { $0.add.saturating(Cardinal(UInt(clamping: $1.utf8.count))).add.saturating(.one) }
             }
-            guard size(tests.values.joined()) > limit else { return [filter(keys)] }
             var pieces: [(pattern: Swift.String, size: Cardinal)] = []
             for key in keys {
                 let lines = tests[key, default: []]
@@ -688,7 +658,8 @@
         private static func word(in line: Swift.Substring, from open: Swift.String, to close: Swift.String) -> Swift.String? {
             guard let start = line.firstRange(of: open) else { return nil }
             let rest = line[start.upperBound...]
-            return rest.firstRange(of: close).map { Swift.String(rest[..<$0.lowerBound]) }
+            guard let end = rest.firstRange(of: close) else { return nil }
+            return Swift.String(rest[..<end.lowerBound])
         }
 
         static func place(
@@ -823,7 +794,6 @@
             let toolchain = Sweep::Sweep.Toolchain(part: plan.id, swift: measuring.compiler, image: command.image)
             try Rule.Application.Compose.write(toolchain.json.serialize() + "\n", at: "\(work)/toolchain-\(plan.id).json")
             let fleet = "\(work)/fleet"
-            try Rule.Application.Compose.make(fleet)
             let failed = await Rule.Application.Sweep.fetch(plan.members, heads: heads, into: fleet)
             for failure in failed {
                 print("fetch failed: \(failure.name): \(failure.error)")
@@ -865,6 +835,7 @@
             while !parts.isEmpty {
                 plan = parts.removeFirst()
                 parts = try await measure(fleet: fleet, logs: logs) + parts
+                try measured()
             }
         }
 
@@ -882,14 +853,12 @@
             }
             guard remaining > least else {
                 notrun("the part's time ran out before its build could start")
-                try measured()
                 return []
             }
             let built = try await build(fleet: fleet, logs: logs)
             if let reason = built.lost {
                 let halves = remaining > least ? division.halves(of: plan, without: done).sorted { $0.files < $1.files } : []
                 if halves.isEmpty { notrun(Self.verdictless(reason, among: plan.tested.count { !done.contains($0) })) } else { print("the part is divided: \(reason)") }
-                try measured()
                 return halves
             }
             let apart = built.apart.filter { !done.contains($0) }
@@ -901,10 +870,8 @@
             try time(built, tests: seconds)
             guard !apart.isEmpty, remaining > least else {
                 notrun("\(Rule.Application.Compose.apart), and the part's time ran out before it was built apart", of: apart)
-                try measured()
                 return []
             }
-            try measured()
             return [division.part(plan.id, testing: apart)]
         }
 

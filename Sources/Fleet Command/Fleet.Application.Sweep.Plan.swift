@@ -6,6 +6,7 @@
     import Process_Current
     package import Fleet
     import Fleet_Composition
+    import Fleet_Sweep
 
     extension Fleet.Application.Sweep {
         package struct Plan: Sendable, Command::Command.`Protocol` {
@@ -19,6 +20,8 @@
             package var into: Swift.String = ""
             package var output: Swift.Bool = false
             package var owed: Swift.String = "work/owed.txt"
+            package var times: Swift.String = "work/times.json"
+            package var deadline: Swift.Int = 0
             package var reused: Swift.String = ""
 
             package init(graph: Swift.String = "work/graph.json", budget: Swift.Int = 16000, platform: Swift.String = "linux", only: [Swift.String] = []) {
@@ -38,7 +41,7 @@
                 discussion: """
                     The parts of the graph --graph holds, as rule codes compose --parts splits them: each part tests \
                     some repositories of one layer group and holds every repository they depend on, within --budget \
-                    Swift files. A part whose first repository alone passes --budget tests at most \(Fleet::Fleet.Composition.Plan.oversized). A repository that takes packages from outside the fleet stands in a part with no fork of one of these. A part holds at most --most repositories that it tests. A macOS part tests at most 100 when --most is not given: where a run shared by several repositories fails, each of them is tested again alone, and 100 such runs still end before the part's deadline. Each part's id is <platform>-<number>. --only tests the repositories it names only \
+                    Swift files. A part whose first repository alone passes --budget tests at most \(Fleet::Fleet.Composition.Plan.oversized). A repository that --times says took more than half of a part's --deadline, or that --owed names and whose dependencies alone pass --budget, stands in a part of its own. A repository that takes packages from outside the fleet stands in a part with no fork of one of these. A part holds at most --most repositories that it tests. A macOS part tests at most 100 when --most is not given: where a run shared by several repositories fails, each of them is tested again alone, and 100 such runs still end before the part's deadline. Each part's id is <platform>-<number>. --only tests the repositories it names only \
                     (repeat it, or give names separated by spaces); --ids prints only the parts' ids. --tested adds the names a \
                     file holds, as rule codes sweep choose --output writes them; when neither it nor --only names one, \
                     as after a push that moved rule only, there is no part. The repositories --owed names did not run for \
@@ -47,6 +50,10 @@
                     --output writes parts=<ids> to GITHUB_OUTPUT, for a workflow's step. The exit status is 0, or 2 when the graph could not be read.
                     """
             )
+        }
+
+        static func deadline(for platform: Swift.String) -> Swift.Int {
+            platform.hasPrefix("macos") ? 12600 : 3600
         }
 
         static func most(for platform: Swift.String) -> Swift.Int {
@@ -91,6 +98,13 @@
                     help: .init(abstract: "Test the repositories this file names too; with none named, plan no part.")
                 )
                 Command::Command.Option(\.owed, name: .long(.literal("owed")), placeholder: "file", help: .init(abstract: "The repositories to test first (default: work/owed.txt, when it is there)."))
+                Command::Command.Option(
+                    \.times,
+                    name: .long(.literal("times")),
+                    placeholder: "file",
+                    help: .init(abstract: "The measured seconds that rule codes sweep skip wrote (default: work/times.json, when it is there).")
+                )
+                Command::Command.Option(\.deadline, name: .long(.literal("deadline")), placeholder: "seconds", help: .init(abstract: "The seconds a part has (default: 12600 for macos, else 3600)."))
                 Command::Command.Option(\.reused, name: .long(.literal("reused")), placeholder: "file", help: .init(abstract: "The results that rule codes sweep reuse wrote."))
                 Command::Command.Option(\.into, name: .long(.literal("into")), placeholder: "file", help: .init(abstract: "Write the parts to this file."))
                 Command::Command.Flag(\.output, name: .long(.literal("output")), help: .init(abstract: "Write parts=<ids> to GITHUB_OUTPUT."))
@@ -110,6 +124,8 @@
                     names += try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(tested))
                         .split(whereSeparator: \.isWhitespace).map(Swift.String.init)
                 }
+                let late = try Fleet.Application.Sweep.owed(owed)
+                let heavy = try Fleet.Application.Sweep.times(times).most(of: deadline > 0 ? deadline : Self.deadline(for: platform))
                 let plan =
                     !tested.isEmpty && names.isEmpty
                     ? Fleet::Fleet.Composition.Plan(parts: [])
@@ -118,9 +134,11 @@
                         budget: budget,
                         most: most > 0 ? most : Self.most(for: platform),
                         tested: names.isEmpty ? nil : Swift.Set(names),
+                        heavy: heavy,
+                        late: late,
                         prefix: platform
                     )
-                let parts = Fleet::Fleet.Composition.Plan.Part.first(try Fleet.Application.Sweep.owed(owed), in: plan.parts)
+                let parts = Fleet::Fleet.Composition.Plan.Part.first(late, in: plan.parts)
                 let identities = JSON.array(parts.map { .string($0.id) }).serialize()
                 if !into.isEmpty {
                     let names = reused.isEmpty ? [] : try Fleet.Application.Sweep.lines(reused).map { Swift.String($0["name"]) }

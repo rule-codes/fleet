@@ -20,6 +20,47 @@
                 #expect(plan.parts.flatMap(\.tested).sorted() == names)
             }
 
+            private static let shared: [Fleet.Composition.Plan.Node] = [
+                .init(name: "base", kind: .atom, files: 100, dependencies: []),
+                .init(name: "big", kind: .atom, files: 100, dependencies: ["base"]),
+                .init(name: "small", kind: .atom, files: 1, dependencies: ["base"]),
+            ]
+
+            @Test
+            func `a repository that takes most of a part's time is planned alone`() {
+                let together = Fleet.Composition.Plan(nodes: Self.shared, budget: 16000, prefix: "linux")
+                #expect(together.parts.map(\.tested) == [["base", "big", "small"]])
+                let apart = Fleet.Composition.Plan(nodes: Self.shared, budget: 16000, heavy: ["big"], prefix: "linux")
+                #expect(apart.parts.map(\.tested).sorted { $0.count < $1.count } == [["big"], ["base", "small"]])
+            }
+
+            @Test
+            func `one that ran out of time and passes the budget by itself is planned alone, and a smaller one is not`() {
+                let passing = Fleet.Composition.Plan(nodes: Self.shared, budget: 150, late: ["big"], prefix: "linux")
+                #expect(passing.parts.first?.tested == ["big"])
+                let fitting = Fleet.Composition.Plan(nodes: Self.shared, budget: 16000, late: ["big"], prefix: "linux")
+                #expect(fitting.parts.map(\.tested) == [["base", "big", "small"]])
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `the plan reads what the last sweep measured, and takes a part of its own for what takes over half a deadline`() async throws {
+                let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-plan-tests", key: "", suffix: "")
+                let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-plan-"))"
+                try Fleet.Application.Compose.make(work)
+                defer { Fleet.Application.Sweep.remove(work) }
+                try Fleet.Application.Compose.write(JSON.array(Self.shared.map(\.json)).serialize() + "\n", at: "\(work)/graph.json")
+                try Fleet.Application.Compose.write(#"{"big":3328,"small":200}"# + "\n", at: "\(work)/times.json")
+                var plan = Fleet.Application.Sweep.Plan(graph: "\(work)/graph.json")
+                plan.tested = "\(work)/tested.txt"
+                try Fleet.Application.Compose.write("base big small\n", at: "\(work)/tested.txt")
+                plan.times = "\(work)/times.json"
+                plan.owed = "\(work)/owed.txt"
+                plan.into = "\(work)/plan.json"
+                try await plan.run()
+                let written = Fleet.Composition.Plan(json: try JSON.parse(try Fleet.Composition.text(at: try Fleet.Application.Compose.path("\(work)/plan.json"))))
+                #expect(written.parts.map(\.tested).sorted { $0.count < $1.count } == [["big"], ["base", "small"]])
+            }
+
             @Test
             func `a macOS part has a limit on the repositories it tests, and a Linux part has none`() {
                 #expect(Fleet.Application.Sweep.Plan.most(for: "macos") == 100)

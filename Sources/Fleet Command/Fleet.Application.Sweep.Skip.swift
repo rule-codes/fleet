@@ -195,9 +195,13 @@
                     text.isEmpty ? nil : (text, Fleet.Application.Sweep.Claim.seconds(text))
                 let record = Swift.String(state["record"])
                 let started = Fleet.Application.Sweep.Claim.seconds(Swift.String(state["started"]))
-                let unrun = await Self.owed(record: record, repository: owner)
+                let previous = await Self.record(record, repository: owner)
+                let unrun = previous.map { Fleet::Fleet.Sweep.Owed(record: $0).names } ?? []
                 try Fleet.Application.Compose.write(unrun.joined(separator: "\n") + "\n", at: "\(work)/owed.txt")
                 print("owed=\(unrun.count) to test first: they did not run for lack of time in the last sweep")
+                let stored = await Self.record("results/\(platform).json", repository: owner)
+                let times = Fleet::Fleet.Sweep.Times(results: [previous, stored].flatMap { $0?["results"].array ?? [] })
+                try Fleet.Application.Compose.write(times.json.serialize() + "\n", at: "\(work)/times.json")
                 var claimed = true
                 if owesWhole(skip: idle(owed: choice.owed.count, moved: choice.moved), lastWhole: lastWhole?.seconds, now: now) {
                     var claim = Fleet.Application.Sweep.Claim(kind: kind, platform: platform, repository: owner)
@@ -225,14 +229,15 @@
             }
         }
 
-        static func owed(record: Swift.String, repository: Swift.String) async -> [Swift.String] {
-            guard record.hasPrefix("records/") else { return [] }
+        static func record(_ file: Swift.String, repository: Swift.String) async -> JSON? {
+            guard file.hasPrefix("records/") || file.hasPrefix("results/") else { return nil }
             do throws(any Swift.Error) {
-                let text = try await Fleet.Application.Sweep.Heads.gh(["api", "-H", "Accept: application/vnd.github.raw", "repos/\(repository)/contents/\(record)?ref=sweeps"])
-                return Fleet::Fleet.Sweep.Owed(record: try JSON.parse(text)).names
+                let text = try await Fleet.Application.Sweep.Heads.gh(["api", "-H", "Accept: application/vnd.github.raw", "repos/\(repository)/contents/\(file)?ref=sweeps"])
+                return try JSON.parse(text)
             } catch {
-                Console.Output.error("\(record) of \(repository) cannot be read; nothing is owed first: \(error)\n")
-                return []
+                let lost = file.hasPrefix("records/") ? "nothing is owed first" : "no time is taken from it"
+                Console.Output.error("\(file) of \(repository) cannot be read; \(lost): \(error)\n")
+                return nil
             }
         }
 

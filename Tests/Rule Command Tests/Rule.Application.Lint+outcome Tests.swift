@@ -235,6 +235,31 @@
                 try await bench.git("commit", "-q", "-m", "subject\nno empty line")
                 #expect(try await bench.lint(.init(changed: true)) == 1)
                 #expect(bench.lines.last?.hasSuffix("1 errors in commit messages (exit 1)") == true)
+                #expect(bench.lines.dropLast().last?.contains("[commit message] its second line is not empty") == true)
+                #expect(bench.steps.isEmpty)
+            }
+
+            @Test(arguments: [true, false])
+            func `--changed compiles the hand-written counts, also where it only removes a file`(removes: Swift.Bool) async throws {
+                let bench = try await Bench.made()
+                try bench.stage.write("import Lens\n", to: "lens/Tests/Allocations/Lens/Lens Tests.swift")
+                try await bench.git("add", "--all")
+                try await bench.git("commit", "-q", "-m", "counts")
+                try await bench.git("update-ref", "refs/remotes/origin/main", "HEAD")
+                if removes {
+                    try await bench.git("rm", "-q", "Sources/Lens/Old.swift")
+                } else {
+                    try bench.stage.write("public enum Lens { case one }\n", to: "lens/Sources/Lens/Lens.swift")
+                }
+                let git = try await bench.client(failing: "merge-base", after: 1)
+                #expect(try await bench.lint(.init(changed: true), git: git) == 0)
+                #expect(bench.lines.contains { $0.hasPrefix("rule codes lint: hand-written allocation counts: nothing was compiled: ") })
+            }
+
+            @Test
+            func `the class of a library is not taken from --class`() async throws {
+                let bench = try await Bench.made()
+                await #expect(throws: Rule.Error.self) { _ = try await bench.lint(.init(class: "atom")) }
                 #expect(bench.steps.isEmpty)
             }
 
@@ -255,6 +280,7 @@
                 #expect(bench.lines.first?.contains("cannot read an upstream's default traits") == true)
                 let line = try #require(bench.lines.dropLast().last)
                 #expect(line == Lint.own(of: bench.root, subject: Swift.String(line.dropFirst("rule codes lint: ".count).prefix { $0 != ":" })))
+                #expect(line.hasPrefix("rule codes lint: rule-codes/lens@"))
                 #expect(Lint.own(of: "a\0b", subject: "s").hasPrefix("rule codes lint: s: measure: the fork's own code was not measured: "))
             }
 

@@ -229,9 +229,7 @@
                 let prefix = "\(checkout)/"
                 for path in files.sorted() where path.hasSuffix(".swift") && path.hasPrefix(prefix) {
                     let name = Swift.String(path.dropFirst(prefix.count))
-                    guard let text = text(of: name, in: checkout),
-                        base == "init" || text.contains(base)
-                    else { continue }
+                    guard let text = text(of: name, in: checkout), text.contains(base) else { continue }
                     let declaration = Rule::Rule.Compare.Source(text).declarations.first { declaration in
                         declaration.name == base && declaration.owner.last == owner.last
                             && (declaration.kind == .property || declaration.labels == candidate.labels)

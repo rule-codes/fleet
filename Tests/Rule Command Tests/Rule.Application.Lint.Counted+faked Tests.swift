@@ -180,6 +180,21 @@
             }
 
             @Test
+            func `a clone of an earlier origin/main is made anew when it has not the commit`() async throws {
+                let stage = try await Self.stage()
+                let checkout = Checkout(root: "\(stage.root)/core")
+                let git = Git.Client()
+                let root = try Rule.Application.Compose.path(checkout.root)
+                _ = try checkout.base(at: git.head(at: root), git: git)
+                let identity = ["-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
+                let made = try await Rule.Application.Sweep.Lint.run(["git", "-C", checkout.root] + identity + ["commit", "-q", "-a", "-m", "next"])
+                #expect(made.code == 0, "\(made.err)")
+                let next = try git.head(at: root)
+                let base = try checkout.base(at: next, git: git)
+                #expect(try git.head(at: Rule.Application.Compose.path(base.root)) == next)
+            }
+
+            @Test
             func `a target that origin/main has not has no errors there`() async throws {
                 let stage = try await Self.stage()
                 let target = Checkout.Target(name: "New", settings: [], files: [], uses: [])

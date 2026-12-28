@@ -128,6 +128,7 @@
                 try Fixture.write(Self.resolved([("a", Self.head), ("b", Self.head)]), to: "Package.resolved", in: fixture.checkout)
                 let sources = File.Path("\(fixture.checkout)/.build/checkouts/a/Sources/A")
                 try File.Directory(sources).create.recursive()
+                try Fixture.write("extension Name { func reversedParts(by step: Int) -> Int { 1 } }\n", to: "0.swift", in: sources)
                 try Fixture.write("extension Other { func reversedParts() -> Int { 1 } }\n", to: "1.swift", in: sources)
                 try Fixture.write("reversedParts\n", to: "2.txt", in: sources)
                 try Fixture.write("// none\n", to: "3.swift", in: sources)

@@ -302,7 +302,7 @@
                 let fleet = try Fleet.made()
                 try fleet.package("alpha")
                 try fleet.package("log")
-                _ = try await fleet.stage.repository("log", origin: "https://github.com/rule-forks/log")
+                let head = try await fleet.stage.repository("log", origin: "https://github.com/rule-forks/log")
                 let clash = "[ -d packages/log ] && { echo \"error: Dependencies could not be resolved because 'log' takes b\"; exit 1; }"
                 try await fleet.swift(resolve: step == "resolve" ? clash : ":", step == "build" ? "\(clash); exit 0" : "exit 0")
                 _ = try await fleet.stage.run("compose", "alpha", "log", "--build", exit: 1)
@@ -313,6 +313,8 @@
                         "log notrun: it cannot stand in one graph with the packages beside it: \(reason)",
                     ]
                 )
+                let last = try fleet.stage.text("composition/results.jsonl").split(separator: "\n").last
+                #expect(try Swift.String(JSON.parse(Swift.String(last ?? ""))["sha"]) == head)
             }
 
             @Test
@@ -558,6 +560,7 @@
                 #expect(ended.out.contains("\npasses: green, 5 tests: its tests pass\n"))
                 #expect(try fleet.stage.text("composition/results.jsonl").split(separator: "\n").allSatisfy { $0.contains(#""platform":"wasm""#) })
                 #expect(ended.out.contains("\nbare: green: it builds; it has no tests\n"))
+                #expect(try fleet.stage.exists("composition/logs/test-hangs.log"))
                 #expect(try fleet.stage.text("composition/logs/test-passes.log") == "Executed 2 tests, with 0 failures\nTest run with 3 tests passed\n")
             }
 
@@ -574,6 +577,7 @@
                 #expect(results.count == 2)
                 #expect(results.first?.hasPrefix("alpha red: a test fails: rule: error: the build wrote no test runner of alpha (package)") == true)
                 #expect(results.last == "gamma notrun: it takes \(Compose.Reading.unreadable)")
+                #expect(try fleet.stage.text("composition/logs/test-alpha.log") == "rule: error: the build wrote no test runner of alpha (package)\n")
                 _ = try await fleet.stage.run("compose", "alpha", "beta", "gamma", "--build", "--with-tests", "beta")
                 #expect(try fleet.results == ["beta green: it builds; its tests were not run"])
                 let ended = try await fleet.stage.run("compose", "beta", "gamma", "--build", exit: 1)
@@ -771,10 +775,11 @@
                 #expect(late.status != .exited(code: 0))
                 #expect(late.text.hasSuffix("\n\(Compose.expired)3 s reached\n"))
                 #expect(try stage.text("late").hasPrefix("$ loop\nx\n"))
-                #expect(try stage.exists(Swift.String(Compose.running(of: "late"))))
-                let quick = try await Compose(mirrors: directory.path).run(["sh", "-c", "exit 3"], shown: "quick", in: directory, log: "\(stage.root)/quick", timeout: .seconds(30))
+                #expect(Compose.running(of: "late") == "late.running")
+                #expect(try stage.exists("late.running"))
+                let quick = try await Compose(mirrors: directory.path).run(["sh", "-c", "echo \"$SWIFTPM_MIRROR_CONFIG\"; exit 3"], shown: "quick", in: directory, log: "\(stage.root)/quick", timeout: .seconds(30))
                 #expect(quick.status == .exited(code: 3))
-                #expect(try stage.text("quick") == "$ quick\n\n\(Process.Status.exited(code: 3))\n")
+                #expect(try stage.text("quick") == "$ quick\n\(directory.path)\n\n\(Process.Status.exited(code: 3))\n")
             }
         }
     }

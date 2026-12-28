@@ -68,6 +68,8 @@
                 let ended = try await stage.run("fork", "grew", "--fork", "F/b", "--marks", "none")
                 #expect(ended.out == "f/b matches 1.1.0; its upstream's newest tag is 1.1.0; compared as asked\n")
                 #expect(try stage.text("work/grew.txt") == "f/b 1.1.0 1.1.0 u/b\n")
+                try stage.write(#"{"placement":[]}"#, to: "other.json")
+                #expect(try await stage.run("fork", "grew", "--placement", "other.json").out.isEmpty)
             }
 
             @Test(.timeLimit(.minutes(5)))

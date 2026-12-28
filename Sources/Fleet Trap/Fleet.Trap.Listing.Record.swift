@@ -12,6 +12,7 @@
             private var lower: Gathering
             private var live: [Swift.Bool]
             private(set) var reasons: [Fleet.Trap.Site: Fleet.Reason] = [:]
+            private var settled: [Fleet.Trap.Site: Fleet.Reason.Place] = [:]
 
             init(
                 _ gathering: Gathering,
@@ -43,8 +44,10 @@
             }
             guard !candidates.isEmpty else { return }
             typealias Named = [Fleet.Reason.Place: Fleet.Trap.Site]
-            for _ in 0...candidates.count {
+            var rounds: [(reasons: [Fleet.Trap.Site: Fleet.Reason], places: [Fleet.Trap.Site: Fleet.Reason.Place])] = []
+            while true {
                 var next: [Fleet.Trap.Site: Fleet.Reason] = [:]
+                var settling: [Fleet.Trap.Site: Fleet.Reason.Place] = [:]
                 var first: [Swift.String: Named] = [:]
                 var shared: [Swift.String: Swift.Set<Fleet.Reason.Place>] = [:]
                 let places = candidates.map { place($0.found, in: $0.site.body) }
@@ -57,13 +60,26 @@
                     let body = gathering.bodies[candidate.site.body]
                     guard !(shared[body.package]?.contains(place) ?? false) else { continue }
                     let same = candidate.reasons.filter { $0.place.name == place.name && (body.own ? $0.place.digest : ground.base($0.place.digest)) == place.digest }
-                    if let reason = same.first { next[candidate.site] = reason }
+                    if let reason = same.first { (next[candidate.site], settling[candidate.site]) = (reason, place) }
                 }
                 if next == reasons { return }
+                if let first = rounds.firstIndex(where: { $0.reasons == next }) {
+                    for round in rounds[first...] {
+                        reasons.merge(round.reasons) { known, _ in known }
+                        settled.merge(round.places) { known, _ in known }
+                    }
+                    clear()
+                    return
+                }
+                rounds.append((next, settling))
                 reasons = next
-                lower = gathering.without(sites { $0.claim == .safe })
-                live = lower.trapping(passed: false, near: near)
+                clear()
             }
+        }
+
+        private mutating func clear() {
+            lower = gathering.without(sites { $0.claim == .safe })
+            live = lower.trapping(passed: false, near: near)
         }
 
         func sites(_ holds: (Fleet.Reason) -> Swift.Bool) -> [Swift.Int: Swift.Set<Fleet.Trap.Spot>] {
@@ -77,6 +93,7 @@
         }
 
         func place(_ found: Fleet.Trap.Found, in number: Swift.Int) -> Fleet.Reason.Place {
+            if let place = settled[.init(body: number, spot: found.spot)] { return place }
             let body = gathering.bodies[number]
             let text = texts[.init(package: body.package, path: body.file)]
             let kind = found.kind.rawValue

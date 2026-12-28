@@ -1233,6 +1233,21 @@
             #expect(listing.below == 1)
         }
 
+        @Test func `a reason for a call that comes back to itself counts, however many reasons stand beside it`() throws {
+            let source = """
+                public protocol Words { func at(_ i: Int) -> Int }
+                public struct Plain: Words { let a: [Int]; public func at(_ i: Int) -> Int { a[i] } }
+                public struct Over<Base: Words>: Words { let base: Base; public func at(_ i: Int) -> Int { base.at(i &+ 1) } }
+                public struct Late<Base: Words>: Words { let base: Base; public func at(_ i: Int) -> Int { base.at(i &+ 2) } }
+                """
+            let reasons = try ["base.at(i &+ 1)", "base.at(i &+ 2)"].map { try Self.safe(source, $0) }
+            for some in [reasons[0], reasons[1], reasons[0] + reasons[1]] {
+                let listing = try Self.own(source, reasons: some)
+                #expect(listing.harmless.map(\.place) == some.map(\.place))
+                #expect(Fleet.Reason.Judged(some, at: Swift.Set(listing.all.map(\.place))).refused.isEmpty)
+            }
+        }
+
         @Test func `the digest of a call stays when only a harmless part below changed, and ends when a part that can trap did`() throws {
             func digest(_ low: Swift.String, _ reasons: [Fleet.Reason] = []) throws -> Fleet.Reason.Digest? {
                 try Self.stacked(low, Self.chain.user, reasons: ["low": reasons]).places.first?.place.digest

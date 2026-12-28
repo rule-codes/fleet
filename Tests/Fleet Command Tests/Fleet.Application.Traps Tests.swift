@@ -140,7 +140,7 @@
                 try await stage.run(["traps"] + options, exit: code, in: "kit", environment: ["ANSWERS": "\(stage.root)/answers"])
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `a place that an argument reaches is a finding, and a call that hands over a safe value is none`() async throws {
                 let stage = try await Self.stage()
                 try stage.write("{", to: "kit/.build/traps/trees/Kit.json")
@@ -150,11 +150,11 @@
                 #expect(lines.first?.hasPrefix("finding\tindex\tSources/Kit/Kit.swift:2:52\ta[0]\t") == true)
                 #expect(lines.first?.hasSuffix("\tno reason") == true)
                 #expect(lines.last?.hasPrefix("1 findings in 4 lines, 250 per 1,000; 0 undecided; done: 0 stated, 0 harmless; 0 reasons that count in the packages below; ") == true)
-                #expect(try stage.calls.first == "swift build --package-path \(stage.root)/kit --scratch-path \(stage.root)/kit/.build/traps --enable-all-traits -v")
+                #expect(try stage.calls.first { $0.hasPrefix("swift build ") } == "swift build --package-path \(stage.root)/kit --scratch-path \(stage.root)/kit/.build/traps --enable-all-traits -v")
 
                 let again = try await Self.run(stage, "--again", "--json")
                 #expect(try stage.calls.count { $0.hasPrefix("compiler ") } == 2)
-                #expect(try stage.calls.count { $0.hasPrefix("swift ") } == 1)
+                #expect(try stage.calls.count { $0.hasPrefix("swift build ") } == 1)
                 let objects = again.out.split(separator: "\n")
                 #expect(objects.first?.hasPrefix(#"{"list":"finding","kind":"index","file":"Sources/Kit/Kit.swift","line":2,"column":52,"code":"a[0]","reason":"#) == true)
                 #expect(
@@ -165,7 +165,7 @@
                 #expect(objects.last?.hasSuffix(#","unread":[]}"#) == true)
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `a run that builds reads the code as it is now, not the trees the last run kept`() async throws {
                 let stage = try await Self.stage()
                 try stage.write("public func same(_ a: Swift.Int) -> Swift.Int { a }\n", to: "kit/Sources/Kit/Kit.swift")
@@ -174,7 +174,64 @@
                 #expect(try await Self.run(stage).out.contains("1 findings in 4 lines"))
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            private static func built() throws -> Fleet.Application.Stage {
+                let stage = try Fleet.Application.Stage()
+                func manifest(_ name: Swift.String, _ rest: Swift.String) -> Swift.String {
+                    "// swift-tools-version: 6.2\nimport PackageDescription\nlet package = Package(name: \"\(name)\", \(rest))\n"
+                }
+                try stage.write(manifest("low", #"products: [.library(name: "Low", targets: ["Low"])], targets: [.target(name: "Low")]"#), to: "low/Package.swift")
+                try stage.write(Self.low, to: "low/Sources/Low/Low.swift")
+                try stage.write(
+                    manifest(
+                        "kit",
+                        #"products: [.library(name: "Kit", targets: ["Kit", "Free"])], dependencies: [.package(path: "../low")], "#
+                            + #"targets: [.target(name: "Kit", dependencies: [.product(name: "Low", package: "low")]), .target(name: "Free")]"#
+                    ),
+                    to: "kit/Package.swift"
+                )
+                try stage.write(Self.kit, to: "kit/Sources/Kit/Kit.swift")
+                try stage.write("public func whole(_ a: Swift.Int?) -> Swift.Int { a! }\n", to: "kit/Sources/Kit/Whole.swift")
+                try stage.write("public func free(_ a: [Swift.Int]) -> Swift.Int { a[1] }\n", to: "kit/Sources/Free/Free.swift")
+                return stage
+            }
+
+            private static func places(_ ended: Fleet.Application.Stage.Ended) -> [Swift.Substring] {
+                ended.out.split(separator: "\n").map { line in line[..<(line.firstRange(of: "\"milliseconds\"")?.lowerBound ?? line.endIndex)] }
+            }
+
+            @Test(
+                .hang,
+                arguments: [
+                    (file: "kit/Sources/Kit/Whole.swift", text: "// moved\npublic func whole(_ a: Swift.Int?) -> Swift.Int { a! + 1 }\n", again: ["Kit"]),
+                    (file: "kit/Sources/Kit/Whole.swift", text: "", again: ["Kit"]),
+                    (
+                        file: "low/Sources/Low/Low.swift", text: "public func divided(_ a: Swift.Int, by b: Swift.Int, _ c: Swift.Int = 0) -> Swift.Int { a / (b - 2) + c }\n",
+                        again: ["Kit", "Low"]
+                    ),
+                ]
+            )
+            func `after a changed or removed file or a changed dependency the answer is that of a run from nothing, and only what changed is dumped again`(
+                file: Swift.String,
+                text: Swift.String,
+                again: [Swift.String]
+            ) async throws {
+                let stage = try Self.built()
+                let modules = ["Free", "Kit", "Low"]
+                let first = try await stage.run(["traps", "--json"], in: "kit")
+                #expect(first.out.contains("Sources/Kit/Whole.swift") && first.out.contains("Sources/Free/Free.swift"), "\(first)")
+                for module in modules {
+                    let tree = "kit/.build/traps/trees/\(module).json"
+                    try stage.write("\(try stage.text(tree))\nkept", to: tree)
+                }
+                if text.isEmpty { Fleet.Application.Sweep.remove("\(stage.root)/\(file)") } else { try stage.write(text, to: file) }
+                let later = try await stage.run(["traps", "--json"], in: "kit")
+                #expect(try modules.filter { try !stage.text("kit/.build/traps/trees/\($0).json").hasSuffix("\nkept") } == again)
+                let nothing = try await stage.run(["traps", "--json", "--build", "\(stage.root)/new"], in: "kit")
+                #expect(Self.places(later) == Self.places(nothing))
+                #expect(Self.places(later) != Self.places(first))
+            }
+
+            @Test(.hang)
             func `a call below that can trap names the place where the trap is written`() async throws {
                 let stage = try await Self.stage()
                 try stage.write("import Low\npublic func whole(_ a: Swift.Int?) -> Swift.Int { Low.gone(a, 1) }\n", to: "kit/Sources/Kit/Kit.swift")
@@ -186,7 +243,7 @@
                 #expect(json.out.contains(#""below":[{"package":"low","file":"Sources/Low/Low.swift","line":2,"column":"#))
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `a reason for the exact place counts, one for another does not, and unreadable ones below are named`() async throws {
                 let stage = try await Self.stage()
                 let first = try await Self.run(stage, "--json")
@@ -204,7 +261,7 @@
                 #expect(try await Self.run(stage, "--again", "--reasons", "\(stage.root)/none.json").out.hasPrefix("finding\t"))
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `a package that does not build, prints no call or gives no tree is not measured`() async throws {
                 let stage = try await Self.stage()
                 try stage.write("error: it is broken\n", to: "answers/log")
@@ -212,6 +269,9 @@
                 let broken = try await Self.run(stage, exit: 2)
                 #expect(broken.err.hasPrefix("rule codes traps: "))
                 #expect(broken.err.contains("the package does not build:\nerror: it is broken\n"))
+                try stage.write("137", to: "answers/code")
+                let killed = try await Self.run(stage, exit: 2)
+                #expect(killed.err.contains("the build was killed by signal 9 (SIGKILL), which Linux sends when no memory is left:\nerror: it is broken\n"))
                 try stage.write("0", to: "answers/code")
                 #expect(try await Self.run(stage, exit: 2).err.contains("the build printed no call of the compiler"))
                 for (tool, said) in [("true", "the compiler printed no tree of Kit:\n"), ("false", "the compiler named no call of its own for one file of Kit")] {
@@ -220,7 +280,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `a place that is not decided is listed so, and a file without a tree is counted`() async throws {
                 let stage = try await Self.stage()
                 try stage.write(
@@ -239,7 +299,7 @@
                 #expect(try await Self.run(stage, "--json").out.hasSuffix(#","unread":["Sources/Kit/Aborting.swift"]}"# + "\n"))
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `a build without a module of the package has no line and no finding`() async throws {
                 let stage = try await Self.stage()
                 let log = try stage.text("answers/log").split(separator: "\n").filter { !$0.contains("-module-name Kit ") }
@@ -248,7 +308,7 @@
                 #expect(ended.out.contains("\n0 findings in 0 lines, 0 per 1,000; 0 undecided; "))
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `what the build wrote itself is no file of a module, and a module outside every package is named for the root`() async throws {
                 let stage = try Fleet.Application.Stage()
                 let root = stage.root
@@ -278,7 +338,7 @@
                 #expect(refused.map { "\($0)".contains("cannot run swiftc -frontend ") } == true)
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `a call without a file list and one of a package from outside are left out`() async throws {
                 let stage = try Fleet.Application.Stage()
                 try stage.write("\(stage.root)/checkouts/swift-syntax/A.swift\n", to: "a.SwiftFileList")

@@ -17,6 +17,7 @@
             package var unrun: Swift.Bool = false
             package var json: Swift.Bool = false
             package var since: Swift.String = ""
+            package var targets: [Swift.String] = []
             package var exported: Swift.Bool = false
             package var reasons: Swift.String = Fleet::Fleet.Reason.file
         }
@@ -55,9 +56,14 @@
                     precondition whose next condition reads an array or a span one past its end and traps, and an underestimatedCount that would become 0, which is a right estimate of any \
                     sequence.
 
-                    Two ways narrow what is broken: --since breaks only on the lines that differ from where the checkout \
-                    left the given commit (origin/main for what a push brings), and --public only inside public and open \
-                    declarations. With --since, standard output has one line for each unnoticed break, with its file, line and \
+                    Three ways narrow what is broken: --since breaks only on the lines that differ from where the checkout \
+                    left the given commit (origin/main for what a push brings), --public only inside public and open \
+                    declarations, and --target only in the target it names, which need not be in a library product; repeat it for \
+                    several. With --target the unrun code too is listed only there, and only a copy of the package is built that holds \
+                    these targets, their tests and what those need, so a package that is too large to be measured whole can be \
+                    measured target by target. The tests that run are those of the test target named for the target (Kit Tests \
+                    for Kit), and where it has none, those of each test target that names it as a dependency. The tests of another \
+                    target do not run, and may still notice a break or run a stretch that is listed so. With --since, standard output has one line for each unnoticed break, with its file, line and \
                     change, and at the end their number; the rest goes to standard error, and --json is as without it. An unnoticed break is printed with a digest of the exact code of its declaration. A \
                     reason with the claim unnoticeable records why no test can or should notice it; the break is printed \
                     as reasoned once that reason counts. An unrun stretch has a place and a digest too, of the code of its \
@@ -100,6 +106,12 @@
                     placeholder: "commit",
                     help: .init(abstract: "Break only the lines that differ from where the checkout left the commit.")
                 )
+                Command::Command.Option<Self, Swift.String>.Many(
+                    \.targets,
+                    name: .long(.literal("target")),
+                    placeholder: "target",
+                    help: .init(abstract: "Break and list only the code of this target, with its own tests. Repeat it.")
+                )
                 Command::Command.Flag(
                     \.exported,
                     name: .long(.literal("public")),
@@ -123,7 +135,8 @@
             do throws(Fleet::Fleet.Error) {
                 let root = try Fleet.Application.Test.Required.here(json: json).root
                 var trial = try Trial(root: root, build: build.hasPrefix("/") ? build : "\(root)/\(build)", bodies: bodies, exported: exported)
-                trial.reasons = try Fleet.Application.Reasons.read(reasons, in: root, claims: Fleet::Fleet.Reason.Claim.breaks)
+                if !targets.isEmpty { trial = try await trial.narrowed(to: targets) }
+                trial.reasons = try Fleet.Application.Reasons.read(reasons, in: root, claims: Fleet::Fleet.Reason.Claim.breaks).filter(trial.holds)
                 if !since.isEmpty { trial.changes = try await trial.changes(since: since) }
                 let regions = try await trial.regions()
                 let stretches = trial.unrun(regions)

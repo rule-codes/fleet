@@ -1,0 +1,125 @@
+#if Command
+    import Async_Fanout
+    import Cardinal
+    import File_System
+    import Fleet
+
+    extension Fleet.Application.Traps {
+        struct Kept {
+            let directory: Swift.String
+        }
+    }
+
+    extension Fleet.Application.Traps.Kept {
+        typealias Invocation = Fleet.Application.Traps.Invocation
+        typealias Log = Fleet.Application.Traps.Log
+
+        private var log: Swift.String { "\(directory)/calls.log" }
+
+        private var toolchain: Swift.String { "\(directory)/toolchain" }
+
+        private func tree(_ module: Swift.String) -> Swift.String { "\(directory)/trees/\(module).json" }
+
+        private func call(_ module: Swift.String) -> Swift.String { "\(directory)/trees/\(module).call" }
+
+        private static func text(_ file: Swift.String) throws(Fleet::Fleet.Error) -> Swift.String? {
+            let path = try Fleet.Application.Compose.path(file)
+            guard File.System.Stat.exists(at: path) else { return nil }
+            return try Fleet.Application.Rename.text(at: path)
+        }
+
+        func invocations() throws(Fleet::Fleet.Error) -> [Invocation] {
+            let invocations = Log(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(log))).invocations
+            guard !invocations.isEmpty else { throw .unmeasured("the build printed no call of the compiler") }
+            return invocations
+        }
+
+        func build(_ root: Swift.String) async throws(Fleet::Fleet.Error) {
+            let version = try await Fleet.Application.Sweep.Lint.run(["swift", "--version"]).out
+            var kept = Log()
+            if try Self.text(toolchain) == version, let text = try Self.text(log) { kept = Log(text) }
+            if !kept.isWhole {
+                kept = Log()
+                for folder in ["out", "debug", "trees"] { Fleet.Application.Sweep.remove("\(directory)/\(folder)") }
+            }
+            Fleet.Application.Sweep.remove(toolchain)
+            let built = try await Fleet.Application.Sweep.Lint.run([
+                "swift", "build", "--package-path", root, "--scratch-path", directory, "--enable-all-traits", "-v",
+            ])
+            let ending = Fleet.Application.Break.Ending(code: built.code, output: built.out + built.err)
+            if ending.isKilled { throw .unmeasured("\(ending.said):\n\(Fleet.Application.Break.Trial.tail(built.out + built.err))") }
+            try keep(Log(built.out + "\n" + built.err), onto: kept, of: version)
+            guard built.code == 0 else {
+                throw .unmeasured("the package does not build:\n\(Fleet.Application.Break.Trial.tail(built.out + built.err))")
+            }
+        }
+
+        private func keep(_ new: Log, onto kept: Log, of version: Swift.String) throws(Fleet::Fleet.Error) {
+            try Fleet.Application.Compose.make("\(directory)/trees")
+            let merged = new.merged(onto: kept)
+            for call in new.calls { Fleet.Application.Sweep.remove(self.call(call.invocation.module)) }
+            let left = Swift.Set(merged.calls.map(\.invocation.module))
+            for module in Swift.Set(kept.calls.map(\.invocation.module)).subtracting(left) {
+                Fleet.Application.Sweep.remove(call(module))
+                Fleet.Application.Sweep.remove(tree(module))
+            }
+            try Fleet.Application.Compose.write(merged.text, at: log)
+            try Fleet.Application.Compose.write(version, at: toolchain)
+        }
+
+        func holds(_ invocation: Invocation) throws(Fleet::Fleet.Error) -> Swift.Bool {
+            try Self.text(call(invocation.module)) == invocation.program.joined(separator: "\n")
+        }
+
+        func documents(of invocation: Invocation) throws(Fleet::Fleet.Error) -> [Swift.String]? {
+            guard try holds(invocation) else { return nil }
+            return try Self.text(tree(invocation.module)).map(Invocation.documents)
+        }
+
+        func dump(_ invocations: [Invocation]) async throws(Fleet::Fleet.Error) {
+            var waiting: [(invocation: Invocation, sources: [Swift.String])] = []
+            for invocation in invocations {
+                if let sources = try invocation.sources(), try !holds(invocation) { waiting.append((invocation, sources)) }
+            }
+            guard !waiting.isEmpty else { return }
+            let jobs = try await Fleet.Application.Traps.jobs()
+            for one in waiting where one.sources.count >= Self.large { _ = try await dump(one.invocation, of: one.sources, jobs: jobs) }
+            let dumped: [Swift.Result<Swift.Void, Fleet::Fleet.Error>] = await Async.Fanout(jobs: jobs).map(waiting.filter { $0.sources.count < Self.large }) { one in
+                do throws(Fleet::Fleet.Error) {
+                    _ = try await dump(one.invocation, of: one.sources)
+                    return .success(())
+                } catch {
+                    return .failure(error)
+                }
+            }
+            for case .failure(let error) in dumped { throw error }
+        }
+
+        private static let large = 32
+
+        func dump(
+            _ invocation: Invocation,
+            of sources: [Swift.String],
+            jobs: Cardinal = 1
+        ) async throws(Fleet::Fleet.Error) -> (documents: [Swift.String], failure: Swift.String) {
+            let dumped = try await Fleet.Application.Sweep.Lint.run(invocation.program + (jobs == 1 ? [] : ["-j\(jobs)"]))
+            var documents = Invocation.documents(dumped.out + "\n" + dumped.err)
+            var failure = ""
+            if dumped.code != 0 {
+                failure = Fleet.Application.Break.Trial.tail(dumped.err.split(separator: "\n").filter { !$0.hasPrefix("{") }.joined(separator: "\n"))
+                let read = Swift.Set(documents.compactMap(Invocation.file))
+                let missing = sources.filter { !read.contains($0) && !$0.hasPrefix("\(directory)/out/") }
+                if !missing.isEmpty { documents += try await invocation.alone(missing, of: sources, at: "\(directory)/\(invocation.module).files") }
+            }
+            let places = Swift.Dictionary(sources.enumerated().map { ($0.element, $0.offset) }) { first, _ in first }
+            documents = documents.enumerated().map { (place: Invocation.file(of: $0.element).flatMap { places[$0] } ?? sources.count, offset: $0.offset, document: $0.element) }
+                .sorted { ($0.place, $0.offset) < ($1.place, $1.offset) }.map(\.document)
+            Fleet.Application.Sweep.remove(call(invocation.module))
+            if !documents.isEmpty {
+                try Fleet.Application.Compose.write(documents.joined(separator: "\n"), at: tree(invocation.module))
+                try Fleet.Application.Compose.write(invocation.program.joined(separator: "\n"), at: call(invocation.module))
+            }
+            return (documents, failure)
+        }
+    }
+#endif

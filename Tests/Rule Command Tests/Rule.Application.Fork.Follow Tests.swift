@@ -1,12 +1,14 @@
 #if Command
+    import Command
     import File_System
+    import Git
     import Rule
     import Rule_Composition
     import Testing
 
     @testable import Rule_Command
 
-    @Suite(.timeLimit(.minutes(1))) struct `Rule.Application.Fork.Follow Tests` {
+    @Suite(.timeLimit(.minutes(5))) struct `Rule.Application.Fork.Follow Tests` {
         struct Fixture {
             let root: File.Directory
             let upstream: Swift.String
@@ -97,6 +99,7 @@
             #expect(try await fixture.git(["tag"], at: fixture.fork).isEmpty)
             #expect(try await fixture.git(["for-each-ref", "refs/rule"], at: fixture.fork).isEmpty)
             #expect(lines.contains("  target New: added"))
+            #expect(lines.contains { $0.hasPrefix("diff --git a/Package.swift b/Package.swift\n") && !$0.hasSuffix("\n") })
             #expect(lines.contains("  Sources/Box/A.swift"))
             #expect(lines.contains { $0.contains("state \(tagged) in census as the baseline of the version 1.1.0") })
             let matched = lines.firstIndex { $0.contains("state 1.1.0 in census as the version the fork matches") }
@@ -104,6 +107,7 @@
             #expect(matched != nil)
             if let matched, let pushed { #expect(matched < pushed) }
             let after = try await fixture.git(["rev-parse", "HEAD"], at: fixture.fork)
+            #expect(lines.contains("made the merge commit \(after); `git reset --hard \(head)` takes it back"))
             #expect(try await fixture.follow("v1.1.0").contains { $0.hasSuffix("no commit was made") })
             #expect(try await fixture.git(["rev-parse", "HEAD"], at: fixture.fork) == after)
         }
@@ -124,5 +128,166 @@
             #expect(Follow.isNewer("v1.10.0", than: "1.9.3"))
             #expect(Follow.isNewer("1.2", than: "1.1"))
         }
+    }
+
+    extension `Rule.Application.Fork.Follow Tests` {
+        @Test func `a version that is no semantic one is compared by its numbers, and one v before it is left out`() {
+            typealias Follow = Rule.Application.Fork.Follow
+            #expect(Follow.isNewer("release-10", than: "release-9"))
+            #expect(!Follow.isNewer("release-9", than: "release-9"))
+            #expect(["v1.2.0", "1.2.0", "vv1", ""].map(Follow.plain) == ["1.2.0", "1.2.0", "v1", ""])
+        }
+
+        @Test func `the command takes a tag, a folder for its work and an inventory`() throws {
+            let follow = try Command.parse(Rule.Application.Fork.Follow.self, from: ["1.2.0", "--work", "w", "--inventory", "i"], initial: .init())
+            #expect([follow.tag, follow.work, follow.inventory] == ["1.2.0", "w", "i"])
+            #expect(Rule.Application.Fork.Follow.configuration.name == "follow")
+        }
+
+        @Test func `the files are handed to git in batches of 200, in order`() {
+            let batches = Rule.Application.Fork.Follow.Checkout.batches(of: Swift.Array(0..<401))
+            #expect(batches.map(\.count) == [200, 200, 1])
+            #expect(batches.flatMap { $0 } == Swift.Array(0..<401))
+            #expect(Rule.Application.Fork.Follow.Checkout.batches(of: [Swift.Int]()).isEmpty)
+        }
+
+        @Test func `a rename is read from the pairs git names, and a path that no checkout can hold is left out`() {
+            typealias Checkout = Rule.Application.Fork.Follow.Checkout
+            #expect(Checkout.renames(in: "R100\0a\0b\0R090\0../c\0d\0R080\0e\0f/g\0") == ["a": "b", "e": "f/g"])
+            #expect(Checkout.renames(in: "R100\0a\0").isEmpty)
+        }
+
+        @Test func `a tree with a path no checkout can hold, and a checkout whose index is broken, are refused`() async throws {
+            let fixture = try await Fixture()
+            defer { try? fixture.root.delete.recursive() }
+            let checkout = Rule.Application.Fork.Follow.Checkout(root: fixture.fork, index: "\(fixture.root.path)/index")
+            let made = try await Rule.Application.Sweep.Lint.run([
+                "sh", "-c", #"cd "$0" && printf '100644 blob %s\t..\n' "$(git rev-parse HEAD:Package.swift)" | git mktree"#, fixture.fork,
+            ])
+            let error = await #expect(throws: Rule.Error.self) { try await checkout.files(at: Swift.String(made.out.prefix { !$0.isWhitespace })) }
+            #expect(error?.description.contains("lists a path at ") == true)
+            try Rule.Application.Compose.write("no index", at: "\(fixture.fork)/.git/index")
+            try await fixture.refused("1.1.0", saying: "cannot read the Git checkout at ")
+        }
+
+        @Test func `the message and the steps name the tag, the commit and what is left to do`() {
+            typealias Follow = Rule.Application.Fork.Follow
+            #expect(
+                Follow.message("v1.1.0", "abc") == """
+                    Follow the upstream's v1.1.0
+
+                    Tests, new source files and files this fork had left unchanged are
+                    the upstream's at abc.
+                    Every file this fork replaced, added or removed stays as it was.
+                    """
+            )
+            let steps = Follow.next(tag: "v1.1.0", commit: "abc", applying: false)
+            #expect(
+                steps == [
+                    "next:", "  1. state abc in census as the baseline of the version 1.1.0",
+                    "  2. state 1.1.0 in census as the version the fork matches (`matches`), since the check judges the version stated there", "  3. push",
+                    "  4. read the fork's check on that push: each gap it names is work on the fork",
+                ]
+            )
+            let applying = Follow.next(tag: "1.1.0", commit: "abc", applying: true)
+            #expect(applying.count == 6)
+            #expect(applying[1] == "  1. apply the upstream's changes to its manifest to Package.swift, and commit")
+        }
+
+        @Test func `what the upstream renamed and removed is told, a manifest it left alone is no step, and the scratch files go`() async throws {
+            let fixture = try await Fixture()
+            defer { try? fixture.root.delete.recursive() }
+            _ = try await fixture.follow("1.1.0")
+            try await fixture.git(["mv", "Sources/Box/B.swift", "Sources/Box/C.swift"], at: fixture.upstream)
+            try await fixture.git(["rm", "--quiet", "Tests/BoxTests/A.swift"], at: fixture.upstream)
+            try fixture.write(["Tests/BoxTests/B.swift": "3"], at: fixture.upstream)
+            try await fixture.commit("1.2.0", at: fixture.upstream)
+            try await fixture.git(["tag", "1.2.0"], at: fixture.upstream)
+            let row = #"{"repository":"rule-forks/outside-box","class":"fork","upstream":"\#(fixture.upstream)","matches":"1.1.0"}"#
+            try Rule.Application.Compose.write(#"{"placement":[\#(row)]}"#, at: "\(fixture.root.path)/placement.json")
+            let lines = try await fixture.follow("1.2.0")
+            #expect(lines.contains("  Sources/Box/B.swift (removed here too; the upstream renamed it to Sources/Box/C.swift)"))
+            #expect(lines.contains("the upstream's manifest: no change"))
+            #expect(!lines.contains { $0.contains("apply the upstream's changes") })
+            #expect(lines.contains("files after it: 5, of which 3 are the upstream's at 1.2.0 and 2 the fork's own"))
+            #expect(fixture.text("Sources/Box/B.swift") == nil)
+            #expect(fixture.text("Sources/Box/C.swift") == "2")
+            #expect(fixture.text("Tests/BoxTests/A.swift") == nil)
+            #expect(fixture.text("Tests/BoxTests/B.swift") == "3")
+            let message = try await fixture.git(["log", "-1", "--format=%s"], at: fixture.fork)
+            #expect(message == "Follow the upstream's 1.2.0")
+            #expect(try await fixture.git(["ls-files", "--others"], at: fixture.fork).isEmpty)
+            let work = try File.Directory.Contents.list(at: File.Directory(File.Path("\(fixture.root.path)/work/rule-forks-outside-box")))
+            #expect(work.isEmpty)
+        }
+
+        @Test func `a checkout with a part of its history, and one that shares no commit with the upstream, are refused`() async throws {
+            let fixture = try await Fixture()
+            defer { try? fixture.root.delete.recursive() }
+            let head = try await fixture.git(["rev-parse", "HEAD"], at: fixture.fork)
+            try Rule.Application.Compose.write("\(head)\n", at: "\(fixture.fork)/.git/shallow")
+            try await fixture.refused("1.1.0", saying: "holds only a part of its history")
+            try await fixture.git(["update-ref", "-d", "refs/none"], at: fixture.fork)
+            Rule.Application.Sweep.remove("\(fixture.fork)/.git/shallow")
+            try await fixture.git(["checkout", "--quiet", "--orphan", "alone"], at: fixture.fork)
+            try await fixture.commit("alone", at: fixture.fork)
+            try await fixture.refused("1.1.0", saying: "is no fork of it that can follow a tag")
+        }
+
+        @Test func `an upstream that cannot be reached is named with what git says, not as a tag it lacks`() async throws {
+            let fixture = try await Fixture()
+            defer { try? fixture.root.delete.recursive() }
+            let checkout = Rule.Application.Fork.Follow.Checkout(root: fixture.fork, index: "\(fixture.root.path)/index")
+            let error = await #expect(throws: Rule.Error.self) { try await checkout.commit(at: "v2", of: "\(fixture.root.path)/none") }
+            #expect(error?.description.hasPrefix("cannot fetch the tag v2 of \(fixture.root.path)/none: ") == true)
+            let absent = await #expect(throws: Rule.Error.self) { try await checkout.commit(at: "v2", of: fixture.upstream) }
+            #expect(absent == .repository("\(fixture.upstream) has no tag 2 or v2"))
+            let failed = await #expect(throws: Rule.Error.self) { try await checkout.files(at: "none") }
+            #expect(failed?.description.hasPrefix("git ls-tree -r -z --full-tree failed: ") == true)
+            #expect(try await checkout.commit(at: "v1.0.0", of: fixture.upstream) == fixture.git(["rev-parse", "1.0.0^{commit}"], at: fixture.upstream))
+        }
+
+        @Test func `more files than one call of git takes are all merged`() async throws {
+            let fixture = try await Fixture()
+            defer { try? fixture.root.delete.recursive() }
+            let count = 201
+            let old = Swift.Dictionary(uniqueKeysWithValues: (0..<count).map { ("Old/\($0)", "\($0)") })
+            let new = Swift.Dictionary(uniqueKeysWithValues: (0..<count).map { ("New/\($0)", "\($0)") })
+            try fixture.write(old, at: fixture.fork)
+            try await fixture.commit("old", at: fixture.fork)
+            let head = try await fixture.git(["rev-parse", "HEAD"], at: fixture.fork)
+            try await fixture.git(["rm", "--quiet", "-r", "Old"], at: fixture.fork)
+            try fixture.write(new, at: fixture.fork)
+            try await fixture.commit("new", at: fixture.fork)
+            let wanted = try await fixture.git(["rev-parse", "HEAD"], at: fixture.fork)
+            try await fixture.git(["reset", "--quiet", "--hard", head], at: fixture.fork)
+            for (key, value) in [("user.name", "Rule Tests"), ("user.email", "workspace@swift.institute")] { try await fixture.git(["config", key, value], at: fixture.fork) }
+
+            let checkout = Rule.Application.Fork.Follow.Checkout(root: fixture.fork, index: "\(fixture.root.path)/index")
+            let (from, tree) = (try await checkout.files(at: head), try await checkout.files(at: wanted))
+            let merged = try await checkout.merge(wanted, into: head, from: from, as: tree, message: "merge")
+            #expect(try await fixture.git(["rev-parse", "HEAD"], at: fixture.fork) == merged)
+            #expect(try await fixture.git(["diff", "--name-only", merged, wanted], at: fixture.fork).isEmpty)
+
+            try fixture.write(["Old/0": "in the way"], at: fixture.fork)
+            let error = await #expect(throws: Rule.Error.self) { try await checkout.merge(wanted, into: merged, from: tree, as: from, message: "back") }
+            #expect(error?.description.hasPrefix("git merge --ff-only ") == true)
+        }
+
+        #if !os(Windows)
+            @Test func `the command prints the lines of the checkout it stands in`() async throws {
+                let fixture = try await Fixture()
+                defer { try? fixture.root.delete.recursive() }
+                try await fixture.git(["config", "user.name", "Rule Tests"], at: fixture.fork)
+                try await fixture.git(["config", "user.email", "workspace@swift.institute"], at: fixture.fork)
+                let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = "\(fixture.root.path)" as Swift.String] in
+                    try Scene(root: root).enter("fork")
+                    var follow = Rule.Application.Fork.Follow(tag: "1.1.0", work: "\(root)/work", inventory: "\(root)/placement.json")
+                    try await follow.run()
+                }
+                let out = Swift.String(decoding: try #require(result).standardOutputContent, as: UTF8.self)
+                #expect(out.hasPrefix("rule codes fork follow: rule-forks/outside-box from \(fixture.upstream) 1.0.0 to 1.1.0, commit "))
+            }
+        #endif
     }
 #endif

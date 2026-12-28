@@ -27,6 +27,43 @@
             )
         }
 
+        @Test func `a file is read by its own path, and a reason whose code changed is printed with its cause`() throws {
+            let root = "/tmp/rule-reasons-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
+            defer { Rule.Application.Sweep.remove(root) }
+            try Rule.Application.Compose.make(root)
+            try Rule.Application.Compose.write(#"[{"place": "p", "digest": "ab", "claim": "safe", "reason": "r", "writer": 1}]"#, at: "\(root)/own.json")
+            let read = try Rule.Application.Reasons.read("\(root)/own.json", in: "/elsewhere", claims: Rule::Rule.Reason.Claim.traps)
+            let judged = Rule::Rule.Reason.Judged(read, at: [.init(name: "p", digest: "cd")])
+            #expect(
+                Rule.Application.Reasons.lines(judged, json: false) == [
+                    "reason that does not count\tp\tab\tits code changed or is gone\tr",
+                    "reasons that count: 0; that do not: 1 (1: its code changed or is gone)",
+                ]
+            )
+            #expect(
+                Rule.Application.Reasons.lines(judged, json: true) == [
+                    #"{"state":"reason that does not count","place":"p","digest":"ab","cause":"its code changed or is gone","reason":"r"}"#,
+                    #"{"reasons that count":0,"reasons that do not count":1}"#,
+                ]
+            )
+        }
+
+        #if !os(Windows)
+            @Test func `the state of an issue is asked of GitHub`() async throws {
+                let scene = try Scene()
+                defer { scene.remove() }
+                try await scene.program("gh", "case \"$*\" in *issues/7*) echo closed ;; *) echo open ;; esac")
+                await #expect(processExitsWith: .success) { [scene = scene as Scene] in
+                    try scene.enter()
+                    func fault(_ text: Swift.String) async throws -> Swift.String? {
+                        await Rule.Application.Reasons.fault(in: .init(place: .init(name: "p", digest: "ab"), claim: .toolchain, text: text, writer: try #require(.init(1))))
+                    }
+                    #expect(try await fault("rule-codes/toolchain-issues#139") == nil)
+                    #expect(try await fault("rule-codes/toolchain-issues#7") == "its reason names rule-codes/toolchain-issues#7, which is no open issue")
+                }
+            }
+        #endif
+
         @Test(arguments: [
             ("a compiler fault: rule-codes/toolchain-issues#139", nil),
             ("a compiler fault: https://github.com/rule-codes/toolchain-issues/issues/139", nil),

@@ -1,6 +1,7 @@
 #if Command
     import Cardinal
     import Command
+    import Environment
     import File_System
     import Git
     import Git_Client
@@ -168,7 +169,7 @@
                 #expect(work.line.hasSuffix("Targets: Kit, Kit Tests."))
             }
 
-            @Test func `a checkout without a package at this place names the folders that hold one`() async throws {
+            @Test(.timeLimit(.minutes(5))) func `a checkout without a package at this place names the folders that hold one`() async throws {
                 let fixture = try Self.checkout(manifests: ["Leaf/Package.swift": Self.leaf])
                 defer { try? fixture.root.delete.recursive() }
                 let address = try Self.stand(in: "\(fixture.root.path)")
@@ -180,7 +181,7 @@
                 #expect(answer.text.contains("# Rules a tool checks: `rule codes lint` reports a breach\n\nLint judges a package, and there is none here. Run this command in one of these folders"))
             }
 
-            @Test func `a silent host is said first in its part, the rules a tool checks still follow, and the exit status is 1`() async throws {
+            @Test(.timeLimit(.minutes(5))) func `a silent host is said first in its part, the rules a tool checks still follow, and the exit status is 1`() async throws {
                 let fixture = try Self.checkout(manifests: ["Leaf/Package.swift": Self.leaf])
                 defer { try? fixture.root.delete.recursive() }
                 let answer = try await Rule.Application.Context().answer(at: fixture.checkout, asking: "file://\(fixture.root.path)/none.json")
@@ -292,4 +293,232 @@
             }
         }
     }
+
+    extension Rule.Application.Context.Test {
+        typealias Place = Rule.Application.Context.Place
+
+        static func place(folder: Swift.String?, manifests: Swift.Set<Swift.String>, paths: [Swift.String] = []) -> Place {
+            Place(repository: .init(owner: "rule-codes", name: "kit"), top: "/kit", folder: folder, manifests: manifests, paths: paths)
+        }
+
+        @Test func `a place knows its root, its packages and the package of a changed file`() {
+            let top = Self.place(folder: "", manifests: ["", "Leaf", "Leaf/Deep", "Tests/Kit Tests/Fixtures"])
+            #expect("\(top.root)" == "/kit")
+            #expect(top.packages == [".", "Leaf", "Leaf/Deep"])
+            #expect(top.inside("Sources/A.swift") == "Sources/A.swift")
+            #expect(["A.swift", "Leaf/A.swift", "Leaf/Deep/A.swift", "Tests/Kit Tests/Fixtures/A.swift"].map(top.package(changed:)) == ["", "Leaf", "Leaf/Deep", ""])
+            let leaf = Self.place(folder: "Leaf", manifests: ["", "Leaf", "Leaf/Deep"])
+            #expect("\(leaf.root)" == "/kit/Leaf")
+            #expect(leaf.inside("Leaf/Sources/A.swift") == "Sources/A.swift")
+            #expect(["A.swift", "Deep/Sources/A.swift"].map(leaf.package(changed:)) == ["Leaf", "Leaf/Deep"])
+            let none = Self.place(folder: nil, manifests: ["Leaf"])
+            #expect("\(none.root)" == "/kit")
+            #expect(none.inside("A.swift") == "A.swift")
+            #expect(["A.swift", "Leaf/A.swift"].map(none.package(changed:)) == [nil, "Leaf"])
+            #expect([nil, "", "Leaf"].map(Place.named) == ["no package", "the package at the top of the checkout", "the package in the folder Leaf"])
+        }
+
+        @Test func `a folder that is stated is work in it, and a folder outside Git is refused`() throws {
+            let fixture = try Self.checkout(manifests: Self.both)
+            defer { try? fixture.root.delete.recursive() }
+            #expect(try Self.work(in: fixture, paths: [".", "Sources/Kit"]).place.paths == ["-", "Sources/Kit/-"])
+            #expect(try Self.work(in: fixture, paths: ["New/"]).place.paths == ["New/-"])
+            #expect(try Self.work(in: fixture, paths: ["\(fixture.checkout)/Sources/New.swift"]).place.paths == ["Sources/New.swift"])
+            let mixed = #expect(throws: Rule.Error.self) { try Self.work(in: fixture, paths: ["Sources/Kit/A.swift", "Leaf/Package.swift"]) }
+            #expect(mixed?.description == "Leaf/Package.swift is in the package in the folder Leaf and Sources/Kit/A.swift in the package at the top of the checkout; ask once for each package")
+            let outside = #expect(throws: Rule.Error.self) { try Self.work(in: fixture, paths: ["../elsewhere.swift"]) }
+            #expect(outside?.description.hasPrefix("../elsewhere.swift is not in the Git checkout at ") == true)
+            let bare = #expect(throws: Rule.Error.self) { try Place(at: fixture.root.path) }
+            #expect(bare?.description.hasPrefix("cannot read the Git checkout at ") == true)
+            let none = #expect(throws: Rule.Error.self) { try Place(at: "\(fixture.root.path)/none") }
+            #expect(none?.description.hasPrefix("cannot resolve ") == true)
+        }
+
+        @Test func `the line of the work names what was changed elsewhere, and says why the changes are not known`() throws {
+            let fixture = try Self.checkout(manifests: Self.both)
+            defer { try? fixture.root.delete.recursive() }
+            for path in ["Leaf/Sources/Leaf/New.swift", "Sources/Kit/A.swift", "Sources/Kit/B.swift"] { try Fixture.write("let new = 1\n", to: path, in: fixture.checkout) }
+            #expect(
+                try Self.work(in: fixture).work.line
+                    == "Work, read from the 2 Swift files that differ from where the branch left origin/main (others changed in the packages Leaf): target Kit; kind source."
+            )
+            #expect(try Self.work(in: fixture, paths: ["README.md"]).work.line == "Work, as stated: no target; every kind of file.")
+            let kind = #expect(throws: Rule.Error.self) { try Self.work(in: fixture, kinds: ["readme"]) }
+            #expect(kind?.description == "--kind readme is no kind of file; it is one of manifest, source, test")
+            try Fixture.run(["update-ref", "-d", "refs/remotes/origin/main"], at: fixture.checkout)
+            #expect(try Self.work(in: fixture).work.line.hasPrefix("Work: nothing stated, and the changed files are not known ("))
+            let place = try Place(at: fixture.checkout)
+            #expect(try Rule.Application.Context.Work(targets: [], kinds: [], place: place, among: []).line.hasSuffix("--kind manifest|source|test."))
+        }
+
+        @Test func `what the manifest says of its leaf and of each target is stated`() {
+            func stated(_ leaf: Rule.Checkout.Leaf?, inferred: Swift.Bool = false, _ facts: [Rule.Checkout.Target] = []) -> [Swift.String] {
+                Rule.Application.Context.stated(by: .init(repository: .init(owner: "a", name: "b"), leaf: leaf, inferred: inferred, facts: facts))
+            }
+            #expect(stated(nil).isEmpty)
+            #expect(stated(.root, inferred: true) == ["The manifest says: leaf root, read from the folder's name; the package has no store."])
+            #expect(
+                stated(nil, [.init(name: "A Tests", own: ["b", "c"], reach: ["d"], tested: "A")]) == ["Target A Tests: own packages b, c; reach d; tests A."]
+            )
+        }
+
+        @Test(.timeLimit(.minutes(5))) func `no package in the checkout is said in both parts`() async throws {
+            let fixture = try Self.checkout(manifests: ["Notes.md": "a note"])
+            defer { try? fixture.root.delete.recursive() }
+            let answer = try await Rule.Application.Context(part: "rules").answer(at: fixture.checkout, asking: "")
+            #expect(answer.text.contains("so no dependencies are stated. No folder of the checkout holds one.\n"))
+            #expect(answer.text.hasSuffix("\(Rule.Application.Context.checked)\n\nLint judges a package, and there is none here. The checkout holds none.\n"))
+            #expect(!answer.text.contains(Rule.Application.Context.unchecked))
+        }
+
+        @Test(.timeLimit(.minutes(5))) func `a checkout without a commit has no rules to list`() async throws {
+            let fixture = try Self.checkout(manifests: Self.both)
+            defer { try? fixture.root.delete.recursive() }
+            let empty = File.Path("\(fixture.root.path)/empty")
+            try File.Directory(empty).create.recursive()
+            try Fixture.run(["init", "--quiet"], at: empty)
+            try Fixture.run(["remote", "add", "origin", "https://github.com/rule-codes/kit.git"], at: empty)
+            try Fixture.write(Self.root, to: "Package.swift", in: empty)
+            let answer = try await Rule.Application.Context(kinds: ["source"], part: "rules").answer(at: empty, asking: "")
+            #expect(answer.code == 1)
+            #expect(answer.text.contains("The lint rules could not be listed: cannot read the Git checkout at "))
+        }
+
+        @Test func `a rule list that fails is said, and the answer ends with 1`() {
+            func composed(_ rules: Swift.Result<Rule.Application.Context.Listing, Rule.Error>?) -> (text: Swift.String, code: Swift.Int32) {
+                Rule.Application.Context.composed(head: "head\n", texts: nil, rules: rules, bound: 10, again: "again")
+            }
+            #expect(composed(nil) == ("head\n", 0))
+            #expect(composed(.failure(.process("no list"))) == ("head\n\n\(Rule.Application.Context.checked)\n\nThe lint rules could not be listed: no list\n", 1))
+            #expect(composed(.success(.init(text: "none"))) == ("head\n\n\(Rule.Application.Context.checked)\n\nnone\n", 0))
+        }
+
+        @Test func `an answer without a release or facts says so, and one that sent all says that`() throws {
+            let text = #"{"parts":[],"past":0}"#
+            #expect(
+                try Rule.Application.Context.markdown(text, repository: .init(owner: "a", name: "b"))
+                    == "Guidance of release unnamed for a/b.\nFacts that fit: none.\n\n## Not sent\n\nNone: every part that fits was sent.\n"
+            )
+        }
+    }
+
+    #if !os(Windows)
+        extension Rule.Application.Context.Test {
+            static func served(_ curl: Swift.String) async throws -> (fixture: Fixture, scene: Scene) {
+                let fixture = try Self.checkout(manifests: Self.both)
+                let scene = Scene(root: "\(fixture.root.path)")
+                try await scene.program("curl", "for last; do :; done; echo \"$last\" >> '\(scene.root)/asked'\n\(curl)")
+                _ = try Self.stand(in: scene.root)
+                return (fixture, scene)
+            }
+
+            static let facts = """
+                case "$last" in
+                */placement.json) echo '{"placement":[{"repository":"rule-codes/kit","class":"composition"}]}' ;;
+                */packages.json) echo '{"entries":[]}' ;;
+                */roles.json) echo '{"roles":[]}' ;;
+                """
+
+            @Test(.timeLimit(.minutes(5))) func `the rules of the package are listed by its class, for the kinds of the work`() async throws {
+                let (fixture, scene) = try await Self.served("\(Self.facts)\n*) exit 22 ;;\nesac")
+                defer { try? fixture.root.delete.recursive() }
+                await #expect(processExitsWith: .success) { [scene = scene as Scene] in
+                    try scene.enter("checkout")
+                    let context = Rule.Application.Context(kinds: ["source"], part: "rules")
+                    let answer = try await context.answer(at: ".", asking: "") { setting in
+                        { kinds, isBrief async throws(Rule.Error) in "\(setting.repository) \(setting.identity.count) \(kinds.map(\.rawValue)) \(isBrief)\na (error): A.\n" }
+                    }
+                    #expect(answer.code == 0)
+                    #expect(answer.text.hasSuffix("\n\nrule-codes/kit 55 [\"source\"] true\na (error): A.\n"), "\(answer.text)")
+                    #expect(!answer.text.contains("were read, so rules of its class"))
+                }
+            }
+
+            @Test(.timeLimit(.minutes(5))) func `a list past the bound is counted, and printed whole when it is asked for alone`() async throws {
+                let (fixture, scene) = try await Self.served("\(Self.facts.replacing("rule-codes/kit", with: "rule-codes/other"))\n*) cat \"$(dirname \"$0\")/../guidance.json\" ;;\nesac")
+                defer { try? fixture.root.delete.recursive() }
+                await #expect(processExitsWith: .success) { [scene = scene as Scene] in
+                    try scene.enter("checkout")
+                    func answer(_ part: Swift.String) async throws -> Swift.String {
+                        try await Rule.Application.Context(part: part).answer(at: ".", asking: "https://texts") { _ in
+                            { _, _ async throws(Rule.Error) in "\na (error): A.\n" + Swift.String(repeating: "b", count: Rule.Application.Context.bound) + "\n" }
+                        }.text
+                    }
+                    let both = try await answer("")
+                    #expect(both.contains("Targets: Kit, Kit Tests.\n"))
+                    #expect(both.contains("## rule-codes-sql\n"))
+                    #expect(both.contains("Not printed: "))
+                    let alone = try await answer("rules")
+                    #expect(alone.contains("\na (error): A.\nbbb"))
+                    #expect(alone.contains("rule-codes/kit is not in rule.codes' public inventory"))
+                }
+            }
+
+            @Test(.timeLimit(.minutes(5))) func `when the facts of rule.codes are not read the rules are listed all the same, and it is said`() async throws {
+                let (fixture, scene) = try await Self.served("echo 'curl: (22) returned error: 404' >&2; exit 22")
+                defer { try? fixture.root.delete.recursive() }
+                await #expect(processExitsWith: .success) { [scene = scene as Scene] in
+                    try scene.enter("checkout")
+                    let answer = try await Rule.Application.Context(part: "rules").answer(at: ".", asking: "") { _ in
+                        { _, _ async throws(Rule.Error) in "a (error): A.\n" }
+                    }
+                    #expect(answer.code == 0)
+                    #expect(answer.text.contains("\nNot all of rule.codes' facts about rule-codes/kit were read, so rules of its class may be missing: "))
+                    #expect(answer.text.contains("\na (error): A.\n"))
+                    #expect(!answer.text.contains("public inventory"))
+                }
+            }
+
+            @Test(.timeLimit(.minutes(5))) func `the command prints the texts of the address in the environment, and says when the rules cannot be listed`() async throws {
+                let (fixture, scene) = try await Self.served("case \"$last\" in https:*) echo 'curl: (22) returned error: 404' >&2; exit 22 ;; *) cat \"$(dirname \"$0\")/../guidance.json\" ;; esac")
+                defer { try? fixture.root.delete.recursive() }
+                let result = await #expect(processExitsWith: .exitCode(1), observing: [\.standardOutputContent]) { [scene = scene as Scene] in
+                    try scene.enter("checkout")
+                    try Environment.write("RULE_GUIDANCE", to: "file://\(scene.root)/guidance.json")
+                    try Environment.write("XDG_CACHE_HOME", to: "\(scene.root)/guidance.json")
+                    var context = Rule.Application.Context(kinds: ["source"])
+                    try await context.run()
+                }
+                let out = Swift.String(decoding: try #require(result).standardOutputContent, as: UTF8.self)
+                #expect(out.hasPrefix("Context of rule-codes/kit, the package at the top of the checkout.\nWork, as stated: no target; kind source.\n"))
+                #expect(out.contains("## rule-codes-sql\n"))
+                #expect(out.contains("The lint rules could not be listed: "))
+                #expect(try scene.text("asked").contains("\(Rule.Inventory.location)\n"))
+            }
+
+            @Test(.timeLimit(.minutes(5))) func `curl that says nothing is named by how it ended, and no curl at all is said`() async throws {
+                let scene = try Scene()
+                defer { scene.remove() }
+                try await scene.program("curl", "echo \"$7\" >> '\(scene.root)/asked'; [ -e '\(scene.root)/said' ] && echo 'curl: (7) nobody is there' >&2; exit 7")
+                await #expect(processExitsWith: .success) { [scene = scene as Scene] in
+                    try scene.enter()
+                    let checkout = Rule.Checkout(repository: .init(owner: "a", name: "b"))
+                    func said() -> Swift.String {
+                        do throws(Rule.Error) { return try Rule.Application.Context.asked("https://c/d?e=f", checkout: checkout) } catch { return "\(error)" }
+                    }
+                    #expect(said().hasPrefix("no guidance was received: https://c/d?e=f did not answer: "))
+                    #expect(try scene.text("asked") == "https://c/d?e=f&\(checkout.query)\n")
+                    try scene.write("", at: "said")
+                    #expect(said() == "no guidance was received: https://c/d?e=f did not answer: (7) nobody is there")
+                    try Environment.write("PATH", to: "\(scene.root)/none")
+                    #expect(said().hasPrefix("no guidance was received: cannot run curl to ask https://c/d?e=f: "))
+                }
+            }
+
+            @Test(.timeLimit(.minutes(5))) func `an address that refuses the facts is asked again without them, and the address in the program is the default`() async throws {
+                let (fixture, scene) = try await Self.served("case \"$last\" in *leaf=*) exit 22 ;; *) cat \"$(dirname \"$0\")/../guidance.json\" ;; esac")
+                defer { try? fixture.root.delete.recursive() }
+                let result = await #expect(processExitsWith: .exitCode(0), observing: [\.standardOutputContent]) { [scene = scene as Scene] in
+                    try scene.enter("checkout")
+                    try Environment.write("RULE_GUIDANCE", to: "")
+                    var context = Rule.Application.Context(kinds: ["source"], part: "texts")
+                    try await context.run()
+                }
+                #expect(Swift.String(decoding: try #require(result).standardOutputContent, as: UTF8.self).contains("## rule-codes-sql\n"))
+                let asked = try scene.text("asked").split(separator: "\n")
+                #expect(asked.count == 2)
+                #expect(asked.allSatisfy { $0.hasPrefix("\(Rule.Application.Context.location)?repository=rule-codes/kit") })
+            }
+        }
+    #endif
 #endif

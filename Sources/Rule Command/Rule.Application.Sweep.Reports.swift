@@ -142,18 +142,19 @@
         private func report() async throws(Rule::Rule.Error) {
             let work = try Rule.Application.Sweep.Part.absolute(self.work)
             let shards = try Rule.Application.Sweep.read("\(work)/checks.json")["shards"].array ?? []
-            guard shard >= 1, shard <= shards.count else { throw .configuration("checks.json has no shard \(shard)") }
-            let names = (shards[shard - 1].array ?? []).map { Swift.String($0) }
+            guard shard >= 1, let names = shards.dropFirst(shard - 1).first?.array?.map({ Swift.String($0) }) else {
+                throw .configuration("checks.json has no shard \(shard)")
+            }
             let heads = try Rule.Application.Sweep.heads("\(work)/heads.json")
             let fleet = "\(work)/reportfleet"
             let logs = "\(work)/reportlogs"
             let build = "\(work)/reportbuild"
             let records = "\(work)/reports"
             let readmes = "\(work)/readmes"
-            for folder in [fleet, logs, readmes, "\(records)/interface", "\(records)/coverage", "\(records)/conformances"] {
+            for folder in [fleet, logs, readmes, "\(records)/interface", "\(records)/coverage", "\(records)/conformances", "\(records)/tests"] {
                 try Rule.Application.Compose.make(folder)
             }
-            let rule = rule.isEmpty ? (CommandLine.arguments.first ?? "rule") : rule
+            let rule = rule.isEmpty ? CommandLine.arguments.prefix(1).joined() : rule
             let census = census.isEmpty ? "" : try Rule.Application.Conformances.absolute(self.census)
             let files = (
                 interface: "\(work)/interface-\(shard).jsonl",
@@ -166,7 +167,6 @@
             var written = (interface: "", readme: "", coverage: "", laws: "", conformances: "", standard: "")
             let last = full ? JSON.null : try Self.last(in: work)
             let counted = Self.counted(tests, work: work)
-            if !counted.isEmpty { try Rule.Application.Compose.make("\(records)/tests") }
             var graph: [Rule::Rule.Composition.Plan.Node] = []
             do throws(Rule::Rule.Error) {
                 graph = try Rule.Application.Sweep.graph("\(work)/graph.json")
@@ -175,14 +175,14 @@
             }
             var pinned = Rule.Application.Sweep.Pinned(
                 heads: heads,
-                graph: Dictionary(graph.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }),
+                graph: Rule.Application.Sweep.Checks.nodes(of: graph),
                 directory: "\(work)/reportpinned"
             )
             let listing = try Rule.Application.Sweep.Listing(in: work)
             pinned.versions = listing?.list.resolved
             let tags = census.isEmpty || run.isEmpty || listing != nil ? [:] : await Self.held()
             let started = Swift.ContinuousClock.now
-            let end = started.advanced(by: .seconds(deadline))
+            let end = started + .seconds(deadline)
             let version = try await Rule.Application.Sweep.step(["swift", "--version"], until: end)
             let measuring = Rule.Application.Sweep.Measuring(graph: pinned.graph, version: version.out + version.err, machine: image)
             let checks = Self.methods.map { (kind: "\($0)", check: Rule.Application.Sweep.Measuring.check($0, [Rule.Application.Compose.platformName])) }
@@ -433,9 +433,11 @@
         }
 
         static func lines(_ kept: [JSON]) throws(Rule::Rule.Error) -> Lines {
+            var left = kept[...]
+            func next() -> JSON { left.popFirst() ?? .null }
             do throws(JSON.Error) {
                 return (
-                    try .init(json: kept[0]), try .init(json: kept[1]), try .init(json: kept[2]), try .init(json: kept[3]), try .init(json: kept[4]), try .init(json: kept[5])
+                    try .init(json: next()), try .init(json: next()), try .init(json: next()), try .init(json: next()), try .init(json: next()), try .init(json: next())
                 )
             } catch {
                 throw .configuration("a kept report cannot be read: \(error)")
@@ -492,7 +494,6 @@
             guard listed.code == 0 else { throw .repository("its tags could not be listed: \(listed.err)") }
             guard let tag = Rule::Rule.Sweep.Tag.latest(in: listed.out), tag != held else { return }
             let tags = "\(fleet)/tags"
-            try Rule.Application.Compose.make(tags)
             try await Rule.Application.Sweep.fetch(name, at: .init(sha: tag.head.description, owner: owner), into: tags)
             let root = "\(tags)/\(name)"
             defer { Rule.Application.Sweep.remove(root) }
@@ -578,8 +579,8 @@
                 }
                 return (
                     code,
-                    Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self),
-                    Swift.String(decoding: output.stderr ?? [], as: Swift.UTF8.self)
+                    output.output,
+                    output.error
                 )
             }
         }

@@ -37,7 +37,7 @@
             case .exited(let value): code = Swift.Int(value)
             case .signaled(let signal), .stopped(let signal): code = 128 + Swift.Int(signal)
             }
-            let late = (code == 124 || code == 137) && Swift.ContinuousClock.now.advanced(by: .seconds(2)) >= end
+            let late = (code == 124 || code == 137) && Swift.ContinuousClock.now + .seconds(2) >= end
             return (
                 code,
                 Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self),
@@ -52,9 +52,14 @@
             p=$!
             trap 'kill -KILL -"$p" 2>/dev/null; exit 143' TERM INT HUP
             n=0
+            tenths=0
             while kill -0 "$p" 2>/dev/null; do
               if [ "$n" -ge "$t" ]; then kill -KILL -"$p" 2>/dev/null; exit 124; fi
-              sleep 1; n=$((n + 1))
+              if [ "$tenths" -lt 10 ]; then
+                sleep 0.1; tenths=$((tenths + 1)); n=$((tenths / 10))
+              else
+                sleep 1; n=$((n + 1))
+              fi
             done
             wait "$p"
             """

@@ -20,7 +20,7 @@
     }
 
     extension Rule.Application.Errors.Found {
-        typealias Build = (code: Swift.Int32, text: Swift.String)
+        typealias Build = (code: Swift.Int, text: Swift.String)
 
         init(in directory: Swift.String, bound: Bound? = nil) async throws(Rule::Rule.Error) {
             let root: Swift.String
@@ -78,13 +78,7 @@
             var found: [Swift.String] = []
             for stated in directories {
                 let directory = try Rule.Application.Compose.directory(stated)
-                let listed: [File.Directory.Entry]
-                do throws(File.Directory.Contents.Error) {
-                    listed = try File.Directory.Contents.list(at: directory)
-                } catch {
-                    throw .filesystem("cannot list \(stated): \(error)")
-                }
-                for name in listed.map({ Swift.String(lossy: $0.name) }).sorted() where !changed.contains(name.lowercased()) {
+                for name in try Rule.Application.Sweep.Graph.entries(of: "\(directory.path)").sorted() where !changed.contains(name.lowercased()) {
                     let path = "\(directory.path)/\(name)"
                     let manifest = try Rule.Application.Compose.path("\(path)/Package.swift")
                     guard File.System.Stat.exists(at: manifest) else { continue }
@@ -96,8 +90,11 @@
         }
 
         static func names(any packages: Swift.Set<Swift.String>, in manifest: Swift.String) -> Swift.Bool {
-            manifest.matches(of: #/\.package\([^)]*?(?:url|path): "([^"]+)"/#).contains { match in
-                packages.contains(Self.name(Swift.String(match.1)))
+            manifest.split(separator: ".package(", omittingEmptySubsequences: false).dropFirst().contains { clause in
+                let pieces = clause.split(separator: "\"", omittingEmptySubsequences: false)
+                let place = zip(pieces, pieces.dropFirst()).first { label, _ in label.contains(")") || label.hasSuffix("url: ") || label.hasSuffix("path: ") }
+                guard let (label, location) = place, !label.contains(")") else { return false }
+                return packages.contains(Self.name(Swift.String(location)))
             }
         }
 
@@ -169,15 +166,22 @@
                 var error: Swift.String?
                 if Rule::Rule.Sweep.Reason.compiler(line), let range = line.firstRange(of: ": error: ") {
                     error = "\(line[..<range.lowerBound]): \(line[range.upperBound...])"
-                } else if line.hasPrefix("error: /"), let match = line.firstMatch(of: #/:[0-9]+:[0-9]+ /#) {
-                    let end = line.index(before: match.range.upperBound)
-                    error = "\(line[..<end].dropFirst("error: ".count)):\(line[end...])"
+                } else if line.hasPrefix("error: /") {
+                    let words = line.dropFirst("error: ".count).split(separator: " ", omittingEmptySubsequences: false)
+                    let before = words.prefix { !Self.isPlace($0) }
+                    let rest = words.dropFirst(before.count)
+                    if rest.count > 1 { error = "\((before + rest.prefix(1)).joined(separator: " ")): \(rest.dropFirst().joined(separator: " "))" }
                 }
                 guard var error else { continue }
-                if error.hasPrefix("\(root)/") { error.removeFirst(root.count + 1) }
+                if error.hasPrefix("\(root)/") { error = Swift.String(error.dropFirst(root.count + 1)) }
                 if !found.contains(error) { found.append(error) }
             }
             return found
+        }
+
+        private static func isPlace(_ word: Swift.Substring) -> Swift.Bool {
+            let parts = word.split(separator: ":", omittingEmptySubsequences: false)
+            return parts.count > 2 && parts.suffix(2).allSatisfy { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }
         }
 
         static func dependencies(in text: Swift.String, targets: [Rule.Application.Errors.Target]) -> Swift.Int? {
@@ -214,10 +218,10 @@
             return try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) -> Build in
                 do throws(Process.Error) {
                     let output = try Process.Spawn.run(.init(executable: executable, arguments: words, stdout: .pipe, directory: path))
-                    let text = Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self)
+                    let text = output.output
                     switch output.status {
-                    case .exited(let value): return (value, text)
-                    case .signaled(let signal), .stopped(let signal): return (128 + signal, text)
+                    case .exited(let value): return (Swift.Int(value), text)
+                    case .signaled(let signal), .stopped(let signal): return (128 + Swift.Int(signal), text)
                     }
                 } catch {
                     throw .process("cannot run swift \(arguments.prefix(2).joined(separator: " ")): \(error)")

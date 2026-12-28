@@ -42,7 +42,6 @@
             #expect(layout.folders == ["Sources": "Library"])
             #expect(try Rule.Application.Fork.Own.sources(of: "\(root.path)", in: layout).map(\.path) == ["Sources/A.swift"])
         }
-        }
 
         #if !os(Windows)
             static func stage() async throws -> Rule.Application.Stage {

@@ -27,7 +27,7 @@
                     Run it in a package directory. Every Swift file of Sources whose first line is \
                     "// rule shader: target, constant, condition", or "// rule shader (WGSL): ..." \
                     for WGSL, is written again: the target is compiled to WebAssembly with the swift.org \
-                    release Fleet::Fleet.Shader names, and its kernels are written in the file's language \
+                    release Fleet::Fleet.Shader names (whose WebAssembly SDK is installed where it is missing), and its kernels are written in the file's language \
                     into the constant: Metal's shading language as one text, or WGSL as a module for each \
                     kernel by name. --check writes \
                     nothing. The exit status is 0 when every file is written or fresh, 1 when a checked \

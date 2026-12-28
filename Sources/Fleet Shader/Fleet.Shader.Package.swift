@@ -27,6 +27,7 @@
                 throw .repository("cannot list the files of \(root): \(error)")
             }
             var modules: [Swift.String: W3C.WebAssembly.Module] = [:]
+            var equipped = false
             var generated: [Fleet.Shader.Generated] = []
             for path in paths.sorted() where path.hasPrefix("Sources/") && path.hasSuffix(".swift") {
                 guard File(try self.path(path)).stat.isFile else { continue }
@@ -36,6 +37,10 @@
                 if let known = modules[file.target] {
                     module = known
                 } else {
+                    if !equipped {
+                        try equip()
+                        equipped = true
+                    }
                     module = try self.module(of: file.target)
                     modules[file.target] = module
                 }
@@ -66,12 +71,21 @@
             }
         }
 
+        private func equip() throws(Fleet.Error) {
+            let installed = try run("\(toolchain)/swift", ["sdk", "list"], as: "list the Swift SDKs")
+            guard !installed.split(separator: "\n").contains(where: { $0 == Fleet.Shader.sdk }) else { return }
+            try run(
+                "\(toolchain)/swift", ["sdk", "install", Fleet.Shader.download, "--checksum", Fleet.Shader.checksum],
+                as: "install \(Fleet.Shader.sdk)"
+            )
+        }
+
         private func module(of target: Swift.String) throws(Fleet.Error) -> W3C.WebAssembly.Module {
             let build = "\(root)/.build/wasm32-unknown-wasip1/release"
             try run(
                 "\(toolchain)/swift",
                 [
-                    "build", "--swift-sdk", "swift-\(Fleet.Shader.release)-RELEASE_wasm-embedded", "--build-system", "native",
+                    "build", "--swift-sdk", Fleet.Shader.sdk, "--build-system", "native",
                     "-c", "release", "--target", target, "-Xswiftc", "-Ounchecked", "-Xswiftc", "-DSHADER",
                     "-Xswiftc", "-Wwarning", "-Xswiftc", "StrictMemorySafety",
                     "-Xswiftc", "-Xfrontend", "-Xswiftc", "-disable-stack-protector",

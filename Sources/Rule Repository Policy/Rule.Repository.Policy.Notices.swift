@@ -27,7 +27,7 @@
                 for body in Rule.Repository.Policy.Body.all where evidence[root]?[body] == nil {
                     if root.isEmpty, relative.hasPrefix("Sources/"), body.covers(repository) {
                         evidence[root, default: [:]][body] = "a package of the body"
-                    } else if relative.hasPrefix("Sources/"), body.named(by: relative) {
+                    } else if relative.hasPrefix("Sources/"), kept[path].map({ body.named(by: $0) }) == true {
                         evidence[root, default: [:]][body] = "`\(path)`"
                     } else if lines.contains(where: { body.cited(in: $0) }) {
                         evidence[root, default: [:]][body] = "the source `\(path)` names"

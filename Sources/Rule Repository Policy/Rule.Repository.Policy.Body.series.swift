@@ -1,4 +1,5 @@
 #if Command
+    public import Git
     public import Rule
 
     extension Rule.Repository.Policy.Body {
@@ -21,8 +22,8 @@
             return cited.split(separator: "RFC").dropFirst().contains { Self.isLicensed($0.drop { $0 == " " || $0 == "-" }) }
         }
 
-        public func named(by path: Swift.Substring) -> Swift.Bool {
-            let file = path.split(separator: "/").last ?? path
+        public func named(by path: Git.Path) -> Swift.Bool {
+            let file = path.description.split(separator: "/").last ?? ""
             return files.contains { file.contains($0) }
         }
 

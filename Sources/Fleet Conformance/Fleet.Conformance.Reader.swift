@@ -188,7 +188,9 @@
                     if let written { refused.append("!(\(written))") }
                     let compact = written.map { $0.filter { !$0.isWhitespace } }
                     let untraited = written.flatMap { Fleet.Counted.Declaration.isPlatform($0) ? $0 : nil }
-                    let platform = untraited ?? written.flatMap(enabled)
+                    let platform =
+                        untraited
+                        ?? written.flatMap { traits.isEmpty ? nil : Fleet.Counted.Declaration.platform($0, enabling: traits) }
                     defer { if let platform { earlier.append("!(\(platform))") } }
                     if let compact, untraited == nil, !compact.contains("hasFeature(") { traited = true }
                     if compact == "hasFeature(Embedded)" { continue }
@@ -201,12 +203,6 @@
                     if compact == "!hasFeature(Embedded)" { embeddedOnly = true }
                 }
                 return .skipChildren
-            }
-
-            private func enabled(_ condition: Swift.String) -> Swift.String? {
-                guard !traits.isEmpty else { return nil }
-                let rewritten = Fleet.Counted.Declaration.enabled(condition, by: traits)
-                return Fleet.Counted.Declaration.isPlatform(rewritten, literals: true) ? rewritten : nil
             }
 
             static func condition(_ terms: [Swift.String]) -> Swift.String? {

@@ -139,8 +139,9 @@
     }
 
     extension Fleet.Counted.Declaration {
-        package static func enabled(_ condition: Swift.String, by traits: Swift.Set<Swift.String>) -> Swift.String {
-            Enabled(traits).rewrite(Parser.parse(source: condition)).description
+        package static func platform(_ condition: Swift.String, enabling traits: Swift.Set<Swift.String>) -> Swift.String? {
+            let enabled = Enabled(traits).rewrite(Parser.parse(source: condition)).description
+            return isPlatform(enabled, literals: true) ? enabled : nil
         }
     }
 

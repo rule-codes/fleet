@@ -102,9 +102,13 @@
             #expect(pushed.check.state == .notrun)
             #expect(pushed.check.detail == "the generator wrote the README again, as 000000000; the next sweep judges it")
             #expect(pushed.findings == nil)
-            #expect(Fleet.Sweep.Reports.readme(red, after: .moved("main moved")).check.state == .notrun)
+            #expect(pushed.check.owed == .written)
+            let moved = Fleet.Sweep.Reports.readme(red, after: .moved("main moved")).check
+            #expect(moved.state == .notrun)
+            #expect(moved.owed == .moved)
             let refused = Fleet.Sweep.Reports.readme(red, after: .refused("no token"))
             #expect(refused.check.state == .red)
+            #expect(refused.check.owed == nil)
             #expect(refused.check.detail == "README-GENERATED 1; the generated README was not taken: no token")
             #expect(refused.findings?.generated == 1)
         }

@@ -48,10 +48,12 @@
             switch outcome {
             case .pushed(let commit):
                 after.check.state = .notrun
+                after.check.owed = .written
                 told = "the generator wrote the README again, as \(commit.description.prefix(9)); the next sweep judges it"
 
             case .moved(let reason):
                 after.check.state = .notrun
+                after.check.owed = .moved
                 told = "the README of the new head is owed: \(reason)"
 
             case .refused(let reason):

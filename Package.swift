@@ -1152,6 +1152,7 @@ let package = Package(
                 .target(name: "Rule Reason"),
                 .target(name: "Rule Checkout"),
                 .target(name: "Rule Checkout Answer"),
+                .target(name: "Rule Linter Catalog"),
                 .target(name: "Rule Manifest"),
                 .target(name: "Rule Compare"),
                 .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),

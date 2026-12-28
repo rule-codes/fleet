@@ -2,16 +2,22 @@
     package import Lint
     package import Lint_Place
     package import Rule
+    internal import Rule_Definitions
 
     extension Rule {
         package struct Catalog: Sendable, Equatable {
             package let entries: [Entry]
 
-            package init(_ bundle: [Lint.Rule.Configuration], in repository: Lint.Place.Repository? = nil) {
+            package init(
+                _ bundle: [Lint.Rule.Configuration],
+                in repository: Lint.Place.Repository? = nil,
+                stated definitions: [Guidance.Rule<Lint.Place>] = []
+            ) {
                 self.entries =
-                    bundle
+                    (bundle
                     .filter { $0.mode == .enabled }
                     .map { Entry($0, in: repository) }
+                    + definitions.compactMap { Entry(wanted: $0, in: repository) })
                     .sorted { $0.id.underlying < $1.id.underlying }
             }
         }
@@ -20,10 +26,33 @@
     extension Rule.Catalog {
         package static let option: Swift::String = "--catalog"
 
-        package func entries(for kind: Rule.Source.Kind) -> [Entry] { entries.filter { $0.kinds.contains(kind) } }
+        package static var stated: [Guidance.Rule<Lint.Place>] { Guidance.Rule<Lint.Place>.all }
+
+        package static let heading: Swift::String = "## Rules whose check is wanted"
+
+        package static func waiting(
+            _ definitions: [Guidance.Rule<Lint.Place>],
+            for kinds: [Rule.Source.Kind]
+        ) -> [Swift::String] {
+            let asked = Rule.Source.Kind.allCases.filter { kinds.isEmpty || kinds.contains($0) }
+            let kept = Rule.Catalog([], stated: definitions).entries.filter { $0.applies && !$0.kinds.isDisjoint(with: asked) }
+            return kept.isEmpty ? [] : [heading, ""] + kept.flatMap(\.waiting)
+        }
+
+        package func entries(for kind: Rule.Source.Kind) -> [Entry] {
+            entries.filter { $0.wanted == nil && $0.kinds.contains(kind) }
+        }
+
+        private func waiting(for kind: Rule.Source.Kind) -> [Entry] {
+            entries.filter { $0.wanted != nil && $0.kinds.contains(kind) }
+        }
 
         package func summary(of bundle: Swift::String, for kind: Rule.Source.Kind? = nil) -> Swift::String {
-            guard let kind else { return "bundle \(bundle): \(entries.count) rules" }
+            guard let kind else {
+                let waiting = entries.count { $0.wanted != nil }
+                return "bundle \(bundle): \(entries.count) rules"
+                    + (waiting == 0 ? "" : "; \(waiting) of them give no findings: their check is wanted")
+            }
             let kept = entries(for: kind)
             return "bundle \(bundle): \(kept.count) of \(entries.count) rules give findings in a \(kind) file; "
                 + "the \(kept.count { $0.written.contains(kind) }) written for one come first"
@@ -46,12 +75,17 @@
                 ]
                 lines += other.flatMap { Self.lines($0, preferring: kind) }
             }
+            let waiting = waiting(for: kind)
+            if !waiting.isEmpty {
+                lines += ["== \(waiting.count) rules whose check is wanted: they give no findings", ""]
+                lines += waiting.flatMap { Self.lines($0, preferring: kind) }
+            }
             return lines
         }
 
         package func brief(of bundle: Swift::String, for kinds: [Rule.Source.Kind] = []) -> [Swift::String] {
             let asked = Rule.Source.Kind.allCases.filter { kinds.isEmpty || kinds.contains($0) }
-            let kept = entries.filter { $0.applies && !$0.kinds.isDisjoint(with: asked) }
+            let kept = entries.filter { $0.wanted == nil && $0.applies && !$0.kinds.isDisjoint(with: asked) }
             let written = Swift::Dictionary(grouping: kept) { entry in asked.first(where: entry.written.contains) }
             let elsewhere = entries.count { !$0.applies }
             let files = asked.map { "\($0)" }.joined(separator: " or ")
@@ -83,6 +117,8 @@
                     + (entry.statement ?? "not stated: no control of the rule gives a finding to take the sentence from"),
             ]
             if let sees = entry.sees { lines.append("  seen: " + sees) }
+            if let wanted = entry.wanted { lines.append("  check: wanted in \(wanted); gives no findings") }
+            if let fix = entry.fix { lines.append("  fix: " + fix) }
             guard let example = entry.examples.first(where: { $0.kind == kind }) ?? entry.examples.first else {
                 return lines + ["  passes: no example: the rule has no control that expects a clean result", ""]
             }

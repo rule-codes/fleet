@@ -17,6 +17,10 @@
             package let message: Swift::String?
             @Default(nil)
             package let sees: Swift::String?
+            @Default(nil)
+            package let wanted: Swift::String?
+            @Default(nil)
+            package let fix: Swift::String?
             @Default(true)
             package let applies: Swift::Bool
             package let written: Swift::Set<Rule.Source.Kind>
@@ -77,6 +81,36 @@
             )
         }
 
+        package init?(wanted definition: Guidance.Rule<Lint.Place>, in repository: Lint.Place.Repository? = nil) {
+            let issue: Swift::String
+            switch definition.check {
+            case .wanted(let asked): issue = asked
+            case .detector, .none: return nil
+            }
+            let rule = Lint.Rule(definition) { _ in [] }
+            let severity = rule.severity.default
+            let kinds = Swift::Set(
+                Rule.Source.Kind.allCases.filter { kind in
+                    rule.controls.contains { control in
+                        guard let path = Rule.Catalog.relocating(control.path, to: kind) else { return false }
+                        return Self.observe(control, at: path, with: rule, severity: severity).applicability.isApplicable
+                    }
+                }
+            )
+            let breaches = rule.controls.filter { $0.expectation.count > 0 }.map { Rule.Catalog.kind(of: $0.path) }
+            self.init(
+                id: rule.id,
+                severity: severity,
+                message: definition.statement,
+                wanted: issue,
+                fix: definition.fix,
+                applies: rule.controls.isEmpty || Self.applies(rule, in: repository),
+                written: Swift::Set(breaches).intersection(kinds),
+                kinds: rule.controls.isEmpty ? Swift::Set(Rule.Source.Kind.allCases) : kinds,
+                examples: rule.controls.filter { $0.expectation.count == 0 && $0.applicability.isApplicable }.map(Rule.Catalog.Example.init)
+            )
+        }
+
         private static func applies(_ rule: Lint.Rule, in repository: Lint.Place.Repository?) -> Swift::Bool {
             let controls = rule.controls.filter { $0.applicability.isApplicable }
             guard rule.definition != nil, let repository else { return !controls.isEmpty }
@@ -132,6 +166,11 @@
         package var statement: Swift::String? {
             guard let message else { return nil }
             return Self.sentence(parts?.description ?? message)
+        }
+
+        package var waiting: [Swift::String] {
+            guard let wanted else { return [] }
+            return ["- \(id.underlying): \(message ?? "not stated")"] + (fix.map { ["  Fix: \($0)"] } ?? []) + ["  Check wanted: \(wanted)"]
         }
 
         package var brief: Swift::String {

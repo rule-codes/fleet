@@ -148,7 +148,7 @@
         }
 
         static func run(_ command: [Swift.String], in directory: Swift.String) async throws -> Swift.String {
-            let ran = try await Rule.Application.Sweep.step(command, in: directory, until: Swift.ContinuousClock.now.advanced(by: .seconds(120)))
+            let ran = try await Rule.Application.Sweep.Lint.run(["env", "-C", directory] + command)
             try #require(ran.code == 0, "\(command.joined(separator: " ")): \(ran.err)")
             return Swift.String(ran.out.filter { !$0.isWhitespace })
         }

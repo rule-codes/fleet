@@ -14,41 +14,39 @@
             return output.split(separator: "\n").compactMap { line in
                 guard let marker = line.firstRange(of: "builtin-SwiftDriver -- ") else { return nil }
                 let words = Self.words(line[marker.upperBound...])
-                guard let program = Self.rewritten(words), let name = words.firstIndex(of: "-module-name"), name + 1 < words.count,
-                    seen.insert(words[name + 1]).inserted
+                guard let program = Self.rewritten(words), let module = words.drop(while: { $0 != "-module-name" }).dropFirst().first,
+                    seen.insert(module).inserted
                 else { return nil }
-                return .init(module: words[name + 1], program: program)
+                return .init(module: module, program: program)
             }
         }
 
         static func documents(_ output: Swift.String) -> [Swift.String] {
-            var documents: [Swift.String] = []
-            var bytes = Swift.Array(output.utf8)[...]
+            let bytes = Swift.Array(output.utf8)
             let marker = Swift.Array("{\"_kind\":\"source_file\"".utf8)
-            while let start = bytes.indices.first(where: { bytes[$0...].starts(with: marker) }) {
-                var depth = 0
-                var quoted = false
-                var escaped = false
-                var end = start
-                while end < bytes.endIndex {
-                    let byte = bytes[end]
-                    end += 1
-                    if escaped {
-                        escaped = false
-                    } else if quoted {
-                        if byte == UInt8(ascii: "\\") { escaped = true } else if byte == UInt8(ascii: "\"") { quoted = false }
-                    } else if byte == UInt8(ascii: "\"") {
-                        quoted = true
-                    } else if byte == UInt8(ascii: "{") {
-                        depth += 1
-                    } else if byte == UInt8(ascii: "}") {
-                        depth -= 1
-                        if depth == 0 { break }
-                    }
+            var documents: [Swift.String] = []
+            var start = 0
+            var depth: Swift.UInt = 0
+            var quoted = false
+            var escaped = false
+            for (index, byte) in bytes.enumerated() {
+                if depth == 0 {
+                    guard byte == 0x7B, bytes.dropFirst(index).starts(with: marker) else { continue }
+                    start = index
+                    depth = 1
+                } else if escaped {
+                    escaped = false
+                } else if quoted {
+                    if byte == 0x5C { escaped = true } else if byte == 0x22 { quoted = false }
+                } else if byte == 0x22 {
+                    quoted = true
+                } else if byte == 0x7B {
+                    depth &+= 1
+                } else if byte == 0x7D {
+                    depth &-= 1
+                    guard depth == 0 else { continue }
+                    documents.append(Swift.String(decoding: bytes.prefix(index).dropFirst(Swift.max(start, 0)), as: Swift.UTF8.self) + "}")
                 }
-                guard depth == 0 else { break }
-                documents.append(Swift.String(decoding: bytes[start..<end], as: Swift.UTF8.self))
-                bytes = bytes[end...]
             }
             return documents
         }
@@ -84,7 +82,7 @@
                     word.append(character)
                     escaped = false
                 } else if character == "'" {
-                    quoted.toggle()
+                    quoted = !quoted
                 } else if quoted {
                     word.append(character)
                 } else if character == "\\" {
@@ -110,9 +108,12 @@
             let inputs = Swift.Set(sources)
             let common = job.filter { $0 != "-primary-file" && !inputs.contains($0) }
             var printed: [Swift.String] = []
-            for first in stride(from: 0, to: files.count, by: 4) {
+            var left = files[...]
+            while !left.isEmpty {
+                let some = left.prefix(4)
+                left = left.dropFirst(4)
                 let results = await withTaskGroup(of: (Swift.Int, Result<[Swift.String], Rule::Rule.Error>).self) { tasks in
-                    for (number, file) in files[first..<Swift.min(first + 4, files.count)].enumerated() {
+                    for (number, file) in some.enumerated() {
                         let call = common + ["-filelist", list, "-primary-file", file]
                         tasks.addTask {
                             do throws(Rule::Rule.Error) {
@@ -127,7 +128,12 @@
                     for await result in tasks { results.append(result) }
                     return results.sorted { $0.0 < $1.0 }
                 }
-                for result in results { printed += try result.1.get() }
+                for (_, result) in results {
+                    switch result {
+                    case .success(let documents): printed += documents
+                    case .failure(let error): throw error
+                    }
+                }
             }
             return printed
         }

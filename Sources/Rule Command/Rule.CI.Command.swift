@@ -22,7 +22,7 @@
         package static var configuration: Command::Command.Configuration {
             .init(
                 name: "ci",
-                abstract: "Operate the reabsorbed Rule.CI domain.",
+                abstract: "Check a package: package validate, the .gitignore generator, source.",
                 discussion: Source.usage
             )
         }
@@ -143,7 +143,15 @@
             do throws(Rule.CI.Validation.Defect) {
                 let tracked = try Rule.CI.Validation.Index.paths(in: root)
                 let kind = row?.kind ?? stated
-                for finding in Rule.Repository.Policy.Index.findings(in: tracked, repository: repository, class: kind) {
+                let findings = Rule.Repository.Policy.Index.findings(
+                    in: tracked,
+                    repository: repository,
+                    class: kind,
+                    description: row?.description
+                ) { path in
+                    text(atPath: "\(root)/\(path)")
+                }
+                for finding in findings {
                     if finding.refuses { refused = true }
                     print("\(repository)\t\(finding.code)\t\(finding.message)")
                 }

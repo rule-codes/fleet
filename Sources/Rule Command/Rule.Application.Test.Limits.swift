@@ -107,7 +107,7 @@
             case .exited(let value): code = value
             case .signaled(let signal), .stopped(let signal): code = 128 + signal
             }
-            let processor = try Rule.Application.Break.Timed.processor(times: times, of: runner.path, ended: ended)
+            let processor = try Rule.Application.Break.Timed.processor(times: times, of: runner.path, ended: ended).duration
             let stopped = Self.isRunaway(code: code, processor: processor, runaway: runaway)
             return (.init(try Self.records(events), root: root), processor, code, stopped)
         }

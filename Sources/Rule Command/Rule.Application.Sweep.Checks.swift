@@ -87,26 +87,38 @@
             }
         }
 
-        func check() async throws(Rule::Rule.Error) {
+        typealias Step = (_ program: [Swift.String], _ directory: Swift.String?, _ end: Swift.ContinuousClock.Instant) async throws(Rule::Rule.Error) -> (
+            code: Swift.Int, out: Swift.String, err: Swift.String, late: Swift.Bool
+        )
+
+        static func stepped(
+            _ program: [Swift.String],
+            in directory: Swift.String?,
+            until end: Swift.ContinuousClock.Instant
+        ) async throws(Rule::Rule.Error) -> (code: Swift.Int, out: Swift.String, err: Swift.String, late: Swift.Bool) {
+            try await Rule.Application.Sweep.step(program, in: directory, until: end)
+        }
+
+        func check(by step: Step = Self.stepped) async throws(Rule::Rule.Error) {
             let started = Swift.ContinuousClock.now
-            let end = started.advanced(by: .seconds(deadline))
+            let end = started + .seconds(deadline)
             let work = try Rule.Application.Sweep.Part.absolute(self.work)
             let kind = hidden ? "hidden" : "checks"
             let chosen = try Rule.Application.Sweep.read("\(work)/\(kind).json")
             let shards = chosen["shards"].array ?? []
-            guard shard >= 1, shard <= shards.count else { throw .configuration("\(kind).json has no shard \(shard)") }
-            let names = (shards[shard - 1].array ?? []).map { Swift.String($0) }
+            guard shard >= 1, let names = shards.dropFirst(shard - 1).first?.array?.map({ Swift.String($0) }) else {
+                throw .configuration("\(kind).json has no shard \(shard)")
+            }
             let heads = try Rule.Application.Sweep.heads("\(work)/heads.json")
             let fleet = "\(work)/checkfleet"
             let logs = "\(work)/checklogs"
             let build = "\(work)/checkbuild"
-            try Rule.Application.Compose.make(fleet)
             try Rule.Application.Compose.make(logs)
-            let rule = rule.isEmpty ? (CommandLine.arguments.first ?? "rule") : rule
+            let rule = rule.isEmpty ? CommandLine.arguments.prefix(1).joined() : rule
             let graph = try Rule.Application.Sweep.graph("\(work)/graph.json")
-            let version = try await Rule.Application.Sweep.step(["swift", "--version"], until: end)
+            let version = try await step(["swift", "--version"], nil, end)
             let measuring = Rule.Application.Sweep.Measuring(
-                graph: Dictionary(graph.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }),
+                graph: Self.nodes(of: graph),
                 version: version.out + version.err,
                 machine: image
             )
@@ -134,11 +146,11 @@
                     build: "\(work)/hiddenbuild",
                     rule: rule,
                     work: work,
-                    end: end
+                    end: end,
+                    by: step
                 )
                 return
             }
-            let platformsByName = Dictionary(graph.map { ($0.name, $0.platforms) }, uniquingKeysWith: { first, _ in first })
             let users = "\(work)/userfleet"
             let records = "\(work)/reports/unused"
             try Rule.Application.Compose.make(users)
@@ -181,12 +193,13 @@
                 let head = heads[name] ?? .init(sha: "")
                 let sha = head.sha
                 let commit = try head.commit(of: name)
-                if let kept = try listed?.lines(of: name, owner: head.owner, checks: [("allocations", allocationsCheck), ("validate", validating(name, head))]) {
-                    allocations += kept[0].reused(at: commit).serialize() + "\n"
-                    validate += kept[1].reused(at: commit).serialize() + "\n"
+                let kept = try listed?.lines(of: name, owner: head.owner, checks: [("allocations", allocationsCheck), ("validate", validating(name, head))])
+                if let counted = kept?.first, let validated = kept?.last {
+                    allocations += counted.reused(at: commit).serialize() + "\n"
+                    validate += validated.reused(at: commit).serialize() + "\n"
                     try Rule.Application.Compose.write(allocations, at: allocationsFile)
                     try Rule.Application.Compose.write(validate, at: validateFile)
-                    print("\(name): allocations and validate reused from \(kept[0].origin.run)")
+                    print("\(name): allocations and validate reused from \(counted.origin.run)")
                     continue
                 }
                 guard absent.isEmpty else {
@@ -207,7 +220,7 @@
                 }
                 let root = "\(fleet)/\(name)"
                 let t0 = Swift.ContinuousClock.now
-                let platforms = platformsByName[name] ?? []
+                let platforms = measuring.graph[name]?.platforms ?? []
                 let offplatform = Rule::Rule.Sweep.Checks.offplatform(name: name, owner: head.owner, sha: commit, platforms: platforms, os: Rule.Application.Compose.platformName)
                 var count = (code: 0, out: "", err: "")
                 var late = false
@@ -224,11 +237,11 @@
                     }
                     let kept = try Rule.Application.Conformances.absolute(work)
                     let inventory = File(try Rule.Application.Compose.path("\(kept)/inventory.json")).stat.isFile
-                    let ran = try await Rule.Application.Sweep.step(
+                    let ran = try await step(
                         [rule, "codes", "allocations", "--count", "--json", "--build", build, "--baselines", "\(kept)/baselines\(listed.map { "-\($0.listing.list.digest.hex)" } ?? "")"]
                             + (inventory ? ["--inventory", "\(kept)/inventory.json"] : []),
-                        in: root,
-                        until: end
+                        root,
+                        end
                     )
                     count = (ran.code, ran.out, ran.err)
                     late = late || ran.late
@@ -243,11 +256,11 @@
                     )
                 }
                 let stated = File(try Rule.Application.Compose.path("\(work)/inventory.json")).stat.isFile
-                let package = try await Rule.Application.Sweep.step(
+                let package = try await step(
                     [rule, "codes", "ci", "--", "package", "validate", "--repository", "\(head.owner)/\(name)", "--root", root]
                         + (stated ? ["--inventory", "\(work)/inventory.json"] : []),
-                    in: root,
-                    until: end
+                    root,
+                    end
                 )
                 late = late || package.late
                 try Rule.Application.Compose.write(package.out + package.err, at: "\(logs)/\(name).validate.txt")
@@ -259,6 +272,7 @@
                     )
                     : try await self.unused(
                         name,
+                        owner: head.owner,
                         sha: sha,
                         root: root,
                         users: Rule::Rule.Sweep.Unused.dependents(of: name, in: graph),
@@ -266,7 +280,8 @@
                         places: (fleet: users, logs: logs, build: build, records: records),
                         rule: rule,
                         census: census,
-                        end: end
+                        end: end,
+                        by: step
                     )
                 if late || named.late {
                     try notrun(name, head, Self.cut)
@@ -303,6 +318,7 @@
 
         private func unused(
             _ name: Swift.String,
+            owner: Swift.String,
             sha: Swift.String,
             root: Swift.String,
             users: [Swift.String],
@@ -310,13 +326,14 @@
             places: (fleet: Swift.String, logs: Swift.String, build: Swift.String, records: Swift.String),
             rule: Swift.String,
             census: Swift.String,
-            end: Swift.ContinuousClock.Instant
+            end: Swift.ContinuousClock.Instant,
+            by step: Step
         ) async throws(Rule::Rule.Error) -> (line: JSON, late: Swift.Bool) {
             let missing = await Rule.Application.Sweep.fetch(users, heads: heads, into: places.fleet)
-            let found = try await Rule.Application.Sweep.step(
+            let found = try await step(
                 [rule, "codes", "unused", "--json", "--fleet", places.fleet, "--build", places.build],
-                in: root,
-                until: end
+                root,
+                end
             )
             if found.late { return (.null, true) }
             try Rule.Application.Compose.write(found.out, at: "\(places.logs)/\(name).unused.jsonl")
@@ -326,13 +343,13 @@
             )
             let line = Rule::Rule.Sweep.Unused.line(name: name, sha: Git.Object.ID(rawValue: sha), status: found.code, output: found.out, error: found.err, missing: missing.count)
             if !census.isEmpty, !run.isEmpty, Swift.String(line["state"]) != "notrun" {
-                let made = try await Rule.Application.Sweep.step(
+                let made = try await step(
                     [
-                        census, "report", "--kind", "unused", "--repository", "\(heads[name]?.owner ?? Rule.organization)/\(name)", "--run", run, "--platform", "linux",
+                        census, "report", "--kind", "unused", "--repository", "\(owner)/\(name)", "--run", run, "--platform", "linux",
                         "--out", "\(places.records)/\(name).json", root, "\(places.logs)/\(name).unused.jsonl",
                     ],
-                    in: root,
-                    until: end
+                    root,
+                    end
                 )
                 if made.late { return (line, true) }
                 if made.code != 0 { try Rule.Application.Compose.write(made.err, at: "\(places.logs)/\(name).unused.report.txt") }
@@ -353,13 +370,14 @@
             build: Swift.String,
             rule: Swift.String,
             work: Swift.String,
-            end: Swift.ContinuousClock.Instant
+            end: Swift.ContinuousClock.Instant,
+            by step: Step
         ) async throws(Rule::Rule.Error) {
-            var lines = Swift.Dictionary(kinds.map { ($0, "") }, uniquingKeysWith: { first, _ in first })
-            func keep(_ said: JSON, _ kind: Swift.String, of name: Swift.String, reused: Swift.Bool = false) throws(Rule::Rule.Error) {
-                if !reused { try listed?.keep(said, as: kind, of: name, owner: heads[name]?.owner ?? Rule.organization, check: check(kind)) }
-                lines[kind, default: ""] += said.serialize() + "\n"
-                try Rule.Application.Compose.write(lines[kind] ?? "", at: "\(work)/\(kind)-\(shard).jsonl")
+            var lines: [Swift.String: Swift.String] = [:]
+            func write(_ said: JSON, _ kind: Swift.String, of name: Swift.String) throws(Rule::Rule.Error) {
+                let text = lines[kind, default: ""] + said.serialize() + "\n"
+                lines[kind] = text
+                try Rule.Application.Compose.write(text, at: "\(work)/\(kind)-\(shard).jsonl")
                 print("\(name): \(kind) \(Swift.String(said["state"])) (\(Swift.String(said["detail"])))")
             }
             func check(_ kind: Swift.String) -> Swift.String {
@@ -371,8 +389,12 @@
                 let commit = try head.commit(of: name)
                 let root = "\(fleet)/\(name)"
                 if let kept = try listed?.lines(of: name, owner: head.owner, checks: kinds.map { ($0, check($0)) }) {
-                    for (kind, line) in zip(kinds, kept) { try keep(line.reused(at: commit, count: keys[name]), kind, of: name, reused: true) }
+                    for (kind, line) in zip(kinds, kept) { try write(line.reused(at: commit, count: keys[name]), kind, of: name) }
                     continue
+                }
+                func keep(_ said: JSON, _ kind: Swift.String, of name: Swift.String) throws(Rule::Rule.Error) {
+                    try listed?.keep(said, as: kind, of: name, owner: head.owner, check: check(kind))
+                    try write(said, kind, of: name)
                 }
                 func line(
                     _ kind: Swift.String,
@@ -407,7 +429,7 @@
                     try await Rule.Application.Sweep.fetch(name, at: head, into: fleet)
                     try await pinned.pin(root, to: [name])
                     try Rule.Application.Sweep.Form.apply(to: root, renames: pinned.renames)
-                    let built = try await Rule.Application.Sweep.step(["swift", "build", "-c", "release", "--build-path", build], in: root, until: end)
+                    let built = try await step(["swift", "build", "-c", "release", "--build-path", build], root, end)
                     try Rule.Application.Compose.write(built.out + built.err, at: "\(logs)/\(name).build.txt")
                     if built.late {
                         unbuilt = Self.cut
@@ -425,7 +447,7 @@
                         try keep(line(kind, status: 2, error: unbuilt), kind, of: name)
                         continue
                     }
-                    let counted = try await Rule.Application.Sweep.step([rule, "codes", kind, "--json", "--build", build], in: root, until: end)
+                    let counted = try await step([rule, "codes", kind, "--json", "--build", build], root, end)
                     try Rule.Application.Compose.write(counted.out + counted.err, at: "\(logs)/\(name).\(kind).txt")
                     guard !counted.late else {
                         try keep(line(kind, status: 2, error: Self.cut), kind, of: name)
@@ -435,7 +457,7 @@
                         try keep(line(kind, status: counted.code, output: counted.out, error: counted.err), kind, of: name)
                         continue
                     }
-                    let secrets = try await Rule.Application.Sweep.step([rule, "codes", "secrets", "--json", "--build", build], in: root, until: end)
+                    let secrets = try await step([rule, "codes", "secrets", "--json", "--build", build], root, end)
                     try Rule.Application.Compose.write(secrets.out + secrets.err, at: "\(logs)/\(name).secrets.txt")
                     let said = line(
                         kind,
@@ -448,6 +470,10 @@
                 }
                 Rule.Application.Sweep.remove(root)
             }
+        }
+
+        static func nodes(of graph: [Rule::Rule.Composition.Plan.Node]) -> [Swift.String: Rule::Rule.Composition.Plan.Node] {
+            graph.reversed().reduce(into: [:]) { nodes, node in nodes[node.name] = node }
         }
 
         static let unpinned = "a dependency did not resolve at the sweep's head: "

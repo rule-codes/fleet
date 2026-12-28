@@ -133,7 +133,6 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/version", branch: "main", traits: ["Parser"]),
         .package(url: "https://github.com/rule-codes/guidance", branch: "main"),
         .package(url: "https://github.com/rule-codes/markdown", branch: "main"),
-        .package(url: "https://github.com/rule-codes/plist", branch: "main"),
     ],
     targets: [
         .target(
@@ -1150,7 +1149,6 @@ let package = Package(
             dependencies: [
                 .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
-                .product(name: "Plist", package: "plist", condition: .when(traits: ["Command"])),
                 .product(name: "Either", package: "either", condition: .when(traits: ["Command"])),
                 .product(name: "Diagnostic", package: "diagnostic", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Readme"),
@@ -1257,6 +1255,9 @@ let package = Package(
             name: "Rule Command Tests",
             dependencies: [
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
+                .target(name: "Rule Conformance"),
+                .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
+                .product(name: "Process Current", package: "process", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Trap"),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Fork"),
@@ -1282,6 +1283,7 @@ let package = Package(
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "DWARF", package: "dwarf", condition: .when(traits: ["Command"])),
+                .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .target(name: "Rule CI Canon"),

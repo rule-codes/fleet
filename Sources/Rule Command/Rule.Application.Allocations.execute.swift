@@ -5,7 +5,7 @@
     import Rule_Counted
 
     extension Rule.Application.Allocations {
-        static func execute(_ countings: inout [Counting], scratch: Swift.String, limit: Swift.Int) async throws(Rule::Rule.Error) {
+        static func execute(_ countings: inout [Counting], scratch: Swift.String, limit: Limit) async throws(Rule::Rule.Error) {
             #if os(Linux)
                 guard countings.contains(where: { !$0.grown.isEmpty }),
                     try await Rule.Application.Sweep.Lint.run(["valgrind", "--version"]).code == 0
@@ -23,7 +23,7 @@
         private static func instructions(
             of runner: Swift.String,
             in folder: File.Path,
-            limit: Swift.Int
+            limit: Limit
         ) async throws(Rule::Rule.Error) -> [Swift.String: [Swift.Int: Swift.Int]] {
             let progress = "\(folder)/progress"
             let output = "\(progress)/callgrind"
@@ -31,7 +31,6 @@
             var instructions: [Swift.String: [Swift.Int: Swift.Int]] = [:]
             var begun: Swift.Set<Swift.String> = []
             while true {
-                try Self.create(progress)
                 Rule.Application.Sweep.remove(output)
                 try Rule.Application.Rename.write("", to: tests)
                 let run = try await Rule.Application.Compose().run(
@@ -44,7 +43,7 @@
                     shown: "valgrind --tool=callgrind \(Self.basename(runner))",
                     in: File.Directory(folder),
                     log: "\(folder)/callgrind.log",
-                    silence: .seconds(Self.quiet(limit)),
+                    silence: .seconds(limit.quiet),
                     watching: progress
                 )
                 let dumps = try Rule.Application.Compose.path(output)

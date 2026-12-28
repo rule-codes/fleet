@@ -39,7 +39,7 @@
         var json: JSON {
             func side(_ runs: Rule.Application.Benchmark.Runs?) -> JSON {
                 guard let runs else { return .null }
-                return .object([("median", .number(runs.median) ?? .null), ("least", .number(runs.least) ?? .null), ("most", .number(runs.most) ?? .null), ("runs", .number(runs.nanoseconds.count))])
+                return .object([("median", .number(runs.median) ?? .null), ("least", .number(runs.least) ?? .null), ("most", .number(runs.most) ?? .null), ("runs", .number(runs.count))])
             }
             return .object([("benchmark", .string(name)), ("verdict", .string(verdict.spelled)), ("before", side(before)), ("after", side(after))])
         }

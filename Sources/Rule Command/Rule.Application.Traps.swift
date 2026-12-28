@@ -166,11 +166,11 @@
             var packages: [Swift.String: Swift.String] = [:]
             var unread: [Swift.String] = []
             for invocation in invocations {
-                guard let (module, package, missing) = try await Self.module(invocation, root: root, directory: directory, again: again) else { continue }
+                guard let (module, package, missing) = try await Self.module(invocation, root: root, directory: directory) else { continue }
                 unread += missing.map { Self.relative($0, to: root) }
                 if let package, package.root != root { packages[package.name] = package.root }
                 if module.own {
-                    for file in module.files { lines += file.text.split(separator: "\n", omittingEmptySubsequences: false).count }
+                    for file in module.files { lines &+= file.text.split(separator: "\n", omittingEmptySubsequences: false).count }
                 }
                 reader.add(module)
             }
@@ -194,8 +194,7 @@
         static func module(
             _ invocation: Rule.Application.Traps.Invocation,
             root: Swift.String,
-            directory: Swift.String,
-            again: Swift.Bool
+            directory: Swift.String
         ) async throws(Rule::Rule.Error) -> (module: Rule::Rule.Trap.Module, package: Package?, unread: [Swift.String])? {
             let list = invocation.program.first { $0.hasPrefix("@") && $0.hasSuffix(".SwiftFileList") }
             guard let list else { return nil }
@@ -222,7 +221,7 @@
             }
             let kept = "\(directory)/trees/\(invocation.module).json"
             var printed: [Swift.String] = []
-            if again, File.System.Stat.exists(at: try Rule.Application.Compose.path(kept)) {
+            if File.System.Stat.exists(at: try Rule.Application.Compose.path(kept)) {
                 printed = Rule.Application.Traps.Invocation.documents(try Rule.Application.Rename.text(at: Rule.Application.Compose.path(kept)))
             }
             try take(printed)
@@ -248,8 +247,9 @@
             return (.init(name: invocation.module, package: Package(root: base).name, own: own, files: files), package, unread)
         }
 
-        private static func relative(_ path: Swift.String, to root: Swift.String) -> Swift.String {
-            path.hasPrefix("\(root)/") ? Swift.String(path.dropFirst(root.count + 1)) : path
+        static func relative(_ path: Swift.String, to root: Swift.String) -> Swift.String {
+            let folder = "\(root)/"
+            return path.hasPrefix(folder) ? Swift.String(path.dropFirst(folder.count)) : path
         }
 
         private func show(
@@ -264,7 +264,7 @@
                 + listing.stated.map { ("stated", $0) }
             for (list, place) in listed { print(line(list, place, judged)) }
             for line in Rule.Application.Reasons.lines(judged, json: json) { print(line) }
-            let thousandths = lines == 0 ? 0 : listing.places.count * 1000 / lines
+            let thousandths = lines > 0 ? listing.places.count &* 1000 / lines : 0
             if json {
                 print(
                     JSON.object([
@@ -285,7 +285,7 @@
 
         private func line(_ list: Swift.String, _ place: Rule::Rule.Trap, _ judged: Rule::Rule.Reason.Judged) -> Swift.String {
             guard json else {
-                let code = place.code.split(separator: "\n").first ?? ""
+                let code = place.code.prefix { $0 != "\n" }
                 let rest = place.causes.count > 1 ? " and \(place.causes.dropFirst().count) more" : ""
                 let cause = place.causes.first.map { "\tbelow: \($0.package) \($0.file):\($0.line):\($0.column) (\($0.place.name))\(rest)" } ?? ""
                 return

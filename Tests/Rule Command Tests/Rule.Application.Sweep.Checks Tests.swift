@@ -1,8 +1,11 @@
 #if Command
+    import Command
     import File_System
+    import Git
     import JSON
     import Rule
     import Rule_Composition
+    import Rule_Sweep
     import Testing
 
     @testable import Rule_Command
@@ -33,6 +36,7 @@
                     #expect(lines.map { Swift.String($0["owner"]) } == ["rule-codes", "rule-interfaces"], "\(kind)")
                 }
                 #expect(!File.System.Stat.exists(at: File.Path("\(work)/checkfleet/a")))
+                for folder in ["userfleet", "reports/unused"] { #expect(File(File.Path("\(work)/\(folder)")).stat.isDirectory, "\(folder)") }
             }
 
             @Test(.timeLimit(.minutes(1)))
@@ -106,4 +110,403 @@
             #endif
         }
     }
+
+    #if !os(Windows)
+        extension Rule.Application.Sweep.Checks.Test {
+            typealias Fleet = Rule.Application.Sweep.Checks.Fleet
+            typealias Checks = Rule.Application.Sweep.Checks
+
+            static let owner = "no\u{0}owner"
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a repository is counted, validated and read for unused names, each by its command in its checkout`() async throws {
+                var fleet = try await Fleet()
+                defer { fleet.remove() }
+                let lines = try await fleet.check(census: true)
+                #expect(Fleet.said(lines["allocations"]) == "green: 2 calls counted, 0 over, 0 to count by hand, 0 the tool failed on")
+                #expect(Fleet.said(lines["validate"]) == "green: valid")
+                #expect(Fleet.said(lines["unused"]) == "green: 1 of 3 public names used by none of 1 dependents")
+                let sha = try #require(fleet.heads["core"]).sha
+                for kind in ["allocations", "validate", "unused"] {
+                    #expect(Swift.String(lines[kind]?["sha"] ?? .null) == sha, "\(kind)")
+                    #expect(Swift.String(lines[kind]?["owner"] ?? .null) == "rule-codes", "\(kind)")
+                }
+                #expect(Swift.String(lines["allocations"]?["measurement"]["machine"] ?? .null) == "machine")
+                #expect(Swift.String(lines["validate"]?["measurement"]["key"] ?? .null).isEmpty == false)
+                let root = "WORK/checkfleet/core"
+                #expect(
+                    fleet.asked == [
+                        ["rule", "codes", "allocations", "--count", "--json", "--build", "WORK/checkbuild", "--baselines", "WORK/baselines", root],
+                        ["rule", "codes", "ci", "--", "package", "validate", "--repository", "rule-codes/core", "--root", root, root],
+                        ["rule", "codes", "unused", "--json", "--fleet", "WORK/userfleet", "--build", "WORK/checkbuild", root],
+                        [
+                            "WORK/census", "report", "--kind", "unused", "--repository", "rule-codes/core", "--run", "runs/1", "--platform", "linux",
+                            "--out", "WORK/reports/unused/core.json", root, "WORK/checklogs/core.unused.jsonl", root,
+                        ],
+                    ]
+                )
+                let logs = ["allocations.jsonl", "allocations.txt", "validate.txt", "unused.jsonl", "unused.txt"].map { "checklogs/core.\($0)" }
+                #expect(try logs.map(fleet.text) == [fleet.answers["allocations"]?.out, "a note\n", "valid\n", fleet.answers["unused"]?.out, ""])
+                #expect(!fleet.holds("checklogs/core.unused.report.txt"))
+                #expect(!fleet.holds("checkfleet/core"))
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `the inventory of the work goes to both commands, and its facts of the repository into the key of validate`() async throws {
+                var fleet = try await Fleet()
+                defer { fleet.remove() }
+                let without = try await fleet.check()
+                try fleet.write(#"{"placement":[{"repository":"rule-codes/core","class":"composition"}]}"#, at: "inventory.json")
+                let with = try await fleet.check()
+                #expect(fleet.asked.prefix(2).allSatisfy { $0.dropLast().suffix(2) == ["--inventory", "WORK/inventory.json"] })
+                #expect(fleet.asked.count == 3)
+                func check(_ lines: [Swift.String: JSON], _ kind: Swift.String) -> Swift.String { Swift.String(lines[kind]?["measurement"]["check"] ?? .null) }
+                #expect(check(with, "allocations") == check(without, "allocations"))
+                #expect(check(with, "validate").contains(" class:composition "))
+                #expect(!check(without, "validate").contains("class:"))
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a repository that is not for this platform is not counted, and is validated all the same`() async throws {
+                var fleet = try await Fleet()
+                defer { fleet.remove() }
+                let lines = try await fleet.check(platforms: ["android"])
+                #expect(Fleet.said(lines["allocations"]).hasPrefix("offplatform: its inventory row names platforms android, not "))
+                #expect(Fleet.said(lines["validate"]) == "green: valid")
+                #expect(fleet.asked.map { $0[2] } == ["ci", "unused"])
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a package that takes a repository this runner cannot read is only validated`() async throws {
+                var fleet = try await Fleet()
+                defer { fleet.remove() }
+                fleet.heads["core"] = .init(sha: try #require(fleet.heads["core"]).sha, isUnreadable: true)
+                let lines = try await fleet.check()
+                #expect(Fleet.said(lines["allocations"]) == "notrun: it takes a repository this runner cannot read")
+                #expect(Fleet.said(lines["validate"]) == "green: valid")
+                #expect(Fleet.said(lines["unused"]) == "notrun: it takes a repository this runner cannot read")
+                #expect(fleet.asked.map { $0[2] } == ["ci"])
+            }
+
+            @Test(.timeLimit(.minutes(5)), arguments: ["allocations", "ci", "unused", "report"])
+            func `a command that the shard's time stops leaves no line of the repository measured`(_ stopped: Swift.String) async throws {
+                var fleet = try await Fleet()
+                defer { fleet.remove() }
+                fleet.answers[stopped] = (124, "", "", true)
+                let lines = try await fleet.check(census: true)
+                #expect(lines.values.map(Fleet.said) == Swift.Array(repeating: "notrun: \(Checks.cut)", count: 3))
+                #expect(!fleet.holds("checkfleet/core"))
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `what census says when it writes no record, and each dependent that is not fetched, is kept in a log`() async throws {
+                var fleet = try await Fleet()
+                defer { fleet.remove() }
+                fleet.answers["report"] = (1, "", "no record\n", false)
+                fleet.heads["app"] = .init(sha: try #require(fleet.heads["app"]).sha, owner: Self.owner)
+                let lines = try await fleet.check(census: true)
+                #expect(Fleet.said(lines["unused"]) == "green: 1 of 3 public names used by none of 1 dependents; 1 dependents not fetched")
+                #expect(try fleet.text("checklogs/core.unused.report.txt") == "no record\n")
+                #expect(try fleet.text("checklogs/core.unused.txt").hasPrefix("not fetched: app: "))
+                fleet.answers["unused"] = (2, "", "no build\n", false)
+                #expect(Fleet.said(try await fleet.check(census: true)["unused"]) == "notrun: no build")
+                #expect(!fleet.asked.contains { $0[1] == "report" })
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a repository or a dependency that cannot be fetched is notrun, and the reason is kept in a log`() async throws {
+                var fleet = try await Fleet()
+                defer { fleet.remove() }
+                let heads = fleet.heads
+                fleet.heads["leaf"] = .init(sha: try #require(heads["leaf"]).sha, owner: Self.owner)
+                let below = try await fleet.check()
+                #expect(below.values.map(Fleet.said) == Swift.Array(repeating: "notrun: a dependency could not be fetched at the sweep's head", count: 3))
+                #expect(try fleet.text("checklogs/core.fetch.txt").contains("is no remote of leaf"))
+                #expect(!fleet.holds("checkfleet/core"))
+                fleet.heads = heads
+                fleet.heads["core"] = .init(sha: try #require(heads["core"]).sha, owner: Self.owner)
+                let own = try await fleet.check()
+                #expect(own.values.map(Fleet.said) == Swift.Array(repeating: "notrun: not fetched", count: 3))
+                #expect(try fleet.text("checklogs/core.fetch.txt").contains("is no remote of core"))
+                #expect(fleet.asked.isEmpty)
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a count in which a dependency resolved to another commit is notrun`() async throws {
+                var fleet = try await Fleet()
+                defer { fleet.remove() }
+                let work = fleet.work
+                fleet.effect = { name async throws(Rule.Error) in
+                    guard name == "allocations" || name == "build" else { return }
+                    let checkouts = name == "build" ? "hiddenbuild/checkouts" : "checkbuild/allocations/.build/checkouts"
+                    let made = try await Rule.Application.Sweep.Lint.run([
+                        "sh", "-c",
+                        #"mkdir -p "$0" && cd "$0" && git init --quiet leaf && git -C leaf -c user.name=t -c user.email=t@example.invalid commit --quiet --allow-empty -m other"#,
+                        "\(work)/\(checkouts)",
+                    ])
+                    #expect(made.code == 0, "\(made.err)")
+                }
+                let lines = try await fleet.check()
+                #expect(Fleet.said(lines["allocations"]).hasPrefix("notrun: \(Checks.unpinned)leaf is at "))
+                #expect(Fleet.said(lines["validate"]) == "green: valid")
+                let counted = try await fleet.check(hidden: true)
+                #expect(counted.values.allSatisfy { Fleet.said($0).hasPrefix("notrun: \(Checks.unpinned)leaf is at ") })
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `the hidden-dependency count, the secrets and the hop count run on one release build`() async throws {
+                var fleet = try await Fleet()
+                defer { fleet.remove() }
+                fleet.answers["build"] = (0, "built\n", "warned\n", false)
+                let lines = try await fleet.check(hidden: true)
+                #expect(try fleet.text("checklogs/core.build.txt") == "built\nwarned\n")
+                for kind in ["hidden", "hops"] {
+                    let check = Swift.String(lines[kind]?["measurement"]["check"] ?? .null)
+                    #expect(check.contains(" \(kind):"), "\(kind)")
+                }
+                #expect(
+                    Fleet.said(lines["hidden"])
+                        == "green: 0 of 4 functions read state they are not given, 1 could not be followed; 2 functions take a secret: 0 steps depend on it, 1 unknown (rule codes secrets)"
+                )
+                #expect(Fleet.said(lines["hops"]) == "green: 2 of 4 functions can change executor")
+                #expect(lines.values.map { Swift.String($0["key"]) } == ["one", "one"])
+                #expect(lines.values.allSatisfy { !Swift.String($0["measurement"]["key"]).isEmpty })
+                let root = "WORK/checkfleet/core"
+                #expect(
+                    fleet.asked == [
+                        ["swift", "build", "-c", "release", "--build-path", "WORK/hiddenbuild", root],
+                        ["rule", "codes", "hidden", "--json", "--build", "WORK/hiddenbuild", root],
+                        ["rule", "codes", "secrets", "--json", "--build", "WORK/hiddenbuild", root],
+                        ["rule", "codes", "hops", "--json", "--build", "WORK/hiddenbuild", root],
+                    ]
+                )
+                for kind in ["hidden", "secrets", "hops"] { #expect(try fleet.text("checklogs/core.\(kind).txt") == fleet.answers[kind]?.out) }
+                #expect(!fleet.holds("checkfleet/core"))
+            }
+
+            @Test(
+                .timeLimit(.minutes(5)),
+                arguments: [
+                    ("build", 1, false, "notrun: not built in release", "notrun: not built in release"),
+                    ("build", 124, true, "notrun: \(Checks.cut)", "notrun: \(Checks.cut)"),
+                    ("hidden", 124, true, "notrun: \(Checks.cut)", "green: 2 of 4 functions can change executor"),
+                    ("hidden", 2, false, "notrun: rule codes hidden --json ended with 2", "green: 2 of 4 functions can change executor"),
+                ]
+            )
+            func `a build or a count that fails or is stopped is said in the lines it was for`(
+                _ name: Swift.String,
+                _ code: Swift.Int,
+                _ late: Swift.Bool,
+                _ hidden: Swift.String,
+                _ hops: Swift.String
+            ) async throws {
+                var fleet = try await Fleet()
+                defer { fleet.remove() }
+                fleet.answers[name] = (code, "", "", late)
+                let lines = try await fleet.check(hidden: true)
+                #expect(Fleet.said(lines["hidden"]) == hidden)
+                #expect(Fleet.said(lines["hops"]) == hops)
+                #expect(!fleet.asked.contains { $0[2] == "secrets" })
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `secrets that the time stops, an unreadable repository and one not fetched are notrun in the counts`() async throws {
+                var fleet = try await Fleet()
+                defer { fleet.remove() }
+                fleet.answers["secrets"] = (124, "", "", true)
+                #expect(Fleet.said(try await fleet.check(hidden: true)["hidden"]).hasSuffix("; secrets: \(Checks.cut)"))
+                let sha = try #require(fleet.heads["core"]).sha
+                fleet.heads["core"] = .init(sha: sha, isUnreadable: true)
+                #expect(try await fleet.check(hidden: true).values.allSatisfy { Fleet.said($0) == "notrun: it takes a repository this runner cannot read" })
+                fleet.heads["core"] = .init(sha: sha, owner: Self.owner)
+                #expect(try await fleet.check(hidden: true).values.allSatisfy { Fleet.said($0) == "notrun: not fetched" })
+                #expect(try fleet.text("checklogs/core.fetch.txt").contains("is no remote of core"))
+                #expect(fleet.asked.isEmpty)
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a line that a frozen list keeps is used again, and a list without what the count is made with counts nothing`() async throws {
+                let measuring = ["benchmark", "apple-darwin", "linux-kernel"]
+                var fleet = try await Fleet(with: measuring)
+                defer { fleet.remove() }
+                try fleet.list(["app", "core", "leaf"] + measuring)
+                let first = try await fleet.check()
+                #expect(Fleet.said(first["allocations"]).hasPrefix("green: 2 calls counted"))
+                #expect(Fleet.said(first["unused"]) == "notrun: a sweep of a list reads no unused name")
+                let baselines = try #require(fleet.asked.first.flatMap { asked in asked.firstIndex(of: "--baselines").map { asked[$0 + 1] } })
+                #expect(baselines.hasPrefix("WORK/baselines-"))
+                let counted = try await fleet.check(hidden: true)
+                for (kind, id) in [("allocations", "checks"), ("validate", "checks"), ("hidden", "hidden"), ("hops", "hidden")] {
+                    try fleet.write(try fleet.text("keyed-\(kind)--\(id)-2.jsonl"), at: "listed-\(kind).jsonl")
+                }
+                let note = ": nothing it was measured on has changed)"
+                let again = try await fleet.check()
+                #expect(fleet.asked.isEmpty)
+                for kind in ["allocations", "validate"] {
+                    #expect(Fleet.said(again[kind]).hasPrefix(Fleet.said(first[kind]) + " (reused from "))
+                    #expect(Fleet.said(again[kind]).hasSuffix(note))
+                }
+                let recounted = try await fleet.check(hidden: true)
+                #expect(fleet.asked.isEmpty)
+                for kind in ["hidden", "hops"] {
+                    #expect(Fleet.said(recounted[kind]).hasPrefix(Fleet.said(counted[kind]) + " (reused from "))
+                    #expect(Swift.String(recounted[kind]?["key"] ?? .null) == "one")
+                }
+                #expect(try fleet.text("keyed-hops--hidden-2.jsonl").split(separator: "\n").count == 2)
+
+                fleet.heads["benchmark"] = nil
+                for kind in ["allocations", "validate"] { try fleet.write("", at: "listed-\(kind).jsonl") }
+                try fleet.list(["app", "core", "leaf", "apple-darwin", "linux-kernel"])
+                let absent = try await fleet.check()
+                #expect(Fleet.said(absent["allocations"]) == "notrun: the list does not hold benchmark, which the count is made with")
+                #expect(fleet.asked.isEmpty)
+            }
+
+            @Test func `the command takes its shard, its work and the programs it runs`() throws {
+                let words = ["2", "--work", "w", "--rule", "r", "--census", "c", "--run", "u", "--deadline", "9", "--image", "m", "--hidden"]
+                let checks = try Command.parse(Checks.self, from: words, initial: .init())
+                #expect([checks.shard, checks.deadline] == [2, 9])
+                #expect([checks.work, checks.rule, checks.census, checks.run, checks.image] == ["w", "r", "c", "u", "m"])
+                #expect(checks.hidden)
+                #expect(Checks.configuration.name == "checks")
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a count reads the release form with its dependencies pinned, and validate the checkout as it was fetched`() async throws {
+                var fleet = try await Fleet()
+                defer { fleet.remove() }
+                let root = "\(fleet.work)/checkfleet/core"
+                var states: [Swift.String: (pinned: Swift.Bool, released: Swift.Bool, head: Swift.String)] = [:]
+                fleet.effect = { name async throws(Rule.Error) in
+                    let head = try await Rule.Application.Sweep.Lint.run(["git", "-C", root, "rev-parse", "HEAD"]).out
+                    let manifest = try Rule::Rule.Composition.text(at: File.Path("\(root)/Package.swift"))
+                    states[name] = (
+                        File.System.Stat.exists(at: File.Path("\(root)/\(Rule.Application.Sweep.Pinned.file)")), manifest.contains(".upToNextMinor("),
+                        Swift.String(head.prefix { !$0.isWhitespace })
+                    )
+                }
+                let sha = try #require(fleet.heads["core"]).sha
+                _ = try await fleet.check()
+                let counted = try #require(states["allocations"])
+                #expect(counted.pinned && counted.released && counted.head != sha)
+                let validated = try #require(states["ci"])
+                #expect(!validated.pinned && !validated.released && validated.head == sha)
+                _ = try await fleet.check(hidden: true)
+                let built = try #require(states["build"])
+                #expect(built.pinned && built.released && built.head != sha)
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a repository that is not there yet is fetched from GitHub`() async throws {
+                await #expect(processExitsWith: .success) {
+                    var fleet = try await Fleet()
+                    defer { fleet.remove() }
+                    try Scene.redirect("\(fleet.work)/origin/")
+                    fleet.isFetched = false
+                    for (hidden, kind) in [(false, "allocations"), (true, "hops")] {
+                        let said = Fleet.said(try await fleet.check(hidden: hidden)[kind])
+                        let log = fleet.holds("checklogs/core.fetch.txt") ? try fleet.text("checklogs/core.fetch.txt") : ""
+                        #expect(said.hasPrefix("green: "), "\(said) \(log)")
+                    }
+                }
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `each repository and the shard are told in the output`() async throws {
+                let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+                    let measuring = ["benchmark", "apple-darwin", "linux-kernel"]
+                    var fleet = try await Fleet(with: measuring)
+                    defer { fleet.remove() }
+                    _ = try await fleet.check()
+                    _ = try await fleet.check(hidden: true)
+                    _ = try await fleet.check(deadline: 0)
+                    fleet.answers["ci"] = (124, "", "", true)
+                    _ = try await fleet.check()
+                    fleet.answers["ci"] = (0, "valid\n", "", false)
+                    try fleet.list(["app", "core", "leaf"] + measuring)
+                    _ = try await fleet.check()
+                    for kind in ["allocations", "validate"] { try fleet.write(try fleet.text("keyed-\(kind)--checks-2.jsonl"), at: "listed-\(kind).jsonl") }
+                    _ = try await fleet.check()
+                }
+                let out = Swift.String(decoding: try #require(result).standardOutputContent, as: UTF8.self)
+                let calls = "2 calls counted, 0 over, 0 to count by hand, 0 the tool failed on"
+                let shard = "shard 2: 1 repositories in some s"
+                #expect(
+                    out.split(separator: "\n").map { Swift.String($0).replacing(/\ [0-9]+ s$/, with: " some s") } == [
+                        "core: allocations green (\(calls)), validate green, unused green (1 of 3 public names used by none of 1 dependents), some s", shard,
+                        "core: hidden green (0 of 4 functions read state they are not given, 1 could not be followed; 2 functions take a secret: 0 steps depend on it, 1 unknown (rule codes secrets))",
+                        "core: hops green (2 of 4 functions can change executor)",
+                        "core: \(Checks.late)", shard,
+                        "core: \(Checks.cut)", shard,
+                        "core: allocations green (\(calls)), validate green, unused notrun (a sweep of a list reads no unused name), some s", shard,
+                        "core: allocations and validate reused from ", shard,
+                    ]
+                )
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a repository that the graph does not name is counted without a key`() async throws {
+                let fleet = try await Fleet()
+                defer { fleet.remove() }
+                try await fleet.prepare("checks")
+                try fleet.write("[]", at: "graph.json")
+                try await Checks(shard: 2, work: fleet.work, rule: "rule").check { _, _, _ async throws(Rule.Error) in (0, #"{"package":"core","state":"empty"}"#, "", false) }
+                let line = try JSON.parse(try fleet.text("allocations-2.jsonl"))
+                #expect(Fleet.said(line) == "empty: no public call")
+                #expect(line["measurement"].isNull)
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a shard without repositories writes empty counts`() async throws {
+                let fleet = try await Fleet()
+                defer { fleet.remove() }
+                try await fleet.prepare("hidden")
+                var checks = Checks(shard: 1, work: fleet.work, hidden: true)
+                try await checks.run()
+                #expect(try ["hidden-1.jsonl", "hops-1.jsonl"].map(fleet.text) == ["", ""])
+            }
+
+            @Test func `the first of two nodes of one name is the graph's`() {
+                let graph = [("a", 1), ("b", 2), ("a", 3)].map { Rule::Rule.Composition.Plan.Node(name: $0, kind: nil, files: $1, dependencies: []) }
+                #expect(Checks.nodes(of: graph).mapValues(\.files) == ["a": 1, "b": 2])
+            }
+
+            @Test(.timeLimit(.minutes(5)), arguments: [false, true])
+            func `a repository without a head is refused, and a shard file without shards holds none`(_ hidden: Swift.Bool) async throws {
+                let kind = hidden ? "hidden" : "checks"
+                var fleet = try await Fleet()
+                defer { fleet.remove() }
+                try await fleet.prepare(kind)
+                try fleet.write(#"{"shards": [["core"]]}"#, at: "\(kind).json")
+                try await Checks(work: fleet.work, hidden: hidden, deadline: 0).check()
+                if hidden { #expect(Swift.String(try JSON.parse(try fleet.text("hops-1.jsonl"))["key"]).isEmpty) }
+                fleet.heads["core"] = nil
+                try fleet.write("[]", at: "heads.json")
+                let headless = await #expect(throws: Rule.Error.self) { try await Checks(work: fleet.work, hidden: hidden, deadline: 0).check() }
+                #expect(headless == .configuration("heads.json gives no commit of core"))
+                try fleet.write("{}", at: "\(kind).json")
+                let shardless = await #expect(throws: Rule.Error.self) { try await Checks(work: fleet.work, hidden: hidden).check() }
+                #expect(shardless == .configuration("\(kind).json has no shard 1"))
+            }
+
+            @Test(.timeLimit(.minutes(5)), arguments: [0, 3])
+            func `a shard that the work does not hold is refused`(_ shard: Swift.Int) async throws {
+                let fleet = try await Fleet()
+                defer { fleet.remove() }
+                try await fleet.prepare("checks")
+                let error = await #expect(throws: Rule.Error.self) { try await Checks(shard: shard, work: fleet.work).check() }
+                #expect(error == .configuration("checks.json has no shard \(shard)"))
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `the command ends with 2 and says why when the work cannot be read`() async throws {
+                let result = await #expect(processExitsWith: .exitCode(2), observing: [\.standardErrorContent]) {
+                    var checks = Checks(shard: 1, work: "/no such work")
+                    try await checks.run()
+                }
+                let said = Swift.String(decoding: try #require(result).standardErrorContent, as: UTF8.self)
+                #expect(said.hasPrefix("rule codes sweep checks: "))
+            }
+        }
+    #endif
 #endif

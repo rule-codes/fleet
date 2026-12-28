@@ -16,7 +16,15 @@
     extension Rule.Application.Fork.Follow.Checkout {
         typealias File = Rule::Rule.Fork.Follow.File
 
-        static let batch = 200
+        static func batches<Item>(of items: [Item]) -> [Swift.ArraySlice<Item>] {
+            var left = items[...]
+            var batches: [Swift.ArraySlice<Item>] = []
+            while !left.isEmpty {
+                batches.append(left.prefix(200))
+                left = left.dropFirst(200)
+            }
+            return batches
+        }
 
         private func result(_ arguments: [Swift.String]) async throws(Rule::Rule.Error) -> (code: Swift.Int, out: Swift.String, err: Swift.String) {
             try await Rule.Application.Sweep.Lint.run(["GIT_INDEX_FILE=\(index)", "git", "-C", root] + arguments)
@@ -71,11 +79,15 @@
 
         func renames(from base: Swift.String, to tag: Swift.String) async throws(Rule::Rule.Error) -> [Git.Path: Git.Path] {
             let output = try await run(["diff", "--name-status", "-z", "--find-renames", "--diff-filter=R", "--no-ext-diff", base, tag])
-            let fields = output.split(separator: "\0")
+            return Self.renames(in: output)
+        }
+
+        static func renames(in output: Swift.String) -> [Git.Path: Git.Path] {
+            let named = output.split(separator: "\0")
+            var fields = named[...]
             var renames: [Git.Path: Git.Path] = [:]
-            for start in stride(from: 0, to: fields.count - 2, by: 3) {
-                guard let old = Git.Path(rawValue: Swift.String(fields[start + 1])) else { continue }
-                renames[old] = Git.Path(rawValue: Swift.String(fields[start + 2]))
+            while fields.popFirst() != nil, let old = fields.popFirst(), let new = fields.popFirst() {
+                if let old = Git.Path(rawValue: Swift.String(old)) { renames[old] = Git.Path(rawValue: Swift.String(new)) }
             }
             return renames
         }
@@ -108,14 +120,10 @@
         ) async throws(Rule::Rule.Error) -> Swift.String {
             try await run(["read-tree", head])
             let removed = fork.keys.filter { tree[$0] == nil }.map { "\($0)" }.sorted()
-            for start in stride(from: 0, to: removed.count, by: Self.batch) {
-                try await run(["update-index", "--force-remove", "--"] + removed[start..<min(start + Self.batch, removed.count)])
-            }
+            for batch in Self.batches(of: removed) { try await run(["update-index", "--force-remove", "--"] + batch) }
             let taken = tree.filter { fork[$0.key] != $0.value }.sorted { $0.key < $1.key }
-            for start in stride(from: 0, to: taken.count, by: Self.batch) {
-                let entries = taken[start..<min(start + Self.batch, taken.count)].flatMap { path, file in
-                    ["--cacheinfo", "\(file.mode),\(file.object),\(path)"]
-                }
+            for batch in Self.batches(of: taken) {
+                let entries = batch.flatMap { path, file in ["--cacheinfo", "\(file.mode),\(file.object),\(path)"] }
                 try await run(["update-index", "--add"] + entries)
             }
             let written = try await line(["write-tree"])

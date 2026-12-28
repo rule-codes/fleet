@@ -137,18 +137,16 @@
             var whole = Rule::Rule.Conformance.Reading()
             var syntactic: [File.Path] = []
             for file in try Rule.Application.Allocations.swiftFiles(under: "\(root)/Sources") {
-                let path = try Rule.Application.Compose.path(Swift.String(file.dropFirst(root.count + 1)))
+                let path = try Rule.Application.Compose.path(Rule.Application.Traps.relative(file, to: root))
                 let reading = Rule::Rule.Conformance.Reading(try Rule.Application.Rename.text(at: Rule.Application.Compose.path(file)), file: path)
                 if reading.importsSyntax { syntactic.append(path) }
                 whole.merge(reading)
             }
             for library in manifest.libraries {
                 var reading = Rule::Rule.Conformance.Reading()
-                let prefix = "\(root)/"
                 var files: [File.Path] = []
                 for file in try Rule.Application.Allocations.swiftFiles(under: library.path.description) {
-                    let relative = file.hasPrefix(prefix) ? Swift.String(file.dropFirst(prefix.count)) : file
-                    let path = try Rule.Application.Compose.path(relative)
+                    let path = try Rule.Application.Compose.path(Rule.Application.Traps.relative(file, to: root))
                     files.append(path)
                     let text = try Rule.Application.Rename.text(at: Rule.Application.Compose.path(file))
                     reading.merge(Rule::Rule.Conformance.Reading(text, file: path))
@@ -210,9 +208,9 @@
                     missing.removeAll { left[$0] != nil }
                 }
                 let additions = missing.compactMap { question -> (Rule::Rule.Conformance.Question, Rule::Rule.Conformance.Addition)? in
-                    guard let parameters = owners[question]?.reading.parameters(of: question.subject)
-                    else { return nil }
-                    return (question, .init(subject: question.subject, conformance: question.conformance, parameters: parameters))
+                    owners[question]?.reading.parameters(of: question.subject).map {
+                        (question, .init(subject: question.subject, conformance: question.conformance, parameters: $0))
+                    }
                 }
                 let failed = try await Self.add(additions.map(\.1), copy: copy, traited: traited)
                 for (question, addition) in additions {
@@ -251,15 +249,12 @@
 
             var unwritten: [Rule::Rule.Conformance.Question: Swift.String] = [:]
             if write {
-                let changes =
-                    questions.filter(inferred.contains).map(Rule::Rule.Conformance.Change.removal)
-                    + questions.filter(possible.contains).compactMap { added[$0].map(Rule::Rule.Conformance.Change.addition) }
+                let changes: [(question: Rule::Rule.Conformance.Question, change: Rule::Rule.Conformance.Change)] =
+                    questions.filter(inferred.contains).map { ($0, .removal($0)) }
+                    + questions.filter(possible.contains).compactMap { question in added[question].map { (question, .addition($0)) } }
                 if !changes.isEmpty {
-                    let refused = try await Self.written(changes, root: root, files: targets.flatMap(\.files), traited: traited)
-                    var asked: [Rule::Rule.Conformance.Subject: [Rule::Rule.Conformance.Name: Rule::Rule.Conformance.Question]] = [:]
-                    for question in questions { asked[question.subject, default: [:]][question.conformance] = question }
-                    for change in changes {
-                        guard let question = asked[change.subject]?[change.conformance] else { continue }
+                    let refused = try await Self.written(changes.map(\.change), root: root, files: targets.flatMap(\.files), traited: traited)
+                    for (question, change) in changes {
                         if let why = refused[change] { unwritten[question] = why }
                         if !json {
                             let state = refused[change] == nil ? "written" : "not written"
@@ -278,8 +273,7 @@
             for target in targets {
                 let own = questions.filter { owners[$0]?.library.target == target.library.target }
                 var lines: [Swift.String] = []
-                for question in own {
-                    let answer = answers[question] ?? .unknown("not answered")
+                for (question, answer) in own.compactMap({ question in answers[question].map { (question, $0) } }) {
                     var state = answer.spelled
                     var message: Swift.String?
                     var finding: Swift.String?
@@ -429,9 +423,10 @@
                 }
                 var refused = false
                 for (question, found) in placed {
-                    guard let answer = Rule::Rule.Conformance.Answer.reading(found, question: question) else { continue }
-                    answers[question] = answer
-                    if answer != .absent { refused = true }
+                    if let answer = Rule::Rule.Conformance.Answer.reading(found, question: question) {
+                        answers[question] = answer
+                        if answer != .absent { refused = true }
+                    }
                 }
                 remaining.removeAll { answers[$0] != nil }
                 if build.code == 0 {
@@ -578,7 +573,7 @@
         }
 
         static func manifest(dependency: Swift.String, products: [Swift.String], traits: [Swift.String] = []) -> Swift.String {
-            let identity = dependency.split(separator: "/").last.map(Swift.String.init) ?? dependency
+            let identity = Rule.Application.Traps.Package(root: dependency).name
             let enabled = traits.isEmpty ? "" : ", traits: [\(traits.map { "\"\($0)\"" }.joined(separator: ", "))]"
             let named = Swift.Array(Swift.Set(products)).sorted().map { "                .product(name: \"\($0)\", package: \"\(identity)\")," }
             return """
@@ -606,7 +601,7 @@
                 """
         }
 
-        static func quoted(_ text: Swift.String) -> Swift.String { "'" + text.replacing("'", with: "'\\''") + "'" }
+        static func quoted(_ text: Swift.String) -> Swift.String { "'" + text.split(separator: "'", omittingEmptySubsequences: false).joined(separator: "'\\''") + "'" }
 
         static func copy(
             _ root: Swift.String,
@@ -614,7 +609,7 @@
             build: Swift.String,
             following links: Swift.Bool = false
         ) async throws(Rule::Rule.Error) {
-            let excluded = build.split(separator: "/").last.map(Swift.String.init) ?? ".build"
+            let excluded = Rule.Application.Traps.Package(root: build).name
             let script =
                 "rm -rf \(quoted(destination)) && mkdir -p \(quoted(destination)) && tar -C \(quoted(root)) --exclude .build --exclude .git "
                 + "--exclude \(quoted(excluded)) \(links ? "-h " : "")-cf - . | tar -C \(quoted(destination)) -xf -"
@@ -643,8 +638,7 @@
         static func unbuilt(_ failure: [Rule::Rule.Conformance.Diagnostic], at root: Swift.String) -> Swift.String {
             let told = failure.prefix(5).map { diagnostic in
                 guard diagnostic.line > 0 else { return diagnostic.message }
-                let file = diagnostic.file.description
-                let place = file.hasPrefix("\(root)/") ? Swift.String(file.dropFirst(root.count + 1)) : file
+                let place = Rule.Application.Traps.relative(diagnostic.file.description, to: root)
                 return "error: \(diagnostic.message) (\(place):\(diagnostic.line))"
             }
             return "the package does not build: " + told.joined(separator: "; ")

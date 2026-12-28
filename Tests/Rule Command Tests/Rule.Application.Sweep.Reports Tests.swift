@@ -1,8 +1,12 @@
 #if Command && !os(Windows)
+    import Command
+    import Environment
     import File_System
+    import Git
     import JSON
     import Rule
     import Rule_Composition
+    import Rule_Sweep
     import Sweep
     import Testing
 
@@ -11,26 +15,33 @@
     @Suite struct `Rule.Application.Sweep.Reports Tests` {
         static let checks = ["interface", "readme", "coverage", "laws", "conformances"]
 
-        @Test(.timeLimit(.minutes(5)), arguments: checks)
-        func `the line of a check holds a key, which the same inputs give twice and a change in the package or beneath it changes`(_ check: Swift.String) async throws {
+        @Test(.timeLimit(.minutes(5)))
+        func `the line of a check holds a key, which the same inputs give twice and a change in the package or beneath it changes`() async throws {
             let work = try Work()
             defer { work.remove() }
-            let first = try #require(try await work.measurement(of: check))
-            #expect(!first.key.isEmpty)
-            #expect(first.check.contains("\(check):"))
-            #expect(first.machine == "machine")
-            #expect(first.compiler.contains("Swift version"))
-            #expect(try await work.measurement(of: check) == first)
+            func measurements(changing changed: Swift.String = "") async throws -> [Swift.String: Sweep::Sweep.Measurement] {
+                try await work.lines(changing: changed).compactMapValues { try Sweep::Sweep.Check(json: $0).measurement }
+            }
+            let (first, again) = (try await measurements(), try await measurements())
+            let (own, below) = (try await measurements(changing: "app"), try await measurements(changing: "leaf"))
+            for check in Self.checks {
+                let first = try #require(first[check], "\(check)")
+                #expect(!first.key.isEmpty, "\(check)")
+                #expect(first.check.contains("\(check):"))
+                #expect(first.machine == "machine", "\(check)")
+                #expect(first.compiler.contains("Swift version"), "\(check)")
+                #expect(again[check] == first, "\(check)")
 
-            let changed = try #require(try await work.measurement(of: check, changing: "app"))
-            #expect(changed.key != first.key)
-            #expect(changed.content != first.content)
-            #expect(changed.beneath == first.beneath)
+                let changed = try #require(own[check], "\(check)")
+                #expect(changed.key != first.key, "\(check)")
+                #expect(changed.content != first.content, "\(check)")
+                #expect(changed.beneath == first.beneath, "\(check)")
 
-            let beneath = try #require(try await work.measurement(of: check, changing: "leaf"))
-            #expect(beneath.key != first.key)
-            #expect(beneath.content == first.content)
-            #expect(beneath.beneath != first.beneath)
+                let beneath = try #require(below[check], "\(check)")
+                #expect(beneath.key != first.key, "\(check)")
+                #expect(beneath.content == first.content, "\(check)")
+                #expect(beneath.beneath != first.beneath, "\(check)")
+            }
         }
 
         @Test(.timeLimit(.minutes(5)))
@@ -55,8 +66,13 @@
             let revisions = ["interface": "a", "readme": "a", "coverage": "b", "laws": "b", "conformances": "c"]
             for (check, revision) in revisions {
                 let outside = Swift.String(measured[check]?["measurement"]["outside"] ?? .null)
-                #expect(outside == "swiftlang/swift-syntax@\(Swift.String(repeating: revision, count: 40))", "\(check)")
+                let commit = Swift.String(repeating: revision, count: 40)
+                #expect(outside == (check == "conformances" ? "other/inner@\(commit) " : "") + "swiftlang/swift-syntax@\(commit)", "\(check)")
             }
+            try await work.program("rule", try work.text("rule").replacing("#!/bin/sh\n", with: "").replacing("conformances)\n", with: "conformances) exit 0\n"))
+            try await work.fetch()
+            let unprobed = try await work.report()["conformances"]
+            #expect(Swift.String(unprobed?["measurement"]["outside"] ?? .null) == "swiftlang/swift-syntax@\(Swift.String(repeating: "b", count: 40))")
         }
 
         @Test(.timeLimit(.minutes(5)))
@@ -98,6 +114,8 @@
             let first = try Sweep::Sweep.Check(json: try #require(try await work.lines(standard: "{}")["standard"]))
             #expect(first.state == .green)
             #expect(first.detail == "RFC 1: 2 parts, 1 shown, 1 left out, 0 not done yet")
+            #expect(try work.text("reportlogs/app.standard.jsonl").hasPrefix(#"{"document":"RFC 1","#))
+            #expect(work.holds("reportlogs/app.standard.txt"))
             #expect(try work.runs() == 1)
 
             let kept = try Sweep::Sweep.Check(json: try #require(try await work.lines(standard: "{}", last: first, noting: true)["standard"]))
@@ -127,7 +145,9 @@
 
             init(outside: Swift.String = "") throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-reports-key-tests", key: "", suffix: "")
-                self.root = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-reports-key-"))"
+                let made = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-reports-key-"))"
+                try Rule.Application.Compose.make(made)
+                self.root = try Rule.Application.Conformances.absolute(made)
                 self.outside = outside
             }
         }
@@ -143,11 +163,6 @@
             return file.stat.isFile ? try Rule::Rule.Composition.text(at: file.path).split(separator: "\n").count : 0
         }
 
-        func measurement(of check: Swift.String, changing changed: Swift.String = "") async throws -> Sweep::Sweep.Measurement? {
-            let line = try #require(try await lines(changing: changed)[check])
-            return try Sweep::Sweep.Check(json: line).measurement
-        }
-
         func lines(
             changing changed: Swift.String = "",
             resolving: Swift.Bool = false,
@@ -161,6 +176,7 @@
             remove()
             let origin = "\(root)/origin/rule-codes"
             var heads: [Swift.String: Rule.Application.Sweep.Head] = [:]
+            var nodes: [Rule::Rule.Composition.Plan.Node] = []
             for (name, dependency) in Self.packages {
                 var sha = try await `Rule.Application.Sweep.Form Tests`.package(name, taking: dependency, in: origin)
                 if name == changed {
@@ -180,11 +196,20 @@
                     sha = try await `Rule.Application.Sweep.Pinned Tests`.commit(in: "\(origin)/app")
                 }
                 heads[name] = .init(sha: sha)
+                nodes.append(
+                    .init(
+                        name: name,
+                        kind: nil,
+                        files: 1,
+                        dependencies: dependency.isEmpty ? [] : [dependency],
+                        content: try await `Rule.Application.Sweep.Pinned Tests`.run(["git", "rev-parse", "HEAD^{tree}"], in: "\(origin)/\(name)"),
+                        outside: name == "app" && !outside.isEmpty ? [outside] : []
+                    )
+                )
                 for folder in ["reportpinned"] + (name == "app" ? ["reportfleet"] : []) {
                     try await Rule.Application.Sweep.fetch(name, at: .init(sha: sha), into: "\(root)/\(folder)", site: "\(root)/origin")
                 }
             }
-            let nodes = try await Rule.Application.Sweep.Graph.nodes(fleet: origin, heads: heads, inventory: .init(rows: []))
             let listed = heads.map { JSON.object([("name", .string($0.key)), ("sha", .string($0.value.sha))]) }
             try Rule.Application.Compose.write(JSON.array(listed).serialize(), at: "\(root)/heads.json")
             try Rule.Application.Compose.write(JSON.array(nodes.map(\.json)).serialize(), at: "\(root)/graph.json")
@@ -204,7 +229,9 @@
                 laws) echo '{"package":"app","state":"green","protocols":1,"without laws":0,"laws":1,"never executed":0,"absent":0}' ;;
                 conformances)
                 mkdir -p "$5/conformances/probe"
-                \(pin("c", in: "$5/conformances/probe"))
+                \(pin("c", in: "$5/conformances/probe", with: "other/inner"))
+                mkdir -p "$5/conformances/probe/.build/checkouts/swift-syntax"
+                echo '"https://github.com/other/inner"' > "$5/conformances/probe/.build/checkouts/swift-syntax/Package.swift"
                 echo '{"package":"app","state":"green","types":1}' ;;
                 standard)
                 echo run >> '\(root)/standard.runs'
@@ -213,12 +240,43 @@
                 """
             )
 
+            return try await report(deadline: deadline, full: full)
+        }
+
+        func fetch() async throws {
+            for (name, head) in try Rule.Application.Sweep.heads("\(root)/heads.json") where name == "app" {
+                try await Rule.Application.Sweep.fetch(name, at: .init(sha: head.sha), into: "\(root)/reportfleet", site: "\(root)/origin")
+            }
+        }
+
+        func change(_ name: Swift.String, _ fields: [Swift.String: JSON]) throws {
+            let heads = try Rule.Application.Sweep.read("\(root)/heads.json").array ?? []
+            let changed = heads.map { head in
+                guard Swift.String(head["name"]) == name else { return head }
+                return .object((head.object ?? []).filter { fields[$0.key] == nil }.map { ($0.key, $0.value) } + fields.sorted { $0.key < $1.key }.map { ($0.key, $0.value) })
+            }
+            try Rule.Application.Compose.write(JSON.array(changed).serialize(), at: "\(root)/heads.json")
+        }
+
+        func text(_ file: Swift.String) throws -> Swift.String { try Rule::Rule.Composition.text(at: File.Path("\(root)/\(file)")) }
+
+        func holds(_ file: Swift.String) -> Swift.Bool { File.System.Stat.exists(at: File.Path("\(root)/\(file)")) }
+
+        func report(
+            deadline: Swift.Int = 600,
+            full: Swift.Bool = false,
+            census: Swift.Bool = true,
+            run: Swift.String = "",
+            tests: Swift.String = ""
+        ) async throws -> [Swift.String: JSON] {
             var reports = Rule.Application.Sweep.Reports(
                 shard: 1,
                 work: root,
                 rule: "\(root)/rule",
-                census: "\(root)/census",
+                census: census ? "\(root)/census" : "",
+                run: run,
                 deadline: deadline,
+                tests: tests,
                 image: "machine",
                 full: full
             )
@@ -231,10 +289,11 @@
             return lines
         }
 
-        private func pin(_ digit: Swift.String, in folder: Swift.String) -> Swift.String {
+        private func pin(_ digit: Swift.String, in folder: Swift.String, with more: Swift.String...) -> Swift.String {
             guard !outside.isEmpty else { return ":" }
             let revision = Swift.String(repeating: digit, count: 40)
-            let pins = #"{"pins":[{"identity":"outside","location":"https://github.com/\#(outside)","state":{"revision":"\#(revision)"}}]}"#
+            let entries = ([outside] + more).map { #"{"identity":"outside","location":"https://github.com/\#($0)","state":{"revision":"\#(revision)"}}"# }
+            let pins = #"{"pins":[\#(entries.joined(separator: ","))]}"#
             return "echo '\(pins)' > \"\(folder)/Package.resolved\""
         }
 
@@ -245,9 +304,325 @@
             """
         }
 
-        private func program(_ name: Swift.String, _ body: Swift.String) async throws {
+        func program(_ name: Swift.String, _ body: Swift.String) async throws {
             try Rule.Application.Compose.write("#!/bin/sh\n\(body)\n", at: "\(root)/\(name)")
             _ = try await `Rule.Application.Sweep.Pinned Tests`.run(["chmod", "+x", "\(root)/\(name)"], in: root)
+        }
+    }
+
+    extension `Rule.Application.Sweep.Reports Tests` {
+        typealias Reports = Rule.Application.Sweep.Reports
+
+        static func said(_ line: JSON?) -> Swift.String { "\(Swift.String(line?["state"] ?? .null)): \(Swift.String(line?["detail"] ?? .null))" }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `a repository that cannot be fetched, and one with such a dependency, is notrun with the reason in a log`() async throws {
+            let work = try Work()
+            defer { work.remove() }
+            _ = try await work.lines(deadline: 0)
+            try work.change("leaf", ["owner": "no\u{0}owner"])
+            Rule.Application.Sweep.remove("\(work.root)/reportpinned/leaf")
+            let below = try await work.report()
+            #expect(below.values.allSatisfy { Self.said($0) == "notrun: a dependency could not be fetched at the sweep's head" })
+            #expect(try work.text("reportlogs/app.fetch.txt").contains("is no remote of leaf"))
+            #expect(!work.holds("reportfleet/app"))
+            try work.change("app", ["owner": "no\u{0}owner"])
+            let own = try await work.report()
+            #expect(own.values.allSatisfy { Self.said($0) == "notrun: not fetched" })
+            #expect(own.values.allSatisfy { !Self.key($0).isEmpty })
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `a package that takes a repository this runner cannot read has only its README checked`() async throws {
+            let work = try Work()
+            defer { work.remove() }
+            _ = try await work.lines(deadline: 0, standard: "{}")
+            try work.change("app", ["unreadable": true])
+            try await work.fetch()
+            let lines = try await work.report()
+            for kind in ["interface", "coverage", "laws", "conformances", "standard"] {
+                #expect(Self.said(lines[kind]) == "notrun: it takes a repository this runner cannot read", "\(kind)")
+            }
+            #expect(Self.said(lines["readme"]) == "green: the README is the generated one")
+            #expect(!work.holds("reportlogs/app.coverage.txt"))
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `without census the interface is not read, and a red README is not judged`() async throws {
+            let work = try Work()
+            defer { work.remove() }
+            _ = try await work.lines(deadline: 0, readme: #"{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0}"#)
+            try await work.fetch()
+            let lines = try await work.report(census: false, run: "runs/1")
+            #expect(Self.said(lines["interface"]) == "notrun: no census program was given")
+            #expect(Self.said(lines["readme"]) == "notrun: no interface of this head was read, so its README is not judged")
+            #expect(Swift.String(lines["coverage"]?["state"] ?? .null) == "green")
+            #expect(!work.holds("readmes/app.md"))
+            #expect(!work.holds("reports/coverage/app.json"))
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `a checkout from which no release form is made keeps its interface and README`() async throws {
+            let work = try Work()
+            defer { work.remove() }
+            _ = try await work.lines(deadline: 0, standard: "{}")
+            try await work.program("census", "touch .git/index.lock")
+            try await work.fetch()
+            let lines = try await work.report()
+            #expect(Self.said(lines["interface"]) == "green: the interface is read")
+            #expect(Swift.String(lines["readme"]?["state"] ?? .null) == "green")
+            for kind in ["coverage", "laws", "conformances", "standard"] { #expect(Self.said(lines[kind]) == "notrun: no release form", "\(kind)") }
+            #expect(try work.text("reportlogs/app.fetch.txt").contains("cannot derive the release form"))
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `each command's output is kept in a log, and a README the generator fails on is not written`() async throws {
+            let work = try Work()
+            defer { work.remove() }
+            _ = try await work.lines(deadline: 0)
+            try await work.program(
+                "rule",
+                """
+                echo "$2" >&2
+                echo "$*" >> '\(work.root)/asked'
+                case "$*" in
+                *--check*) echo '{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-HANDWRITTEN":0}' ;;
+                *readme*) echo half; exit 1 ;;
+                *) echo '{}'; exit 2 ;;
+                esac
+                """
+            )
+            try await work.program("census", "echo reading >&2")
+            try await work.fetch()
+            let lines = try await work.report()
+            #expect(!work.holds("readmes/app.md"))
+            #expect(Self.said(lines["interface"]) == "green: reading")
+            #expect(try work.text("reportlogs/app.interface.txt") == "reading\n")
+            let checking = "codes readme --repository rule-codes/app --check --json --interface \(work.root)/reports/interface/app.json"
+            #expect(try work.text("asked").hasPrefix("\(checking)\n\(checking.replacing(" --check --json", with: ""))\ncodes coverage "))
+            #expect(try work.text("reportlogs/app.readme.txt").hasSuffix("readme\n"))
+            for kind in ["coverage", "laws", "conformances"] {
+                #expect(Self.said(lines[kind]) == "notrun: \(kind)")
+                #expect(try work.text("reportlogs/app.\(kind).jsonl") == "{}\n")
+                #expect(try work.text("reportlogs/app.\(kind).txt") == "\(kind)\n")
+            }
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `with a run the records of the coverage, the conformances and the tests asked for are written by census`() async throws {
+            let work = try Work()
+            defer { work.remove() }
+            try await Self.scene(in: work, held: false)
+            let ended = try await Self.ended(work, tests: "app", with: .exitCode(0))
+            let root = "WORK/reportfleet/app"
+            func asked(_ kind: Swift.String, _ lines: Swift.String) -> Swift.String {
+                "report --kind \(kind) --repository rule-codes/app --run runs/1 --platform linux --out WORK/reports/\(kind)/app.json \(root) WORK/reportlogs/app.\(lines).jsonl"
+            }
+            #expect(
+                try work.text("asked").split(separator: "\n").map { Swift.String($0).replacing(work.root, with: "WORK") } == [
+                    "interface --repository rule-codes/app --run runs/1 --platform linux --out WORK/reports/interface/app.json \(root)",
+                    asked("coverage", "coverage"), asked("conformances", "conformances"), asked("tests", "tests"),
+                    "interface --repository rule-codes/app --run runs/1 --platform linux --tag 1.1.0 --out WORK/reports/interface/app.tag.json WORK/reportfleet/tags/app",
+                ]
+            )
+            #expect(ended.contains("\napp: interface green, readme green, coverage green (0 of 1 functions never ran; 1 of 1 lines ran), laws green ("))
+            #expect(ended.contains("\nshard 1: 1 repositories in "))
+            #expect(ended.contains("app: tests counted in "))
+            #expect(work.holds("reports/tests"))
+            #expect(ended.contains(" s, exit 1\n"))
+            #expect(ended.contains("app: the interface at the tag 1.1.0 is read\n"))
+            #expect(try work.text("reportlogs/app.tests.jsonl") == "{\"tests\":1}\n")
+            #expect(try work.text("reportlogs/app.tests.txt") == "counting\n")
+            #expect(!work.holds("reportlogs/app.coverage.report.txt"))
+            #expect(!work.holds("reportlogs/app.tests.report.txt"))
+            #expect(!work.holds("reportfleet/tags/app"))
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `a record that census does not write is told in a log, and a tag that cannot be read in the output`() async throws {
+            let work = try Work()
+            defer { work.remove() }
+            try await Self.scene(in: work, held: false)
+            try await work.program("census", "[ \"$1\" = report ] || case \"$*\" in *--tag*) ;; *) exit 0 ;; esac; echo \"no $3\" >&2; exit 4")
+            let ended = try await Self.ended(work, tests: "app", with: .exitCode(0))
+            for kind in ["coverage", "conformances", "tests"] { #expect(try work.text("reportlogs/app.\(kind).report.txt") == "no \(kind)\n") }
+            #expect(ended.contains("app: the interface at its version tag is not read: census interface ended with 4 at the tag 1.1.0\n"))
+            #expect(try work.text("reportlogs/app.tag.txt") == "no rule-codes/app\n")
+        }
+
+        @Test(.timeLimit(.minutes(5)), arguments: [true, false])
+        func `a tag that census holds is not read again, and tags that cannot be listed are named`(_ held: Swift.Bool) async throws {
+            let work = try Work()
+            defer { work.remove() }
+            try await Self.scene(in: work, held: held)
+            if !held {
+                try Rule.Application.Compose.write(try work.text("bin/git").replacing("; printf ", with: "; echo offline >&2; exit 128; printf "), at: "\(work.root)/bin/git")
+                try await Scene(root: work.root).run(["chmod", "+x", "bin/git"])
+                try await Scene(root: work.root).program("curl", "exit 22")
+            }
+            let ended = try await Self.ended(work, with: .exitCode(0))
+            #expect(ended.contains("its tags could not be listed: offline") == !held)
+            #expect(ended.contains("rule codes sweep reports: every version tag is read again: ") == !held)
+            #expect(try !work.text("asked").contains("--tag"))
+            #expect(!work.holds("reportlogs/app.tests.txt"))
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `when the tests cannot be counted the line of the repository stands`() async throws {
+            let work = try Work()
+            defer { work.remove() }
+            try await Self.scene(in: work)
+            try Rule.Application.Compose.make("\(work.root)/reportlogs/app.tests.jsonl")
+            let ended = try await Self.ended(work, tests: "app", with: .exitCode(0))
+            #expect(ended.contains("app: tests not counted: cannot write "))
+            #expect(ended.contains("\napp: interface green, "))
+            #expect(!work.holds("reportlogs/app.tests.txt"))
+            Rule.Application.Sweep.remove("\(work.root)/reportlogs/app.tests.jsonl")
+            try await work.fetch()
+            _ = try await work.report(tests: "app")
+            #expect(try work.text("reportlogs/app.tests.jsonl") == "{\"tests\":1}\n")
+            #expect(try !work.text("asked").contains("--kind tests"))
+            try Rule.Application.Compose.write("no graph", at: "\(work.root)/graph.json")
+            Rule.Application.Sweep.remove("\(work.root)/reportlogs/app.tests.jsonl")
+            try await work.fetch()
+            #expect(try await Self.ended(work, tests: "app", with: .exitCode(0)).contains("rule codes sweep reports: no tests are counted: "))
+            #expect(!work.holds("reportlogs/app.tests.jsonl"))
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `the lines a frozen list keeps are used again at the list's commit`() async throws {
+            let work = try Work()
+            defer { work.remove() }
+            _ = try await work.lines(deadline: 0)
+            let entries = try Rule.Application.Sweep.heads("\(work.root)/heads.json").map { name, head in
+                Rule::Rule.Sweep.List.Entry(name: name, sha: try #require(Git.Object.ID(rawValue: head.sha)))
+            }
+            try Rule.Application.Compose.write(try Rule::Rule.Sweep.List(entries).text, at: "\(work.root)/list.json")
+            try await work.fetch()
+            let first = try await work.report()
+            for kind in Self.checks + ["standard"] {
+                try Rule.Application.Compose.write(try work.text("keyed-\(kind)--reports-1.jsonl"), at: "\(work.root)/listed-\(kind).jsonl")
+            }
+            try await work.program("rule", "exit 9")
+            let again = try await work.report()
+            for kind in Self.checks + ["standard"] {
+                #expect(Self.said(again[kind]).hasPrefix(Self.said(first[kind]) + " (reused from "), "\(kind)")
+                #expect(Self.key(again[kind]) == Self.key(first[kind]), "\(kind)")
+            }
+            #expect(throws: Rule.Error.self) { try Reports.lines(Swift.Array(repeating: JSON.null, count: 6)) }
+            #expect(throws: Rule.Error.self) { try Reports.lines([]) }
+        }
+
+        @Test func `the command takes its shard, its work and the programs it runs`() throws {
+            let words = ["2", "--work", "w", "--rule", "r", "--census", "c", "--run", "u", "--deadline", "9", "--container", "i", "--seccomp", "s", "--image", "m", "--tests", "a b", "--full"]
+            let reports = try Command.parse(Reports.self, from: words, initial: .init())
+            #expect([reports.shard, reports.deadline] == [2, 9])
+            #expect([reports.work, reports.rule, reports.census, reports.run, reports.container, reports.seccomp, reports.image, reports.tests] == ["w", "r", "c", "u", "i", "s", "m", "a b"])
+            #expect(reports.full)
+            #expect(Reports.configuration.name == "reports")
+        }
+
+        @Test func `a repository without a head, and heads or a graph that do not name it, end the command with 2`() async throws {
+            let scene = try Scene()
+            defer { scene.remove() }
+            try scene.write(#"{"shards": [["app"]]}"#, at: "checks.json")
+            try scene.write("[]", at: "heads.json")
+            let result = await #expect(processExitsWith: .exitCode(2), observing: [\.standardErrorContent]) { [scene = scene as Scene] in
+                var reports = Reports(work: scene.root)
+                try await reports.run()
+            }
+            let said = Swift.String(decoding: try #require(result).standardErrorContent, as: UTF8.self).split(separator: "\n")
+            #expect(said.first?.hasPrefix("rule codes sweep reports: nothing beneath a package is pinned: ") == true)
+            #expect(said.last == "rule codes sweep reports: heads.json gives no commit of app")
+        }
+
+        @Test func `the conformances get the time that is left, from half an hour to two hours`() {
+            #expect([-5, 1800, 1801, 7200, 7201].map { Reports.conforming(left: .seconds($0)) } == [1800, 1800, 1801, 7200, 7200].map { .seconds($0) })
+        }
+
+        @Test func `a command ended by a signal has its number after 128, and one that cannot start is an error`() async throws {
+            let killed = try await Reports.run(["sh", "-c", "echo out; echo err >&2; kill -9 $$"], in: "/tmp")
+            #expect(killed == (137, "out\n", "err\n"))
+            #expect(try await Reports.run(["sh", "-c", "pwd; exit 3"], in: "/").code == 3)
+            let error = await #expect(throws: Rule.Error.self) { try await Reports.run(["true"], in: "/no such folder") }
+            #expect(error?.description.hasPrefix("cannot run true: ") == true)
+        }
+
+        @Test func `the kept line of the check standard counts only for its owner and its key, and a folder without git is refused`() async throws {
+            let work = try Work()
+            defer { work.remove() }
+            #expect(try Reports.last(in: work.root).isNull)
+            let first = try Sweep::Sweep.Check(json: try #require(try await work.lines(standard: "{}")["standard"]))
+            let origin = "\(work.root)/origin/rule-codes/app"
+            func known(_ last: JSON, owner: Swift.String = "rule-codes") async throws -> Sweep::Sweep.Check? {
+                let measuring = Rule.Application.Sweep.Measuring(graph: [:], version: first.measurement?.compiler ?? "", machine: "")
+                return try await Reports.standard("app", owner: owner, sha: first.sha, in: origin, last: last, measuring: measuring).known
+            }
+            #expect(try await known(first.json) == first)
+            #expect(try await known(first.json, owner: "other") == nil)
+            #expect(try await known(["name": 1]) == nil)
+            #expect(try await known(.null) == nil)
+            let bare = "\(work.root)/bare"
+            try Rule.Application.Compose.make(bare)
+            let error = await #expect(throws: Rule.Error.self) {
+                try await Reports.standard("bare", owner: "", sha: first.sha, in: bare, last: .null, measuring: .init(graph: [:], version: "", machine: ""))
+            }
+            #expect(error?.description.hasPrefix("git cannot read the tree of bare: ") == true)
+        }
+
+        @Test func `a shard the work does not hold ends the command with 2`() async throws {
+            let scene = try Scene()
+            defer { scene.remove() }
+            try scene.write(#"{"shards": [["app"]]}"#, at: "checks.json")
+            for shard in [0, 2, 1] {
+                if shard == 1 { try scene.write("{}", at: "checks.json") }
+                let result = await #expect(processExitsWith: .exitCode(2), observing: [\.standardErrorContent]) { [scene = scene as Scene, shard = shard as Swift.Int] in
+                    var reports = Reports(shard: shard, work: scene.root)
+                    try await reports.run()
+                }
+                #expect(Swift.String(decoding: try #require(result).standardErrorContent, as: UTF8.self) == "rule codes sweep reports: checks.json has no shard \(shard)\n")
+            }
+        }
+
+        @Test func `with an image the shard runs in its container, and the command ends as the container does`() async throws {
+            let scene = try Scene()
+            defer { scene.remove() }
+            try await scene.program("docker", "[ \"$1\" = run ] || exit 0; printf '%s\\n' \"$@\" > '\(scene.root)/asked'; exit 7")
+            await #expect(processExitsWith: .exitCode(7)) { [scene = scene as Scene] in
+                try scene.enter()
+                for name in Rule.Application.Sweep.Container.database + ["GITHUB_ACTIONS"] { try Environment.write.unset(name) }
+                try Environment.write("POSTGRES_HOST", to: "localhost")
+                var reports = Reports(container: "swift:6.4")
+                try await reports.run()
+            }
+            #expect(try scene.text("asked").split(separator: "\n").prefix(6) == ["run", "--rm", "--network", "host", "-e", "POSTGRES_HOST"])
+        }
+
+        static func scene(in work: Work, held: Swift.Bool = true) async throws {
+            _ = try await work.lines(deadline: 0)
+            try await work.fetch()
+            let scene = Scene(root: work.root)
+            try Rule.Application.Compose.make("\(work.root)/bin")
+            let sha = try #require(try Rule.Application.Sweep.heads("\(work.root)/heads.json")["app"]).sha
+            let rule = try work.text("rule").replacing("esac\n", with: "test) echo counting >&2; echo '{\"tests\":1}'; exit 1 ;;\nesac\n")
+            try await work.program("rule", rule.replacing("#!/bin/sh\n", with: ""))
+            try await work.program("census", "echo \"$*\" >> '\(work.root)/asked'")
+            let git = try await scene.run(["sh", "-c", "command -v git"])
+            try await scene.program("git", "[ \"$1\" = ls-remote ] || exec '\(git)' \"$@\"; printf '\(sha)\\trefs/tags/1.0.0\\n\(sha)\\trefs/tags/1.1.0\\n'")
+            let row = #"{"repository":"rule-codes/app","tag":{"name":"\#(held ? "1.1.0" : "1.0.0")","head":"\#(sha)"}}"#
+            try await scene.program("curl", "echo '{\"ready\":[\(row)]}'")
+        }
+
+        static func ended(_ work: Work, tests: Swift.String = "", with code: ExitTest.Condition) async throws -> Swift.String {
+            let result = await #expect(processExitsWith: code, observing: [\.standardOutputContent, \.standardErrorContent]) {
+                [root = work.root as Swift.String, tests = tests as Swift.String] in
+                try Scene(root: root).enter()
+                try Scene.redirect("\(root)/origin/")
+                var reports = Reports(shard: 1, work: root, rule: "\(root)/rule", census: "\(root)/census", run: "runs/1", tests: tests, image: "machine")
+                try await reports.run()
+            }
+            let ended = try #require(result)
+            return Swift.String(decoding: ended.standardOutputContent + ended.standardErrorContent, as: UTF8.self)
         }
     }
 #endif

@@ -1,6 +1,5 @@
 #if Command
     import Console
-    import File_System
     import Rule
 
     extension Rule.Application.Allocations {
@@ -57,15 +56,16 @@
                 Console.Output.error(Rule.Application.Sweep.Lint.first(build.err + build.out) + "\n")
                 return .buildFails
             }
-            var passed = 0
+            var said = ""
             for suite in suites {
                 let test = try await Rule.Application.Sweep.Lint.run(
                     ["SWT_SWIFT_ERROR_BACKTRACING_ENABLED=0", "swift", "test", "-c", "release"] + flags
                         + ["--skip-build", "--filter", suite]
                 )
                 guard test.code == 0 else { return .testsFail }
-                passed += Self.passed(in: test.out + test.err)
+                said += test.out + test.err + "\n"
             }
+            let passed = Self.passed(in: said)
             return passed > 0 ? .pass(tests: passed) : .notRun
         }
 
@@ -75,30 +75,9 @@
         ) throws(Rule::Rule.Error)
             -> [Swift.String]
         {
-            let root = try Rule.Application.Compose.path(directory)
-            guard File(root).stat.isDirectory else { return [] }
-            var paths: [File.Path] = []
-            do throws(File.Directory.Walk.Error) {
-                try File.Directory(root).walk.files { file in
-                    if "\(file.path)".hasSuffix(".swift") { paths.append(file.path) }
-                    return .continue
-                }
-            } catch {
-                throw .filesystem("cannot list \(root): \(error)")
-            }
             var suites: Swift.Set<Swift.String> = []
-            for path in paths {
-                let text: Swift.String
-                do throws(Either<File.System.Read.Full.Error, Never>) {
-                    text = try File(path).read.full { view in
-                        Swift.String(
-                            decoding: view.indices.map { Swift.UInt8(bitPattern: view[$0]) },
-                            as: Swift.UTF8.self
-                        )
-                    }
-                } catch {
-                    throw .filesystem("cannot read \(path): \(error)")
-                }
+            for path in try Self.swiftFiles(under: directory) {
+                let text = try Rule.Application.Rename.text(at: Rule.Application.Compose.path(path))
                 guard isCounted(text) else { continue }
                 suites.insert(suite(in: text) ?? "Performance")
             }
@@ -106,9 +85,10 @@
         }
 
         static func suite(in text: Swift.String) -> Swift.String? {
-            guard let marker = text.range(of: "@Suite") else { return nil }
-            guard let declaration = text[marker.upperBound...].range(of: "struct ") else { return nil }
-            let name = text[declaration.upperBound...].prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+            guard let marker = text.firstRange(of: "@Suite") else { return nil }
+            let rest = text[marker.upperBound...]
+            guard let declaration = rest.firstRange(of: "struct ") else { return nil }
+            let name = rest[declaration.upperBound...].prefix { $0.isLetter || $0.isNumber || $0 == "_" }
             return name.isEmpty ? nil : Swift.String(name)
         }
     }

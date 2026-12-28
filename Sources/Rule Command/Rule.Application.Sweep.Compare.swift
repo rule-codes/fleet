@@ -35,7 +35,8 @@
                     A dependent without a result on a platform of --platform is unchecked; a platform a package is not for \
                     does not count. The answer is written to comparisons/<repository>-<before>-<after>.json there, the \
                     commits cut to 12 characters: {"passed", "name", "owner", "before", "after", "dependents": [{"name", \
-                    "owner", "outcome", "reason"}]}. The exit status is 0 when every dependent passed, 1 when one did \
+                    "owner", "outcome", "reason"}]}. Where the lists differ in several repositories, one such file is written for \
+                    each, with the dependents of the whole set and "together": [{"repository", "before", "after"}]. The exit status is 0 when every dependent passed, 1 when one did \
                     not, 2 when a list or a record could not be read. The lists hold public repositories only, so a \
                     private dependent is neither measured nor named: whoever knows the private ones counts each that the \
                     answer does not list as unchecked, and the whole passes only when none is missing.
@@ -60,15 +61,22 @@
         package mutating func run() async throws(Rule::Rule.Error) {
             let code: Swift.Int32
             do throws(Rule::Rule.Error) {
-                let comparison = try comparison()
-                let file = "comparisons/\(comparison.name)-\(comparison.before.description.prefix(12))-\(comparison.after.description.prefix(12)).json"
+                let comparisons = try comparisons()
                 try Rule.Application.Compose.make("\(sweeps)/comparisons")
-                try Rule.Application.Compose.write(Self.json(comparison).serialize() + "\n", at: "\(sweeps)/\(file)")
-                for dependent in comparison.dependents {
+                var files: [Swift.String] = []
+                for comparison in comparisons {
+                    let file = "comparisons/\(comparison.name)-\(comparison.before.description.prefix(12))-\(comparison.after.description.prefix(12)).json"
+                    let json = Self.json(comparison, together: comparisons.count > 1 ? comparisons : [])
+                    try Rule.Application.Compose.write(json.serialize() + "\n", at: "\(sweeps)/\(file)")
+                    files.append(file)
+                }
+                let dependents = comparisons.first?.dependents ?? []
+                for dependent in dependents {
                     print("\(dependent.owner)/\(dependent.name): \(dependent.outcome)\(dependent.reason.map { " (\($0))" } ?? "")")
                 }
-                print("\(comparison.passed ? "passed" : "not passed"), \(comparison.dependents.count) dependents, in \(file)")
-                code = comparison.passed ? 0 : 1
+                let passed = comparisons.allSatisfy(\.passed)
+                print("\(passed ? "passed" : "not passed"), \(dependents.count) dependents, in \(files.joined(separator: " and "))")
+                code = passed ? 0 : 1
             } catch {
                 Console.Output.error("rule codes sweep compare: \(error)\n")
                 code = 2
@@ -76,11 +84,18 @@
             Process.Exit.normal(code)
         }
 
-        static func json(_ comparison: Sweep::Sweep.Comparison) -> JSON {
-            .object([("passed", .bool(comparison.passed))] + (comparison.json.object ?? []).map { ($0.key, $0.value) })
+        static func json(_ comparison: Sweep::Sweep.Comparison, together: [Sweep::Sweep.Comparison] = []) -> JSON {
+            let set = together.map { each in
+                JSON.object([
+                    ("repository", .string("\(each.owner)/\(each.name)")), ("before", .string(each.before.description)),
+                    ("after", .string(each.after.description)),
+                ])
+            }
+            let members = (comparison.json.object ?? []).map { ($0.key, $0.value) }
+            return .object([("passed", .bool(comparison.passed))] + members + (set.isEmpty ? [] : [("together", .array(set))]))
         }
 
-        func comparison() throws(Rule::Rule.Error) -> Sweep::Sweep.Comparison {
+        func comparisons() throws(Rule::Rule.Error) -> [Sweep::Sweep.Comparison] {
             guard !platforms.isEmpty else { throw .configuration("--platform names no platform") }
             func list(_ digest: Swift.String) throws(Rule::Rule.Error) -> Rule::Rule.Sweep.List {
                 try .init(json: try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(sweeps)/\(Rule::Rule.Sweep.List.file(try Rule::Rule.Sweep.List.digest(digest)))")))

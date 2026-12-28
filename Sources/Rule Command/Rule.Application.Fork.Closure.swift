@@ -137,7 +137,7 @@
                 }
                 return .init(
                     manifest: manifest,
-                    files: Swift.Dictionary(files.map { ($0.path, $0.text) }) { first, _ in first },
+                    files: files.reduce(into: [:]) { $0[$1.path] = $1.text },
                     licence: licences.sorted().compactMap { Rule.CI.Command.text(atPath: "\(clone)/\($0)") }.joined(separator: "\n")
                 )
             } catch {

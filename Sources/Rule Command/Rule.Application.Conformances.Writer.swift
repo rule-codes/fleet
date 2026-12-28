@@ -16,9 +16,8 @@
             }
             let writer = Writer(root: root, originals: originals, traited: traited)
             if let failure = try await writer.proof([]) {
-                try await writer.apply([])
                 let why = "the package does not pass before the change: \(failure)"
-                return .init(uniqueKeysWithValues: changes.map { ($0, why) })
+                return changes.reduce(into: [:]) { $0[$1] = why }
             }
             let settled = try await Rule::Rule.Conformance.Change.settled(changes) { tried async throws(Rule::Rule.Error) in
                 try await writer.proof(tried)

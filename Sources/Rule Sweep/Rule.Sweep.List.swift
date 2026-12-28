@@ -113,12 +113,11 @@
     }
 
     extension Rule.Sweep.List {
-        package func change(to after: Self) throws(Rule.Error) -> (before: Entry, after: Entry) {
+        package func changes(to after: Self) throws(Rule.Error) -> [(before: Entry, after: Entry)] {
             let changed = zip(repositories, after.repositories).filter { $0.0 != $0.1 }
-            guard repositories.count == after.repositories.count, rows == after.rows, changed.count == 1, let pair = changed.first,
-                pair.0.name == pair.1.name, pair.0.role != .row
-            else { throw .configuration("the two lists are not one list before and after a change of one repository that is no row") }
-            return pair
+            guard repositories.count == after.repositories.count, rows == after.rows, !changed.isEmpty, changed.allSatisfy({ $0.0.name == $0.1.name })
+            else { throw .configuration("the two lists are not one list before and after a change of the same repositories") }
+            return changed.map { (before: $0.0, after: $0.1) }
         }
 
         package func compared(
@@ -126,8 +125,8 @@
             on platforms: [Swift.String],
             before results: [Swift.String: [Sweep::Sweep.Result]],
             after later: [Swift.String: [Sweep::Sweep.Result]]
-        ) throws(Rule.Error) -> Sweep::Sweep.Comparison {
-            let change = try change(to: after)
+        ) throws(Rule.Error) -> [Sweep::Sweep.Comparison] {
+            let changes = try changes(to: after)
             let dependents = repositories.filter { $0.role == .row }.map { row in
                 func result(_ results: [Swift.String: [Sweep::Sweep.Result]], on platform: Swift.String) -> Sweep::Sweep.Result? {
                     results[platform]?.last { $0.name == row.repository && $0.owner == row.owner }
@@ -138,7 +137,9 @@
                     measured: platforms.map { .init(platform: $0, before: result(results, on: $0), after: result(later, on: $0)) }
                 )
             }
-            return .init(name: change.before.repository, owner: change.before.owner, before: change.before.sha, after: change.after.sha, dependents: dependents)
+            return changes.map {
+                .init(name: $0.before.repository, owner: $0.before.owner, before: $0.before.sha, after: $0.after.sha, dependents: dependents)
+            }
         }
     }
 #endif

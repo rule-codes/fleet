@@ -99,13 +99,8 @@
         }
 
         private func report() async throws(Rule::Rule.Error) {
-            let root: File.Path
-            do throws(File.System.Canonical.Error) {
-                root = try File.System.Canonical.resolve(".")
-            } catch {
-                throw .filesystem("cannot resolve the current directory: \(error)")
-            }
-            let package = "\(root)".split(separator: "/").last.map(Swift.String.init) ?? ""
+            let root = try Rule.Application.Rename.resolved(".")
+            let package = Rule.Application.Traps.Package(root: "\(root)").name
             let objects = try Rule.Application.Allocations.objects(under: "\(build)/out/Intermediates.noindex")
             guard !objects.isEmpty else {
                 throw .configuration("no release object files under \(build)/out/Intermediates.noindex: run swift build -c release first")
@@ -121,18 +116,18 @@
                 let folder = Rule.Application.Allocations.package(of: function.object)
                 return folder == built ? package : folder
             }
-            var counts: [Swift.String: Count] = [:]
+            let outside = Swift.Set(owners.enumerated().filter { $0.element != package }.map(\.offset))
+            var counts = [package: Count()]
             var entries: [Entry] = []
-            for (index, verdict) in `Object Code`.Hidden.verdicts(of: graph).enumerated()
-            where Rule.Application.Allocations.isOwnSwift(graph.functions[index].name) {
-                let owner = owners[index]
+            for ((function, owner), verdict) in zip(zip(graph.functions, owners), `Object Code`.Hidden.verdicts(of: graph))
+            where Rule.Application.Allocations.isOwnSwift(function.name) {
                 var count = counts[owner] ?? Count()
                 count.functions += 1
                 switch verdict {
                 case .hidden(let sources, let calls, let references):
                     count.hidden += 1
-                    for source in sources { count.sources[source, default: 0] += 1 }
-                    if owner == package, let entry = Self.entry(graph.functions[index], sources: sources, calls: calls, references: references, owners: owners, package: package) {
+                    for source in sources { count.sources[source, default: 0] &+= 1 }
+                    if owner == package, let entry = Self.entry(function, sources: sources, calls: calls, references: references, outside: outside) {
                         entries.append(entry)
                     }
 
@@ -140,20 +135,17 @@
                     count.unknown += 1
 
                 case .clean:
-                    break
+                    count.clean += 1
                 }
                 counts[owner] = count
             }
-            let shown = all ? counts.keys.sorted() : [package]
-            for name in shown {
-                let count = counts[name] ?? Count()
-                let clean = count.functions - count.hidden - count.unknown
+            for (name, count) in counts.sorted(by: { $0.key < $1.key }) where all || name == package {
                 if json {
                     print(
                         JSON.object(
                             [
                                 ("package", .string(name)), ("functions", .number(count.functions)),
-                                ("hidden", .number(count.hidden)), ("unknown", .number(count.unknown)), ("clean", .number(clean)),
+                                ("hidden", .number(count.hidden)), ("unknown", .number(count.unknown)), ("clean", .number(count.clean)),
                             ]
                                 + `Object Code`.Hidden.Source.allCases.map { (source: `Object Code`.Hidden.Source) in
                                     ("\(source)", .number(count.sources[source] ?? 0))
@@ -163,12 +155,12 @@
                     continue
                 }
                 let kinds = `Object Code`.Hidden.Source.allCases.compactMap { (source: `Object Code`.Hidden.Source) in
-                    (count.sources[source] ?? 0) > 0 ? "\(source) \(count.sources[source] ?? 0)" : nil
+                    count.sources[source].map { "\(source) \($0)" }
                 }
                 print(
                     "\(name): \(count.hidden) of \(count.functions) Swift functions read state they are not given"
                         + (kinds.isEmpty ? "" : " (\(kinds.joined(separator: ", ")))")
-                        + "; \(count.unknown) unknown; \(clean) clean"
+                        + "; \(count.unknown) unknown; \(count.clean) clean"
                 )
             }
             guard json || lines else { return }
@@ -195,15 +187,10 @@
             sources: Swift.Set<`Object Code`.Hidden.Source>,
             calls: [`Object Code`.Call],
             references: [`Object Code`.Reference],
-            owners: [Swift.String],
-            package: Swift.String
+            outside: Swift.Set<Swift.Int>
         ) -> Entry? {
             let entering = calls.filter { call in
-                switch call.target {
-                case .function(let callee): owners[callee] != package
-                case .external: true
-                case .indirect: false
-                }
+                if case .function(let callee) = call.target { outside.contains(callee) } else { true }
             }
             guard !entering.isEmpty || !references.isEmpty else { return nil }
             let places = Swift.Set(
@@ -220,8 +207,9 @@
         }
 
         static func relative(_ file: DWARF.Line.Path) -> Swift.String {
-            guard let range = file.text.ranges(of: "/Sources/").last else { return file.text }
-            return "Sources/" + file.text[range.upperBound...]
+            var rest = file.text[...]
+            while let folder = rest.firstRange(of: "/Sources/") { rest = rest[folder.upperBound...] }
+            return rest.startIndex == file.text.startIndex ? file.text : "Sources/" + rest
         }
     }
 #endif

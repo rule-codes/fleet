@@ -5,11 +5,13 @@
     import Git
     import Git_Client
     import Guidance
+    import Lint_Place
     import Process
     import Process_Current
     package import Rule
     package import Rule_Checkout
     import Rule_Checkout_Answer
+    import Rule_Linter_Catalog
     import Rule_Linter_Rule_Manifest
     import Rule_Manifest
 
@@ -57,7 +59,8 @@
                     target its own packages, its reach and the target it tests (printed under the work, and sent when \
                     the address reads them). It prints each part under its id with the facts that made it fit, then the parts that were \
                     not sent and why, and the parts that could not be judged because the public census states no class \
-                    for the repository. The second group is the rules a tool checks, the lint rules for those kinds of file, one line \
+                    for the repository. It ends with the rules whose check is wanted and does not exist \
+                    yet, each with its statement, its fix and the issue that asks for the check. The second group is the rules a tool checks, the lint rules for those kinds of file, one line \
                     each, as `rule codes lint` judges this package. When both are over \(bound) characters together, \
                     the second is counted and the command that prints it is named. --part texts (the first group) or --part rules \
                     (the second) prints that group alone, whatever its size. When the address does not answer, the output says that no \
@@ -109,7 +112,8 @@
         func answer(
             at directory: File.Path,
             asking address: Swift.String,
-            listing list: List = Rule.Application.Lint.Setting.rules
+            listing list: List = Rule.Application.Lint.Setting.rules,
+            stated definitions: [Guidance::Guidance.Rule<Lint.Place>] = Rule::Rule.Catalog.stated
         ) async throws(Rule::Rule.Error) -> (text: Swift.String, code: Swift.Int32) {
             let part = try Part.stated(part)
             let place = try Place(at: directory, paths: paths)
@@ -136,6 +140,7 @@
             return Self.composed(
                 head: ([Self.line(of: place), work.line] + Self.stated(by: checkout)).map { $0 + "\n" }.joined(),
                 texts: texts,
+                waiting: part == .rules ? [] : Rule::Rule.Catalog.waiting(definitions, for: work.kinds),
                 rules: rules,
                 bound: part == nil ? Self.bound : .max,
                 again: again
@@ -190,6 +195,7 @@
         static func composed(
             head: Swift.String,
             texts: Swift.Result<Swift.String, Rule::Rule.Error>?,
+            waiting: [Swift.String] = [],
             rules: Swift.Result<Listing, Rule::Rule.Error>?,
             bound: Swift.Int,
             again: Swift.String
@@ -204,6 +210,7 @@
                 text += "\n\(unchecked)\n\n\(error)\n"
                 code = 1
             }
+            if !waiting.isEmpty { text += "\n" + waiting.joined(separator: "\n") + "\n" }
             switch rules {
             case nil: break
 

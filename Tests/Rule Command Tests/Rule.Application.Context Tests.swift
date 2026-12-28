@@ -384,6 +384,22 @@
             #expect(answer.text.contains("The lint rules could not be listed: cannot read the Git checkout at "))
         }
 
+        @Test func `the rules whose check is wanted end the first group, with and without guidance`() {
+            func composed(_ texts: Swift.Result<Swift.String, Rule.Error>) -> Swift.String {
+                Rule.Application.Context.composed(
+                    head: "head\n",
+                    texts: texts,
+                    waiting: ["## Rules whose check is wanted", "", "- wanted thing: A."],
+                    rules: .success(.init(text: "none")),
+                    bound: .max,
+                    again: "again"
+                ).text
+            }
+            let tail = "\n## Rules whose check is wanted\n\n- wanted thing: A.\n\n\(Rule.Application.Context.checked)\n\nnone\n"
+            #expect(composed(.success("texts\n")) == "head\n\n\(Rule.Application.Context.unchecked)\n\ntexts\n" + tail)
+            #expect(composed(.failure(.process("no answer"))) == "head\n\n\(Rule.Application.Context.unchecked)\n\nno answer\n" + tail)
+        }
+
         @Test func `a rule list that fails is said, and the answer ends with 1`() {
             func composed(_ rules: Swift.Result<Rule.Application.Context.Listing, Rule.Error>?) -> (text: Swift.String, code: Swift.Int32) {
                 Rule.Application.Context.composed(head: "head\n", texts: nil, rules: rules, bound: 10, again: "again")

@@ -167,7 +167,7 @@
                 ] in
                 try Fleet.Application.Stage.enter(root)
                 var run = try Fleet.Application.Sweep.Part.Run(
-                    .init(part: "p", work: "\(root)/work", rule: "\(root)/bin/rule", platform: "linux", deadline: deadline, silence: silence)
+                    .init(part: "p", work: "\(root)/work", rule: "\(root)/bin/rule", platform: "linux", deadline: deadline, single: 0, silence: silence)
                 )
                 run.least = least
                 run.now = Self.clock(from: run.started, spent: "\(root)/spent")

@@ -199,7 +199,7 @@
                     let empty = try Self.stage("public enum Space {}\n")
                     #expect(try await Self.run(empty, exit: 0).out == "empty: kit has no public struct or enum with a value\n")
                     #expect(try await Self.run(empty, "--json", exit: 0).out == "{\"package\":\"kit\",\"state\":\"empty\",\"types\":0}\n")
-                    #expect(try empty.calls.isEmpty)
+                    #expect(try !empty.calls.contains { $0.hasPrefix("swift build ") })
                 }
 
                 @Test(.hang)

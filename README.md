@@ -8,17 +8,17 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 
 ## Install
 
-- `.package(url: "https://github.com/rule-codes/rule", branch: "main")`
-- `.product(name: "Linter Rule Rules", package: "rule")`
-- `.product(name: "Linter Product Rules", package: "rule")`
-- `.product(name: "Rule Linter Rule Architecture", package: "rule")`
-- `.product(name: "Rule Linter Rule Naming", package: "rule")`
-- `.product(name: "Rule Linter Rule Manifest", package: "rule")`
-- `.product(name: "Rule Definitions", package: "rule")`
-- `.product(name: "Rule Linter Rule SQL", package: "rule")`
-- `.product(name: "Fleet", package: "rule")`
-- `.product(name: "Fleet Checkout", package: "rule")`
-- `.product(name: "Fleet Repository Policy", package: "rule")`
+- `.package(url: "https://github.com/rule-codes/fleet", branch: "main")`
+- `.product(name: "Linter Rule Rules", package: "fleet")`
+- `.product(name: "Linter Product Rules", package: "fleet")`
+- `.product(name: "Rule Linter Rule Architecture", package: "fleet")`
+- `.product(name: "Rule Linter Rule Naming", package: "fleet")`
+- `.product(name: "Rule Linter Rule Manifest", package: "fleet")`
+- `.product(name: "Rule Definitions", package: "fleet")`
+- `.product(name: "Rule Linter Rule SQL", package: "fleet")`
+- `.product(name: "Fleet", package: "fleet")`
+- `.product(name: "Fleet Checkout", package: "fleet")`
+- `.product(name: "Fleet Repository Policy", package: "fleet")`
 
 ## Products
 

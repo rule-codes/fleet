@@ -18,7 +18,9 @@
             }
             guard let machine = kilobytes("MemTotal"), machine > 0 else { return nil }
             let memory = machine / 6 * 5
-            self.init(memory: memory, total: memory + (kilobytes("SwapTotal") ?? 0))
+            let (total, isOver) = memory.addingReportingOverflow(kilobytes("SwapTotal") ?? 0)
+            guard !isOver else { return nil }
+            self.init(memory: memory, total: total)
         }
     }
 #endif

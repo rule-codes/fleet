@@ -29,33 +29,31 @@
             } catch {
                 throw .repository("cannot read the content of \(root) at \(commit): \(error)")
             }
+            return try release(root) { release throws(Sweep::Sweep.Release.Error) in try release.content(tree: tree, manifests: texts) }
+        }
+
+        static func release<Value>(
+            _ root: Swift.String,
+            _ form: (Sweep::Sweep.Release) throws(Sweep::Sweep.Release.Error) -> Value
+        ) throws(Rule::Rule.Error) -> Value {
             do throws(Sweep::Sweep.Release.Error) {
-                return try Sweep::Sweep.Release.measured.content(tree: tree, manifests: texts)
+                return try form(.measured)
             } catch {
                 throw .configuration("\(root) has no release form: \(error)")
             }
         }
 
+        static func name(of root: Swift.String) -> Swift.String { root.split(separator: "/").suffix(1).joined() }
+
         @discardableResult
         static func apply(to root: Swift.String, renames: Rule::Rule.Sweep.Renames = .init()) throws(Rule::Rule.Error) -> Git.Object.ID {
             let path = try Rule.Application.Compose.path(root)
-            let release = Sweep::Sweep.Release.measured
-            let version: Version.Semantic
+            let version = try release(root) { release throws(Sweep::Sweep.Release.Error) in try release.version(of: name(of: root)) }
             var changed: [Swift.String] = []
-            do throws(Sweep::Sweep.Release.Error) {
-                version = try release.version(of: Swift.String(root.split(separator: "/").last ?? ""))
-            } catch {
-                throw .configuration("\(root) has no release form: \(error)")
-            }
             for name in try manifests(in: root) {
                 let file = "\(root)/\(name)"
                 let text = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path(file))
-                let released: Swift.String
-                do throws(Sweep::Sweep.Release.Error) {
-                    released = try release.manifest(renames.manifest(text))
-                } catch {
-                    throw .configuration("\(root) has no release form: \(error)")
-                }
+                let released = try release(root) { release throws(Sweep::Sweep.Release.Error) in try release.manifest(renames.manifest(text)) }
                 guard released != text else { continue }
                 try Rule.Application.Compose.write(released, at: file)
                 changed.append(name)
@@ -108,7 +106,7 @@
             guard File.System.Stat.exists(at: try Rule.Application.Compose.path(file)) else { return false }
             let text = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path(file))
             let manifest = Rule::Rule.Readme.Manifest(try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(root)/Package.swift")))
-            let name = Swift.String(root.split(separator: "/").last ?? "")
+            let name = name(of: root)
             for owner in Rule.organizations {
                 let released: Swift.String
                 do throws(Rule::Rule.Error) {

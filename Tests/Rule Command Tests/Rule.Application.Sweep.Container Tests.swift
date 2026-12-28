@@ -68,6 +68,51 @@
                 let inside = container.docker(folder: "/w", program: "/w/tool/rule", owner: "0:0", arguments: [])
                 #expect(!inside.contains("/w/tool/rule:/w/tool/rule:ro"))
             }
+
+            #if !os(Windows)
+                @Test(.timeLimit(.minutes(5)))
+                func `a program runs in the container on the machine's files, whose mounted folders are made first`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    try stage.tool("docker", "case \"$*\" in *inspect*) echo 'swift@sha256:1';; run*) exit 3;; esac")
+                    await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
+                        try Rule.Application.Stage.enter(root, in: root)
+                        let container = Rule.Application.Sweep.Container(image: "swift:6.4", mounts: ["cache:/cache"])
+                        #expect(try await container.pull() == "swift@sha256:1")
+                        #expect(try await container.run("/t/rule", ["codes"]) == 3)
+                        #expect(try Rule.Application.Sweep.Graph.entries(of: ".").contains("cache"))
+                    }
+                    let calls = try stage.text("calls")
+                    #expect(calls.hasPrefix("docker pull -q swift:6.4\ndocker image inspect --format {{index .RepoDigests 0}} swift:6.4\ndocker run --rm -v \(stage.root):\(stage.root) "))
+                    #expect(calls.contains(" -v \(stage.root)/cache:/cache "))
+                }
+
+                #if os(Linux)
+                    @Test(.timeLimit(.minutes(5)), arguments: [(true, true, " --image swift@sha256:1"), (false, true, " --image swift:6.4"), (true, false, "")])
+                    func `the command runs again inside, which is told the image's digest, or else its name`(isRead: Swift.Bool, isNamed: Swift.Bool, image: Swift.String) async throws {
+                        let stage = try Rule.Application.Stage()
+                        try stage.tool("docker", "case \"$*\" in *inspect*) echo 'swift@sha256:1'; exit \(isRead ? 0 : 1);; esac")
+                        await #expect(processExitsWith: .success) { [root = stage.root as Swift.String, isNamed = isNamed as Swift.Bool] in
+                            try Rule.Application.Stage.enter(root, in: root)
+                            #expect(try await Rule.Application.Sweep.Container(image: "swift:6.4", naming: isNamed).run(["rule", "codes"]) == 0)
+                        }
+                        #expect(try stage.text("calls").hasSuffix("-test-runner codes\(image)\n"))
+                    }
+                #endif
+
+                @Test
+                func `an option without its value ends the arguments, and a mounted folder may stand anywhere`() {
+                    #expect(Rule.Application.Sweep.Container.inside(["rule", "codes", "--container"], image: nil) == ["codes"])
+                    #expect(Rule.Application.Sweep.Container.inside(["rule", "--image=mine"], image: "other") == ["--image=mine"])
+                    let mounted = Rule.Application.Sweep.Container(image: "i", mounts: ["/a:/b", "c:/d"]).docker(folder: "/w", program: "/w/rule", owner: "0:0", arguments: [])
+                    #expect(mounted[3..<11] == ["-v", "/w:/w", "-w", "/w", "-v", "/a:/b", "-v", "/w/c:/d"])
+                }
+
+                @Test
+                func `a machine whose memory is not stated, or is more than can be counted, sets no limit`() {
+                    #expect(Rule.Application.Sweep.Container.Room(meminfo: "MemTotal: 0 kB") == nil)
+                    #expect(Rule.Application.Sweep.Container.Room(meminfo: "MemTotal: \(Swift.Int.max) kB\nSwapTotal: \(Swift.Int.max) kB") == nil)
+                }
+            #endif
         }
     }
 #endif

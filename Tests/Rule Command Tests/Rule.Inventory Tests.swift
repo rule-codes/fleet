@@ -1,6 +1,8 @@
 #if Command
+    import Process_Current
     import Rule
     import Standard_Library_Extensions_Test_Support
+    import Synchronization
     import Testing
 
     @testable import Rule_Command
@@ -91,6 +93,77 @@
                 #expect(!Rule.Inventory.transient(status: 22, said: "curl: (22) The requested URL returned error: 404"))
                 #expect(!Rule.Inventory.transient(status: 3, said: "curl: (3) URL rejected"))
             }
+
+            #if !os(Windows)
+                @Test func `the last code of a server that answered decides whether it is asked again`() {
+                    func isTransient(_ code: Swift.String) -> Swift.Bool { Rule.Inventory.transient(status: 22, said: "The requested URL returned error: \(code)") }
+                    #expect(["500", "599", "408", "429"].allSatisfy(isTransient))
+                    #expect(!["499", "400", "430", "none"].contains(where: isTransient))
+                    #expect(!Rule.Inventory.transient(status: 22, said: "no code"))
+                }
+
+                @Test(.hang) func `each attempt waits longer than the one before, and one attempt is always made`() async throws {
+                    let clock = Rule.Application.Stage.Still()
+                    let error = await #expect(throws: Rule.Error.self) {
+                        _ = try await Rule.Inventory.retrying("a", from: "b", option: "--c", attempts: 3, pause: .seconds(5), clock: clock) { () async throws(Rule.Error) -> Answer in (nil, "no", true)
+                        }
+                    }
+                    #expect(error.map { "\($0)" } == "UNMEASURED: cannot read a from b (3 of 3 attempts): no; give a copy with --c <path>")
+                    #expect(clock.slept.withLock { $0 } == [.seconds(5), .seconds(10)])
+                    let once = try await Rule.Inventory.retrying("a", from: "b", option: "--c", attempts: 0, pause: .zero, clock: clock) { () async throws(Rule.Error) -> Answer in ("text", "", false)
+                    }
+                    #expect(once == "text")
+                    let cancelled = Rule.Application.Stage.Still(isCancelled: true)
+                    await #expect(throws: Rule.Error.self) {
+                        _ = try await Rule.Inventory.retrying("a", from: "b", option: "--c", attempts: 2, pause: .zero, clock: cancelled) { () async throws(Rule.Error) -> Answer in (nil, "no", true) }
+                    }
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a page is fetched with curl, and how curl ended is said`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    try stage.tool("curl", "case \"$*\" in *good*) printf page;; *refused*) printf 'one\\ntwo\\n' >&2; exit 7;; *' mute') exit 3;; *) kill -KILL $$;; esac")
+                    await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
+                        try Rule.Application.Stage.enter(root)
+                        let good = try Rule.Inventory.attempt("good", writing: "%{http_code}")
+                        #expect(good.text == "page")
+                        #expect(!good.again)
+                        let refused = try Rule.Inventory.attempt("refused")
+                        #expect(refused.text == nil)
+                        #expect(refused.said.hasPrefix("curl ended "))
+                        #expect(refused.said.hasSuffix(": one two"))
+                        #expect(refused.again)
+                        let silent = try Rule.Inventory.attempt("mute")
+                        #expect(silent.said == "curl ended exited(code: 3)")
+                        #expect(!silent.again)
+                        let killed = try Rule.Inventory.attempt("killed")
+                        #expect(killed.text == nil)
+                        #expect(killed.said.hasPrefix("curl ended "))
+                        #expect(!killed.again)
+                        let error = #expect(throws: Rule.Error.self) { try Rule.Inventory.attempt("a\0b") }
+                        #expect(error.map { "\($0)" }?.hasPrefix("cannot run curl: ") == true)
+                    }
+                    #expect(
+                        try stage.calls.prefix(2) == [
+                            "curl --fail --silent --show-error --location --max-time 60 --write-out %{http_code} good", "curl --fail --silent --show-error --location --max-time 60 refused",
+                        ]
+                    )
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `the inventory is fetched with the classes census computed, and a copy is read as it is`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    try stage.write(#"{"placement":[{"repository":"rule-codes/a","class":"atom"}]}"#, to: "placement")
+                    try stage.write(#"{"entries":[{"repository":"rule-codes/a","computed":"composition"}]}"#, to: "classes")
+                    try stage.tool("curl", "case \"$*\" in *\(Rule.Inventory.catalogue)) cat '\(stage.root)/classes';; *) cat '\(stage.root)/placement';; esac")
+                    await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
+                        try Rule.Application.Stage.enter(root)
+                        #expect(try await Rule.Inventory.text("") == #"{"placement":[{"repository":"rule-codes/a","class":"composition"}]}"#)
+                        #expect(try await Rule.Inventory.text("\(root)/placement").contains("atom"))
+                        #expect(try await Rule.Inventory.obtain("\(root)/placement")["rule-codes/a"]?.kind == "atom")
+                    }
+                }
+            #endif
         }
     }
 #endif

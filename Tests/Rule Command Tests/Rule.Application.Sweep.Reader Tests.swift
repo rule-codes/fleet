@@ -26,6 +26,36 @@
             func `a repository without commits gives none`() async throws {
                 #expect(try await Rule.Application.Sweep.Reader.chosen(of: [], stored: 20) { _ in nil } == nil)
             }
+
+            #if !os(Windows)
+                @Test(.timeLimit(.minutes(5)))
+                func `the newest commit whose reader the server accepts is chosen, and the clone does not stay`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    try stage.write("let version: Version = 20\n", to: "origin/o/n/file")
+                    let old = try await stage.repository("origin/o/n")
+                    try stage.write("let version: Version = 21\n", to: "origin/o/n/file")
+                    let new = try await stage.repository("origin/o/n")
+                    try stage.tool("curl", "echo '{\"reader\": 20}'")
+                    let options = ["sweep", "reader", "--repository", "o/n", "--file", "file"]
+                    #expect(try await stage.run(options, environment: stage.redirected).out == "sha=\(old)\n")
+                    #expect(try stage.calls == ["curl --silent --fail --max-time 60 https://rule.codes/hooks/census"])
+                    #expect(try Rule.Application.Sweep.Graph.entries(of: stage.root).allSatisfy { !$0.hasPrefix("tmp.") })
+                    #expect(try await stage.run(["sweep", "reader", "--repository", "o/n", "--file", "none"], environment: stage.redirected).out == "sha=\(new)\n")
+                    try stage.tool("curl", "echo '{\"reader\": 20}'; exit 22")
+                    #expect(try await stage.run(options, environment: stage.redirected).out == "sha=\(new)\n")
+                    #expect(try await stage.run(options + ["--commit", "abc"]).out == "sha=abc\n")
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a repository that cannot be read, or holds no commit, ends with the status 2`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    let none = try await stage.run("sweep", "reader", "--repository", "o/none", exit: 2, environment: stage.redirected)
+                    #expect(none.err.hasPrefix("rule codes sweep reader: git clone --quiet ended with 128: "))
+                    try stage.tool("curl", "exit 1")
+                    try stage.tool("git", "exit 0")
+                    #expect(try await stage.run("sweep", "reader", "--repository", "o/n", exit: 2).err == "rule codes sweep reader: o/n has no commit\n")
+                }
+            #endif
         }
     }
 #endif

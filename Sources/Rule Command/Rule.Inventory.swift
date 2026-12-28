@@ -55,8 +55,8 @@
             guard case .exited(let status) = output.status else {
                 return (nil, "curl ended \(output.status)", false)
             }
-            guard status != 0 else { return (Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self), "", false) }
-            let said = Swift.String(decoding: output.stderr ?? [], as: Swift.UTF8.self)
+            guard status != 0 else { return (output.output, "", false) }
+            let said = output.error
                 .split(whereSeparator: \.isNewline).joined(separator: " ")
             return (nil, "curl ended \(output.status)" + (said.isEmpty ? "" : ": \(said)"), Self.transient(status: status, said: said))
         }

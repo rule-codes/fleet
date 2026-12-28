@@ -137,20 +137,8 @@
         ) throws(Rule::Rule.Error) -> [Swift.String] {
             let root = try Rule.Application.Compose.path(directory.isEmpty ? checkout : "\(checkout)/\(directory)")
             guard File(root).stat.isDirectory else { return [] }
-            var paths: [Swift.String] = []
-            do throws(File.Directory.Walk.Error) {
-                try File.Directory(root).walk.files { file in
-                    let path = "\(file.path)"
-                    if path.hasSuffix(".swift") { paths.append(path) }
-                    return .continue
-                }
-            } catch {
-                throw .filesystem("cannot list \(root): \(error)")
-            }
-            let prefix = "\(root)/"
-            return paths.sorted().map { path in
-                path.hasPrefix(prefix) ? (directory.isEmpty ? "" : directory + "/") + path.dropFirst(prefix.count) : path
-            }
+            let folder = directory.isEmpty ? "" : directory + "/"
+            return try Rule.Application.Allocations.swiftFiles(under: "\(root)").map { folder + $0.trimmingPrefix("\(root)/") }
         }
     }
 #endif

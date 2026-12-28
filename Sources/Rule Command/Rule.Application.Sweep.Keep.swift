@@ -53,7 +53,14 @@
                 Console.Output.error("rule codes sweep keep: --message is needed\n")
                 Process.Exit.normal(2)
             }
-            Process.Exit.normal(await keep())
+            let code: Swift.Int32
+            do throws(Rule::Rule.Error) {
+                code = try await keep()
+            } catch {
+                Console.Output.error("rule codes sweep keep: \(error)\n")
+                code = 1
+            }
+            Process.Exit.normal(code)
         }
 
         package func commit() -> [Swift.String] {
@@ -62,48 +69,33 @@
             return arguments
         }
 
-        private func keep() async -> Swift.Int32 {
-            guard await git(["add", "-A"]).code == 0 else {
+        func keep(clock: some Swift.Clock<Swift.Duration> = Swift.ContinuousClock()) async throws(Rule::Rule.Error) -> Swift.Int32 {
+            guard try await git(["add", "-A"]) == 0 else {
                 print("The changes in \(directory) could not be added.")
                 return 1
             }
-            if await git(["diff", "--cached", "--quiet"]).code == 0 {
+            if try await git(["diff", "--cached", "--quiet"]) == 0 {
                 print("Nothing to keep in \(directory).")
                 return 0
             }
-            guard await git(commit()).code == 0 else {
+            guard try await git(commit()) == 0 else {
                 print("The changes in \(directory) could not be committed.")
                 return 1
             }
-            for attempt in 1...5 {
-                if await git(["push", "-q", "origin", "HEAD:\(branch)"]).code == 0 {
+            for pause in [3, 6, 9, 12, 15] {
+                if try await git(["push", "-q", "origin", "HEAD:\(branch)"]) == 0 {
                     print("Kept on \(branch): \(message)")
                     return 0
                 }
-                _ = await git(["-c", "user.name=\(name)", "-c", "user.email=\(email)", "pull", "-q", "--rebase", "origin", branch])
-                do { try await Swift.ContinuousClock().sleep(for: .seconds(attempt * 3)) } catch {}
+                _ = try await git(["-c", "user.name=\(name)", "-c", "user.email=\(email)", "pull", "-q", "--rebase", "origin", branch])
+                do { try await clock.sleep(for: .seconds(pause)) } catch {}
             }
             print("The commit could not be pushed to \(branch) after 5 tries.")
             return 1
         }
 
-        private func git(_ arguments: [Swift.String]) async -> (code: Swift.Int32, out: Swift.String) {
-            do throws(Rule::Rule.Error) {
-                return try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
-                    let output: Process.Output
-                    do throws(Process.Error) {
-                        output = try Process.Spawn.run(
-                            .init(executable: "/usr/bin/env", arguments: ["git", "-C", directory] + arguments, stdout: .pipe, stderr: .inherit)
-                        )
-                    } catch {
-                        throw .process("cannot run git: \(error)")
-                    }
-                    let code: Swift.Int32 = if case .exited(let value) = output.status { Swift.Int32(value) } else { -1 }
-                    return (code, Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self))
-                }
-            } catch {
-                return (-1, "")
-            }
+        private func git(_ arguments: [Swift.String]) async throws(Rule::Rule.Error) -> Swift.Int {
+            try await Rule.Application.Sweep.git(["-C", directory] + arguments)
         }
     }
 #endif

@@ -115,12 +115,7 @@
                     kept += retirement.kept.count
                     guard !retirement.deleted.isEmpty else { continue }
                     if retirement.empty {
-                        let file = try Rename.path(path)
-                        do throws(File.System.Delete.Error) {
-                            try File.System.Delete.delete(at: file)
-                        } catch {
-                            throw .filesystem("cannot delete \(path): \(error)")
-                        }
+                        try Self.delete(try Rename.path(path))
                         removed += 1
                     } else {
                         try Rename.write(retirement.text, to: try Rename.path(path))
@@ -130,6 +125,14 @@
             }
             print("rule codes retire: \(deleted) forwarders deleted, \(kept) kept, \(written) files written, \(removed) files deleted")
             return 0
+        }
+
+        static func delete(_ file: File.Path) throws(Rule::Rule.Error) {
+            do throws(File.System.Delete.Error) {
+                try File.System.Delete.delete(at: file)
+            } catch {
+                throw .filesystem("cannot delete \(file): \(error)")
+            }
         }
     }
 #endif

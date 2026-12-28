@@ -7,11 +7,11 @@
     extension Rule::Rule.Counted.Baseline {
         var kept: Swift.String {
             let order = { (lhs: Call, rhs: Call) in (lhs.target, lhs.call) < (rhs.target, rhs.call) }
-            let counted: [JSON] = counts.keys.sorted(by: order).map {
-                .object([("target", .string($0.target)), ("call", .string($0.call)), ("count", .number(counts[$0] ?? 0))])
+            let counted: [JSON] = counts.sorted { order($0.key, $1.key) }.map { call, count in
+                .object([("target", .string(call.target)), ("call", .string(call.call)), ("count", .number(count))])
             }
-            let uncounted: [JSON] = reasons.keys.sorted(by: order).map {
-                .object([("target", .string($0.target)), ("call", .string($0.call)), ("reason", .string(reasons[$0] ?? ""))])
+            let uncounted: [JSON] = reasons.sorted { order($0.key, $1.key) }.map { call, reason in
+                .object([("target", .string(call.target)), ("call", .string(call.call)), ("reason", .string(reason))])
             }
             return JSON.object([("counted", .array(counted)), ("uncounted", .array(uncounted))]).serialize()
         }

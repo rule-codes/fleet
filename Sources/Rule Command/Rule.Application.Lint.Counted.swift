@@ -26,12 +26,7 @@
 
         private static func compile(at given: File.Path, git: Git.Client) async throws(Rule::Rule.Error) -> Self {
             guard File(try Rule.Application.Compose.path("\(given)/\(folder)")).stat.isDirectory else { return Self() }
-            let root: File.Path
-            do throws(File.System.Canonical.Error) {
-                root = try File.System.Canonical.resolve(given)
-            } catch {
-                throw .filesystem("cannot resolve \(given): \(error)")
-            }
+            let root = try Rule.Application.Compose.canonical(given)
             let comparison = try Rule.Application.Lint.Comparison(at: root, git: git)
             let checkout = Checkout(root: "\(root)")
             let targets = try checkout.targets(changed: comparison.files + comparison.deleted)

@@ -54,6 +54,24 @@
                 #expect(Rule.Application.Lint.Message.faults(in: "subject\nbody").count == 1)
                 #expect(Rule.Application.Lint.Message.faults(in: "subject\n\n1\n2\n3\n4\n5\n6").count == 1)
             }
+
+            @Test func `a message of white space has no fault, and a second line of white space is empty`() {
+                #expect(Rule.Application.Lint.Message.faults(in: " \n\n").isEmpty)
+                #expect(Rule.Application.Lint.Message.faults(in: "subject\n \nbody").isEmpty)
+                #expect(Rule.Application.Lint.Message.faults(in: "subject\nbody\n1\n2\n3\n4").count == 1)
+                #expect(Rule.Application.Lint.Message.faults(in: "subject\nbody\n1\n2\n3\n4\n5").count == 2)
+            }
+
+            @Test func `a branch without an upstream is read from origin/main, and a folder that is no checkout has no commits`() throws {
+                let fixture = try Rule.Application.Lint.Comparison.Test.Fixture()
+                defer { try? fixture.root.delete.recursive() }
+                try Self.run(["checkout", "--quiet", "--no-track", "-b", "other"], at: fixture.checkout)
+                try Self.run(["commit", "--allow-empty", "--quiet", "--message", Swift.String(repeating: "x", count: 74)], at: fixture.checkout)
+                let lines = Rule.Application.Lint.Message.unpushed(at: fixture.checkout, git: Git.Client())
+                #expect(lines.count == 1)
+                #expect(lines.first?.hasSuffix("it is not pushed yet, so amend or rebase it") == true)
+                #expect(Rule.Application.Lint.Message.unpushed(at: fixture.root.path, git: Git.Client()).isEmpty)
+            }
         }
     }
 #endif

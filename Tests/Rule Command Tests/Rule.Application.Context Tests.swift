@@ -426,7 +426,7 @@
                     try scene.enter("checkout")
                     let context = Rule.Application.Context(kinds: ["source"], part: "rules")
                     let answer = try await context.answer(at: ".", asking: "") { setting in
-                        { kinds, isBrief async throws(Rule.Error) in "\(setting.repository) \(setting.identity.count) \(kinds.map(\.rawValue)) \(isBrief)\na (error): A.\n" }
+                        { kinds, isBrief async throws(Rule.Error) in "\(setting.repository) \("\(setting.repository)@\(setting.revision)".count) \(kinds.map(\.rawValue)) \(isBrief)\na (error): A.\n" }
                     }
                     #expect(answer.code == 0)
                     #expect(answer.text.hasSuffix("\n\nrule-codes/kit 55 [\"source\"] true\na (error): A.\n"), "\(answer.text)")

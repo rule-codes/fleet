@@ -3,6 +3,7 @@
     internal import Lint
     public import Lint_Place
     internal import Lint_Rule_Scope
+    internal import Path
 
     extension Lint.SQL {
         public enum Migration {}
@@ -27,9 +28,7 @@
         }
 
         internal static func isShared(_ source: borrowing Lint.Source.Parsed) -> Swift::Bool {
-            guard let root = Lint.Rule.Scope.File.root(of: source) else { return false }
-            let directory: File.Directory
-            do { directory = try File.Directory(validating: root) } catch { return false }
+            guard let root = Lint.Rule.Scope.File.root(of: source), let directory = File.Path(checking: root).map({ File.Directory($0) }) else { return false }
             let folders = Lint.Rule.Scope.File.entries(in: directory).filter { name in
                 !Lint.Rule.Scope.File.skipped.contains(name) && Lint.Rule.Scope.File.isDirectory(root + "/" + name)
             }

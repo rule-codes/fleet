@@ -42,15 +42,11 @@
 
         private static func limit(after node: FunctionCallExprSyntax) -> ExprSyntax? {
             var current = Syntax(node)
-            while let parent = current.parent {
-                if let member = parent.as(MemberAccessExprSyntax.self), member.base.map(Syntax.init) == current {
-                    current = parent
-                } else if let call = parent.as(FunctionCallExprSyntax.self), Syntax(call.calledExpression) == current {
-                    if let limit = limit(of: call) { return limit }
-                    current = parent
-                } else {
-                    return nil
-                }
+            while let parent = current.parent, let chained = parent.as(MemberAccessExprSyntax.self)?.base ?? parent.as(FunctionCallExprSyntax.self)?.calledExpression,
+                Syntax(chained) == current
+            {
+                if let limit = parent.as(FunctionCallExprSyntax.self).flatMap(limit(of:)) { return limit }
+                current = parent
             }
             return nil
         }

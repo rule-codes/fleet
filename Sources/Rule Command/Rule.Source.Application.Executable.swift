@@ -1,7 +1,6 @@
 #if Command
     import Environment
     import File_System
-    import Kernel
     import Process
     import Rule
     import Rule_Source
@@ -12,55 +11,32 @@
         }
 
         static func path() throws(Rule.Error) -> File.Path {
-            guard let argument = CommandLine.arguments.first, !argument.isEmpty else {
-                throw .configuration("the running rule executable has no command path")
-            }
-            if argument.contains("/") {
-                let path: File.Path
-                do throws(Path::Path.Error) {
-                    path = try File.Path(argument)
-                } catch {
-                    throw .configuration("the running rule command path is invalid: \(error)")
-                }
-                return try regular(path)
-            }
-            guard let environmentPath = Environment.read("PATH") else {
-                throw .configuration("PATH is not available, so the running executable cannot be found")
-            }
-            let component: File.Path.Component
-            do throws(File.Path.Component.Error) {
-                component = try File.Path.Component(argument)
-            } catch {
-                throw .configuration("the running rule command name is invalid: \(error)")
-            }
-            for value in Process.Spawn.Executable.directories(in: environmentPath) where !value.isEmpty {
-                let directory: File.Directory
-                do throws(Path::Path.Error) {
-                    directory = try File.Directory(validating: Swift.String(value))
-                } catch {
-                    continue
-                }
-                do {
-                    return try regular(directory[file: component].path)
-                } catch {}
-            }
-            throw .configuration("cannot resolve the running rule executable named \(argument) through PATH")
+            try path(of: CommandLine.arguments.first, in: Environment.read("PATH"))
         }
 
-        private static func regular(_ path: File.Path) throws(Rule.Error) -> File.Path {
+        static func path(of command: Swift.String?, in search: Swift.String?) throws(Rule.Error) -> File.Path {
+            guard let command, !command.isEmpty else {
+                throw .configuration("the running rule executable has no command path")
+            }
+            if command.contains("/") { return try regular(command) }
+            guard let search else {
+                throw .configuration("PATH is not available, so the running executable cannot be found")
+            }
+            for folder in Process.Spawn.Executable.directories(in: search) {
+                do { return try regular("\(folder.isEmpty ? "." : folder)/\(command)") } catch {}
+            }
+            throw .configuration("cannot resolve the running rule executable named \(command) through PATH")
+        }
+
+        private static func regular(_ text: Swift.String) throws(Rule.Error) -> File.Path {
+            let path = try Rule.Application.Compose.path(text)
             let resolved: File.Path
             do throws(File.System.Canonical.Error) {
                 resolved = try File.System.Canonical.resolve(path)
             } catch {
                 throw .configuration("cannot resolve the rule executable \(path): \(error)")
             }
-            let info: File.System.Metadata.Info
-            do throws(Kernel.File.Stats.Error) {
-                info = try File.System.Stat.info(at: resolved, links: false ? .followed : .unfollowed)
-            } catch {
-                throw .configuration("cannot inspect the rule executable \(resolved): \(error)")
-            }
-            guard info.type == .regular else {
+            guard File(resolved).stat.isFile else {
                 throw .configuration("the rule executable is not a regular file: \(resolved)")
             }
             return resolved

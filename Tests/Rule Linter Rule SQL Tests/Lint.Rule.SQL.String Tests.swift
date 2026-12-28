@@ -38,6 +38,11 @@
             "WITH recent AS (SELECT id FROM item) SELECT id FROM recent",
             "BEGIN TRANSACTION",
             "BEGIN IMMEDIATE",
+            "CREATE VIRTUAL TABLE t USING fts5(a)",
+            "DROP TRIGGER t",
+            "BEGIN DEFERRED",
+            "INSERT OR ABORT INTO item VALUES (1)",
+            "PRAGMA quick_check",
         ])
         func `every upper-case statement shape fires`(statement: Swift::String) {
             #expect(`Lint.Rule.SQL.String Tests`.findings("let s = \"\(statement)\"").count == 1, "\(statement)")
@@ -54,6 +59,17 @@
                 let d = "BEGIN"
                 let e = "DROP x"
                 let f = "INSERT x"
+                let g = "CREATE"
+                let h = "CREATE TEMP"
+                let i = "CREATE ROLE r"
+                let j = "DROP"
+                let k = "ALTER ROLE r"
+                let l = "REPLACE x"
+                let m = "BEGIN x"
+                let n = "WITH x AS y"
+                let o = "INSERT a b c INTO d"
+                let p = "- SELECT a FROM b"
+                let q = "SELECT_1 FROM b"
                 """
             )
             #expect(findings.isEmpty)
@@ -112,6 +128,17 @@
                 """
             )
             #expect(findings.count == 2)
+        }
+
+        @Test
+        func `a literal that a sql macro takes directly is the fragment rule's, and any other is this rule's`() {
+            let statement = "\"SELECT a FROM b\""
+            for source in ["let a = #sql(\(statement))", "struct S { #sql(\(statement)) }"] {
+                #expect(`Lint.Rule.SQL.String Tests`.findings(source).isEmpty, "\(source)")
+            }
+            for source in ["let a = #query(\(statement))", "struct S { #query(\(statement)) }", "let a = #sql([\(statement)])", "let a = run(\(statement))"] {
+                #expect(`Lint.Rule.SQL.String Tests`.findings(source).count == 1, "\(source)")
+            }
         }
 
         @Test

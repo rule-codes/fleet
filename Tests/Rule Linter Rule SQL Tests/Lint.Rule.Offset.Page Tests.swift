@@ -23,6 +23,8 @@
             "let page = try Item.all.ordered().limit(Int(clamping: limit)).offset(Int(clamping: after)).fetch.all(db)",
             "let page = Item.offset(skip).limit(50)",
             "let page = Item.offset(skip).order { $0.id }.limit(size)",
+            "let page = Item.offset(skip).limit(by: 5).limit(50)",
+            "let page = [Item.limit(5).offset(skip)]",
         ])
         func `FOUNDOffset.Page`(source: Swift::String) {
             #expect(`Lint.Rule.Offset.Page Tests`.findings(source).count == 1)
@@ -35,6 +37,12 @@
             "let view = Text(title).offset(y: height)",
             "let view = Text(title).offset(drag)",
             "let index = text.index(text.startIndex, offsetBy: n)",
+            "let page = Item.offset(skip)",
+            "let page = run(Item.offset(skip)).limit(5)",
+            "let page = Item.offset(skip).first",
+            "let page = Item.limit(5).offset(skip, more)",
+            "let page = Item.limit(5).offset()",
+            "let page = Item.limit(by: 5).offset(skip)",
         ])
         func `CLEANOffset.Page`(source: Swift::String) {
             #expect(`Lint.Rule.Offset.Page Tests`.findings(source).isEmpty)

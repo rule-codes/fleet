@@ -1334,7 +1334,6 @@ let linterRuleTargets: [Target] = [
             .target(name: "Rule Definitions"),
             .target(name: "Rule Linter Rule Adapter"),
             .target(name: "Rule"),
-            .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
             .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
             .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
             .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
@@ -1931,6 +1930,7 @@ let linterRuleTargets: [Target] = [
     .target(
         name: "Rule Linter Rule SQL",
         dependencies: [
+            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
             .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
             .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
             .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),

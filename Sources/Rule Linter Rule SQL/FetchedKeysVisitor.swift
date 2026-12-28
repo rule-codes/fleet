@@ -75,17 +75,9 @@
             if let sequence = value.parent?.as(ExprListSyntax.self), let last = sequence.last, last.id == value.id,
                 sequence.count == 3, let name = sequence.first?.as(DeclReferenceExprSyntax.self)?.baseName.text
             {
-                let operation = sequence[sequence.index(after: sequence.startIndex)]
-                if operation.is(AssignmentExprSyntax.self) { return name }
-                if operation.as(BinaryOperatorExprSyntax.self)?.operator.text == "+=" { return name }
-                return nil
-            }
-            if let infix = value.parent?.as(InfixOperatorExprSyntax.self), infix.rightOperand.id == value.id,
-                let name = infix.leftOperand.as(DeclReferenceExprSyntax.self)?.baseName.text
-            {
-                if infix.operator.is(AssignmentExprSyntax.self) { return name }
-                if infix.operator.as(BinaryOperatorExprSyntax.self)?.operator.text == "+=" { return name }
-                return nil
+                let operation = sequence.dropFirst().first
+                let keeps = operation?.is(AssignmentExprSyntax.self) == true || operation?.as(BinaryOperatorExprSyntax.self)?.operator.text == "+="
+                return keeps ? name : nil
             }
             guard let argument = value.parent?.as(LabeledExprSyntax.self),
                 let call = argument.parent?.parent?.as(FunctionCallExprSyntax.self),
@@ -102,11 +94,10 @@
             let name = call.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text
             if name == "in" || name == "notIn" || (name == "not" && argument.label?.text == "in") { return true }
             var current = Syntax(call)
-            while let parent = current.parent {
+            while let parent = current.parent, parent.is(MemberAccessExprSyntax.self) || parent.is(FunctionCallExprSyntax.self) {
                 if let query = parent.as(FunctionCallExprSyntax.self), Lint.SQL.Read.isQuery(query) {
                     return current == Syntax(query.calledExpression)
                 }
-                guard parent.is(MemberAccessExprSyntax.self) || parent.is(FunctionCallExprSyntax.self) else { return false }
                 current = parent
             }
             return false

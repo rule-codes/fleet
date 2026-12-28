@@ -15,13 +15,13 @@
             if let sources = ManifestPackageSources.of(source) {
                 let relative = ManifestPackageSources.relative(source)
                 guard let owner = sources.target(containing: Path::Path(checking: relative)), owner.kind == .regular else { return nil }
-                let files = sources.files[owner.name] ?? []
-                guard files.first == relative else { return [] }
-                let declarations = files.flatMap { sources.facts[$0]?.declarations ?? [] }
+                guard let files = sources.files[owner.name], files.first == relative else { return [] }
+                let facts = files.compactMap { sources.facts[$0] }
+                let declarations = facts.flatMap(\.declarations)
                 let namespace =
                     !declarations.isEmpty && Package.Concept(type: [owner.name]) == sources.graph.concept
                     && declarations.allSatisfy { Package.Concept(type: $0.path) == sources.graph.concept }
-                empty = !namespace && files.allSatisfy { sources.facts[$0]?.empty ?? false }
+                empty = !namespace && facts.count == files.count && facts.allSatisfy(\.empty)
                 target = owner.name
             } else {
                 guard let owner = Manifest.target(ofPath: source.address),
@@ -46,11 +46,12 @@
             var seen: Swift::Set<Swift::String> = []
             if let sources = ManifestPackageSources.of(source) {
                 guard sources.target(containing: Path::Path(checking: relative))?.kind == .regular else { return nil }
-                for file in sources.paths where file < relative && sources.target(containing: Path::Path(checking: file))?.kind == .regular {
-                    for declaration in sources.facts[file]?.declarations ?? []
-                    where declaration.isPublic && declaration.kind != .macro {
-                        seen.insert(declaration.key)
-                    }
+                let earlier = sources.paths.filter { file in
+                    file < relative && sources.target(containing: Path::Path(checking: file))?.kind == .regular
+                }
+                for declaration in earlier.compactMap({ sources.facts[$0] }).flatMap(\.declarations)
+                where declaration.isPublic && declaration.kind != .macro {
+                    seen.insert(declaration.key)
                 }
             } else {
                 guard Manifest.target(ofPath: source.address) != nil,
@@ -108,9 +109,10 @@
                     let relative = ManifestPackageSources.relative(source)
                     var first: Swift::String?
                     for file in sources.paths {
-                        guard sources.target(containing: Path::Path(checking: file)).map({ !$0.name.hasSuffix("Test Support") }) ?? false else { continue }
-                        let declarations = (sources.facts[file]?.declarations ?? []).filter(\.isPublic)
-                        if first == nil, !declarations.isEmpty { first = file }
+                        guard sources.target(containing: Path::Path(checking: file))?.name.hasSuffix("Test Support") == false,
+                            let declarations = sources.facts[file]?.declarations.filter(\.isPublic), !declarations.isEmpty
+                        else { continue }
+                        if first == nil { first = file }
                         if declarations.contains(where: {
                             architectureClaims($0, repository: repository, extendsStandard: extendsStandard)
                         }) {

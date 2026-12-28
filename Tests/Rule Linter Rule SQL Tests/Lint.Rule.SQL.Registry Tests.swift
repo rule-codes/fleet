@@ -256,5 +256,29 @@
             ]).observe(fixture.parsed("Tools/Package.swift"), .warning).findings
             #expect(findings.isEmpty)
         }
+
+        @Test
+        func `the first of two entries for a declaration states its sites, in a list or a literal`() {
+            func entry(_ sites: Swift::UInt) -> Lint.SQL.Exception {
+                .init(file: "Sources/Noticeboard SQLite/Library.swift", declaration: "a", sites: sites, reason: "r")
+            }
+            let list = [entry(1), entry(2)]
+            #expect(Lint.SQL.Exceptions(list) == [entry(1), entry(2)])
+            #expect(`Lint.Rule.SQL.Registry Tests`.findings("let a = #sql(\"1\")", exceptions: .init(list)).isEmpty)
+            #expect(`Lint.Rule.SQL.Registry Tests`.findings("let a = #sql(\"1\")", exceptions: .init(list.reversed())).count == 1)
+        }
+
+        @Test
+        func `a reason of white space is empty, and one on two lines is too long`() {
+            var seen: Swift::Set<Swift::String> = []
+            func problems(_ reason: Swift::String, file: Swift::String = "A.swift") -> [Swift::String] {
+                Lint.SQL.Registry.problems(of: .init(file: file, declaration: reason, reason: reason), root: nil, seen: &seen)
+            }
+            #expect(problems(" \t ") == ["empty reason"])
+            #expect(problems("a\nb") == ["long reason"])
+            #expect(problems("a b ").isEmpty)
+            #expect(problems("c", file: "").isEmpty)
+            #expect(Lint.SQL.Registry.trimmed(" a b\t") == "a b")
+        }
     }
 #endif

@@ -57,18 +57,15 @@
             }
 
             private func extendsNeighbour(_ path: [Swift::String]) -> Swift::Bool {
-                path.indices.contains { end in
-                    neighbours.contains(path[...end].joined().lowercased().filter { $0 != "-" })
-                }
+                architecturePrefixes(of: path[...]).contains { neighbours.contains($0.joined().lowercased().filter { $0 != "-" }) }
             }
 
             private mutating func check(_ path: [Swift::String], at anchor: Syntax) -> Swift::Bool {
                 let declared = path.map { $0.lowercased() }
                 let wanted = expected.map { $0.lowercased() }
                 guard declared.first == wanted.first else { return false }
-                guard zip(declared, wanted).contains(where: { $0 != $1 }) else { return true }
-                findings.append(Finding(anchor: anchor, path: path))
-                return false
+                if zip(declared, wanted).contains(where: { $0 != $1 }) { findings.append(Finding(anchor: anchor, path: path)) }
+                return true
             }
         }
     }

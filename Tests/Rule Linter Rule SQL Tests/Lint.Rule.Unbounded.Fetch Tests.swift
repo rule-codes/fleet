@@ -23,6 +23,10 @@
             "let rows = try Item.where(\\.isOpen).order(by: \\.id).fetch.all(db)",
             "let rows = try statement.fetch.all(connection)",
             "let rows = try Item.statement(of: run).fetch.all(connection).map(Row.init)",
+            "let rows = try (a, b).fetch.all(db)",
+            "let rows = try [a].fetch.all(db)",
+            "let rows = try .open.fetch.all(db)",
+            "let rows = try limit(1).fetch.all(db)",
         ])
         func `a fetch all without a limit is found`(source: Swift::String) {
             #expect(`Lint.Rule.Unbounded.Fetch Tests`.findings(source).count == 1)
@@ -37,6 +41,11 @@
             "let one = try Item.fetch.one(db)",
             "let count = try Item.fetch.count(db)",
             "let all = items.all",
+            "let rows = try item?.limit(1).order.fetch.all(db)",
+            "let rows = try item.limit(1)?.fetch.all(db)",
+            "let rows = try item.limit(1)!.fetch.all(db)",
+            "let rows = try (item.limit(1)).fetch.all(db)",
+            "let rows = try Item.other.all(db)",
         ])
         func `a fetch all after a limit, and other reads, are clean`(source: Swift::String) {
             #expect(`Lint.Rule.Unbounded.Fetch Tests`.findings(source).isEmpty)

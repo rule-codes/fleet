@@ -1,5 +1,6 @@
 #if Command
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -16,6 +17,36 @@
                 #expect(command.suffix(4) == ["/w/out/census", "read", "--jobs", "4"])
                 #expect(command.contains { $0.contains("install -y -qq libsqlite3-dev gh ") })
             }
+
+            #if !os(Windows)
+                @Test(.hang)
+                func `the command pulls the image, runs the program in it and exits as the program did`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    try stage.tool("docker", "[ \"$1\" = run ] && exit 7")
+                    try stage.write("", to: "tool")
+                    let ended = try await stage.run(
+                        ["sweep", "within", "--image", "swift:6.4", "--package", "gh", "--environment", "GH_TOKEN", "--mount", "cache:/c", "--", "tool", "a", "b"],
+                        exit: 7
+                    )
+                    #expect(ended.err.isEmpty)
+                    let calls = try stage.calls
+                    #expect(calls.first == "docker pull -q swift:6.4")
+                    #expect(calls.contains { $0.hasPrefix("docker run --rm -e GH_TOKEN -v \(stage.root):\(stage.root) -w \(stage.root) -v \(stage.root)/cache:/c swift:6.4 bash -ec ") })
+                    #expect(calls.contains { $0.contains("install -y -qq libsqlite3-dev gh > /dev/null") })
+                    #expect(try stage.exists("cache"))
+                    #expect(calls.last?.hasSuffix(" \(stage.root)/tool a b") == true)
+                }
+
+                @Test(.hang)
+                func `without an image or without a program nothing runs`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    try stage.tool("docker", "exit 0")
+                    let refused = "rule codes sweep within: \(Rule.Error.configuration("--image and a program are needed"))\n"
+                    #expect(try await stage.run("sweep", "within", "--", "tool", exit: 2).err == refused)
+                    #expect(try await stage.run("sweep", "within", "--image", "swift:6.4", exit: 2).err == refused)
+                    #expect(try stage.calls.isEmpty)
+                }
+            #endif
         }
     }
 #endif

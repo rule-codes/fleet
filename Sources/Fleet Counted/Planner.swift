@@ -27,7 +27,15 @@
         var unsizable: Swift.String?
 
         init(declarations all: [Fleet.Counted.Declaration], types: Fleet.Counted.Types) {
-            let declarations = all.filter { !$0.isExcluded }
+            func isolated(_ declaration: Fleet.Counted.Declaration) -> Fleet.Counted.Declaration {
+                guard declaration.isIsolable, declaration.refusal == nil, let owner = declaration.owner,
+                    types.shapes[types.canonical(Planner.key(of: owner))]?.isActor == true
+                else { return declaration }
+                var copy = declaration
+                copy.refusal = Fleet.Counted.Declaration.isolated
+                return copy
+            }
+            let declarations = all.filter { !$0.isExcluded }.map(isolated)
             self.declarations = declarations
             self.shapes = types.shapes
             self.types = types
@@ -35,7 +43,7 @@
             self.owners = Swift.Set(spelled.map(types.canonical))
             self.renamed = Swift.Set(spelled.filter { types.canonical($0) != $0 }.map(types.canonical))
             self.known = Swift.Set(types.declarations.compactMap { $0.owner.map { types.canonical(Planner.key(of: $0)) } }).subtracting(owners)
-            self.sources = Swift.Dictionary(grouping: declarations + types.declarations.filter { !$0.isExcluded }) {
+            self.sources = Swift.Dictionary(grouping: declarations + types.declarations.filter { !$0.isExcluded }.map(isolated)) {
                 $0.owner.map { types.canonical(Planner.key(of: $0)) } ?? ""
             }
             var given: [Swift.String: (type: Swift.String, expression: Swift.String)] = [:]
@@ -395,7 +403,7 @@
             }
             let arguments = made.arguments
             let list = arguments.joined(separator: ", ")
-            let owner = binding.owner ?? declaration.owner ?? ""
+            let owner = selecting(binding.owner ?? declaration.owner ?? "")
             let attempt = (declaration.throwing ? "try? " : "") + (declaration.isAsync ? "await " : "")
             let result = declaration.kind == .initializer ? owner : declaration.result.map(rewrite)
             if declaration.kind != .initializer, let result, isNonescapable(result) {
@@ -420,7 +428,7 @@
                 expression = "\(attempt)\(declaration.name)(\(list))"
 
             case .instanceFunction, .instanceProperty, .instanceSubscript:
-                guard let receiver = value(of: selecting(owner), depth: 0) else {
+                guard let receiver = value(of: owner, depth: 0) else {
                     return .failure(.init(declaration: entry(declaration), reason: "no value of \(declaration.owner ?? owner) to call it on"))
                 }
                 var base = "Self.\(receiver)"
@@ -657,7 +665,8 @@
 
         mutating func bind(_ declaration: Fleet.Counted.Declaration) -> Swift.Result<Binding, Reason> {
             guard let owner = declaration.owner else {
-                return solve(parameters: declaration.generics, requirements: declaration.requirements.flatMap { resolved($0, from: nil, besides: declaration.generics) })
+                let stated = declaration.requirements.flatMap { resolved($0, from: nil, besides: declaration.generics) }
+                return solve(parameters: declaration.generics, requirements: stated + implied(by: declaration))
             }
             let frame = frame(of: owner)
             let ownerParameters = frame.protocolName == nil ? frame.components.flatMap(\.parameters) : ["Self"]
@@ -681,6 +690,7 @@
                         besides: parameters
                     )
                 }
+                + implied(by: declaration)
             var binding: Binding
             switch solve(parameters: parameters, requirements: requirements) {
             case .success(let solved): binding = solved
@@ -699,6 +709,54 @@
                     }.joined(separator: ".")
             }
             return .success(binding)
+        }
+
+        func implied(by declaration: Fleet.Counted.Declaration) -> [Fleet.Counted.Requirement] {
+            guard !declaration.generics.isEmpty else { return [] }
+            let written = declaration.parameters.map(\.type) + [declaration.result].compactMap { $0 }
+            let scope = declaration.owner.map { Planner.key(of: $0).split(separator: ".").map(Swift.String.init) } ?? []
+            var found: [Fleet.Counted.Requirement] = []
+            for (base, arguments) in written.flatMap(Planner.applications) {
+                let name = Fleet.Counted.unqualified(base)
+                let paths = (0...scope.count).reversed().map { (scope.prefix($0) + [name]).joined(separator: ".") }
+                guard let path = paths.map(types.canonical).first(where: { shapes[$0] != nil }), let shape = shapes[path],
+                    shape.parameters.count == arguments.count
+                else { continue }
+                var given: [Swift.String: Swift.String] = [:]
+                for (parameter, argument) in zip(shape.parameters, arguments) where declaration.generics.contains(argument.trimmed) {
+                    given[parameter] = argument.trimmed
+                }
+                for requirement in shape.requirements where requirement.same == nil {
+                    let subject = Fleet.Counted.normalized(requirement.subject)
+                    let first = Swift.String(subject.prefix { $0 != "." })
+                    guard let generic = given[first] else { continue }
+                    found += resolved(
+                        .init(subject: generic + subject.dropFirst(first.count), protocols: requirement.protocols, within: requirement.within),
+                        from: path,
+                        besides: declaration.generics
+                    )
+                }
+            }
+            return found
+        }
+
+        static func applications(in type: Swift.String) -> [(Swift.String, [Swift.String])] {
+            let characters = Swift.Array(type)
+            var found: [(Swift.String, [Swift.String])] = []
+            for open in characters.indices where characters[open] == "<" {
+                var start = open
+                while start > 0, characters[start - 1].isLetter || characters[start - 1].isNumber || "_.`:".contains(characters[start - 1]) { start -= 1 }
+                guard start < open, characters[start] != "." else { continue }
+                var depth = 0
+                for close in open..<characters.count {
+                    if characters[close] == "<" { depth += 1 }
+                    if characters[close] == ">", characters[close - 1] != "-" { depth -= 1 }
+                    guard depth == 0 else { continue }
+                    found.append((Swift.String(characters[start..<open]), split(Swift.String(characters[(open + 1)..<close]), on: ",")))
+                    break
+                }
+            }
+            return found
         }
 
         static func owned(_ type: Swift.String, by owner: Swift.String) -> Swift.String {
@@ -1260,7 +1318,14 @@
         func selecting(_ type: Swift.String) -> Swift.String {
             let shadowing = types.shadowing
             guard !shadowing.isEmpty else { return type }
-            return Planner.substitute(type, bases: true) { path in shadowing[path].map { "\($0)::\(path)" } }
+            return Planner.substitute(type, bases: true) { path in
+                if let module = shadowing[path] { return "\(module)::\(path)" }
+                let components = path.split(separator: ".", maxSplits: 2)
+                guard !path.contains("::"), components.count > 1, let module = shadowing[Swift.String(components[0])],
+                    types.names("\(components[0]).\(components[1])")
+                else { return nil }
+                return "\(module)::\(path)"
+            }
         }
 
         func isNonescapable(_ result: Swift.String) -> Swift.Bool {

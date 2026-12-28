@@ -12,4 +12,8 @@
             }
         }
     }
+
+    extension Fleet.Counted.Baseline.Call {
+        var unqualified: Self { .init(target: target, call: Fleet.Counted.unqualified(call)) }
+    }
 #endif

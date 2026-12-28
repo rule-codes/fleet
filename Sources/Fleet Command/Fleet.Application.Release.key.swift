@@ -9,9 +9,9 @@
 
     extension Fleet.Application.Release {
         static func key(_ address: Swift.String) -> Swift.String {
-            var key = address.lowercased()
-            while key.hasSuffix("/") { key.removeLast() }
-            return key.hasSuffix(".git") ? Swift.String(key.dropLast(4)) : key
+            var key = Swift.Substring(address.lowercased())
+            while key.last == "/" { key = key.dropLast() }
+            return Swift.String(key.hasSuffix(".git") ? key.dropLast(4) : key)
         }
 
         static func taken(
@@ -21,7 +21,7 @@
             let written = manifests.flatMap(Fleet::Fleet.Composition.Taken.taken)
             let folders = Swift.Set(written.filter { $0.says.hasPrefix("path:") }.compactMap { $0.address.split(separator: "/").last })
             let read = evaluated.dependencies.map(Fleet::Fleet.Composition.Taken.init).filter { taken in
-                !taken.says.hasPrefix("path:") || !(taken.address.split(separator: "/").last.map(folders.contains) ?? false)
+                !taken.says.hasPrefix("path:") || !taken.address.split(separator: "/").suffix(1).contains(where: folders.contains)
             }
             let named = Swift.Set(written.map { key($0.address) })
             var seen: Swift.Set<Swift.String> = []
@@ -57,8 +57,9 @@
             known: [Swift.String: [Version.Semantic]]
         ) async -> [Swift.String: [Version.Semantic]] {
             var versions = known
-            let addresses = Swift.Set(taken.filter(\.isVersioned).map { key($0.address) }).filter { versions[$0] == nil && $0.contains("://") }.sorted()
-            let read: [[Version.Semantic]?] = await Async.Fanout(jobs: 8).map(addresses) { address in
+            let written: [Swift.String: Swift.String] = taken.filter(\.isVersioned).reduce(into: [:]) { $0[key($1.address)] = $1.address }
+            let addresses = written.filter { versions[$0.key] == nil && $0.value.contains("://") }.sorted { $0.key < $1.key }
+            let read: [[Version.Semantic]?] = await Async.Fanout(jobs: 8).map(addresses) { _, address in
                 do throws(Fleet::Fleet.Error) {
                     let listed = try await Fleet.Application.Sweep.Lint.run(["git", "ls-remote", "--tags", address])
                     return listed.code == 0 ? Self.versions(in: listed.out) : nil
@@ -66,7 +67,7 @@
                     return nil
                 }
             }
-            for (address, found) in zip(addresses, read) { versions[address] = found }
+            for ((key, _), found) in zip(addresses, read) { versions[key] = found }
             return versions
         }
 

@@ -267,6 +267,10 @@
             print("\(name) alone: \(run.status), \(count) tests, \(seconds) s")
             let reports = run.reports
             unpassed[name] = Self.unpassed(in: run.text, reports: reports, of: listed, forwarded: forwarded)
+            if heads[name]?.owner == Fleet::Fleet.forks, case .exited = run.status, Fleet::Fleet.Sweep.Reason(log: run.text).trap != nil {
+                let found = try await apart(name, after: (run.text, reports), listed: listed, product: product, in: composed, logs: logs)
+                unpassed[name] = Self.named(found, forwarded: forwarded)
+            }
             let second = Self.attempt((run.status, run.text), reports: reports, seconds: seconds, limit: command.alone)
             attempts[name]?.append(second)
             let unstable = Self.unstable(first: first, passed: before, second: second, passed: Fleet::Fleet.Sweep.XUnit.outcomes(in: reports))
@@ -300,6 +304,50 @@
             }
         }
 
+        func apart(
+            _ name: Swift.String,
+            after whole: (text: Swift.String, reports: [Swift.String]),
+            listed: [Swift.String],
+            product: Swift.String?,
+            in composed: File.Directory,
+            logs: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> [Sweep::Sweep.Unpassed] {
+            let listing = Fleet::Fleet.Fork.Oracle.Listing(tests: listed)
+            var apart = Fleet::Fleet.Fork.Oracle.Apart(missing: listing.missing(in: whole.reports))
+            var found = Self.reported(in: whole.text, reports: whole.reports, of: listing)
+            var number = 0
+            while !late, let part = apart.next {
+                number += 1
+                let run = try await run(
+                    Self.filters(tests: part.tests, limit: Self.argument),
+                    listed: part.tests,
+                    product: product,
+                    log: "\(logs)/test-\(name)-apart-\(number)",
+                    events: "\(logs)/events-\(name)-apart-\(number)",
+                    in: composed,
+                    timeout: Swift.min(command.alone, remaining)
+                )
+                print("\(name) apart: \(run.status), \(part.tests.count) tests asked")
+                let trap = run.status == .exited(code: 0) ? nil : Fleet::Fleet.Sweep.Reason(log: run.text).trap ?? "swift test ended with \(run.status)"
+                apart.take(reports: run.reports, trap: trap)
+                found += Self.reported(in: run.text, reports: run.reports, of: part)
+            }
+            let ended = listed.filter(apart.ends)
+            let lost = Swift.Set(listing.missing(in: whole.reports + apart.reports).tests).subtracting(ended).sorted()
+            found += ended.map { .init(test: $0, outcome: .failed, reason: "it ends the process of the tests") }
+            found += lost.map { .init(test: $0, outcome: .failed, reason: "it gave no result") }
+            return found.sorted { $0.test < $1.test }
+        }
+
+        private static func reported(
+            in log: Swift.String,
+            reports: [Swift.String],
+            of listing: Fleet::Fleet.Fork.Oracle.Listing
+        ) -> [Sweep::Sweep.Unpassed] {
+            let missing = Swift.Set(listing.missing(in: reports).tests)
+            return unpassed(in: log, reports: reports, of: listing.tests).filter { !missing.contains($0.test) }
+        }
+
         static func unpassed(
             in log: Swift.String,
             reports: [Swift.String],
@@ -307,7 +355,11 @@
             forwarded: [Swift.String: Swift.String] = [:]
         ) -> [Sweep::Sweep.Unpassed] {
             let known = Swift.Set(listed)
-            return Fleet::Fleet.Sweep.Unpassed.tests(log: log, reports: reports, listed: listed).filter { known.contains($0.test) }.map { test in
+            return named(Fleet::Fleet.Sweep.Unpassed.tests(log: log, reports: reports, listed: listed).filter { known.contains($0.test) }, forwarded: forwarded)
+        }
+
+        static func named(_ tests: [Sweep::Sweep.Unpassed], forwarded: [Swift.String: Swift.String]) -> [Sweep::Sweep.Unpassed] {
+            tests.map { test in
                 guard let slash = test.test.firstIndex(of: "/"), let own = forwarded[Swift.String(test.test[..<slash])] else { return test }
                 return .init(test: own + test.test[slash...], outcome: test.outcome, reason: test.reason)
             }
@@ -380,6 +432,15 @@
                     }
                 }
             }
+            return batches(of: pieces, limit: limit)
+        }
+
+        static func filters(tests: [Swift.String], limit: Swift.Int) -> [Swift.String] {
+            let pieces = tests.map { (pattern: escaped($0) + "(/|$)", size: Cardinal(UInt(clamping: $0.utf8.count)).add.saturating(.one)) }
+            return batches(of: pieces, limit: Cardinal(UInt(clamping: limit)))
+        }
+
+        private static func batches(of pieces: [(pattern: Swift.String, size: Cardinal)], limit: Cardinal) -> [Swift.String] {
             var batches: [[Swift.String]] = []
             var batch: [Swift.String] = []
             var held = Cardinal.zero
@@ -490,7 +551,7 @@
         }
 
         static func selection(of product: Swift.String?, filter: Swift.String) -> [Swift.String] {
-            (product.map { ["--test-product", $0] } ?? []) + ["--filter", filter]
+            (product.map { ["--test-product", $0] } ?? []) + ["--filter", filter] + Fleet.Application.Test.bound()
         }
 
         static func groups(
@@ -861,6 +922,7 @@
                 if halves.isEmpty { notrun(Self.verdictless(reason, among: plan.tested.count { !done.contains($0) })) } else { print("the part is divided: \(reason)") }
                 return halves
             }
+            let alone = plan.tested.count == 1 ? plan.tested.first : nil
             let apart = built.apart.filter { !done.contains($0) }
             plan.tested.removeAll(where: apart.contains)
             let tests = Swift.ContinuousClock.now
@@ -868,11 +930,18 @@
             let seconds = Swift.Int((Swift.ContinuousClock.now - tests).components.seconds)
             print("tests: \(seconds) s")
             try time(built, tests: seconds)
+            if let alone { took(built.seconds + seconds, alone) }
             guard !apart.isEmpty, remaining > least else {
                 notrun("\(Fleet.Application.Compose.apart), and the part's time ran out before it was built apart", of: apart)
                 return []
             }
             return [division.part(plan.id, testing: apart)]
+        }
+
+        mutating func took(_ seconds: Swift.Int, _ name: Swift.String) {
+            for index in results.indices where results[index].name == name {
+                results[index].seconds = Cardinal(UInt(clamping: seconds))
+            }
         }
 
         static func verdictless(_ reason: Swift.String, among repositories: Swift.Int) -> Swift.String {

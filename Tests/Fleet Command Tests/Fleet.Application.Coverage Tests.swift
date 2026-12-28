@@ -43,16 +43,33 @@
 
         #if os(Linux)
             static let swift = """
+                name=own
+                case "$*" in *"--package-path Tests"*) name=tests ;; esac
                 case "$*" in
-                  *--show-codecov-path*) echo 'Building'; case "$*" in *"--package-path Tests"*) echo "$COVERAGE/tests.json";; *) echo "$COVERAGE/own.json";; esac;;
-                  *--enable-code-coverage*)
-                    case "$*" in *"--package-path Tests"*) name=tests;; *) name=own;; esac
-                    if [ -e "$COVERAGE/export-$name" ]; then cp "$COVERAGE/export-$name" "$COVERAGE/$name.json"; fi
+                  *-print-target-info*) echo "  \\"runtimeResourcePath\\": \\"$COVERAGE/../lib/swift\\",";;
+                  *--show-bin-path*) echo 'Building'; echo "$COVERAGE/bin-$name";;
+                  build*) if [ -e "$COVERAGE/unbuilt" ]; then cat "$COVERAGE/log"; exit 1; fi;;
+                  test*)
+                    if [ -e "$COVERAGE/export-$name" ]; then mkdir -p "${LLVM_PROFILE_FILE%/*}"; : > "$LLVM_PROFILE_FILE"; fi
                     cat "$COVERAGE/log"; exit "$(cat "$COVERAGE/code")";;
                   *demangle*--expand*) ;;
                   *demangle*) shift 2; for each; do echo "$each ---> ${each#\\$s}()"; done;;
                 esac
                 """
+
+            static let export = """
+                case "$*" in *raw-tests*) cat "$COVERAGE/export-tests" ;; *) cat "$COVERAGE/export-own" ;; esac
+                """
+
+            static func toolchain(_ stage: Fleet.Application.Stage) throws {
+                try stage.tool("llvm-profdata", "exit 0")
+                try stage.tool("llvm-cov", Self.export)
+                try stage.write("", to: "lib/swift/empty")
+                for name in ["own", "tests"] {
+                    try stage.write("", to: "answers/bin-\(name)/Kit Tests-test-runner")
+                    try stage.write("", to: "answers/bin-\(name)/Kit Tests.so")
+                }
+            }
 
             static let compiler = """
                 for last; do :; done
@@ -68,6 +85,7 @@
                 try stage.tool("swift", Self.swift)
                 try stage.tool("swiftc", Self.compiler)
                 try stage.tool("clang", "exit 0")
+                try Self.toolchain(stage)
                 try stage.write(
                     #"let package = Package(name: "kit", products: [.library(name: "Kit", targets: ["Kit"])], targets: [.target(name: "Kit"), .testTarget(name: "Kit Tests")])"#,
                     to: "kit/Package.swift"
@@ -109,7 +127,14 @@
                         """
                 )
                 #expect(ended.err.isEmpty)
-                #expect(try stage.calls.contains { $0.hasPrefix("swift test --scratch-path ") && $0.contains(" --enable-all-traits --enable-code-coverage -Xlinker ") })
+                let calls = try stage.calls
+                #expect(calls.contains { $0.hasPrefix("swift build --scratch-path ") && $0.contains(" --enable-all-traits --build-tests --enable-code-coverage -Xlinker ") })
+                #expect(calls.contains { $0.hasPrefix("swift test --skip-build --scratch-path ") && $0.hasSuffix(" --enable-all-traits") })
+                #expect(
+                    calls.contains {
+                        $0.hasPrefix("llvm-cov export ") && $0.hasSuffix(" -object \(stage.root)/answers/bin-own/Kit Tests.so -sources \(stage.root)/kit/Sources/Kit")
+                    }
+                )
             }
 
             @Test
@@ -186,7 +211,7 @@
             func `without a record the package is red, and not built when what it depends on does not compile`() async throws {
                 let stage = try Self.stage(functions: nil)
                 try stage.write("1", to: "answers/code")
-                try stage.write(Self.export([("used", 1, 1)], at: stage.root), to: "answers/own.json")
+                try stage.write(Self.export([("used", 1, 1)], at: stage.root), to: "kit/.build/coverage/record-own.json")
                 try stage.write((1...30).map { "line \($0)\n" }.joined(), to: "answers/log")
                 let red = try await Self.run(stage, exit: 1)
                 #expect(red.out.hasSuffix("red: 0 of 0 functions never executed; 0 of 0 lines; nothing measured in Kit; the tests failed\n"))
@@ -200,6 +225,7 @@
                 )
                 #expect(!red.err.contains("line 5\n"))
                 try stage.write("/b/.build/checkouts/json/Sources/JSON/JSON.swift:1:1: error: no such module\n", to: "answers/log")
+                try stage.write("", to: "answers/unbuilt")
                 let broken = try await Self.run(stage, exit: 1)
                 #expect(broken.out.hasSuffix("notbuilt: kit depends on json, which does not compile\n"))
                 #expect(broken.err.hasPrefix("it depends on json, which does not compile\n"))
@@ -225,7 +251,7 @@
                 #expect(try !stage.calls.contains { $0.contains("-Xlinker") })
                 try stage.write("{", to: "answers/export-own")
                 let torn = try await Self.run(stage, exit: 2)
-                #expect(torn.err.contains("cannot read the coverage export \(stage.root)/answers/own.json: "))
+                #expect(torn.err.contains("cannot read the coverage export \(stage.root)/kit/.build/coverage/record-own.json: "))
                 try stage.write("public func used() {}\n#if os(macOS)\npublic func apple() {}\n#endif\n", to: "kit/Sources/Kit/Kit.swift")
                 try stage.tool("swiftc", "echo 'no compiler' >&2; exit 1")
                 let undecided = try await Self.run(stage, exit: 2)

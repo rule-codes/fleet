@@ -79,7 +79,7 @@
             for (name, reasons) in derived.refusals.sorted(by: { $0.key < $1.key }) { refusals += reasons.map { "\(name): \($0)" } }
             guard refusals.isEmpty else { return Self.refused(refusals) }
             try Fleet.Application.Compose.write(Fleet.Application.Release.Step.text(derived.steps), at: plan)
-            for (index, step) in derived.steps.enumerated() { print("\(index + 1)\t\(step.name)\t\(step.version)\t\(step.sha)") }
+            for (number, step) in zip(1..., derived.steps) { print("\(number)\t\(step.name)\t\(step.version)\t\(step.sha)") }
             print("\(derived.steps.count) tags, of the list \(list.digest.hex), in \(plan)")
             return true
         }
@@ -92,7 +92,7 @@
 
         static func differences(between list: Fleet::Fleet.Sweep.List, and measured: Fleet::Fleet.Sweep.List) -> [Swift.String] {
             func rows(_ list: Fleet::Fleet.Sweep.List) -> [Swift.String: Fleet::Fleet.Sweep.List.Entry] {
-                Swift.Dictionary(list.entries.map { ($0.name.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+                list.entries.reduce(into: [:]) { $0[$1.name.lowercased()] = $1 }
             }
             let (named, held) = (rows(list), rows(measured))
             return Swift.Set(named.keys).union(held.keys).sorted().compactMap { name in

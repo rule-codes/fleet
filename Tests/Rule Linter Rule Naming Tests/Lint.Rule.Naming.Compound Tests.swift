@@ -476,6 +476,19 @@
         }
 
         @Test
+        func `an override keeps the name its superclass gave it`() {
+            let source = """
+                public final class Observation: NSObject {
+                    public override func observeValue(forKeyPath keyPath: String?) {}
+                    public override var debugDescription: String { "" }
+                    public override var debugSummary: String { "" }
+                }
+                """
+            let findings = `Lint.Rule Tests`.`compound identifier Tests`.findings(in: source)
+            #expect(findings.isEmpty)
+        }
+
+        @Test
         func `ordinary visitPost declaration remains governed`() {
             let source = "public func visitPost() {}"
             let findings = `Lint.Rule Tests`.`compound identifier Tests`.findings(in: source)

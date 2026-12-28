@@ -43,8 +43,6 @@
             "Sources/Core/Core.docc/Core.md",
             "Sources/Core/Migrations.lock",
             "Sources/Core/helper.c",
-            "Tests/Core Tests/Fixtures/input.json",
-            "Tests/Core Tests/__Snapshots__/Core Tests/value.1.txt",
             "script.sh",
         ]
 
@@ -70,18 +68,34 @@
                         "*.resolved": 1,
                         "DocC catalog": 1,
                         "C outside a Shims target": 1,
-                        "*.json": 1,
-                        "snapshot": 1,
                         "*.sh": 1,
                     ]
                 )
             }
 
             @Test
-            func `the files that rule codes reads are admitted in the fixtures folder of the tests alone`() {
-                let admitted: [Git.Path] = ["Tests/Fixtures/Reasons.json", "Tests/Fixtures/Standard.json"]
-                let refused: [Git.Path] = ["Standard.json", "Tests/Core Tests/Fixtures/Standard.json", "Tests/Fixtures/input.json"]
-                #expect(Fleet.Repository.Policy.Tracked.findings(in: admitted + refused, class: "standard") == refused)
+            func `data under a fixtures or snapshots folder of the tests is admitted`() {
+                let admitted: [Git.Path] = [
+                    "Tests/Core Tests/Fixtures/LICENSE",
+                    "Tests/Core Tests/__Snapshots__/Core Tests/value.1.txt",
+                    "Tests/Core Tests/fixtures/input.json",
+                    "Tests/Fixtures/Standard.json",
+                    "Tests/Fuzz/Fixtures/Fuzz Value/plain",
+                ]
+                #expect(Fleet.Repository.Policy.Tracked.findings(in: admitted, class: "standard").isEmpty)
+            }
+
+            @Test
+            func `code of another language and data outside those folders are not admitted`() {
+                let refused: [Git.Path] = [
+                    "Fixtures/input.json",
+                    "Sources/Core/Fixtures/input.json",
+                    "Tests/Core Tests/Fixtures",
+                    "Tests/Core Tests/Fixtures/script.py",
+                    "Tests/Core Tests/Fixtures/shim.c",
+                    "Tests/Core Tests/input.json",
+                ]
+                #expect(Fleet.Repository.Policy.Tracked.findings(in: refused, class: "standard") == refused)
             }
 
             @Test

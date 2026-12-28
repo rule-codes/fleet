@@ -8,6 +8,7 @@
     import Product_Macro
     package import Fleet
     import Fleet_Composition
+    import Fleet_Sweep
 
     extension Fleet.Application {
         @Memberwise
@@ -213,7 +214,8 @@
             at commits: [Fleet.Application.Sweep.Head],
             tested: Swift.Set<Swift.String>,
             in fleet: Swift.String,
-            site: Swift.String = "https://github.com"
+            site: Swift.String = "https://github.com",
+            renames: Fleet::Fleet.Sweep.Renames = .init()
         ) async throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Composition.Member] {
             let heads = Swift.Dictionary(zip(names, commits), uniquingKeysWith: { first, _ in first })
             let failed = await Fleet.Application.Sweep.fetch(names, heads: heads, into: fleet, site: site)
@@ -222,6 +224,7 @@
                 do throws(Fleet::Fleet.Error) {
                     return .success(
                         try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in
+                            try Fleet.Application.Sweep.Form.rename(in: "\(fleet)/\(name)", by: renames)
                             var member = try Fleet::Fleet.Composition.Member(
                                 checkout: File.Directory(try Fleet.Application.Compose.path("\(fleet)/\(name)"))
                             )

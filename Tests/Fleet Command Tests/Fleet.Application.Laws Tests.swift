@@ -37,6 +37,7 @@
                 try stage.tool("swift", Coverage.swift)
                 try stage.tool("swiftc", Coverage.compiler)
                 try stage.tool("clang", "exit 0")
+                try Coverage.toolchain(stage)
                 try stage.write(manifest, to: "kit/Package.swift")
                 try stage.write(library, to: "kit/Sources/Kit/Kit.swift")
                 try stage.write(laws, to: "kit/Tests/Support/Kit.Laws.swift")

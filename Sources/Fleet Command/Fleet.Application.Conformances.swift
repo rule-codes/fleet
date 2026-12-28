@@ -136,9 +136,10 @@
             var targets: [Target] = []
             var whole = Fleet::Fleet.Conformance.Reading()
             var syntactic: [File.Path] = []
+            let traits = Swift.Set(try await Self.traits(of: root))
             for file in try Fleet.Application.Allocations.swiftFiles(under: "\(root)/Sources") {
                 let path = try Fleet.Application.Compose.path(Fleet.Application.Traps.relative(file, to: root))
-                let reading = Fleet::Fleet.Conformance.Reading(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)), file: path)
+                let reading = Fleet::Fleet.Conformance.Reading(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)), file: path, traits: traits)
                 if reading.importsSyntax { syntactic.append(path) }
                 whole.merge(reading)
             }
@@ -149,7 +150,7 @@
                     let path = try Fleet.Application.Compose.path(Fleet.Application.Traps.relative(file, to: root))
                     files.append(path)
                     let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
-                    reading.merge(Fleet::Fleet.Conformance.Reading(text, file: path))
+                    reading.merge(Fleet::Fleet.Conformance.Reading(text, file: path, traits: traits))
                 }
                 targets.append(.init(library: library, reading: reading, files: files))
             }
@@ -190,7 +191,7 @@
             let modules = targets.map(\.module)
             answers = try await Self.ask(questions, dependency: root, products: products, modules: modules, probe: "\(scratch)/probe")
 
-            let traited = try await !Self.traits(of: root).isEmpty
+            let traited = !traits.isEmpty
             var left: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
             var missing = questions.filter { answers[$0] == .missing }
             var possible: Swift.Set<Fleet::Fleet.Conformance.Question> = []

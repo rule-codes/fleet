@@ -40,7 +40,7 @@
 
         package static func of(repository: Fleet::Fleet.Repository.Slug, manifest: String?) -> Fleet.CI.Canon.Gitignore.Class {
             if let assigned = assignments[repository] { return assigned }
-            if repository.description == "rule-codes/rule" { return .rule }
+            if repository.description == "rule-codes/fleet" { return .rule }
             if repository.owner.description == "rule-forks" { return .fork }
             if repository.description.hasSuffix("/.github") { return .profile }
             guard let manifest else { return conventional(repository) ?? .scaffold }

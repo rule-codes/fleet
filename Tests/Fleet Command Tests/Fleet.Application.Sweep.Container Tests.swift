@@ -62,7 +62,7 @@
                 #expect(command.contains("/t/rule:/t/rule:ro"))
                 #expect(command.suffix(3) == ["/t/rule", "codes", "sweep"])
                 let script = command[command.count - 4]
-                #expect(script.contains("install -y -qq libsqlite3-dev"))
+                #expect(script.contains("install -y -qq libsqlite3-dev curl > /dev/null"))
                 #expect(script.contains("chown -R 1001:118 '/w'"))
                 #expect(script.hasSuffix("exit $status"))
                 let inside = container.docker(folder: "/w", program: "/w/tool/rule", owner: "0:0", arguments: [])

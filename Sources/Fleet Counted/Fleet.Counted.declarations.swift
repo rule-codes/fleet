@@ -138,23 +138,6 @@
         }
     }
 
-    private final class Enabled: SyntaxRewriter {
-        let traits: Swift.Set<Swift.String>
-
-        init(_ traits: Swift.Set<Swift.String>) {
-            self.traits = traits
-            super.init(viewMode: .sourceAccurate)
-        }
-
-        override func visit(_ node: DeclReferenceExprSyntax) -> ExprSyntax {
-            guard node.argumentNames == nil, traits.contains(node.baseName.text) else { return ExprSyntax(node) }
-            let literal = BooleanLiteralExprSyntax(literal: .keyword(.true))
-            return ExprSyntax(literal.with(\.leadingTrivia, node.leadingTrivia).with(\.trailingTrivia, node.trailingTrivia))
-        }
-
-        override func visit(_ node: FunctionCallExprSyntax) -> ExprSyntax { ExprSyntax(node) }
-    }
-
     private final class Reader: SyntaxVisitor {
         struct Scope {
             let name: Swift.String
@@ -163,6 +146,7 @@
             let requirements: [Fleet.Counted.Requirement]
             let isClass: Swift.Bool
             var isActor = false
+            var isNonisolated = false
             var isNoncopyable = false
             var isNonescapable = false
         }
@@ -194,6 +178,10 @@
         func append(from node: some SyntaxProtocol, _ declaration: Fleet.Counted.Declaration) {
             var declaration = declaration
             declaration.code = node.trimmedDescription
+            declaration.isIsolable =
+                [.instanceFunction, .instanceProperty, .instanceSubscript].contains(declaration.kind)
+                && scopes.last?.isNonisolated != true
+                && node.asProtocol((any WithModifiersSyntax).self).map { !Self.has($0.modifiers, "nonisolated") } == true
             if declaration.kind == .instanceFunction, declaration.isAsync {
                 declaration.forward = node.as(FunctionDeclSyntax.self).flatMap(Fleet.Counted.Forward.Reader.forward(of:))
             }
@@ -229,6 +217,7 @@
                     isClass: isClass || isActor,
                     isHeldNowhere: scope.isNoncopyable || scope.isNonescapable,
                     isNonescapable: scope.isNonescapable,
+                    isActor: isActor,
                     fields: fields
                 )
                 let protocols = inherited.flatMap(Self.protocols)
@@ -396,15 +385,15 @@
                 let type = Fleet.Counted.unqualified(node.extendedType.trimmedDescription)
                 conformances.append(.init(type: type, protocols: protocols, requirements: requirements, scope: type))
             }
-            scopes.append(
-                .init(
-                    name: node.extendedType.trimmedDescription,
-                    open: !Self.hidden(node.attributes) && !Self.isPrivate(node.modifiers),
-                    defaultPublic: Self.isPublic(node.modifiers),
-                    requirements: requirements,
-                    isClass: false
-                )
+            var scope = Scope(
+                name: node.extendedType.trimmedDescription,
+                open: !Self.hidden(node.attributes) && !Self.isPrivate(node.modifiers),
+                defaultPublic: Self.isPublic(node.modifiers),
+                requirements: requirements,
+                isClass: false
             )
+            scope.isNonisolated = Self.has(node.modifiers, "nonisolated")
+            scopes.append(scope)
             return .visitChildren
         }
         override func visitPost(_ node: ExtensionDeclSyntax) { if functionDepth == 0, scopes.count == 1 { scopes.removeLast() } }
@@ -469,7 +458,7 @@
 
         func isolation(_ modifiers: DeclModifierListSyntax, isStatic: Swift.Bool) -> Swift.String? {
             guard scopes.last?.isActor == true, !isStatic, !Self.has(modifiers, "nonisolated") else { return nil }
-            return "a member isolated to an actor, called with await"
+            return Fleet.Counted.Declaration.isolated
         }
 
         override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {

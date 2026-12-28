@@ -125,7 +125,7 @@
             let release = ["-c", "release", "--enable-all-traits"]
             let testing = ["-c", "release", "-Xswiftc", "-enable-testing"]
             // WHEN TO REMOVE: When the package manager has a stable option for it. This one is experimental, and is checked again at each toolchain update.
-            let bounded = ["--skip-build", "--experimental-maximum-parallelization-width", "\(width)"] + part
+            let bounded = ["--skip-build"] + Self.bound(width) + part
             let whole = limits ? [Limits.build] : [Limits.build, ["test"] + release + bounded]
             let original = [["build"] + release, ["build", "--build-tests"] + testing, ["test"] + testing + bounded]
             let test = forked && !limits ? original : whole
@@ -139,6 +139,10 @@
         }
 
         package static var width: Swift.Int { 2 * Swift.Int(clamping: CPU.Logical.count.underlying) }
+
+        package static func bound(_ width: Swift.Int = Fleet.Application.Test.width) -> [Swift.String] {
+            ["--experimental-maximum-parallelization-width", "\(width)"]
+        }
 
         package static var isWindows: Swift.Bool {
             #if os(Windows)

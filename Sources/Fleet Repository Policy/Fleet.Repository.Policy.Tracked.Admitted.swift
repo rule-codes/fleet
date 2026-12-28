@@ -11,7 +11,12 @@
 
         public static let root: Swift.Set<Git.Path> = [".spi.yml"]
 
-        public static let fixtures: Swift.Set<Git.Path> = ["Tests/Fixtures/Reasons.json", "Tests/Fixtures/Standard.json"]
+        public static let data: Swift.Set<Swift.String> = ["Fixtures", "fixtures", "__Snapshots__"]
+
+        public static let code: Swift.Set<Swift.String> = [
+            "bash", "c", "cc", "cpp", "cxx", "go", "h", "hpp", "java", "js", "kt", "m", "mm", "modulemap", "pl", "py", "rb", "rs", "sh",
+            "ts", "zsh",
+        ]
 
         public static let yaml: Swift.Set<Swift.String> = ["yml", "yaml"]
 

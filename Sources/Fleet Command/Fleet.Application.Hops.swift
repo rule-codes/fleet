@@ -107,7 +107,7 @@
             } catch {
                 throw .filesystem("cannot resolve the current directory: \(error)")
             }
-            let package = "\(root)".split(separator: "/").last.map(Swift.String.init) ?? ""
+            let package = "\(root)".split(separator: "/").suffix(1).joined()
             let objects = try Fleet.Application.Allocations.objects(under: "\(build)/out/Intermediates.noindex")
             guard !objects.isEmpty else {
                 throw .configuration("no release object files under \(build)/out/Intermediates.noindex: run swift build -c release first")
@@ -120,47 +120,30 @@
             }
             let built = try Fleet.Application.Allocations.built(at: root, objects: objects.map(\.label))
             let verdicts = `Object Code`.Hop.verdicts(of: graph)
-            var counts: [Swift.String: Count] = [:]
+            var found: [Swift.String: [`Object Code`.Hop.Verdict]] = [:]
             var listed: [(name: Swift.String, lines: [Swift.String])] = []
             for (function, verdict) in zip(graph.functions, verdicts)
             where Fleet.Application.Allocations.isOwnSwift(function.name) {
                 let folder = Fleet.Application.Allocations.package(of: function.object)
                 let owner = folder == built ? package : folder
-                var count = counts[owner] ?? Count()
-                count.functions += 1
-                switch verdict {
-                case .switches(let calls):
-                    count.switches += 1
-                    if owner == package {
-                        let places = Swift.Set(
-                            calls.compactMap { call in
-                                call.line.map { Fleet.Application.Allocations.Place(file: $0.file.text, line: $0.line) }
-                            }
-                        )
-                        listed.append((function.name, places.sorted().map { "\($0.file):\($0.line)" }))
+                found[owner, default: []].append(verdict)
+                guard owner == package, case .switches(let calls) = verdict else { continue }
+                let places = Swift.Set(
+                    calls.compactMap { call in
+                        call.line.map { Fleet.Application.Allocations.Place(file: $0.file.text, line: $0.line) }
                     }
-
-                case .spawns:
-                    count.spawns += 1
-
-                case .unknown:
-                    count.unknown += 1
-
-                case .clean:
-                    break
-                }
-                counts[owner] = count
+                )
+                listed.append((function.name, places.sorted().map { "\($0.file):\($0.line)" }))
             }
-            let shown = all ? counts.keys.sorted() : [package]
+            let shown = all ? found.keys.sorted() : [package]
             for name in shown {
-                let count = counts[name] ?? Count()
-                let neither = count.functions - count.switches - count.spawns - count.unknown
+                let count = Count(found[name] ?? [])
                 if json {
                     print(
                         JSON.object([
                             ("package", .string(name)), ("functions", .number(count.functions)),
                             ("switches", .number(count.switches)), ("spawns", .number(count.spawns)),
-                            ("unknown", .number(count.unknown)), ("neither", .number(neither)),
+                            ("unknown", .number(count.unknown)), ("neither", .number(count.neither)),
                         ]).serialize()
                     )
                     continue
@@ -168,7 +151,7 @@
                 print(
                     "\(name): \(count.switches) of \(count.functions) Swift functions can change executor; "
                         + "\(count.spawns) start a task; \(count.unknown) unknown; "
-                        + "\(neither) with neither"
+                        + "\(count.neither) with neither"
                 )
             }
             if lines, !json {

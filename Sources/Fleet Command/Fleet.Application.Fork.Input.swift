@@ -22,7 +22,7 @@
             package var seed: Swift.Int = 1
             package var from: Swift.Int = 0
             package var count: Swift.Int = Fleet::Fleet.Fork.Input.checked
-            package var minutes: Swift.Int = 60
+            package var minutes: Fleet.Application.Allocations.Limit = 60
         }
     }
 
@@ -124,19 +124,19 @@
                     \.from,
                     name: .long(.literal("from")),
                     placeholder: "number",
-                    help: .init(abstract: "The first input (default: 0).")
+                    help: .init(abstract: "The first input, 0 or more (default: 0).")
                 )
                 Command::Command.Option(
                     \.count,
                     name: .long(.literal("count")),
                     placeholder: "count",
-                    help: .init(abstract: "How many inputs (default: 10000).")
+                    help: .init(abstract: "How many inputs, 1 or more (default: 10000).")
                 )
                 Command::Command.Option(
                     \.minutes,
                     name: .long(.literal("minutes")),
                     placeholder: "count",
-                    help: .init(abstract: "How long it may take (default: 60).")
+                    help: .init(abstract: "How long it may take, from 1 to 65535 (default: 60).")
                 )
                 Command::Command.Positional<Self, Swift.String>.Many(
                     \.directory,
@@ -165,7 +165,8 @@
 
         private func compare(_ directory: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.Bool {
             let started = Swift.ContinuousClock.now
-            let end = started.advanced(by: .seconds(minutes * 60))
+            let end = started + .seconds(60 * minutes.seconds)
+            let numbers = try Self.numbers(from: from, count: count)
             let (subject, checkout) = try await Fleet.Application.Fork.subject(of: directory, inventory: inventory)
             let folder = "\(checkout)/\(Fleet::Fleet.Fork.Input.folder)"
             guard Fleet.CI.Command.text(atPath: "\(folder)/main.swift") != nil else {
@@ -175,7 +176,6 @@
             let work = try Fleet.Application.Fork.work(self.work, tool: "input", for: subject.repository.description)
             let name = Fleet.Application.Fork.Eval.name(of: subject.upstream)
             try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in
-                try Fleet.Application.Compose.make("\(work)/upstream")
                 try Fleet.Application.Fork.clone(subject.upstream, at: subject.matches, to: "\(work)/upstream/\(name)")
             }
             if try await Side.adapt("\(work)/upstream/\(name)", with: folder, until: end) {
@@ -185,9 +185,9 @@
             try await Side.lay(checkout, with: folder, into: "\(work)/fork")
             async let first = Self.built("\(work)/original", seed: seed, until: end)
             async let second = Self.built("\(work)/fork", seed: seed, until: end)
-            let sides = (original: try await first.get(), fork: try await second.get())
+            let sides = (original: try Fleet.Application.given(await first), fork: try Fleet.Application.given(await second))
             let ready = Swift.ContinuousClock.now
-            let found = try await Self.gaps(sides, from: from, count: count)
+            let found = try await Self.gaps(sides, over: numbers)
             let accepted = Fleet.Application.Fork.accepted(of: checkout)
             var review = accepted.review(found)
             if count < Fleet::Fleet.Fork.Input.checked { review.stale = [] }
@@ -200,11 +200,19 @@
             let differing = Swift.Set(found.flatMap(\.numbers)).count
             print(
                 "rule codes fork input: \(subject.repository)@\(subject.revision.description.prefix(12)) beside \(subject.upstream) \(subject.matches): "
-                    + "inputs \(from) to \(from + count - 1) of seed \(seed), \(sides.fork.operations.count) operations, \(differing) inputs differ, "
+                    + "\(numbers.count) inputs from \(from) on of seed \(seed), \(sides.fork.operations.count) operations, \(differing) inputs differ, "
                     + "\(review.accepted.count) accepted causes, \(review.unlisted.count) gaps, \(review.stale.count) listed without an input, in "
                     + "\((ready - started).components.seconds) s to build and \((Swift.ContinuousClock.now - ready).components.seconds) s to run"
             )
             return !review.unlisted.isEmpty || !review.stale.isEmpty
+        }
+
+        static func numbers(from first: Swift.Int, count: Swift.Int) throws(Fleet::Fleet.Error) -> Swift.Range<Swift.Int> {
+            let (end, isPast) = first.addingReportingOverflow(count)
+            guard first >= 0, first < end, !isPast else {
+                throw .configuration("--from \(first) and --count \(count) name no inputs: the first is 0 or more, and there is at least one")
+            }
+            return first..<end
         }
 
         private static func built(
@@ -220,32 +228,34 @@
             _ cases: [(number: Swift.Int, without: [Swift.Int])],
             showing: Swift.Bool = false
         ) async throws(Fleet::Fleet.Error) -> (original: Answers, fork: Answers) {
-            (try await sides.original.answers(cases, showing: showing).get(), try await sides.fork.answers(cases, showing: showing).get())
+            (
+                try Fleet.Application.given(await sides.original.answers(cases, showing: showing)),
+                try Fleet.Application.given(await sides.fork.answers(cases, showing: showing))
+            )
         }
 
-        static func gaps(_ sides: (original: Side, fork: Side), from first: Swift.Int, count: Swift.Int) async throws(Fleet::Fleet.Error) -> [Gap] {
-            let theirs = try await sides.original.answers(from: first, count: count).get()
-            let ours = try await sides.fork.answers(from: first, count: count).get()
+        static func gaps(_ sides: (original: Side, fork: Side), over numbers: Swift.Range<Swift.Int>) async throws(Fleet::Fleet.Error) -> [Gap] {
+            let theirs = try Fleet.Application.given(await sides.original.answers(over: numbers))
+            let ours = try Fleet.Application.given(await sides.fork.answers(over: numbers))
             var differing = theirs.differing(from: ours)
             let again = try await both(sides, differing.map { ($0, []) })
             let gone = differing.filter { again.original.cases[$0] == again.fork.cases[$0] }
             differing.removeAll(where: Swift.Set(gone).contains)
-            let kept: Kept = { numbers in
-                let original = sides.original.texts(of: numbers, from: first, count: count)
-                let fork = sides.fork.texts(of: numbers, from: first, count: count)
+            let kept: Kept = { asked in
+                let original = sides.original.texts(of: asked, over: numbers)
+                let fork = sides.fork.texts(of: asked, over: numbers)
                 return { (theirs.whole($0, from: original), ours.whole($0, from: fork)) }
             }
             var causes: [Swift.String: Swift.Set<Swift.Int>] = [:]
             var left = differing.filter { !Self.explained($0, by: [], (theirs, ours), into: &causes) }
-            let all = Swift.Array(sides.fork.causes.indices)
-            for cause in all where !left.isEmpty {
+            for (cause, name) in sides.fork.causes.enumerated() {
                 let answers = try await both(sides, left.map { ($0, [cause]) })
-                left.removeAll { Self.explained($0, by: [sides.fork.causes[cause]], answers, into: &causes) }
+                left.removeAll { Self.explained($0, by: [name], answers, into: &causes) }
             }
             for isLast in [false, true] {
-                let several = try await Self.several(sides, left, all, isLast: isLast)
+                let several = try await Self.several(sides, left, isLast: isLast)
                 for (number, needed, refused) in several {
-                    for cause in refused.union(needed.map { sides.fork.causes[$0] }) { causes[cause, default: []].insert(number) }
+                    for cause in refused.union(needed.map(\.name)) { causes[cause, default: []].insert(number) }
                 }
                 let known = Swift.Set(several.map(\.number))
                 left.removeAll(where: known.contains)
@@ -260,11 +270,11 @@
         private typealias Kept = (Swift.Set<Swift.Int>) -> (Swift.Int) -> (original: [Answer], fork: [Answer])
 
         private static func vanished(_ sides: (original: Side, fork: Side), _ numbers: [Swift.Int], _ kept: Kept) async throws(Fleet::Fleet.Error) -> [Gap] {
-            let first = Swift.Array(numbers.prefix(Self.shown))
-            let inputs = try await sides.fork.answers(first.map { ($0, []) }, showing: true).get().inputs
+            let first = Self.shown(of: numbers)
+            let inputs = try Fleet.Application.given(await sides.fork.answers(first.map { ($0, []) }, showing: true)).inputs
             let texts = kept(Swift.Set(first))
             let known = Swift.Set(numbers)
-            let near = numbers.count { known.contains($0 - 1) || known.contains($0 + 1) }
+            let near = numbers.count { known.contains($0 &- 1) || known.contains($0 &+ 1) }
             let shown = Swift.Set(first)
             return numbers.map { number in
                 var message = "input \(number) did not come back (\(numbers.count) did not come back, \(near) of them next to another)"
@@ -278,6 +288,8 @@
             }
         }
 
+        private static func shown(of numbers: [Swift.Int]) -> [Swift.Int] { Swift.Array(numbers.prefix(20)) }
+
         private static func explained(
             _ number: Swift.Int,
             by cause: [Swift.String],
@@ -289,34 +301,32 @@
             return true
         }
 
+        private typealias Needed = (number: Swift.Int, causes: [(index: Swift.Int, name: Swift.String)], refused: Swift.Set<Swift.String>)
+
         private static func several(
             _ sides: (original: Side, fork: Side),
             _ numbers: [Swift.Int],
-            _ all: [Swift.Int],
             isLast: Swift.Bool
-        ) async throws(Fleet::Fleet.Error) -> [(number: Swift.Int, causes: [Swift.Int], refused: Swift.Set<Swift.String>)] {
+        ) async throws(Fleet::Fleet.Error) -> [Needed] {
             guard !numbers.isEmpty else { return [] }
-            var needed: [(number: Swift.Int, causes: [Swift.Int], refused: Swift.Set<Swift.String>)] = []
-            let without = try await both(sides, numbers.map { ($0, all) })
-            for number in numbers {
-                if let refused = without.original.refused(beside: without.fork, on: number, isLast: isLast) { needed.append((number, all, refused)) }
+            let all = sides.fork.causes.enumerated().map { (index: $0.offset, name: $0.element) }
+            let without = try await both(sides, numbers.map { ($0, all.map(\.index)) })
+            var needed: [Needed] = numbers.compactMap { number in
+                without.original.refused(beside: without.fork, on: number, isLast: isLast).map { (number: number, causes: all, refused: $0) }
             }
             for cause in all where !needed.isEmpty {
-                let answers = try await both(sides, needed.map { ($0.number, $0.causes.filter { $0 != cause }) })
-                for index in needed.indices {
-                    guard let refused = answers.original.refused(beside: answers.fork, on: needed[index].number, isLast: isLast) else { continue }
-                    needed[index].causes.removeAll { $0 == cause }
-                    needed[index].refused = refused
+                let fewer: [Needed] = needed.map { ($0.number, $0.causes.filter { $0.index != cause.index }, $0.refused) }
+                let answers = try await both(sides, fewer.map { ($0.number, $0.causes.map(\.index)) })
+                needed = zip(needed, fewer).map { kept, less in
+                    answers.original.refused(beside: answers.fork, on: kept.number, isLast: isLast).map { (number: kept.number, causes: less.causes, refused: $0) } ?? kept
                 }
             }
             return needed
         }
 
-        static let shown = 20
-
         private static func unexplained(_ sides: (original: Side, fork: Side), _ numbers: [Swift.Int], _ kept: Kept) async throws(Fleet::Fleet.Error) -> [Gap] {
             let all = Swift.Array(sides.fork.causes.indices)
-            let first = Swift.Array(numbers.prefix(Self.shown))
+            let first = Self.shown(of: numbers)
             let answers = try await both(sides, first.map { ($0, all) }, showing: true)
             let texts = kept(Swift.Set(first))
             let shown = Swift.Set(first)

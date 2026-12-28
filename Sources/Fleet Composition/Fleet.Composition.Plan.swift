@@ -9,7 +9,15 @@
         package struct Plan: Swift.Sendable, Swift.Equatable {
             package let parts: [Part]
 
-            package init(nodes: [Node], budget: Swift.Int, most: Swift.Int = .max, tested: Swift.Set<Swift.String>? = nil, prefix: Swift.String) {
+            package init(
+                nodes: [Node],
+                budget: Swift.Int,
+                most: Swift.Int = .max,
+                tested: Swift.Set<Swift.String>? = nil,
+                heavy: Swift.Set<Swift.String> = [],
+                late: Swift.Set<Swift.String> = [],
+                prefix: Swift.String
+            ) {
                 let ordered = nodes.sorted { $0.name < $1.name }
                 var by: [Swift.String: Node] = [:]
                 for node in ordered { by[node.name] = node }
@@ -17,6 +25,9 @@
                 var closures: [Swift.String: Swift.Set<Swift.String>] = [:]
                 for node in ordered { closures[node.name] = division.closure(of: node.name) }
                 func weight(_ names: Swift.Set<Swift.String>) -> Swift.Int { division.weight(of: names) }
+                func alone(_ name: Swift.String) -> Swift.Bool {
+                    heavy.contains(name) || late.contains(name) && weight(closures[name] ?? []) > budget
+                }
                 var parts: [Part] = []
                 let grouped = Dictionary(grouping: ordered.filter { tested?.contains($0.name) ?? true }) { node in
                     division.outside(closures[node.name] ?? []).isEmpty ? Self.group(of: node.kind) : 3
@@ -31,9 +42,9 @@
                         var set = closures[seed] ?? []
                         var total = weight(set)
                         let cap = Swift.max(budget, total)
-                        let limit = total > budget ? Swift.min(most, Self.oversized) : most
+                        let limit = alone(seed) ? 1 : total > budget ? Swift.min(most, Self.oversized) : most
                         while chosen.count < limit {
-                            let fitting = group == 3 ? rest.filter { !division.clash(closures[$0] ?? [], set) } : rest
+                            let fitting = rest.filter { !alone($0) && (group != 3 || !division.clash(closures[$0] ?? [], set)) }
                             guard var next = fitting.first else { break }
                             var cost = weight((closures[next] ?? []).subtracting(set))
                             for name in fitting.dropFirst() {

@@ -13,6 +13,25 @@
             #expect(Self.names("public struct A { extension B { public struct C {} }; public struct D {} }\npublic struct E {}") == ["A", "A.D", "E"])
         }
 
+        @Test func `a condition that joins a trait to a platform is asked under the platform alone`() {
+            let text = """
+                #if Kernel && os(Windows)
+                    public struct A {}
+                #endif
+                #if Kernel
+                    public struct B {}
+                #elseif os(Windows)
+                    public struct C {}
+                #endif
+                #if !Kernel
+                    public struct D {}
+                #endif
+                """
+            let subjects = Fleet.Conformance.Reading(text, file: "Sources/Kit/Kit.swift", traits: ["Kernel"]).subjects
+            #expect(subjects.map(\.name) == ["A", "B", "C", "D"])
+            #expect(subjects.map(\.condition) == ["(true && os(Windows))", nil, "!(true) && (os(Windows))", "(!true)"])
+        }
+
         @Test func `only what outside code can name is a subject`() {
             let text = """
                 public struct A { public struct _B {}; struct C { public struct D {} }; fileprivate struct E {}; public enum F { case g } }

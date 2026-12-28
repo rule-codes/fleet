@@ -45,6 +45,23 @@
         }
 
         @Test
+        func `an owner spelled with its module on either side is the same call`() {
+            let call = { Fleet.Counted.Baseline.Call(target: "Kit", call: $0) }
+            let baseline = Fleet.Counted.Baseline(
+                commit: nil,
+                counts: [call("Collection.chunked(by:)"): 2, call("Swift::Sequence.uniqued(on:)"): 3, call("Bag.all"): 4, call("Swift::Bag.all"): 5],
+                reasons: [call("Swift::Set.refused()"): "the compiler refused it"]
+            ).aliased()
+            #expect(baseline.original(of: call("Swift::Collection.chunked(by:)")) == .counted(2))
+            #expect(baseline.original(of: call("Sequence.uniqued(on:)")) == .counted(3))
+            #expect(baseline.original(of: call("Foundation::Sequence.uniqued(on:)")) == .counted(3))
+            #expect(baseline.original(of: call("Set.refused()")) == .uncounted("the compiler refused it"))
+            #expect(baseline.original(of: call("Bag.all")) == .counted(4))
+            #expect(baseline.original(of: call("Swift::Bag.all")) == .counted(5))
+            #expect(baseline.original(of: .init(target: "Other", call: "Collection.chunked(by:)")) == .lacks)
+        }
+
+        @Test
         func `a package that is no fork is held to zero`() {
             #expect(!Self.judged("equal()", 6, in: nil))
             #expect(Self.judged("equal()", 0, in: nil))

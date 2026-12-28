@@ -43,7 +43,7 @@
                 isMember = false
             }
             for character in declaration {
-                if character == "\"" { isQuoted.toggle() }
+                if character == "\"" { isQuoted = !isQuoted }
                 if isQuoted || character == "`" { continue }
                 if character.isLetter || character.isNumber || character == "_" {
                     word.append(character)

@@ -71,7 +71,6 @@
 
         static func create(_ step: Fleet.Application.Release.Step, from checkout: Swift.String, in copies: Swift.String) async throws(Fleet::Fleet.Error) {
             let copy = "\(copies)/\(Fleet.organization)/\(step.name)"
-            try Fleet.Application.Compose.make(copy)
             _ = try await Fleet.Application.Release.Derived.git(["init", "--quiet", "--bare", "--initial-branch", "main", copy])
             _ = try await Fleet.Application.Release.Derived.git(["-C", copy, "config", "receive.shallowUpdate", "true"])
             _ = try await Fleet.Application.Release.Derived.git(["-C", checkout, "push", "--quiet", copy, "\(step.sha):refs/heads/main"])

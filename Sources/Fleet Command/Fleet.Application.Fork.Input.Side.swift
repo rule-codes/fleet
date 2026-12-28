@@ -23,8 +23,6 @@
         typealias Answers = Fleet::Fleet.Fork.Input.Answers
         typealias Program = Fleet::Fleet.Fork.Input.Program
 
-        static let part = 1_000
-
         static let environment = ["SWIFT_BACKTRACE=enable=no", "SWIFT_DETERMINISTIC_HASHING=1"]
 
         #if os(Linux)
@@ -53,7 +51,7 @@
             }
             let plain = Swift.Set(libraries.filter { $0.kind == .library(.automatic) }.map(\.targets))
             let products = libraries.filter { $0.kind == .library(.automatic) || !plain.contains($0.targets) }
-            let identity = package.split(separator: "/").last.map(Swift.String.init) ?? package
+            let identity = package.split(separator: "/").suffix(1).joined()
             try await Fleet.Application.Conformances.copy(folder, to: "\(directory)/Sources", build: ".build", following: true)
             for platform in ["linux", "macos", "windows"] { Fleet.Application.Sweep.remove("\(directory)/Sources/original-\(platform).patch") }
             try Fleet.Application.Compose.write(Program.source + "\n", at: "\(directory)/Sources/\(Program.support)")
@@ -87,70 +85,74 @@
             self.init(program: program, kept: "\(directory)/kept", seed: seed, operations: operations, causes: Program.names("cause", in: named.out), frameworks: frameworks, end: end)
         }
 
-        func answers(from first: Swift.Int, count: Swift.Int) async -> Swift.Result<Answers, Fleet::Fleet.Error> {
-            let parts = stride(from: first, to: first + count, by: Self.part).map { ($0, Swift.min($0 + Self.part, first + count)) }
-            Fleet.Application.Sweep.remove(kept)
-            do throws(Fleet::Fleet.Error) { try Fleet.Application.Compose.make(kept) } catch { return .failure(error) }
-            return await merged(parts, of: count) { [kept] place, last in
-                ["--from", "\(place)", "--count", "\(last - place)", "--keep", "\(kept)/\(last)"]
+        static func parts(of numbers: Swift.Range<Swift.Int>) -> [Swift.Range<Swift.Int>] {
+            var parts: [Swift.Range<Swift.Int>] = []
+            var left = numbers
+            while !left.isEmpty {
+                parts.append(left.prefix(1_000))
+                left = left.dropFirst(1_000)
             }
+            return parts
         }
 
-        func texts(of numbers: Swift.Set<Swift.Int>, from first: Swift.Int, count: Swift.Int) -> Answers {
-            let lasts = Swift.Set(numbers.map { Swift.min(first + (($0 - first) / Self.part + 1) * Self.part, first + count) })
+        func answers(over numbers: Swift.Range<Swift.Int>) async -> Swift.Result<Answers, Fleet::Fleet.Error> {
+            Fleet.Application.Sweep.remove(kept)
+            do throws(Fleet::Fleet.Error) { try Fleet.Application.Compose.make(kept) } catch { return .failure(error) }
+            let parts = Self.parts(of: numbers).map { [kept] part in
+                Part(numbers: Swift.Array(part)) { first in
+                    ["--from", "\(first)", "--count", "\(part.drop { $0 < first }.count)", "--keep", "\(kept)/\(part.lowerBound)"]
+                }
+            }
+            return await merged(parts)
+        }
+
+        func texts(of numbers: Swift.Set<Swift.Int>, over all: Swift.Range<Swift.Int>) -> Answers {
             var texts = Answers()
-            for last in lasts.sorted() {
-                let lines = (Fleet.CI.Command.text(atPath: "\(kept)/\(last)") ?? "").split(separator: "\n")
-                let asked = lines.filter { line in line.split(separator: "\t").first.flatMap { Swift.Int($0) }.map(numbers.contains) ?? false }
+            for part in Self.parts(of: all) where numbers.contains(where: part.contains) {
+                let lines = (Fleet.CI.Command.text(atPath: "\(kept)/\(part.lowerBound)") ?? "").split(separator: "\n")
+                let asked = lines.filter { line in Swift.Int(line.prefix { $0 != "\t" }).map(numbers.contains) == true }
                 _ = texts.take(asked.joined(separator: "\n"))
             }
             return texts
         }
 
         func answers(_ cases: [(number: Swift.Int, without: [Swift.Int])], showing: Swift.Bool = false) async -> Swift.Result<Answers, Fleet::Fleet.Error> {
-            let sorted = cases.sorted { $0.number < $1.number }
-            let parts = stride(from: 0, to: sorted.count, by: 200).map { Swift.Array(sorted[$0..<Swift.min($0 + 200, sorted.count)]) }
-            let limits = parts.map { ($0.first?.number ?? 0, ($0.last?.number ?? 0) + 1) }
-            return await merged(limits, of: sorted.count) { place, last in
-                let left = sorted.filter { (place..<last).contains($0.number) }
-                let named = left.map { "\($0.number):\($0.without.map(Swift.String.init).joined(separator: "."))" }
-                return ["--cases", named.joined(separator: ",")] + (showing ? ["--show"] : [])
+            var parts: [Part] = []
+            var left = Swift.ArraySlice(cases.sorted { $0.number < $1.number })
+            while !left.isEmpty {
+                let asked = left.prefix(200)
+                left = left.dropFirst(200)
+                parts.append(
+                    .init(numbers: asked.map(\.number)) { first in
+                        let named = asked.drop { $0.number < first }.map { "\($0.number):\($0.without.map(Swift.String.init).joined(separator: "."))" }
+                        return ["--cases", named.joined(separator: ",")] + (showing ? ["--show"] : [])
+                    }
+                )
             }
+            return await merged(parts)
         }
 
-        private func merged(
-            _ parts: [(Swift.Int, Swift.Int)],
-            of count: Swift.Int,
-            _ arguments: @escaping @Sendable (Swift.Int, Swift.Int) -> [Swift.String]
-        ) async -> Swift.Result<Answers, Fleet::Fleet.Error> {
-            let found = await Async.Fanout().map(parts) { part in
-                await self.answers(part.0, part.1, arguments)
-            }
+        private func merged(_ parts: [Part]) async -> Swift.Result<Answers, Fleet::Fleet.Error> {
+            let found = await Async.Fanout().map(parts) { part in await self.answers(part) }
             var all = Answers()
             for (answers, _) in found {
-                all.cases.merge(answers.cases) { _, new in new }
-                all.inputs.merge(answers.inputs) { _, new in new }
+                for (number, given) in answers.cases { all.cases[number] = given }
+                for (number, input) in answers.inputs { all.inputs[number] = input }
             }
-            if let error = found.lazy.compactMap(\.error).first { return .failure(.process("\(error); \(program): \(all.progress(of: count))")) }
-            return .success(all)
+            guard let error = found.lazy.compactMap(\.error).first else { return .success(all) }
+            return .failure(.process("\(error); \(program): \(all.progress(of: parts.flatMap(\.numbers).count))"))
         }
 
-        private func answers(
-            _ first: Swift.Int,
-            _ last: Swift.Int,
-            _ arguments: @Sendable (Swift.Int, Swift.Int) -> [Swift.String]
-        ) async -> (answers: Answers, error: Fleet::Fleet.Error?) {
+        private func answers(_ part: Part) async -> (answers: Answers, error: Fleet::Fleet.Error?) {
             var answers = Answers()
-            var place: Answers.Place = (first, 0)
             do throws(Fleet::Fleet.Error) {
-                while place.number < last {
-                    let asked = arguments(place.number, last)
-                    guard asked != ["--cases", ""], asked != ["--cases", "", "--show"] else { break }
-                    let ran = try await run(["--seed", "\(seed)", "--skip", "\(place.operation)"] + asked)
+                while let next = part.next(after: answers, of: operations.count) {
+                    let ran = try await run(["--seed", "\(seed)", "--skip", "\(answers.cases[next]?.count ?? 0)"] + part.arguments(next))
                     if answers.take(ran.out) { break }
                     guard left > 0 else { throw .process("the time was up") }
-                    let reached = Self.reached(asked, after: answers, from: place, of: operations.count)
-                    place = answers.end(at: reached, of: operations.count, "\(ran.code)")
+                    if let reached = part.next(after: answers, of: operations.count) {
+                        _ = answers.end(at: (reached, 0), of: operations.count, "\(ran.code)")
+                    }
                 }
             } catch {
                 return (answers, error)
@@ -179,26 +181,11 @@
                     throw .process("cannot run \(program): \(error)")
                 }
             }
-            let text = Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self)
+            let text = output.output
             switch output.status {
             case .exited(let code): return (text, Swift.Int(code))
             case .signaled(let signal), .stopped(let signal): return (text, 128 + Swift.Int(signal))
             }
-        }
-
-        private static func reached(
-            _ asked: [Swift.String],
-            after answers: Answers,
-            from place: Answers.Place,
-            of operations: Swift.Int
-        ) -> Answers.Place {
-            guard asked.first == "--cases" else {
-                let known = answers.cases.keys.filter { $0 >= place.number }.max() ?? place.number
-                return answers.place(after: known, of: operations)
-            }
-            let numbers = asked[1].split(separator: ",").compactMap { $0.split(separator: ":").first.flatMap { Swift.Int($0) } }
-            for number in numbers where (answers.cases[number]?.count ?? 0) < operations { return answers.place(after: number, of: operations) }
-            return (place.number, place.operation)
         }
     }
 #endif

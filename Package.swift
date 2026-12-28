@@ -1249,6 +1249,7 @@ let package = Package(
         .testTarget(
             name: "Rule Command Tests",
             dependencies: [
+                .product(name: "Either", package: "either", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Conformance"),
                 .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
                 .product(name: "Process Current", package: "process", condition: .when(traits: ["Command"])),

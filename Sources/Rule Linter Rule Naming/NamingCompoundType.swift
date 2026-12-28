@@ -107,6 +107,7 @@
         "MessagePack": "msgpack.org brand orthography — `MessagePack` (messagepack)",
         "LinkedIn": "linkedin.com brand orthography — `LinkedIn` (linkedin)",
         "OneSignal": "onesignal.com brand orthography — `OneSignal` (rule-interfaces/onesignal-api)",
+        "ElevenLabs": "elevenlabs.io brand orthography — `ElevenLabs` (rule-interfaces/elevenlabs-api)",
         "OpenRouter": "openrouter.ai brand orthography — `OpenRouter` (rule-interfaces/openrouter-api)",
         "YouTube": "youtube.com brand orthography — `Google.YouTube.API` (google)",
         "WorkOS": "workos.com brand orthography — `WorkOS` (rule-interfaces/workos-api)",

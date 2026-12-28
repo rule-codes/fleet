@@ -1,4 +1,5 @@
 #if Command
+    import NIST_FIPS_180
     package import Command
     import Console
     import Git
@@ -68,10 +69,10 @@
                 if let lists {
                     try Rule.Application.Compose.make("\(sweeps)/lists")
                     for list in [lists.before, lists.after] {
-                        try Rule.Application.Compose.write(list.text, at: "\(sweeps)/\(try Rule::Rule.Sweep.List.file(list.digest))")
+                        try Rule.Application.Compose.write(list.text, at: "\(sweeps)/\(Rule::Rule.Sweep.List.file(list.digest))")
                     }
                     print("dependents: \(lists.before.rows.joined(separator: ", "))")
-                    lines = ["before=\(lists.before.digest)", "after=\(lists.after.digest)", "dependents=\(lists.before.rows.count)"]
+                    lines = ["before=\(lists.before.digest.hex)", "after=\(lists.after.digest.hex)", "dependents=\(lists.before.rows.count)"]
                 } else {
                     print("no package takes \(repository)")
                 }

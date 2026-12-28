@@ -71,7 +71,7 @@
                 event: "PreToolUse",
                 tool: tool,
                 input: .object([("file_path", .string(scratch.package + "/" + path)), stated]),
-                folder: scratch.package
+                folder: scratch.shop
             )
         }
 
@@ -96,7 +96,7 @@
             call(event, tool: "Write", agent: agent, input: ("file_path", scratch.package + "/Sources/\(target)/New.swift"))
         }
 
-        func bash(_ command: Swift.String, in folder: Swift.String? = nil) -> Rule.Hook.Call {
+        func bash(_ command: Swift.String, in folder: File.Directory? = nil) -> Rule.Hook.Call {
             call("PreToolUse", tool: "Bash", agent: nil, input: ("command", command), folder: folder)
         }
 
@@ -111,7 +111,7 @@
             tool: Swift.String,
             agent: Swift.String?,
             input: (Swift.String, Swift.String),
-            folder: Swift.String? = nil
+            folder: File.Directory? = nil
         ) -> Rule.Hook.Call {
             .init(
                 session: "s",
@@ -119,7 +119,7 @@
                 event: event,
                 tool: tool,
                 input: .object([(input.0, JSON.string(input.1))]),
-                folder: folder ?? scratch.package
+                folder: folder ?? scratch.shop
             )
         }
     }

@@ -2,6 +2,7 @@
     import Console
     import Environment
     import Git
+    import NIST_FIPS_180
     import Rule
     import Rule_Sweep
 
@@ -10,8 +11,9 @@
             guard at.isEmpty else { throw .configuration("--list and --at do not go together: a list with another commit is another list") }
             let named = Environment.read("GITHUB_REPOSITORY") ?? ""
             let repository = named.isEmpty ? "\(Rule.organization)/.github" : named
-            let kept = try await Self.raw(try Rule::Rule.Sweep.List.file(list), of: repository)
-            let list = try Self.verified(kept, as: list)
+            let digest = try Rule::Rule.Sweep.List.digest(list)
+            let kept = try await Self.raw(Rule::Rule.Sweep.List.file(digest), of: repository)
+            let list = try Self.verified(kept, as: digest)
             let folder = Self.directory(of: into)
             try Rule.Application.Compose.make(folder)
             try Rule.Application.Compose.write(list.text, at: "\(folder)/\(Rule.Application.Sweep.Listing.file)")
@@ -26,9 +28,9 @@
             return Self.entries(of: list)
         }
 
-        static func verified(_ text: Swift.String, as digest: Swift.String) throws(Rule::Rule.Error) -> Rule::Rule.Sweep.List {
+        static func verified(_ text: Swift.String, as digest: NIST.FIPS.`180`.Digest) throws(Rule::Rule.Error) -> Rule::Rule.Sweep.List {
             let list = try Rule::Rule.Sweep.List(json: text)
-            guard list.digest == digest else { throw .configuration("the list kept as \(digest) has the digest \(list.digest)") }
+            guard list.digest == digest else { throw .configuration("the list kept as \(digest.hex) has the digest \(list.digest.hex)") }
             return list
         }
 

@@ -45,6 +45,8 @@
     extension Rule.Shell.Scratch {
         package var package: Swift.String { root.path.description + "/shop" }
 
+        package var shop: File.Directory { .init(root.path / "shop") }
+
         package var home: Swift.String { root.path.description + "/home" }
 
         package func make(_ path: Swift.String, _ text: Swift.String) throws {
@@ -56,7 +58,7 @@
         package func writes(_ command: Swift.String, following: Rule.Shell.Following = .files) -> [Swift.String] {
             let shell = Rule.Shell(home: home, following: following)
             var seen: Swift.Set<Swift.String> = []
-            return shell.runs(command, in: package).flatMap(shell.writes)
+            return shell.runs(command, in: shop).flatMap(shell.writes)
                 .filter { $0.manner != .removed && $0.path.hasSuffix(".swift") && seen.insert($0.path).inserted }
                 .map { $0.path.hasPrefix(package + "/") ? Swift.String($0.path.dropFirst(package.count + 1)) : $0.path }
         }

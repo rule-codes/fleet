@@ -1,4 +1,5 @@
 #if Command
+    import NIST_FIPS_180
     package import Command
     import Git
     import JSON
@@ -46,7 +47,12 @@
                     help: .init(abstract: "A local copy of census's readiness (default: fetched from \(Rule.Application.Tag.Readiness.location)).")
                 )
                 Command::Command.Option(\.into, name: .long(.literal("into")), placeholder: "directory", help: .init(abstract: "The directory the checkouts and the plan go into (default: release)."))
-                Command::Command.Option(\.site, name: .long(.literal("site")), placeholder: "address", help: .init(abstract: "Where the repositories are, as <site>/<owner>/<name> (default: https://github.com)."))
+                Command::Command.Option(
+                    \.site,
+                    name: .long(.literal("site")),
+                    placeholder: "address",
+                    help: .init(abstract: "Where the repositories are, as <site>/<owner>/<name> (default: https://github.com).")
+                )
             }
         }
 
@@ -74,7 +80,7 @@
             guard refusals.isEmpty else { return Self.refused(refusals) }
             try Rule.Application.Compose.write(Rule.Application.Release.Step.text(derived.steps), at: plan)
             for (index, step) in derived.steps.enumerated() { print("\(index + 1)\t\(step.name)\t\(step.version)\t\(step.sha)") }
-            print("\(derived.steps.count) tags, of the list \(list.digest), in \(plan)")
+            print("\(derived.steps.count) tags, of the list \(list.digest.hex), in \(plan)")
             return true
         }
 

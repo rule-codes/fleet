@@ -2,6 +2,7 @@
     import Git
     import JSON
     package import Rule
+    import Version
 
     extension Rule.Compare {
         package struct Pins: Sendable, Equatable {
@@ -33,7 +34,7 @@
                 pins[.init(owner: parts[0].lowercased(), name: parts[1].lowercased())] = Pin(
                     checkout: parts[1],
                     revision: revision,
-                    version: Swift.String(entry["state"]["version"] as JSON?)
+                    version: Swift.String(entry["state"]["version"] as JSON?).flatMap(Version.Semantic.init(parsing:))
                 )
             }
             self.init(pins)

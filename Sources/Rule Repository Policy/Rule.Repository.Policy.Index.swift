@@ -56,7 +56,7 @@
             repository: Rule::Rule.Repository.Slug,
             contents: (Git.Path) -> Swift.String?
         ) -> [Finding] {
-            guard Rule.Repository.Policy.Quotation.covers(repository.name) else { return [] }
+            guard Rule.Repository.Policy.Quotation.covers(repository) else { return [] }
             return tracked.flatMap { path -> [Finding] in
                 let name = path.description
                 let readme = name.split(separator: "/").last == "README.md"

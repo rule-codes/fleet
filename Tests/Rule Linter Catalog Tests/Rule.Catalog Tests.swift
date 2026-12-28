@@ -308,4 +308,50 @@
             #expect(located.lines().contains { $0.contains("not in this repository") } == !applies)
         }
     }
+
+    extension Rule.Catalog.Test {
+        static let wanted = Guidance.Rule<Lint.Place>(
+            "wanted thing",
+            statement: "A thing is made once.",
+            reason: nil,
+            basis: .judgement(nil),
+            fix: "Make it once.",
+            applies: .directory("Sources"),
+            check: .wanted(issue: "rule-codes/Issues#1"),
+            examples: [
+                .breach("twice", at: "Sources/Kit/Kit.swift", "let a = 1\nlet a = 1"),
+                .passes("once", at: "Sources/Kit/Kit.swift", "let a = 1"),
+            ]
+        )
+    }
+
+    extension Rule.Catalog.Test.Unit {
+        @Test
+        func `a rule whose check is wanted is listed with its state and gives no findings`() {
+            let catalog = Rule.Catalog([], stated: [Rule.Catalog.Test.wanted])
+            #expect(catalog.entries.map(\.wanted) == ["rule-codes/Issues#1"])
+            #expect(catalog.entries(for: .source).isEmpty)
+            #expect(catalog.summary(of: "rule") == "bundle rule: 1 rules; 1 of them give no findings: their check is wanted")
+            #expect(catalog.summary(of: "rule", for: .source).hasPrefix("bundle rule: 0 of 1 rules give findings"))
+            for lines in [catalog.lines(), catalog.lines(for: .source)] {
+                #expect(lines.contains("  check: wanted in rule-codes/Issues#1; gives no findings"))
+                #expect(lines.contains("  fix: Make it once."))
+            }
+            #expect(catalog.brief(of: "rule") == ["bundle rule: 0 of 1 rules give findings in a manifest or source or test file"])
+        }
+
+        @Test
+        func `the rules whose check is wanted are listed for the kinds of file they apply to`() {
+            let definitions = [Rule.Catalog.Test.wanted]
+            #expect(
+                Rule.Catalog.waiting(definitions, for: [.source]) == [
+                    "## Rules whose check is wanted", "",
+                    "- wanted thing: A thing is made once.",
+                    "  Fix: Make it once.",
+                    "  Check wanted: rule-codes/Issues#1",
+                ]
+            )
+            #expect(Rule.Catalog.waiting(definitions, for: [.manifest]).isEmpty)
+        }
+    }
 #endif

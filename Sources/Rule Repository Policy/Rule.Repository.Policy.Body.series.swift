@@ -1,4 +1,5 @@
 #if Command
+    public import Git
     public import Rule
 
     extension Rule.Repository.Policy.Body {
@@ -6,7 +7,8 @@
 
         static let first = 5378
 
-        public func covers(_ repository: Swift.String) -> Swift.Bool {
+        public func covers(_ slug: Rule::Rule.Repository.Slug) -> Swift.Bool {
+            let repository = slug.name
             guard let prefix, repository.hasPrefix(prefix), !Self.series.contains(repository), !repository.hasSuffix("-publications") else { return false }
             guard self == Self.ietf else { return true }
             return Self.isLicensed(repository.dropFirst(prefix.count))
@@ -20,8 +22,8 @@
             return cited.split(separator: "RFC").dropFirst().contains { Self.isLicensed($0.drop { $0 == " " || $0 == "-" }) }
         }
 
-        public func named(by path: Swift.Substring) -> Swift.Bool {
-            let file = path.split(separator: "/").last ?? path
+        public func named(by path: Git.Path) -> Swift.Bool {
+            let file = path.description.split(separator: "/").last ?? ""
             return files.contains { file.contains($0) }
         }
 

@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import File_System
     import Rule
 
     extension Rule.Shell.Script.Evaluator {
@@ -65,7 +66,7 @@
             }
             let sources = value(parts[0])?.texts ?? []
             for path in target.texts {
-                let isFolder = path.hasSuffix("/") || Rule.Shell.Disk.isFolder(Rule.Shell.Script.Value.path(script.folder, path))
+                let isFolder = path.hasSuffix("/") || Rule.Shell.Disk.isFolder(File.Path(checking: Rule.Shell.Script.Value.path(script.folder.description, path)))
                 result.paths += isFolder ? sources.map { Rule.Shell.Script.Value.path(path, Rule.Shell.name(of: $0)) } : [path]
             }
         }

@@ -132,7 +132,7 @@
             }
 
             func selected(_ path: Git.Path) -> Swift.Bool {
-                if upstream?.kept.contains(path.description) == true || Self.isGenerated(path.description) { return false }
+                if upstream?.kept.contains(path.description) == true || Self.isGenerated(path) { return false }
                 guard let only else { return true }
                 return only.contains(path.description) || originals[path.description] == nil
             }
@@ -538,7 +538,7 @@
             in state: [Swift.String: [Swift.UInt8]],
             rule: Swift.String
         ) -> Swift.String? {
-            if let generated = changes.keys.sorted().first(where: Self.isGenerated) {
+            if let generated = changes.keys.sorted().first(where: { Git.Path(rawValue: $0).map(Self.isGenerated) == true }) {
                 return "the repair of '\(rule)' would change \(generated), which a generator writes, and was not applied"
             }
             guard let upstream else { return nil }
@@ -597,8 +597,8 @@
             "the repair of '\(rule)' would take away an import that no other import stands in for under the same conditions and was not applied"
         }
 
-        static func isGenerated(_ path: Swift.String) -> Swift.Bool {
-            path.split(separator: "/").dropLast().contains("Generated")
+        static func isGenerated(_ path: Git.Path) -> Swift.Bool {
+            path.description.split(separator: "/").dropLast().contains("Generated")
         }
 
         static func parses(_ contents: [Swift.UInt8]) -> Swift.Bool {

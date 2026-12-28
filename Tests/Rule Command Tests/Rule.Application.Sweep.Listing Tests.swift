@@ -2,6 +2,7 @@
     import File_System
     import Git
     import JSON
+    import NIST_FIPS_180
     import Rule
     import Rule_Composition
     import Rule_Sweep
@@ -156,13 +157,13 @@
                 try Rule.Application.Compose.write(#"{"platform":"linux"}"#, at: "\(work)/records/linux-probe/\(name).json")
             }
             #expect(try listing.name(records: "\(work)/records", of: "https://host/actions/runs/7") == 1)
-            #expect(Swift.String(try Rule.Application.Sweep.read("\(work)/records/linux-probe/now-7.json")["list"]) == list.digest)
+            #expect(Swift.String(try Rule.Application.Sweep.read("\(work)/records/linux-probe/now-7.json")["list"]) == list.digest.hex)
             #expect(try Rule.Application.Sweep.read("\(work)/records/linux-probe/now-17.json")["list"].isNull)
 
             try Rule.Application.Compose.write(#"{"name":"app","sha":"\#(Swift.String(repeating: "b", count: 40))","state":"green","detail":""}"# + "\n", at: "\(work)/validate-1.jsonl")
             try listing.hold()
             #expect(Swift.String(try #require(try Rule.Application.Sweep.lines("\(work)/validate-1.jsonl").first)["state"]) == "notrun")
-            #expect(throws: Rule::Rule.Error.self) { try Rule.Application.Sweep.Heads.verified(list.text, as: Swift.String(repeating: "0", count: 64)) }
+            #expect(throws: Rule::Rule.Error.self) { try Rule.Application.Sweep.Heads.verified(list.text, as: try #require(NIST.FIPS.`180`.Digest(hex: Swift.String(repeating: "0", count: 64)))) }
         }
     }
 #endif

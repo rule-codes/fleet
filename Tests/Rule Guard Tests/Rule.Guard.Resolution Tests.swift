@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import File_System
     import Rule
     import Rule_Guard
     import Rule_Shell
@@ -47,7 +48,7 @@
             ])
             func `a command that moves no pin by hand passes`(command: Swift.String) throws {
                 let scratch = try Rule.Shell.Scratch()
-                #expect(Rule.Guard(home: scratch.home).reason(command: command, in: scratch.package) == nil)
+                #expect(Rule.Guard(home: scratch.home).reason(command: command, in: scratch.shop) == nil)
             }
 
             @Test(arguments: [
@@ -91,14 +92,24 @@
             ])
             func `a command that moves a pin by hand is refused`(command: Swift.String) throws {
                 let scratch = try Rule.Shell.Scratch()
-                #expect(Rule.Guard(home: scratch.home).reason(command: command, in: scratch.package) != nil)
+                #expect(Rule.Guard(home: scratch.home).reason(command: command, in: scratch.shop) != nil)
+            }
+
+            @Test(arguments: [
+                "git -C 'a\tb' checkout HEAD~1 -- Package.resolved",
+                "git -C 'a\tb' -C .. add -f Package.resolved",
+                "python3 - <<'E'\nopen('a\\tb/Package.resolved', 'w')\nE",
+            ])
+            func `a pin file under a name no file system takes is refused all the same`(command: Swift.String) throws {
+                let scratch = try Rule.Shell.Scratch()
+                #expect(Rule.Guard(home: scratch.home).reason(command: command, in: scratch.shop) != nil)
             }
 
             @Test func `a copy into a folder outside every repository passes`() throws {
                 let scratch = try Rule.Shell.Scratch()
                 try scratch.make("backup/notes.txt", "")
                 let command = "cp Package.resolved ../backup/"
-                #expect(Rule.Guard(home: scratch.home).reason(command: command, in: scratch.package) == nil)
+                #expect(Rule.Guard(home: scratch.home).reason(command: command, in: scratch.shop) == nil)
             }
 
             @Test func `Package.resolved is never edited by hand`() {

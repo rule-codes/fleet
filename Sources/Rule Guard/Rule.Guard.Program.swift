@@ -1,5 +1,6 @@
 #if Command && !os(Windows)
     package import Byte
+    package import File_System
     import JSON
     package import Rule
     package import Rule_Hook
@@ -7,9 +8,9 @@
     extension Rule.Guard {
         package struct Program {
             let `guard`: Rule.Guard
-            let folder: Swift.String
+            let folder: File.Directory
 
-            package init(home: Swift.String, folder: Swift.String) {
+            package init(home: Swift.String, folder: File.Directory) {
                 self.guard = Rule.Guard(home: home)
                 self.folder = folder
             }

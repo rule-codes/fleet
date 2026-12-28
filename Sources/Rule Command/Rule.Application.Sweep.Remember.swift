@@ -1,4 +1,5 @@
 #if Command
+    import NIST_FIPS_180
     package import Command
     import Console
     import File_System
@@ -61,7 +62,7 @@
                     guard named > 0 else { throw .configuration("\(sweeps)/records holds no record of \(run)") }
                     let posts = "\(work)/post/records"
                     if File.System.Stat.exists(at: try Rule.Application.Compose.path(posts)) { _ = try listing.name(records: posts, of: run) }
-                    print("\(named) records name the list \(listing.list.digest)")
+                    print("\(named) records name the list \(listing.list.digest.hex)")
                     try Rule.Application.Sweep.output(["differences="])
                     return
                 }

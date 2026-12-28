@@ -338,6 +338,7 @@ let package = Package(
         .target(
             name: "Rule Hook",
             dependencies: [
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
@@ -403,6 +404,7 @@ let package = Package(
         .target(
             name: "Rule Guard",
             dependencies: [
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Git Command", package: "git", condition: .when(traits: ["Command"])),
@@ -432,6 +434,7 @@ let package = Package(
         .executableTarget(
             name: "Rule Guard CLI",
             dependencies: [
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "Console", package: "console", condition: .when(traits: ["Command"])),
                 .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
@@ -482,6 +485,7 @@ let package = Package(
         .target(
             name: "Rule Compare",
             dependencies: [
+                .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Rule"),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
@@ -770,6 +774,7 @@ let package = Package(
             name: "Rule Sweep Tests",
             dependencies: [
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
+                .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Composition"),
                 .target(name: "Rule"),
                 .target(name: "Rule Sweep"),
@@ -1152,6 +1157,7 @@ let package = Package(
                 .target(name: "Rule Reason"),
                 .target(name: "Rule Checkout"),
                 .target(name: "Rule Checkout Answer"),
+                .target(name: "Rule Linter Catalog"),
                 .target(name: "Rule Manifest"),
                 .target(name: "Rule Compare"),
                 .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
@@ -1251,6 +1257,7 @@ let package = Package(
             name: "Rule Command Tests",
             dependencies: [
                 .product(name: "Either", package: "either", condition: .when(traits: ["Command"])),
+                .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .product(
                     name: "Standard Library Extensions Test Support",
                     package: "standard-library-extensions",
@@ -1501,6 +1508,7 @@ let linterRuleTargets: [Target] = [
     .target(
         name: "Rule Linter Rule Testing",
         dependencies: [
+            .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
             .target(name: "Rule Definitions"),
             .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
             .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),

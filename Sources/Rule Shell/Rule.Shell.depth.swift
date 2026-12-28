@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    package import File_System
     import ISO_9945_Utility_Write
     import Path
     package import Rule
@@ -6,13 +7,13 @@
     extension Rule.Shell {
         static let depth = 2
 
-        package func runs(_ command: Swift.String, in folder: Swift.String) -> [Rule.Shell.Run] {
+        package func runs(_ command: Swift.String, in folder: File.Directory) -> [Rule.Shell.Run] {
             runs(command, in: folder, input: nil, depth: 0)
         }
 
-        private func runs(_ text: Swift.String, in folder: Swift.String, input: Swift.String?, depth: Swift.Int) -> [Run] {
+        private func runs(_ text: Swift.String, in folder: File.Directory, input: Swift.String?, depth: Swift.Int) -> [Run] {
             ISO.`9945`.ShellCommandLanguage.Program(reading: text, options: .bash)
-                .expansions(folder: Path(checking: folder) ?? ".", home: home)
+                .expansions(folder: folder.path, home: home)
                 .flatMap { runs($0, input: input, depth: depth) }
         }
 
@@ -23,7 +24,7 @@
         ) -> [Run] {
             let outer = self.input(of: expansion) ?? input
             return table.commands(running: expansion, home: home).flatMap { inner in
-                let run = Run(folder: inner.folder.description, command: Self.named(inner.command), input: self.input(of: inner) ?? outer)
+                let run = Run(folder: .init(inner.folder), command: Self.named(inner.command), input: self.input(of: inner) ?? outer)
                 return [run] + fed(run, depth: depth)
             }
         }
@@ -40,10 +41,14 @@
                 return run.input.map { runs($0, in: run.folder, input: nil, depth: depth + 1) } ?? []
             }
             if table.rules[Self.name(of: script)] != nil {
-                return runs(.init(folder: Path(checking: run.folder) ?? ".", command: .init(words: Swift.Array(words))), input: run.input, depth: depth + 1)
+                return runs(.init(folder: run.folder.path, command: .init(words: Swift.Array(words))), input: run.input, depth: depth + 1)
             }
-            guard following == .files, let text = Disk.script(absolute(script, in: run.folder)) else { return [] }
+            guard following == .files, let text = self.script(script, in: run.folder) else { return [] }
             return runs(text, in: run.folder, input: run.input, depth: depth + 1)
+        }
+
+        func script(_ word: Swift.String, in folder: File.Directory) -> Swift.String? {
+            Disk.script(File.Path(checking: absolute(word, in: folder)))
         }
 
         private static func named(
@@ -62,7 +67,7 @@
                 switch redirection.operator {
                 case .hereDocument, .hereDocumentStrippingTabs: return redirection.hereDocument?.body
                 case .hereString: return redirection.target.text
-                case .input: return Disk.script(absolute(redirection.target.text, in: expansion.folder.description))
+                case .input: return script(redirection.target.text, in: .init(expansion.folder))
                 default: continue
                 }
             }

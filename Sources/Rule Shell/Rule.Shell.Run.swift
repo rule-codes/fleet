@@ -1,10 +1,11 @@
 #if Command && !os(Windows)
+    package import File_System
     package import ISO_9945_Utility_Write
     internal import Rule
 
     extension Rule.Shell {
         package struct Run {
-            package let folder: Swift.String
+            package let folder: File.Directory
             package let command: ISO.`9945`.ShellCommandLanguage.Command.Simple
             package let input: Swift.String?
         }

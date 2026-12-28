@@ -60,7 +60,7 @@
         scope: NamingPathGrammarScope
     ) -> Lint.Rule.Repair.Proposal {
         let path = source.path.portable
-        guard scope == .directoriesAndFiles, let file = Naming.File(path) else { return .unchanged }
+        guard scope == .directoriesAndFiles, let file = Naming.File(source.path) else { return .unchanged }
         let collector = NamingPathGrammarPrimaryTypeCollector(in: source.tree)
         guard collector.paths.count == 1, let declared = collector.paths.first,
             declared != file.stem, !declared.contains(where: { $0 == "/" || $0.isWhitespace }),
@@ -118,7 +118,7 @@
         words: Naming.Words,
         scope: NamingPathGrammarScope
     ) -> [Lint.Rule.Site] {
-        guard let file = Naming.File(path.portable) else { return [] }
+        guard let file = Naming.File(path) else { return [] }
         var sites: [Lint.Rule.Site] = []
         func emit(_ name: Swift::String, _ values: [Swift::String: Swift::String]) {
             let site = Lint.Rule.Site(at: AbsolutePosition(utf8Offset: 0), case: name, values)

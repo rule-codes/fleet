@@ -68,7 +68,8 @@
                     --rules lints nothing: it prints every rule of the package's bundle, as the pinned \
                     swift-linter states it, with the rule's id, its statement in one sentence and one \
                     example of code that passes. Read it before you write. --kind keeps the rules that \
-                    give findings in that kind of file: manifest, source or test. \
+                    give findings in that kind of file: manifest, source or test. A rule whose check is wanted and does \
+                    not exist yet is printed with the issue that asks for the check, and counted as giving no findings. \
                     The rules follow the class of the repository that origin names, as its row in rule.codes' \
                     inventory states it (a library's atom or composition as census computed it); the inventory is fetched from rule.codes, or read from --inventory. When \
                     the inventory does not hold origin's owner/name, such as after a move to another organization, \

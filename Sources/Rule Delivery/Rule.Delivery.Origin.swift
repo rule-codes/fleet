@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    package import File_System
     import Git
     import Git_Command
     import Path
@@ -8,7 +9,7 @@
     extension Rule.Delivery {
         package struct Origin: Swift.Hashable {
             package let repository: Rule.Repository.Slug
-            package let root: Swift.String
+            package let root: File.Directory
         }
     }
 
@@ -25,9 +26,12 @@
             }
         }
 
-        private init?(git words: [Swift.String], in folder: Swift.String, shell: Rule.Shell) {
+        private init?(git words: [Swift.String], in folder: File.Directory, shell: Rule.Shell) {
             let command = [Git.Command(words: ["git"] + words)].compactMap(\.self)
-            let folder = command.flatMap(\.directories).reduce(folder) { shell.absolute($1.description, in: $0) }
+            let entered = command.flatMap(\.directories).reduce(folder as File.Directory?) { folder, next in
+                folder.flatMap { shell.directory(next.description, in: $0) }
+            }
+            guard let folder = entered else { return nil }
             let clone = words.drop { $0 != "clone" }
             if !clone.isEmpty {
                 self.init(clone: clone.dropFirst(), in: folder, shell: shell)
@@ -40,11 +44,12 @@
             }
         }
 
-        private init?(clone words: Swift.ArraySlice<Swift.String>, in folder: Swift.String, shell: Rule.Shell) {
+        private init?(clone words: Swift.ArraySlice<Swift.String>, in folder: File.Directory, shell: Rule.Shell) {
             let words = words.drop { Rule.Delivery.owned($0) == nil }
             guard let repository = words.first.flatMap(Rule.Delivery.owned) else { return nil }
             let stated = words.dropFirst().first { !$0.hasPrefix("-") }
-            self.init(repository: repository, root: shell.absolute(stated ?? Rule.Shell.name(of: repository.description), in: folder))
+            guard let root = shell.directory(stated ?? Rule.Shell.name(of: repository.description), in: folder) else { return nil }
+            self.init(repository: repository, root: root)
         }
     }
 #endif

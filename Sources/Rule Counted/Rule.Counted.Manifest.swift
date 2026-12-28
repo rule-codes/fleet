@@ -103,7 +103,9 @@
                     if Self.isDynamic(call) { dynamic.insert(name) }
                 }
             }
-            return named.compactMap { name in Self.library(name, product: products[name] ?? name, shared: shared, variables: variables, dynamic: dynamic.contains(name), calls: calls) }
+            return named.compactMap { name in
+                Self.library(name, product: .init(_unchecked: products[name] ?? name), shared: shared, variables: variables, dynamic: dynamic.contains(name), calls: calls)
+            }
         }
 
         package func libraries(exporting modules: [Swift.String], of product: Package::Package.Product.Name) -> [Rule.Counted.Manifest.Library] {
@@ -118,7 +120,7 @@
                 guard let name = Self.argument(call, "name").flatMap(Self.literal), !name.hasSuffix("Test Support"),
                     modules.contains(Package::Package.Module(of: name).name)
                 else { return nil }
-                return Self.library(name, product: "\(product)", shared: shared, variables: variables, dynamic: dynamic, calls: calls)
+                return Self.library(name, product: product, shared: shared, variables: variables, dynamic: dynamic, calls: calls)
             }
         }
 
@@ -153,7 +155,7 @@
 
         private static func library(
             _ name: Swift.String,
-            product: Swift.String,
+            product: Package::Package.Product.Name,
             shared: [Swift.String],
             variables: [Swift.String: [Swift.String]],
             dynamic: Swift.Bool,
@@ -166,7 +168,7 @@
             var settings: [Swift.String] = []
             for setting in shared + own where !settings.contains(setting) { settings.append(setting) }
             guard let location = Git.Path(rawValue: trimmed(path ?? "Sources/\(name)")) else { return nil }
-            return .init(product: .init(_unchecked: product), target: name, path: location, settings: settings, dynamic: dynamic)
+            return .init(product: product, target: name, path: location, settings: settings, dynamic: dynamic)
         }
 
         static func isDynamic(_ library: FunctionCallExprSyntax) -> Swift.Bool {

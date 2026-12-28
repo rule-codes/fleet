@@ -132,11 +132,11 @@
             var silent = try Tested()
             try await silent.add("a", ["A_Tests.S/a()"])
             try silent.stage.write(
-                "echo old > \"$into/logs/build-9.log\"; printf 'first\\n/w/fleet/a/A.swift: last\\n  \\n' > \"$into/logs/build-10.log\"; sleep 60\n",
+                "echo old > \"$into/logs/build-9.log\"; printf 'first\\n/w/fleet/a/A.swift: last\\n  \\n' > \"$into/logs/build-10.log\"; /bin/sleep 60\n",
                 to: "answers/compose"
             )
-            _ = try await silent.sweep("--silence", "10")
-            #expect(try silent.said("a") == "notrun: the build wrote no output for 10 s: build-10.log: a/A.swift: last")
+            _ = try await silent.sweep("--silence", "20")
+            #expect(try silent.said("a") == "notrun: the build wrote no output for 20 s: build-10.log: a/A.swift: last")
         }
 
         @Test
@@ -159,9 +159,9 @@
         func `a build that writes nothing and has no log says that it wrote nothing`() async throws {
             var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"])
-            try part.stage.write("sleep 60\n", to: "answers/compose")
-            _ = try await part.sweep("--silence", "10")
-            #expect(try part.said("a") == "notrun: the build wrote no output for 10 s: rule: no output for 10 s")
+            try part.stage.write("/bin/sleep 60\n", to: "answers/compose")
+            _ = try await part.sweep("--silence", "20")
+            #expect(try part.said("a") == "notrun: the build wrote no output for 20 s: rule: no output for 20 s")
         }
 
         @Test
@@ -271,7 +271,7 @@
         @Test
         func `a test that hung until the part's time was spent is red without a run alone`() async throws {
             var part = try Tested(sleep: "")
-            try await part.add("a", ["A_Tests.S/a()"], chunk: "begin 'A_Tests.S/a()'; sleep 60")
+            try await part.add("a", ["A_Tests.S/a()"], chunk: "begin 'A_Tests.S/a()'; /bin/sleep 60")
             _ = try await part.go(deadline: 10, least: 1, brief: 1, silence: 2)
             #expect(try part.said("a").hasPrefix("red: a test hangs: no output for 2 s after a() started"))
             #expect(try part.calls("swift", containing: "--filter").count == 1)

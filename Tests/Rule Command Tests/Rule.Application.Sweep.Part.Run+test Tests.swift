@@ -88,16 +88,16 @@
         @Test
         func `tests that hang or take too long are stopped, and the test that started last is named`() async throws {
             var silent = try Tested()
-            try await silent.add("hangs", ["Hangs_Tests.S/a()"], chunk: "begin 'Hangs_Tests.S/a()'; sleep 60", alone: "begin 'Hangs_Tests.S/a()'; sleep 60")
-            try await silent.add("still", ["Still_Tests.S/b()"], chunk: "sleep 60", alone: "sleep 60")
-            _ = try await silent.sweep("--chunk", "1", "--silence", "10")
+            try await silent.add("hangs", ["Hangs_Tests.S/a()"], chunk: "begin 'Hangs_Tests.S/a()'; /bin/sleep 60", alone: "begin 'Hangs_Tests.S/a()'; /bin/sleep 60")
+            try await silent.add("still", ["Still_Tests.S/b()"], chunk: "/bin/sleep 60", alone: "/bin/sleep 60")
+            _ = try await silent.sweep("--chunk", "1", "--silence", "20")
             let results = try silent.results()
-            #expect(try silent.said("hangs") == "red: a test hangs: no output for 10 s after a() started")
+            #expect(try silent.said("hangs") == "red: a test hangs: no output for 20 s after a() started")
             #expect(results["hangs"]?.attempts?.map(\.kind) == [.limit, .limit])
-            #expect(results["hangs"]?.attempts?.first?.detail == "a test hangs: no output for 10 s after a() started")
+            #expect(results["hangs"]?.attempts?.first?.detail == "a test hangs: no output for 20 s after a() started")
             #expect(results["hangs"]?.attempts?.first?.tests == ["Hangs_Tests.S/a()"])
             #expect(results["hangs"]?.attempts?.last?.detail == "its tests reached a time limit while they ran alone, after a() started")
-            #expect(try silent.said("still") == "red: a test hangs: no output for 10 s and no test had started")
+            #expect(try silent.said("still") == "red: a test hangs: no output for 20 s and no test had started")
             #expect(results["still"]?.attempts?.last?.detail == "its tests reached a time limit while they ran alone")
         }
 
@@ -110,12 +110,12 @@
             #expect(try part.results()["slow"]?.attempts?.map(\.kind) == [.shared, .limit])
         }
 
-        @Test(arguments: [("--silence", "sleep 60", "wrote no output for 10 s"), ("--list-timeout", "while true; do echo x; sleep 1; done", "did not end within 10 s")])
+        @Test(arguments: [("--silence", "/bin/sleep 60", "wrote no output for 20 s"), ("--list-timeout", "while true; do echo x; sleep 1; done", "did not end within 20 s")])
         func `a listing that hangs or takes too long leaves every repository without a result`(option: Swift.String, list: Swift.String, reason: Swift.String) async throws {
             var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"])
             try part.stage.write(list, to: "answers/list")
-            _ = try await part.sweep(option, "10")
+            _ = try await part.sweep(option, "20")
             #expect(try part.said("a") == "notrun: listing the tests \(reason)")
         }
 

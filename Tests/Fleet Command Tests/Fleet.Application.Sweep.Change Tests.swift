@@ -138,7 +138,7 @@
             typealias Outside = Fleet.Application.Sweep.Outside.Test
             try await Outside.release("1.0.0", of: "log", in: "\(stage.root)/origin/acme")
             try await Outside.release("1.0.0", of: "codec", in: "\(stage.root)/origin/acme")
-            let held = try await `Fleet.Application.Sweep.Pinned Tests`.commit(in: "\(stage.root)/origin/acme/codec")
+            let held = try await `Fleet.Application.Sweep.Pinned Tests`.run(["git", "rev-parse", "HEAD"], in: "\(stage.root)/origin/acme/codec")
             func fleet(_ name: Swift.String) -> Swift.String { ".package(url: \"https://github.com/rule-codes/\(name)\", branch: \"main\")" }
             let taken = [
                 ("app", [fleet("old-core"), fleet("side")]), ("core", [fleet("leaf"), ".package(url: \"file://\(stage.root)/origin/acme/log\", from: \"1.0.0\")", ".package(url: \"file://\(stage.root)/origin/acme/codec\", revision: \"\(held)\")"]), ("leaf", []), ("side", []),

@@ -15,7 +15,7 @@
                 #expect(!command.contains("--network"))
                 #expect(command.contains("/w/cache:/root/.cache"))
                 #expect(command.suffix(4) == ["/w/out/census", "read", "--jobs", "4"])
-                #expect(command.contains { $0.contains("install -y -qq libsqlite3-dev gh ") })
+                #expect(command.contains { $0.contains("install -y -qq libsqlite3-dev curl gh ") })
             }
 
             #if !os(Windows)
@@ -32,7 +32,7 @@
                     let calls = try stage.calls
                     #expect(calls.first == "docker pull -q swift:6.4")
                     #expect(calls.contains { $0.hasPrefix("docker run --rm -e GH_TOKEN -v \(stage.root):\(stage.root) -w \(stage.root) -v \(stage.root)/cache:/c swift:6.4 bash -ec ") })
-                    #expect(calls.contains { $0.contains("install -y -qq libsqlite3-dev gh > /dev/null") })
+                    #expect(calls.contains { $0.contains("install -y -qq libsqlite3-dev curl gh > /dev/null") })
                     #expect(try stage.exists("cache"))
                     #expect(calls.last?.hasSuffix(" \(stage.root)/tool a b") == true)
                 }

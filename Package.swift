@@ -1493,6 +1493,7 @@ let linterRuleTargets: [Target] = [
     .target(
         name: "Rule Linter Rule Testing",
         dependencies: [
+            .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
             .target(name: "Rule Definitions"),
             .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
             .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),

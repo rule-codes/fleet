@@ -56,6 +56,11 @@
             if value.isObject {
                 parts.append((key, Self.of(value)))
             } else if value.isArray {
+                let labels = key == "args" ? (value.array ?? []).filter(\.isString).compactMap { Swift.String($0 as JSON?) } : []
+                if !labels.isEmpty {
+                    texts[key] = labels.map { $0.isEmpty ? "_:" : "\($0):" }.joined()
+                    return
+                }
                 for element in value.array ?? [] {
                     take(element, as: key)
                 }

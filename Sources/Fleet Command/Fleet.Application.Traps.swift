@@ -98,7 +98,9 @@
                     written reason with the claim safe, is not part of the digest of a call that only reaches it through \
                     others, so a change there leaves the reason as it is; \
                     a change there that makes it trap ends the reason. So write the reasons of the lowest places first, and \
-                    run again before you copy the digest of a call above them. --json prints one JSON object a place, with \
+                    run again before you copy the digest of a call above them. Functions that reach each other are one \
+                    here: the digest of a call within such a loop covers the whole loop, whether or not its other calls \
+                    have a reason, so their reasons are written together. --json prints one JSON object a place, with \
                     its list, one a reason that does not count, and at the end the number of reasons and the totals. The \
                     exit status is 0, or 2 when the package could not be measured.
 
@@ -224,7 +226,7 @@
         ) {
             let listed =
                 listing.places.map { ("finding", $0) } + listing.undecided.map { ("undecided", $0) }
-                + listing.stated.map { ("stated", $0) }
+                + listing.stated.map { ("stated", $0) } + listing.harmless.map { ("harmless", $0) }
             for (list, place) in listed { print(line(list, place, judged)) }
             for line in Fleet.Application.Reasons.lines(judged, json: json) { print(line) }
             let thousandths = lines > 0 ? listing.places.count &* 1000 / lines : 0

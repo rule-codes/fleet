@@ -39,7 +39,7 @@
         }
 
         static func spelled(_ node: Fleet.Trap.Node) -> Swift.String {
-            "\(node.name)(\((node["params"]?.all("params") ?? []).map { "\($0.texts["apiName"] ?? "_"):" }.joined()))"
+            "\(node.name)(\(node["name"]?.texts["args"] ?? ""))"
         }
 
         private static func custom(_ node: Fleet.Trap.Node) -> Swift.Bool {

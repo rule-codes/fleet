@@ -181,7 +181,8 @@
 
         static func demangled(_ identifiers: Swift.Set<Swift.String>) async throws(Rule::Rule.Error) -> [Swift.String: Swift.String] {
             var names: [Swift.String: Swift.String] = [:]
-            var rest = identifiers.sorted()[...]
+            let sorted = identifiers.sorted()
+            var rest = sorted[...]
             while !rest.isEmpty {
                 let chunk = rest.prefix(200)
                 rest = rest.dropFirst(200)

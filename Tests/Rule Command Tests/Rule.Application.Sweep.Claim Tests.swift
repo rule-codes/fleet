@@ -1,6 +1,7 @@
 #if Command
     import Environment
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Synchronization
     import Testing
 
@@ -122,7 +123,7 @@
                     )
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a claim is written with the time of GitHub's clock, over the platform's last one`() async throws {
                     let stage = try Self.stage(listing: #"[{"type": "dir", "name": "old"}, {"type": "file", "name": "broken"}, {"type": "file", "name": "wasm", "sha": "a1"}]"#)
                     let ended = try await Self.run(stage)
@@ -138,7 +139,7 @@
                     )
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a sweep waits for another platform's start less than an hour ago, and claims nothing`() async throws {
                     let stage = try Self.stage(listing: #"[{"type": "file", "name": "android"}]"#)
                     let ended = try await Self.run(stage, exit: 1)
@@ -146,7 +147,7 @@
                     #expect(try !stage.calls.contains { $0.contains("PUT") })
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a claim takes the branch and the author it is given`() async throws {
                     let stage = try Self.stage()
                     let ended = try await stage.run(
@@ -171,12 +172,12 @@
                     #expect(try stage.calls.last?.hasSuffix(" -f branch=claims -f committer[name]=A B -f committer[email]=a@example.com") == true)
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `an answer that is no list of starts holds none`() async throws {
                     #expect(try await Self.run(try Self.stage(listing: "{}")).out.hasPrefix("Claimed the whole wasm sweep's start"))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a kind without a folder yet is claimed without an earlier commit`() async throws {
                     let stage = try Self.stage(listing: "{}", headers: "HTTP/2.0 404 Not Found\r\nDate: Sun, 20 Dec 2026 08:34:00 GMT", code: 1)
                     let ended = try await Self.run(stage)
@@ -184,7 +185,7 @@
                     #expect(try stage.calls.last?.contains("sha=") == false)
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a branch that cannot be read never stops a sweep`() async throws {
                     let unread = "The branch sweeps could not be read; the whole sweep goes on without a claim.\n"
                     for stage in [
@@ -196,7 +197,7 @@
                     }
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a write that another claim beat is tried five times, each after a longer wait, and then the sweep goes on`() async throws {
                     let stage = try Self.stage(put: 1)
                     let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = stage.root as Swift.String] in
@@ -217,7 +218,7 @@
                     #expect(try stage.calls.count { $0.contains(" -X PUT ") } == 10)
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a caller learns whether the whole sweep may go`() async throws {
                     let free = try Self.stage()
                     let taken = try Self.stage(listing: #"[{"type": "file", "name": "android"}]"#)
@@ -230,7 +231,7 @@
                     }
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a claim without a kind, a platform or a repository is refused`() async throws {
                     let stage = try Self.stage()
                     for options in [["--platform", "wasm", "--repository", "a/b"], ["--kind", "linux", "--repository", "a/b"], ["--kind", "linux", "--platform", "wasm"]] {

@@ -3,6 +3,7 @@
     import Path
     import Rule
     import Rule_Trap
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -263,7 +264,7 @@
                 #expect(read.unread.isEmpty)
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `a call for one file that cannot be started, or that the compiler does not name, is refused`() async throws {
                 let stage = try Rule.Application.Stage()
                 let silent = await #expect(throws: Rule.Error.self) {

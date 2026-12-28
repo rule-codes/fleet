@@ -6,6 +6,7 @@
     import Process
     import Rule
     import Rule_Sweep
+    import Standard_Library_Extensions_Test_Support
     import Sweep
     import Testing
 
@@ -137,7 +138,7 @@
                 #expect(!Run.crashed(.exited(code: code)))
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `a scratch folder that cannot be removed is not used again`() throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-package-tests", key: "", suffix: "")
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-package-scratch-"))"

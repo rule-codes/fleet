@@ -13,11 +13,18 @@
             package var host: Swift.String
             package var repository: Swift.String
             package var unlinted: Swift.Bool
+            package var rule: Swift.String
 
-            package init(host: Swift.String = "https://rule.codes", repository: Swift.String = "rule-codes/always", unlinted: Swift.Bool = false) {
+            package init(
+                host: Swift.String = "https://rule.codes",
+                repository: Swift.String = "rule-codes/always",
+                unlinted: Swift.Bool = false,
+                rule: Swift.String = ""
+            ) {
                 self.host = host
                 self.repository = repository
                 self.unlinted = unlinted
+                self.rule = rule
             }
         }
     }
@@ -48,6 +55,7 @@
                     help: .init(abstract: "The known package to ask about (default: rule-codes/always).")
                 )
                 Command::Command.Flag(\.unlinted, name: .long(.literal("without-lint")), help: .init(abstract: "Ask the host only."))
+                Command::Command.Option(\.rule, name: .long(.literal("rule")), placeholder: "file", help: .init(abstract: "The rule program that lints (default: this program)."))
             }
         }
 
@@ -76,15 +84,19 @@
 
         static func row(_ question: Question, answer: Swift.String?, said: Swift.String, repository: Swift.String) -> Row {
             guard let answer else { return .init(name: question.rawValue, fault: said) }
-            let end = answer.lastIndex(of: "\n") ?? answer.endIndex
-            let text = Swift.String(answer[..<end])
+            let (text, trailer) = Self.parted(answer)
             do throws(Rule::Rule.Error) {
                 try question.read(text, repository: repository)
             } catch {
                 return .init(name: question.rawValue, fault: "it cannot be read: \(error)")
             }
-            let stated = question == .interface ? text : Swift.String(answer[end...].dropFirst())
+            let stated = question == .interface ? text : trailer
             return .init(name: question.rawValue, at: Self.moment(stated))
+        }
+
+        static func parted(_ answer: Swift.String) -> (text: Swift.String, trailer: Swift.String) {
+            guard let end = answer.lastIndex(of: "\n") else { return (answer, "") }
+            return (Swift.String(answer[..<end]), Swift.String(answer[end...].dropFirst()))
         }
 
         static func moment(_ text: Swift.String) -> Swift.Int? {
@@ -97,8 +109,7 @@
         }
 
         func linted() async throws(Rule::Rule.Error) -> Row {
-            let program = "\(try Rule::Rule.Source.Application.Executable.path())"
-            let lint = try await Rule.Application.Sweep.Lint.run([program, "codes", "lint"])
+            let lint = try await Rule.Application.Sweep.Lint.run([try Rule.Application.Sweep.Lint.program(rule), "codes", "lint"])
             guard lint.code != 0, lint.code != 1 else { return .init(name: "lint") }
             let last = (lint.err + lint.out).split(whereSeparator: \.isNewline).last.map(Swift.String.init) ?? "it ended with \(lint.code)"
             return .init(name: "lint", fault: "it does not measure: \(last)")

@@ -99,18 +99,28 @@
             !force && !relint && only.allSatisfy(\.isEmpty) && owed == 0 && !moved
         }
 
-        package func night(now: Swift.Int) -> Swift.Int {
-            let today = now - (now % 86_400 + 86_400) % 86_400
-            let start = today + night * 3_600
-            return start > now ? start - 86_400 : start
+        package func night(now: Swift.Int) -> Swift.Int? {
+            guard night >= 0, night < 24, now >= 0 else { return nil }
+            let since = now % 86_400 - night * 3_600
+            return now - (since < 0 ? since + 86_400 : since)
         }
 
         package func owesWhole(skip: Swift.Bool, lastWhole: Swift.Int?, now: Swift.Int) -> Swift.Bool {
-            !skip && night >= 0 && census && only.allSatisfy(\.isEmpty) && (lastWhole ?? Swift.Int.min) < night(now: now)
+            guard !skip, census, only.allSatisfy(\.isEmpty), let start = night(now: now) else { return false }
+            return lastWhole.map { $0 < start } ?? true
         }
 
         package static func owesFull(last: Swift.Int?, now: Swift.Int) -> Swift.Bool {
-            last.map { now - $0 >= 156 * 3_600 } ?? true
+            hours(from: last, to: now).map { $0 >= 156 } ?? true
+        }
+
+        static func text(_ seconds: Swift.Int) -> Swift.String {
+            Rule.Application.Sweep.Claim.text(seconds) ?? "\(seconds) seconds after 1970"
+        }
+
+        static func hours(from start: Swift.Int?, to now: Swift.Int) -> Swift.Int? {
+            guard let start, start >= 0 else { return nil }
+            return start < now ? (now - start) / 3_600 : 0
         }
 
         package func decide(
@@ -127,10 +137,9 @@
                 decision.skip = true
                 decision.lines.append("No head moved since the last sweep (\(record)).")
             }
-            if owesWhole(skip: decision.skip, lastWhole: lastWhole?.seconds, now: now) {
+            if owesWhole(skip: decision.skip, lastWhole: lastWhole?.seconds, now: now), let start = night(now: now) {
                 let last = lastWhole.map(\.text) ?? "no known time"
-                let start = night(now: now)
-                decision.lines.append("Whole: the last whole sweep started at \(last), before the night of \(Rule.Application.Sweep.Claim.text(start) ?? "\(start)").")
+                decision.lines.append("Whole: the last whole sweep started at \(last), before the night of \(Self.text(start)).")
                 if claimed {
                     decision.whole = true
                 } else {
@@ -138,14 +147,13 @@
                 }
             }
             let hour = (now % 86_400 + 86_400) % 86_400 / 3_600
-            if !decision.skip && !decision.whole && window >= 0 && census && (hour - window + 24) % 24 >= 3 {
+            if !decision.skip, !decision.whole, census, window >= 0, window < 24, (hour - window + 24) % 24 >= 3 {
                 decision.skip = true
                 decision.lines.append("It is \(hour):00 UTC; this sweep starts from \(window):00 to three hours later.")
             }
-            if !decision.skip && !decision.whole && every != 0 && census, let started, now - started < every * 3_600 {
+            if !decision.skip, !decision.whole, census, let started, let passed = Self.hours(from: started, to: now), passed < every {
                 decision.skip = true
-                let text = Rule.Application.Sweep.Claim.text(started) ?? "\(started)"
-                decision.lines.append("The last sweep started at \(text), less than \(every) hours ago.")
+                decision.lines.append("The last sweep started at \(Self.text(started)), less than \(every) hours ago.")
             }
             return decision
         }
@@ -155,7 +163,9 @@
             let owner = named.isEmpty ? "\(Rule.organization)/.github" : named
             do throws(Rule::Rule.Error) {
                 guard !platform.isEmpty else { throw .configuration("--platform names no platform") }
-                try Rule.Application.Compose.make(work)
+                for (option, hour) in [("--night", night), ("--window", window)] where hour < -1 || hour > 23 {
+                    throw .configuration("\(option) \(hour) is no hour from 0 to 23, and not -1 for none")
+                }
                 var last = Rule.Application.Sweep.Last(platform: platform, repository: owner, into: "\(work)/last.json")
                 try await last.run()
                 let identity = try await Self.identity(work: work)
@@ -227,7 +237,7 @@
         }
 
         static func identity(work: Swift.String) async throws(Rule::Rule.Error) -> Swift.String {
-            let end = Swift.ContinuousClock.now.advanced(by: .seconds(600))
+            let end = Swift.ContinuousClock.now + .seconds(600)
             let bare = "\(work)/rule.git"
             if !File.System.Stat.exists(at: try Rule.Application.Compose.path(bare)) {
                 let clone = try await Rule.Application.Sweep.step(

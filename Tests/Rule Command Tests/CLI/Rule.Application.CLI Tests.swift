@@ -1,6 +1,7 @@
 #if Command
     import Command
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -44,7 +45,7 @@
         }
 
         #if !os(Windows)
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `the command selected is the one that runs, with its options`() async throws {
                 let stage = try Rule.Application.Stage()
                 try stage.tool("gh", "exit 1")

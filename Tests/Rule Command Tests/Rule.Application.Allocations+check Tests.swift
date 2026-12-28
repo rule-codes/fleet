@@ -3,6 +3,7 @@
     import File_System
     import Rule
     import Rule_Counted
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     import struct Swift.String
@@ -197,7 +198,7 @@
         #expect(!manifest.contains("rule-codes/kit"))
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `a clone of a folder is taken from the repository that the folder's origin names`() async throws {
         let root = "/tmp/rule-allocations-clone-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
         defer { Rule.Application.Sweep.remove(root) }

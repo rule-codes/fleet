@@ -161,7 +161,10 @@
 
         static let dump = ["dump-symbol-graph", "--minimum-access-level", "public", "--skip-synthesized-members"]
 
-        func check(_ directory: Swift.String) async throws(Rule::Rule.Error) -> (lines: Swift.String, work: Swift.String, failed: Swift.Bool) {
+        func check(
+            _ directory: Swift.String,
+            on platform: Swift.String = Rule.Application.Compose.platformName
+        ) async throws(Rule::Rule.Error) -> (lines: Swift.String, work: Swift.String, failed: Swift.Bool) {
             let (found, checkout) = try await Rule.Application.Fork.subject(of: directory, inventory: inventory)
             var compared = found
             if !tag.isEmpty { compared.tag = tag }
@@ -195,7 +198,7 @@
             let traits = hasTraits ? Rule::Rule.Fork.Traits(dump: try await Rule.Application.Fork.dumped(clone)) : nil
             let all: Compared
             do throws(Rule::Rule.Error) {
-                all = try await compare(clone, with: package, on: sides, named: "", logs: logs)
+                all = try await compare(clone, with: package, on: sides, named: "", at: platform, logs: logs)
             } catch {
                 guard !(await Rule.Application.Fork.compiles(subject.repository.description, matching: subject.matches, comparison: "")),
                     let uncompiled = try await Rule.Application.Fork.uncompiled(clone, log: "\(logs)/original.log")
@@ -207,7 +210,7 @@
             if let traits, !traits.off.isEmpty {
                 var usual: Compared?
                 do throws(Rule::Rule.Error) {
-                    usual = try await compare(clone, with: package, on: sides, named: "-default", modules: all.modules, logs: logs)
+                    usual = try await compare(clone, with: package, on: sides, named: "-default", at: platform, modules: all.modules, logs: logs)
                 } catch {
                     guard let uncompiled = try await Rule.Application.Fork.uncompiled(clone, log: "\(logs)/original-default.log") else { throw error }
                     print("rule codes fork surface: \(subject.repository): the original does not build with its default traits alone (\(uncompiled))")
@@ -222,14 +225,13 @@
                         + "has it (\(all.symbols) upstream symbols; off by default: \(traits.off.joined(separator: ", ")))\(alone)"
                 )
             }
-            for line in Swift.Set(lines.compactMap { $0 }).sorted() { print("rule codes fork surface: \(subject.repository): \(line)") }
-            var counts: [Rule::Rule.Fork.Surface.Gap.Kind: Swift.Int] = [:]
-            for gap in gaps { counts[gap.kind, default: 0] += 1 }
+            print(Self.said(lines, of: subject.repository.description), terminator: "")
+            func count(_ kind: Rule::Rule.Fork.Surface.Gap.Kind) -> Swift.Int { gaps.count { $0.kind == kind } }
             print(
                 "rule codes fork surface: \(subject.repository)@\(subject.revision.description.prefix(12)) against \(subject.upstream) "
-                    + "\(subject.tag): \(all.symbols) upstream symbols, \(counts[.missing] ?? 0) missing, "
-                    + "\(counts[.different] ?? 0) different, \(counts[.relationship] ?? 0) relationships missing, "
-                    + "\(counts[.added] ?? 0) added, \(counts[.spi] ?? 0) SPI"
+                    + "\(subject.tag): \(all.symbols) upstream symbols, \(count(.missing)) missing, "
+                    + "\(count(.different)) different, \(count(.relationship)) relationships missing, "
+                    + "\(count(.added)) added, \(count(.spi)) SPI"
             )
             let accepted = Rule.Application.Fork.accepted(of: checkout)
             let review = accepted.review(gaps)
@@ -244,6 +246,10 @@
             return (written + readme + unfinished.lines, work, failed)
         }
 
+        static func said(_ lines: [Swift.String?], of repository: Swift.String) -> Swift.String {
+            Swift.Set(lines.compactMap { $0 }).sorted().map { "rule codes fork surface: \(repository): \($0)\n" }.joined()
+        }
+
         private typealias Modules = (upstream: Swift.Set<Swift.String>, fork: Swift.Set<Swift.String>)
 
         private typealias Compared = (gaps: [Rule::Rule.Fork.Surface.Gap], symbols: Swift.Int, line: Swift.String?, modules: Modules)
@@ -253,6 +259,7 @@
             with package: Swift.String,
             on sides: (upstream: Rule::Rule.Fork.Surface.Side, fork: Rule::Rule.Fork.Surface.Side),
             named suffix: Swift.String,
+            at platform: Swift.String,
             modules: Modules? = nil,
             logs: Swift.String
         ) async throws(Rule::Rule.Error) -> Compared {
@@ -261,11 +268,21 @@
             let ours = try await graphs(of: package, named: "fork\(suffix)", side: sides.fork, modules: modules?.fork, logs: logs)
             sides.upstream.groups = Rule::Rule.Fork.Surface.groups(of: theirs, text: Self.text)
             sides.fork.groups = Rule::Rule.Fork.Surface.groups(of: ours, text: Self.text)
-            let version = try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in try Self.minimum(of: package) }
-            let offered = version.map { Rule::Rule.Fork.Surface.Offered(of: theirs, beside: ours, at: $0) }
-            let gaps = Rule::Rule.Fork.Surface.gaps(upstream: offered?.graphs ?? theirs, fork: ours, sides: sides)
+            let version = try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in try Self.minimum(of: package, on: platform) }
+            let judged = Self.judged(theirs, beside: ours, on: sides, at: version)
             let symbols = Swift.Set(theirs.flatMap { $0.symbols.filter { !$0.isSynthesized }.map(\.identifier) }).count
-            return (gaps, symbols, offered?.line, (.init(theirs.map(\.module)), .init(ours.map(\.module))))
+            return (judged.gaps, symbols, judged.line, (.init(theirs.map(\.module)), .init(ours.map(\.module))))
+        }
+
+        static func judged(
+            _ theirs: [Compiler.Symbol.Graph],
+            beside ours: [Compiler.Symbol.Graph],
+            on sides: (upstream: Rule::Rule.Fork.Surface.Side, fork: Rule::Rule.Fork.Surface.Side),
+            at version: Version::Version.Tools?
+        ) -> (gaps: [Rule::Rule.Fork.Surface.Gap], line: Swift.String?) {
+            guard let version else { return (Rule::Rule.Fork.Surface.gaps(upstream: theirs, fork: ours, sides: sides), nil) }
+            let offered = Rule::Rule.Fork.Surface.Offered(of: theirs, beside: ours, at: version)
+            return (Rule::Rule.Fork.Surface.gaps(upstream: offered.graphs, fork: ours, sides: sides), offered.line)
         }
 
         private func uncompared(
@@ -292,8 +309,11 @@
             )
         }
 
-        static func minimum(of package: Swift.String) throws(Rule::Rule.Error) -> Version::Version.Tools? {
-            guard Rule.Application.Compose.platformName == "macos" else { return nil }
+        static func minimum(
+            of package: Swift.String,
+            on platform: Swift.String = Rule.Application.Compose.platformName
+        ) throws(Rule::Rule.Error) -> Version::Version.Tools? {
+            guard platform == "macos" else { return nil }
             let member = try Rule::Rule.Composition.Member(checkout: File.Directory(try Rule.Application.Compose.path(package)))
             return member.manifest.platforms?.first { $0.platform == .macOS }?.version
         }

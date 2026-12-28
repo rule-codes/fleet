@@ -58,7 +58,8 @@
 
         static func packages(of original: Swift.String) -> [Swift.String] {
             var folders = [""]
-            var next = Rule.Application.Fork.Surface.entries(of: original).filter { $0.lowercased().contains("benchmark") }[...]
+            let named = Rule.Application.Fork.Surface.entries(of: original).filter { $0.lowercased().contains("benchmark") }
+            var next = named[...]
             while let folder = next.popFirst() {
                 let path = "\(original)/\(folder)"
                 if Rule.CI.Command.text(atPath: "\(path)/Package.swift") != nil { folders.append(folder) }

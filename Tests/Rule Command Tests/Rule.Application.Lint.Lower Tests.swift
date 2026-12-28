@@ -4,6 +4,7 @@
     import Git_Client
     import Rule
     import Rule_Compare
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -42,7 +43,7 @@
                 return fixture
             }
 
-            @Test(.timeLimit(.minutes(1))) func `a committed function is noted with the candidate of a package taken`() async throws {
+            @Test(.hang) func `a committed function is noted with the candidate of a package taken`() async throws {
                 let fixture = try Self.fixture()
                 defer { try? fixture.root.delete.recursive() }
                 try Fixture.write(Self.resolved, to: "Package.resolved", in: fixture.checkout)
@@ -61,7 +62,7 @@
                 )
             }
 
-            @Test(.timeLimit(.minutes(1))) func `census is not asked about a function that a generator wrote`() async throws {
+            @Test(.hang) func `census is not asked about a function that a generator wrote`() async throws {
                 let fixture = try Fixture()
                 defer { try? fixture.root.delete.recursive() }
                 try File.Directory(File.Path("\(fixture.checkout)/Sources/A/Generated")).create.recursive()
@@ -76,7 +77,7 @@
                 #expect(lower == Rule.Application.Lint.Lower())
             }
 
-            @Test(.timeLimit(.minutes(1))) func `a census that does not answer is one line and no note`() async throws {
+            @Test(.hang) func `a census that does not answer is one line and no note`() async throws {
                 let fixture = try Self.fixture()
                 defer { try? fixture.root.delete.recursive() }
                 try Fixture.write(Self.resolved, to: "Package.resolved", in: fixture.checkout)

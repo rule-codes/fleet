@@ -2,6 +2,7 @@
     import File_System
     import Process
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Synchronization
     import Testing
     import Thread
@@ -84,7 +85,7 @@
                 #expect(try Baseline.parents(of: first, from: remote, at: "\(directory.path)/first") == [])
             }
 
-            @Test(.timeLimit(.minutes(1))) func `a remote that refuses the connection is tried again and then unmeasured`() async {
+            @Test(.hang) func `a remote that refuses the connection is tried again and then unmeasured`() async {
                 let error = await #expect(throws: Rule.Error.self) {
                     _ = try await Baseline.revision(
                         for: "0123456789abcdef0123456789abcdef01234567",
@@ -100,7 +101,7 @@
                 #expect("\(error.map { "\($0)" } ?? "")".contains("(\(Rule.Inventory.attempts) attempts)"))
             }
 
-            @Test(.timeLimit(.minutes(1))) func `a remote that answers is read, and a first commit has no baseline`() async throws {
+            @Test(.hang) func `a remote that answers is read, and a first commit has no baseline`() async throws {
                 let directory = try Self.temporary()
                 defer { try? directory.delete.recursive() }
                 let remote = "\(directory.path)/remote"
@@ -126,7 +127,7 @@
                 #expect(Baseline.address(of: .init(owner: "rule-codes", name: "example")) == "https://github.com/rule-codes/example.git")
             }
 
-            @Test(.timeLimit(.minutes(1))) func `a baseline reads the dependency checkouts of the head, so that a finding counts the same at both`() throws {
+            @Test(.hang) func `a baseline reads the dependency checkouts of the head, so that a finding counts the same at both`() throws {
                 let directory = try Self.temporary()
                 defer { try? directory.delete.recursive() }
                 let base = "\(directory.path)"

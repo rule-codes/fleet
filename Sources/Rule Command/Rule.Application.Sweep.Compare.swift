@@ -70,7 +70,7 @@
                     try Rule.Application.Compose.write(json.serialize() + "\n", at: "\(sweeps)/\(file)")
                     files.append(file)
                 }
-                let dependents = comparisons.first?.dependents ?? []
+                let dependents = comparisons.prefix(1).flatMap(\.dependents)
                 for dependent in dependents {
                     print("\(dependent.owner)/\(dependent.name): \(dependent.outcome)\(dependent.reason.map { " (\($0))" } ?? "")")
                 }
@@ -85,14 +85,16 @@
         }
 
         static func json(_ comparison: Sweep::Sweep.Comparison, together: [Sweep::Sweep.Comparison] = []) -> JSON {
+            var members = [("passed", JSON.bool(comparison.passed))]
+            if let object = comparison.json.object { members += object.map { ($0.key, $0.value) } }
+            guard !together.isEmpty else { return .object(members) }
             let set = together.map { each in
                 JSON.object([
                     ("repository", .string("\(each.owner)/\(each.name)")), ("before", .string(each.before.description)),
                     ("after", .string(each.after.description)),
                 ])
             }
-            let members = (comparison.json.object ?? []).map { ($0.key, $0.value) }
-            return .object([("passed", .bool(comparison.passed))] + members + (set.isEmpty ? [] : [("together", .array(set))]))
+            return .object(members + [("together", .array(set))])
         }
 
         func comparisons() throws(Rule::Rule.Error) -> [Sweep::Sweep.Comparison] {

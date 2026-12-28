@@ -245,9 +245,13 @@
                 case "$*" in *dump-package*) [ -e "$ANSWERS/dump" ] && cat "$ANSWERS/dump" || exit 1;; esac
                 """
 
-            private static func upstream(_ manifest: Swift.String, tag: Swift.String = "1.0.0") async throws -> (stage: Rule.Application.Stage, head: Swift.String) {
+            private static func upstream(
+                _ manifest: Swift.String,
+                tag: Swift.String = "1.0.0",
+                faked: Swift.Bool = true
+            ) async throws -> (stage: Rule.Application.Stage, head: Swift.String) {
                 let stage = try Rule.Application.Stage()
-                try stage.tool("swift", Self.swift)
+                if faked { try stage.tool("swift", Self.swift) }
                 if !manifest.isEmpty { try stage.write(manifest, to: "upstream/Package.swift") }
                 try stage.write("public struct Kept {}\n", to: "upstream/Sources/M/M.swift")
                 return (stage, try await stage.repository("upstream", tags: [tag]))
@@ -255,7 +259,12 @@
 
             @Test(.hang)
             func `a fork's standing takes its upstream's default traits and its API at the baseline`() async throws {
-                let (stage, head) = try await Self.upstream(#"let package = Package(name: "m", traits: [.default(enabledTraits: ["A"])])"#)
+                let manifest = """
+                    // swift-tools-version: 6.2
+                    import PackageDescription
+                    let package = Package(name: "m", traits: [.default(enabledTraits: ["A"]), "A"], targets: [.target(name: "M")])
+                    """
+                let (stage, head) = try await Self.upstream(manifest, faked: false)
                 try stage.write("## What is kept from it\n\n- `Sources/M`: the same\n", to: "fork/README.md")
                 try stage.write("public struct Kept {}\n", to: "fork/Sources/M/M.swift")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String, head = head as Swift.String] in
@@ -272,7 +281,8 @@
                     #expect(whole.standing.defaults == ["A"])
                     let expected = Rule::Rule.Source.Surface.upstream(
                         of: [(path: "Sources/M/M.swift", text: "public struct Kept {}\n")],
-                        beside: ["Package.swift", "Sources/M/M.swift"]
+                        beside: ["Package.swift", "Sources/M/M.swift"],
+                        in: ["Sources/M": "M"]
                     )
                     var surface = try #require(whole.standing.upstream)
                     #expect(surface.kept == ["Sources/M/M.swift"])
@@ -290,6 +300,45 @@
                     let atom = Rule::Rule.Repository.Standing(kind: "atom")
                     #expect(Rule.Application.Fork.standing(atom, of: .init(repository: repository), at: root).standing == atom)
                     #expect(Rule.Application.Fork.standing(fork, of: nil, at: root).line == nil)
+                }
+            }
+
+            @Test(.hang)
+            func `what the upstream declares in a target at a path of its own passes, and what the fork adds does not`() async throws {
+                let manifest = """
+                    // swift-tools-version: 6.2
+                    import PackageDescription
+                    let package = Package(name: "m", targets: [
+                        .target(name: "Kit", path: "Kit/Code"),
+                        .testTarget(name: "Kit Tests", dependencies: ["Kit"], path: "Kit/Checks"),
+                    ])
+                    """
+                let original = "import Foundation\npublic struct Kit {\n    let serverPath: String\n}\n"
+                let changed = "import Foundation\npublic struct Kit {\n    let serverPath: String\n    let added: String\n}\n"
+                let stage = try Rule.Application.Stage()
+                for side in ["upstream", "fork"] {
+                    try stage.write(manifest, to: "\(side)/Package.swift")
+                    try stage.write("struct Checked {}\n", to: "\(side)/Kit/Checks/C.swift")
+                }
+                try stage.write(original, to: "upstream/Kit/Code/K.swift")
+                try stage.write(changed, to: "fork/Kit/Code/K.swift")
+                let head = try await stage.repository("upstream")
+                await #expect(processExitsWith: .success) { [root = stage.root as Swift.String, head = head as Swift.String, changed = changed as Swift.String] in
+                    try Rule.Application.Stage.enter(root)
+                    let row = Rule::Rule.Inventory.Row(
+                        repository: .init(owner: "rule-forks", name: "a-m"),
+                        upstream: "file://\(root)/upstream",
+                        baseline: head
+                    )
+                    let found = Rule.Application.Fork.standing(.init(kind: "fork"), of: row, at: "\(root)/fork")
+                    let surface = try #require(found.standing.upstream)
+                    #expect(surface.folders == ["Kit/Code": "Kit"])
+                    #expect(surface.imports == ["Kit": ["Foundation"]])
+                    let page = Rule::Rule.Source.Surface.Page(path: "Kit/Code/K.swift", text: changed)
+                    #expect(page.passes(rule: "foundation import", line: 1, column: 1, in: surface))
+                    #expect(page.passes(rule: "raw concept", line: 3, column: 9, in: surface))
+                    #expect(!page.passes(rule: "raw concept", line: 4, column: 9, in: surface))
+                    #expect(try Rule.Application.Fork.Own.sources(of: "\(root)/fork").map(\.path) == ["Kit/Code/K.swift"])
                 }
             }
 

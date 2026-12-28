@@ -105,8 +105,6 @@
             return owners.isEmpty ? organizations : owners
         }
 
-        package static let slack = 5
-
         package static let query = """
             query($org: String!, $endCursor: String) { organization(login: $org) { \
             repositories(first: 100, after: $endCursor, privacy: PUBLIC, isArchived: false) { \
@@ -145,8 +143,7 @@
 
                 default:
                     if character.value < 0x20 {
-                        let digits = Swift.String(character.value, radix: 16)
-                        quoted += "\\u" + Swift.String(repeating: "0", count: 4 - digits.count) + digits
+                        quoted += (character.value < 0x10 ? "\\u000" : "\\u00") + Swift.String(character.value, radix: 16)
                     } else {
                         quoted.unicodeScalars.append(character)
                     }
@@ -157,9 +154,9 @@
 
         package static func entries(_ entries: [Entry], at: Swift.String) -> [Entry] {
             var asked: [Swift.String: Swift.String] = [:]
-            for pair in at.split(separator: " ") {
-                guard let sign = pair.firstIndex(of: "@") else { continue }
-                asked[pair[..<sign].lowercased()] = Swift.String(pair[pair.index(after: sign)...])
+            for pair in at.split(separator: " ") where pair.contains("@") {
+                let name = pair.prefix { $0 != "@" }
+                asked[name.lowercased()] = Swift.String(pair.dropFirst(name.count).dropFirst())
             }
             return entries.map { entry in
                 asked[entry.name.lowercased()].map { Entry(name: entry.name, owner: entry.owner, sha: $0, description: entry.description) } ?? entry
@@ -170,7 +167,7 @@
             let held = Swift.Set(names)
             let unknown = only.filter { !held.contains($0) }
             guard !unknown.isEmpty else { return }
-            let spelled = Dictionary(names.map { ($0.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+            let spelled = Swift.Dictionary(names.map { ($0.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
             let meant = unknown.compactMap { name in spelled[name.lowercased()].map { "\(name) (it is \($0))" } }
             guard meant.isEmpty else { throw .configuration("--only spells a repository otherwise: \(meant.joined(separator: ", "))") }
             guard unknown.count < only.count else {
@@ -180,7 +177,7 @@
         }
 
         package static func complete(read: Swift.Int, total: Swift.Int) -> Swift.Bool {
-            read >= total - slack
+            total <= 5 || read >= total - 5
         }
 
         package mutating func run() async throws(Rule::Rule.Error) {
@@ -199,13 +196,14 @@
                         "--jq", ".data.organization.repositories.nodes[] | {name, description, sha: (.defaultBranchRef.target.oid // \"\")}",
                     ])
                     let lines = try Self.parse(nodes)
-                    read += lines.count
+                    read &+= lines.count
                     entries += Self.entries(lines: lines, organization: organization)
                     let counted = try await Self.gh([
                         "api", "graphql", "-f", "org=\(organization)", "-f", "query=\(Self.count)",
                         "--jq", ".data.organization.repositories.totalCount",
                     ])
-                    total += Swift.Int(counted.split(separator: "\n").first.map(Swift.String.init) ?? "") ?? 0
+                    let sum = total.addingReportingOverflow(counted.split(separator: "\n").first.flatMap { Swift.Int($0) } ?? 0)
+                    total = sum.overflow ? .max : sum.partialValue
                 }
                 if list.isEmpty { try Self.check(Rule.Application.Sweep.Part.names([only ?? ""]), among: entries.map(\.name)) }
                 try Rule.Application.Compose.make(Self.directory(of: into))
@@ -213,10 +211,10 @@
                 print("\(entries.count) public repositories")
                 for pair in at.split(separator: " ") { print(pair.split(separator: "@", maxSplits: 1).joined(separator: " at ")) }
                 if output {
-                    let started = Rule.Application.Sweep.Claim.text(Swift.Int(Time.Instant.realtime().seconds)) ?? ""
+                    let started = Rule.Application.Sweep.Claim.text(Swift.Int(Time.Instant.realtime().seconds)).map { "started=\($0)" }
                     let pinned = try Self.pinned(pins, entries: list.isEmpty ? entries : try await tools())
                     for (name, sha) in pinned { print("\(name) at \(sha)") }
-                    try Rule.Application.Sweep.output(["started=\(started)"] + pinned.map { "\($0.name)=\($0.sha)" })
+                    try Rule.Application.Sweep.output([started].compactMap(\.self) + pinned.map { "\($0.name)=\($0.sha)" })
                 }
                 code = Self.complete(read: read, total: total) ? 0 : 1
                 if code == 1 { Console.Output.error("read \(read) of \(total) repositories\n") }
@@ -230,9 +228,9 @@
         package static func pinned(_ pins: [Swift.String], entries: [Entry]) throws(Rule::Rule.Error) -> [(name: Swift.String, sha: Swift.String)] {
             let pushed = Swift.Dictionary(entries.map { ($0.name, $0.sha) }, uniquingKeysWith: { first, _ in first })
             return try pins.map { pin throws(Rule::Rule.Error) in
-                let parts = pin.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map(Swift.String.init)
-                let name = parts[0]
-                if parts.count == 2, !parts[1].isEmpty { return (name, parts[1]) }
+                let name = Swift.String(pin.prefix { $0 != "=" })
+                let stated = Swift.String(pin.dropFirst(name.count).dropFirst())
+                guard stated.isEmpty else { return (name, stated) }
                 guard let sha = pushed[name] else {
                     throw .configuration("--pin \(name): no public repository has that name")
                 }
@@ -242,7 +240,7 @@
 
         static func directory(of file: Swift.String) -> Swift.String {
             guard let slash = file.lastIndex(of: "/") else { return "." }
-            return Swift.String(file[file.startIndex..<slash])
+            return Swift.String(file[..<slash])
         }
 
         static func parse(_ text: Swift.String) throws(Rule::Rule.Error) -> [JSON] {
@@ -258,20 +256,9 @@
         }
 
         static func gh(_ arguments: [Swift.String]) async throws(Rule::Rule.Error) -> Swift.String {
-            try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
-                let output: Process.Output
-                do throws(Process.Error) {
-                    output = try Process.Spawn.run(
-                        .init(executable: "/usr/bin/env", arguments: ["gh"] + arguments, stdout: .pipe, stderr: .pipe)
-                    )
-                } catch {
-                    throw .process("cannot run gh: \(error)")
-                }
-                guard case .exited(0) = output.status else {
-                    throw .process("gh failed: \(Swift.String(decoding: output.stderr ?? [], as: Swift.UTF8.self))")
-                }
-                return Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self)
-            }
+            let run = try await Rule.Application.Sweep.Lint.run(["gh"] + arguments)
+            guard run.code == 0 else { throw .process("gh failed: \(run.err)") }
+            return run.out
         }
     }
 #endif

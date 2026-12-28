@@ -133,7 +133,6 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/version", branch: "main", traits: ["Parser"]),
         .package(url: "https://github.com/rule-codes/guidance", branch: "main"),
         .package(url: "https://github.com/rule-codes/markdown", branch: "main"),
-        .package(url: "https://github.com/rule-codes/plist", branch: "main"),
     ],
     targets: [
         .target(
@@ -1145,7 +1144,6 @@ let package = Package(
             dependencies: [
                 .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
-                .product(name: "Plist", package: "plist", condition: .when(traits: ["Command"])),
                 .product(name: "Either", package: "either", condition: .when(traits: ["Command"])),
                 .product(name: "Diagnostic", package: "diagnostic", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Readme"),
@@ -1251,6 +1249,9 @@ let package = Package(
         .testTarget(
             name: "Rule Command Tests",
             dependencies: [
+                .target(name: "Rule Conformance"),
+                .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
+                .product(name: "Process Current", package: "process", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Trap"),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Fork"),

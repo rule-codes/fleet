@@ -36,7 +36,7 @@
                 head: Release.head(),
                 asset: asset,
                 commits: asset.flatMap(Release.commits(of:)),
-                held: Self.held(at: Self.installed())
+                held: Self.held(at: Self.installed(as: Swift.CommandLine.arguments.first))
             )
             for line in lines { print(line) }
         }

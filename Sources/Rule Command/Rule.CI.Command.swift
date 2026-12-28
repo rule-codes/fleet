@@ -22,7 +22,7 @@
         package static var configuration: Command::Command.Configuration {
             .init(
                 name: "ci",
-                abstract: "Operate the reabsorbed Rule.CI domain.",
+                abstract: "Check a package: package validate, the .gitignore generator, source.",
                 discussion: Source.usage
             )
         }

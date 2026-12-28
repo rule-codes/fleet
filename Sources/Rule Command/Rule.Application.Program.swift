@@ -25,7 +25,7 @@
                     Command::Command.Subcommand.Case(
                         "codes",
                         help: .init(abstract: "Operate the code fleet: compose, lint and ci."),
-                        initial: { .lint(.init()) },
+                        initial: { .init(Rule.Application.Lint()) },
                         map: Self.codes
                     )
                     Command::Command.Subcommand.Case(

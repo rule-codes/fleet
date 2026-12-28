@@ -85,9 +85,9 @@
                             for name in alpha beta; do printf '{"name":"%s","state":"notrun","detail":"the build was killed (round 1); it may have run out of memory"}\n' $name; done > composed/results.jsonl
                             exit 1
                         fi
-                        sleep 3
+                        sleep 15
                         """#,
-                    deadline: 303
+                    deadline: 315
                 )
                 let details = results.values.map(\.detail)
                 #expect(details.count == 2)

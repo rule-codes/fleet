@@ -10,7 +10,7 @@
     import Process_Current
     import Product_Macro
     package import Rule
-    internal import Plist
+    import Time
 
     extension Rule.Application.Sweep {
         @Memberwise
@@ -59,7 +59,7 @@
         package static func waits(for platform: Swift.String, kind: Swift.String, starts: [(platform: Swift.String, at: Swift.String)], now: Swift.Int) -> Swift.String? {
             for start in starts where start.platform != platform {
                 guard let since = seconds(start.at) else { continue }
-                if now - since < 3_600 {
+                if Swift.Duration.seconds(now) - .seconds(since) < .seconds(3_600) {
                     return "The whole \(start.platform) sweep started at \(start.at), less than an hour ago, on the same \(kind) runners: this whole sweep waits for a later census run."
                 }
             }
@@ -74,14 +74,20 @@
             } catch {
                 return nil
             }
-            return value.date.daysSinceUnixEpoch * 86_400 + value.hour * 3_600 + value.minute * 60 + value.second - value.offset.seconds
+            return Swift.Int(exactly: value.instant.seconds)
         }
 
         package static func text(_ seconds: Swift.Int) -> Swift.String? {
-            Plist.XML.format(date: Double(seconds - Plist.XML.appleReferenceEpochOffset))
+            do throws(ISO.`8601`.`1`.DateTime.Error) {
+                return ISO.`8601`.`1`.DateTime.Formatter.format(try .init(Time.Instant(secondsSinceUnixEpoch: Swift.Int64(seconds))))
+            } catch {
+                return nil
+            }
         }
 
-        static let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+        static let months = [
+            "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+        ]
 
         package static func date(headers: Swift.String) -> Swift.Int? {
             for line in headers.split(whereSeparator: \.isNewline) {
@@ -89,24 +95,30 @@
                 let words = line.dropFirst(5).split(separator: " ").map(Swift.String.init)
                 guard words.count == 6,
                     let day = Swift.Int(words[1]),
-                    let month = months.firstIndex(of: words[2].lowercased()),
+                    let month = months[words[2].lowercased()],
                     let year = Swift.Int(words[3])
                 else { return nil }
                 let time = words[4].split(separator: ":").compactMap { Swift.Int($0) }
                 guard time.count == 3 else { return nil }
-                let digits = { (value: Swift.Int, count: Swift.Int) -> Swift.String in
-                    let text = Swift.String(value)
-                    return Swift.String(repeating: "0", count: max(0, count - text.count)) + text
+                do throws(ISO.`8601`.`1`.DateTime.Error) {
+                    let value = try ISO.`8601`.`1`.DateTime(
+                        year: year,
+                        month: month,
+                        day: day,
+                        hour: time[0],
+                        minute: time[1],
+                        second: time[2]
+                    )
+                    return Swift.Int(exactly: value.instant.seconds)
+                } catch {
+                    return nil
                 }
-                return seconds(
-                    "\(digits(year, 4))-\(digits(month + 1, 2))-\(digits(day, 2))T\(digits(time[0], 2)):\(digits(time[1], 2)):\(digits(time[2], 2))Z"
-                )
             }
             return nil
         }
 
         package mutating func run() async throws(Rule::Rule.Error) {
-            let repository = self.repository.isEmpty ? (Environment.read("GITHUB_REPOSITORY") ?? "") : self.repository
+            let repository = self.stated
             guard !kind.isEmpty, !platform.isEmpty, !repository.isEmpty else {
                 Console.Output.error("rule codes sweep claim: --kind, --platform and a repository are needed\n")
                 Process.Exit.normal(2)
@@ -115,11 +127,14 @@
         }
 
         package mutating func claimed() async -> Swift.Bool {
-            let repository = self.repository.isEmpty ? (Environment.read("GITHUB_REPOSITORY") ?? "") : self.repository
-            return await claim(in: repository) == 0
+            await claim(in: stated) == 0
         }
 
-        private func claim(in repository: Swift.String) async -> Swift.Int32 {
+        private var stated: Swift.String {
+            repository.isEmpty ? Environment.read("GITHUB_REPOSITORY") ?? "" : repository
+        }
+
+        func claim(in repository: Swift.String, clock: some Swift.Clock<Swift.Duration> = Swift.ContinuousClock()) async -> Swift.Int32 {
             let directory = "repos/\(repository)/contents/starts/\(kind)"
             for attempt in 1...5 {
                 let listing = await Self.gh(["api", "-i", "\(directory)?ref=\(branch)"])
@@ -168,32 +183,22 @@
                     print("Claimed the whole \(platform) sweep's start on the \(kind) runners at \(stamp).")
                     return 0
                 }
-                do { try await Swift.ContinuousClock().sleep(for: .seconds(attempt * 2)) } catch {}
+                do { try await clock.sleep(for: .seconds(attempt * 2)) } catch {}
             }
             print("The claim could not be written; the whole sweep goes on without one.")
             return 0
         }
 
         static func split(_ text: Swift.String) -> (headers: Swift.String, body: Swift.String) {
-            let normal = text.replacing("\r\n", with: "\n")
+            let normal = Swift.String(text.map { $0 == "\r\n" ? "\n" : $0 })
             guard let blank = normal.firstRange(of: "\n\n") else { return (normal, "") }
-            return (Swift.String(normal[normal.startIndex..<blank.lowerBound]), Swift.String(normal[blank.upperBound...]))
+            return (Swift.String(normal[..<blank.lowerBound]), Swift.String(normal[blank.upperBound...]))
         }
 
-        static func gh(_ arguments: [Swift.String]) async -> (code: Swift.Int32, out: Swift.String) {
+        static func gh(_ arguments: [Swift.String]) async -> (code: Swift.Int, out: Swift.String) {
             do throws(Rule::Rule.Error) {
-                return try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
-                    let output: Process.Output
-                    do throws(Process.Error) {
-                        output = try Process.Spawn.run(
-                            .init(executable: "/usr/bin/env", arguments: ["gh"] + arguments, stdout: .pipe, stderr: .pipe)
-                        )
-                    } catch {
-                        throw .process("cannot run gh: \(error)")
-                    }
-                    let code: Swift.Int32 = if case .exited(let value) = output.status { Swift.Int32(value) } else { -1 }
-                    return (code, Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self))
-                }
+                let run = try await Rule.Application.Sweep.Lint.run(["gh"] + arguments)
+                return (run.code, run.out)
             } catch {
                 return (-1, "")
             }

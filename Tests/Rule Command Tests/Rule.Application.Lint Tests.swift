@@ -37,12 +37,9 @@
         let command = try Command.parse(
             Rule.Application.CLI.self,
             from: ["lint", "--fix"],
-            initial: .lint(.init())
+            initial: .init(Rule.Application.Lint())
         )
-        guard case .lint(let lint) = command else {
-            Issue.record("rule codes lint parsed as another verb")
-            return
-        }
+        let lint = try #require(command.step as? Rule.Application.Lint)
         #expect(lint.fix)
     }
 

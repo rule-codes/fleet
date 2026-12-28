@@ -138,6 +138,8 @@
                 #expect(ended.err.isEmpty)
                 #expect(try fleet.stage.exists("composition/packages/alpha/Package.swift"))
                 #expect(try !fleet.stage.exists("composition/packages/beta-more"))
+                let without = try await fleet.stage.run("compose", "alpha", "beta", "--without-executables", "alpha")
+                #expect(without.out.contains("\(into): 2 packages, 2 with tests, 0 executables\n"))
             }
 
             @Test
@@ -226,6 +228,18 @@
                 #expect(try fleet.stage.text("composition/crashes.jsonl").isEmpty)
                 let first = try fleet.stage.text("composition/results.jsonl").split(separator: "\n").first
                 #expect(try JSON.parse(Swift.String(first ?? ""))["platform"] == "wasm")
+            }
+
+            @Test
+            func `a repository left out for a target of another stays out when that other leaves too`() async throws {
+                let fleet = try Fleet.made()
+                try fleet.package("alpha")
+                try fleet.package("alpha-more", targets: [#".target(name: "Alpha")"#])
+                try fleet.package("gamma")
+                try await fleet.swift("fails alpha Sources/Alpha/Alpha.swift broken")
+                let ended = try await fleet.stage.run("compose", "alpha", "alpha-more", "gamma", "--build", exit: 1)
+                #expect(ended.out.contains("round 1: 2 packages, the build ended with "))
+                #expect(ended.out.contains("round 2: 1 packages, the build ended with "))
             }
 
             @Test
@@ -418,6 +432,7 @@
                 #expect(ended.out.contains("layer of 7 built alone; 6 packages left out so far\n"))
                 #expect(ended.out.contains("round 4: 4 packages, the build ended with "))
                 #expect(try fleet.stage.exists("composition/logs/alone-crash-2.log"))
+                #expect(try fleet.stage.text("composition/tests.jsonl").split(separator: "\n").contains(#"{"name":"tests","modules":[]}"#))
             }
 
             @Test
@@ -459,7 +474,7 @@
                     if [ -e again ]; then weigh Alpha 3 b; else : > again; weigh Alpha 1 a; weigh Beta 2 c; fails beta "Tests/Beta Tests/A.swift" torn; fi
                     """
                 )
-                try fleet.stage.write(#"{"time.swift-frontend.Alpha-A.swift.user": 9}"#, to: "composition/statistics/old.json")
+                try fleet.stage.write(#"{"time.swift-frontend.Alpha_Tests-A.swift.user": 9}"#, to: "composition/statistics/old.json")
                 _ = try await fleet.stage.run("compose", "alpha", "beta", "--build", "--weigh", exit: 1)
                 let expected = [
                     #"{"name":"alpha","modules":[{"module":"Alpha","milliseconds":3000}]}"#, #"{"name":"beta","modules":[{"module":"Beta","milliseconds":2000}]}"#,
@@ -492,11 +507,25 @@
             }
 
             @Test
-            func `a folder of weights that cannot be made is left out`() throws {
+            func `--weigh says which weights it leaves out`() async throws {
+                let fleet = try Fleet.made()
+                try fleet.package("alpha")
+                try await fleet.swift("mkdir -p statistics/odd.json")
+                let odd = try await fleet.stage.run("compose", "alpha", "--build", "--weigh")
+                #expect(odd.out.contains("the weights of odd.json are left out: "))
+                try await fleet.swift("rm -rf statistics; : > statistics")
+                let none = try await fleet.stage.run("compose", "alpha", "--build", "--weigh")
+                #expect(none.out.contains("the weights of this round are left out: "))
+            }
+
+            @Test
+            func `the folder of weights is made, and one that cannot be made is left out`() throws {
                 let stage = try Stage()
                 try stage.write("", to: "file")
                 var counted: Swift.Set<Swift.String> = []
                 #expect(Compose.measured(in: "\(stage.root)/file", counted: &counted).isEmpty)
+                #expect(Compose.measured(in: "\(stage.root)/new", counted: &counted).isEmpty)
+                #expect(try stage.exists("new"))
                 #expect(counted.isEmpty)
             }
 
@@ -547,7 +576,8 @@
                 #expect(results.last == "gamma notrun: it takes \(Compose.Reading.unreadable)")
                 _ = try await fleet.stage.run("compose", "alpha", "beta", "gamma", "--build", "--with-tests", "beta")
                 #expect(try fleet.results == ["beta green: it builds; its tests were not run"])
-                _ = try await fleet.stage.run("compose", "beta", "gamma", "--build", exit: 1)
+                let ended = try await fleet.stage.run("compose", "beta", "gamma", "--build", exit: 1)
+                #expect(ended.out.contains("left out: gamma: it takes \(Compose.Reading.unreadable)\n"))
                 #expect(try fleet.results == ["beta green: it builds; its tests were not run", "gamma notrun: it takes \(Compose.Reading.unreadable)"])
             }
 
@@ -654,7 +684,7 @@
             @Test
             func `a line of xcodebuild with no project, or one cut short, names none`() {
                 let lines = [
-                    "The following build commands failed:", "\tLd normal", "\tLd (in target 'A' from project ')", "\tLd (in target 'A' from project 'a",
+                    "The following build commands failed:", "\tLd normal", "\tLd (for 'c')", "\tLd (in target 'A' from project ')", "\tLd (in target 'A' from project 'a",
                     "\tLd (in target 'A' from project 'b')",
                 ]
                 #expect(Compose.failedCommands(in: lines.joined(separator: "\n")).map(\.project) == ["b"])
@@ -731,7 +761,7 @@
                 let stage = try Stage()
                 let directory = File.Directory(try Compose.path(stage.root))
                 let late = try await Compose().run(
-                    ["sh", "-c", "while :; do echo x; sleep 1; done"],
+                    ["sh", "-c", "echo x; sleep 60"],
                     shown: "loop",
                     in: directory,
                     log: "\(stage.root)/late",

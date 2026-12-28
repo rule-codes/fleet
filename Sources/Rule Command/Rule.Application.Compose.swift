@@ -442,10 +442,8 @@
         static func blocking<Value: Sendable>(
             _ work: @escaping @Sendable () throws(Rule::Rule.Error) -> Value
         ) async throws(Rule::Rule.Error) -> Value {
-            let executor = Thread::Thread.Executor()
-            defer { executor.shutdown() }
             do throws(Either<Thread::Thread.Actor.Error, Rule::Rule.Error>) {
-                return try await Thread::Thread.Actor(executor: executor).run { _ throws(Rule::Rule.Error) in try work() }
+                return try await Thread::Thread.Actor(executor: Thread::Thread.Executor()).run { _ throws(Rule::Rule.Error) in try work() }
             } catch {
                 throw refusal(error)
             }

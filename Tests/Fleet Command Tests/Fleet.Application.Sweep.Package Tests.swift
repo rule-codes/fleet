@@ -324,7 +324,7 @@
                     import Foundation
                     import PackageDescription
 
-                    Thread.sleep(forTimeInterval: 90)
+                    Thread.sleep(forTimeInterval: 3600)
                     let package = Package(name: "slow", targets: [.target(name: "Slow")])
                     """,
                     at: "\(root)/Package.swift"
@@ -342,7 +342,9 @@
                     at: "\(work)/plan.json"
                 )
 
-                var run = try Run(.init(platform: "linux-default", part: "linux-default-01", work: work, deadline: 30))
+                var run = try Run(.init(platform: "linux-default", part: "linux-default-01", work: work, deadline: 3600))
+                let log = File.Path("\(work)/logs/slow.resolve.log")
+                run.now = { [end = run.end] in File.System.Stat.exists(at: log) ? end : end - .seconds(2) }
                 try await run.go()
                 #expect(run.results.map(\.state) == [.notrun])
                 #expect(run.results.map(\.detail) == ["the group's deadline came during resolve"])

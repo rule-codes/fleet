@@ -2,6 +2,7 @@
     package import Command
     import Console
     import File_System
+    import Kernel
     import Package_Manager
     import Package_Manager_Model
     import Process
@@ -118,12 +119,15 @@
             limits: Swift.Bool = false,
             forked: Swift.Bool = false,
             part: [Swift.String] = [],
+            width: Swift.Int = Self.width,
             windows: Swift.Bool = Self.isWindows
         ) -> [(directory: Swift.String, arguments: [Swift.String])] {
             let release = ["-c", "release", "--enable-all-traits"]
             let testing = ["-c", "release", "-Xswiftc", "-enable-testing"]
-            let whole = limits ? [Limits.build] : [Limits.build, ["test"] + release + ["--skip-build"] + part]
-            let original = [["build"] + release, ["build", "--build-tests"] + testing, ["test"] + testing + ["--skip-build"] + part]
+            // WHEN TO REMOVE: When the package manager has a stable option for it. This one is experimental, and is checked again at each toolchain update.
+            let bounded = ["--skip-build", "--experimental-maximum-parallelization-width", "\(width)"] + part
+            let whole = limits ? [Limits.build] : [Limits.build, ["test"] + release + bounded]
+            let original = [["build"] + release, ["build", "--build-tests"] + testing, ["test"] + testing + bounded]
             let test = forked && !limits ? original : whole
             var steps: [(directory: Swift.String, arguments: [Swift.String])] = [(".", ["--version"])]
             for (directory, all) in [(".", manifest.contains("testTarget") ? test : [["build"] + release])] + (tests ? [("Tests", test)] : []) {
@@ -133,6 +137,8 @@
             }
             return steps
         }
+
+        package static var width: Swift.Int { 2 * Swift.Int(clamping: CPU.Logical.count.underlying) }
 
         package static var isWindows: Swift.Bool {
             #if os(Windows)

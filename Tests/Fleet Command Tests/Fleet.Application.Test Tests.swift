@@ -1,5 +1,6 @@
 #if Command
     import Command
+    import Kernel
     import Process
     import Process_Current
     import Fleet
@@ -9,15 +10,15 @@
 
     @Suite struct `Fleet.Application.Test Tests` {
         @Test func `a package with a test target is built once and then tested, one without is built, and the tests package is tested`() {
-            let tested = Fleet.Application.Test.steps(manifest: ".testTarget(name: \"A Tests\")", tests: true)
+            let tested = Fleet.Application.Test.steps(manifest: ".testTarget(name: \"A Tests\")", tests: true, width: 8)
             #expect(tested.map(\.directory) == [".", ".", ".", "Tests", "Tests"])
             #expect(
                 tested.map(\.arguments) == [
                     ["--version"],
                     Fleet.Application.Test.Limits.build,
-                    ["test", "-c", "release", "--enable-all-traits", "--skip-build"],
+                    ["test", "-c", "release", "--enable-all-traits", "--skip-build", "--experimental-maximum-parallelization-width", "8"],
                     Fleet.Application.Test.Limits.build,
-                    ["test", "-c", "release", "--enable-all-traits", "--skip-build"],
+                    ["test", "-c", "release", "--enable-all-traits", "--skip-build", "--experimental-maximum-parallelization-width", "8"],
                 ]
             )
             let built = Fleet.Application.Test.steps(manifest: ".target(name: \"A\")", tests: false)
@@ -25,21 +26,29 @@
         }
 
         @Test func `a fork's library is built with every trait and its tests run with the default traits`() {
-            let steps = Fleet.Application.Test.steps(manifest: ".testTarget(name: \"A Tests\")", tests: false, forked: true)
+            let steps = Fleet.Application.Test.steps(manifest: ".testTarget(name: \"A Tests\")", tests: false, forked: true, width: 8)
             #expect(
                 steps.map(\.arguments) == [
                     ["--version"],
                     ["build", "-c", "release", "--enable-all-traits"],
                     ["build", "--build-tests", "-c", "release", "-Xswiftc", "-enable-testing"],
-                    ["test", "-c", "release", "-Xswiftc", "-enable-testing", "--skip-build"],
+                    ["test", "-c", "release", "-Xswiftc", "-enable-testing", "--skip-build", "--experimental-maximum-parallelization-width", "8"],
                 ]
             )
         }
 
+        @Test(arguments: [false, true])
+        func `twice as many tests as the machine has cores run at once, in a fork too`(forked: Swift.Bool) throws {
+            let steps = Fleet.Application.Test.steps(manifest: ".testTarget(name: \"A Tests\")", tests: false, forked: forked)
+            let test = try #require(steps.last?.arguments)
+            #expect(test.first == "test")
+            #expect(test.suffix(2) == ["--experimental-maximum-parallelization-width", "\(2 * Swift.Int(clamping: CPU.Logical.count.underlying))"])
+        }
+
         @Test func `on Windows each package is resolved first and built in a short folder by the native build system`() {
-            let steps = Fleet.Application.Test.steps(manifest: ".testTarget(name: \"A Tests\")", tests: true, windows: true)
+            let steps = Fleet.Application.Test.steps(manifest: ".testTarget(name: \"A Tests\")", tests: true, width: 8, windows: true)
             let native = ["--build-system", "native", "--scratch-path"]
-            let test = ["test", "-c", "release", "--enable-all-traits", "--skip-build"]
+            let test = ["test", "-c", "release", "--enable-all-traits", "--skip-build", "--experimental-maximum-parallelization-width", "8"]
             #expect(steps.map(\.directory) == [".", ".", ".", ".", "Tests", "Tests", "Tests"])
             #expect(
                 steps.map(\.arguments) == [
@@ -127,7 +136,7 @@
                 let ended = try await stage.run("test", in: "kit")
                 #expect(try Self.verbs(stage) == ["--version", "package", "build", "test", "package", "build", "test"])
                 let named = ended.err.split(separator: "\n").filter { $0.hasPrefix("rule codes test: ") }
-                let test = "rule codes test: swift test -c release --enable-all-traits --skip-build in "
+                let test = "rule codes test: swift test -c release --enable-all-traits --skip-build --experimental-maximum-parallelization-width \(Fleet.Application.Test.width) in "
                 #expect(named == ["rule codes test: swift --version in .", Swift.Substring(test + "."), Swift.Substring(test + "Tests")])
                 #expect(ended.err.contains("swift said --version"))
             }
@@ -136,7 +145,7 @@
             func `the first step that fails ends the command with its code`() async throws {
                 let stage = try Self.stage()
                 let failed = try await stage.run(["test", "--part", "2/3"], exit: 3, in: "kit", environment: ["TEST": "3"])
-                #expect(failed.err.contains("--skip-build --filter "))
+                #expect(failed.err.contains("--skip-build --experimental-maximum-parallelization-width \(Fleet.Application.Test.width) --filter "))
                 #expect(failed.err.contains(" in . exited with 3\n"))
                 try stage.tool("swift", "[ \"$1\" = test ] && echo \"Test Case 'A.b' started\"\n\(Self.swift)")
                 let halted = try await stage.run(["test"], exit: 6, in: "kit", environment: ["TEST": "6"])

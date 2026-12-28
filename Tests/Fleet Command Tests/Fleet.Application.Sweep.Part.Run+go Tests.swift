@@ -213,15 +213,17 @@
             let brief = "#!/bin/sh\nexec /bin/sleep 0.01\n"
             var own = try Tested(sleep: brief)
             try await own.add("a", ["A_Tests.S/a()"])
-            try own.stage.write("/bin/sleep 60\n", to: "answers/compose")
+            try own.stage.write("/bin/sleep 3600\n", to: "answers/compose")
             _ = try await own.go(deadline: 100, least: 1)
-            #expect(try own.said("a").hasPrefix("notrun: the build did not end before the part's deadline: rule: time limit of "))
+            let owned = try own.said("a")
+            #expect(owned.hasPrefix("notrun: the build did not end before the part's deadline: rule: time limit of "), "\(owned)")
             var again = try Tested(sleep: brief)
             try await again.add("a", ["A_Tests.S/a()"])
             try again.stage.write("state a notrun 'No space left on device'; exit 1\n", to: "answers/compose-1")
-            try again.stage.write("/bin/sleep 60\n", to: "answers/compose")
+            try again.stage.write("/bin/sleep 3600\n", to: "answers/compose")
             _ = try await again.go(deadline: 100, least: 1)
-            #expect(try again.said("a").hasPrefix("notrun: the part's time ran out before its build ended: rule: time limit of "))
+            let ended = try again.said("a")
+            #expect(ended.hasPrefix("notrun: the part's time ran out before its build ended: rule: time limit of "), "\(ended)")
         }
 
         @Test

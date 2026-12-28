@@ -36,6 +36,7 @@
             var step: (began: Swift.ContinuousClock.Instant, allowed: Swift.Duration)? = nil
             let devices: [Fleet::Fleet.Sweep.Device]
             var platforms: [Swift.String]
+            var now: @Sendable () -> Swift.ContinuousClock.Instant = { .now }
 
             init(_ command: Fleet.Application.Sweep.Package) throws(Fleet::Fleet.Error) {
                 self.command = command
@@ -76,7 +77,7 @@
             let directory = File.Directory(try Fleet.Application.Compose.path(root))
             let log = "\(logs)/\(name).resolve.log"
             var resolve = try await tool.swift(["package", "resolve", "--scratch-path", self.scratch], in: directory, log: log, timeout: limit(1200))
-            if Self.limited(resolve.status) || Self.crashed(resolve.status), Swift.ContinuousClock.now + .seconds(60) < end {
+            if Self.limited(resolve.status) || Self.crashed(resolve.status), now() + .seconds(60) < end {
                 print("the resolve of \(name) ended with \(resolve.status); once more on a clean scratch folder")
                 attempts.append(.init(kind: .machine, detail: "the resolve ended with \(resolve.status)"))
                 self.scratch = try Self.clean(folder)
@@ -204,14 +205,14 @@
                         judge(name, step: "build of \(program)", run: build, since: t0)
                         return nil
                     }
-                    let started = Swift.ContinuousClock.now
+                    let started = now()
                     let run = try await tool.swift(
                         ["run"] + embedded + ["--skip-build"] + command.flags + scratch + [program],
                         in: directory,
                         log: "\(logs)/\(name).test.log",
                         timeout: limit(600)
                     )
-                    seconds &+= Swift.Int((Swift.ContinuousClock.now - started).components.seconds)
+                    seconds &+= Swift.Int((now() - started).components.seconds)
                     guard run.status == .exited(code: 0) else {
                         judge(name, step: "the Embedded test program \(program)", run: run, since: t0)
                         return nil
@@ -244,7 +245,7 @@
                 say(name, .notrun, "Xcode lists no scheme that builds the whole package", since: t0)
                 return
             }
-            let prepared = Swift.ContinuousClock.now
+            let prepared = now()
             print("\(name) was resolved and listed in \((prepared - t0).components.seconds) seconds")
             let every = platforms
             let earlier = attempts
@@ -257,7 +258,7 @@
                     say(name, .offplatform, Fleet::Fleet.Sweep.Groups.left(out: device.rawValue, by: admitted))
                     continue
                 }
-                let start = began ?? Swift.ContinuousClock.now
+                let start = began ?? now()
                 repeat {
                     try await build(name, scheme: scheme, for: device, packages: packages, in: directory, logs: logs, since: start)
                 } while again(name)
@@ -315,7 +316,7 @@
         }
 
         mutating func limit(_ seconds: Swift.Int) -> Swift.Duration {
-            let now = Swift.ContinuousClock.now
+            let now = self.now()
             let allowed = Swift.max(.seconds(1), Swift.min(.seconds(seconds), end - now))
             step = (now, allowed)
             return allowed
@@ -323,7 +324,7 @@
 
         var reachedLimit: Swift.Bool {
             guard let step else { return true }
-            return Swift.ContinuousClock.now + .seconds(2) >= step.began + step.allowed
+            return now() + .seconds(2) >= step.began + step.allowed
         }
 
         static func limited(_ status: Process.Status) -> Swift.Bool {
@@ -393,7 +394,7 @@
         }
 
         mutating func judge(_ name: Swift.String, step: Swift.String, run: (status: Process.Status, text: Swift.String), since t0: Swift.ContinuousClock.Instant) {
-            if Swift.ContinuousClock.now + .seconds(1) >= end {
+            if now() + .seconds(1) >= end {
                 say(name, .notrun, "the group's deadline came during \(step)", since: t0)
                 return
             }
@@ -490,7 +491,7 @@
             if let kind = kind ?? (state == .green ? .passed : nil) {
                 attempts.append(.init(kind: kind, detail: kind == .passed ? "" : Swift.String(detail.prefix(300)), tests: tests))
             }
-            let seconds = started.map { Swift.Int((Swift.ContinuousClock.now - $0).components.seconds) }
+            let seconds = started.map { Swift.Int((now() - $0).components.seconds) }
             for platform in platforms {
                 let result = Sweep::Sweep.Result(
                     name: name,
@@ -517,7 +518,7 @@
         }
 
         mutating func go() async throws(Fleet::Fleet.Error) {
-            let started = Swift.ContinuousClock.now
+            let started = now()
             let logs = "\(work)/logs"
             let fleet = "\(work)/fleet"
             try Fleet.Application.Compose.make(logs)
@@ -564,7 +565,7 @@
 
         mutating func measure(fleet: Swift.String, logs: Swift.String, unfetched: [Swift.String: Swift.String]) async throws(Fleet::Fleet.Error) {
             for name in plan.tested {
-                let t0 = Swift.ContinuousClock.now
+                let t0 = now()
                 attempts = []
                 if t0 >= end {
                     say(name, .notrun, "the part's time ran out before this package")
@@ -597,10 +598,10 @@
             say(name, .green, green.detail, since: t0, proof: green.proof, testSeconds: green.seconds)
         }
 
-        mutating func again(_ name: Swift.String, at now: Swift.ContinuousClock.Instant = .now) -> Swift.Bool {
+        mutating func again(_ name: Swift.String, at instant: Swift.ContinuousClock.Instant? = nil) -> Swift.Bool {
             guard let last = results.last, last.name == name, last.state == .notrun,
                 attempts.last?.kind.isOutside == true, Fleet::Fleet.Sweep.Outage.trailing(attempts) < Fleet::Fleet.Sweep.Outage.most,
-                now + .seconds(60) < end
+                (instant ?? now()) + .seconds(60) < end
             else { return false }
             print("\(name) failed by the machine or the network, not by the package; it runs again")
             results = Swift.Array(results.dropLast(platforms.count))
@@ -647,7 +648,7 @@
                     if let platform = result.platform { try shard.keep(result, platform: platform, check: check(on: platform)) }
                 }
             }
-            let seconds = Swift.Int((Swift.ContinuousClock.now - started).components.seconds)
+            let seconds = Swift.Int((now() - started).components.seconds)
             let timing = Sweep::Sweep.Timing(part: plan.id, seconds: Cardinal(UInt(clamping: seconds))).json.serialize() + "\n"
             let measured = Swift.Dictionary(grouping: results, by: \.platform)
             for folder in try folders() {

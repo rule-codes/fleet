@@ -6,6 +6,7 @@
         import Fleet_Coverage
         import Fleet_Limits
         import Fleet_Reason
+        import Process
         import Testing
 
         @testable import Fleet_Command
@@ -166,9 +167,10 @@
             }
 
             @Test func `a run ends each process it started, one with its own session or without its environment too, and no other`() async throws {
-                let started = try await Fleet.Application.Sweep.Lint.run(["bash", "-c", "sleep 50 > /dev/null 2>&1 & echo $!"])
+                let started = try await Fleet.Application.Sweep.Lint.run(["bash", "-c", "sleep 3600 > /dev/null 2>&1 & echo $!"])
                 let other = try #require(started.out.split(separator: "\n").first)
-                let program = "sleep 50 > /dev/null 2>&1 & echo $!; setsid sleep 50 > /dev/null 2>&1 & echo $!; env -i sleep 50 > /dev/null 2>&1 & echo $!; sleep 0.2; exit 3"
+                defer { _ = try? Process.Spawn.run(.init(executable: "/usr/bin/env", arguments: ["kill", "\(other)"])) }
+                let program = "sleep 3600 > /dev/null 2>&1 & echo $!; setsid sleep 3600 > /dev/null 2>&1 & echo $!; env -i sleep 3600 > /dev/null 2>&1 & echo $!; sleep 0.2; exit 3"
                 let times = "\(try Fleet.Application.Test.Required.here(json: false).root)/.build/break tests/times-of-processes"
                 try Fleet.Application.Compose.make("\(try Fleet.Application.Test.Required.here(json: false).root)/.build/break tests")
                 let ended = try await Fleet.Application.Break.Timed.run(["bash", "-c", program], times: times, contained: true)
@@ -177,7 +179,6 @@
                 #expect(left.count == 3)
                 for process in left { #expect(try await !Self.isAlive(process)) }
                 #expect(try await Self.isAlive(other))
-                _ = try await Fleet.Application.Sweep.Lint.run(["kill", "\(other)"])
             }
 
             @Test(arguments: [

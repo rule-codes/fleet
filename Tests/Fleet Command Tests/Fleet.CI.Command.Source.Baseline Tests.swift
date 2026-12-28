@@ -33,7 +33,7 @@
                 let released = Atomic<Swift.Bool>(false)
             }
 
-            @Test
+            @Test(.hang)
             func `the baseline is read while other work holds every thread of the shared pool`() async throws {
                 let directory = try Self.temporary()
                 defer { try? directory.delete.recursive() }
@@ -43,14 +43,14 @@
                 let first = try Self.git(["-C", remote, "rev-parse", "HEAD"])
 
                 let hold = Hold()
-                let end = Swift.ContinuousClock.now + .seconds(20)
+                defer { hold.released.store(true, ordering: .releasing) }
                 let workers = Swift.Int(clamping: Thread::Thread.Executor.Sharded.Options().count.underlying)
                 let (started, start) = AsyncStream.makeStream(of: Swift.Void.self)
                 let holders = (0..<(workers * 4)).map { _ in
                     Task {
                         try await Thread::Thread.Pool.shared.run { () throws(Fleet.Error) in
                             start.yield()
-                            while !hold.released.load(ordering: .acquiring), Swift.ContinuousClock.now < end {
+                            while !hold.released.load(ordering: .acquiring) {
                                 do throws(Process.Error) {
                                     _ = try Process.Spawn.run(.init(executable: "/usr/bin/env", arguments: ["sleep", "0.05"]))
                                 } catch {
@@ -63,13 +63,15 @@
                 var occupied = started.makeAsyncIterator()
                 for _ in 0..<workers { await occupied.next() }
 
-                let baseline = try await Baseline.revision(for: first, of: .init(owner: "rule-codes", name: "example"), from: remote, pause: .zero)
-                let returned = Swift.ContinuousClock.now
+                let baseline = try await withTaskCancellationHandler {
+                    try await Baseline.revision(for: first, of: .init(owner: "rule-codes", name: "example"), from: remote, pause: .zero)
+                } onCancel: {
+                    hold.released.store(true, ordering: .releasing)
+                }
                 hold.released.store(true, ordering: .releasing)
                 for holder in holders { try await holder.value }
 
                 #expect(baseline == nil)
-                #expect(returned < end, "the read waited for the shared pool")
             }
 
             @Test func `git names the parent of a commit, and none for the first commit`() throws {

@@ -248,6 +248,27 @@
                 twins += "        \(Self.literal("\(twin.name)")): (\(Self.literal("\(name)")), \(Self.literal("\(module)=\(twinModule)")), "
                 twins += "\(Self.literal("\(twinModule)_main"))),\n"
             }
+            var defaults = ""
+            for other in members {
+                let enabled = other.manifest.traits.first { $0.name == "default" }?.enabledTraits ?? []
+                guard !enabled.isEmpty else { continue }
+                defaults += "        \(Self.literal("\(other.name)")): [\(enabled.sorted().map(Self.literal).joined(separator: ", "))],\n"
+            }
+            let stated =
+                traits
+                ? """
+                // The traits a member turns on by default. They are asked for by name, because SwiftPM 6.4 leaves out what a
+                    // default trait of a package at a path needs, where another package is reached with two sets of traits
+                    // (rule-codes/toolchain-issues#194).
+                    let defaults: [Swift.String: [Swift.String]] = [
+                \(defaults.isEmpty ? "        :\n" : defaults)    ]
+                    func traits(of dependency: Package.Dependency, on name: Swift.String) -> Swift.Set<Package.Dependency.Trait> {
+                        guard let named = defaults[name] else { return dependency.traits }
+                        return Swift.Set(dependency.traits.flatMap { trait in
+                            trait.name == "default" ? named.map { .trait(name: $0, condition: trait.condition) } : [trait]
+                        })
+                    }
+                """ : ""
             let lenient =
                 deprecations == .warnings && member.manifest.toolsVersion >= .init(major: 6, minor: 2)
                 ? "for target in package.targets where ![.system, .binary, .plugin].contains(target.type) {\n"
@@ -267,17 +288,18 @@
                     // A macro or program target that a test imports: its twin's name, the alias and the twin's entry point.
                     let twins: [Swift.String: (name: Swift.String, alias: Swift.String, entry: Swift.String)] = [
                 \(twins.isEmpty ? "        :\n" : twins)    ]
+                    \(stated)
                     package.dependencies = package.dependencies.map { dependency in
                         switch dependency.kind {
                         case .sourceControl(_, let location, _):
                             var name = Swift.String(location.split(separator: "/").last ?? "").lowercased()
                             if name.hasSuffix(".git") { name.removeLast(4) }
                             guard members.contains(name) else { return dependency }
-                            return .package(path: "../\\(name)"\(traits ? ", traits: dependency.traits" : ""))
+                            return .package(path: "../\\(name)"\(traits ? ", traits: traits(of: dependency, on: name)" : ""))
                         case .fileSystem(_, let path):
                             let name = Swift.String(path.split(separator: "/").last ?? "").lowercased()
                             if members.contains(name) {
-                                return .package(path: "../\\(name)"\(traits ? ", traits: dependency.traits" : ""))
+                                return .package(path: "../\\(name)"\(traits ? ", traits: traits(of: dependency, on: name)" : ""))
                             }
                             guard !path.hasPrefix("/") else { return dependency }
                             return .package(path: \(Self.literal("\(member.checkout.path)/")) + path\(traits ? ", traits: dependency.traits" : ""))

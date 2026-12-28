@@ -1492,6 +1492,24 @@
         }
 
         @Test
+        func `a type extended without its module is written with it when the module's type has a standard name`() {
+            let source = """
+                public struct Error: Swift.Error {}
+                extension Error::Error {
+                    public enum Code { case posix(Int32) }
+                }
+                extension Error.Code {
+                    public static func of(_ value: Int32) -> Error.Code { .posix(value) }
+                }
+                """
+            var types = Fleet.Counted.types(in: source)
+            types.shadowing = Fleet.Counted.Types.shadowing(in: source, module: "Error")
+            let plan = Fleet.Counted.plan(Fleet.Counted.declarations(in: source), types: types)
+            #expect(plan.calls.map(\.expression) == ["Error::Error.Code.of(Self.value1)"])
+            #expect(plan.calls.map(\.declaration) == ["Error.Code.of(_:)"])
+        }
+
+        @Test
         func `a tagged value of a package's own String is built by its initializer, not from a literal`() {
             let source = """
                 public struct Tagged<Tag: ~Copyable, Underlying: ~Copyable> {}

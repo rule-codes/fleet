@@ -140,7 +140,7 @@
                 try await stage.run(["traps"] + options, exit: code, in: "kit", environment: ["ANSWERS": "\(stage.root)/answers"])
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `a place that an argument reaches is a finding, and a call that hands over a safe value is none`() async throws {
                 let stage = try await Self.stage()
                 try stage.write("{", to: "kit/.build/traps/trees/Kit.json")
@@ -165,7 +165,7 @@
                 #expect(objects.last?.hasSuffix(#","unread":[]}"#) == true)
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `a run that builds reads the code as it is now, not the trees the last run kept`() async throws {
                 let stage = try await Self.stage()
                 try stage.write("public func same(_ a: Swift.Int) -> Swift.Int { a }\n", to: "kit/Sources/Kit/Kit.swift")
@@ -231,7 +231,7 @@
                 #expect(Self.places(later) != Self.places(first))
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `a call below that can trap names the place where the trap is written`() async throws {
                 let stage = try await Self.stage()
                 try stage.write("import Low\npublic func whole(_ a: Swift.Int?) -> Swift.Int { Low.gone(a, 1) }\n", to: "kit/Sources/Kit/Kit.swift")
@@ -243,7 +243,7 @@
                 #expect(json.out.contains(#""below":[{"package":"low","file":"Sources/Low/Low.swift","line":2,"column":"#))
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `a reason for the exact place counts, one for another does not, and unreadable ones below are named`() async throws {
                 let stage = try await Self.stage()
                 let first = try await Self.run(stage, "--json")
@@ -261,7 +261,7 @@
                 #expect(try await Self.run(stage, "--again", "--reasons", "\(stage.root)/none.json").out.hasPrefix("finding\t"))
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `a package that does not build, prints no call or gives no tree is not measured`() async throws {
                 let stage = try await Self.stage()
                 try stage.write("error: it is broken\n", to: "answers/log")
@@ -280,7 +280,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `a place that is not decided is listed so, and a file without a tree is counted`() async throws {
                 let stage = try await Self.stage()
                 try stage.write(
@@ -299,7 +299,7 @@
                 #expect(try await Self.run(stage, "--json").out.hasSuffix(#","unread":["Sources/Kit/Aborting.swift"]}"# + "\n"))
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `a build without a module of the package has no line and no finding`() async throws {
                 let stage = try await Self.stage()
                 let log = try stage.text("answers/log").split(separator: "\n").filter { !$0.contains("-module-name Kit ") }
@@ -308,7 +308,7 @@
                 #expect(ended.out.contains("\n0 findings in 0 lines, 0 per 1,000; 0 undecided; "))
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `what the build wrote itself is no file of a module, and a module outside every package is named for the root`() async throws {
                 let stage = try Rule.Application.Stage()
                 let root = stage.root
@@ -338,7 +338,7 @@
                 #expect(refused.map { "\($0)".contains("cannot run swiftc -frontend ") } == true)
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.hang)
             func `a call without a file list and one of a package from outside are left out`() async throws {
                 let stage = try Rule.Application.Stage()
                 try stage.write("\(stage.root)/checkouts/swift-syntax/A.swift\n", to: "a.SwiftFileList")

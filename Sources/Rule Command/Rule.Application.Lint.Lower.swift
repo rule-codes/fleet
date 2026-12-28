@@ -119,7 +119,7 @@
                 }
             }
             var answers: [Swift.String: Rule::Rule.Compare.Answer] = [:]
-            for (location, answer) in zip(locations, read) { answers[location] = try answer.get() }
+            for (location, answer) in zip(locations, read) { answers[location] = try Rule.Application.Compose.value(of: answer) }
             return answers
         }
 
@@ -216,7 +216,7 @@
             in pin: Rule::Rule.Compare.Pins.Pin,
             under root: File.Path
         ) -> Swift.String? {
-            let folder = "Sources/\(candidate.module.replacing("_", with: " "))"
+            let folder = "Sources/\(Swift.String(candidate.module.map { $0 == "_" ? " " : $0 }))"
             let base = candidate.path.suffix(1).joined()
             let owner = candidate.path.dropLast()
             do {

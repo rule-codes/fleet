@@ -299,10 +299,9 @@
                 }
                 guard listing else { continue }
                 guard line.hasPrefix("\t") else { break }
-                guard let range = line.ranges(of: " from project '").last, line[range.upperBound...].hasSuffix("')") else {
-                    continue
-                }
-                let project = Swift.String(line[range.upperBound...].dropLast(2))
+                let parts = line.split(separator: " from project '", omittingEmptySubsequences: false)
+                guard parts.count > 1, let named = parts.last, named.hasSuffix("')") else { continue }
+                let project = Swift.String(named.dropLast(2))
                 guard !found.contains(where: { $0.project == project }) else { continue }
                 found.append((project, Swift.String(line.drop { $0 == "\t" || $0 == " " })))
             }

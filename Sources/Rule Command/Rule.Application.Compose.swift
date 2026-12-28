@@ -312,7 +312,7 @@
                 }
             }
             let tested = composition.members.filter { !$0.tests.isEmpty }.count
-            let executables = composition.members.reduce(0) { $0 + $1.executables.count }
+            let executables = composition.members.flatMap(\.executables).count
             print("\(directory.path): \(composition.members.count) packages, \(tested) with tests, \(executables) executables")
             print("  cd \(directory.path) && swift build && swift test")
             return false
@@ -326,7 +326,7 @@
             let repositories = repositories
             let checkouts = try await Self.checkouts(of: repositories, under: directory)
             let read = await Self.each(checkouts) { checkout throws(Rule::Rule.Error) in try Self.member(at: checkout, under: directory) }
-            let members = try read.map { member throws(Rule::Rule.Error) in stated(try member.get()) }
+            let members = try read.map { member throws(Rule::Rule.Error) in stated(try Self.value(of: member)) }
             return try await close(members, under: directory, leavesOut: leavesOut)
         }
 
@@ -354,6 +354,13 @@
                 } catch {
                     return .failure(error)
                 }
+            }
+        }
+
+        static func value<Value>(of result: Swift.Result<Value, Rule::Rule.Error>) throws(Rule::Rule.Error) -> Value {
+            switch result {
+            case .success(let value): return value
+            case .failure(let error): throw error
             }
         }
 
@@ -413,7 +420,7 @@
             var checkouts: [File.Directory] = []
             var stated: [Swift.String: Swift.String] = [:]
             for (repository, result) in zip(repositories, read) {
-                let checkout = try result.get()
+                let checkout = try value(of: result)
                 if let first = stated["\(checkout.path)"] {
                     throw .configuration("\(repository) is given twice: as \(first) and as \(repository), both \(checkout.path)")
                 }
@@ -532,7 +539,7 @@
                     .init(
                         name: "\(member.name)",
                         kind: inventory["\(Rule.organization)/\(member.name)"]?.kind.flatMap(Rule::Rule.Kind.init(name:)),
-                        files: try files.get(),
+                        files: try value(of: files),
                         dependencies: member.dependencies.filter(names.contains).sorted()
                     )
                 )
@@ -713,13 +720,13 @@
                 try Self.write(xctest.text, at: log)
                 return xctest
             }
-            let left = Swift.max(.seconds(1), .seconds(seconds) - (Swift.ContinuousClock.now - started))
+            let spent = Swift.Int(started.duration(to: .now).components.seconds)
             let testing = try await run(
                 [runner, "--testing-library", "swift-testing"],
                 shown: "\(runner) --testing-library swift-testing",
                 in: directory,
                 log: log,
-                timeout: left
+                timeout: .seconds(Swift.max(1, seconds.subtractingReportingOverflow(spent).partialValue))
             )
             let text = xctest.text + testing.text
             try Self.write(text, at: log)
@@ -902,7 +909,7 @@
                 let arguments =
                     silence.map { ["-c", Self.watchdog, log, "\($0.components.seconds)", total, watching] + program }
                     ?? ["-c", "exec \"$@\" >> \"$0\" 2>&1", log] + program
-                let limit = silence == nil ? timeout : timeout.map { $0 + .seconds(60) }
+                let limit = silence == nil ? timeout : timeout.map { .seconds(Swift.min($0.components.seconds, 1_000_000_000) + 60) }
                 let status = try await Self.blocking { () throws(Rule::Rule.Error) -> Process.Status in
                     try Rule::Rule.Error.naming("cannot run \(shown)", as: Rule::Rule.Error.process) { () throws(Process.Error) in
                         try Process.Spawn.run(

@@ -425,9 +425,7 @@
             let files = Swift.Set(local.filter { !$0.hasSuffix("/") })
             let directories = Swift.Set(local.filter { $0.hasSuffix("/") })
             return paths.filter { path in
-                path.hasSuffix(".swift")
-                    && (files.contains(path)
-                        || path.indices.contains { path[$0] == "/" && directories.contains(Swift.String(path[...$0])) })
+                path.hasSuffix(".swift") && (files.contains(path) || directories.contains(where: path.hasPrefix))
             }
         }
 
@@ -538,23 +536,18 @@
         ) -> [Swift.String] {
             let status = Rule::Rule.Source.Report.Status(report, expected: report.commitment)
             if case .unmeasured = status {
+                let printed = "rule codes ci source:"
                 return messages
                     + Rule::Rule.CI.Command.Source.summary(report, exitCode: exitCode, limit: .max)
-                    .map { $0.replacing("rule codes ci source:", with: "rule codes lint: \(subject):", maxReplacements: 1) }
+                    .map { $0.hasPrefix(printed) ? "rule codes lint: \(subject):" + $0.dropFirst(printed.count) : $0 }
             }
             var findings: [Found] = []
-            var counts: (errors: Swift.Int, warnings: Swift.Int, notes: Swift.Int) = (0, 0, 0)
             for measurement in report.measurements {
                 guard case .findings(let found) = measurement.verdict else { continue }
                 for finding in found {
                     let diagnostic = finding.diagnostic
                     let file = file(of: finding, under: root)
                     guard only.map({ only in Git.Path(rawValue: file).map(only.contains) == true }) ?? true else { continue }
-                    switch diagnostic.severity {
-                    case .error: counts.errors += 1
-                    case .warning: counts.warnings += 1
-                    default: counts.notes += 1
-                    }
                     findings.append(
                         (
                             diagnostic.severity == .error,
@@ -567,34 +560,37 @@
                 }
             }
             var lines = ordered(findings).map(\.text)
+            var severities = findings.map(\.record.severity)
             for evidence in report.artifacts {
                 guard case .findings(let reasons) = evidence.verdict else { continue }
                 guard only?.contains(evidence.artifact.path) ?? true else { continue }
-                counts.errors += reasons.count
+                severities += reasons.map { _ in .error }
                 lines += reasons.map { "\(evidence.artifact.path): error: [\(evidence.predicate.token)] \($0.code): \($0.detail)" }
             }
             for evidence in report.controls {
                 guard case .findings(let reasons) = evidence.verdict else { continue }
-                counts.errors += reasons.count
+                severities += reasons.map { _ in .error }
                 lines += reasons.map { "control \(evidence.identity): error: \($0.code): \($0.detail)" }
             }
-            counts.errors += messages.count
+            severities += messages.map { _ in .error }
             lines += messages
-            counts.notes += compared.count
+            severities += compared.map { _ in .note }
             lines += compared
             lines += overruns
-            let total = counts.errors + counts.warnings + counts.notes
+            let errors = severities.filter { $0 == .error }.count
+            let warnings = severities.filter { $0 == .warning }.count
+            let notes = severities.filter { $0 != .error && $0 != .warning }.count
             let outcome =
                 switch exitCode {
                 case 0: "Quality · source would pass"
                 case Rule::Rule.Source.Report.Status.unmeasured.code: "UNMEASURED: Quality · source could not be measured"
                 default: "Quality · source would fail"
                 }
-            if total == 0 && overruns.isEmpty {
+            if severities.isEmpty && overruns.isEmpty {
                 lines.append("rule codes lint: \(subject): clean; \(outcome) (exit \(exitCode))")
             } else {
                 lines.append(
-                    "rule codes lint: \(subject): \(counts.errors) errors, \(counts.warnings) warnings, \(counts.notes) notes, "
+                    "rule codes lint: \(subject): \(errors) errors, \(warnings) warnings, \(notes) notes, "
                         + "\(overruns.count) rules over their limit; \(outcome) (exit \(exitCode))"
                 )
             }

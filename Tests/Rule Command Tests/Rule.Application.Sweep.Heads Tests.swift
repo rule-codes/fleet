@@ -226,8 +226,8 @@
                     let list = try Self.list()
                     try stage.write(list.text, to: "answers/list")
                     try stage.write("linux.jsonl\nnotes.md\n", to: "answers/listed")
-                    let ended = try await Self.run(stage, "--list", list.digest, "--only", "json", "--output", "--pin", "rule", "--pin", "json=\(Self.shas[1])", "--pin", "lint=")
-                    #expect(ended.out.hasPrefix("the list \(list.digest): 2 repositories, 1 of them rows, 1 packages from outside\n2 public repositories\n"))
+                    let ended = try await Self.run(stage, "--list", list.digest.hex, "--only", "json", "--output", "--pin", "rule", "--pin", "json=\(Self.shas[1])", "--pin", "lint=")
+                    #expect(ended.out.hasPrefix("the list \(list.digest.hex): 2 repositories, 1 of them rows, 1 packages from outside\n2 public repositories\n"))
                     #expect(ended.out.contains("rule at \(Self.shas[3])\njson at \(Self.shas[1])\nlint at \(Self.shas[3])\n"))
                     #expect(
                         try stage.text("work/heads.json")
@@ -236,7 +236,7 @@
                     #expect(try stage.text("work/list.json") == list.text)
                     #expect(try stage.text("work/listed-linux.jsonl") == "kept\n")
                     #expect(try !stage.exists("work/listed-notes.md"))
-                    #expect(try stage.calls.first?.contains("repos/rule-codes/.github/contents/lists/\(list.digest).json?ref=sweeps") == true)
+                    #expect(try stage.calls.first?.contains("repos/rule-codes/.github/contents/lists/\(list.digest.hex).json?ref=sweeps") == true)
                     #expect(try stage.calls.count { $0.contains("commits/main") } == 2)
                 }
 
@@ -245,7 +245,7 @@
                     let stage = try Self.stage()
                     let list = try Self.list()
                     try stage.write(list.text, to: "answers/list")
-                    let ended = try await Self.run(stage, "--list", list.digest, environment: ["GITHUB_REPOSITORY": "a/b"])
+                    let ended = try await Self.run(stage, "--list", list.digest.hex, environment: ["GITHUB_REPOSITORY": "a/b"])
                     #expect(ended.err.contains("no result is kept for lists: "))
                     #expect(try stage.calls.first?.contains("repos/a/b/contents/lists/") == true)
                 }
@@ -255,13 +255,13 @@
                     let stage = try Self.stage()
                     let list = try Self.list()
                     try stage.write(list.text, to: "answers/list")
-                    let replaced = try await Self.run(stage, "--list", list.digest, "--only", "json", "--at", "json@1", exit: 2)
+                    let replaced = try await Self.run(stage, "--list", list.digest.hex, "--only", "json", "--at", "json@1", exit: 2)
                     #expect(replaced.err.contains("--list and --at do not go together"))
-                    let unknown = try await Self.run(stage, "--list", list.digest, "--only", "json gone lost", exit: 2)
+                    let unknown = try await Self.run(stage, "--list", list.digest.hex, "--only", "json gone lost", exit: 2)
                     #expect(unknown.err.contains("--only names gone, lost, which the list does not hold"))
                     let other = Swift.String(repeating: "0", count: 64)
                     let mistaken = try await Self.run(stage, "--list", other, exit: 2)
-                    #expect(mistaken.err.contains("the list kept as \(other) has the digest \(list.digest)"))
+                    #expect(mistaken.err.contains("the list kept as \(other) has the digest \(list.digest.hex)"))
                 }
             #endif
         }

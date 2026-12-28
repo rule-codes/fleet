@@ -28,6 +28,13 @@
         }
 
         @Test
+        func `a time less a longer one is none`() {
+            #expect(Spent(milliseconds: 9).less(Spent(milliseconds: 4)) == Spent(milliseconds: 5))
+            #expect(Spent(milliseconds: 4).less(Spent(milliseconds: 4)) == .zero)
+            #expect(Spent(milliseconds: 4).less(Spent(milliseconds: 9)) == .zero)
+        }
+
+        @Test
         func `the clock of a break follows from the time of the runs with nothing broken, unless that has no end`() throws {
             #expect(try Rule.Application.Break.Trial.clock(after: .milliseconds(2500)) == 29)
             let largest = try Rule.Application.Break.Trial.clock(after: .milliseconds(Swift.UInt32.max))

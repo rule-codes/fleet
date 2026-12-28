@@ -39,7 +39,7 @@
 
             init(_ command: Rule.Application.Sweep.Package) throws(Rule::Rule.Error) {
                 self.command = command
-                self.end = Swift.ContinuousClock.now.advanced(by: .seconds(command.left(now: Swift.Int(Time.Instant.realtime().seconds))))
+                self.end = Swift.ContinuousClock.now + .seconds(command.left(now: Swift.Int(Time.Instant.realtime().seconds)))
                 let work = try Rule.Application.Sweep.Part.absolute(command.work)
                 self.work = work
                 let folder = command.scratch.isEmpty ? "\(work)/scratch" : command.scratch
@@ -76,7 +76,7 @@
             let directory = File.Directory(try Rule.Application.Compose.path(root))
             let log = "\(logs)/\(name).resolve.log"
             var resolve = try await tool.swift(["package", "resolve", "--scratch-path", self.scratch], in: directory, log: log, timeout: limit(1200))
-            if Self.limited(resolve.status) || Self.crashed(resolve.status), Swift.ContinuousClock.now.advanced(by: .seconds(60)) < end {
+            if Self.limited(resolve.status) || Self.crashed(resolve.status), Swift.ContinuousClock.now + .seconds(60) < end {
                 print("the resolve of \(name) ended with \(resolve.status); once more on a clean scratch folder")
                 attempts.append(.init(kind: .machine, detail: "the resolve ended with \(resolve.status)"))
                 self.scratch = try Self.clean(folder)
@@ -211,7 +211,7 @@
                         log: "\(logs)/\(name).test.log",
                         timeout: limit(600)
                     )
-                    seconds += Swift.Int((Swift.ContinuousClock.now - started).components.seconds)
+                    seconds &+= Swift.Int((Swift.ContinuousClock.now - started).components.seconds)
                     guard run.status == .exited(code: 0) else {
                         judge(name, step: "the Embedded test program \(program)", run: run, since: t0)
                         return nil
@@ -323,7 +323,7 @@
 
         var reachedLimit: Swift.Bool {
             guard let step else { return true }
-            return Swift.ContinuousClock.now - step.began + .seconds(2) >= step.allowed
+            return Swift.ContinuousClock.now + .seconds(2) >= step.began + step.allowed
         }
 
         static func limited(_ status: Process.Status) -> Swift.Bool {
@@ -393,7 +393,7 @@
         }
 
         mutating func judge(_ name: Swift.String, step: Swift.String, run: (status: Process.Status, text: Swift.String), since t0: Swift.ContinuousClock.Instant) {
-            if Swift.ContinuousClock.now.advanced(by: .seconds(1)) >= end {
+            if Swift.ContinuousClock.now + .seconds(1) >= end {
                 say(name, .notrun, "the group's deadline came during \(step)", since: t0)
                 return
             }
@@ -601,7 +601,7 @@
         mutating func again(_ name: Swift.String) -> Swift.Bool {
             guard let last = results.last, last.name == name, last.state == .notrun,
                 (1..<Rule::Rule.Sweep.Outage.most).contains(Rule::Rule.Sweep.Outage.trailing(attempts)),
-                Swift.ContinuousClock.now.advanced(by: .seconds(60)) < end
+                Swift.ContinuousClock.now + .seconds(60) < end
             else { return false }
             print("\(name) failed by the machine or the network, not by the package; it runs again")
             results = Swift.Array(results.dropLast(platforms.count))

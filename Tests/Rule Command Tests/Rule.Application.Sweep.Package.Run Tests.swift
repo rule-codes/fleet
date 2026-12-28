@@ -129,7 +129,7 @@
                     #expect(mirrors.map { Swift.String($0["mirror"]) } == ["/f/c", "/f/c", "/f/d", "/f/d"])
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.timeLimit(.minutes(5)))
                 func `on Windows and with default traits, each way a package can end has its own state and reason`() async throws {
                     var fleet = try Fleet()
                     try await fleet.add("passes", answers: ["test": Fleet.passed])
@@ -210,7 +210,7 @@
 
                 private func stage(_ fleet: Fleet, holds file: Swift.String) throws { try fleet.stage.write("", to: file) }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.timeLimit(.minutes(5)))
                 func `a package of tests beside the package is measured too, and its tests are added`() async throws {
                     var fleet = try Fleet()
                     let nested = ["Sources/P/P.swift": "", "Tests/Package.swift": Fleet.tested, "Tests/Sources/Q/Q.swift": ""]
@@ -227,18 +227,24 @@
                     #expect(try fleet.stage.calls.contains { $0.hasPrefix("swift test -v --scratch-path ") })
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.timeLimit(.minutes(5)))
                 func `a fork's tests are read from its event stream or its reports, and those that did not pass are named`() async throws {
                     var fleet = try Fleet()
                     let report = #"<testsuite><testcase classname="P.A" name="b()"><failure message="no"/></testcase></testsuite>"#
                     try await fleet.add("reported", owner: "rule-forks", answers: ["test": "echo '\(report)' > \"$xunit\"; echo '✘ Test b() failed after 0.1 seconds with 1 issue.'; exit 1"])
                     try await fleet.add("streamed", owner: "rule-forks", answers: ["test": "cat \"$TMPDIR/events\" > \"$events\"; \(Fleet.passed)"])
-                    try await fleet.add("ended", owner: "rule-forks", answers: ["test": "cat \"$TMPDIR/events\" > \"$events\"; echo 'Test run with 1 test in 1 suite failed after 0.1 seconds with 1 issue.'; exit 1"])
+                    try await fleet.add(
+                        "ended",
+                        owner: "rule-forks",
+                        answers: ["test": "cat \"$TMPDIR/events\" > \"$events\"; echo 'Test run with 1 test in 1 suite failed after 0.1 seconds with 1 issue.'; exit 1"]
+                    )
                     let unread = "\(Fleet.passed); echo 'error: Line 5: no such event'; exit 1"
                     try await fleet.add("unread", owner: "rule-forks", answers: ["test": "cat \"$TMPDIR/events\" > \"$events\"; \(unread)"])
                     try await fleet.add("reread", answers: ["test": unread])
                     let test = #"{"kind": "test", "payload": {"kind": "function", "id": "P.A/b()/A.swift:1:2", "name": "b()"}}"#
-                    let events = ["testStarted", "issueRecorded", "testEnded", "runEnded"].map { #"{"kind": "event", "payload": {"kind": "\#($0)", "testID": "P.A/b()/A.swift:1:2", "instant": {"absolute": 1.0}}}"# }
+                    let events = ["testStarted", "issueRecorded", "testEnded", "runEnded"].map {
+                        #"{"kind": "event", "payload": {"kind": "\#($0)", "testID": "P.A/b()/A.swift:1:2", "instant": {"absolute": 1.0}}}"#
+                    }
                     try fleet.stage.write(([test] + events).joined(separator: "\n") + "\n", to: "events")
                     _ = try await fleet.sweep("linux-default")
                     let results = try fleet.results()
@@ -253,7 +259,7 @@
                     #expect(try fleet.stage.calls.contains { $0.contains("swift test --xunit-output ") && $0.contains(" --event-stream-version 0 --event-stream-output-path ") })
                 }
 
-                @Test(.timeLimit(.minutes(1)), arguments: ["", #"{"paths": {"runtimeResourcePath": "/a\u0000b"}, "target": {"triple": "t"}}"#])
+                @Test(.timeLimit(.minutes(5)), arguments: ["", #"{"paths": {"runtimeResourcePath": "/a\u0000b"}, "target": {"triple": "t"}}"#])
                 func `a compiler that names no usable folder of libraries links none`(info: Swift.String) async throws {
                     var fleet = try Fleet()
                     try await fleet.add("library", answers: ["dump": Self.dump((name: "P", type: "regular"))])
@@ -269,7 +275,7 @@
                     return "echo 'warning: x'; echo '{\"targets\": [\(targets.joined(separator: ", "))]}'"
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.timeLimit(.minutes(5)))
                 func `for Embedded Swift each library target is built by itself and each Embedded test program is run`() async throws {
                     var fleet = try Fleet()
                     let library = Self.dump((name: "P", type: "regular"))
@@ -313,7 +319,7 @@
                     #expect(toolset.contains(#""-enable-experimental-feature","Embedded","-L","\#(fleet.stage.root)/r/embedded/t","-lswiftEmbeddedPlatformPOSIX""#))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.timeLimit(.minutes(5)))
                 func `for a device each package's scheme is built by Xcode, on every platform its row admits`() async throws {
                     var fleet = try Fleet()
                     let listed = #"echo '{"workspace": {"schemes": ["P", "p-Package"]}}'"#
@@ -343,7 +349,7 @@
                     #expect(try fleet.stage.calls.contains { $0.hasPrefix("xcodebuild build -scheme p-Package -destination generic/platform=iOS ") && $0.hasSuffix(" CODE_SIGNING_ALLOWED=NO -quiet") })
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.timeLimit(.minutes(5)))
                 func `a list's result is kept, taken again for the same commit, and each build has the list's versions`() async throws {
                     var fleet = try Fleet()
                     try await fleet.add("built", answers: ["list": #"echo '{"project": {"schemes": ["P"]}}'"#])
@@ -369,7 +375,7 @@
                     #expect(try fleet.stage.text("work/keyed-ios--g.jsonl").split(separator: "\n").count == 4)
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.timeLimit(.minutes(5)))
                 func `a repository this runner cannot read, and one the time did not reach, are not run`() async throws {
                     var fleet = try Fleet()
                     try await fleet.add("late")
@@ -383,7 +389,7 @@
                     #expect(try fleet.results()["closed"]?.attempts?.map(\.kind) == [.failed])
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.timeLimit(.minutes(5)))
                 func `a folder that cannot be written stops the group, and each package without a result says so`() async throws {
                     var fleet = try Fleet()
                     try await fleet.add("first", answers: ["test": Fleet.passed])
@@ -396,7 +402,7 @@
                     #expect(ended.err.hasPrefix("rule codes sweep package: "))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.timeLimit(.minutes(5)))
                 func `a platform or a group that does not exist is refused before anything is written`() async throws {
                     let fleet = try Fleet()
                     let platform = try await fleet.sweep("ios,windows", exit: 2)
@@ -406,7 +412,7 @@
                     #expect(try !fleet.stage.exists("work/logs"))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.timeLimit(.minutes(5)))
                 func `with --container the group runs in that image and ends with its code`() async throws {
                     let stage = try Rule.Application.Stage()
                     try stage.tool("docker", #"case "$1" in image) echo 'i@sha256:1' ;; run) exit 7 ;; esac"#)

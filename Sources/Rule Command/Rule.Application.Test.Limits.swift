@@ -37,8 +37,8 @@
 
         func measured(package: Swift.String, directories: [Swift.String]) async throws(Rule::Rule.Error) -> (findings: [Rule::Rule.Limits.Finding], code: Swift.Int32) {
             var findings: [Rule::Rule.Limits.Finding] = []
-            var total = Swift.Duration.zero
-            var count = 0
+            var total = Rule.Application.Break.Spent.zero
+            var tests: [Rule::Rule.Limits.Test] = []
             var code: Swift.Int32 = 0
             for directory in directories {
                 let runners = try runners(in: directory)
@@ -51,15 +51,15 @@
                     if full.isRunaway { findings.append(.runaway(runner.target, running: full.stream.running, after: runaway)) }
                     guard !isLive else { continue }
                     let empty = try await run(runner, in: directory, filter: Rule::Rule.Limits.nothing)
-                    total += Swift.max(.zero, full.processor - empty.processor)
-                    count += full.stream.ended.count
+                    total += full.processor.less(empty.processor)
+                    tests += full.stream.ended.map(\.test)
                     for (test, wall) in full.stream.ended where wall >= Rule::Rule.Limits.test {
                         if let verdict = try await alone(test, runner, in: directory, empty: empty.processor) { findings.append(.init(test, verdict)) }
                     }
                 }
             }
-            if let finding = Rule::Rule.Limits.Finding.package(package, processor: total) { findings.append(finding) }
-            Console.Output.error("rule codes test --limits: \(count) tests used \(Rule::Rule.Limits.spelled(total)) of processor time\n")
+            if let finding = Rule::Rule.Limits.Finding.package(package, processor: total.duration) { findings.append(finding) }
+            Console.Output.error("rule codes test --limits: \(tests.count) tests used \(total.spelled) of processor time\n")
             return (findings, code)
         }
 
@@ -67,7 +67,7 @@
             _ test: Rule::Rule.Limits.Test,
             _ runner: Runner,
             in directory: Swift.String,
-            empty: Swift.Duration
+            empty: Rule.Application.Break.Spent
         ) async throws(Rule::Rule.Error) -> Rule::Rule.Limits.Verdict? {
             var reruns: [Rule::Rule.Limits.Cost] = []
             for _ in 0..<Rule::Rule.Limits.reruns {
@@ -75,7 +75,7 @@
                 guard let wall = rerun.stream.ended.first(where: { $0.test.id == test.id })?.wall else {
                     throw .unmeasured("the test \(test.id) did not run alone")
                 }
-                reruns.append(.init(wall: wall, processor: Swift.max(.zero, rerun.processor - empty)))
+                reruns.append(.init(wall: wall, processor: rerun.processor.less(empty).duration))
                 guard Rule::Rule.Limits.Verdict(reruns) != nil else { return nil }
             }
             return .init(reruns)
@@ -85,7 +85,7 @@
             _ runner: Runner,
             in directory: Swift.String,
             filter: Swift.String?
-        ) async throws(Rule::Rule.Error) -> (stream: Rule::Rule.Limits.Stream, processor: Swift.Duration, code: Swift.Int32, isRunaway: Swift.Bool) {
+        ) async throws(Rule::Rule.Error) -> (stream: Rule::Rule.Limits.Stream, processor: Rule.Application.Break.Spent, code: Swift.Int32, isRunaway: Swift.Bool) {
             let scratch = "\(root)/.build/limits"
             try Rule.Application.Compose.make(scratch)
             let (times, events) = ("\(scratch)/times", "\(scratch)/events.jsonl")
@@ -105,10 +105,10 @@
             let code: Swift.Int32
             switch ended.status {
             case .exited(let value): code = value
-            case .signaled(let signal), .stopped(let signal): code = 128 + signal
+            case .signaled(let signal), .stopped(let signal): code = Swift.Int32(truncatingIfNeeded: 128 + Swift.Int(signal))
             }
-            let processor = try Rule.Application.Break.Timed.processor(times: times, of: runner.path, ended: ended).duration
-            let stopped = Self.isRunaway(code: code, processor: processor, runaway: runaway)
+            let processor = try Rule.Application.Break.Timed.processor(times: times, of: runner.path, ended: ended)
+            let stopped = Self.isRunaway(code: code, processor: processor.duration, runaway: runaway)
             return (.init(try Self.records(events), root: root), processor, code, stopped)
         }
 
@@ -116,9 +116,9 @@
             #if os(Windows)
                 return false
             #else
-                switch code - 128 {
-                case Kernel.Signal.Number.cpuLimit.rawValue: return true
-                case Kernel.Signal.Number.kill.rawValue: return processor >= .seconds(runaway)
+                switch Swift.Int(code) - 128 {
+                case Swift.Int(Kernel.Signal.Number.cpuLimit.rawValue): return true
+                case Swift.Int(Kernel.Signal.Number.kill.rawValue): return processor >= .seconds(runaway)
                 default: return false
                 }
             #endif

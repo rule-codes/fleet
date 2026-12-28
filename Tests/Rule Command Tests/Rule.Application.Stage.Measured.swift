@@ -14,7 +14,8 @@
     }
 
     extension Rule.Application.Stage.Measured {
-        static let library = "// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: \"m\", products: [.library(name: \"M\", targets: [\"M\"])], targets: [.target(name: \"M\")])\n"
+        static let library =
+            "// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: \"m\", products: [.library(name: \"M\", targets: [\"M\"])], targets: [.target(name: \"M\")])\n"
 
         static let tested = library.replacing(".target(name: \"M\")", with: ".target(name: \"M\"), .testTarget(name: \"M Tests\", path: \"Tests/M Tests\")")
 

@@ -248,7 +248,7 @@
                     let output = try Process.Spawn.run(.init(executable: executable, arguments: words, directory: path))
                     switch output.status {
                     case .exited(let value): return value
-                    case .signaled(let signal), .stopped(let signal): return 128 + signal
+                    case .signaled(let signal), .stopped(let signal): return Swift.Int32(truncatingIfNeeded: 128 + Swift.Int(signal))
                     }
                 } catch {
                     throw .process("cannot run swift \(arguments.prefix(2).joined(separator: " ")): \(error)")

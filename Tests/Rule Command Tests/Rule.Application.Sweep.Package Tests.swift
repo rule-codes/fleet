@@ -337,6 +337,10 @@
                 #expect(Rule.Application.Sweep.Package(deadline: 4200).left(now: 5000) == 4200)
                 #expect(Rule.Application.Sweep.Package(deadline: 4200, started: 1000).left(now: 1600) == 3600)
                 #expect(Rule.Application.Sweep.Package(deadline: 4200, started: 1000).left(now: 900) == 4200)
+                #expect(Rule.Application.Sweep.Package(deadline: .min, started: 1).left(now: 2) == .min)
+                #expect(Rule.Application.Sweep.Package(deadline: .min, started: 1).left(now: 1) == .min)
+                #expect(Rule.Application.Sweep.Package(deadline: 1, started: 1).left(now: .min) == 1)
+                #expect(Rule.Application.Sweep.Package(deadline: .max, started: .max).left(now: 0) == .max)
             }
 
             static func git(_ arguments: [Swift.String], at directory: File.Path) throws {

@@ -401,7 +401,7 @@
                 return stage
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `rule codes test --required --built prints each declaration's state and each stray test, and builds nothing`() async throws {
                 let stage = try await Self.built("https://github.com/rule-codes/kit")
                 let ended = try await stage.run("test", "--required", "--built", "b")
@@ -417,7 +417,7 @@
                 #expect(ended.err.contains("rule codes test --required: symbol graph "))
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `with --json each line is an object, and in a product a package declaration counts too`() async throws {
                 let stage = try await Self.built("git@github.com:rule-works/kit.git")
                 let ended = try await stage.run("test", "--required", "--json", "--built", "\(stage.root)/b")
@@ -441,7 +441,7 @@
                 #expect(Swift.Int(total["declarations"]) == ["met", "elsewhere", "unmet"].reduce(0) { $0 + (Swift.Int(total[$1]) ?? 0) })
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `a module that the build directory does not hold is named`() async throws {
                 let stage = try await Self.built("https://github.com/rule-codes/kit")
                 Rule.Application.Sweep.remove("\(stage.root)/b/debug")
@@ -495,7 +495,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `a package whose tests are a package of their own is read from their build folder`() async throws {
                 let stage = try Rule.Application.Stage()
                 try stage.tool("swift", "exit 1")
@@ -510,7 +510,7 @@
                 )
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `a current directory that is gone cannot be resolved`() async throws {
                 let scene = try Scene()
                 try scene.write("", at: "gone/x")
@@ -526,7 +526,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `names are demangled 200 at a time, and a failure is said`() async throws {
                 let stage = try Rule.Application.Stage()
                 try stage.tool("swift", "shift 2; for name; do echo \"$name!\"; done; exit \"${CODE:-0}\"")

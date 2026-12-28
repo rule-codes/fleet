@@ -180,9 +180,10 @@
 
         static func demangled(_ identifiers: Swift.Set<Swift.String>) async throws(Rule::Rule.Error) -> [Swift.String: Swift.String] {
             var names: [Swift.String: Swift.String] = [:]
-            let ordered = identifiers.sorted()
-            for start in stride(from: 0, to: ordered.count, by: 200) {
-                let chunk = Swift.Array(ordered[start..<Swift.min(start + 200, ordered.count)])
+            var rest = identifiers.sorted()[...]
+            while !rest.isEmpty {
+                let chunk = rest.prefix(200)
+                rest = rest.dropFirst(200)
                 let output = try await Rule.Application.Sweep.Lint.run(["swift", "demangle", "--compact"] + chunk.map { "$s\($0.dropFirst(2))" })
                 let lines = output.out.split(separator: "\n", omittingEmptySubsequences: false)
                 guard output.code == 0, lines.count >= chunk.count else {

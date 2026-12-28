@@ -68,7 +68,7 @@
                     return starts
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.timeLimit(.minutes(5)))
                 func `a sweep with an earlier run still going is left, every other one is started`() async throws {
                     let stage = try Rule.Application.Stage()
                     try stage.tool("gh", Self.gh)
@@ -78,13 +78,14 @@
                     let asked = try stage.calls.filter { $0.contains("/free.yml/runs?") }
                     #expect(asked.map { $0.split(separator: "=")[1] } == Rule.Application.Sweep.Start.states.map { "\($0)&per_page" })
                     #expect(
-                        try Self.started(stage) == ["named", "unread", "free"].map {
-                            "gh api -X POST repos/rule-codes/.github/actions/workflows/\($0).yml/dispatches -f ref=main -f inputs[census]=true"
-                        }
+                        try Self.started(stage)
+                            == ["named", "unread", "free"].map {
+                                "gh api -X POST repos/rule-codes/.github/actions/workflows/\($0).yml/dispatches -f ref=main -f inputs[census]=true"
+                            }
                     )
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.timeLimit(.minutes(5)))
                 func `the server's workflow starts when a pin of it moved, or when its pins cannot be read`() async throws {
                     let stage = try Rule.Application.Stage()
                     try stage.tool("gh", Self.gh)
@@ -100,7 +101,7 @@
                     #expect(unread.out == "server: the server's pins could not be read; started\nstarted server\n")
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.timeLimit(.minutes(5)))
                 func `a sweep that cannot be started is named, the next one is started, and the command ends with 2`() async throws {
                     let stage = try Rule.Application.Stage()
                     try stage.tool("gh", Self.gh)

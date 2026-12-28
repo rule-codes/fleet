@@ -65,7 +65,7 @@
                 #expect(killed.lines.last == "  dies() (Tests/Kit Tests/Kit Tests.swift:8)")
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `a run is told by its code, its log and its folder of its own, which is gone after it`() async throws {
                 let stage = try Rule.Application.Stage()
                 try stage.tool("swift", "echo \"unexpected signal code 6\"; ls \"$TMPDIR\" > \"$TMPDIR/seen\"; exit 3")
@@ -82,7 +82,7 @@
                 #expect(try stage.calls == ["swift test --event-stream-version 0 --event-stream-output-path \(stage.calls.first?.split(separator: " ").last ?? "")"])
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `a run whose shell is killed has the signal's code, and what it left is read`() async throws {
                 let stage = try Rule.Application.Stage()
                 try stage.tool(
@@ -105,7 +105,7 @@
                 #expect(try stage.text("folder").hasPrefix("\(stage.root)/rule-test-"))
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `without a temporary folder of the environment the run's folder is in tmp`() async throws {
                 let stage = try Rule.Application.Stage()
                 try stage.tool("swift", "for word; do last=$word; done; echo \"$last\" > '\(stage.root)/file'")

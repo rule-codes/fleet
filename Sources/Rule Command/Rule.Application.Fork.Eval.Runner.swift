@@ -64,7 +64,12 @@
         func floor(of suite: Suite, _ counter: Counter) async -> Rule::Rule.Fork.Eval.Amounts? {
             let none = Suite(name: "\(suite.runner).\(Self.nothing)", library: suite.library, runner: suite.runner)
             do throws(Rule::Rule.Error) {
-                return try await counter.count(try Self.program(of: none, in: programs, xctest: xctest, testing: testing), as: "\(side) nothing \(suite.runner) \(suite.library.rawValue)", ending: false, variables: frameworks)
+                return try await counter.count(
+                    try Self.program(of: none, in: programs, xctest: xctest, testing: testing),
+                    as: "\(side) nothing \(suite.runner) \(suite.library.rawValue)",
+                    ending: false,
+                    variables: frameworks
+                )
             } catch {
                 return nil
             }

@@ -19,7 +19,8 @@
             limit: Swift.Duration = Rule::Rule.Limits.tests
         ) async throws(Rule::Rule.Error) -> Rule::Rule.Limits.Run {
             let temporary = ["TMPDIR", "TEMP"].lazy.compactMap { Environment.read($0) }.first { !$0.isEmpty } ?? "/tmp"
-            let folder = "\(temporary)/rule-test-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
+            var generator = Swift.SystemRandomNumberGenerator()
+            let folder = "\(temporary)/rule-test-\(generator.next())"
             defer { Rule.Application.Sweep.remove(folder) }
             try Rule.Application.Compose.make("\(folder)/events")
             try Rule.Application.Compose.write("", at: "\(folder)/log")
@@ -38,7 +39,7 @@
             let code: Swift.Int32 =
                 switch status {
                 case .exited(let value): value
-                case .signaled(let signal), .stopped(let signal): 128 + signal
+                case .signaled(let signal), .stopped(let signal): Swift.Int32(truncatingIfNeeded: 128 + Swift.Int(signal))
                 }
             #if os(Windows)
                 let isLate = status == .signaled(signal: 9)

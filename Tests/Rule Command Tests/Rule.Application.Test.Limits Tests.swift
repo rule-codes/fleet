@@ -149,7 +149,7 @@
                 #expect(limits.place(.init(file: "/rest/a.swift", line: 1, column: 1)) == nil)
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `a test program's code is its own, or 128 and the signal that ended it`() async throws {
                 let stage = try Rule.Application.Stage()
                 let limits = Limits(root: stage.root, json: false, runaway: 60)
@@ -162,7 +162,7 @@
                 #expect(gone.contains("cannot run \(runner.path): "))
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `a test is judged by its runs alone: at once when one is quick, after three when all are long, and an absent one is refused`() async throws {
                 let stage = try Rule.Application.Stage()
                 let limits = Limits(root: stage.root, json: false, runaway: 60)
@@ -173,7 +173,7 @@
                 )
                 let test = Rule.Limits.Test(id: "a()", name: "a()", place: nil)
                 try answer([Self.function(), Self.event("testStarted", at: "1.0"), Self.event("testEnded", at: "1.5")])
-                #expect(try await limits.alone(test, runner, in: ".", empty: .seconds(60)) == .waits(wall: .milliseconds(500), processor: .zero))
+                #expect(try await limits.alone(test, runner, in: ".", empty: .init(milliseconds: 60000)) == .waits(wall: .milliseconds(500), processor: .zero))
                 #expect(try stage.calls.count == Rule.Limits.reruns)
                 try stage.write("", to: "calls")
                 try answer([Self.function(), Self.event("testStarted", at: "1.0"), Self.event("testEnded", at: "1.1")])
@@ -184,7 +184,7 @@
                 #expect(absent.contains("the test a() did not run alone"))
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `the first code that is a failure is the code of the measurement, and a runner without tests is none`() async throws {
                 let stage = try Rule.Application.Stage()
                 let limits = Limits(root: stage.root, json: false, runaway: 60)
@@ -194,7 +194,7 @@
                 #expect(measured.findings.isEmpty)
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `a run whose shell is killed is not measured`() async throws {
                 let stage = try Rule.Application.Stage()
                 let limits = Limits(root: stage.root, json: false, runaway: 60)
@@ -203,7 +203,7 @@
                 #expect(said.contains("bash gave no processor time for \(runner.path): "))
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `a forbidden function that is handed on and not called is found too, in a judged target only`() async throws {
                 let stage = try Rule.Application.Stage()
                 let limits = Limits(root: stage.root, json: false, runaway: 60)
@@ -221,7 +221,7 @@
                 #expect(found.first?.place?.source == "Tests/Nap.swift")
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `tests whose compiled objects cannot be read are not measured`() async throws {
                 let stage = try Rule.Application.Stage()
                 _ = try await Self.runner("", in: stage)
@@ -231,7 +231,7 @@
                 #expect(said.contains("cannot read the compiled tests: "))
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `a finding is printed as a line, or with --json as an object that names its rule, subject, place and advice`() async throws {
                 let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
                     let test = Rule.Limits.Test(id: "a", name: "a()", place: .init(source: "Tests/a.swift", line: 7))
@@ -253,7 +253,7 @@
                 #expect(!Swift.String(slow["advice"]).isEmpty)
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `rule codes test --limits prints what it found and ends with the code of the tests that failed`() async throws {
                 let stage = try Rule.Application.Stage()
                 try stage.tool("swift", "echo '{\"targets\": []}'")

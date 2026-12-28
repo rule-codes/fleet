@@ -59,9 +59,8 @@
 
         static func packages(of original: Swift.String) -> [Swift.String] {
             var folders = [""]
-            var next = Rule.Application.Fork.Surface.entries(of: original).filter { $0.lowercased().contains("benchmark") }
-            while !next.isEmpty {
-                let folder = next.removeFirst()
+            var next = Rule.Application.Fork.Surface.entries(of: original).filter { $0.lowercased().contains("benchmark") }[...]
+            while let folder = next.popFirst() {
                 let path = "\(original)/\(folder)"
                 if Rule.CI.Command.text(atPath: "\(path)/Package.swift") != nil { folders.append(folder) }
                 guard folder.split(separator: "/").count < 3 else { continue }
@@ -157,7 +156,7 @@
             guard let once = await counter.instructions(Self.pass(task, program, 1, into: "\(counter.records)/none")),
                 let more = await counter.instructions(Self.pass(task, program, 1 + Self.passes, into: "\(counter.records)/none"))
             else { return nil }
-            return Swift.max(0, more - once) / Self.passes
+            return Rule::Rule.Fork.Eval.Amounts([.instructions: more]).less(.init([.instructions: once]), over: Self.passes).values[.instructions]
         }
 
         private static func passed(

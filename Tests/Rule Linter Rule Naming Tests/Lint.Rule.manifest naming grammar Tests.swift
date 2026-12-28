@@ -375,6 +375,7 @@
         @Test(arguments: [
             ("messagepack", "MessagePack"), ("linkedin", "LinkedIn"), ("onesignal-api", "OneSignal"),
             ("openrouter-api", "OpenRouter"), ("tiktok-publications", "TikTok"),
+            ("elevenlabs-api", "ElevenLabs"),
         ])
         func `brand tokens name a target and a product`(package: Swift::String, brand: Swift::String) {
             let source = """

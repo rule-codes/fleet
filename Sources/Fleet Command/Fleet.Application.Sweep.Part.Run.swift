@@ -861,6 +861,7 @@
                 if halves.isEmpty { notrun(Self.verdictless(reason, among: plan.tested.count { !done.contains($0) })) } else { print("the part is divided: \(reason)") }
                 return halves
             }
+            let alone = plan.tested.count == 1 ? plan.tested.first : nil
             let apart = built.apart.filter { !done.contains($0) }
             plan.tested.removeAll(where: apart.contains)
             let tests = Swift.ContinuousClock.now
@@ -868,11 +869,18 @@
             let seconds = Swift.Int((Swift.ContinuousClock.now - tests).components.seconds)
             print("tests: \(seconds) s")
             try time(built, tests: seconds)
+            if let alone { took(built.seconds + seconds, alone) }
             guard !apart.isEmpty, remaining > least else {
                 notrun("\(Fleet.Application.Compose.apart), and the part's time ran out before it was built apart", of: apart)
                 return []
             }
             return [division.part(plan.id, testing: apart)]
+        }
+
+        mutating func took(_ seconds: Swift.Int, _ name: Swift.String) {
+            for index in results.indices where results[index].name == name {
+                results[index].seconds = Cardinal(UInt(clamping: seconds))
+            }
         }
 
         static func verdictless(_ reason: Swift.String, among repositories: Swift.Int) -> Swift.String {

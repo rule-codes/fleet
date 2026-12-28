@@ -97,8 +97,9 @@
 
             static func runner(_ body: Swift.String, named name: Swift.String = "Kit Tests", in stage: Rule.Application.Stage) async throws -> Limits.Runner {
                 let file = ".build/out/Products/Release-linux-x86_64/\(name)-test-runner"
-                try stage.write("#!/bin/bash\n\(body)\n", to: file)
-                let made = try await Rule.Application.Sweep.Lint.run(["chmod", "+x", "\(stage.root)/\(file)"])
+                try stage.write("#!/bin/bash\n\(body)\n", to: "runner")
+                try Rule.Application.Compose.make("\(stage.root)/.build/out/Products/Release-linux-x86_64")
+                let made = try await Rule.Application.Sweep.Lint.run(["install", "-m", "755", "\(stage.root)/runner", "\(stage.root)/\(file)"])
                 try #require(made.code == 0)
                 return (name, "\(stage.root)/\(file)")
             }
@@ -262,10 +263,21 @@
                 let stage = try Rule.Application.Stage()
                 try stage.tool("swift", "echo '{\"targets\": []}'")
                 try stage.write("let package = Package(name: \"kit\", targets: [.testTarget(name: \"Kit Tests\")])\n", to: "Package.swift")
-                _ = try await Self.runner("echo said; exit 5", in: stage)
+                _ = try await Self.runner(
+                    """
+                    case "$*" in *--filter*) echo hidden ;; *) echo shown ;; esac
+                    while [ "$1" != --event-stream-output-path ]; do shift; done
+                    cp '\(stage.root)/answer' "$2"
+                    exit 5
+                    """,
+                    in: stage
+                )
+                try stage.write([Self.function(), Self.event("testStarted", at: "1.0"), Self.event("testEnded", at: "1.5")].joined(separator: "\n") + "\n", to: "answer")
                 let ended = try await stage.run("test", "--limits", exit: 5)
-                #expect(ended.err.contains("rule codes test --limits: 0 tests used "))
-                #expect((ended.out + ended.err).ranges(of: "said\n").count == 1)
+                #expect(ended.err.contains("rule codes test --limits: 1 tests used "))
+                #expect((ended.out + ended.err).contains("shown\n"))
+                #expect(!(ended.out + ended.err).contains("hidden"))
+                #expect(ended.out.contains("T2\ta()\t-\ttakes 500 ms and computes for "))
             }
         }
     #endif

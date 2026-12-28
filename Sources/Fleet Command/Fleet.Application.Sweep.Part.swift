@@ -30,6 +30,7 @@
             package var image: Swift.String
             package var container: Swift.String
             package var seccomp: Swift.String
+            package var traced: Swift.Bool
 
             package init(
                 part: Swift.String = "",
@@ -50,7 +51,8 @@
                 silence: Swift.Int = 900,
                 image: Swift.String = "",
                 container: Swift.String = "",
-                seccomp: Swift.String = ""
+                seccomp: Swift.String = "",
+                traced: Swift.Bool = false
             ) {
                 self.part = part
                 self.work = work
@@ -71,6 +73,7 @@
                 self.image = image
                 self.container = container
                 self.seccomp = seccomp
+                self.traced = traced
             }
         }
     }
@@ -164,6 +167,11 @@
                     name: .long(.literal("seccomp")),
                     placeholder: "file",
                     help: .init(abstract: "With --container, the seccomp profile of the container (default: Docker's).")
+                )
+                Command::Command.Flag(
+                    \.traced,
+                    name: .long(.literal("trace")),
+                    help: .init(abstract: "Keep SwiftPM's timeline of each build in <work>/logs, and what was read of it in traces.jsonl beside it; no result changes.")
                 )
                 Command::Command.Positional<Self, Swift.String>(\.part, name: "part", placeholder: "part", help: .init(abstract: "The id of the part, as plan.json names it."))
             }

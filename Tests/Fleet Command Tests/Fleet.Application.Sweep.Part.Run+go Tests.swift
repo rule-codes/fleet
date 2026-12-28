@@ -312,6 +312,44 @@
         }
 
         @Test
+        func `each build of a traced part keeps its trace, a lost one's too, and no trace changes a result`() async throws {
+            var part = try Tested()
+            try await part.add("a", ["A_Tests.S/a()"], chunk: Self.passing)
+            try await part.add("b", ["B_Tests.S/a()"], chunk: "pass 'B_Tests.S/a()'; close; ran 1")
+            let step = #"printf '[\n{"dur":3,"name":"x","ph":"X","ts":1}' > "$into/traces/trace-1.events""#
+            try part.stage.write(
+                """
+                mkdir -p "$into/traces"; \(step)
+                for name in $names; do state $name notrun 'cannot write: No space left on device'; done; exit 1
+
+                """,
+                to: "answers/compose-1"
+            )
+            try part.stage.write(
+                """
+                \(step); printf '\\n]\\n' >> "$into/traces/trace-1.events"; echo broken > "$into/traces/trace-10.events"; : > "$into/traces/trace-2.events"
+                for name in $names; do state $name notrun 'the build was killed (round 1); it may have run out of memory'; done; exit 1
+
+                """,
+                to: "answers/compose-2"
+            )
+            let ended = try await part.sweep("--trace")
+            #expect(try part.said("a") == "green: its tests pass" && part.said("b") == "green: its tests pass")
+            #expect(try part.calls("rule").allSatisfy { $0.contains(" --trace") })
+            let read = """
+                {"trace":"trace-1-1.events","state":"cut","steps":1}
+                {"trace":"trace-2-1.events","state":"complete","steps":1}
+                {"trace":"trace-2-2.events","state":"unmeasured","detail":"the build wrote no trace"}
+                {"trace":"trace-2-10.events","state":"unmeasured","detail":"the trace does not begin as one"}
+
+                """
+            #expect(try part.stage.text("work/logs/traces.jsonl") == read)
+            #expect(ended.out.contains("traces:\n" + read))
+            #expect(try part.stage.exists("work/logs/trace-1-1.events"))
+            #expect(try part.stage.text("work/logs/2/traces.jsonl") == #"{"trace":"","state":"unmeasured","detail":"no build of the part left a trace"}"# + "\n")
+        }
+
+        @Test
         func `a part measured on a list resolves the packages the list names, and keeps each result by its key`() async throws {
             var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"], chunk: Self.passing)

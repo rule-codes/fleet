@@ -27,6 +27,7 @@
             package var comparison: Swift.String = ""
             package var silence: Swift.Int = 600
             var more: Swift.Int = Rule::Rule.Fork.Oracle.Load.more
+            var limit: Swift.Duration = Rule::Rule.Fork.Oracle.Load.limit
         }
     }
 
@@ -215,7 +216,7 @@
             let readme = Rule.Application.Fork.lines(accepted, stale: review.stale, of: subject)
             let unfinished = try await Rule.Application.Fork.unfinished(accepted, of: subject, inventory: inventory, tool: "oracle")
             print("the original's tests: \(fullest.tally)")
-            let builds = "\(Swift.Set(judged.flatMap(\.aside)).count) test files set aside in \(judged.reduce(0) { $0 + $1.builds }) builds"
+            let builds = "\(Swift.Set(judged.flatMap(\.aside)).count) test files set aside in \(judged.flatMap(\.builds).count) builds"
             print(
                 "rule codes fork oracle: \(repository)@\(revision.prefix(12)) against \(subject.upstream) \(subject.matches): "
                     + "\(builds), \(fullest.count.upstream) upstream tests and "
@@ -443,22 +444,18 @@
             options: [Swift.String] = [],
             replacements: Swift.String = "",
             log: Swift.String
-        ) async throws(Rule::Rule.Error) -> (gaps: [Rule::Rule.Fork.Oracle.Gap], aside: [(file: Swift.String, text: Swift.String)], builds: Swift.Int) {
+        ) async throws(Rule::Rule.Error) -> (gaps: [Rule::Rule.Fork.Oracle.Gap], aside: [(file: Swift.String, text: Swift.String)], builds: [Swift.String]) {
             var gaps: [Rule::Rule.Fork.Oracle.Gap] = []
             var aside: [(file: Swift.String, text: Swift.String)] = []
-            var number = 0
-            building: while true {
-                number += 1
-                guard number <= Self.rounds else {
-                    throw .process("the tests still do not compile after \(Self.rounds) builds; see \(log)-*.log")
-                }
+            var builds: [Swift.String] = []
+            while builds.count < Self.rounds {
+                let number = builds.count + 1
+                builds.append("\(log)-\(number).log")
                 let build = try await Rule.Application.Compose().swift(["build", "--build-tests"] + options, in: directory, log: "\(log)-\(number).log")
                 Rule.Application.Fork.tell(build.text)
-                var succeeded = false
-                if case .exited(code: 0) = build.status { succeeded = true }
-                switch Rule::Rule.Fork.Oracle.Round(output: build.text, succeeded: succeeded, roots: roots, tests: tests, number: number) {
+                switch Rule::Rule.Fork.Oracle.Round(output: build.text, succeeded: build.status == .exited(code: 0), roots: roots, tests: tests, number: number) {
                 case .compiled:
-                    break building
+                    return (gaps, aside, builds)
 
                 case .stopped(let line):
                     throw .process("build \(number) failed outside the upstream's tests: \(line); see \(log)-\(number).log")
@@ -472,7 +469,7 @@
                     }
                 }
             }
-            return (gaps, aside, number)
+            throw .process("the tests still do not compile after \(Self.rounds) builds; see \(log)-*.log")
         }
 
         private static func set(
@@ -496,35 +493,17 @@
         }
 
         static func classes(in directory: Swift.String) throws(Rule::Rule.Error) -> [Swift.String] {
-            let path = try Rule.Application.Compose.path(directory)
-            guard File(path).stat.isDirectory else { return [] }
-            var files: [Swift.String] = []
-            do throws(File.Directory.Walk.Error) {
-                try File.Directory(path).walk.files { file in
-                    let name = "\(file.path)"
-                    if [".m", ".mm"].contains(where: name.hasSuffix) { files.append(name) }
-                    return .continue
-                }
-            } catch {
-                throw .filesystem("cannot list \(directory): \(error)")
+            var names: [Swift.String] = []
+            for file in try Rule.Application.Fork.Own.paths(of: directory, under: "", ending: [".m", ".mm"]) {
+                let text = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(directory)/\(file)"))
+                names += Rule::Rule.Fork.Oracle.Listing.classes(inObjectiveC: text)
             }
-            return files.sorted().flatMap { Rule::Rule.Fork.Oracle.Listing.classes(inObjectiveC: Rule.Application.Fork.Surface.text($0) ?? "") }
+            return names
         }
 
         private static func supports(_ directory: Swift.String) throws(Rule::Rule.Error) -> Swift.Bool {
-            let path = try Rule.Application.Compose.path(directory)
-            guard File(path).stat.isDirectory else { return false }
-            var sources = false
-            do throws(File.Directory.Walk.Error) {
-                try File.Directory(path).walk.files { file in
-                    let name = "\(file.path)"
-                    if [".swift", ".m", ".mm", ".c", ".cpp"].contains(where: name.hasSuffix) { sources = true }
-                    return .continue
-                }
-            } catch {
-                throw .filesystem("cannot list \(directory): \(error)")
-            }
-            return !sources
+            guard File(try Rule.Application.Compose.path(directory)).stat.isDirectory else { return false }
+            return try Rule.Application.Fork.Own.paths(of: directory, under: "", ending: [".swift", ".m", ".mm", ".c", ".cpp"]).isEmpty
         }
 
         private static func tests(of checkout: Swift.String, in upstream: Swift.String) throws(Rule::Rule.Error) -> [Swift.String] {

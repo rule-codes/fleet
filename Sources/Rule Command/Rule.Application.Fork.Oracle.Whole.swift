@@ -42,11 +42,10 @@
                 return
             }
             print("rule codes fork oracle: the Swift Testing half hung, so it runs once more one test at a time")
-            let name = report.hasSuffix(".xml") ? Swift.String(report.dropLast(4)) : report
             let serial = try await Self.run(
                 ["--disable-xctest", "--no-parallel"],
                 in: directory,
-                report: "\(name)-serial.xml",
+                report: "\(report)-serial",
                 log: "\(log)-serial",
                 silence: silence,
                 timeout: timeout
@@ -68,15 +67,13 @@
             silence: Swift.Int,
             timeout: Swift.Int
         ) async throws(Rule::Rule.Error) -> Self {
-            let log = try Self.absolute(log)
-            let report = try Self.absolute(report)
             let events = "\(log).events"
             let running = Rule.Application.Compose.running(of: log)
-            for stale in [events, running, report, report.replacing(".xml", with: "-swift-testing.xml")] {
+            for stale in [events, running, "\(report).xml", "\(report)-swift-testing.xml"] {
                 Rule.Application.Sweep.remove(stale)
             }
             let run = try await Rule.Application.Compose().swift(
-                ["test", "--skip-build", "--verbose", "--xunit-output", report, "--event-stream-version", "0", "--event-stream-output-path", events]
+                ["test", "--skip-build", "--verbose", "--xunit-output", "\(report).xml", "--event-stream-version", "0", "--event-stream-output-path", events]
                     + arguments,
                 in: directory,
                 log: log,
@@ -91,8 +88,8 @@
             if let limit {
                 let found = Rule::Rule.Fork.Oracle.Hang(
                     limit: Swift.String(limit.dropFirst("rule: ".count)),
-                    events: Rule.Application.Fork.Surface.text(events) ?? "",
-                    running: Rule.Application.Fork.Surface.text(running) ?? "",
+                    events: Self.written(events),
+                    running: Self.written(running),
                     log: run.text
                 )
                 print("rule codes fork oracle: \(found.message)")
@@ -102,16 +99,12 @@
             return .init(status: run.status, text: run.text, reports: reports, hang: hang)
         }
 
-        private static func absolute(_ file: Swift.String) throws(Rule::Rule.Error) -> Swift.String {
-            let slash = file.lastIndex(of: "/")
-            let folder = try Rule.Application.Sweep.Part.absolute(slash.map { Swift.String(file[..<$0]) } ?? ".")
-            return "\(folder)/\(slash.map { Swift.String(file[file.index(after: $0)...]) } ?? file)"
-        }
+        private static func written(_ file: Swift.String) -> Swift.String { Rule.Application.Fork.Surface.text(file) ?? "" }
 
         static func reports(at report: Swift.String, events: Swift.String, log: Swift.String) -> [Swift.String] {
             let text = Rule.Application.Fork.Surface.text
-            let xctest = text(report).map { Rule::Rule.Sweep.XUnit.skipping(in: $0, log: log) }
-            let testing = text(events).flatMap(Rule::Rule.Sweep.XUnit.report) ?? text(report.replacing(".xml", with: "-swift-testing.xml"))
+            let xctest = text("\(report).xml").map { Rule::Rule.Sweep.XUnit.skipping(in: $0, log: log) }
+            let testing = text(events).flatMap(Rule::Rule.Sweep.XUnit.report) ?? text("\(report)-swift-testing.xml")
             return [xctest, testing].compactMap { $0 }
         }
     }

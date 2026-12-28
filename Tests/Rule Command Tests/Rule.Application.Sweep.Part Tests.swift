@@ -176,18 +176,18 @@
             }
 
             @Test
-            func `a failure in a shared run without a report is told of the repository that owns the test`() {
-                let told = Run.told(by: "✘ Test a() failed after 0.1 seconds with 1 issue.\n", among: Self.chunk, listed: Self.listed, fleet: "/w/fleet")
+            func `a failure in a shared run without a report is told of the repository that owns the test`() throws {
+                let told = try Run.told(by: "✘ Test a() failed after 0.1 seconds with 1 issue.\n", among: Self.chunk, listed: Self.listed, fleet: "/w/fleet")
                 #expect(told.keys.sorted() == ["alpha"])
                 #expect(told["alpha"]?.kind == .failed)
                 #expect(told["alpha"]?.tests == ["Alpha_Tests.Suite/a()"])
             }
 
             @Test
-            func `a trap while tests of two repositories ran blames neither`() {
+            func `a trap while tests of two repositories ran blames neither`() throws {
                 let log = "◇ Test a() started.\n◇ Test c() started.\nerror: Exited with unexpected signal code 4\n"
-                #expect(Run.told(by: log, among: Self.chunk, listed: Self.listed, fleet: "/w/fleet").isEmpty)
-                #expect(Run.told(by: log.replacing("◇ Test c() started.\n", with: ""), among: Self.chunk, listed: Self.listed, fleet: "/w/fleet").keys.sorted() == ["alpha"])
+                #expect(try Run.told(by: log, among: Self.chunk, listed: Self.listed, fleet: "/w/fleet").isEmpty)
+                #expect(try Run.told(by: log.replacing("◇ Test c() started.\n", with: ""), among: Self.chunk, listed: Self.listed, fleet: "/w/fleet").keys.sorted() == ["alpha"])
             }
 
             @Test

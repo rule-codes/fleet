@@ -133,7 +133,8 @@
 
         static func paths(
             of checkout: Swift.String,
-            under directory: Swift.String
+            under directory: Swift.String,
+            ending suffixes: [Swift.String] = [".swift"]
         ) throws(Rule::Rule.Error) -> [Swift.String] {
             let root = try Rule.Application.Compose.path(directory.isEmpty ? checkout : "\(checkout)/\(directory)")
             guard File(root).stat.isDirectory else { return [] }
@@ -141,7 +142,7 @@
             do throws(File.Directory.Walk.Error) {
                 try File.Directory(root).walk.files { file in
                     let path = "\(file.path)"
-                    if path.hasSuffix(".swift") { paths.append(path) }
+                    if suffixes.contains(where: path.hasSuffix) { paths.append(path) }
                     return .continue
                 }
             } catch {

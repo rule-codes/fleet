@@ -15,9 +15,9 @@
     }
 
     extension Rule.Fork.Oracle.Together {
-        package static var most: Swift.Int { 10 }
+        package static let turns: Swift.ClosedRange<Swift.Int> = 1...10
 
-        package static var width: Swift.Int { 16 }
+        package static let most: Swift.Int = turns.upperBound
 
         package func failures(of test: Swift.String) -> Swift.Int { failed[test] ?? 0 }
 

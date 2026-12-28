@@ -8,13 +8,13 @@
     @testable import Rule_Command
 
     @Suite(.timeLimit(.minutes(5))) struct `Rule.Application.Sweep.Part.Run+test Tests` {
-        typealias Stage = Rule.Application.Stage.Tested
+        typealias Tested = Rule.Application.Stage.Tested
 
         static let fork = #""owner": "rule-forks""#
 
         @Test
         func `each way the tests of a repository can end has its own state, reason and attempts`() async throws {
-            var part = try Stage()
+            var part = try Tested()
             try await part.add("passes", ["Passes_Tests.S/a()", "Passes_Tests.S/b()"], chunk: "pass 'Passes_Tests.S/a()' 'Passes_Tests.S/b()'; close; ran 2")
             try await part.add("quiet", ["Quiet_Tests.S/a()", "Quiet_Tests.S/b()"], chunk: "ran 2")
             try await part.add("short", ["Short_Tests.S/a()", "Short_Tests.S/b()"], chunk: "ran 1", alone: "ran 2")
@@ -45,7 +45,7 @@
             #expect(results["flaky"]?.attempts?.map(\.kind) == [.failed, .passed])
             #expect(results["flaky"]?.attempts?.first?.detail == "Flaky_Tests.S/a(): no")
             #expect(results["flaky"]?.attempts?.first?.tests == ["Flaky_Tests.S/a()"])
-            #expect(try part.said("fails") .hasPrefix("red: unstable: Fails_Tests.S/b() failed and passed on the same content\na test fails: failed (2): a(), b()\n"))
+            #expect(try part.said("fails").hasPrefix("red: unstable: Fails_Tests.S/b() failed and passed on the same content\na test fails: failed (2): a(), b()\n"))
             #expect(results["fails"]?.unstable == ["Fails_Tests.S/b()"])
             #expect(results["fails"]?.unpassed?.map(\.test) == ["Fails_Tests.S/a()", "Fails_Tests.S/b()"])
             #expect(results["fails"]?.attempts?.last?.tests == ["Fails_Tests.S/a()", "Fails_Tests.S/b()"])
@@ -72,11 +72,11 @@
 
         @Test
         func `a repository whose tests are not found has the reason its files give`() async throws {
-            var part = try Stage()
-            try await part.add("bare", manifest: Stage.untested)
+            var part = try Tested()
+            try await part.add("bare", manifest: Tested.untested)
             try await part.add("elsewhere", files: ["Tests/P Tests/A.swift": "import Testing\n#if os(Windows)\n    @Test func holds() {}\n#endif\n"])
             try await part.add("lost", files: ["Tests/P Tests/A.swift": "import Testing\n@Test func holds() {}\n"])
-            try await part.add("nested", manifest: Stage.untested, files: ["Tests/Package.swift": Stage.tested])
+            try await part.add("nested", manifest: Tested.untested, files: ["Tests/Package.swift": Tested.tested])
             _ = try await part.sweep()
             #expect(try part.said("bare") == "green: it builds; no test of it was found")
             #expect(try part.results()["bare"]?.untested == "its manifest declares no test target")
@@ -87,41 +87,41 @@
 
         @Test
         func `tests that hang or take too long are stopped, and the test that started last is named`() async throws {
-            var silent = try Stage()
+            var silent = try Tested()
             try await silent.add("hangs", ["Hangs_Tests.S/a()"], chunk: "begin 'Hangs_Tests.S/a()'; sleep 60", alone: "begin 'Hangs_Tests.S/a()'; sleep 60")
             try await silent.add("still", ["Still_Tests.S/b()"], chunk: "sleep 60", alone: "sleep 60")
-            _ = try await silent.sweep("--chunk", "1", "--silence", "4")
+            _ = try await silent.sweep("--chunk", "1", "--silence", "10")
             let results = try silent.results()
-            #expect(try silent.said("hangs") == "red: a test hangs: no output for 4 s after a() started")
+            #expect(try silent.said("hangs") == "red: a test hangs: no output for 10 s after a() started")
             #expect(results["hangs"]?.attempts?.map(\.kind) == [.limit, .limit])
-            #expect(results["hangs"]?.attempts?.first?.detail == "a test hangs: no output for 4 s after a() started")
+            #expect(results["hangs"]?.attempts?.first?.detail == "a test hangs: no output for 10 s after a() started")
             #expect(results["hangs"]?.attempts?.first?.tests == ["Hangs_Tests.S/a()"])
             #expect(results["hangs"]?.attempts?.last?.detail == "its tests reached a time limit while they ran alone, after a() started")
-            #expect(try silent.said("still") == "red: a test hangs: no output for 4 s and no test had started")
+            #expect(try silent.said("still") == "red: a test hangs: no output for 10 s and no test had started")
             #expect(results["still"]?.attempts?.last?.detail == "its tests reached a time limit while they ran alone")
         }
 
         @Test
         func `tests that write on and on are stopped at their time limit`() async throws {
-            var part = try Stage()
+            var part = try Tested()
             try await part.add("slow", ["Slow_Tests.S/a()"], chunk: "while true; do echo x; sleep 1; done", alone: "while true; do echo x; sleep 1; done")
             _ = try await part.sweep("--chunk-timeout", "3", "--test-timeout", "4")
             #expect(try part.said("slow") == "red: a test fails: its tests did not end within 4 s")
             #expect(try part.results()["slow"]?.attempts?.map(\.kind) == [.shared, .limit])
         }
 
-        @Test(arguments: [("--silence", "sleep 60", "wrote no output for 2 s"), ("--list-timeout", "while true; do echo x; sleep 1; done", "did not end within 2 s")])
+        @Test(arguments: [("--silence", "sleep 60", "wrote no output for 10 s"), ("--list-timeout", "while true; do echo x; sleep 1; done", "did not end within 10 s")])
         func `a listing that hangs or takes too long leaves every repository without a result`(option: Swift.String, list: Swift.String, reason: Swift.String) async throws {
-            var part = try Stage()
+            var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"])
             try part.stage.write(list, to: "answers/list")
-            _ = try await part.sweep(option, "2")
+            _ = try await part.sweep(option, "10")
             #expect(try part.said("a") == "notrun: listing the tests \(reason)")
         }
 
         @Test
         func `of repositories in one run only those with a failure run alone, and a folder in the log names one`() async throws {
-            var part = try Stage()
+            var part = try Tested()
             try await part.add("alpha", ["Alpha_Tests.S/a()"], alone: "ran 1")
             try await part.add("beta", ["Beta_Tests.S/b()"], alone: "ran 1")
             try await part.add("gamma", ["Gamma_Tests.S/c()", "Gamma_Tests.S/d()"], alone: "ran 2")
@@ -140,7 +140,7 @@
 
         @Test
         func `tests too many for one filter run in two, and their logs and counts are taken together`() async throws {
-            var part = try Stage()
+            var part = try Tested()
             let long = Swift.String(repeating: "x", count: 100)
             let tests = ["S", "T"].flatMap { suite in (0..<350).map { "Big_Tests.\(suite)/\(long)\($0)()" } }
             try await part.add("big", tests, chunk: "ran 350")
@@ -149,7 +149,7 @@
             #expect(try part.results()["big"]?.tests == 700)
             #expect(try part.calls("swift", containing: "/events-1-2.jsonl").count == 1)
             #expect(try part.stage.exists("work/logs/test-chunk-1-2.log"))
-            var failing = try Stage()
+            var failing = try Tested()
             try await failing.add("big", tests, chunk: "case \"$events\" in *-2.jsonl) ran 350 ;; *) exit 1 ;; esac", alone: "echo 'it crashed'; exit 1")
             _ = try await failing.sweep()
             #expect(try failing.said("big") == "red: a test fails: it crashed")
@@ -158,7 +158,7 @@
 
         @Test
         func `on macOS a repository for Linux alone is offplatform`() async throws {
-            var part = try Stage()
+            var part = try Tested()
             try await part.add("a", node: #""platforms": "linux""#)
             _ = try await part.sweep(platform: "macos")
             #expect(try part.said("a") == "offplatform: its inventory row names platforms linux, not apple")
@@ -166,7 +166,7 @@
 
         @Test
         func `repositories that share a suite each run their own product, and a forwarded case is named as in its package`() async throws {
-            var part = try Stage()
+            var part = try Tested()
             try await part.add(
                 "alpha",
                 manifest: "// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: \"p\", targets: [.testTarget(name: \"PTests\")])\n",

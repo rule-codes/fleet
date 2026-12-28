@@ -85,6 +85,7 @@
         ) async throws {
             stage = try .init()
             try stage.tool("swift", Self.swift)
+            try stage.write(Rule.Application.Stage.Tested.sleep, to: "bin/sleep.sh")
             for (folder, files) in [("m", original), ("checkout", fork)] {
                 for (file, text) in ["Package.swift": Self.manifest, "Sources/M/M.swift": "public enum M {}\n"].merging(files, uniquingKeysWith: { $1 }) {
                     try stage.write(text, to: "\(folder)/\(file)")
@@ -104,7 +105,8 @@
 
         var work: Swift.String { "\(stage.root)/work/rule-forks-a-m" }
 
-        func judge(more: Swift.Int = 0, silence: Swift.Int = 600, limit: Swift.Int = 1200, exit code: Swift.Int32 = 0, sourceLocation: SourceLocation = #_sourceLocation) async throws -> [Swift.String] {
+        func judge(more: Swift.Int = 0, silence: Swift.Int = 600, limit: Swift.Int = 1200, exit code: Swift.Int32 = 0, sourceLocation: SourceLocation = #_sourceLocation) async throws -> [Swift.String]
+        {
             let result = await #expect(processExitsWith: .exitCode(code), observing: [\.standardOutputContent, \.standardErrorContent], sourceLocation: sourceLocation) {
                 [root = stage.root as Swift.String, more = more as Swift.Int, silence = silence as Swift.Int, limit = limit as Swift.Int] in
                 try Rule.Application.Stage.enter(root)

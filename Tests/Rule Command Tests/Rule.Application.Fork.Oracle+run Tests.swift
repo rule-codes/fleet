@@ -151,7 +151,10 @@
 
         @Test
         func `a build that never compiles ends after its rounds`() async throws {
-            let judged = try await Judged(answers: ["tests": "echo \"$PWD/Tests/M Tests/T$number.swift:1:2: error: no\"; echo x > \"Tests/M Tests/T$((number + 1)).swift\"; exit 1"], before: Judged.green)
+            let judged = try await Judged(
+                answers: ["tests": "echo \"$PWD/Tests/M Tests/T$number.swift:1:2: error: no\"; echo x > \"Tests/M Tests/T$((number + 1)).swift\"; exit 1"],
+                before: Judged.green
+            )
             try judged.stage.write("import Testing\n", to: "m/Tests/M Tests/T1.swift")
             _ = try await judged.stage.repository("m")
             _ = try await Rule.Application.Sweep.Lint.run(["git", "-C", "\(judged.stage.root)/m", "tag", "-f", "1.0.0"])

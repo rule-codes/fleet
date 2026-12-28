@@ -9,13 +9,13 @@
     @testable import Rule_Command
 
     @Suite(.timeLimit(.minutes(5))) struct `Rule.Application.Sweep.Part.Run+go Tests` {
-        typealias Stage = Rule.Application.Stage.Tested
+        typealias Tested = Rule.Application.Stage.Tested
 
         static let passing = "pass 'A_Tests.S/a()'; close; ran 1"
 
         @Test
         func `a repository that cannot be fetched, read or put in release form is not run, nor is what depends on it`() async throws {
-            var part = try Stage()
+            var part = try Tested()
             part.state("unfetched", sha: "")
             try await part.add("above", node: #""deps": ["unfetched"]"#)
             try await part.add("higher", node: #""deps": ["above", "unfetched"]"#)
@@ -23,7 +23,7 @@
             part.heads[3] = part.heads[3].replacing("}", with: #", "unreadable": true}"#)
             part.state("unformed", sha: Swift.String(repeating: "b", count: 40))
             try part.stage.write("", to: "work/fleet/unformed/.git/empty")
-            try part.stage.write(Stage.tested, to: "work/fleet/unformed/Package.swift")
+            try part.stage.write(Tested.tested, to: "work/fleet/unformed/Package.swift")
             try await part.add("a", ["A_Tests.S/a()"], node: #""deps": ["closed"]"#, chunk: Self.passing)
             let ended = try await part.sweep()
             #expect(try part.said("unfetched") == "notrun: its checkout could not be fetched at the sweep's head")
@@ -47,7 +47,7 @@
         @Test
         func `a build that the machine fails runs again, twice at most, and each run is an attempt`() async throws {
             let full = "echo 'round 1: 2'; echo hidden; echo 'x: 1 repositories build'; for name in $names; do state $name notrun 'cannot write: No space left on device'; done; exit 1\n"
-            var part = try Stage()
+            var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"], chunk: Self.passing)
             for number in 1...2 { try part.stage.write(full, to: "answers/compose-\(number)") }
             let ended = try await part.sweep()
@@ -55,7 +55,7 @@
             #expect(try part.results()["a"]?.attempts?.map(\.kind) == [.machine, .machine, .passed])
             #expect(ended.out.contains("the build failed by the machine, not by a package; it runs again: cannot write: No space left on device\n"))
             #expect(ended.out.contains("build: yes after 0 builds, "))
-            var never = try Stage()
+            var never = try Tested()
             try await never.add("a", ["A_Tests.S/a()"])
             try never.stage.write(full, to: "answers/compose")
             let last = try await never.sweep()
@@ -69,7 +69,7 @@
 
         @Test
         func `a build of one repository that memory ends runs with two compilers and then with one`() async throws {
-            var part = try Stage()
+            var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"])
             try part.stage.write("state a notrun 'the build was killed (round 1); it may have run out of memory'; exit 1\n", to: "answers/compose")
             _ = try await part.sweep()
@@ -80,7 +80,7 @@
 
         @Test
         func `what compose says of each repository is its result, and its options are those of the part`() async throws {
-            var part = try Stage()
+            var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"], chunk: Self.passing)
             try await part.add("untests", ["Untests_Tests.S/a()"])
             for name in ["broken", "refused", "waiting", "below"] { try await part.add(name) }
@@ -114,7 +114,7 @@
 
         @Test
         func `a result compose does not know stops the part, and every repository says so`() async throws {
-            var part = try Stage()
+            var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"])
             try part.stage.write("state a purple\n", to: "answers/compose")
             let ended = try await part.sweep(exit: 2)
@@ -124,24 +124,49 @@
 
         @Test
         func `a build that ends without a verdict or writes nothing says what it wrote last`() async throws {
-            var failed = try Stage()
+            var failed = try Tested()
             try await failed.add("a", ["A_Tests.S/a()"])
             try failed.stage.write("echo 'error: no such option'; echo usage; exit 64\n", to: "answers/compose")
             _ = try await failed.sweep()
             #expect(try failed.said("a") == "notrun: rule codes compose failed: error: no such option")
-            var silent = try Stage()
+            var silent = try Tested()
             try await silent.add("a", ["A_Tests.S/a()"])
             try silent.stage.write(
                 "echo old > \"$into/logs/build-9.log\"; printf 'first\\n/w/fleet/a/A.swift: last\\n  \\n' > \"$into/logs/build-10.log\"; sleep 60\n",
                 to: "answers/compose"
             )
-            _ = try await silent.sweep("--silence", "2")
-            #expect(try silent.said("a") == "notrun: the build wrote no output for 2 s: build-10.log: a/A.swift: last")
+            _ = try await silent.sweep("--silence", "10")
+            #expect(try silent.said("a") == "notrun: the build wrote no output for 10 s: build-10.log: a/A.swift: last")
+        }
+
+        @Test
+        func `a build that does not end says that its own time or the part's ran out`() async throws {
+            let brief = "#!/bin/sh\nexec /bin/sleep 0.01\n"
+            var own = try Tested(sleep: brief)
+            try await own.add("a", ["A_Tests.S/a()"])
+            try own.stage.write("/bin/sleep 60\n", to: "answers/compose")
+            _ = try await own.go(deadline: 100, least: 1)
+            #expect(try own.said("a").hasPrefix("notrun: the build did not end before the part's deadline: rule: time limit of "))
+            var again = try Tested(sleep: brief)
+            try await again.add("a", ["A_Tests.S/a()"])
+            try again.stage.write("state a notrun 'No space left on device'; exit 1\n", to: "answers/compose-1")
+            try again.stage.write("/bin/sleep 60\n", to: "answers/compose")
+            _ = try await again.go(deadline: 100, least: 1)
+            #expect(try again.said("a").hasPrefix("notrun: the part's time ran out before its build ended: rule: time limit of "))
+        }
+
+        @Test
+        func `a build that writes nothing and has no log says that it wrote nothing`() async throws {
+            var part = try Tested()
+            try await part.add("a", ["A_Tests.S/a()"])
+            try part.stage.write("sleep 60\n", to: "answers/compose")
+            _ = try await part.sweep("--silence", "10")
+            #expect(try part.said("a") == "notrun: the build wrote no output for 10 s: rule: no output for 10 s")
         }
 
         @Test
         func `a part divided into halves adds up its times and measures, and builds each in a folder of its own`() async throws {
-            var part = try Stage()
+            var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"], chunk: Self.passing)
             try await part.add("b", ["B_Tests.S/a()"], chunk: "pass 'B_Tests.S/a()'; close; ran 1")
             let half = """
@@ -166,7 +191,7 @@
 
         @Test
         func `a part measured on a list resolves the packages the list names, and keeps each result by its key`() async throws {
-            var part = try Stage()
+            var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"], chunk: Self.passing)
             try part.lay()
             let sha = try #require(try Rule.Application.Sweep.heads("\(part.stage.root)/work/heads.json")["a"]?.sha)
@@ -184,9 +209,9 @@
 
         @Test
         func `a part whose time is spent does not run a repository's tests alone`() async throws {
-            var part = try Stage()
+            var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"])
-            try part.stage.write("cat \"$TMPDIR/listed\"; sleep 6\n", to: "answers/list")
+            try part.stage.write("cat \"$TMPDIR/listed\"; /bin/sleep 6\n", to: "answers/list")
             _ = try await part.go(deadline: 5, least: 1)
             #expect(try part.said("a") == "notrun: the part's time ran out before its tests ran alone")
             #expect(try part.calls("swift", containing: "--filter").isEmpty)
@@ -194,7 +219,7 @@
 
         @Test
         func `a test that hung until the part's time was spent is red without a run alone`() async throws {
-            var part = try Stage()
+            var part = try Tested(sleep: "")
             try await part.add("a", ["A_Tests.S/a()"], chunk: "begin 'A_Tests.S/a()'; sleep 60")
             _ = try await part.go(deadline: 10, least: 1, brief: 1, silence: 2)
             #expect(try part.said("a").hasPrefix("red: a test hangs: no output for 2 s after a() started"))
@@ -203,7 +228,7 @@
 
         @Test
         func `a repository to be built apart has the reason when no time is left for it`() async throws {
-            var part = try Stage()
+            var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"], chunk: Self.passing)
             try await part.add("b", ["B_Tests.S/a()"])
             try part.stage.write("state a green; state b notrun 'it cannot stand in one graph with the packages beside it: x'\n", to: "answers/compose")
@@ -215,16 +240,19 @@
 
         @Test
         func `a part that is not in the plan and a configuration that is none are refused`() async throws {
-            var part = try Stage()
+            var part = try Tested()
             try await part.add("a")
             #expect(try await part.sweep("--configuration", "fast", exit: 2).err.contains("--configuration is debug or release, not fast"))
+            for deadline in ["0", "-9223372036854775808"] {
+                #expect(try await part.sweep("--deadline=\(deadline)", exit: 2).err.contains("--deadline is at least 1 second, not \(deadline)"))
+            }
             #expect(try await part.stage.run("sweep", "part", "q", "--work", "\(part.stage.root)/work", exit: 2).err.contains("plan.json has no part q"))
         }
 
         #if os(Linux)
             @Test
             func `with an image the command runs again inside it, and one no program can be given is refused`() async throws {
-                var part = try Stage()
+                var part = try Tested()
                 try await part.add("a")
                 try part.stage.tool("docker", "case \"$1\" in image) echo 'box@sha256:1' ;; run) exit 7 ;; esac")
                 _ = try await part.sweep("--container", "box", "--seccomp", "/s.json", exit: 7)

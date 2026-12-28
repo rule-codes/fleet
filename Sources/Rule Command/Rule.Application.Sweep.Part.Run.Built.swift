@@ -68,11 +68,7 @@
             where ["round", "layer", "built in", "added", "left out"].contains(where: { line.hasPrefix($0) }) || line.contains("repositories build") {
                 print(line)
             }
-            var rounds = 0
-            do {
-                rounds = try Rule.Application.Sweep.Graph.entries(of: "\(composed)/logs")
-                    .filter { $0.hasPrefix("build-") && $0.hasSuffix(".log") }.count
-            } catch {}
+            let rounds = Rule.Application.Fork.Surface.entries(of: "\(composed)/logs").count { $0.hasPrefix("build-") && $0.hasSuffix(".log") }
             let seconds = Swift.Int((Swift.ContinuousClock.now - started).components.seconds)
             let last = Swift.String(run.text.split(separator: "\n").suffix(1).joined().prefix(400))
             if case .signaled = run.status, Self.silent(run.text) {
@@ -85,7 +81,7 @@
             }
             let verdicts = try Rule.Application.Sweep.lines("\(composed)/results.jsonl")
             if case .exited(let code) = run.status, code > 1 || verdicts.isEmpty {
-                let first = run.text.split(separator: "\n").first.map(Swift.String.init) ?? ""
+                let first = run.text.split(separator: "\n").prefix(1).joined()
                 return .init(seconds: seconds, rounds: rounds, lost: "rule codes compose failed: \(first)")
             }
             let ended = verdicts.contains { Swift.String($0["state"]) == "green" }
@@ -190,13 +186,10 @@
         }
 
         static func lastBuildLine(in logs: Swift.String) -> Swift.String? {
-            var entries: [Swift.String] = []
-            do { entries = try Rule.Application.Sweep.Graph.entries(of: logs) } catch { return nil }
-            let builds = entries.filter { $0.hasPrefix("build-") && $0.hasSuffix(".log") }
+            let builds = Rule.Application.Fork.Surface.entries(of: logs).filter { $0.hasPrefix("build-") && $0.hasSuffix(".log") }
                 .compactMap { name in Swift.Int(name.dropFirst(6).dropLast(4)).map { (number: $0, name: name) } }
             guard let newest = builds.max(by: { $0.number < $1.number })?.name else { return nil }
-            var text = ""
-            do { text = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(logs)/\(newest)")) } catch { return nil }
+            guard let text = Rule.Application.Fork.Surface.text("\(logs)/\(newest)") else { return nil }
             let line = Rule::Rule.Composition.Log.plain(text).split(separator: "\n").last { !$0.allSatisfy(\.isWhitespace) }
             return line.map { "\(newest): \(Rule.Application.Sweep.Part.shortened(Swift.String($0.prefix(400))))" }
         }

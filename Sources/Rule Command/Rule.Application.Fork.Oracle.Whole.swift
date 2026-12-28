@@ -45,7 +45,7 @@
             let serial = try await Self.run(
                 ["--disable-xctest", "--no-parallel"],
                 in: directory,
-                report: report.replacing(".xml", with: "-serial.xml"),
+                report: "\(report)-serial",
                 log: "\(log)-serial",
                 silence: silence,
                 timeout: timeout
@@ -69,11 +69,11 @@
         ) async throws(Rule::Rule.Error) -> Self {
             let events = "\(log).events"
             let running = Rule.Application.Compose.running(of: log)
-            for stale in [events, running, report, report.replacing(".xml", with: "-swift-testing.xml")] {
+            for stale in [events, running, "\(report).xml", "\(report)-swift-testing.xml"] {
                 Rule.Application.Sweep.remove(stale)
             }
             let run = try await Rule.Application.Compose().swift(
-                ["test", "--skip-build", "--verbose", "--xunit-output", report, "--event-stream-version", "0", "--event-stream-output-path", events]
+                ["test", "--skip-build", "--verbose", "--xunit-output", "\(report).xml", "--event-stream-version", "0", "--event-stream-output-path", events]
                     + arguments,
                 in: directory,
                 log: log,
@@ -103,8 +103,8 @@
 
         static func reports(at report: Swift.String, events: Swift.String, log: Swift.String) -> [Swift.String] {
             let text = Rule.Application.Fork.Surface.text
-            let xctest = text(report).map { Rule::Rule.Sweep.XUnit.skipping(in: $0, log: log) }
-            let testing = text(events).flatMap(Rule::Rule.Sweep.XUnit.report) ?? text(report.replacing(".xml", with: "-swift-testing.xml"))
+            let xctest = text("\(report).xml").map { Rule::Rule.Sweep.XUnit.skipping(in: $0, log: log) }
+            let testing = text(events).flatMap(Rule::Rule.Sweep.XUnit.report) ?? text("\(report)-swift-testing.xml")
             return [xctest, testing].compactMap { $0 }
         }
     }

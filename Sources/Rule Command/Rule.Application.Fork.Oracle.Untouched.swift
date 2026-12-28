@@ -96,7 +96,7 @@
             do throws(Rule::Rule.Error) {
                 let tested = try await Oracle.Tested(
                     in: File.Directory(try Rule.Application.Compose.path(directory)),
-                    report: "\(logs)/original-1.xml",
+                    report: "\(logs)/original-1",
                     logs: "\(logs)/original-",
                     silence: silence
                 )
@@ -108,14 +108,15 @@
             }
         }
 
-        mutating func whole(_ number: Swift.Int) async -> Oracle.Whole? {
+        mutating func whole(after held: inout Swift.ArraySlice<Oracle.Whole>) async -> Oracle.Whole? {
             guard await uncompiledTests() != nil else { return nil }
-            if number <= wholes.count { return wholes[number - 1] }
+            if let whole = held.popFirst() { return whole }
+            let name = "\(logs)/original-\(wholes.count + 1)"
             do throws(Rule::Rule.Error) {
                 let whole = try await Oracle.Whole(
                     in: File.Directory(try Rule.Application.Compose.path(directory)),
-                    report: "\(logs)/original-\(number).xml",
-                    log: "\(logs)/original-\(number).log",
+                    report: name,
+                    log: "\(name).log",
                     silence: silence
                 )
                 wholes.append(whole)
@@ -127,8 +128,9 @@
         }
 
         mutating func hangs() async -> Swift.Bool {
-            for number in 1...Rule::Rule.Fork.Oracle.Load.most {
-                guard let whole = await whole(number) else { return false }
+            var held = Swift.ArraySlice(wholes)
+            for _ in Rule::Rule.Fork.Oracle.Load.tries {
+                guard let whole = await whole(after: &held) else { return false }
                 if whole.hung != nil { return true }
             }
             return false

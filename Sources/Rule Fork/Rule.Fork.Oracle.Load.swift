@@ -17,7 +17,9 @@
     }
 
     extension Rule.Fork.Oracle.Load {
-        package static let most: Swift.Int = 3
+        package static let tries: Swift.ClosedRange<Swift.Int> = 1...3
+
+        package static let most: Swift.Int = tries.upperBound
 
         package static let more: Swift.Int = 20
 

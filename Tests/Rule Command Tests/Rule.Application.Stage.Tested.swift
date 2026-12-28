@@ -17,8 +17,9 @@
             var listed: [Swift.String] = []
             var modules: [Swift.String] = []
 
-            init() throws {
+            init(sleep: Swift.String = Self.sleep) throws {
                 stage = try .init()
+                if !sleep.isEmpty { try stage.write(sleep, to: "bin/sleep.sh") }
                 try stage.tool("swift", Self.swift)
                 try stage.tool("rule", Self.rule)
             }
@@ -29,6 +30,8 @@
         static let tested = "// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: \"p\", targets: [.testTarget(name: \"P Tests\")])\n"
 
         static let untested = "// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: \"p\")\n"
+
+        static let sleep = "#!/bin/sh\ncase \"$1\" in ?) exec /bin/sleep 0.$1 ;; *) exec /bin/sleep $(($1 / 10)) ;; esac\n"
 
         static let events = #"""
             put() { printf "$@" >> "$events"; }

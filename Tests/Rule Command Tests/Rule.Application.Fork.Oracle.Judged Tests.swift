@@ -22,7 +22,9 @@
 
         @Test
         func `the tests run once more with the traits they ask for, and a gap of that run names them`() async throws {
-            let judged = try await Self.traited(["run": "[ \"$with\" = both ] && [ $side = fork ] && failing='M_Tests.S/a() M_Tests.S/b()'; [ -z \"$with\" ] && [ $side = fork ] && failing='M_Tests.S/b()'"])
+            let judged = try await Self.traited([
+                "run": "[ \"$with\" = both ] && [ $side = fork ] && failing='M_Tests.S/a() M_Tests.S/b()'; [ -z \"$with\" ] && [ $side = fork ] && failing='M_Tests.S/b()'"
+            ])
             let lines = try await judged.judge(exit: 1)
             #expect(try judged.gaps() == ["test M_Tests.S.b(): no", "test M_Tests.S.a(): no (with the traits A, B on)"])
             #expect(lines.contains("the tests run once more, with the traits A, B on"))
@@ -76,6 +78,16 @@
             )
             #expect(lines.contains("the original does not build with A on, so its tests do not run that way: Sources/M/M.swift:1:2: error: no"))
             #expect(lines.contains("the original's tests ran with the default traits; the counts are those with the default traits"))
+        }
+
+        @Test
+        func `one trait with which the original does not build leaves only the run without it`() async throws {
+            let broken = "[ -n \"$with\" ] && { echo \"$PWD/Sources/M/M.swift:1:2: error: no\"; exit 1; }"
+            let plain = "echo \"$PWD/Sources/M/M.swift:1:2: error: no\"; exit 1"
+            let judged = try await Self.traited(["tests-fork": broken, "build-plain": plain], fork: Judged.traited("A"))
+            let lines = try await judged.judge(exit: 1)
+            #expect(lines.contains("the original's tests ran with the default traits; the counts are those with the default traits"))
+            #expect(try !judged.stage.exists("work/rule-forks-a-m/trait-A"))
         }
 
         @Test

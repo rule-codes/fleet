@@ -80,7 +80,9 @@
             _ = try await judged.judge()
             func text(_ file: Swift.String) -> Swift.String? { Rule.CI.Command.text(atPath: "\(judged.work)/package/\(file)") }
             for file in ["Code/A/Tests/D.swift", "BesideTests/B.swift", "Tests/M Tests/T.swift"] { #expect(text(file) == "// original\n", "\(file)") }
-            for file in ["Code/A/A.swift", "Code/B.swift", "Sources/M/M.swift", "Note.txt", "Tests/Own/O.swift", "Tests/Data/x.json", "SideTests/S.swift"] { #expect(text(file) == "// fork\n", "\(file)") }
+            for file in ["Code/A/A.swift", "Code/B.swift", "Sources/M/M.swift", "Note.txt", "Tests/Own/O.swift", "Tests/Data/x.json", "SideTests/S.swift"] {
+                #expect(text(file) == "// fork\n", "\(file)")
+            }
             for file in ["Package.resolved", ".build/x", "Tests/Loose/L.swift"] { #expect(text(file) == nil, "\(file)") }
             #expect(try !File(Rule.Application.Compose.path("\(judged.work)/package/Tests/Data")).stat.isSymlink)
         }
@@ -91,7 +93,11 @@
             let files = ["Package.swift": beside.replacing(", .testTarget(name: \"Own\")", with: ""), "MTests/T.swift": "import Testing\n", "MTests/U.swift": "x\n"]
             let ours = ["Package.swift": beside, "MTests/T.swift": "import Testing\n", "Tests/Own/O.swift": "import Testing\n"]
             func error(_ file: Swift.String) -> Swift.String { "[ -e \"\(file)\" ] && { echo \"\(file):1:2: error: no\"; exit 1; }" }
-            let judged = try await Judged(original: files, fork: ours, answers: ["tests-fork": error("${PWD%/package}/upstream/MTests/U.swift").replacing("[ -e \"${PWD%/package}/upstream", with: "[ -e \"$PWD")])
+            let judged = try await Judged(
+                original: files,
+                fork: ours,
+                answers: ["tests-fork": error("${PWD%/package}/upstream/MTests/U.swift").replacing("[ -e \"${PWD%/package}/upstream", with: "[ -e \"$PWD")]
+            )
             _ = try await judged.judge(exit: 1)
             #expect(try judged.gaps() == ["compile MTests/U.swift: no"])
             let own = try await Judged(original: files, fork: ours, answers: ["tests-fork": error("$PWD/Tests/Own/O.swift")])

@@ -22,6 +22,7 @@
             #expect(Part.shortened("x:/w/packages/a/A.swift") == "x:a/A.swift")
             #expect(Part.shortened("/w/fleet/a/A.swift") == "a/A.swift")
             #expect(Part.shortened("w/fleet/a and /w/packages/b/B.swift") == "w/fleet/a and b/B.swift")
+            #expect(Part.shortened("at /fleet/a/A.swift") == "at a/A.swift")
             #expect(Part.shortened("nothing") == "nothing")
         }
 
@@ -30,6 +31,7 @@
             #expect(Run.started(in: "Test Case 'A.a' started at 1\nTest Case 'A.b' started at 2\nx\n") == "A.b")
             #expect(Run.started(in: "◇ Test a() started.\n◇ Suite S started.\n◇ Test Suite x started.\n") == "a()")
             #expect(Run.started(in: "' started Test Case '\n") == nil)
+            #expect(Run.started(in: "' started Test Case 'A.a' started\n") == "A.a")
             #expect(Run.started(in: " started. Test x\n") == nil)
             #expect(Run.started(in: "Test Case 'x' passed\n") == nil)
         }
@@ -90,6 +92,7 @@
             #expect(Run.filters(["A_Tests", "B_Tests"], listed: listed, limit: 42) == [#"^(A_Tests\.|B_Tests\.)"#])
             #expect(Run.filters(["A_Tests", "B_Tests"], listed: listed, limit: 41) == [#"^(A_Tests\.)"#, #"^(B_Tests\.)"#])
             #expect(Run.filters(["A_Tests"], listed: listed, limit: 27) == [#"^(A_Tests[./]S(/|$))"#, #"^(A_Tests[./]T(/|$))"#])
+            #expect(Run.filters(["A_Tests", "C_Tests"], listed: listed, limit: 27) == [#"^(A_Tests[./]S(/|$))"#, #"^(A_Tests[./]T(/|$)|C_Tests\.)"#])
             #expect(Run.filters(["C_Tests"], listed: listed, limit: 0) == [#"^(C_Tests\.)"#])
         }
 

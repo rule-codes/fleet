@@ -44,10 +44,10 @@
             let manifest = Rule::Rule.Counted.Manifest(try Rule.Application.Rename.text(at: Rule.Application.Compose.path("\(root)/Package.swift")))
             let targets = manifest.libraries.map { Rule::Rule.Required.Target(name: $0.target, directory: $0.path) }
             var sources: [Swift.String: Swift.String] = [:]
-            for target in targets { sources.merge(try texts(under: target.directory.description)) { first, _ in first } }
+            for target in targets { for (file, text) in try texts(under: target.directory.description) { sources[file] = text } }
             var tests = try texts(under: "Tests")
             for directory in try Rule.Application.Sweep.Graph.entries(of: "\(root)/Sources") where directory.hasSuffix("Test Support") {
-                tests.merge(try texts(under: "Sources/\(directory)")) { first, _ in first }
+                for (file, text) in try texts(under: "Sources/\(directory)") { tests[file] = text }
             }
             let stores = Self.stores(root: root, build: build)
             let present = try stores.filter { store throws(Rule::Rule.Error) in File(try Rule.Application.Compose.path("\(store)/units")).stat.isDirectory }
@@ -76,7 +76,7 @@
             let text = try Rule.Application.Rename.text(at: Rule.Application.Compose.path("\(root)/Package.swift"))
             let scratch = build.hasPrefix("/") ? build : "\(root)/\(build)"
             let nested = File(try Rule.Application.Compose.path("\(root)/Tests/Package.swift")).stat.isFile
-            let compiled = Rule.Application.Coverage.suites(manifest: text, nested: nested, build: scratch).first?.arguments.last ?? scratch
+            let compiled = nested && !text.contains("testTarget") ? "\(scratch)/tests" : scratch
             let described = try await Rule.Application.Sweep.Lint.run(["swift", "package", "--package-path", root, "--scratch-path", compiled, "describe", "--type", "json"])
             guard described.code == 0 else { throw .unmeasured("swift package describe failed: \(described.err.suffix(400))") }
             let modules = try Self.modules(described: described.out)
@@ -170,8 +170,8 @@
             for (store, unit) in units where modules.contains(unit.module) {
                 for source in unit.records where read.insert(source.record).inserted {
                     let occurrences = try occurrences(source.record, in: store)
-                    refinements.merge(Rule::Rule.Required.Laws.refinements(in: occurrences)) { $0.union($1) }
-                    requirements.merge(Rule::Rule.Required.Laws.requirements(in: occurrences)) { $0.union($1) }
+                    for (name, refined) in Rule::Rule.Required.Laws.refinements(in: occurrences) { refinements[name, default: []].formUnion(refined) }
+                    for (name, required) in Rule::Rule.Required.Laws.requirements(in: occurrences) { requirements[name, default: []].formUnion(required) }
                 }
             }
             let names = try await demangled(Swift.Set(refinements.keys))

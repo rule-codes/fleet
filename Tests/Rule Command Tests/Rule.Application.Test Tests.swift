@@ -1,4 +1,7 @@
 #if Command
+    import Command
+    import Process
+    import Process_Current
     import Rule
     import Testing
 
@@ -68,5 +71,159 @@
                 ]
             )
         }
+
+        private static func refusal(_ body: () throws(Command::Command.Error) -> Void) -> Swift.String {
+            do throws(Command::Command.Error) {
+                try body()
+                return ""
+            } catch {
+                return "\(error)"
+            }
+        }
+
+        @Test func `options that ask for two things at once, or for no part, are refused`() {
+            func said(_ test: Rule.Application.Test) -> Swift.String {
+                var asked = test
+                return Self.refusal { () throws(Command::Command.Error) in try asked.validate() }
+            }
+            let built = "--built goes with --required and not with --limits"
+            #expect(said(.init(built: "b")).contains(built))
+            #expect(said(.init(required: true, limits: true, built: "b")).contains(built))
+            #expect(said(.init(required: true, built: "b")).isEmpty)
+            #expect(said(.init(part: "3/2")).contains("--part is an index and a count of at most 10, such as 2/3, not 3/2"))
+            let part = "--part goes with neither --required nor --limits"
+            #expect(said(.init(required: true, part: "2/3")).contains(part))
+            #expect(said(.init(limits: true, part: "2/3")).contains(part))
+            #expect(said(.init(part: "2/3")).isEmpty)
+            #expect(said(.init()).isEmpty)
+        }
+
+        #if !os(Windows)
+            static let swift = """
+                case "$*" in *dump-package*) echo '{"targets": []}'; exit 0 ;; esac
+                echo "swift said $1"
+                case "$1" in
+                    build) exit "${BUILD:-0}" ;;
+                    test) exit "${TEST:-0}" ;;
+                    *) exit "${OTHER:-0}" ;;
+                esac
+                """
+
+            private static func stage(_ manifest: Swift.String = "let package = Package(name: \"kit\", targets: [.testTarget(name: \"Kit Tests\")])\n") throws -> Rule.Application.Stage {
+                let stage = try Rule.Application.Stage()
+                try stage.tool("swift", Self.swift)
+                try stage.write(manifest, to: "kit/Package.swift")
+                return stage
+            }
+
+            private static func verbs(_ stage: Rule.Application.Stage) throws -> [Swift.Substring] {
+                try stage.calls.compactMap { $0.split(separator: " ").dropFirst().first }
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `the package and its package of tests are built and tested in turn, and each step but a build is named`() async throws {
+                let stage = try Self.stage()
+                try stage.write("let package = Package(name: \"tests\")\n", to: "kit/Tests/Package.swift")
+                let ended = try await stage.run("test", in: "kit")
+                #expect(try Self.verbs(stage) == ["--version", "package", "build", "test", "package", "build", "test"])
+                let named = ended.err.split(separator: "\n").filter { $0.hasPrefix("rule codes test: ") }
+                let test = "rule codes test: swift test -c release --enable-all-traits --skip-build in "
+                #expect(named == ["rule codes test: swift --version in .", Swift.Substring(test + "."), Swift.Substring(test + "Tests")])
+                #expect(ended.err.contains("swift said --version"))
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `the first step that fails ends the command with its code`() async throws {
+                let stage = try Self.stage()
+                let failed = try await stage.run(["test", "--part", "2/3"], exit: 3, in: "kit", environment: ["TEST": "3"])
+                #expect(failed.err.contains("--skip-build --filter "))
+                #expect(failed.err.contains(" in . exited with 3\n"))
+                try stage.tool("swift", "[ \"$1\" = test ] && echo \"Test Case 'A.b' started\"\n\(Self.swift)")
+                let halted = try await stage.run(["test"], exit: 6, in: "kit", environment: ["TEST": "6"])
+                #expect(halted.err.contains("rule codes test: a test program ended before its tests did, "))
+                #expect(halted.err.contains("rule codes test:   A.b\n"))
+                _ = try await stage.run(["test"], exit: 1, in: "kit", environment: ["BUILD": "3"])
+                #expect(try Self.verbs(stage).suffix(1) != ["test"])
+                let version = try await stage.run(["test"], exit: 4, in: "kit", environment: ["OTHER": "4"])
+                #expect(version.err.hasSuffix("rule codes test: swift --version in . exited with 4\n"))
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `a package without a test target is only built`() async throws {
+                let stage = try Self.stage("let package = Package(name: \"kit\")\n")
+                _ = try await stage.run("test", in: "kit")
+                #expect(try stage.calls == ["swift --version", "swift build -c release --enable-all-traits"])
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `a fork's tests are run with its own default traits`() async throws {
+                let stage = try Self.stage()
+                _ = try await stage.repository("kit", origin: "https://github.com/rule-forks/a-kit")
+                _ = try await stage.run("test", in: "kit")
+                #expect(try stage.calls.contains { $0.hasPrefix("swift test -c release -Xswiftc -enable-testing --skip-build") })
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `a resolve that crashes is run again, at most four times in all, and one that fails is not`() async throws {
+                let stage = try Self.stage()
+                try stage.tool("swift", "n=$(($(cat '\(stage.root)/left') - 1)); echo $n > '\(stage.root)/left'; [ $n -lt 0 ] && exit \"$LAST\"; kill -SEGV $$")
+                for (crashes, last, code, runs) in [(2, "0", 0, 3), (9, "0", 139, 4), (0, "1", 1, 1)] as [(Swift.Int, Swift.String, Swift.Int32, Swift.Int)] {
+                    try stage.write("\(crashes)", to: "left")
+                    try stage.write("", to: "calls")
+                    let result = await #expect(processExitsWith: .exitCode(code), observing: [\.standardErrorContent]) {
+                        [root = stage.root as Swift.String, last = last as Swift.String] in
+                        try Rule.Application.Stage.enter(root, ["LAST": last])
+                        let code = try await Rule.Application.Test.code(of: ["package", "resolve", "--enable-all-traits"], in: "\(root)/kit")
+                        Process.Exit.normal(code)
+                    }
+                    #expect(try stage.calls.count == runs)
+                    let said = Swift.String(decoding: try #require(result).standardErrorContent, as: Swift.UTF8.self)
+                    #expect(said.contains("swift package resolve crashed (139); attempt 2\n") == (runs > 1))
+                    #expect(!said.contains("attempt 5"))
+                }
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `a swift that cannot be started is named with its verb`() async throws {
+                do throws(Rule.Error) {
+                    _ = try await Rule.Application.Test.swift(["package", "resolve", "-v"], in: "/no such folder")
+                    Issue.record("swift ran in a folder that is not there")
+                } catch {
+                    #expect("\(error)".contains("cannot run swift package resolve: "))
+                }
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `the limits of a package without tests are measured as nothing, and what cannot be measured is said and fails nothing`() async throws {
+                let stage = try Self.stage("let package = Package(name: \"kit\")\n")
+                let none = try await stage.run("test", "--limits", in: "kit")
+                #expect(none.out.isEmpty)
+                #expect(none.err.hasSuffix("rule codes test --limits: 0 tests used 0 ms of processor time\n"))
+                let unbuilt = try Self.stage()
+                let ended = try await unbuilt.run("test", "--limits", in: "kit")
+                #expect(ended.err.contains("rule codes test --limits: not measured: "))
+                #expect(ended.err.contains("the build of . wrote no test runner"))
+                try unbuilt.write("let package = Package(name: \"tests\", targets: [.testTarget(name: \"More\")])\n", to: "kit/Tests/Package.swift")
+                try unbuilt.write("let package = Package(name: \"kit\")\n", to: "kit/Package.swift")
+                #expect(try await unbuilt.run("test", "--limits", in: "kit").err.contains("the build of Tests wrote no test runner"))
+                try unbuilt.write("", to: "calls")
+                Rule.Application.Sweep.remove("\(unbuilt.root)/kit/Tests")
+                try unbuilt.write("let package = Package(name: \"kit\", targets: [.testTarget(name: \"Kit Tests\")])\n", to: "kit/Package.swift")
+                _ = try await unbuilt.run("test", "--limits", in: "kit")
+                #expect(try Self.verbs(unbuilt) == ["--version", "package", "build"])
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `tests that cannot be compared with those required are said to be not counted, and fail nothing`() async throws {
+                let stage = try Self.stage()
+                let after = try await stage.run(["test", "--required"], in: "kit", environment: ["OTHER": "0"])
+                #expect(after.err.contains("rule codes test --required: not counted: "))
+                #expect(try Self.verbs(stage).prefix(5) == ["--version", "package", "build", "test", "package"])
+                try stage.write("", to: "calls")
+                let built = try await stage.run(["test", "--required", "--built", "b"], in: "kit", environment: ["OTHER": "1"])
+                #expect(built.err.contains("not counted: ") && built.err.contains("swift package describe failed"))
+                #expect(try Self.verbs(stage) == ["package"])
+            }
+        #endif
     }
 #endif

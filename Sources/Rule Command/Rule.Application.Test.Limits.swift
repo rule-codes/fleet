@@ -162,8 +162,7 @@
                 throw .unmeasured("cannot read the compiled tests: \(error)")
             }
             var places: Swift.Set<Rule::Rule.Limits.Import> = []
-            for function in graph.functions {
-                guard let target = Self.target(of: function.object) else { continue }
+            for (function, target) in graph.functions.compactMap({ function in Self.target(of: function.object).map { (function, $0) } }) {
                 for call in function.calls {
                     guard case .external(let symbol) = call.target, let forbidden = Rule::Rule.Limits.Forbidden(symbol: symbol) else { continue }
                     places.insert(.init(forbidden, target: target, place: call.line.flatMap(place)))

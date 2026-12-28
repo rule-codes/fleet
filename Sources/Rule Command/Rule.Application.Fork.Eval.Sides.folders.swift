@@ -25,9 +25,9 @@
 
         func package(_ counter: Counter, reached: Reached) async throws(Rule::Rule.Error) -> Found {
             if Rule.CI.Command.text(atPath: "\(fork)/Benchmarks/Package.swift") == nil { return try await input(counter) }
-            guard Rule.CI.Command.text(atPath: "\(original)/Benchmarks/Package.swift") == nil,
-                Rule.CI.Command.text(atPath: "\(fork)/Benchmarks/Package.swift") != nil
-            else { return Found(absent: "the original has a package in Benchmarks too, and its benchmarks gave no measure") }
+            guard Rule.CI.Command.text(atPath: "\(original)/Benchmarks/Package.swift") == nil else {
+                return Found(absent: "the original has a package in Benchmarks too, and its benchmarks gave no measure")
+            }
             try await Rule.Application.Conformances.copy("\(fork)/Benchmarks", to: "\(original)/Benchmarks", build: ".build")
             return try await measured(["Benchmarks"], counter, reached: reached)
         }
@@ -73,8 +73,7 @@
         static func raise(_ side: Swift.String) throws(Rule::Rule.Error) {
             for folder in packages(of: side) where !folder.isEmpty {
                 let path = "\(side)/\(folder)/Package.swift"
-                guard let manifest = Rule.CI.Command.text(atPath: path) else { continue }
-                try Rule.Application.Compose.write(Harness.raised(manifest), at: path)
+                if let manifest = Rule.CI.Command.text(atPath: path) { try Rule.Application.Compose.write(Harness.raised(manifest), at: path) }
             }
         }
     }
@@ -84,8 +83,8 @@
             let before = try await Self.thresholds(of: original + below, into: "\(work)/thresholds-original", counter)
             let after = try await Self.thresholds(of: fork + below, into: "\(work)/thresholds-fork", counter)
             return Found(
-                before.keys.sorted().map { suite in
-                    (suite, .success(before[suite] ?? .init()), after[suite].map(Found.Outcome.success) ?? .failure(.process("the benchmark gave no measure")))
+                before.sorted { $0.key < $1.key }.map { suite, amounts in
+                    (suite, .success(amounts), after[suite].map(Found.Outcome.success) ?? .failure(.process("the benchmark gave no measure")))
                 }
             )
         }

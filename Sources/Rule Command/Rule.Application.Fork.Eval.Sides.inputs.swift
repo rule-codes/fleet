@@ -18,9 +18,7 @@
             let theirs = try await before.answers(from: 0, count: Self.inputs).get()
             let ours = try await after.answers(from: 0, count: Self.inputs).get()
             let differing = Swift.Set(theirs.differing(from: ours))
-            let alike = theirs.cases.keys.sorted().filter { number in
-                !differing.contains(number) && !(theirs.cases[number] ?? []).contains { $0.kind == .ends }
-            }
+            let alike = theirs.cases.filter { number, answers in !differing.contains(number) && !answers.contains { $0.kind == .ends } }.keys.sorted()
             guard !alike.isEmpty else { throw .process("the two sides answer no input alike") }
             let cases = ["--cases", alike.map(Swift.String.init).joined(separator: ",")]
             let floors = (

@@ -5,6 +5,7 @@
     import Package_Manager_Model
     import Process
     import Rule
+    import Rule_Composition
     import Rule_Limits
 
     extension Rule.Application.Test {
@@ -21,14 +22,15 @@
             let folder = "\(temporary)/rule-test-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
             defer { Rule.Application.Sweep.remove(folder) }
             try Rule.Application.Compose.make("\(folder)/events")
+            try Rule.Application.Compose.write("", at: "\(folder)/log")
             let given = "\(folder)/events/\(Self.asked)"
             let words = arguments + ["--event-stream-version", "0", "--event-stream-output-path", given]
             let status = try await Self.status(words, in: directory, folder: folder, limit: limit)
             let root = "\(try Rule.Application.Rename.resolved(directory))"
-            var programs = try Self.files(in: folder, temporary: temporary).map { file throws(Rule::Rule.Error) in
+            var programs = try Self.files(in: folder, temporary: temporary).map { place, file throws(Rule::Rule.Error) in
                 Rule::Rule.Limits.Program(
-                    name: Rule::Rule.Limits.Program.name(ofEvents: Swift.String(file.split(separator: "/").last ?? "")) ?? file,
-                    stream: .init(try Rule.Application.Test.Limits.records(file), root: root)
+                    name: Rule::Rule.Limits.Program.name(ofEvents: file) ?? file,
+                    stream: .init(try Rule.Application.Test.Limits.records("\(place)/\(file)"), root: root)
                 )
             }
             let whole = Rule::Rule.Limits.Program(name: "of the package", stream: .init(try Rule.Application.Test.Limits.records(given), root: root))
@@ -48,7 +50,7 @@
                 limit: limit,
                 isLate: isLate,
                 programs: programs,
-                log: Rule.Application.Fork.Surface.text("\(folder)/log") ?? "",
+                log: try Rule::Rule.Composition.text(at: Rule.Application.Compose.path("\(folder)/log")),
                 killed: Rule.Application.Fork.Surface.text("\(folder)/killed").flatMap { Swift.Int($0.filter(\.isNumber)) } ?? 0
             )
         }
@@ -57,14 +59,14 @@
 
         private static let asked = "events.jsonl"
 
-        private static func files(in folder: Swift.String, temporary: Swift.String) throws(Rule::Rule.Error) -> [Swift.String] {
+        private static func files(in folder: Swift.String, temporary: Swift.String) throws(Rule::Rule.Error) -> [(place: Swift.String, file: Swift.String)] {
             var folders = ["\(folder)/events"]
             #if os(Windows)
                 folders += try Rule.Application.Sweep.Graph.entries(of: temporary).filter { $0.hasPrefix("swiftpm-test-output-") }.map { "\(temporary)/\($0)" }
             #endif
-            var files: [Swift.String] = []
+            var files: [(place: Swift.String, file: Swift.String)] = []
             for folder in folders {
-                files += try Rule.Application.Sweep.Graph.entries(of: folder).filter { $0.hasPrefix("event-stream-") }.sorted().map { "\(folder)/\($0)" }
+                files += try Rule.Application.Sweep.Graph.entries(of: folder).filter { $0.hasPrefix("event-stream-") }.sorted().map { (place: folder, file: $0) }
             }
             return files
         }

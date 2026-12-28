@@ -106,7 +106,6 @@
                 let (eval, worse) = try await measure(checkout)
                 if !output.isEmpty { try Rule.Application.Compose.write(eval.json.serialize() + "\n", at: output) }
                 for line in Self.lines(of: eval, worse: worse) { print(line) }
-                Process.Exit.normal(eval.measures.isEmpty ? 2 : 0)
             } catch {
                 print("rule codes fork eval: \(checkout): not measured: \(error)")
                 Process.Exit.normal(2)
@@ -132,15 +131,11 @@
         }
 
         static func said(_ unmeasured: [Rule::Rule.Fork.Eval.Unmeasured]) -> Swift.String {
-            var suites: [Swift.String: Swift.Int] = [:]
-            var reasons: [(reason: Swift.String, suite: Swift.String)] = []
-            for one in unmeasured {
-                if suites[one.reason] == nil { reasons.append((one.reason, one.suite)) }
-                suites[one.reason, default: 0] += 1
-            }
-            return reasons.map { reason, suite in
-                let more = (suites[reason] ?? 1) - 1
-                return "\(suite)\(more > 0 ? " and \(more) more" : ""): \(reason)"
+            var said: Swift.Set<Swift.String> = []
+            return unmeasured.compactMap { one in
+                guard said.insert(one.reason).inserted else { return nil }
+                let more = unmeasured.filter { $0.reason == one.reason }.dropFirst().count
+                return "\(one.suite)\(more > 0 ? " and \(more) more" : ""): \(one.reason)"
             }
             .joined(separator: "; ")
         }
@@ -150,7 +145,9 @@
         ) async throws(Rule::Rule.Error) -> (eval: Rule::Rule.Fork.Eval, worse: [(measure: Rule::Rule.Fork.Eval.Measure, reached: Swift.Int)]) {
             let clock = ContinuousClock()
             let started = clock.now
-            let end = started.advanced(by: .seconds(minutes * 60))
+            let (seconds, isOver) = minutes.multipliedReportingOverflow(by: 60)
+            guard !isOver else { throw .configuration("--minutes \(minutes) is longer than a clock counts") }
+            let end = started + .seconds(seconds)
             var (subject, checkout) = try await Rule.Application.Fork.subject(of: directory, inventory: inventory)
             guard let baseline = try await Rule.Inventory.obtain(inventory)[subject.repository.description]?.baseline else {
                 throw .configuration("rule.codes' inventory states no baseline of \(subject.repository) at \(subject.matches), the version it matches")
@@ -206,7 +203,7 @@
         }
 
         static func name(of upstream: Swift.String) -> Swift.String {
-            let last = upstream.split(separator: "/").last.map(Swift.String.init) ?? upstream
+            let last = upstream.split(separator: "/").suffix(1).joined()
             return last.hasSuffix(".git") ? Swift.String(last.dropLast(4)) : last
         }
     }

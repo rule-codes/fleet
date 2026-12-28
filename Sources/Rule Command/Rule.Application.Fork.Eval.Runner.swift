@@ -54,7 +54,7 @@
         func count(_ suite: Suite, less floor: Rule::Rule.Fork.Eval.Amounts?, _ counter: Counter) async -> Outcome {
             guard let floor else { return .failure(.process("a run of no test left no counts")) }
             do throws(Rule::Rule.Error) {
-                let counted = try await counter.count(try program(suite), as: "\(side) \(suite.name)", variables: frameworks)
+                let counted = try await counter.count(try Self.program(of: suite, in: programs, xctest: xctest, testing: testing), as: "\(side) \(suite.name)", variables: frameworks)
                 return .success(counted.less(floor))
             } catch {
                 return .failure(error)
@@ -64,13 +64,18 @@
         func floor(of suite: Suite, _ counter: Counter) async -> Rule::Rule.Fork.Eval.Amounts? {
             let none = Suite(name: "\(suite.runner).\(Self.nothing)", library: suite.library, runner: suite.runner)
             do throws(Rule::Rule.Error) {
-                return try await counter.count(try program(none), as: "\(side) nothing \(suite.runner) \(suite.library.rawValue)", ending: false, variables: frameworks)
+                return try await counter.count(try Self.program(of: none, in: programs, xctest: xctest, testing: testing), as: "\(side) nothing \(suite.runner) \(suite.library.rawValue)", ending: false, variables: frameworks)
             } catch {
                 return nil
             }
         }
 
-        private func program(_ suite: Suite) throws(Rule::Rule.Error) -> [Swift.String] {
+        static func program(
+            of suite: Suite,
+            in programs: [Swift.String: Swift.String],
+            xctest: Swift.String = "",
+            testing: Swift.String = ""
+        ) throws(Rule::Rule.Error) -> [Swift.String] {
             guard let built = programs[suite.runner] else { throw .process("no built tests of \(suite.runner)") }
             #if os(macOS)
                 let name = Swift.String((built.split(separator: "/").last ?? "").dropLast(".xctest".count))

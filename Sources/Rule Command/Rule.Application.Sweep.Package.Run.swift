@@ -156,15 +156,14 @@
                     judge(name, step: "dump-package", run: dump, since: t0)
                     return nil
                 }
-                var json: JSON = .null
-                do { json = try JSON.parse(Swift.String(dump.text.drop { $0 != "{" })) } catch {}
+                let json = Rule.Application.Sweep.Start.parsed(Swift.String(dump.text.drop { $0 != "{" })) ?? .null
                 let programs = Rule::Rule.Sweep.Embedded.programs(of: json)
                 var targets: [Swift.String] = []
                 if let target = graph[name]?.target, !target.isEmpty {
                     targets = [target]
                 } else {
                     for target in Rule::Rule.Sweep.Embedded.targets(of: json) {
-                        let declared = (json["targets"].array ?? []).first { Swift.String($0["name"]) == target }
+                        let declared = json["targets"].array?.first { Swift.String($0["name"]) == target }
                         let path = declared.map { Swift.String($0["path"]) }.flatMap { $0.isEmpty ? nil : $0 } ?? "Sources/\(target)"
                         if try Self.imports(test: "\(root)/\(path)") { continue }
                         targets.append(target)
@@ -353,7 +352,7 @@
                     "object",
                     .array(
                         repositories.flatMap { repository in
-                            let name = repository.split(separator: "/").last.map(Swift.String.init) ?? repository
+                            let name = repository.split(separator: "/").suffix(1).joined()
                             return ["", ".git"].map { suffix in
                                 JSON.object([
                                     ("original", .string("https://github.com/\(repository)\(suffix)")),
@@ -368,11 +367,7 @@
         }
 
         static func targetless(_ dump: Swift.String) -> Swift.Bool {
-            do throws(JSON.Error) {
-                return try JSON.parse(Swift.String(dump.drop { $0 != "{" }))["targets"].array?.isEmpty == true
-            } catch {
-                return false
-            }
+            Rule.Application.Sweep.Start.parsed(Swift.String(dump.drop { $0 != "{" }))?["targets"].array?.isEmpty == true
         }
 
         static func crashed(_ status: Process.Status) -> Swift.Bool {
@@ -422,11 +417,11 @@
                 }
                 return
             }
-            if let owner = Self.owner(in: run.text), owner != name {
-                say(name, .notbuilt, "it depends on \(owner): \(Self.firstError(in: run.text) ?? "")", since: t0)
+            let error = Self.firstError(in: run.text)
+            if let owner = Self.owner(in: run.text), let error, owner != name {
+                say(name, .notbuilt, "it depends on \(owner): \(error)", since: t0)
                 return
             }
-            let error = Self.firstError(in: run.text)
             let detail = error ?? Self.ending(of: step, with: run.status, in: run.text)
             if let crash = Rule::Rule.Sweep.Outage.crash(in: run.text) {
                 say(name, .red, "the compiler crashed twice: \(detail == crash ? crash : "\(detail) \(crash)")", since: t0, kind: .crashed)
@@ -474,22 +469,9 @@
         }
 
         static func imports(test directory: Swift.String) throws(Rule::Rule.Error) -> Swift.Bool {
-            let path = try Rule.Application.Compose.path(directory)
-            guard File(path).stat.isDirectory else { return false }
-            var found = false
-            var files: [Swift.String] = []
-            do {
-                try File.Directory(path).walk.files { file in
-                    if "\(file.path)".hasSuffix(".swift") { files.append("\(file.path)") }
-                    return .continue
-                }
-            } catch {}
-            for file in files where !found {
-                var text = ""
-                do { text = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path(file)) } catch {}
-                found = Rule::Rule.Sweep.Embedded.imports(test: text)
+            try Rule.Application.Allocations.swiftFiles(under: directory).contains { file in
+                Rule.CI.Command.text(atPath: file).map(Rule::Rule.Sweep.Embedded.imports) == true
             }
-            return found
         }
     }
 
@@ -547,8 +529,7 @@
             for folder in try folders() { try Rule.Application.Compose.write(toolchain.json.serialize() + "\n", at: "\(folder.path)/toolchain-\(plan.id).json") }
             if command.platform == "embedded" {
                 let target = try await tool.swift(["-print-target-info"], in: File.Directory(try Rule.Application.Compose.path(work)), log: "\(logs)/target.json")
-                var info: JSON = .null
-                do { info = try JSON.parse(Swift.String(target.text.drop { $0 != "{" })) } catch {}
+                let info = Rule.Application.Sweep.Start.parsed(Swift.String(target.text.drop { $0 != "{" })) ?? .null
                 linking = Rule::Rule.Sweep.Embedded.linking(info: info) { path in
                     var found = false
                     do { found = File.System.Stat.exists(at: try Rule.Application.Compose.path(path)) } catch {}
@@ -556,7 +537,8 @@
                 }
             }
             let failed = await Rule.Application.Sweep.fetch(plan.members, heads: heads, into: fleet)
-            var unfetched = Swift.Dictionary(failed.map { ($0.name, $0.error) }, uniquingKeysWith: { first, _ in first })
+            var unfetched: [Swift.String: Swift.String] = [:]
+            for (name, error) in failed { unfetched[name] = error }
             let renames = Rule.Application.Sweep.renames(in: heads)
             for name in plan.members where unfetched[name] == nil {
                 do throws(Rule::Rule.Error) {
@@ -566,7 +548,7 @@
                 }
             }
             let fetched = plan.members.filter { unfetched[$0] == nil }
-            self.mirrors = Self.mirrors(fetched.map { "\(heads[$0]?.owner ?? Rule.organization)/\($0)" }, in: fleet).serialize()
+            self.mirrors = Self.mirrors(fetched.compactMap { name in heads[name].map { "\($0.owner)/\(name)" } }, in: fleet).serialize()
             try Rule.Application.Compose.write(mirrors + "\n", at: "\(work)/mirrors.json")
             tool.mirrors = try Rule.Application.Compose.path("\(work)/mirrors.json")
             do throws(Rule::Rule.Error) {
@@ -622,7 +604,7 @@
                 Swift.ContinuousClock.now.advanced(by: .seconds(60)) < end
             else { return false }
             print("\(name) failed by the machine or the network, not by the package; it runs again")
-            results.removeLast(platforms.count)
+            results = Swift.Array(results.dropLast(platforms.count))
             return true
         }
 
@@ -663,23 +645,20 @@
             Rule.Application.Sweep.remove(scratch)
             if let shard = try shard() {
                 for result in results where result.origin == nil {
-                    let platform = result.platform ?? command.platform
-                    try shard.keep(result, platform: platform, check: check(on: platform))
+                    if let platform = result.platform { try shard.keep(result, platform: platform, check: check(on: platform)) }
                 }
             }
             let seconds = Swift.Int((Swift.ContinuousClock.now - started).components.seconds)
             let timing = Sweep::Sweep.Timing(part: plan.id, seconds: Cardinal(UInt(clamping: seconds))).json.serialize() + "\n"
-            let measured = Swift.Dictionary(grouping: results) { $0.platform }
             for folder in try folders() {
-                let lines = (measured[folder.platform] ?? []).map { $0.json.serialize() + "\n" }.joined()
+                let lines = results.filter { $0.platform == folder.platform }.map { $0.json.serialize() + "\n" }.joined()
                 for suffix in ["", "-\(plan.id)"] {
                     try Rule.Application.Compose.write(timing, at: "\(folder.path)/timing\(suffix).json")
                     try Rule.Application.Compose.write(lines, at: "\(folder.path)/results\(suffix).jsonl")
                 }
             }
-            var counts: [Swift.String: Swift.Int] = [:]
-            for result in results { counts[result.state.rawValue, default: 0] += 1 }
-            print("results: \(counts.keys.sorted().map { "\($0) \(counts[$0] ?? 0)" }.joined(separator: ", "))")
+            let counts = Swift.Dictionary(grouping: results) { $0.state.rawValue }.mapValues(\.count)
+            print("results: \(counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")
         }
     }
 #endif

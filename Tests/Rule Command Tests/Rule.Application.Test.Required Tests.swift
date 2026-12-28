@@ -2,7 +2,9 @@
     #if os(Linux)
         import Compiler
         import Compiler_Symbol_Graph
+        import JSON
         import Rule
+        import Rule_Index
         import Rule_Required
         import Testing
 
@@ -321,6 +323,231 @@
                     ]}
                     """
                 #expect(try Rule.Application.Test.Required.modules(described: described) == ["Kit_Test_Support"])
+            }
+
+            typealias Required = Rule.Application.Test.Required
+
+            static let package = """
+                // swift-tools-version: 6.2
+                import PackageDescription
+                let package = Package(
+                    name: "kit",
+                    products: [.library(name: "Kit", targets: ["Kit"])],
+                    targets: [.target(name: "Kit"), .target(name: "Kit Test Support"), .testTarget(name: "Kit Tests")]
+                )
+
+                """
+
+            private static func built(_ origin: Swift.String) async throws -> Rule.Application.Stage {
+                let stage = try Rule.Application.Stage()
+                let root = stage.root
+                let files = [
+                    "Package.swift": Self.package,
+                    "Sources/Kit/Box.swift": """
+                    public struct Box: Sendable {
+                        public init() {}
+                        public func one() -> Int { 1 }
+                        public func two() -> Int { 2 }
+                        public func three() -> Int { 3 }
+                        package func inner() -> Int { 4 }
+                    }
+
+                    """,
+                    "Sources/Kit Test Support/Support.swift": "public enum Support {}\n",
+                    "Tests/Kit Tests/Box Tests.swift": """
+                    import Kit
+                    import Testing
+
+                    @Suite struct `Box Tests` {
+                        @Test func `one`() { #expect(Box().one() == 1, "a body of forty characters and more") }
+                        @Test func `apart`() { #expect(1 + 1 == 2) }
+                    }
+
+                    """,
+                    "Tests/Kit Tests/Other Tests.swift": """
+                    import Kit
+                    import Testing
+
+                    @Suite struct `Other Tests` { @Test func `two`() { #expect(Box().two() == 2) } }
+
+                    """,
+                ]
+                for (file, text) in files { try stage.write(text, to: file) }
+                _ = try await stage.repository("", origin: origin)
+                let shared = ["swiftc", "-parse-as-library", "-index-store-path", "\(root)/b/out", "-I", "\(root)/b/debug"]
+                try Rule.Application.Compose.make("\(root)/b/debug")
+                func module(_ name: Swift.String, _ file: Swift.String) -> [Swift.String] {
+                    ["-package-name", "kit", "-module-name", name, "-emit-module", "-emit-module-path", "\(root)/b/debug/\(name).swiftmodule"]
+                        + ["-emit-library", "-o", "\(root)/lib\(name).so", "\(root)/\(file)"]
+                }
+                let steps = [
+                    module("Kit", "Sources/Kit/Box.swift"), module("Kit_Test_Support", "Sources/Kit Test Support/Support.swift"),
+                    ["-module-name", "Kit_Tests", "-emit-library", "-o", "\(root)/Tests.so"] + ["Box", "Other"].map { "\(root)/Tests/Kit Tests/\($0) Tests.swift" },
+                ]
+                for step in steps {
+                    let ran = try await Rule.Application.Sweep.Lint.run(shared + step)
+                    try #require(ran.code == 0, "\(ran.err)")
+                }
+                try stage.write("public enum Extra {}\n", to: "Other/Extra.swift")
+                let release = ["swiftc", "-O", "-parse-as-library", "-index-store-path", "\(root)/b/release/index/store", "-I", "\(root)/b/debug", "-emit-library"]
+                let again = [
+                    ["-package-name", "kit", "-module-name", "Kit", "-o", "\(root)/again.so", "\(root)/Sources/Kit/Box.swift", "\(root)/Other/Extra.swift"],
+                    ["-module-name", "Kit_Tests", "-o", "\(root)/more.so", "\(root)/Tests/Kit Tests/Box Tests.swift"],
+                ]
+                for step in again {
+                    let ran = try await Rule.Application.Sweep.Lint.run(release + step)
+                    try #require(ran.code == 0, "\(ran.err)")
+                }
+                return stage
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `rule codes test --required --built prints each declaration's state and each stray test, and builds nothing`() async throws {
+                let stage = try await Self.built("https://github.com/rule-codes/kit")
+                let ended = try await stage.run("test", "--required", "--built", "b")
+                let lines = ended.out.split(separator: "\n").map(Swift.String.init)
+                let place = "Tests/Kit Tests/Box Tests.swift"
+                #expect(lines.contains { $0.hasPrefix("met\texample\tBox.one()\tSources/Kit/Box.swift:3\tby \"one\", \(place):5") })
+                #expect(lines.contains { $0.hasPrefix("elsewhere\texample\tBox.two()\t") && $0.hasSuffix("Tests/Kit Tests/Other Tests.swift:4; it belongs in \"\(place)\"") })
+                #expect(lines.contains { $0.hasPrefix("unmet\texample\tBox.three()\tSources/Kit/Box.swift:5\t") })
+                #expect(lines.contains("stray\ttest\tapart\t\(place):6\trefers to nothing that \"Sources/Kit/Box.swift\" declares"))
+                #expect(lines.contains { $0.hasPrefix("stray\ttest\ttwo\t") && $0.hasSuffix("\tno source file has this test file's name and folder") })
+                #expect(lines.last?.hasSuffix(" unmet; 2 of 3 tests refer to nothing their source file declares") == true)
+                #expect(!ended.out.contains("inner()"))
+                #expect(ended.err.contains("rule codes test --required: symbol graph "))
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `with --json each line is an object, and in a product a package declaration counts too`() async throws {
+                let stage = try await Self.built("git@github.com:rule-works/kit.git")
+                let ended = try await stage.run("test", "--required", "--json", "--built", "\(stage.root)/b")
+                let lines = try ended.out.split(separator: "\n").map { try JSON.parse(Swift.String($0)) }
+                func line(_ key: Swift.String, _ value: Swift.String) -> JSON { lines.first { Swift.String($0[key]) == value } ?? .null }
+                let place = "Tests/Kit Tests/Box Tests.swift"
+                let one = line("declaration", "Box.one()")
+                #expect(Swift.String(one["state"]) == "met" && one["rule"] == .null)
+                #expect(Swift.String(one["test"]) == "\(place):5 one")
+                #expect(Swift.String(one["file"]) == "Sources/Kit/Box.swift" && Swift.Int(one["line"]) == 3)
+                #expect(Swift.String(line("declaration", "Box.inner()")["state"]) == "unmet")
+                #expect(line("declaration", "Box.inner()")["test"] == .null)
+                let strays = lines.filter { Swift.String($0["state"]) == "stray" }
+                #expect(strays.map { Swift.String($0["test"]) } == ["\(place):6 apart", "Tests/Kit Tests/Other Tests.swift:4 two"])
+                #expect(Swift.String(strays.first?["source"] ?? .null) == "Sources/Kit/Box.swift" && strays.last?["source"] == .null)
+                let bodies = lines.filter { Swift.String($0["state"]) == "body" }
+                #expect(bodies.map { Swift.String($0["name"]) }.contains("one"))
+                #expect(bodies.allSatisfy { Swift.String($0["body"]).count == 64 && !Swift.String($0["file"]).isEmpty && Swift.Int($0["line"]) != nil })
+                let total = lines.last ?? .null
+                #expect(Swift.Int(total["tests"]) == 3 && Swift.Int(total["strays"]) == 2)
+                #expect(Swift.Int(total["declarations"]) == ["met", "elsewhere", "unmet"].reduce(0) { $0 + (Swift.Int(total[$1]) ?? 0) })
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `a module that the build directory does not hold is named`() async throws {
+                let stage = try await Self.built("https://github.com/rule-codes/kit")
+                Rule.Application.Sweep.remove("\(stage.root)/b/debug")
+                let ended = try await stage.run("test", "--required", "--built", "b")
+                #expect(ended.err.contains("not counted: ") && ended.err.contains("no symbol graph of Kit from what \(stage.root)/b holds: "))
+            }
+
+            private static func refusal<Value>(_ body: () async throws(Rule.Error) -> Value) async -> Swift.String {
+                do throws(Rule.Error) {
+                    _ = try await body()
+                    return ""
+                } catch {
+                    return "\(error)"
+                }
+            }
+
+            @Test
+            func `what cannot be read is named: a description, an index file and a file that is not there`() async throws {
+                let stage = try Rule.Application.Stage()
+                #expect(await Self.refusal { () async throws(Rule.Error) in try Required.modules(described: "no") }.contains("cannot read what swift package describe printed: "))
+                #expect(try Required.modules(described: "{}").isEmpty)
+                #expect(await Self.refusal { () async throws(Rule.Error) in try Required.bytes("\(stage.root)/gone") }.contains("cannot read \(stage.root)/gone: "))
+                try stage.write("ab\u{E9}", to: "text")
+                #expect(try Required.bytes("\(stage.root)/text") == [0x61, 0x62, 0xC3, 0xA9])
+                let path = "\(stage.root)/\(Rule.Index.path(record: "a.swift-1"))"
+                try Rule.Application.Compose.make(Swift.String(path[..<(path.lastIndex(of: "/") ?? path.endIndex)]))
+                try Rule.Application.Compose.write("no index", at: path)
+                #expect(await Self.refusal { () async throws(Rule.Error) in try Required.occurrences("a.swift-1", in: stage.root) }.contains("cannot read the index file \(path): "))
+            }
+
+            @Test
+            func `a build without an index is not compared, and sources below a build folder are left out`() async throws {
+                let stage = try Rule.Application.Stage()
+                try stage.write(Self.package, to: "Package.swift")
+                try stage.write("let a = 1\n", to: "Sources/Kit/A.swift")
+                try stage.write("let b = 1\n", to: "Sources/Kit/.build/B.swift")
+                let required = Required(root: stage.root, json: false)
+                #expect(try required.texts(under: "Sources") == ["Sources/Kit/A.swift": "let a = 1\n"])
+                let said = await Self.refusal { () async throws(Rule.Error) in try await required.compared([], isProduct: false) }
+                #expect(said.contains("the build wrote no index: none of \(stage.root)/.build/out/v5, "))
+            }
+
+            @Test
+            func `a package is a product's when its origin is one of rule-works, and none without an origin`() async throws {
+                let stage = try Rule.Application.Stage()
+                for (folder, origin, isProduct) in [
+                    ("a", "https://github.com/rule-works/a", true), ("b", "git@github.com:rule-works/b.git", true), ("c", "https://github.com/rule-codes/c", false), ("d", "", false),
+                ] {
+                    _ = try await stage.repository(folder, origin: origin)
+                    #expect(try await Required(root: "\(stage.root)/\(folder)", json: false).isProduct() == isProduct, "\(folder)")
+                }
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `a package whose tests are a package of their own is read from their build folder`() async throws {
+                let stage = try Rule.Application.Stage()
+                try stage.tool("swift", "exit 1")
+                for tests in ["", ", targets: [.testTarget(name: \"Kit Tests\")]"] {
+                    try stage.write("let package = Package(name: \"kit\"\(tests))\n", to: "kit/Package.swift")
+                    try stage.write("let package = Package(name: \"tests\")\n", to: "kit/Tests/Package.swift")
+                    _ = try await stage.run("test", "--required", "--built", "b", in: "kit")
+                }
+                let kit = "\(stage.root)/kit"
+                #expect(
+                    try stage.calls == ["\(kit)/b/tests", "\(kit)/b"].map { "swift package --package-path \(kit) --scratch-path \($0) describe --type json" }
+                )
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `a current directory that is gone cannot be resolved`() async throws {
+                let scene = try Scene()
+                try scene.write("", at: "gone/x")
+                await #expect(processExitsWith: .success) { [scene = scene as Scene] in
+                    try scene.enter("gone")
+                    scene.remove()
+                    do throws(Rule.Error) {
+                        _ = try Rule.Application.Test.Required.here(json: false)
+                        Issue.record("a folder that is gone was resolved")
+                    } catch {
+                        #expect("\(error)".contains("cannot resolve the current directory: "))
+                    }
+                }
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `names are demangled 200 at a time, and a failure is said`() async throws {
+                let stage = try Rule.Application.Stage()
+                try stage.tool("swift", "shift 2; for name; do echo \"$name!\"; done; exit \"${CODE:-0}\"")
+                await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
+                    try Rule.Application.Stage.enter(root)
+                    let identifiers = Swift.Set((0..<401).map { "s:\($0)" })
+                    let names = try await Rule.Application.Test.Required.demangled(identifiers)
+                    #expect(names.count == 401)
+                    #expect(names["s:400"] == "$s400!" && names["s:0"] == "$s0!")
+                    #expect(try await Rule.Application.Test.Required.demangled([]).isEmpty)
+                }
+                #expect(try stage.calls.count == 3)
+                await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
+                    try Rule.Application.Stage.enter(root, ["CODE": "1"])
+                    do throws(Rule.Error) {
+                        _ = try await Rule.Application.Test.Required.demangled(["s:1"])
+                        Issue.record("a failed demangle gave names")
+                    } catch {
+                        #expect("\(error)".contains("swift demangle failed: "))
+                    }
+                }
             }
         }
     #endif

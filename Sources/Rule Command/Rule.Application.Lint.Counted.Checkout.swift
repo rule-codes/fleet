@@ -139,10 +139,8 @@
         private static func folders(in folder: Swift.String) throws(Rule::Rule.Error) -> [Swift.String] {
             let path = try Rule.Application.Compose.path(folder)
             guard File(path).stat.isDirectory else { return [] }
-            do throws(File.Directory.Contents.Error) {
-                return try File.Directory(path).directories().map { "\($0.path)" }.sorted()
-            } catch {
-                throw .filesystem("cannot list \(folder): \(error)")
+            return try Rule::Rule.Error.naming("cannot list \(folder)") { () throws(File.Directory.Contents.Error) in
+                try File.Directory(path).directories().map { "\($0.path)" }.sorted()
             }
         }
 
@@ -174,15 +172,14 @@
         func base(at commit: Git.Object.ID, git: Git.Client) throws(Rule::Rule.Error) -> Self {
             let folder = "\(scratch)/base"
             let path = try Rule.Application.Compose.path(folder)
-            do throws(Git.Client.Error) {
+            let what = "cannot check out \("\(commit)".prefix(12))"
+            try Rule::Rule.Error.naming(what, as: Rule::Rule.Error.repository) { () throws(Git.Client.Error) in
                 let held = File(path).stat.isDirectory ? try git.contains(commit: commit, at: path) : false
                 if !held {
                     Rule.Application.Sweep.remove(folder)
                     try git.clone(root, checkout: .skipped, to: path)
                 }
                 try git.checkout(detached: commit, at: path)
-            } catch {
-                throw .repository("cannot check out \("\(commit)".prefix(12)): \(error)")
             }
             let pins = "\(folder)/Package.resolved"
             if !File.System.Stat.exists(at: try Rule.Application.Compose.path(pins)) {

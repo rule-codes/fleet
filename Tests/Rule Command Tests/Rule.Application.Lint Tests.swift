@@ -18,11 +18,12 @@
 
         let fixing = try Command.parse(
             Rule.Application.Lint.self,
-            from: ["--fix", "--report", "/tmp/report.json"],
+            from: ["--fix", "--report", "/tmp/report.json", "--rule", "one"],
             initial: .init()
         )
         #expect(fixing.fix)
         #expect(fixing.report == "/tmp/report.json")
+        #expect(fixing.rule == "one")
 
         #expect(throws: Command.Error.self) {
             _ = try Command.parse(
@@ -148,13 +149,14 @@
     }
 
     @Test
-    func `lint takes --inventory and --class`() throws {
+    func `lint takes --inventory, --roles and --class`() throws {
         let lint = try Command.parse(
             Rule.Application.Lint.self,
-            from: ["--inventory", "/tmp/placement.json", "--class", "product"],
+            from: ["--inventory", "/tmp/placement.json", "--roles", "/tmp/roles.json", "--class", "product"],
             initial: .init()
         )
         #expect(lint.inventory == "/tmp/placement.json")
+        #expect(lint.roles == "/tmp/roles.json")
         #expect(lint.class == "product")
     }
 

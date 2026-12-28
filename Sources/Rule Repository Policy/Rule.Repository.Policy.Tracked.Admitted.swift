@@ -7,7 +7,7 @@
     }
 
     extension Rule.Repository.Policy.Tracked.Admitted {
-        public static let names: Swift.Set<Swift.String> = ["README.md", "LICENSE.md", "LICENSE-COMMERCIAL.md", ".gitignore"]
+        public static let names: Swift.Set<Swift.String> = ["README.md", "LICENSE.md", "LICENSE-COMMERCIAL.md", "NOTICE.md", ".gitignore"]
 
         public static let root: Swift.Set<Git.Path> = [".spi.yml"]
 

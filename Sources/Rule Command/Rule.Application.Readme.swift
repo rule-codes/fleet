@@ -64,7 +64,8 @@
                     from the checkout instead, for a repository rule.codes does not hold, such as a private one: the \
                     inventory statement from .github/metadata.yaml (its description and class lines) and the platforms \
                     of Package.swift, and the interface record from the symbol graphs `swift package \
-                    dump-symbol-graph` writes for the library targets, as the sweep's interface check records them; \
+                    dump-symbol-graph` writes, as census records them: per module, the symbols that the files of its own \
+                    target declare, test support targets included; \
                     it fetches nothing and sends nothing. The licence line stands above the install lines, in the \
                     README of every repository that is not private: AGPL 3.0 only, or the commercial licence with its \
                     lowest yearly price and the link to https://rule.codes/licence. The price is the lowest yearly \
@@ -202,7 +203,7 @@
             let terms = try published.map { text throws(Rule::Rule.Error) in try Rule::Rule.Readme.Offer(json: text) }
             if local {
                 row = try Self.metadata().row(repository: slug, manifest: manifest)
-                interface = try await Self.built(Rule::Rule.Counted.Manifest(package))
+                interface = try await Self.built()
             } else {
                 let rows = try await Rule.Inventory.obtain(inventory)
                 row = rows[repository]
@@ -353,22 +354,36 @@
             return Rule::Rule.Readme.Metadata(yaml: try Rule.Application.Rename.text(at: path))
         }
 
-        private static func built(_ manifest: Rule::Rule.Counted.Manifest) async throws(Rule::Rule.Error) -> Rule::Rule.Readme.Interface {
+        private static func built() async throws(Rule::Rule.Error) -> Rule::Rule.Readme.Interface {
             let root = "\(try Rule.Application.Rename.resolved("."))"
-            let graphs = try await Rule.Application.Unused.graphs(build: ".build")
+            let described = try await Rule.Application.Sweep.Lint.run(["swift", "package", "--scratch-path", ".build", "describe", "--type", "json"])
+            guard described.code == 0 else { throw .process("swift package describe failed: \(described.err.suffix(800))") }
+            let directories = try directories(described: described.out, in: root)
             var modules: [Swift.String: [Rule::Rule.Readme.Interface.Symbol]] = [:]
-            var seen: Swift.Set<Swift.String> = []
-            for library in manifest.libraries {
-                for graph in graphs {
-                    for symbol in graph.declared(in: "\(root)/\(library.path)") where seen.insert(symbol.identifier).inserted {
-                        modules[graph.module, default: []].append(.init(kind: symbol.kind, name: symbol.name))
-                    }
+            for graph in try await Rule.Application.Unused.graphs(build: ".build") {
+                guard let directory = directories[graph.module] else { continue }
+                for symbol in graph.declared(in: directory) {
+                    modules[graph.module, default: []].append(.init(kind: symbol.kind, name: symbol.name))
                 }
             }
             return Rule::Rule.Readme.Interface(
                 sha: nil,
                 modules: modules.sorted { $0.key < $1.key }.map { .init(name: $0.key, symbols: $0.value) }
             )
+        }
+
+        private static func directories(described: Swift.String, in root: Swift.String) throws(Rule::Rule.Error) -> [Swift.String: Path::Path] {
+            let package: JSON
+            do throws(JSON.Error) {
+                package = try JSON.parse(described)
+            } catch {
+                throw .process("cannot read what swift package describe printed: \(error)")
+            }
+            var directories: [Swift.String: Path::Path] = [:]
+            for target in package["targets"].array ?? [] {
+                directories[Swift.String(target["c99name"])] = try Rule.Application.Compose.path("\(root)/\(Swift.String(target["path"]))")
+            }
+            return directories
         }
 
         private static func record(of repository: Rule::Rule.Repository.Slug, at path: Swift.String) async throws(Rule::Rule.Error) -> Swift.String? {

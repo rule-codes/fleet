@@ -278,25 +278,37 @@
                     #expect(!ended.out.contains("Class: "))
                 }
 
-                static let graph = """
-                    {"metadata": {"formatVersion": {"major": 0, "minor": 6, "patch": 0}, "generator": "swift"}, "module": {"name": "Pair", "platform": {}},
-                     "symbols": [{"kind": {"identifier": "swift.struct", "displayName": "Structure"}, "identifier": {"precise": "s:4PairAAV", "interfaceLanguage": "swift"},
-                       "pathComponents": ["Pair"], "names": {"title": "Pair"}, "accessLevel": "public",
-                       "location": {"uri": "file://%/pair/Sources/Pair/Pair.swift", "position": {"line": 0, "character": 0}}}],
-                     "relationships": []}
-                    """
+                private static func graph(of module: Swift.String, declaring symbols: [(name: Swift.String, file: Swift.String)]) -> Swift.String {
+                    let declared = symbols.map { symbol in
+                        """
+                        {"kind": {"identifier": "swift.struct", "displayName": "Structure"}, "identifier": {"precise": "s:\(symbol.name)V", "interfaceLanguage": "swift"},
+                         "pathComponents": ["\(symbol.name)"], "names": {"title": "\(symbol.name)"}, "accessLevel": "public",
+                         "location": {"uri": "file://\(symbol.file)", "position": {"line": 0, "character": 0}}}
+                        """
+                    }
+                    return """
+                        {"metadata": {"formatVersion": {"major": 0, "minor": 6, "patch": 0}, "generator": "swift"}, "module": {"name": "\(module)", "platform": {}},
+                         "symbols": [\(declared.joined(separator: ", "))], "relationships": []}
+                        """
+                }
 
                 @Test(.hang)
                 func `with --local all is read from the checkout, and nothing is fetched`() async throws {
                     let stage = try await Self.stage()
                     try stage.tool("curl", "exit 1")
-                    try stage.tool("swift", "echo 'Files written to \(stage.root)/graphs'")
-                    try stage.write(Self.graph.replacing("%", with: stage.root), to: "graphs/Pair.symbols.json")
-                    let extended = Self.graph.replacing("%", with: stage.root).replacing(#""module": {"name": "Pair""#, with: #""module": {"name": "Other""#).replacing("s:4PairAAV", with: "s:5OtherV")
-                    try stage.write(extended, to: "graphs/Other.symbols.json")
+                    try stage.tool("swift", "case \"$*\" in *describe*) cat '\(stage.root)/described.json';; *) echo 'Files written to \(stage.root)/graphs';; esac")
+                    try stage.write(
+                        #"{"targets": [{"c99name": "Pair", "path": "Sources/Pair"}, {"c99name": "Over", "path": "Sources/Over"}, {"c99name": "Pair_Test_Support", "path": "Tests/Support"}]}"#,
+                        to: "described.json"
+                    )
+                    let pair = (name: "Pair", file: "\(stage.root)/pair/Sources/Pair/Pair.swift")
+                    let law = (name: "Law", file: "\(stage.root)/pair/Tests/Support/Law.swift")
+                    try stage.write(Self.graph(of: "Over", declaring: [pair]), to: "graphs/Over.symbols.json")
+                    try stage.write(Self.graph(of: "Pair", declaring: [pair]), to: "graphs/Pair.symbols.json")
+                    try stage.write(Self.graph(of: "Pair_Test_Support", declaring: [pair, law]), to: "graphs/Pair_Test_Support.symbols.json")
                     try stage.write("description: Use this package for two values.\nclass: atom\nvisibility: public\n", to: "pair/.github/metadata.yaml")
                     let ended = try await Self.run(stage, "--local")
-                    let both = Self.generated.replacing("## Interface\n", with: "## Interface\n\n### Other\n\n- `Pair` (struct)\n")
+                    let both = Self.generated + "\n### Pair_Test_Support\n\n- `Law` (struct)\n"
                     #expect(ended.out == both.replacing(", from €1,000 a year", with: ""))
                     let priced = try await Self.run(stage, "--local", "--offer", "../offer.json")
                     #expect(priced.out == both)

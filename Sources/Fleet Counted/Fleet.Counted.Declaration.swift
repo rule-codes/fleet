@@ -14,13 +14,14 @@
             package let stored: Swift.Bool
             package let generics: [Swift.String]
             package let requirements: [Requirement]
-            package let refusal: Swift.String?
+            package var refusal: Swift.String?
             package let isMutating: Swift.Bool
             package let isAsync: Swift.Bool
             package let unpacked: Swift.Bool
             package var condition: Swift.String?
             package var module: Swift.String?
             package var isGated = false
+            package var isIsolable = false
             package var code = ""
             package var forward: Fleet.Counted.Forward?
 
@@ -61,6 +62,8 @@
     }
 
     extension Fleet.Counted.Declaration {
+        static let isolated = "a member isolated to an actor, called with await"
+
         func taking(_ parameters: [Fleet.Counted.Parameter]) -> Self {
             var copy = Self(
                 kind: kind,
@@ -82,6 +85,7 @@
             copy.condition = condition
             copy.module = module
             copy.isGated = isGated
+            copy.isIsolable = isIsolable
             copy.code = code
             copy.forward = forward
             return copy

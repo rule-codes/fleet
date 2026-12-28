@@ -1209,6 +1209,53 @@
         }
 
         @Test
+        func `an actor's member declared in an extension is listed to be counted by hand`() {
+            let types = """
+                public enum Store {}
+                extension Store {
+                    public actor Memory {
+                        public init() {}
+                    }
+                }
+                """
+            let members = """
+                extension Store.Memory {
+                    public func token() -> Int { 0 }
+                    public var count: Int { 0 }
+                    public nonisolated func name() -> Int { 0 }
+                }
+                """
+            var read = Fleet.Counted.types(in: types)
+            read.merge(Fleet.Counted.types(in: members))
+            let declarations = Fleet.Counted.declarations(in: types) + Fleet.Counted.declarations(in: members)
+            let plan = Fleet.Counted.plan(declarations, types: read)
+            let refused = Dictionary(uniqueKeysWithValues: plan.refusals.map { ($0.declaration, $0.reason) })
+            #expect(refused["Store.Memory.token()"] == "a member isolated to an actor, called with await")
+            #expect(refused["Store.Memory.count"] == "a member isolated to an actor, called with await")
+            #expect(Set(plan.calls.map(\.declaration)) == ["Store.Memory.init()", "Store.Memory.name()"])
+        }
+
+        @Test
+        func `a generic parameter meets what the generic type it is written into requires`() {
+            let source = """
+                public enum Store {}
+                extension Store {
+                    public protocol `Protocol`: Sendable {}
+                    public struct Memory: Store.`Protocol` { public init() {} }
+                    public struct Credential<Kept: Store.`Protocol`>: Sendable { public init(_ kept: Kept) {} }
+                }
+                public struct Client: Sendable {
+                    public init() {}
+                    public func authorized<S>(by credential: Store.Credential<S>) -> Client { self }
+                }
+                """
+            let plan = Fleet.Counted.plan(Fleet.Counted.declarations(in: source), types: Fleet.Counted.types(in: source))
+            let call = plan.calls.first { $0.declaration == "Client.authorized(by:)" }
+            #expect(call != nil)
+            #expect(plan.values.map(\.type).contains("Store.Credential<Store.Memory>"))
+        }
+
+        @Test
         func `a suite imports what its target imports publicly, and its values may be of types that are not Sendable`() {
             let source = """
                 public import Foundation

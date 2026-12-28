@@ -94,10 +94,10 @@
             #expect(try before.changes(to: after).map(\.after.name) == ["core", "leaf"])
             let sweeps = "\(work)/sweeps"
             try Rule.Application.Compose.make("\(sweeps)/lists")
-            for list in [before, after] { try Rule.Application.Compose.write(list.text, at: "\(sweeps)/\(try Rule::Rule.Sweep.List.file(list.digest))") }
+            for list in [before, after] { try Rule.Application.Compose.write(list.text, at: "\(sweeps)/\(Rule::Rule.Sweep.List.file(list.digest))") }
             var command = Rule.Application.Sweep.Compare()
-            command.before = before.digest
-            command.after = after.digest
+            command.before = before.digest.hex
+            command.after = after.digest.hex
             command.platforms = ["linux"]
             command.sweeps = sweeps
             let comparisons = try command.comparisons()

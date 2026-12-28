@@ -1622,6 +1622,203 @@
             #expect(try !Self.stands(source, "Cells.cells[slot.raw]", "Slot = 3", "Slot = 4"))
         }
 
+        @Test func `a library call that takes every value is no place, and one beside it that does not stays`() throws {
+            let source = """
+                import Foundation
+                final class Box {}
+                public enum Local { @TaskLocal static var depth = 0 }
+                public func f(_ calendar: Calendar, _ moment: Date, _ later: Date, _ parts: DateComponents, _ result: Result<Int, any Error>) throws {
+                    _ = calendar.isDateInWeekend(moment)
+                    _ = calendar.startOfDay(for: moment)
+                    _ = calendar.isDate(moment, inSameDayAs: later)
+                    _ = calendar.component(.day, from: moment)
+                    _ = calendar.dateInterval(of: .month, for: moment)
+                    _ = moment < later
+                    _ = parts.value(for: .day)
+                    _ = Unmanaged.passUnretained(Box()).toOpaque()
+                    _ = try result.get()
+                    Local.$depth.withValue(1) { withExtendedLifetime(moment) {} }
+                    var hasher = Hasher()
+                    hasher.combine(1)
+                    _ = hasher.finalize()
+                    _ = calendar.date(from: parts)
+                    _ = calendar.nextDate(after: moment, matching: parts, matchingPolicy: .nextTime)
+                }
+                """
+            #expect(
+                try Self.places(source) == [
+                    "unseen calendar.date(from: parts)", "unseen calendar.nextDate(after: moment, matching: parts, matchingPolicy: .nextTime)",
+                ]
+            )
+        }
+
+        @Test func `a C function whose one line hands numbers on to a math builtin takes every value, and any other does not`() {
+            let header = """
+                #define S static inline
+                S double a_exp(double x) { return __builtin_exp(x); }
+                S float a_atan2f(float y, float x) { return __builtin_atan2f(y, x); }
+                S long double a_logl(long double x) { return __builtin_logl(x); }
+                S double a_swap(double y, double x) { return __builtin_atan2(x, y); }
+                S double a_trap(double x) { __builtin_trap(); return __builtin_exp(x); }
+                S double a_read(double *x) { return __builtin_exp(*x); }
+                S int a_abs(int x) { return __builtin_abs(x); }
+                S double a_bare(double x);
+                S double a_twice(double x) { return __builtin_exp(x); }
+                S double a_twice(double x) { return other(x); }
+                """
+            #expect(Fleet.Trap.Shim.total(in: [("a.h", header)]) == ["c:a.h@F@a_exp", "c:a.h@F@a_atan2f", "c:a.h@F@a_logl"])
+        }
+
+        @Test func `a count is no place where it cannot be negative, and is one where it can`() throws {
+            let split = try Self.split(
+                """
+                public func f(_ a: [Int], _ span: Span<Int>, _ n: Int, _ m: Int, _ k: Int, _ l: Int, _ small: UInt8) {
+                    _ = span.extracting(first: a.count)
+                    _ = span.extracting(droppingFirst: Int(small))
+                    _ = span.extracting(last: n)
+                    _ = repeatElement(1, count: a.count)
+                    _ = repeatElement(2, count: m)
+                    withUnsafeTemporaryAllocation(of: Int.self, capacity: a.count) { _ in }
+                    withUnsafeTemporaryAllocation(of: Int.self, capacity: k) { _ in }
+                    many(a.count)
+                    if l >= 0 { withUnsafeTemporaryAllocation(of: UInt8.self, capacity: l) { _ in } }
+                }
+                func many(_ count: Int) { withUnsafeTemporaryAllocation(of: Int.self, capacity: count) { _ in } }
+                """
+            )
+            #expect(
+                split.findings == [
+                    "precondition span.extracting(last: n)", "precondition repeatElement(2, count: m)",
+                    "precondition withUnsafeTemporaryAllocation(of: Int.self, capacity: k) { _ in }",
+                ]
+            )
+            #expect(split.undecided == ["precondition withUnsafeTemporaryAllocation(of: UInt8.self, capacity: l) { _ in }"])
+        }
+
+        @Test func `removing at an index found in the collection is no place, and at any other or after a change it is`() throws {
+            let places = try Self.places(
+                """
+                public func f(_ list: [Int], _ other: [Int], _ n: Int) {
+                    var a = list
+                    if let i = a.firstIndex(of: 1) { a.remove(at: i) }
+                    if let j = other.firstIndex(of: 1) { a.remove(at: j) }
+                    if n >= 0, n < a.count { a.remove(at: n) }
+                    if let k = a.firstIndex(of: 2) {
+                        a.removeAll()
+                        a.remove(at: k)
+                    }
+                }
+                """
+            )
+            #expect(places == ["index a.remove(at: j)", "index a.remove(at: k)"])
+        }
+
+        @Test func `an index walked from one end of a collection to the other is no place, and one walked past it is`() throws {
+            let split = try Self.split(
+                """
+                public func prefix<C: Collection>(_ c: C, _ holds: (C.Element) -> Bool) -> C.Index {
+                    var end = c.startIndex
+                    while end != c.endIndex, holds(c[end]) { c.formIndex(after: &end) }
+                    return end
+                }
+                public func suffix<C: BidirectionalCollection>(_ c: C, _ holds: (C.Element) -> Bool) -> C.Index {
+                    var start = c.endIndex
+                    while start != c.startIndex {
+                        let previous = c.index(before: start)
+                        guard holds(c[previous]) else { break }
+                        start = previous
+                    }
+                    return start
+                }
+                public func ends<C: BidirectionalCollection, D: BidirectionalCollection>(_ c: C, _ d: D) -> Bool where C.Element: Equatable, D.Element == C.Element {
+                    var own = c.endIndex
+                    var other = d.endIndex
+                    while other != d.startIndex {
+                        guard own != c.startIndex else { return false }
+                        c.formIndex(before: &own)
+                        d.formIndex(before: &other)
+                        guard c[own] == d[other] else { return false }
+                    }
+                    return true
+                }
+                extension Collection {
+                    public func hidden(_ pattern: some Collection<Element>, _ same: (Element, Element) -> Bool) -> Bool {
+                        var next = pattern.startIndex
+                        while next != pattern.endIndex {
+                            guard same(pattern[next], pattern[next]) else { return false }
+                            pattern.formIndex(after: &next)
+                        }
+                        return true
+                    }
+                }
+                public func search<C: Collection, D: Collection>(_ c: C, _ d: D) -> Range<C.Index>? where C.Element: Equatable, D.Element == C.Element {
+                    var start = c.startIndex
+                    while start != c.endIndex {
+                        var end = start
+                        var next = d.startIndex
+                        while next != d.endIndex {
+                            guard end != c.endIndex else { return nil }
+                            guard c[end] == d[next] else { break }
+                            c.formIndex(after: &end)
+                            d.formIndex(after: &next)
+                        }
+                        if next == d.endIndex { return start..<end }
+                        c.formIndex(after: &start)
+                    }
+                    return nil
+                }
+                """
+            )
+            #expect(split.findings + split.undecided == [])
+        }
+
+        @Test func `an index walked without a test for the end, twice after one test, or from elsewhere stays a place`() throws {
+            let places = try Self.places(
+                """
+                public func free<C: Collection>(_ c: C, _ holds: (C.Element) -> Bool) {
+                    var end = c.startIndex
+                    while holds(c[end]) { c.formIndex(after: &end) }
+                }
+                public func twice<C: Collection>(_ c: C) {
+                    var place = c.startIndex
+                    while place != c.endIndex {
+                        c.formIndex(after: &place)
+                        c.formIndex(after: &place)
+                    }
+                }
+                public func back<C: BidirectionalCollection>(_ c: C) {
+                    var spot = c.endIndex
+                    while spot != c.startIndex {
+                        spot = c.index(before: spot)
+                        spot = c.index(before: spot)
+                    }
+                }
+                public func given<C: BidirectionalCollection>(_ c: C, _ i: C.Index) {
+                    var near = i
+                    while near != c.startIndex { c.formIndex(before: &near) }
+                }
+                public func other<C: Collection>(_ c: C, _ d: C) {
+                    var step = c.startIndex
+                    while step != d.endIndex { d.formIndex(after: &step) }
+                }
+                public func reset<C: Collection>(_ c: C, _ i: C.Index) {
+                    var base = c.startIndex
+                    while base != c.endIndex {
+                        _ = c[base]
+                        base = i
+                    }
+                }
+                """
+            )
+            #expect(
+                places == [
+                    "index c[end]", "index c.formIndex(after: &end)", "index c.formIndex(after: &place)", "index c.formIndex(after: &place)",
+                    "index c.index(before: spot)", "index c.index(before: spot)", "index c.formIndex(before: &near)", "index d.formIndex(after: &step)",
+                    "index c[base]",
+                ]
+            )
+        }
+
         @Test func `code a macro writes is no place at a position of the file, and the argument it was given is`() throws {
             let source = "import Testing\npublic func f(_ a: [Int]) {\n    #expect(a[0] == 1)\n}"
             #expect(try Self.places(source) == ["index a[0]"])

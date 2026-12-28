@@ -30,7 +30,7 @@
             var broken: Swift.Set<Swift.String> = []
             var capped: [Index.Cap] = []
             var referred: Swift.Set<Swift.String> = []
-            var assigned: [(name: Swift.String, atMost: Swift.Set<Swift.String>)] = []
+            var assigned: [(name: Swift.String, atMost: Swift.Set<Swift.String>, atLeast: Swift.Set<Swift.String>)] = []
 
             init(index: Index, parameters: Swift.Set<Swift.String> = []) {
                 self.index = index
@@ -215,7 +215,17 @@
             {
                 return ([], ["\(collection).endIndex"])
             }
+            if let (_, inner) = preceding(bare, facts) { return (facts.above(inner), []) }
             return ([], [])
+        }
+
+        func preceding(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> (start: Swift.String, position: Swift.String)? {
+            let bare = Self.bare(node)
+            guard Self.callee(bare)?.reference?.name == "index", Self.labels(bare) == ["before"], Fleet.Trap.Standard.declares(Self.callee(bare)?.reference?.usr ?? ""),
+                let position = Self.arguments(bare).first.flatMap({ key($0, facts) }),
+                let collection = Self.receiver(bare).flatMap({ searched($0, facts) }), walked(position, in: collection, facts)
+            else { return nil }
+            return ("\(collection).startIndex", position)
         }
 
         func changed(_ node: Fleet.Trap.Node, plain: Swift.Bool = false) -> Swift.Set<Swift.String> {

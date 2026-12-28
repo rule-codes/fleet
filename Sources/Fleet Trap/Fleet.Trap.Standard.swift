@@ -121,12 +121,42 @@
         }
 
         static func syntax(_ usr: Swift.String, _ name: Swift.String) -> Swift.Bool {
-            let modules = ["s:11SwiftSyntax", "s:11SwiftParser", "s:18SwiftParserBuilder", "s:19SwiftSyntaxBuilder", "s:14SwiftOperators"]
+            let modules = ["s:11SwiftSyntax", "s:11SwiftParser", "s:18SwiftParserBuilder", "s:18SwiftSyntaxBuilder", "s:14SwiftOperators"]
             return name != "cast" && modules.contains { usr.hasPrefix($0) }
         }
 
         static func data(_ usr: Swift.String, _ name: Swift.String, _ labels: [Swift.String]) -> Swift.Bool {
-            usr.hasPrefix("s:10Foundation4DataV") && (name == "append" || name == "init" && !labels.contains("count") && !labels.contains("capacity"))
+            ["s:10Foundation4DataV", "s:20FoundationEssentials4DataV"].contains(where: usr.hasPrefix)
+                && (name == "append" || name == "init" && !labels.contains("count") && !labels.contains("capacity"))
+        }
+
+        static func counted(_ name: Swift.String, _ labels: [Swift.String]) -> Swift.Int? {
+            switch name {
+            case "extracting", "_mutatingExtracting", "_consumingExtracting":
+                labels.count == 1 && ["first", "last", "droppingFirst", "droppingLast"].contains(labels[0]) ? 0 : nil
+
+            case "repeatElement": labels == ["", "count"] ? 1 : nil
+            case "withUnsafeTemporaryAllocation", "withTemporaryAllocation": labels.prefix(2) == ["of", "capacity"] ? 1 : nil
+            default: nil
+            }
+        }
+
+        static func outside(_ usr: Swift.String) -> Swift.Bool {
+            let library = [
+                "s:s6HasherV8finalize", "s:s9UnmanagedV12passRetained", "s:s9UnmanagedV14passUnretained", "s:s9UnmanagedV8toOpaque",
+                "s:s9UnmanagedV10fromOpaque", "s:s20withExtendedLifetime", "s:s6ResultOsRi_zRi0_zrlE3get", "s:s9_typeName_9qualified",
+                "s:12_Concurrency9TaskLocalC9withValue", "s:17SwiftSyntaxMacros26MacroExpansionErrorMessageVyACSScfc",
+            ]
+            if library.contains(where: usr.hasPrefix) { return true }
+            guard let module = ["s:20FoundationEssentials", "s:10Foundation"].first(where: usr.hasPrefix) else {
+                return usr.hasPrefix("s:SS20FoundationEssentialsE4data5using") || usr.hasPrefix("s:SS10FoundationE4data5using")
+            }
+            let members = [
+                "8CalendarV10identifier", "8CalendarV15isDateInWeekend", "8CalendarV10startOfDay3for", "8CalendarV6isDate_11inSameDayAs",
+                "8CalendarV9component_4from", "8CalendarV12dateInterval2of3for", "14DateComponentsV8calendar8timeZone",
+                "14DateComponentsV8setValue_3for", "14DateComponentsV5value3for", "4DateV1loi", "10CocoaErrorV_8userInfo",
+            ]
+            return members.contains { usr.dropFirst(module.count).hasPrefix($0) }
         }
 
         static func declares(_ usr: Swift.String) -> Swift.Bool {

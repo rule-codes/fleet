@@ -200,7 +200,8 @@
             while let last = name.last, last == "D" || last == "z" || last == "m" { name = name.dropLast() }
             if name == "x" || name.hasSuffix("_p") { return true }
             if name.hasPrefix("q"), name.dropFirst().allSatisfy({ $0 == "d" || $0 == "_" || $0.isNumber }) { return true }
-            return !name.contains("G") && (name.hasSuffix("Qz") || name.hasSuffix("Qy_") || name.hasSuffix("QzXx"))
+            let member = name.count > 3 && name.reversed().drop { $0 == "d" || $0 == "_" || $0.isNumber }.starts(with: "yQ") && name.last == "_"
+            return !name.contains("G") && (name.hasSuffix("Qz") || member || name.hasSuffix("QzXx"))
         }
     }
 #endif

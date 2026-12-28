@@ -32,6 +32,7 @@
             var requirements: Swift.Set<Swift.String> = []
             var closed: [Swift.String: [Swift.String]] = [:]
             var entries: [Swift.String: Entry] = [:]
+            var shims: Swift.Set<Swift.String> = []
 
             package init() {}
         }

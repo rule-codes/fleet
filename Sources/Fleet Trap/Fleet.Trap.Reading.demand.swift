@@ -18,6 +18,11 @@
                 if name == "formIndex" { rise(after, end, &facts) }
                 return
             }
+            let before = labels == ["before"] ? arguments.first.flatMap { key($0, facts) } : nil
+            if let receiver, let collection = key(receiver, facts), let before, walked(before, in: collection, facts) {
+                if name == "formIndex" { sink(before, "\(collection).startIndex", &facts) }
+                return
+            }
             if name == "subscript", let receiver, arguments.count == 1, reached(arguments[0], receiver, facts) { return }
             let shown = on ? again ? opened(arguments.filter { !(reach($0, facts)?.exact ?? Self.constant($0)) }, facts) : [] : strayed(name, arguments, receiver, facts)
             let kind: Fleet.Trap.Kind = Fleet.Trap.Standard.arithmetic.contains(name) ? .arithmetic : name == "init" ? .conversion : .index
@@ -25,11 +30,25 @@
             if !found.isEmpty { found[found.count - 1].carried = on }
         }
 
-        private func rise(_ name: Swift.String, _ end: Swift.String, _ facts: inout Fleet.Trap.Facts) {
-            let lows = facts.atMost.filter { $0.key.hasSuffix(".startIndex") && $0.value.contains(name) }.keys
+        func walked(_ position: Swift.String, in collection: Swift.String, _ facts: Fleet.Trap.Facts) -> Swift.Bool {
+            facts.isBelow("\(collection).startIndex", position) && facts.isAtMost(position, "\(collection).endIndex")
+                && !parameters.contains(position) && facts.open[position] == nil
+        }
+
+        private mutating func rise(_ name: Swift.String, _ end: Swift.String, _ facts: inout Fleet.Trap.Facts) {
+            let lows = facts.beneath(name)
             facts.forget([name])
             facts.set(name, atMost: end)
             for low in lows { facts.set(low, atMost: name) }
+            assigned.append((name, [end], facts.beneath(name)))
+        }
+
+        private mutating func sink(_ name: Swift.String, _ start: Swift.String, _ facts: inout Fleet.Trap.Facts) {
+            let highs = facts.above(name).subtracting([name])
+            facts.forget([name])
+            for high in highs { facts.set(name, below: high) }
+            facts.set(start, atMost: name)
+            assigned.append((name, highs, [start]))
         }
 
         func handsOn(_ arguments: [Fleet.Trap.Node], _ receiver: Fleet.Trap.Node?, _ facts: Fleet.Trap.Facts) -> Swift.Bool {

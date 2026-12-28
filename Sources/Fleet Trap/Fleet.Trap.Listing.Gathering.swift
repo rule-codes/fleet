@@ -23,6 +23,7 @@
     extension Fleet.Trap.Listing.Gathering {
         mutating func gather(_ module: Fleet.Trap.Module) {
             let trees = module.files.map(\.tree)
+            index.shims.formUnion(module.shims)
             imports[module.name, default: []].formUnion(
                 trees.flatMap { $0.all("items") }.filter { $0.kind == "import_decl" }.compactMap { $0.texts["module_path"] }
             )

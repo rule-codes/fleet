@@ -39,7 +39,6 @@
 
         static let found: [Git.Path] = [
             "Migrations.lock",
-            "NOTICE.md",
             "Package.resolved",
             "Sources/Core/Core.docc/Core.md",
             "Sources/Core/Migrations.lock",
@@ -68,7 +67,6 @@
                 #expect(
                     Rule.Repository.Policy.Tracked.counts(of: found) == [
                         "*.lock": 2,
-                        "NOTICE.md": 1,
                         "*.resolved": 1,
                         "DocC catalog": 1,
                         "C outside a Shims target": 1,

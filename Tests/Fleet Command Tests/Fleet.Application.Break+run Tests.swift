@@ -41,12 +41,18 @@
             let gone = #"{"name": "$s3Kit5", "count": 0, "filenames": ["\#(scene.checkout)/Sources/Kit/Gone.swift"], "regions": [[1, 1, 1, 9, 0, 0, 0, 0]]}, "#
             try Fleet.Application.Compose.write(#"{"data": [{"files": [], "functions": [\#(gone)\#(functions.joined(separator: ", "))]}]}"#, at: "\(scene.root)/record.json")
             try Fleet.Application.Compose.write("#!/bin/bash\n\(runner)\n", at: "\(scene.root)/runner")
+            for folder in ["lib/swift", "binaries"] { try Fleet.Application.Allocations.create("\(scene.root)/\(folder)") }
+            for file in ["Kit Tests-test-runner", "Kit Tests.so"] { try Fleet.Application.Compose.write("", at: "\(scene.root)/binaries/\(file)") }
+            try await scene.stand(in: "llvm-profdata", "#!/bin/sh\n")
+            try await scene.stand(in: "llvm-cov", "#!/bin/sh\ncat \"\(scene.root)/coverage.json\"\n")
             try scene.answer(
                 [
                     "test": """
-                    case " $* " in *" --show-codecov-path "*) echo "$root/kit/.build/record.json"; exit 0 ;; esac
-                    cp "$root/record.json" "$root/kit/.build/record.json"
+                    cp "$root/record.json" "$root/coverage.json"
+                    mkdir -p "${LLVM_PROFILE_FILE%/*}"; : > "$LLVM_PROFILE_FILE"
                     """,
+                    "-print-target-info": #"echo "  \"runtimeResourcePath\": \"$root/lib/swift\",""#,
+                    "binaries": #"echo "$root/binaries""#,
                     "build": """
                     while [ "$1" != --package-path ]; do [ "$1" = -c ] && configuration=$2; shift; done
                     grep -o '__ruleBreak([0-9]*' "$2/Sources/Kit/Kit.swift" | sort -u | wc -l >> "$root/written"
@@ -123,7 +129,7 @@
             let (lines, _) = try await Self.run(.init(unrun: true), in: scene, exits: 0)
             #expect(lines.first?.hasPrefix("unrun\tSources/Kit/Kit.swift:4:38-4:43\t") == true)
             #expect(lines.last == "reasons that count: 0; that do not: 0")
-            #expect(!scene.calls.contains { $0.hasPrefix("build ") })
+            #expect(!scene.calls.contains { $0.hasPrefix("build ") && !$0.contains("--enable-code-coverage") && !$0.contains("--show-bin-path") })
         }
 
         @Test
@@ -154,8 +160,8 @@
                 [
                     "dump-package": "cat \"$root/dump.json\"",
                     "test": """
-                    case " $* " in *" --show-codecov-path "*) echo "$root/copied.json"; exit 0 ;; esac
-                    sed "s#/kit/Sources#/kit/.build/break/kit/Sources#g" "$root/record.json" > "$root/copied.json"
+                    sed "s#/kit/Sources#/kit/.build/break/kit/Sources#g" "$root/record.json" > "$root/coverage.json"
+                    mkdir -p "${LLVM_PROFILE_FILE%/*}"; : > "$LLVM_PROFILE_FILE"
                     pwd >> "$root/places"
                     """,
                 ]
@@ -181,11 +187,11 @@
         func `what keeps the package from being measured is said on standard error`() async throws {
             for (runner, scripts, since, reason) in [
                 (
-                    "exit 0", ["test": "case \" $* \" in *\" --show-codecov-path \"*) exit 0 ;; esac; echo 'error: a test fails'; exit 1"], "",
+                    "exit 0", ["test": "echo 'error: a test fails'; exit 1"], "",
                     "the tests fail before anything is broken:\nerror: a test fails"
                 ),
                 (
-                    "exit 0", ["test": "case \" $* \" in *\" --show-codecov-path \"*) exit 0 ;; esac; echo '[5 / 9] Kit'; kill -KILL $$"], "",
+                    "exit 0", ["test": "echo '[5 / 9] Kit'; kill -KILL $$"], "",
                     "the build was killed by signal 9 (SIGKILL), which Linux sends when no memory is left, before anything is broken:\n[5 / 9] Kit"
                 ),
                 ("exit 0", ["build": "kill -KILL $$"], "", "the build was killed by signal 9 (SIGKILL), which Linux sends when no memory is left, in the release copy"),

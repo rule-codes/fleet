@@ -39,6 +39,7 @@
             root=$(dirname "$(dirname "$0")")
             echo "$*" >> "$root/calls"
             kind=$1
+            case " $* " in *" --enable-code-coverage "*) kind=record ;; *" --show-bin-path "*) kind=binaries ;; esac
             [ "$1" = package ] && for word in "$@"; do case $word in resolve | update | edit | unedit | dump-package) kind=$word; break ;; esac; done
             number=$(( $(cat "$root/scripts/$kind.count" 2>/dev/null || echo 0) + 1 ))
             echo "$number" > "$root/scripts/$kind.count"

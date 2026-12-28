@@ -45,9 +45,7 @@
 
             init(_ command: Fleet.Application.Sweep.Part) throws(Fleet::Fleet.Error) {
                 guard command.deadline > 0 else { throw .configuration("--deadline is at least 1 second, not \(command.deadline)") }
-                self.command = command
                 self.started = .now
-                self.end = started + .seconds(command.deadline)
                 let work = try Fleet.Application.Sweep.Part.absolute(command.work)
                 self.work = work
                 self.platform = command.platform.isEmpty ? Fleet.Application.Compose.platformName : command.platform
@@ -56,6 +54,8 @@
                     throw .configuration("plan.json has no part \(command.part)")
                 }
                 self.plan = part
+                self.command = command.allowed(repositories: part.tested.count)
+                self.end = started + .seconds(self.command.deadline)
                 self.whole = part.tested
                 self.heads = try Fleet.Application.Sweep.heads("\(work)/heads.json")
                 self.listing = try .init(in: work)

@@ -125,10 +125,11 @@
                     heads[name] = head
                 } else {
                     let listed = try await Fleet.Application.Release.Derived.git(["ls-remote", "\(site)/\(name)", "refs/heads/main"])
-                    heads[name] = listed.split(separator: "\t").first.map(Swift.String.init)
+                    guard let main = listed.split(separator: "\t").first else { throw .repository("\(name) has no main, and census knows no head of it") }
+                    heads[name] = Swift.String(main)
                 }
             }
-            let takes = try await takes(of: names, heads: heads, in: fleet)
+            let takes = try await takes(at: heads, in: fleet)
             let packages =
                 broken.isEmpty && changed.isEmpty
                 ? try await released(rows, takes: takes, in: fleet, tags: Fleet::Fleet.Sweep.Tag.held(in: readiness))
@@ -138,7 +139,7 @@
             while let name = next.popLast() {
                 for package in packages where package.takes.contains(name) && moved.insert(package.name).inserted { next.append(package.name) }
             }
-            let (modules, imports) = try await sources(of: moved.sorted(), heads: heads, in: fleet)
+            let (modules, imports) = try await sources(at: heads.filter { moved.contains($0.key) }, in: fleet)
             let shown = Fleet.Application.Release.Shown(records: records, modules: modules, imports: imports, takes: takes)
             return try Fleet.Application.Release.Answer.answers(for: packages) { shown.relation(of: $0, to: $1) }
         }
@@ -226,37 +227,31 @@
                 }
             }
             var records: [Swift.String: Fleet.Application.Release.Record] = [:]
-            for (name, result) in zip(names, read) {
-                switch result {
-                case .success(let record): records[name] = record
-                case .failure(let error): throw error
-                }
-            }
+            for (name, record) in zip(names, read) { records[name] = try Fleet.Application.given(record) }
             return records
         }
 
-        private func takes(
-            of names: [Swift.String],
-            heads: [Swift.String: Swift.String],
-            in fleet: Swift.String
-        ) async throws(Fleet::Fleet.Error) -> [Swift.String: Swift.Set<Swift.String>] {
-            let read: [Swift.Result<Swift.Set<Swift.String>, Fleet::Fleet.Error>] = await Async.Fanout(jobs: 8).map(names) { name in
+        private func read<Value: Sendable>(
+            _ heads: [Swift.String: Swift.String],
+            in fleet: Swift.String,
+            _ body: @escaping @Sendable (_ root: Swift.String) throws(Fleet::Fleet.Error) -> Value
+        ) async throws(Fleet::Fleet.Error) -> [(name: Swift.String, value: Value)] {
+            let read: [Swift.Result<(name: Swift.String, value: Value), Fleet::Fleet.Error>] = await Async.Fanout(jobs: 8).map(heads.sorted { $0.key < $1.key }) { name, head in
                 do throws(Fleet::Fleet.Error) {
-                    guard let head = heads[name] else { throw .repository("\(name) has no main, and census knows no head of it") }
                     let root = try await fetch(name, at: head, in: fleet)
-                    return .success(Self.takes(in: try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path("\(root)/Package.swift"))))
+                    return .success((name, try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in try body(root) }))
                 } catch {
                     return .failure(error)
                 }
             }
-            var takes: [Swift.String: Swift.Set<Swift.String>] = [:]
-            for (name, result) in zip(names, read) {
-                switch result {
-                case .success(let named): takes[name] = named.intersection(names).subtracting([name])
-                case .failure(let error): throw error
-                }
+            return try read.map { value throws(Fleet::Fleet.Error) in try Fleet.Application.given(value) }
+        }
+
+        private func takes(at heads: [Swift.String: Swift.String], in fleet: Swift.String) async throws(Fleet::Fleet.Error) -> [Swift.String: Swift.Set<Swift.String>] {
+            let read = try await read(heads, in: fleet) { root throws(Fleet::Fleet.Error) in
+                Self.takes(in: try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path("\(root)/Package.swift")))
             }
-            return takes
+            return read.reduce(into: [:]) { $0[$1.name] = $1.value.intersection(heads.keys).subtracting([$1.name]) }
         }
 
         static func takes(in manifest: Swift.String) -> Swift.Set<Swift.String> {
@@ -269,40 +264,25 @@
         }
 
         private func sources(
-            of names: [Swift.String],
-            heads: [Swift.String: Swift.String],
+            at heads: [Swift.String: Swift.String],
             in fleet: Swift.String
         ) async throws(Fleet::Fleet.Error) -> (modules: [Swift.String: Swift.String], imports: [Swift.String: [Fleet::Fleet.Composition.Imported]]) {
-            let read: [Swift.Result<(modules: [Swift.String], imports: [Fleet::Fleet.Composition.Imported])?, Fleet::Fleet.Error>] = await Async.Fanout(jobs: 8).map(names) { name in
-                do throws(Fleet::Fleet.Error) {
-                    guard let head = heads[name] else { return .success(nil) }
-                    let root = try await fetch(name, at: head, in: fleet)
-                    return .success(try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in try Self.imports(in: root) })
-                } catch {
-                    return .failure(error)
-                }
-            }
             var modules: [Swift.String: Swift.String] = [:]
             var imports: [Swift.String: [Fleet::Fleet.Composition.Imported]] = [:]
-            for (name, result) in zip(names, read) {
-                switch result {
-                case .success(let source):
-                    for module in source?.modules ?? [] { modules[module] = name }
-                    imports[name] = source?.imports
-
-                case .failure(let error): throw error
-                }
+            for (name, source) in try await read(heads, in: fleet, Self.imports(in:)) {
+                for module in source.modules { modules[module] = name }
+                imports[name] = source.imports
             }
             return (modules, imports)
         }
 
-        private static func imports(in root: Swift.String) throws(Fleet::Fleet.Error) -> (modules: [Swift.String], imports: [Fleet::Fleet.Composition.Imported]) {
+        @Sendable private static func imports(in root: Swift.String) throws(Fleet::Fleet.Error) -> (modules: [Swift.String], imports: [Fleet::Fleet.Composition.Imported]) {
             let text = try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path("\(root)/Package.swift"))
             let unmarked: Fleet::Fleet.Composition.Imported.Reach = text.contains("InternalImportsByDefault") ? .hidden : .shown
             var modules: [Swift.String] = []
             var imports: [Fleet::Fleet.Composition.Imported] = []
             for path in Fleet::Fleet.Readme.Manifest(text).sources {
-                modules.append(Package::Package.Module(of: Swift.String(path.split(separator: "/").last ?? "")).name)
+                modules.append(Package::Package.Module(of: path.split(separator: "/").suffix(1).joined()).name)
                 guard File(try Fleet.Application.Compose.path("\(root)/\(path)")).stat.isDirectory else { continue }
                 for file in try Fleet.Application.Allocations.swiftFiles(under: "\(root)/\(path)") {
                     imports += Fleet::Fleet.Composition.Imported.imports(
@@ -317,7 +297,6 @@
         private func fetch(_ name: Swift.String, at head: Swift.String, in fleet: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.String {
             guard let slug = Fleet::Fleet.Repository.Slug(name) else { throw .configuration("\(name) is no repository") }
             let folder = "\(fleet)/\(head)"
-            try Fleet.Application.Compose.make(folder)
             try await Fleet.Application.Sweep.fetch(slug.name, at: .init(sha: head, owner: slug.owner), into: folder, site: site)
             return "\(folder)/\(slug.name)"
         }
@@ -334,7 +313,7 @@
                 throw .configuration("census's readiness is not JSON: \(error)")
             }
             guard let rows = document.rows(named: "ready") else { throw .configuration("census's readiness holds no ready array") }
-            return Swift.Dictionary(rows.map { (Swift.String($0["repository"]).lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+            return rows.reduce(into: [:]) { $0[Swift.String($1["repository"]).lowercased()] = $1 }
         }
     }
 #endif

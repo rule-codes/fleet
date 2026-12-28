@@ -35,8 +35,8 @@
 
         @Test
         func `a result gives its value, or its error`() throws {
-            #expect(try Eval.Sides.taken(.success(3)) == 3)
-            #expect(throws: Fleet.Error.self) { try Eval.Sides.taken(Swift.Result<Swift.Int, Fleet.Error>.failure(.process("no"))) }
+            #expect(try Fleet.Application.given(.success(3)) == 3)
+            #expect(throws: Fleet.Error.self) { try Fleet.Application.given(Swift.Result<Swift.Int, Fleet.Error>.failure(.process("no"))) }
         }
 
         @Test

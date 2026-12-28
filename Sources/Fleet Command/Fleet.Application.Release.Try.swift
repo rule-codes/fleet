@@ -17,7 +17,7 @@
             package var names: [Swift.String] = []
             package var copies: Swift.String = "release/copies"
             package var into: Swift.String = "release/try"
-            package var timeout: Swift.Int?
+            package var timeout: Fleet.Application.Allocations.Limit = 1800
         }
     }
 
@@ -32,11 +32,11 @@
                     .package line and every .product line of its install section, with the traits and platforms the README names, in \
                     a new project that imports each product, resolves it without a pin file and builds and links it. git \
                     reads the packages of the copies from there and everything else from its own address; SwiftPM starts \
-                    with an empty cache, which the projects of one run share. A README without a line to copy, or whose line names a \
+                    with an empty cache and no record of earlier commits, which the projects of one run share. A README without a line to copy, or whose line names a \
                     branch, fails. Two checks run every time: a project that asks for a version that does not exist must not \
                     resolve, and a project that takes all the packages at once must. The command prints one line for each \
-                    package, and writes them with the seconds each took to <into>/tried.json; the logs stand beside the \
-                    projects. The exit status is 0 when everything is as it should be, 1 when not, 2 when the command could \
+                    package, and writes them with the seconds each took to <into>/tried.json; the logs stand in each \
+                    <into>/<name>.project. The exit status is 0 when everything is as it should be, 1 when not, 2 when the command could \
                     not do its work.
                     """
             )
@@ -60,7 +60,7 @@
                     \.timeout,
                     name: .long(.literal("timeout")),
                     placeholder: "seconds",
-                    help: .init(abstract: "The time one project may take (default: 1800).")
+                    help: .init(abstract: "The time one project may take, from 1 to 65535 (default: 1800).")
                 )
                 Command::Command.Positional<Self, Swift.String>.Many(
                     \.names,
@@ -84,6 +84,7 @@
             let place = "\(copies)/\(Fleet.organization)"
             let names = names.isEmpty ? try Fleet.Application.Sweep.Graph.entries(of: place).filter { !$0.hasPrefix(".") }.sorted() : names
             try Fleet.Application.Compose.write(Self.redirect(to: place), at: "\(root)/gitconfig")
+            let begun = Swift.ContinuousClock.now
             var outcomes: [Outcome] = []
             var steps: [Fleet::Fleet.Readme.Step] = []
             for name in names {
@@ -113,9 +114,11 @@
             }
             try Fleet.Application.Compose.write(JSON.array(outcomes.map(\.json)).serialize() + "\n", at: "\(root)/tried.json")
             let failed = outcomes.count { $0.failure != nil }
-            print("built \(outcomes.count - failed) of \(outcomes.count), \(outcomes.map(\.seconds).reduce(0, +)) s")
+            print("built \(outcomes.count - failed) of \(outcomes.count), \((Swift.ContinuousClock.now - begun).components.seconds) s")
             return failed == 0
         }
+
+        static func project(of name: Swift.String, in root: Swift.String) -> Swift.String { "\(root)/\(name).project" }
 
         static func redirect(to place: Swift.String) -> Swift.String {
             "[url \"file://\(place)/\"]\n\tinsteadOf = https://github.com/\(Fleet.organization)/\n[advice]\n\tdetachedHead = false\n"
@@ -129,7 +132,7 @@
 
         private func build(_ step: Fleet::Fleet.Readme.Step, of name: Swift.String, in root: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.String? {
             if let failure = try await resolve([step], as: name, in: root) { return failure }
-            let project = "\(root)/\(name)"
+            let project = Self.project(of: name, in: root)
             let checkout = File.Directory(try Fleet.Application.Compose.path("\(project)/.build/checkouts/\(name)"))
             let products = try Fleet::Fleet.Composition.Member(checkout: checkout).manifest.products
             var modules: [Swift.String] = []
@@ -145,9 +148,8 @@
         }
 
         private func resolve(_ steps: [Fleet::Fleet.Readme.Step], as name: Swift.String, in root: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.String? {
-            let project = "\(root)/\(name)"
+            let project = Self.project(of: name, in: root)
             try Fleet.Application.Compose.make("\(project)/Sources/First")
-            try Fleet.Application.Compose.write("print(\"resolved\")\n", at: "\(project)/Sources/First/main.swift")
             try Fleet.Application.Compose.write(Fleet::Fleet.Readme.Step.project(taking: steps), at: "\(project)/Package.swift")
             return try await swift(["package", "resolve"], in: project, of: root, log: "resolve")
         }
@@ -159,11 +161,13 @@
             log: Swift.String
         ) async throws(Fleet::Fleet.Error) -> Swift.String? {
             let ran = try await Fleet.Application.Compose().run(
-                [Package.Manager.launcher, "env", "GIT_CONFIG_GLOBAL=\(root)/gitconfig", "GIT_TERMINAL_PROMPT=0", "swift"] + arguments + ["--cache-path", "\(root)/cache"],
+                [Package.Manager.launcher, "env", "GIT_CONFIG_GLOBAL=\(root)/gitconfig", "GIT_TERMINAL_PROMPT=0", "swift"] + arguments + [
+                    "--cache-path", "\(root)/cache", "--security-path", "\(root)/security",
+                ],
                 shown: "swift \(arguments.joined(separator: " "))",
                 in: File.Directory(try Fleet.Application.Compose.path(project)),
                 log: "\(project)/\(log).log",
-                timeout: .seconds(timeout ?? 1800)
+                timeout: .seconds(timeout.seconds)
             )
             guard ran.status != .exited(code: 0) else { return nil }
             let lines = ran.text.split(separator: "\n").filter { $0.contains("error:") }.prefix(3)

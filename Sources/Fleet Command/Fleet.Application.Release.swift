@@ -68,29 +68,12 @@
 
         package mutating func run() async throws(Fleet::Fleet.Error) {
             switch self {
-            case .check(var command):
-                try await command.run()
-                self = .check(command)
-
-            case .next(var command):
-                try await command.run()
-                self = .next(command)
-
-            case .copy(var command):
-                try await command.run()
-                self = .copy(command)
-
-            case .plan(var command):
-                try await command.run()
-                self = .plan(command)
-
-            case .make(var command):
-                try await command.run()
-                self = .make(command)
-
-            case .`try`(var command):
-                try await command.run()
-                self = .`try`(command)
+            case .check(var command): try await command.run()
+            case .next(var command): try await command.run()
+            case .copy(var command): try await command.run()
+            case .plan(var command): try await command.run()
+            case .make(var command): try await command.run()
+            case .`try`(var command): try await command.run()
             }
         }
     }

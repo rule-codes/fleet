@@ -27,32 +27,33 @@
                 let role: Fleet.Application.Tag.Pin.Role = entry.role == .row ? .row : entry.role == .released ? .released : .outside
                 return Fleet.Application.Tag.Pin(name: entry.repository, sha: entry.sha.description, role: role, version: entry.version)
             }
-            for pin in pins where pin.role == .row && pin.version == nil {
-                throw .configuration("the list gives \(pin.name) no version")
+            let rows = try pins.filter { $0.role == .row }.map { pin throws(Fleet::Fleet.Error) in
+                guard let version = pin.version else { throw .configuration("the list gives \(pin.name) no version") }
+                return (pin: pin, version: version)
             }
             let fleet = "\(root)/fleet"
             Fleet.Application.Sweep.remove(fleet)
-            try Fleet.Application.Compose.make(fleet)
-            let rows = pins.filter { $0.role == .row }
-            let members = try await Self.members(rows, in: fleet, site: site)
+            let members = try await Self.members(rows.map(\.pin), in: fleet, site: site)
             let form = Fleet.Application.Tag.Release.form(of: pins)
             let known = try Fleet.Application.Tag.Release.known(pins)
             var refusals = try await Fleet.Application.Tag.Release.check(members, as: form, known: known, in: fleet, into: "\(root)/manifests")
             var takes: [Swift.String: Swift.Set<Swift.String>] = [:]
-            for member in members { takes["\(member.name)"] = member.remotes(in: Fleet.organization) }
             let released = Swift.Set(pins.filter { $0.role != .outside }.map { $0.name.lowercased() })
-            for pin in rows {
-                let left = (takes[pin.name.lowercased()] ?? []).filter { !released.contains($0) }.sorted()
-                if !left.isEmpty { refusals[pin.name, default: []].append("it takes \(left.joined(separator: ", ")), and the list releases none of them") }
+            for ((pin, _), member) in zip(rows, members) {
+                let named = member.remotes(in: Fleet.organization)
+                takes[pin.name.lowercased()] = named
+                let left = named.filter { !released.contains($0) }.sorted()
+                if !left.isEmpty { refusals.merge([pin.name: ["it takes \(left.joined(separator: ", ")), and the list releases none of them"]], uniquingKeysWith: +) }
             }
             var steps: [Fleet.Application.Release.Step] = []
-            for name in try Self.order(rows.map { $0.name.lowercased() }, takes: takes) {
-                guard let pin = rows.first(where: { $0.name.lowercased() == name }), let version = pin.version else { continue }
-                let refused = !(refusals[pin.name] ?? []).isEmpty
+            refusals = refusals.filter { !$0.value.isEmpty }
+            let order = try Self.order(rows.map { $0.pin.name.lowercased() }, takes: takes)
+            for (pin, version) in order.flatMap({ name in rows.filter { $0.pin.name.lowercased() == name } }) {
+                let refused = refusals[pin.name] != nil
                 let release = deriving && !refused ? try await Self.commit("\(fleet)/\(pin.name)", manifests: "\(root)/manifests/\(pin.name)", as: form) : pin.sha
                 steps.append(.init(name: pin.name, version: version.description, sha: pin.sha, release: release))
             }
-            self.init(steps: steps, refusals: refusals.filter { !$0.value.isEmpty })
+            self.init(steps: steps, refusals: refusals)
         }
 
         static func members(
@@ -72,14 +73,7 @@
                     return .failure(error)
                 }
             }
-            var members: [Fleet::Fleet.Composition.Member] = []
-            for result in read {
-                switch result {
-                case .success(let member): members.append(member)
-                case .failure(let error): throw error
-                }
-            }
-            return members
+            return try read.map { member throws(Fleet::Fleet.Error) in try Fleet.Application.given(member) }
         }
 
         static func order(_ names: [Swift.String], takes: [Swift.String: Swift.Set<Swift.String>]) throws(Fleet::Fleet.Error) -> [Swift.String] {
@@ -120,9 +114,9 @@
         static func git(_ arguments: [Swift.String], environment: [Swift.String] = []) async throws(Fleet::Fleet.Error) -> Swift.String {
             let ran = try await Fleet.Application.Sweep.Lint.run(["env"] + environment + ["git"] + arguments)
             guard ran.code == 0 else { throw .repository("git \(arguments.joined(separator: " ")): \(ran.err)") }
-            var text = ran.out
-            while text.last?.isWhitespace ?? false { text.removeLast() }
-            return text
+            var text = Swift.Substring(ran.out)
+            while text.last?.isWhitespace == true { text = text.dropLast() }
+            return Swift.String(text)
         }
     }
 #endif

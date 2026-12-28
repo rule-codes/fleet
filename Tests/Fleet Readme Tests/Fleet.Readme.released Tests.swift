@@ -103,6 +103,13 @@
         }
 
         @Test
+        func `a project without a platform states none, for SwiftPM refuses an empty list`() {
+            let project = Fleet.Readme.Step.project(taking: [.absent(from: "store")])
+            #expect(project.contains("    name: \"first\",\n    dependencies: ["))
+            #expect(!project.contains("platforms"))
+        }
+
+        @Test
         func `a README whose line names main takes no version, and one without a line has no project`() throws {
             #expect(try !Fleet.Readme.Step(readme: Self.readme()).takesVersion)
             #expect(throws: Fleet.Error.self) { try Fleet.Readme.Step(readme: "# store\n\n## Install\n\nTake it.\n") }

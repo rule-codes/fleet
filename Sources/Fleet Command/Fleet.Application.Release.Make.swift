@@ -105,13 +105,14 @@
             to address: Swift.String,
             clock: some Swift.Clock<Swift.Duration>
         ) async throws(Fleet::Fleet.Error) {
-            for wait in [60, 120, 240, 480, 960, 1920, nil] {
-                let pushed = try await Fleet.Application.Sweep.Lint.run(["git", "-C", checkout, "push", "--quiet", address, "\(step.release):refs/tags/\(step.version)"])
-                if pushed.code == 0 { return }
-                guard isLimited(pushed.err), let wait else { throw .repository("\(step.name) \(step.version) was refused: \(pushed.err)") }
+            let program = ["git", "-C", checkout, "push", "--quiet", address, "\(step.release):refs/tags/\(step.version)"]
+            var pushed = try await Fleet.Application.Sweep.Lint.run(program)
+            for wait in [60, 120, 240, 480, 960, 1920] where pushed.code != 0 && isLimited(pushed.err) {
                 print("\(step.name): the remote's limit is reached; trying again in \(wait) s")
                 do { try await clock.sleep(for: .seconds(wait)) } catch { throw .process("the wait for \(step.name) was cancelled") }
+                pushed = try await Fleet.Application.Sweep.Lint.run(program)
             }
+            guard pushed.code == 0 else { throw .repository("\(step.name) \(step.version) was refused: \(pushed.err)") }
         }
 
         static func isLimited(_ error: Swift.String) -> Swift.Bool {

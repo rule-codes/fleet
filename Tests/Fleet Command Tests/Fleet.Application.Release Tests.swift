@@ -96,6 +96,33 @@
         }
 
         @Test
+        func `an address is known in any case, with or without its ending`() {
+            for address in ["https://github.com/a/b", "https://GitHub.com/A/b.git", "https://github.com/a/b.git//", "https://github.com/a/b/"] {
+                #expect(Release.key(address) == "https://github.com/a/b")
+            }
+        }
+
+        @Test
+        func `the tags of an address the release does not know are read, and one that cannot be read has none`() async throws {
+            let stage = try Fleet.Application.Stage()
+            _ = try await stage.repository("Low", tags: ["1.2.0", "nightly"])
+            func taken(_ address: Swift.String, by requirement: Package.Requirement?) -> Fleet.Composition.Taken { .init(address: address, says: "", requirement: requirement) }
+            let version = Version.Semantic(major: 1, minor: 0, patch: 0)
+            let read = "file://\(stage.root)/Low"
+            let names = [read, "file://\(stage.root)/absent", "https://github.com/rule-codes/known"].map { taken($0, by: .from(version)) }
+            let more = [taken("scope.name", by: .from(version)), taken("file:///\(Swift.String(repeating: "a", count: 1 << 20))", by: .from(version)), taken("file://\(stage.root)/Low.git", by: nil)]
+            let versions = await Release.tagged(names + more, known: ["https://github.com/rule-codes/known": [version]])
+            #expect(versions == ["https://github.com/rule-codes/known": [version], read.lowercased(): [.init(major: 1, minor: 2, patch: 0)]])
+        }
+
+        @Test
+        func `a package a list gives no version has none to be known by`() throws {
+            let form = Fleet.Application.Tag.Release.form(of: [.init(name: "low", sha: "a", role: .row, version: .init(major: 0, minor: 2, patch: 0))])
+            #expect(try Release.known(form, releasing: ["low"]) == ["https://github.com/rule-codes/low": [.init(major: 0, minor: 2, patch: 0)]])
+            #expect { try Release.known(form, releasing: ["other"]) } throws: { "\($0)".hasPrefix("other has no version: ") }
+        }
+
+        @Test
         func `the tags of a plan are made lowest first, and a run that was stopped goes on where it stood`() async throws {
             try await Self.release { root, copies in
                 try await Self.plan(in: root)
@@ -105,7 +132,7 @@
                 try await Self.hook("exit 1", in: "\(copies)/rule-codes/top")
                 await #expect(throws: Fleet::Fleet.Error.self) { try await make.made() }
                 #expect(try Release.Step.steps(at: "\(root)/made.json").map(\.name) == ["low", "middle"])
-                #expect(try await Self.tag("top", in: copies) == "")
+                #expect(try await Self.tag("top", in: copies).isEmpty)
 
                 try await Self.hook("exit 0", in: "\(copies)/rule-codes/top")
                 let resumed = try await make.made()
@@ -140,7 +167,7 @@
                 _ = try await Release.Derived.git(["-C", "\(copies)/rule-codes/middle", "tag", "0.1.0", "main"])
                 await #expect(throws: Fleet::Fleet.Error.self) { try await Release.Make(into: root, remote: copies).made() }
                 #expect(try await Self.tag("middle", in: copies) == main)
-                #expect(try await Self.tag("top", in: copies) == "")
+                #expect(try await Self.tag("top", in: copies).isEmpty)
             }
         }
 
@@ -247,11 +274,12 @@
             #expect(planned)
         }
 
-        static func hook(_ body: Swift.String, in repository: Swift.String) async throws {
-            let hook = try Fleet.Application.Compose.path("\(repository)/hooks/pre-receive")
+        static func hook(_ body: Swift.String, in repository: Swift.String, named name: Swift.String = "pre-receive") async throws {
+            let hook = "\(repository)/hooks/\(name)"
             try Fleet.Application.Compose.make("\(repository)/hooks")
-            try Fleet.Application.Compose.write("#!/bin/sh\n\(body)\n", at: "\(hook)")
-            try File.System.Metadata.Permissions.set(.executable, at: hook)
+            try Fleet.Application.Compose.write("#!/bin/sh\n\(body)\n", at: "\(hook).sh")
+            let made = try await Fleet.Application.Sweep.Lint.run(["sh", "-c", "cp \"$1.sh\" \"$1\" && chmod +x \"$1\"", "sh", hook])
+            #expect(made.code == 0, "\(made.err)")
             _ = try await Release.Derived.git(["-C", repository, "config", "core.hooksPath", "\(repository)/hooks"])
         }
 

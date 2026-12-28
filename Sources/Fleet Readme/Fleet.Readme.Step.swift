@@ -67,24 +67,23 @@
             var order: [Swift.String] = []
             for platform in steps.flatMap(\.platforms) {
                 let parts = platform.split(separator: " ").map(Swift.String.init)
-                guard parts.count == 2 else { continue }
-                let version = parts[1].contains(".") ? parts[1] : "\(parts[1]).0"
-                guard let held = newest[parts[0]] else {
-                    order.append(parts[0])
-                    newest[parts[0]] = version
+                guard parts.count == 2, let name = parts.first, let written = parts.last else { continue }
+                let version = written.contains(".") ? written : "\(written).0"
+                guard let held = newest[name] else {
+                    order.append(name)
+                    newest[name] = version
                     continue
                 }
-                let numbers = [held, version].map { $0.split(separator: ".").compactMap { Swift.Int($0) } }
-                if numbers[0].lexicographicallyPrecedes(numbers[1]) { newest[parts[0]] = version }
+                if Self.numbers(held).lexicographicallyPrecedes(Self.numbers(version)) { newest[name] = version }
             }
-            let platforms = order.map { ".\($0)(\"\(newest[$0] ?? "")\")" }.joined(separator: ", ")
+            let named = order.map { ".\($0)(\"\(newest[$0] ?? "")\")" }.joined(separator: ", ")
+            let platforms = named.isEmpty ? "" : "\n    platforms: [\(named)],"
             return """
                 // swift-tools-version: 6.2
                 import PackageDescription
 
                 let package = Package(
-                    name: "first",
-                    platforms: [\(platforms)],
+                    name: "first",\(platforms)
                     dependencies: [
                 \(steps.map { "        \($0.package)," }.joined(separator: "\n"))
                     ],
@@ -100,6 +99,8 @@
 
                 """
         }
+
+        private static func numbers(_ version: Swift.String) -> [Swift.Int] { version.split(separator: ".").compactMap { Swift.Int($0) } }
 
         private static func codes(in line: Swift.Substring) -> [Swift.String] {
             line.split(separator: "`", omittingEmptySubsequences: false).enumerated().compactMap { index, part in

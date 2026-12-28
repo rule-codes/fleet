@@ -33,12 +33,11 @@
             for packages: [Fleet.Application.Release.Candidate],
             relation: (_ package: Swift.String, _ taken: Swift.String) -> Fleet.Application.Release.Relation
         ) throws(Fleet::Fleet.Error) -> [Self] {
-            let named = Swift.Dictionary(packages.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+            let named = packages.reduce(into: [:]) { $0[$1.name] = $1 }
             let order = try Fleet.Application.Release.Derived.order(named.keys.sorted(), takes: named.mapValues(\.takes))
             var answers: [Swift.String: Self] = [:]
-            for name in order {
-                guard let package = named[name] else { continue }
-                answers[name] = answer(for: package, above: answers, relation: relation)
+            for package in order.compactMap({ named[$0] }) {
+                answers[package.name] = answer(for: package, above: answers, relation: relation)
             }
             return order.compactMap { answers[$0] }
         }

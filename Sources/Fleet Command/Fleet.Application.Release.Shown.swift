@@ -77,13 +77,12 @@
             var doubt: Swift.String?
             for symbol in record.symbols {
                 for (path, found) in mentions(in: symbol, of: package, among: beneath) where !given.isDisjoint(with: found) {
-                    if found.count == 1, !(path.count == 1 && Self.standard.contains(path[0])) {
-                        return .shown("its \(symbol.name) shows \(path.joined(separator: "."))")
-                    }
-                    doubt = doubt ?? "\(symbol.name) shows \(path.joined(separator: ".")), a name \(found.count == 1 ? "Swift" : found.joined(separator: ", ")) has too"
+                    let shown = path.joined(separator: ".")
+                    if found.count == 1, !Self.standard.contains(shown) { return .shown("its \(symbol.name) shows \(shown)") }
+                    doubt = doubt ?? "\(symbol.name) shows \(shown), a name \(found.count == 1 ? "Swift" : found.joined(separator: ", ")) has too"
                 }
                 for conformance in symbol.conformances {
-                    let name = conformance.split(separator: " ").first ?? ""
+                    let name = conformance.prefix { $0 != " " }
                     if let module = name.split(separator: ".").first, let owner = modules[Swift.String(module)], given.contains(owner) {
                         return .shown("its \(symbol.name) conforms to \(name)")
                     }
@@ -102,24 +101,26 @@
             }
             var found: [(path: [Swift.String], owners: [Swift.String])] = []
             func add(_ path: [Swift.String]) {
-                for length in 1...path.count {
-                    let part = Swift.Array(path.prefix(length))
+                for part in Self.beginnings(of: path) {
                     let owners = owned(part)
                     if !owners.isEmpty, !owners.contains(package) { found.append((part, owners)) }
                 }
             }
-            let path = symbol.path
-            if !path.isEmpty { add(path) }
-            let scope = Swift.Array(path.indices.map { Swift.Array(path[...$0]) }.reversed())
+            add(symbol.path)
+            let scope = Swift.Array(Self.beginnings(of: symbol.path).reversed())
             let generics = scope.reduce(into: symbol.generics) { $0.formUnion(self.generics[$1.joined(separator: ".")] ?? []) }
-            for chain in symbol.chains where !generics.contains(chain[0]) {
-                if let inner = scope.first(where: { !owned($0 + [chain[0]]).isEmpty }) {
-                    add(inner + chain)
-                } else {
-                    add(chain)
-                }
+            for chain in symbol.chains where !chain.prefix(1).contains(where: generics.contains) {
+                add((scope.first { !owned($0 + chain.prefix(1)).isEmpty } ?? []) + chain)
             }
             return found
+        }
+
+        private static func beginnings(of path: [Swift.String]) -> [[Swift.String]] {
+            var beginning: [Swift.String] = []
+            return path.map { name in
+                beginning.append(name)
+                return beginning
+            }
         }
     }
 #endif

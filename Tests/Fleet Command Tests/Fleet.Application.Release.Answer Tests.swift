@@ -144,6 +144,84 @@
             #expect(Self.shown("var value: Element { get }", beneath: [generic]) == .hidden)
         }
 
+        static func symbol(_ module: Swift.String, _ name: Swift.String, _ declaration: Swift.String, conformances: [Swift.String] = []) -> Release.Record.Symbol {
+            .init(module: module, kind: "struct", name: name, declaration: declaration, conformances: conformances)
+        }
+
+        static func fleet(
+            imports: [Swift.String: [(Swift.String, Fleet::Fleet.Composition.Imported.Reach)]],
+            records: [Swift.String: [Release.Record.Symbol]] = [:]
+        ) -> Release.Shown {
+            .init(
+                records: records.mapValues { .init(head: "", symbols: $0) },
+                modules: ["Low": "low", "Middle": "middle", "Top": "top"],
+                imports: imports.mapValues { $0.map { .init(module: $0.0, reach: $0.1) } },
+                takes: ["top": ["middle"], "middle": ["low"]]
+            )
+        }
+
+        @Test
+        func `a re-export reaches through each package between, and an unknown module or the package itself is passed over`() {
+            let fleet = Self.fleet(imports: ["top": [("Middle", .exported), ("Glibc", .exported), ("Top", .exported)], "middle": [("Low", .exported), ("Top", .exported)]])
+            #expect(fleet.exports(of: "top") == ["middle", "low"])
+            #expect(fleet.exports(of: "low") == [])
+            #expect(fleet.beneath("top") == ["middle", "low"])
+            #expect(fleet.relation(of: "top", to: "low") == .shown("it re-exports low"))
+        }
+
+        @Test
+        func `a package without sources or a record is not decided, and one is shown through another that re-exports it`() {
+            #expect(Self.fleet(imports: [:]).relation(of: "top", to: "low") == .unread("the sources of top were not read"))
+            let imports: [Swift.String: [(Swift.String, Fleet::Fleet.Composition.Imported.Reach)]] = ["top": [("Middle", .shown)], "middle": [("Low", .exported)]]
+            let top = Self.symbol("Top", "Top", "struct Top { let low: Low }")
+            #expect(Self.fleet(imports: imports).relation(of: "top", to: "low") == .unread("census has no interface record of top, which imports low publicly"))
+            #expect(Self.fleet(imports: imports, records: ["top": [top]]).relation(of: "top", to: "low") == .unread("census has no interface record of low, which top imports publicly"))
+            let low = [Self.symbol("Low", "Low", "struct Low")]
+            #expect(Self.fleet(imports: imports, records: ["top": [top], "low": low]).relation(of: "top", to: "low") == .shown("its Top shows Low"))
+            let two = Self.fleet(imports: imports, records: ["top": [top], "low": low, "middle": [Self.symbol("Middle", "Low", "struct Low")]])
+            #expect(two.relation(of: "top", to: "low") == .unread("Top shows Low, a name low, middle has too"))
+        }
+
+        @Test
+        func `a name is looked up from the innermost scope out, and a conformance to another module shows nothing`() {
+            let imports: [Swift.String: [(Swift.String, Fleet::Fleet.Composition.Imported.Reach)]] = ["top": [("Low", .shown)]]
+            func relation(_ top: Release.Record.Symbol) -> Release.Relation {
+                Self.fleet(imports: imports, records: ["top": [top], "low": [Self.symbol("Low", "Low", "struct Low"), Self.symbol("Low", "Low.Part", "struct Part")]]).relation(of: "top", to: "low")
+            }
+            #expect(relation(Self.symbol("Top", "Low.Part.value", "var value: Int")) == .shown("its Low.Part.value shows Low"))
+            #expect(relation(Self.symbol("Top", "Top.part", "func part() -> Part")) == .hidden)
+            #expect(relation(Self.symbol("Top", "Top", "struct Top", conformances: ["Swift.Sendable where A: B", "Low.Part where A: B"])) == .shown("its Top conforms to Low.Part"))
+            #expect(relation(Self.symbol("Top", "Top", "struct Top", conformances: ["", "Swift.Sendable"])) == .hidden)
+        }
+
+        @Test
+        func `a declaration names its types, without the members, the texts and the lower-case words in it`() {
+            func chains(_ declaration: Swift.String) -> [[Swift.String]] { Self.symbol("", "", declaration).chains }
+            #expect(chains("func a(_ b: Low.Part, c: [Top_2]) -> `Any`") == [["Low", "Part"], ["Top_2"], ["Any"]])
+            #expect(chains("var a: Low = .First + \"In Text\"") == [["Low"]])
+            #expect(chains("") == [])
+        }
+
+        @Test
+        func `the parameters of a generic type are its own names, and the bounds are not`() {
+            func generics(_ declaration: Swift.String) -> Swift.Set<Swift.String> { Self.symbol("", "", declaration).generics }
+            #expect(generics("struct A<B, each C, let d: Int> where B: Low<E>") == ["B", "C", "d"])
+            #expect(generics("struct A") == [])
+            #expect(generics("func a(_ b: C<D>)") == [])
+            #expect(generics("var a: C<D>") == [])
+            #expect(Self.symbol("", "Top.part(of: Low.Part)", "").path == ["Top", "part"])
+            #expect(Self.symbol("", "(_:)", "").path == [])
+        }
+
+        @Test
+        func `a record holds the symbols of the package's modules, and not those of its manifest`() throws {
+            let symbol = #"{"module": "Low", "kind": "struct", "name": "Low", "declaration": "struct Low", "conformances": ["Swift.Sendable", "Low.Kind"]}"#
+            let record = try Release.Record(#"{"head": "a1", "symbols": [\#(symbol), {"module": "Package.swift", "kind": "var", "name": "package"}]}"#, of: "rule-codes/low")
+            #expect(record.head == "a1")
+            #expect(record.symbols.map(\.name) == ["Low"])
+            #expect(record.symbols.first?.conformances == ["Swift.Sendable", "Low.Kind"])
+        }
+
         @Test
         func `a bare name Swift has too is not decided`() {
             let string = Release.Record.Symbol(module: "Low", kind: "enum", name: "String", declaration: "enum String", conformances: [])

@@ -333,8 +333,8 @@
                 let products = "\(work)/.build/out/Products/Debug-linux"
                 let runner = "\(products)/slug (package)-test-runner"
                 try Rule.Application.Compose.make(products)
-                try Rule.Application.Compose.write("#!/bin/sh\necho 'Slug.Slug/Test/`a slug folds`()'\necho 'Slug_Tests.Other/`b`()'\n", at: runner)
-                _ = try await Rule.Application.Sweep.step(["chmod", "+x", runner], until: Swift.ContinuousClock.now.advanced(by: .seconds(60)))
+                try Rule.Application.Compose.write("#!/bin/sh\necho 'Slug.Slug/Test/`a slug folds`()'\necho 'Slug_Tests.Other/`b`()'\n", at: "\(work)/runner.sh")
+                _ = try await Rule.Application.Sweep.Lint.run(["sh", "-c", "cp \"$0\" \"$1\" && chmod +x \"$1\"", "\(work)/runner.sh", runner])
 
                 let listed = try await Rule.Application.Compose().listed(
                     by: "\(Self.member("slug").suite)",
@@ -424,8 +424,8 @@
                 try Rule.Application.Compose.make(products)
                 let suite = Rule.Composition.Member.suite(of: "lens")
                 let runner = "\(products)/\(suite)-test-runner"
-                try Rule.Application.Compose.write("#!/bin/sh\necho \"ran:$*\"\n[ $# = 0 ] && exit 0\nexit \(testing)\n", at: runner)
-                try File.System.Metadata.Permissions.set(.executable, at: try Rule.Application.Compose.path(runner))
+                try Rule.Application.Compose.write("#!/bin/sh\necho \"ran:$*\"\n[ $# = 0 ] && exit 0\nexit \(testing)\n", at: "\(folder)/runner.sh")
+                _ = try await Rule.Application.Sweep.Lint.run(["sh", "-c", "cp \"$0\" \"$1\" && chmod +x \"$1\"", "\(folder)/runner.sh", runner])
                 let run = try await Rule.Application.Compose().tests(
                     of: suite,
                     in: File.Directory(try Rule.Application.Compose.path(folder)),

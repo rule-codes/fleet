@@ -3,12 +3,13 @@
     import JSON
     import Rule
     import Rule_Fork
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
 
     extension Rule.Application.Fork.Oracle {
-        @Suite(.serialized, .timeLimit(.minutes(10))) struct Check {
+        @Suite(.serialized, .hang) struct Check {
             @Test
             func `a test that fails beside another one is a gap where the original's never does, and none where it fails there too`() async throws {
                 let tests = ["M.Tests/S.swift": Self.racing]

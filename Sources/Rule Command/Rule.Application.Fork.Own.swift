@@ -104,7 +104,6 @@
             let clone = "\(work)/upstream"
             let json = self.json
             return try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
-                Rule.Application.Sweep.remove(clone)
                 try Rule.Application.Fork.clone(subject.upstream, at: subject.matches, to: clone)
                 defer { Rule.Application.Sweep.remove(clone) }
                 let fork = Rule::Rule.Fork.Own(files: try Self.sources(of: checkout))
@@ -133,24 +132,14 @@
 
         static func paths(
             of checkout: Swift.String,
-            under directory: Swift.String
+            under directory: Swift.String,
+            ending suffixes: [Swift.String] = [".swift"]
         ) throws(Rule::Rule.Error) -> [Swift.String] {
             let root = try Rule.Application.Compose.path(directory.isEmpty ? checkout : "\(checkout)/\(directory)")
             guard File(root).stat.isDirectory else { return [] }
-            var paths: [Swift.String] = []
-            do throws(File.Directory.Walk.Error) {
-                try File.Directory(root).walk.files { file in
-                    let path = "\(file.path)"
-                    if path.hasSuffix(".swift") { paths.append(path) }
-                    return .continue
-                }
-            } catch {
-                throw .filesystem("cannot list \(root): \(error)")
-            }
+            let folder = directory.isEmpty ? "" : directory + "/"
             let prefix = "\(root)/"
-            return paths.sorted().map { path in
-                path.hasPrefix(prefix) ? (directory.isEmpty ? "" : directory + "/") + path.dropFirst(prefix.count) : path
-            }
+            return try Rule.Application.Allocations.files(under: "\(root)") { suffixes.contains(where: $0.hasSuffix) }.map { folder + $0.dropFirst(prefix.count) }
         }
     }
 #endif

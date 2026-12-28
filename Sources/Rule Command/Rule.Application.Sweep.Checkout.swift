@@ -44,7 +44,14 @@
         }
 
         package mutating func run() async throws(Rule::Rule.Error) {
-            Process.Exit.normal(await checkout())
+            let code: Swift.Int32
+            do throws(Rule::Rule.Error) {
+                code = try await checkout()
+            } catch {
+                Console.Output.error("rule codes sweep checkout: \(error)\n")
+                code = 1
+            }
+            Process.Exit.normal(code)
         }
 
         package func commands(remote: Swift.Bool) -> [[Swift.String]] {
@@ -56,32 +63,14 @@
                 : [["worktree", "add", "-q", "--orphan", "-b", branch, directory]]
         }
 
-        private func checkout() async -> Swift.Int32 {
-            let remote = await git(["ls-remote", "--exit-code", "origin", "refs/heads/\(branch)"]) == 0
-            for command in commands(remote: remote) where await git(command) != 0 {
+        private func checkout() async throws(Rule::Rule.Error) -> Swift.Int32 {
+            let remote = try await Rule.Application.Sweep.git(["ls-remote", "--exit-code", "origin", "refs/heads/\(branch)"]) == 0
+            for command in commands(remote: remote) where try await Rule.Application.Sweep.git(command) != 0 {
                 print("::error::\(branch) could not be checked out at \(directory) (git \(command.joined(separator: " ")))")
                 return 1
             }
             print(remote ? "\(branch) checked out at \(directory)" : "\(branch) is new at \(directory): origin does not have it")
             return 0
-        }
-
-        private func git(_ arguments: [Swift.String]) async -> Swift.Int32 {
-            do throws(Rule::Rule.Error) {
-                return try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
-                    let output: Process.Output
-                    do throws(Process.Error) {
-                        output = try Process.Spawn.run(
-                            .init(executable: "/usr/bin/env", arguments: ["git"] + arguments, stdout: .pipe, stderr: .inherit)
-                        )
-                    } catch {
-                        throw .process("cannot run git: \(error)")
-                    }
-                    return if case .exited(let value) = output.status { Swift.Int32(value) } else { -1 }
-                }
-            } catch {
-                return -1
-            }
         }
     }
 #endif

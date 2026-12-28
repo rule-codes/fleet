@@ -1,0 +1,73 @@
+#if Command && !os(Windows)
+    import Environment
+    import Rule
+    import Rule_Shader
+    import Testing
+
+    @testable import Rule_Command
+
+    extension Rule.Application.Shader {
+        @Suite(.timeLimit(.minutes(5))) struct Test {
+            static func stage() async throws -> Rule.Application.Stage {
+                let stage = try Rule.Application.Stage()
+                try stage.tool("swift", "mkdir -p .build/wasm32-unknown-wasip1/release")
+                try stage.tool(
+                    "wasm-ld",
+                    "for last; do :; done; printf '\\000asm\\001\\000\\000\\000\\001\\006\\001\\140\\002\\177\\177\\000\\003\\002\\001\\000\\007\\017\\001\\013kernel_fill\\000\\000\\012\\004\\001\\002\\000\\013' > \"$last\""
+                )
+                try stage.write("let package = 1\n", to: "kit/Package.swift")
+                try stage.write("// rule shader (WGSL): Kit, Kit.kernels\n", to: "kit/Sources/Kit/Kit.kernels.swift")
+                try stage.write("public enum Kit {}\n", to: "kit/Sources/Kit/Kit.swift")
+                _ = try await stage.repository("kit")
+                return stage
+            }
+
+            @Test
+            func `a stale file is named by a check and written without one, and is then fresh`() async throws {
+                let stage = try await Self.stage()
+                let home = ["HOME": stage.root]
+                let file = "Sources/Kit/Kit.kernels.swift"
+                let before = try stage.text("kit/\(file)")
+                #expect(try await stage.run("shader", "--check", exit: 1, in: "kit", environment: home).out == "\(file): stale\n")
+                #expect(try stage.text("kit/\(file)") == before)
+                #expect(try await stage.run("shader", in: "kit", environment: home).out == "\(file): written\n")
+                #expect(try stage.text("kit/\(file)").contains("static let kernels"))
+                #expect(try await stage.run("shader", "--check", in: "kit", environment: home).out == "\(file): fresh\n")
+            }
+
+            @Test
+            func `the release that is installed in the home folder is taken before the one on the path`() async throws {
+                let stage = try await Self.stage()
+                let folder = "\(stage.root)/Library/Developer/Toolchains/swift-\(Rule::Rule.Shader.release)-RELEASE.xctoolchain/usr"
+                try Rule.Application.Compose.make(folder)
+                try stage.tool("swift", "exit 1")
+                let tools = try await Rule.Application.Sweep.Lint.run([
+                    "sh", "-c", "cd \"$1\" && mkdir bin && printf '#!/bin/sh\\nmkdir -p .build/wasm32-unknown-wasip1/release\\n' > bin/swift && cp \"$2\" bin/wasm-ld && chmod +x bin/*", "sh", folder,
+                    "\(stage.root)/bin/wasm-ld.sh",
+                ])
+                try #require(tools.code == 0)
+                #expect(try await stage.run("shader", in: "kit", environment: ["HOME": stage.root]).out.hasSuffix(": written\n"))
+            }
+
+            @Test
+            func `what a shader cannot be made without is named`() async throws {
+                let stage = try await Self.stage()
+                #expect(try await stage.run("shader", exit: 2, environment: ["HOME": "/none"]).err == "rule codes shader: run it in a package directory; \(stage.root) has no Package.swift\n")
+                let none = try await stage.run("shader", exit: 2, in: "kit", environment: ["HOME": "/none", "PATH": "/none:\(stage.root)"])
+                #expect(none.err.hasPrefix("rule codes shader: no toolchain of swift-\(Rule::Rule.Shader.release)-RELEASE: neither /none/Library/"))
+                for (name, reason) in [("HOME", "HOME is not set\n"), ("PATH", "no toolchain of ")] {
+                    let bare = await #expect(processExitsWith: .exitCode(2), observing: [\.standardErrorContent]) {
+                        [root = stage.root as Swift.String, name = name as Swift.String] in
+                        try Rule.Application.Stage.enter(root, ["HOME": "/none"], in: "\(root)/kit")
+                        try Environment.write.unset(name)
+                        var shader = Rule.Application.Shader()
+                        try await shader.run()
+                    }
+                    #expect(Swift.String(decoding: try #require(bare).standardErrorContent, as: Swift.UTF8.self).hasPrefix("rule codes shader: \(reason)"))
+                }
+                try stage.write("public enum Kit {}\n", to: "kit/Sources/Kit/Kit.kernels.swift")
+                #expect(try await stage.run("shader", exit: 2, in: "kit", environment: ["HOME": "/none"]).err == "rule codes shader: no file of Sources begins with \"// rule shader:\"\n")
+            }
+        }
+    }
+#endif

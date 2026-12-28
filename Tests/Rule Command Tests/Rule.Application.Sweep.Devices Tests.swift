@@ -6,18 +6,39 @@
 
     extension Rule.Application.Sweep.Devices {
         @Suite struct Test {
+            static func refusal(_ repositories: Swift.String, _ platforms: Swift.String) -> Swift.String {
+                do throws(Rule.Error) {
+                    return try Rule.Application.Sweep.Devices.line(repositories: repositories, platforms: platforms)
+                } catch {
+                    return "\(error)"
+                }
+            }
+
             @Test
-            func `the platforms are written joined by commas`() {
-                let checked = Rule.Application.Sweep.Devices.line(repositories: "a b", platforms: "ios  tvos")
-                #expect(checked.line == "platforms=ios,tvos\n")
+            func `the platforms are written joined by commas`() throws {
+                #expect(try Rule.Application.Sweep.Devices.line(repositories: "a b", platforms: "ios  tvos") == "platforms=ios,tvos\n")
             }
 
             @Test
             func `an unknown platform or no repository is refused`() {
-                #expect(Rule.Application.Sweep.Devices.line(repositories: "a", platforms: "ios macos").refused == "ios macos is not some of ios, tvos, watchos and visionos, each once")
-                #expect(Rule.Application.Sweep.Devices.line(repositories: "a", platforms: "ios ios").line == nil)
-                #expect(Rule.Application.Sweep.Devices.line(repositories: "  ", platforms: "ios").refused == "name at least one repository")
+                #expect(Self.refusal("a", "ios macos") == "ios macos is not some of ios, tvos, watchos and visionos, each once")
+                #expect(Self.refusal("a", "ios ios") == "ios ios is not some of ios, tvos, watchos and visionos, each once")
+                #expect(Self.refusal("  ", "ios") == "name at least one repository")
             }
+
+            #if !os(Windows)
+                @Test(.timeLimit(.minutes(5)))
+                func `the platforms go behind what the output holds, and are shown where there is none`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    #expect(try await stage.run("sweep", "devices", "--repositories", "a").out == "platforms=ios,tvos,watchos,visionos\n")
+                    for expected in ["platforms=ios\n", "platforms=ios\nplatforms=ios\n"] {
+                        #expect(try await stage.run("sweep", "devices", "--repositories", "a", "--platforms", "ios", "--output", "out").out.isEmpty)
+                        #expect(try stage.text("out") == expected)
+                    }
+                    #expect(try await stage.run("sweep", "devices", exit: 1).err == "::error::name at least one repository\n")
+                    #expect(try await stage.run("sweep", "devices", "--repositories", "a", "--output", ".", exit: 2).err.hasPrefix("rule codes sweep devices: "))
+                }
+            #endif
         }
     }
 #endif

@@ -12,14 +12,16 @@
             known: Swift.Set<Swift.String>,
             logs: Swift.String,
             silence: Swift.Int,
-            more: Swift.Int
+            more: Swift.Int,
+            limit: Swift.Duration
         ) async throws(Rule::Rule.Error) -> Rule::Rule.Fork.Oracle.Listing {
             let measured = Swift.Set(run.measured.tests)
             for test in run.alone.tests where measured.contains(test) {
                 print("test failed for the spread of its times alone, and passed when run by itself: \(test)")
             }
             var theirs = Rule::Rule.Fork.Oracle.Load(.init(tests: run.alone.tests.filter { !measured.contains($0) }))
-            while !theirs.isOver, let whole = await untouched.whole(theirs.runs + 1) {
+            var held = Swift.ArraySlice(untouched.wholes)
+            while !theirs.isOver, let whole = await untouched.whole(after: &held) {
                 theirs.take(reports: whole.reports, spread: whole.spread)
             }
             for test in theirs.failed.tests {
@@ -28,10 +30,10 @@
             var ours = Rule::Rule.Fork.Oracle.Load(theirs.pending)
             var texts: [Swift.String] = []
             while !ours.isOver {
-                let name = "\(logs)/again-\(ours.runs + 1)"
+                let name = "\(logs)/again-\(texts.count + 1)"
                 let whole = try await Whole(
                     in: File.Directory(try Rule.Application.Compose.path(package)),
-                    report: "\(name).xml",
+                    report: name,
                     log: "\(name).log",
                     silence: silence
                 )
@@ -68,8 +70,8 @@
             var isLate = false
             while theirs.runs > 0, !theirs.isOver(for: sought, more: more) {
                 let before = clock.now
-                isLate = Rule::Rule.Fork.Oracle.Load.isLate(spent: started.duration(to: before), last: last)
-                guard !isLate, let whole = await untouched.whole(theirs.runs + 1) else { break }
+                isLate = Rule::Rule.Fork.Oracle.Load.isLate(spent: started.duration(to: before), last: last, limit: limit)
+                guard !isLate, let whole = await untouched.whole(after: &held) else { break }
                 theirs.take(reports: whole.reports, spread: whole.spread)
                 last = before.duration(to: clock.now)
             }

@@ -21,6 +21,32 @@
                 )
                 #expect(Rule.Application.Sweep.Going.earlier(answer) == ["u2"])
             }
+
+            #if !os(Windows)
+                @Test(.timeLimit(.minutes(5)))
+                func `a sweep of census waits for an earlier run of its workflow, and any other goes on`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    try stage.write(#"{"workflow_runs":[{"id":3,"html_url":"u3"},{"id":9,"html_url":"u9"}]}"#, to: "runs")
+                    try stage.write(#"{"workflow_runs":[{"id":4,"html_url":"u4"}]}"#, to: "unread")
+                    try stage.tool(
+                        "gh",
+                        "case \"$*\" in *=queued*|*=waiting*) cat '\(stage.root)/runs';; *=pending*) cat '\(stage.root)/unread'; exit 1;; *) echo none;; esac"
+                    )
+                    let options = ["sweep", "going", "--workflow", "sweep-linux", "--before", "9", "--repository", "o/n"]
+                    let held = try await stage.run(options + ["--census", "true"])
+                    #expect(held.out == "An earlier sweep-linux is still going: u3. The next run of census that reads a moved head starts this sweep again.\nstart=false\n")
+                    #expect(
+                        try stage.calls == Rule.Application.Sweep.Start.states.map { "gh api repos/o/n/actions/workflows/sweep-linux.yml/runs?status=\($0)&per_page=100" }
+                    )
+                    #expect(try await stage.run(options).out == "start=true\n")
+                    for expected in ["start=true\n", "start=true\nstart=true\n"] {
+                        #expect(try await stage.run(options + ["--output", "out"]).out.isEmpty)
+                        #expect(try stage.text("out") == expected)
+                    }
+                    #expect(try await stage.run(options + ["--output", "."], exit: 2).err.hasPrefix("rule codes sweep going: "))
+                    #expect(try stage.calls.count == 5)
+                }
+            #endif
         }
     }
 #endif

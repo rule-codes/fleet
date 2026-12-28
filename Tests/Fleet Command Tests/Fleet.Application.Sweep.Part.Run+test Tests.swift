@@ -72,6 +72,23 @@
         }
 
         @Test
+        func `in a fork the tests beside one that ends the process run apart, and each failed one is named`() async throws {
+            let tests = ["a", "b", "c", "d"].map { "Trap_Tests.S/\($0)()" }
+            let trapping = "echo 'Swift/Array.swift:1: Fatal error: Index out of range'; exit 1"
+            let alone = """
+                case "$filter" in *S/b*) \(trapping) ;; *S/*) ;; *) \(trapping) ;; esac
+                for test in a d; do case "$filter" in *"S/$test"*) pass "Trap_Tests.S/$test()" ;; esac; done
+                case "$filter" in *S/c*) fail 'Trap_Tests.S/c()'; close; exit 1 ;; esac
+                close
+                """
+            var part = try Tested()
+            try await part.add("trap", tests, head: Self.fork, chunk: trapping, alone: alone)
+            _ = try await part.sweep()
+            #expect(try part.results()["trap"]?.state == .red)
+            #expect(try part.results()["trap"]?.unpassed?.map(\.test) == ["Trap_Tests.S/b()", "Trap_Tests.S/c()"])
+        }
+
+        @Test
         func `a repository whose tests are not found has the reason its files give`() async throws {
             var part = try Tested()
             try await part.add("bare", manifest: Tested.untested)

@@ -483,6 +483,7 @@ let package = Package(
         .target(
             name: "Rule Compare",
             dependencies: [
+                .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Rule"),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
@@ -771,6 +772,7 @@ let package = Package(
             name: "Rule Sweep Tests",
             dependencies: [
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
+                .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Composition"),
                 .target(name: "Rule"),
                 .target(name: "Rule Sweep"),
@@ -1251,6 +1253,7 @@ let package = Package(
         .testTarget(
             name: "Rule Command Tests",
             dependencies: [
+                .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Trap"),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
                 .target(name: "Rule Fork"),

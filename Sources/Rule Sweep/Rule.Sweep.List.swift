@@ -2,7 +2,7 @@
     import Byte
     package import Git
     package import JSON
-    import NIST_FIPS_180
+    package import NIST_FIPS_180
     package import Rule
     package import Sweep
     import Version
@@ -35,16 +35,18 @@
             "[\n" + entries.map { $0.json.serialize() }.joined(separator: ",\n") + "\n]\n"
         }
 
-        package var digest: Swift.String {
-            NIST.FIPS.`180`.SHA256.digest(text.utf8.map(Byte.init(_:))).hex
+        package var digest: NIST.FIPS.`180`.Digest {
+            NIST.FIPS.`180`.SHA256.digest(text.utf8.map(Byte.init(_:)))
         }
 
-        package static func file(_ digest: Swift.String) throws(Rule.Error) -> Swift.String {
-            guard digest.utf8.count == 64, digest.allSatisfy({ $0.isHexDigit && !$0.isUppercase }) else {
-                throw .configuration("\"\(digest)\" is not the digest of a list")
+        package static func digest(_ text: Swift.String) throws(Rule.Error) -> NIST.FIPS.`180`.Digest {
+            guard text.utf8.count == 64, let digest = NIST.FIPS.`180`.Digest(hex: text) else {
+                throw .configuration("\"\(text)\" is not the digest of a list")
             }
-            return "lists/\(digest).json"
+            return digest
         }
+
+        package static func file(_ digest: NIST.FIPS.`180`.Digest) -> Swift.String { "lists/\(digest.hex).json" }
 
         package var repositories: [Entry] { entries.filter { $0.role != .package } }
 

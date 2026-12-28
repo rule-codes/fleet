@@ -1,4 +1,5 @@
 #if Command
+    import NIST_FIPS_180
     package import Command
     import Console
     import File_System
@@ -224,7 +225,7 @@
                     let kept = try Rule.Application.Conformances.absolute(work)
                     let inventory = File(try Rule.Application.Compose.path("\(kept)/inventory.json")).stat.isFile
                     let ran = try await Rule.Application.Sweep.step(
-                        [rule, "codes", "allocations", "--count", "--json", "--build", build, "--baselines", "\(kept)/baselines\(listed.map { "-\($0.listing.list.digest)" } ?? "")"]
+                        [rule, "codes", "allocations", "--count", "--json", "--build", build, "--baselines", "\(kept)/baselines\(listed.map { "-\($0.listing.list.digest.hex)" } ?? "")"]
                             + (inventory ? ["--inventory", "\(kept)/inventory.json"] : []),
                         in: root,
                         until: end

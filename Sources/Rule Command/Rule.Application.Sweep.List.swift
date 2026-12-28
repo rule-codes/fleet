@@ -1,4 +1,5 @@
 #if Command
+    import NIST_FIPS_180
     package import Command
     import Console
     import Git
@@ -61,12 +62,12 @@
         package mutating func run() async throws(Rule::Rule.Error) {
             do throws(Rule::Rule.Error) {
                 let list = try listed()
-                let file = try Rule::Rule.Sweep.List.file(list.digest)
+                let file = Rule::Rule.Sweep.List.file(list.digest)
                 try Rule.Application.Compose.make("\(sweeps)/lists")
                 try Rule.Application.Compose.write(list.text, at: "\(sweeps)/\(file)")
-                if named { try Rule.Application.Compose.write(list.digest + "\n", at: "\(sweeps)/lists/named") }
+                if named { try Rule.Application.Compose.write(list.digest.hex + "\n", at: "\(sweeps)/lists/named") }
                 print("\(list.repositories.count) repositories, \(list.rows.count) of them rows, and \(list.versions.count) packages from outside, in \(sweeps)/\(file)")
-                print(list.digest)
+                print(list.digest.hex)
             } catch {
                 Console.Output.error("rule codes sweep list: \(error)\n")
                 Process.Exit.normal(2)

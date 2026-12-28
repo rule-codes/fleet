@@ -229,7 +229,10 @@
             let dotted = Judged.manifest.replacing("M Tests", with: "M.Tests")
             let files = ["Package.swift": dotted, "Tests/M.Tests/T.swift": "import Testing\n"]
             let judged = try await Judged(
-                original: files, fork: files, answers: ["build-original": "echo \"$PWD/Sources/M/M.swift:1:2: error: no\"; exit 1"], before: nil
+                original: files,
+                fork: files,
+                answers: ["build-original": "echo \"$PWD/Sources/M/M.swift:1:2: error: no\"; exit 1"],
+                before: nil
             )
             _ = try await judged.judge()
             for copy in ["upstream", "original", "package"] {

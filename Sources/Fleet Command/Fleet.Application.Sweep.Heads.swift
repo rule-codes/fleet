@@ -17,6 +17,7 @@
             package var forks: Swift.Bool = false
             package var pins: [Swift.String] = []
             package var list: Swift.String = ""
+            package var during: [Swift.String] = []
 
             package init(into: Swift.String = "work/heads.json", at: Swift.String = "", held: Swift.String = "") {
                 self.into = into
@@ -41,7 +42,11 @@
                     (listed/) to listed-<kind>.jsonl. --forks reads rule-forks too: a sweep \
                     builds the forks, the harness, which pushes what it changes, does not. --held is what a census answers when \
                     asked what it holds; with it, the organizations read are those the answer names under "owners", when \
-                    it names any. --output writes started=<now, UTC> to \
+                    it names any. --while "<repository> <commit>" gives the heads as they stood at the last moment that commit \
+                    was the head of its repository, or, given more than once, all of them were: an old commit is then \
+                    measured among the packages it stood among, not among later ones that no longer fit it. A repository \
+                    without a commit at that moment is left out; where each commit still is the head, the heads are the \
+                    pushed ones. --output writes started=<now, UTC> to \
                     GITHUB_OUTPUT, and for each --pin name the pushed head of that repository as name=<commit>; \
                     --pin name=commit writes that commit in its place, and an empty commit is the pushed head. The exit status \
                     is 0 when the file is written, 1 when a page of GitHub's answer was lost (fewer repositories were read \
@@ -83,6 +88,12 @@
                     placeholder: "file",
                     help: .init(abstract: "What a census holds: read the organizations it names, rule-forks among them.")
                 )
+                Command::Command.Option<Self, Swift.String>.Many(
+                    \.during,
+                    name: .long(.literal("while")),
+                    placeholder: "commit",
+                    help: .init(abstract: "The heads as they stood while this commit, \"<repository> <commit>\", was one of them. Repeat it.")
+                )
                 Command::Command.Flag(\.forks, name: .long(.literal("forks")), help: .init(abstract: "Read the public repositories of rule-forks too."))
                 Command::Command.Flag(\.output, name: .long(.literal("output")), help: .init(abstract: "Write started=<now> and the pinned heads to GITHUB_OUTPUT."))
                 Command::Command.Option<Self, Swift.String>.Many(
@@ -109,6 +120,13 @@
             query($org: String!, $endCursor: String) { organization(login: $org) { \
             repositories(first: 100, after: $endCursor, privacy: PUBLIC, isArchived: false) { \
             pageInfo { hasNextPage endCursor } nodes { name description defaultBranchRef { target { oid } } } } } }
+            """
+
+        static let past = """
+            query($org: String!, $endCursor: String, $until: GitTimestamp!) { organization(login: $org) { \
+            repositories(first: 100, after: $endCursor, privacy: PUBLIC, isArchived: false) { \
+            pageInfo { hasNextPage endCursor } nodes { name description defaultBranchRef { target { \
+            ... on Commit { history(first: 1, until: $until) { nodes { oid } } } } } } } } }
             """
 
         package static let count = "query($org: String!) { organization(login: $org) { repositories(privacy: PUBLIC, isArchived: false) { totalCount } } }"
@@ -184,26 +202,17 @@
             let code: Swift.Int32
             do throws(Fleet::Fleet.Error) {
                 if let only, only.isEmpty, !at.isEmpty { throw .configuration("--at needs --only: name the same repositories there") }
+                if !list.isEmpty, !during.isEmpty { throw .configuration("--list and --while do not go together") }
                 var entries: [Fleet.Application.Sweep.Heads.Entry] = []
                 var total = 0
                 var read = 0
                 let named = held.isEmpty ? Self.organizations : Self.organizations(held: try Fleet.Application.Sweep.read(held))
                 let organizations = list.isEmpty ? Self.organizations(named, forks: forks) : []
                 if !list.isEmpty { entries = try await listed() }
-                for organization in organizations {
-                    let nodes = try await Self.gh([
-                        "api", "graphql", "--paginate", "-f", "org=\(organization)", "-f", "query=\(Self.query)",
-                        "--jq", ".data.organization.repositories.nodes[] | {name, description, sha: (.defaultBranchRef.target.oid // \"\")}",
-                    ])
-                    let lines = try Self.parse(nodes)
-                    read &+= lines.count
-                    entries += Self.entries(lines: lines, organization: organization)
-                    let counted = try await Self.gh([
-                        "api", "graphql", "-f", "org=\(organization)", "-f", "query=\(Self.count)",
-                        "--jq", ".data.organization.repositories.totalCount",
-                    ])
-                    let sum = total.addingReportingOverflow(counted.split(separator: "\n").first.flatMap { Swift.Int($0) } ?? 0)
-                    total = sum.overflow ? .max : sum.partialValue
+                if list.isEmpty { (entries, read, total) = try await Self.stood(organizations) }
+                if let moment = try await Self.moment(of: during, among: entries), let text = Fleet.Application.Sweep.Claim.text(Swift.Int(moment.seconds)) {
+                    (entries, read, total) = try await Self.stood(organizations, at: text)
+                    print("the heads as they stood at \(text)")
                 }
                 if list.isEmpty { try Self.check(Fleet.Application.Sweep.Part.names([only ?? ""]), among: entries.map(\.name)) }
                 try Fleet.Application.Compose.make(Self.directory(of: into))
@@ -223,6 +232,33 @@
                 code = 2
             }
             Process.Exit.normal(code)
+        }
+
+        private static func stood(
+            _ organizations: [Swift.String],
+            at moment: Swift.String? = nil
+        ) async throws(Fleet::Fleet.Error) -> (entries: [Entry], read: Swift.Int, total: Swift.Int) {
+            var entries: [Entry] = []
+            var read = 0
+            var total = 0
+            let asked = moment.map { ["-f", "until=\($0)", "-f", "query=\(past)"] } ?? ["-f", "query=\(query)"]
+            let commit = moment == nil ? "oid" : "history.nodes[0].oid"
+            for organization in organizations {
+                let nodes = try await gh(
+                    ["api", "graphql", "--paginate", "-f", "org=\(organization)"] + asked
+                        + ["--jq", ".data.organization.repositories.nodes[] | {name, description, sha: (.defaultBranchRef.target.\(commit) // \"\")}"]
+                )
+                let lines = try parse(nodes)
+                read &+= lines.count
+                entries += Self.entries(lines: lines, organization: organization)
+                let counted = try await gh([
+                    "api", "graphql", "-f", "org=\(organization)", "-f", "query=\(count)",
+                    "--jq", ".data.organization.repositories.totalCount",
+                ])
+                let sum = total.addingReportingOverflow(counted.split(separator: "\n").first.flatMap { Swift.Int($0) } ?? 0)
+                total = sum.overflow ? .max : sum.partialValue
+            }
+            return (entries, read, total)
         }
 
         package static func pinned(_ pins: [Swift.String], entries: [Entry]) throws(Fleet::Fleet.Error) -> [(name: Swift.String, sha: Swift.String)] {

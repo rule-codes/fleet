@@ -108,6 +108,9 @@
             #if !os(Windows)
                 static let github = """
                     case "$*" in
+                      *repos/*/compare/*) cat "$ANSWERS/dates-$(echo "$2" | cut -d/ -f3)";;
+                      *org=rule-codes*until=*) cat "$ANSWERS/then";;
+                      *until=*) ;;
                       *totalCount*) cat "$ANSWERS/total";;
                       *org=rule-codes*) cat "$ANSWERS/codes";;
                       *org=rule-forks*) cat "$ANSWERS/forks";;
@@ -156,6 +159,41 @@
                     let asked = try stage.calls.filter { $0.contains("--paginate") }.prefix(3)
                     #expect(asked.count == 3)
                     for (call, organization) in zip(asked, Fleet.Application.Sweep.Heads.organizations) { #expect(call.contains("org=\(organization) ")) }
+                }
+
+                @Test(.hang)
+                func `an old commit gives the heads of the last moment it was one, and a commit that still is one the pushed heads`() async throws {
+                    let stage = try Self.stage()
+                    let pushed = "2 public repositories\n"
+                    try stage.write("2026-12-26T18:46:03Z\n", to: "answers/dates-json")
+                    #expect(try await Self.run(stage, "--while", "rule-codes/json \(Self.shas[0])").out == pushed)
+                    #expect(try !stage.calls.contains { $0.contains("until=") })
+
+                    try stage.write("2026-12-26T18:46:03Z\n2026-12-26T18:46:03Z\n2026-12-27T02:56:11Z\n2026-12-26T23:24:44Z\n", to: "answers/dates-json")
+                    try stage.write("{\"name\": \"json\", \"sha\": \"\(Self.shas[2])\"}\n{\"name\": \"text\", \"sha\": \"\"}\n", to: "answers/then")
+                    let ended = try await Self.run(stage, "--while", "rule-codes/json \(Self.shas[2])")
+                    #expect(ended.out == "the heads as they stood at 2026-12-26T23:24:43Z\n1 public repositories\n")
+                    #expect(try stage.text("work/heads.json") == "[{\"name\":\"json\",\"owner\":\"rule-codes\",\"sha\":\"\(Self.shas[2])\"}]\n")
+                    #expect(try stage.calls.contains { $0.contains("repos/rule-codes/json/compare/\(Self.shas[2])...\(Self.shas[0])?") })
+                    #expect(try stage.calls.count { $0.contains("until=2026-12-26T23:24:43Z") } == 3)
+
+                    try stage.write("2026-12-26T20:00:00Z\n2026-12-26T21:00:00Z\n", to: "answers/dates-text")
+                    let both = ["--while", "json \(Self.shas[2])", "--while", "text \(Self.shas[3])"]
+                    #expect(try await stage.run(["sweep", "heads"] + both, environment: ["ANSWERS": "\(stage.root)/answers"]).out.hasPrefix("the heads as they stood at 2026-12-26T20:59:59Z\n"))
+                    try stage.write("2026-12-27T00:00:00Z\n", to: "answers/dates-text")
+                    #expect(try await stage.run(["sweep", "heads"] + both, environment: ["ANSWERS": "\(stage.root)/answers"]).out.hasPrefix("the heads as they stood at 2026-12-27T00:00:00Z\n"))
+                }
+
+                @Test(.hang)
+                func `a commit that names no repository, or that GitHub gives no time of, is refused`() async throws {
+                    let stage = try Self.stage()
+                    #expect(try await Self.run(stage, "--while", "json", exit: 2).err.contains("--while \"json\" is not \"<repository> <commit>\""))
+                    #expect(try await Self.run(stage, "--while", "gone 1", exit: 2).err.contains("--while names no public repository: gone"))
+                    try stage.write("", to: "answers/dates-json")
+                    #expect(try await Self.run(stage, "--while", "json 1", exit: 2).err.contains("GitHub gives no time of 1 of json"))
+                    try stage.write("then\n", to: "answers/dates-json")
+                    #expect(try await Self.run(stage, "--while", "json 1", exit: 2).err.contains("\"then\" is no time of a commit of json"))
+                    #expect(try await Self.run(stage, "--while", "json 1", "--list", "1", exit: 2).err.contains("--list and --while do not go together"))
                 }
 
                 @Test(.hang)

@@ -139,6 +139,42 @@
         }
 
         @Test
+        func `a call of a local function named like a C function is no finding`() {
+            let source =
+                "@Test func `parses`() {\n    func read(_ text: String) -> Int? { Int(text) }\n"
+                + "    for text in texts {\n        #expect(read(text) != nil)\n    }\n}"
+            #expect(`Lint.Rule Tests`.`untimed test Tests`.findings(source).isEmpty)
+        }
+
+        @Test
+        func `a call of a local function declared in a conditional block is no finding`() {
+            let source =
+                "@Test func `parses`() {\n    #if os(Linux)\n    func open(_ text: String) -> Int? { Int(text) }\n"
+                + "    #endif\n    #expect(open(\"1\") == 1)\n}"
+            #expect(`Lint.Rule Tests`.`untimed test Tests`.findings(source).isEmpty)
+        }
+
+        @Test
+        func `I O inside a local function is a finding`() {
+            let source =
+                "@Test func `echoes`() {\n    func drain() {\n        _ = recv(descriptor, buffer, 1, 0)\n    }\n"
+                + "    drain()\n}"
+            let findings = `Lint.Rule Tests`.`untimed test Tests`.findings(source)
+            #expect(findings.count == 1)
+            #expect(findings.first?.message.contains("`recv(…)`") == true)
+        }
+
+        @Test
+        func `a C call outside the scope of the local function of its name is a finding`() {
+            let source =
+                "@Test func `parses`() {\n    do {\n        func read(_ text: String) -> Int? { Int(text) }\n    }\n"
+                + "    _ = read(descriptor, buffer, 1)\n}"
+            let findings = `Lint.Rule Tests`.`untimed test Tests`.findings(source)
+            #expect(findings.count == 1)
+            #expect(findings.first?.message.contains("`read(…)`") == true)
+        }
+
+        @Test
         func `a test outside the tests is not judged`() {
             let parsed = Lint.Source.parsed(
                 from: "@Test func `echoes`() async throws {\n    _ = try await Socket.TCP.Listener.bind(port: 0)\n}",

@@ -8,9 +8,11 @@
         let helpers: Swift::Set<Swift::String>
         private(set) var found: Swift::String?
         private(set) var called: [Swift::String] = []
+        private let body: SyntaxIdentifier
 
         init(helpers: Swift::Set<Swift::String>, in body: some SyntaxProtocol) {
             self.helpers = helpers
+            self.body = body.id
             Lint.Syntax.walk(in: body) { node in
                 if let call = node.as(FunctionCallExprSyntax.self) {
                     visit(call)
@@ -73,6 +75,26 @@
             return nil
         }
 
+        private func isLocal(_ name: Swift::String, at call: FunctionCallExprSyntax) -> Swift::Bool {
+            var current = Syntax(call)
+            while current.id != body, let parent = current.parent {
+                if let block = parent.as(CodeBlockItemListSyntax.self), Self.declares(name, in: block) { return true }
+                current = parent
+            }
+            return false
+        }
+
+        static func declares(_ name: Swift::String, in block: CodeBlockItemListSyntax) -> Swift::Bool {
+            block.contains { statement in
+                if let function = statement.item.as(FunctionDeclSyntax.self) {
+                    return TestingUncheckedTestVisitor.plain(function.name) == name
+                }
+                return statement.item.as(IfConfigDeclSyntax.self)?.clauses.contains { clause in
+                    clause.elements?.as(CodeBlockItemListSyntax.self).map { declares(name, in: $0) } ?? false
+                } ?? false
+            }
+        }
+
         private mutating func note(_ text: Swift::String) {
             if found == nil { found = text }
         }
@@ -81,6 +103,7 @@
             let callee = node.calledExpression
             if let names = Self.chain(callee), let root = names.first {
                 if names.count == 1 {
+                    guard !isLocal(root, at: node) else { return }
                     if helpers.contains(root) {
                         called.append(root)
                     } else if Self.free.contains(root) {

@@ -24,53 +24,58 @@
 
         func path(_ parts: Swift.String...) -> Swift.String { ([root] + parts).joined(separator: "/") }
 
-        func made(_ folder: Swift.String) -> Swift.Bool {
+        func file(_ parts: Swift.String...) -> File.Path? { File.Path(checking: ([root] + parts).joined(separator: "/")) }
+
+        func made(_ folder: File.Directory?) -> Swift.Bool {
+            guard let folder else { return false }
             do {
-                try File.Directory(validating: folder).create.recursive()
+                try folder.create.recursive()
                 return true
             } catch {
                 return false
             }
         }
 
-        func write(_ text: Swift.String, _ path: Swift.String) {
-            guard made(Rule.Shell.folder(of: path)) else { return }
+        func write(_ text: Swift.String, _ path: File.Path?) {
+            guard let path, made(File.Path(checking: Rule.Shell.folder(of: path.description)).map(File.Directory.init)) else { return }
             do {
-                try File(try File.Path(path)).write.atomic(text, options: .init(durability: .none))
+                try File(path).write.atomic(text, options: .init(durability: .none))
             } catch {
                 return
             }
         }
 
-        func remove(_ path: Swift.String) {
+        func remove(_ path: File.Path?) {
+            guard let path else { return }
             do {
                 if Rule.Shell.Disk.isFolder(path) {
-                    try File.Directory(validating: path).delete.recursive()
+                    try File.Directory(path).delete.recursive()
                 } else {
-                    try File(try File.Path(path)).delete.existing()
+                    try File(path).delete.existing()
                 }
             } catch {
                 return
             }
         }
 
-        func age(_ path: Swift.String) -> Swift.Duration? {
+        func age(_ path: File.Path?) -> Swift.Duration? {
+            guard let path else { return nil }
             do {
-                return now() - (try File(try File.Path(path)).stat.info.times.modification)
+                return now() - (try File(path).stat.info.times.modification)
             } catch {
                 return nil
             }
         }
 
-        func isOlder(_ path: Swift.String, than bound: Swift.Duration) -> Swift.Bool { age(path).map { $0 > bound } ?? true }
+        func isOlder(_ path: File.Path?, than bound: Swift.Duration) -> Swift.Bool { age(path).map { $0 > bound } ?? true }
 
-        package var isOff: Swift.Bool { Rule.Shell.Disk.holds(path("off")) }
-        package func off() { write("", path("off")) }
-        package func on() { remove(path("off")) }
+        package var isOff: Swift.Bool { Rule.Shell.Disk.holds(file("off")) }
+        package func off() { write("", file("off")) }
+        package func on() { remove(file("off")) }
 
         func tidy() {
-            guard isOlder(path("tidied"), than: .seconds(86_400)) else { return }
-            write("", path("tidied"))
+            guard isOlder(file("tidied"), than: .seconds(86_400)) else { return }
+            write("", file("tidied"))
             for (part, limit) in [("sessions", Swift.Duration.seconds(1_209_600)), ("answers", .seconds(2_592_000))] {
                 let entries: [File.Directory.Entry]
                 do {
@@ -79,7 +84,7 @@
                     continue
                 }
                 for entry in entries {
-                    let held = path(part, entry.name.description)
+                    let held = file(part, entry.name.description)
                     if let age = age(held), age > limit { remove(held) }
                 }
             }

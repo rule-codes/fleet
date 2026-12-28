@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import File_System
     import Rule
     import Rule_Shell
     import Rule_Shell_Test_Support
@@ -41,16 +42,16 @@
 
             @Test func `a path has a name, a folder and a place under home, and one no file system takes is no file`() throws {
                 let shell = Rule.Shell(home: "/home/me", following: .stated)
-                #expect(shell.absolute("~", in: "/a") == "/home/me")
-                #expect(shell.absolute("~/b", in: "/a") == "/home/me/b")
-                #expect(shell.absolute("../b", in: "/a/c") == "/a/b")
+                #expect(shell.absolute("~", in: .init("/a")) == "/home/me")
+                #expect(shell.absolute("~/b", in: .init("/a")) == "/home/me/b")
+                #expect(shell.absolute("../b", in: .init("/a/c")) == "/a/b")
                 #expect(["a/b.swift", "b.swift", "/"].map(Rule.Shell.name) == ["b.swift", "b.swift", "/"])
                 #expect(["a/b.swift", "b.swift", "/b"].map(Rule.Shell.folder) == ["a", ".", "/"])
                 #expect(Rule.Shell.Disk.bytes("/none/at/all") == nil)
-                #expect(Rule.Shell.Disk.bytes("a\0b") == nil)
+                #expect(Rule.Shell.Disk.bytes(File.Path(checking: "a\0b")) == nil)
                 #expect(Rule.Shell.Disk.bytes("/") == nil)
-                #expect(!Rule.Shell.Disk.holds("a\0b"))
-                #expect(!Rule.Shell.Disk.isFolder("a\0b"))
+                #expect(!Rule.Shell.Disk.holds(File.Path(checking: "a\0b")))
+                #expect(!Rule.Shell.Disk.isFolder(File.Path(checking: "a\0b")))
             }
 
             @Test func `the folder above that holds a name is found, and none above the top`() throws {

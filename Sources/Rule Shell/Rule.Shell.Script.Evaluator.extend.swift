@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import File_System
     import Rule
 
     extension Rule.Shell.Script.Evaluator {
@@ -68,12 +69,12 @@
             switch name {
             case "Path", "pathlib.Path", "PurePath", "Pathname", "Pathname.new", "os.path.join", "path.join", "File.join", "path.resolve",
                 "os.path.normpath", "os.path.abspath", "os.path.realpath", "os.fspath", "path.normalize", "str", "String":
-                return parts.isEmpty ? .init(script.folder) : first.flatMap { joined($0, parts.dropFirst()) }
+                return parts.isEmpty ? .init(script.folder.description) : first.flatMap { joined($0, parts.dropFirst()) }
 
             case "os.path.expanduser", "File.expand_path": return first?.mapped(expanded)
             case "os.path.dirname", "path.dirname", "File.dirname": return first?.mapped(Rule.Shell.folder)
             case "sorted", "list", "set", "tuple", "Array.from": return first
-            case "os.getcwd", "Path.cwd", "pathlib.Path.cwd", "process.cwd", "Dir.pwd": return .init(script.folder)
+            case "os.getcwd", "Path.cwd", "pathlib.Path.cwd", "process.cwd", "Dir.pwd": return .init(script.folder.description)
             case "Path.home", "pathlib.Path.home", "os.homedir", "Dir.home": return .init(script.home)
             default: return nil
             }
@@ -91,6 +92,8 @@
             return value
         }
 
+        // swift-linter:disable:next raw concept
+        // REASON: a string the script holds, which may be empty or no path
         private func expanded(_ path: Swift.String) -> Swift.String {
             path == "~" || path.hasPrefix("~/") ? script.home + path.dropFirst() : path
         }

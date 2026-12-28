@@ -339,6 +339,7 @@ let package = Package(
         .target(
             name: "Rule Hook",
             dependencies: [
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
@@ -404,6 +405,7 @@ let package = Package(
         .target(
             name: "Rule Guard",
             dependencies: [
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Git Command", package: "git", condition: .when(traits: ["Command"])),
@@ -433,6 +435,7 @@ let package = Package(
         .executableTarget(
             name: "Rule Guard CLI",
             dependencies: [
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "Console", package: "console", condition: .when(traits: ["Command"])),
                 .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),

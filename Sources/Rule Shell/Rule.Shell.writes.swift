@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import File_System
     import Git
     import Git_Command
     import ISO_9945_Utility_Write
@@ -21,7 +22,7 @@
             var words = run.command.words
             if let rule = table.rules[run.tool], case .operands = rule.effect {} else { words = [] }
             let command = ISO.`9945`.ShellCommandLanguage.Command.Simple(words: words, redirections: run.command.redirections)
-            return table.writes(of: [.init(folder: Path(checking: run.folder) ?? ".", command: command)], home: home) { Disk.isFolder($0.description) }
+            return table.writes(of: [.init(folder: run.folder.path, command: command)], home: home) { Disk.isFolder($0) }
                 .map { write in
                     let path = write.path.description
                     guard write.manner != .removed else { return Write(path: path, manner: .removed) }
@@ -35,7 +36,7 @@
             var input = run.input
             if words.contains("apply") || words.contains("am") {
                 let patches = words.dropFirst().compactMap { word in
-                    word.hasPrefix("-") ? nil : Disk.script(absolute(word, in: run.folder)).map { (word: word, text: $0) }
+                    word.hasPrefix("-") ? nil : script(word, in: run.folder).map { (word: word, text: $0) }
                 }
                 if !patches.isEmpty {
                     words.removeAll { word in patches.contains { $0.word == word } }
@@ -47,35 +48,38 @@
 
         private func patched(_ run: Run) -> [Write] {
             var strip: Swift.String?
-            var folder = run.folder
+            var below: Swift.String?
             var text = run.input
             var rest = run.arguments[...]
             while let word = rest.popFirst() {
                 if word == "-d" || word == "--directory" {
-                    folder = rest.popFirst().map { absolute($0, in: run.folder) } ?? folder
+                    below = rest.popFirst() ?? below
                 } else if word == "-p" {
                     strip = rest.popFirst()
                 } else if word.hasPrefix("-p") {
                     strip = Swift.String(word.dropFirst(2))
                 } else if word == "-i" || word == "--input" {
-                    text = rest.popFirst().flatMap { Disk.script(absolute($0, in: run.folder)) }
+                    text = rest.popFirst().flatMap { script($0, in: run.folder) }
                 } else if !word.hasPrefix("-") {
-                    text = Disk.script(absolute(word, in: run.folder)) ?? text
+                    text = script(word, in: run.folder) ?? text
                 }
             }
             guard let text else { return [] }
             let strips = strip ?? (text.contains("+++ b/") ? "1" : "0")
-            return [Git.Command(words: ["git", "apply", "-p", strips], input: text)].compactMap(\.self).flatMap { effects(of: $0, in: folder) }
+            return [Git.Command(words: ["git", "apply", "-p", strips], input: text)].compactMap(\.self).flatMap { effects(of: $0, below: below, in: run.folder) }
         }
 
-        private func effects(of command: Git.Command, in folder: Swift.String) -> [Write] {
-            let folder = command.directories.reduce(folder) { absolute($1.description, in: $0) }
+        private func effects(of command: Git.Command, below: Swift.String? = nil, in folder: File.Directory) -> [Write] {
+            let directories = [below].compactMap(\.self) + command.directories.map(\.description)
+            func write(_ path: Git.Pathspec, _ manner: Write.Manner) -> Write {
+                Write(path, below: directories, manner: manner, of: self, in: folder)
+            }
             return command.effects.flatMap { effect -> [Write] in
                 switch effect {
-                case .writes(let path): [Write(path, manner: .patched, of: self, in: folder)]
-                case .removes(let path): [Write(path, manner: .removed, of: self, in: folder)]
-                case .restores(let paths, from: .revision(let revision)): paths.map { Write($0, manner: .restored(from: revision), of: self, in: folder) }
-                case .forces(let paths): paths.map { Write($0, manner: .forced, of: self, in: folder) }
+                case .writes(let path): [write(path, .patched)]
+                case .removes(let path): [write(path, .removed)]
+                case .restores(let paths, from: .revision(let revision)): paths.map { write($0, .restored(from: revision)) }
+                case .forces(let paths): paths.map { write($0, .forced) }
                 case .restores, .tree, .patch, .shows: []
                 }
             }
@@ -88,8 +92,11 @@
             guard found.isOpen else { return certain }
             return certain
                 + found.guesses.compactMap { guess in
-                    let places = found.folders.map { absolute(guess, in: absolute($0, in: run.folder)) }
-                    return (places.first(where: Disk.holds) ?? places.first { Disk.isFolder(Self.folder(of: $0)) })
+                    let places = found.folders.compactMap { directory(absolute($0, in: run.folder), in: run.folder) }
+                        .map { absolute(guess, in: $0) }
+                    return
+                        (places.first { Disk.holds(File.Path(checking: $0)) }
+                        ?? places.first { Disk.isFolder(File.Path(checking: Self.folder(of: $0))) })
                         .map { Write(path: $0, manner: .guessed) }
                 }
         }

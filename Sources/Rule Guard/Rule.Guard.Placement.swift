@@ -11,6 +11,8 @@
 
     extension Rule.Guard.Placement {
         package static func reason(
+            // swift-linter:disable:next raw concept
+            // REASON: the path a tool call names may be no valid path, and a folder above it may still be a repository
             _ path: Swift.String,
             root: (Swift.String) -> Swift.String? = Self.root,
             ignored: (Swift.String, Swift.String) -> Swift.Bool = Self.ignored
@@ -24,6 +26,8 @@
                 + "record state in a GitHub issue, and propose a change to the shared .gitignore only with its reason."
         }
 
+        // swift-linter:disable:next raw concept
+        // REASON: the path a command places may be no valid path, and a folder above it may still be a repository
         package static func root(_ path: Swift.String) -> Swift.String? { Rule.Shell.ancestor(of: path, holding: ".git") }
 
         package static func ignored(_ root: Swift.String, _ relative: Swift.String) -> Swift.Bool {

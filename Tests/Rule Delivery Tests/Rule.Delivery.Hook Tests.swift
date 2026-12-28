@@ -99,7 +99,7 @@
             @Test func `the record holds the text, its version and whether it was delivered`() throws {
                 let fixture = try Fixture()
                 #expect(fixture.hook { _ in Fixture.served(["sql": Fixture.long]) }.answer(fixture.write()) != nil)
-                #expect(Rule.Shell.Disk.text(fixture.root + "/record") == "sql \(Fixture.version(Fixture.long)) delivered\n")
+                #expect(Rule.Shell.Disk.text(File.Path(checking: fixture.root + "/record")) == "sql \(Fixture.version(Fixture.long)) delivered\n")
                 #expect(try File(try File.Path(fixture.root + "/record")).stat.permissions == .init(rawValue: 0o600))
             }
 
@@ -235,7 +235,7 @@
             @Test func `a tool that writes no file, and a call without its file, are not asked about`() throws {
                 let fixture = try Fixture()
                 let hook = fixture.hook { _ in Fixture.served(["sql": Fixture.long]) }
-                func works(_ tool: Swift.String, _ input: [(Swift.String, JSON)], folder: Swift.String? = nil) -> [Rule.Delivery.Work] {
+                func works(_ tool: Swift.String, _ input: [(Swift.String, JSON)], folder: File.Directory? = nil) -> [Rule.Delivery.Work] {
                     hook.works(.init(session: "s", agent: nil, event: "PreToolUse", tool: tool, input: .object(input), folder: folder))
                 }
                 let file = JSON.string(fixture.scratch.package + "/Sources/Shop/New.swift")
@@ -291,39 +291,39 @@
                 var later = Swift.Duration.zero
                 let store = fixture.hook(now: { Time.Instant.realtime() + later }) { _ in nil }.store
                 #expect(store.first("a", session: "s", agent: nil))
-                store.write("x", store.path("answers", "one.json"))
+                store.write("x", store.file("answers", "one.json"))
                 store.tidy()
                 let day = 86_400
-                let held = { [store.had("a", session: "s", agent: nil), Rule.Shell.Disk.holds(store.path("answers", "one.json"))] }
+                let held = { [store.had("a", session: "s", agent: nil), Rule.Shell.Disk.holds(store.file("answers", "one.json"))] }
                 #expect(held() == [true, true])
                 later = .seconds(13 * day)
                 store.tidy()
                 #expect(held() == [true, true])
                 later = .seconds(15 * day)
-                store.remove(store.path("tidied"))
+                store.remove(store.file("tidied"))
                 store.tidy()
                 #expect(held() == [false, true])
                 later = .seconds(31 * day)
                 store.tidy()
                 #expect(held() == [false, false])
-                store.write("x", store.path("answers", "one.json"))
+                store.write("x", store.file("answers", "one.json"))
                 later = .seconds(62 * day)
-                store.write("", store.path("tidied"))
+                store.write("", store.file("tidied"))
                 later = .seconds(day / 2)
                 store.tidy()
-                #expect(Rule.Shell.Disk.holds(store.path("answers", "one.json")))
+                #expect(Rule.Shell.Disk.holds(store.file("answers", "one.json")))
             }
 
             @Test func `a store where nothing can be written gives nothing back`() throws {
                 let store = Rule.Delivery.Store(root: "/dev/null/x", now: Time.Instant.realtime)
-                #expect(!store.made(store.path("a")))
-                store.write("x", store.path("a"))
+                #expect(!store.made(store.file("a").map(File.Directory.init)))
+                store.write("x", store.file("a"))
                 store.record(.init(id: "a", text: "x", facts: []), isDelivered: true)
-                store.remove(store.path("a"))
+                store.remove(store.file("a"))
                 store.tidy()
                 #expect(!store.first("a", session: "s", agent: nil) && !store.had("a", session: "s", agent: nil))
-                #expect(store.age(store.path("a")) == nil && store.isOlder(store.path("a"), than: .seconds(1)))
-                #expect(Rule.Shell.Disk.text(store.path("a")) == nil)
+                #expect(store.age(store.file("a")) == nil && store.isOlder(store.file("a"), than: .seconds(1)))
+                #expect(Rule.Shell.Disk.text(store.file("a")) == nil)
             }
 
             @Test func `a text is refused only in the version that was turned back`() throws {
@@ -354,7 +354,7 @@
             @Test func `a missing answer is recorded as not delivered`() throws {
                 let fixture = try Fixture()
                 _ = fixture.hook { _ in nil }.answer(fixture.write())
-                #expect(Rule.Shell.Disk.text(fixture.root + "/record") == "unknown \(Fixture.version("")) not delivered\n")
+                #expect(Rule.Shell.Disk.text(File.Path(checking: fixture.root + "/record")) == "unknown \(Fixture.version("")) not delivered\n")
             }
 
             @Test(arguments: [("a-b", "an a b"), ("Fork", "a  fork"), ("fork", "a fork"), ("", "a ")])
@@ -385,7 +385,7 @@
                 let fixture = try Fixture()
                 let hook = fixture.hook { _ in nil }
                 #expect(hook.answer(fixture.bash("ls")) == nil)
-                #expect(!Rule.Shell.Disk.isFolder(fixture.root))
+                #expect(!Rule.Shell.Disk.isFolder(File.Path(checking: fixture.root)))
             }
 
             @Test func `the new text is read from the call of each tool that edits`() throws {
@@ -402,10 +402,10 @@
 
             @Test func `where a folder stands in the place of a file, the store leaves it`() throws {
                 let store = try Fixture().hook { _ in nil }.store
-                for name in ["record", "a"] { #expect(store.made(store.path(name, "inside"))) }
+                for name in ["record", "a"] { #expect(store.made(store.file(name, "inside").map(File.Directory.init))) }
                 store.record(.init(id: "a", text: "x", facts: []), isDelivered: true)
-                store.write("x", store.path("a"))
-                #expect(["record", "a"].allSatisfy { Rule.Shell.Disk.isFolder(store.path($0, "inside")) })
+                store.write("x", store.file("a"))
+                #expect(["record", "a"].allSatisfy { Rule.Shell.Disk.isFolder(store.file($0, "inside")) })
             }
 
             @Test func `the store is in the stated folder, else under the home folder`() {
@@ -417,7 +417,7 @@
                 let fixture = try Fixture()
                 let hook = fixture.hook { _ in nil }
                 _ = hook.answer(fixture.write())
-                #expect(Rule.Shell.Disk.holds(hook.store.path("tidied")))
+                #expect(Rule.Shell.Disk.holds(hook.store.file("tidied")))
             }
 
             @Test func `a host that is silent for all the time it may take is not asked again in the same call`() throws {

@@ -1,5 +1,6 @@
 #if Command
     package import Byte
+    package import File_System
     package import JSON
     internal import Rule
     import Product_Macro
@@ -12,7 +13,7 @@
             package let event: Swift.String?
             package let tool: Swift.String
             package let input: JSON
-            package let folder: Swift.String?
+            package let folder: File.Directory?
         }
     }
 
@@ -31,7 +32,7 @@
                 event: Swift.String(payload["hook_event_name"] as JSON?),
                 tool: Swift.String(payload["tool_name"] as JSON?) ?? "",
                 input: payload["tool_input"],
-                folder: Swift.String(payload["cwd"] as JSON?)
+                folder: Swift.String(payload["cwd"] as JSON?).map { File.Directory(File.Path(checking: $0) ?? "/") }
             )
         }
 

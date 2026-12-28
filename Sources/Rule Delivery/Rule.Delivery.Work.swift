@@ -16,30 +16,32 @@
 
     extension Rule.Delivery.Work {
         package static func written(_ paths: [Swift.String], origins: [Rule.Delivery.Origin]) -> [Self] {
-            var folders: [Swift.String] = []
-            var written: [Swift.String: (origin: Rule.Delivery.Origin, files: [Swift.String])] = [:]
+            var folders: [File.Directory] = []
+            var written: [File.Directory: (origin: Rule.Delivery.Origin, files: [Swift.String])] = [:]
             for path in paths where path.hasPrefix("/") && path.hasSuffix(".swift") {
                 let parts = path.split(separator: "/")
                 guard !parts.contains(where: { [".build", "DerivedData", "checkouts", "SourcePackages"].contains($0) }) else { continue }
-                guard let origin = origin(of: path) ?? origins.filter({ path.hasPrefix($0.root + "/") }).max(by: { $0.root.count < $1.root.count })
+                guard
+                    let origin = origin(of: path)
+                        ?? origins.filter({ path.hasPrefix($0.root.description + "/") })
+                        .max(by: { $0.root.description.count < $1.root.description.count })
                 else { continue }
                 let folder = folder(of: path, under: origin.root)
                 if written[folder] == nil { folders.append(folder) }
                 written[folder, default: (origin, [])].files.append(path)
             }
             return folders.compactMap { folder in
-                written[folder].flatMap { Self($0.files, in: folder, origin: $0.origin) }
+                written[folder].map { Self($0.files, in: folder, origin: $0.origin) }
             }
         }
 
-        private init?(_ files: [Swift.String], in folder: Swift.String, origin: Rule.Delivery.Origin) {
-            guard let root = File.Path(checking: origin.root) else { return nil }
-            let places = files.map { Rule.Checkout.Place(Swift.String($0.dropFirst(folder.count).dropFirst())) }
+        private init(_ files: [Swift.String], in folder: File.Directory, origin: Rule.Delivery.Origin) {
+            let places = files.map { Rule.Checkout.Place(Swift.String($0.dropFirst(folder.description.count).dropFirst())) }
             self.init(
                 checkout: Rule.Checkout(
-                    reading: root,
+                    reading: origin.root.path,
                     repository: origin.repository,
-                    folder: Git.Path(rawValue: Swift.String(folder.dropFirst(origin.root.count).dropFirst())),
+                    folder: Git.Path(rawValue: Swift.String(folder.description.dropFirst(origin.root.description.count).dropFirst())),
                     targets: places.compactMap(\.target),
                     kinds: places.compactMap(\.kind)
                 ),
@@ -47,21 +49,26 @@
             )
         }
 
+        // swift-linter:disable:next raw concept
+        // REASON: a file a command wrote, which may be no valid path and still has a repository above it
         private static func origin(of path: Swift.String) -> Rule.Delivery.Origin? {
             guard let root = Rule.Shell.ancestor(of: path, holding: ".git"), let place = File.Path(checking: root),
                 let repository = Git.Client().origin(containing: place).flatMap(Rule.Delivery.owned)
             else { return nil }
-            return .init(repository: repository, root: root)
+            return .init(repository: repository, root: .init(place))
         }
 
-        private static func folder(of path: Swift.String, under root: Swift.String) -> Swift.String {
+        // swift-linter:disable:next raw concept
+        // REASON: a file a command wrote, which may be no valid path and still has a package above it
+        private static func folder(of path: Swift.String, under directory: File.Directory) -> File.Directory {
+            let root = directory.description
             let inside = path.dropFirst(root.count).split(separator: "/")
             let above = inside.prefix { !Rule.Checkout.Place.holds($0) }
             let place = above.count < inside.count ? ([root] + above.map(Swift.String.init) + ["-"]).joined(separator: "/") : path
             guard let folder = Rule.Shell.ancestor(of: place, holding: "Package.swift"),
-                folder.hasPrefix(root + "/")
-            else { return root }
-            return folder
+                folder.hasPrefix(root + "/"), let package = File.Path(checking: folder)
+            else { return directory }
+            return .init(package)
         }
 
         var name: Swift.String {

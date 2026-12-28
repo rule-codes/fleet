@@ -1,5 +1,6 @@
 #if Command && !os(Windows)
     import Byte
+    import File_System
     import JSON
     import Rule
     import Rule_Guard
@@ -15,7 +16,7 @@
             init() throws { scratch = try Rule.Shell.Scratch() }
 
             private func run(_ arguments: [Swift.String], _ payload: Swift.String) -> Rule.Hook.Outcome {
-                Rule.Guard.Program(home: scratch.home, folder: scratch.package).run(arguments) { payload.utf8.map(Byte.init(bitPattern:)) }
+                Rule.Guard.Program(home: scratch.home, folder: scratch.shop).run(arguments) { payload.utf8.map(Byte.init(bitPattern:)) }
             }
 
             private func payload(_ tool: Swift.String, _ input: [(Swift.String, Swift.String)]) -> Swift.String {
@@ -32,6 +33,24 @@
                 let reason = Swift.String(answer["permissionDecisionReason"] as JSON?)
                 #expect(reason?.hasPrefix("write-guard: `swift package update <name>` moves one package's pin on its own. ") == true)
                 #expect(outcome.status == 0 && outcome.error.isEmpty)
+            }
+
+            @Test(arguments: ["", "a\u{1}b"])
+            func `a folder no file system takes is read as the top, and a write under it is still judged`(folder: Swift.String) {
+                func call(_ tool: Swift.String, _ input: [(Swift.String, Swift.String)]) -> Swift.String {
+                    JSON.object([
+                        ("tool_name", .string(tool)), ("tool_input", .object(input.map { ($0.0, JSON.string($0.1)) })), ("cwd", .string(folder)),
+                    ]).serialize()
+                }
+                #expect(Rule.Hook.Call(call("Write", []).utf8.map(Byte.init(bitPattern:)))?.folder == File.Directory("/"))
+                let manifest = #".package(url: "https://github.com/a/b", revision: "abc"),"#
+                for payload in [
+                    call("Write", [("file_path", "Package.resolved"), ("content", "x")]),
+                    call("Write", [("file_path", "none/Package.swift"), ("content", manifest)]),
+                    call("Bash", [("command", "echo x > Package.resolved")]),
+                ] {
+                    #expect(run(["hook", "PreToolUse"], payload).output.contains("deny"))
+                }
             }
 
             @Test(arguments: ["", "[]", "not JSON", "{}", #"{"tool_name":"Bash"}"#, #"{"tool_name":"Bash","tool_input":{"command":"ls"}}"#])

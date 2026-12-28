@@ -2,13 +2,14 @@
     import Byte
     import Console
     import Environment
+    import File_System
     import Process
     import Process_Current
     import Rule
     import Rule_Guard
     import Rule_Hook
 
-    let program = Rule.Guard.Program(home: Environment.read("HOME") ?? "/", folder: Environment.read("PWD") ?? "/")
+    let program = Rule.Guard.Program(home: Environment.read("HOME") ?? "/", folder: File.Directory(File.Path(checking: Environment.read("PWD") ?? "/") ?? "/"))
     let outcome = program.run(Swift.Array(CommandLine.arguments.dropFirst())) {
         do throws(Console.Input.Error) {
             return try Console.Input.bytes()

@@ -40,7 +40,7 @@
             ])
             func `a repository made by the same command is known`(command: Swift.String, query: Swift.String) throws {
                 let fixture = try Fixture()
-                let works = fixture.hook { _ in nil }.works(fixture.bash(command, in: "/"))
+                let works = fixture.hook { _ in nil }.works(fixture.bash(command, in: .init("/")))
                 #expect(works.map(\.checkout.query).joined() == query)
             }
 
@@ -100,7 +100,7 @@
             ])
             func `a repository is known by its clone or its remote, and by nothing else`(command: Swift.String, query: Swift.String) throws {
                 let fixture = try Fixture()
-                #expect(fixture.hook { _ in nil }.works(fixture.bash(command, in: "/")).map(\.checkout.query).joined() == query)
+                #expect(fixture.hook { _ in nil }.works(fixture.bash(command, in: .init("/"))).map(\.checkout.query).joined() == query)
             }
 
             @Test func `a work is named by its repository and its targets`() throws {
@@ -127,9 +127,13 @@
 
             @Test func `a command that names no folder, and an origin without one, make no work`() throws {
                 let fixture = try Fixture()
-                #expect(fixture.hook { _ in nil }.works(fixture.bash("git -C; echo x > /new/shop/Package.swift", in: "/")).isEmpty)
-                let slug = try #require(Rule.Repository.Slug("coenttb/shop"))
-                #expect(Rule.Delivery.Work.written(["/nowhere/A.swift"], origins: [.init(repository: slug, root: "")]).isEmpty)
+                #expect(fixture.hook { _ in nil }.works(fixture.bash("git -C; echo x > /new/shop/Package.swift", in: .init("/"))).isEmpty)
+                func cloned(into folder: Swift.String) -> [Rule.Delivery.Work] {
+                    let command = "git clone git@github.com:coenttb/shop.git '/new/\(folder)'; echo x > '/new/\(folder)/A.swift'"
+                    return fixture.hook { _ in nil }.works(fixture.bash(command, in: .init("/")))
+                }
+                #expect(cloned(into: "shop").map(\.files) == [["/new/shop/A.swift"]])
+                #expect(cloned(into: "a\tb").isEmpty)
             }
         }
     }

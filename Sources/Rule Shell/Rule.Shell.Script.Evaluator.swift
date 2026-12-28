@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import File_System
     import Rule
 
     extension Rule.Shell.Script {
@@ -48,7 +49,7 @@
                 }
             }
             let known = names.values.flatMap(\.texts).sorted()
-            result.folders = [script.folder] + known.filter { !$0.isEmpty && !$0.hasSuffix(".swift") }
+            result.folders = [script.folder.description] + known.filter { !$0.isEmpty && !$0.hasSuffix(".swift") }
             result.guesses = tokens.compactMap(Self.guess) + (known + script.arguments).filter(Self.isSwift)
             return result
         }

@@ -94,7 +94,7 @@
                 }
                 #expect(Fixture.held(hook.answer(fixture.writes("let a = 1"))) != nil)
                 isChanged = true
-                hook.store.remove(fixture.root + "/answers")
+                hook.store.remove(File.Path(checking: fixture.root + "/answers"))
                 let text = try #require(Fixture.held(hook.answer(fixture.writes("let a = 1"))))
                 #expect(text.contains(Fixture.data) && !text.contains("# a,"))
             }

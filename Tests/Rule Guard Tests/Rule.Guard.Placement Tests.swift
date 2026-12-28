@@ -44,7 +44,7 @@
                 try scratch.make("kept/old.md", "")
                 let folder = scratch.root.path.description + "/kept"
                 try Git.Client().initialize(at: try Path(validating: folder), worktree: .created)
-                let program = Rule.Guard.Program(home: scratch.home, folder: folder)
+                let program = Rule.Guard.Program(home: scratch.home, folder: .init(try File.Path(folder)))
                 func write(_ path: Swift.String) -> Swift.String {
                     let payload = #"{"tool_name":"Write","tool_input":{"file_path":"\#(path)","content":""}}"#
                     return program.run(["hook", "PreToolUse"]) { payload.utf8.map(Byte.init(bitPattern:)) }.output

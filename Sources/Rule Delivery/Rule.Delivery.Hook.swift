@@ -1,5 +1,6 @@
 #if Command && !os(Windows)
     import Cardinal
+    import File_System
     import Guidance
     import JSON
     package import Rule
@@ -37,7 +38,7 @@
         }
 
         func works(_ call: Rule.Hook.Call) -> [Rule.Delivery.Work] {
-            let folder = call.folder ?? "/"
+            let folder = call.folder ?? File.Directory("/")
             switch call.tool {
             case "Write", "Edit", "MultiEdit":
                 return Rule.Delivery.Work.written(call.text("file_path").map { [shell.absolute($0, in: folder)] } ?? [], origins: [])
@@ -68,7 +69,7 @@
         }
 
         private func texts(_ work: Rule.Delivery.Work, call: Rule.Hook.Call) -> [Swift.String] {
-            let present = work.files.map(Rule.Shell.Disk.text)
+            let present = work.files.map { Rule.Shell.Disk.text(File.Path(checking: $0)) }
             let command = present.contains(nil) ? call.text("command") : nil
             return Self.texts(call) + present.compactMap(\.self) + [command].compactMap(\.self)
         }

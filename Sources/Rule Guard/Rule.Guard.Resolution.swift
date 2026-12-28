@@ -16,6 +16,8 @@
         static let written = "Package.resolved is written by SwiftPM, never by hand. " + advice
         static let pinned = "a revision: or exact: requirement pins a dependency. Depend on a branch or a version range. " + advice
 
+        // swift-linter:disable:next raw concept
+        // REASON: the path written may be no valid path, and its last component names the file all the same
         package static func reason(path: Swift.String, old: Swift.String, new: Swift.String) -> Swift.String? {
             if isOutput(path) { return nil }
             let name = Rule.Shell.name(of: path)
@@ -23,6 +25,8 @@
             return Package.Manifest.isFileName(name) && pins(from: old, to: new) ? pinned : nil
         }
 
+        // swift-linter:disable:next raw concept
+        // REASON: the path written may be no valid path, and its components are read all the same
         static func isOutput(_ path: Swift.String) -> Swift.Bool { path.split(separator: "/").contains(".build") }
 
         private static func pins(from old: Swift.String, to new: Swift.String) -> Swift.Bool {

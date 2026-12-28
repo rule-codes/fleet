@@ -26,6 +26,28 @@
                 #expect(Self.codes(name) == ["NOTICE-001"])
             }
 
+            @Test
+            func `a package that only forwards an old name holds nothing of its body and asks for none`() {
+                let tracked: [Git.Path] = ["Sources/Core/Core.swift", "Sources/Core/exports.swift"]
+                let found = Fleet.Repository.Policy.Notices.findings(
+                    in: tracked,
+                    repository: .init(owner: "rule-codes", name: "nist-fips-180-4")
+                ) { path in
+                    path.description == "Sources/Core/exports.swift"
+                        ? "@_exported public import NIST_FIPS_180\n"
+                        : "public import NIST_FIPS_180\n\nextension NIST.FIPS {\n    public typealias `180-4` = `180`\n}\n"
+                }
+                #expect(found.isEmpty)
+            }
+
+            @Test(arguments: [
+                "public import NIST_FIPS_180\n\nextension NIST.FIPS {\n    public static let rounds = 64\n}\n",
+                "extension NIST.FIPS: Sendable {\n}\n",
+            ])
+            func `a package of the body that holds more than a forwarding asks for its notice`(source: Swift.String) {
+                #expect(Self.codes("nist-fips-180", source: source) == ["NOTICE-001"])
+            }
+
             @Test(arguments: [
                 ("unicode-ucd", "Copyright © 1991-2026 Unicode, Inc."),
                 ("ietf-rfc-9110", "Copyright (c) 2022 IETF Trust"),

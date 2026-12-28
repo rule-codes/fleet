@@ -55,7 +55,20 @@
             ran() { echo "✔ Test run with $1 tests in 1 suite passed after 0.1 seconds."; }
             """#
 
+        static let dump = #"""
+            dump() {
+                PATH=${PATH#*:}; export PATH
+                kept="$TMPDIR/dump-$(cat Package*.swift | cksum | tr ' ' -)"
+                if [ ! -e "$kept" ]; then
+                    swift "$@" > "$kept.$$" || exit 1
+                    sed "s|$PWD|@here@|g" "$kept.$$" > "$kept.$$.made"; mv "$kept.$$.made" "$kept"
+                fi
+                sed "s|@here@|$PWD|g" "$kept"; exit 0
+            }
+            """#
+
         private static let swift = """
+            \(dump)
             for word; do
                 case "$last" in --event-stream-output-path) events=$word ;; --filter) filter=$word ;; --test-product) product=$word ;; esac
                 last=$word
@@ -63,7 +76,7 @@
             \(events)
             case "$*" in
                 --version) echo 'Swift version 6.4 (test)'; exit 0 ;;
-                *dump-package*) PATH=${PATH#*:}; export PATH; exec swift "$@" ;;
+                *dump-package*) dump "$@" ;;
                 *--list-tests) verb=list ;;
                 *)
                     verb=${filter#^(}; verb=${verb%%_Tests*}

@@ -160,9 +160,9 @@
         func `a build that writes nothing and has no log says that it wrote nothing`() async throws {
             var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"])
-            try part.stage.write("sleep 60\n", to: "answers/compose")
-            _ = try await part.sweep("--silence", "10")
-            #expect(try part.said("a") == "notrun: the build wrote no output for 10 s: rule: no output for 10 s")
+            try part.stage.write("/bin/sleep 60\n", to: "answers/compose")
+            _ = try await part.sweep("--silence", "20")
+            #expect(try part.said("a") == "notrun: the build wrote no output for 20 s: rule: no output for 20 s")
         }
 
         @Test

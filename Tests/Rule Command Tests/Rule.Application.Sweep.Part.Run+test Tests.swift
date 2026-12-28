@@ -111,12 +111,12 @@
             #expect(try part.results()["slow"]?.attempts?.map(\.kind) == [.shared, .limit])
         }
 
-        @Test(arguments: [("--silence", "sleep 60", "wrote no output for 10 s"), ("--list-timeout", "while true; do echo x; sleep 1; done", "did not end within 10 s")])
+        @Test(arguments: [("--silence", "/bin/sleep 60", "wrote no output for 20 s"), ("--list-timeout", "while true; do echo x; sleep 1; done", "did not end within 20 s")])
         func `a listing that hangs or takes too long leaves every repository without a result`(option: Swift.String, list: Swift.String, reason: Swift.String) async throws {
             var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"])
             try part.stage.write(list, to: "answers/list")
-            _ = try await part.sweep(option, "10")
+            _ = try await part.sweep(option, "20")
             #expect(try part.said("a") == "notrun: listing the tests \(reason)")
         }
 

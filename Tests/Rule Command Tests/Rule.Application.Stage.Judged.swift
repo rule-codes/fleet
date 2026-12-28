@@ -30,6 +30,7 @@
         static let green = "{\"state\": \"green\", \"unpassed\": []}"
 
         private static let swift = #"""
+            \#(Rule.Application.Stage.Tested.dump)
             for word; do
                 case "$last" in
                     --xunit-output) xunit=$word ;;
@@ -47,7 +48,7 @@
             esac
             case "$PWD" in */traits/*) with=both ;; */trait-*) with=${PWD#*/trait-}; with=${with%%/*} ;; esac
             case "$*" in
-                *dump-package*) PATH=${PATH#*:}; export PATH; exec swift "$@" ;;
+                *dump-package*) dump "$@" ;;
                 "build --build-tests"*) verb=tests ;; build*) verb=build ;; "test list"*) verb=list ;; *) verb=run ;;
             esac
             answers=$TMPDIR/answers

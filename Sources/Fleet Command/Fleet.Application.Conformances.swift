@@ -127,16 +127,12 @@
             Process.Exit.normal(code)
         }
 
-        private func checked() async throws(Fleet::Fleet.Error) -> Swift.Int32 {
-            let root = try Self.absolute(".")
-            let manifest = Fleet::Fleet.Counted.Manifest(
-                try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("Package.swift"))
-            )
-            guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
+        private static func sources(of manifest: Fleet::Fleet.Counted.Manifest, at root: Swift.String, traits: Swift.Set<Swift.String>) throws(Fleet::Fleet.Error)
+            -> (targets: [Target], whole: Fleet::Fleet.Conformance.Reading, syntactic: [File.Path])
+        {
             var targets: [Target] = []
             var whole = Fleet::Fleet.Conformance.Reading()
             var syntactic: [File.Path] = []
-            let traits = Swift.Set(try await Self.traits(of: root))
             for file in try Fleet.Application.Allocations.swiftFiles(under: "\(root)/Sources") {
                 let path = try Fleet.Application.Compose.path(Fleet.Application.Traps.relative(file, to: root))
                 let reading = Fleet::Fleet.Conformance.Reading(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)), file: path, traits: traits)
@@ -154,6 +150,30 @@
                 }
                 targets.append(.init(library: library, reading: reading, files: files))
             }
+            return (targets, whole, syntactic)
+        }
+
+        private static func empty(_ package: Swift.String, json: Swift.Bool) {
+            if json {
+                print(JSON.object([("package", .string(package)), ("state", .string("empty")), ("types", .number(0))]).serialize())
+            } else {
+                print("empty: \(package) has no public struct or enum with a value")
+            }
+        }
+
+        private func checked() async throws(Fleet::Fleet.Error) -> Swift.Int32 {
+            let root = try Self.absolute(".")
+            let manifest = Fleet::Fleet.Counted.Manifest(
+                try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("Package.swift"))
+            )
+            guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
+            var (targets, whole, syntactic) = try Self.sources(of: manifest, at: root, traits: [])
+            guard targets.contains(where: { !$0.reading.resolved.isEmpty }) else {
+                Self.empty(package, json: json)
+                return 0
+            }
+            let traits = Swift.Set(try await Self.traits(of: root))
+            if !traits.isEmpty { (targets, whole, syntactic) = try Self.sources(of: manifest, at: root, traits: traits) }
             let libraries = targets.map { (reading: $0.reading, module: $0.module) }
             targets = targets.map { target in
                 var reading = target.reading
@@ -178,11 +198,7 @@
                 }
             }
             guard !questions.isEmpty || !unasked.isEmpty else {
-                if json {
-                    print(JSON.object([("package", .string(package)), ("state", .string("empty")), ("types", .number(0))]).serialize())
-                } else {
-                    print("empty: \(package) has no public struct or enum with a value")
-                }
+                Self.empty(package, json: json)
                 return 0
             }
             try Fleet.Application.Allocations.create("\(build)/conformances")

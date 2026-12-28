@@ -42,7 +42,7 @@
             let steps = Fleet.Application.Test.steps(manifest: ".testTarget(name: \"A Tests\")", tests: false, forked: forked)
             let test = try #require(steps.last?.arguments)
             #expect(test.first == "test")
-            #expect(test.suffix(2) == ["--experimental-maximum-parallelization-width", "\(2 * Swift.Int(clamping: CPU.Logical.count.underlying))"])
+            #expect(test.suffix(2) == ["--experimental-maximum-parallelization-width", "\(Swift.Int(clamping: CPU.Logical.count.underlying))"])
         }
 
         @Test func `on Windows each package is resolved first and built in a short folder by the native build system`() {

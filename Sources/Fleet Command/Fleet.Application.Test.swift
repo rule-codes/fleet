@@ -138,7 +138,7 @@
             return steps
         }
 
-        package static var width: Swift.Int { 2 * Swift.Int(clamping: CPU.Logical.count.underlying) }
+        package static var width: Swift.Int { Swift.Int(clamping: CPU.Logical.count.underlying) }
 
         package static func bound(_ width: Swift.Int = Fleet.Application.Test.width) -> [Swift.String] {
             ["--experimental-maximum-parallelization-width", "\(width)"]

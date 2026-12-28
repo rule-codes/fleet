@@ -38,7 +38,19 @@
     }
 
     extension Fleet.Trap.Index {
-        func witnesses(_ name: Swift.String, on type: Swift.String) -> [Swift.String] {
+        func witnesses(of requirement: Swift.String, on type: Swift.String) -> [Swift.String] {
+            guard let name = spelled[requirement] else { return declarations[requirement].map { witnesses($0.name, on: type) } ?? [] }
+            return alike(requirement, Self.members(spellings[name] ?? [], of: type)).sorted()
+        }
+
+        func witnesses(_ name: Swift.String, on type: Swift.String) -> [Swift.String] { Self.members(named[name] ?? [], of: type).sorted() }
+
+        private func alike(_ requirement: Swift.String, _ members: [Swift.String]) -> [Swift.String] {
+            let same = members.filter { taken[$0] == taken[requirement] }
+            return same.isEmpty ? members : same
+        }
+
+        private static func members(_ usrs: Swift.Set<Swift.String>, of type: Swift.String) -> [Swift.String] {
             guard type.hasPrefix("$s") else { return [] }
             var mangled = type.dropFirst(2)
             while let last = mangled.last, last == "D" || last == "z" || last == "m" { mangled = mangled.dropLast() }
@@ -47,7 +59,7 @@
                 if let bound = mangled.firstRange(of: marker) { mangled = mangled[..<mangled.index(after: bound.lowerBound)] }
             }
             let prefix = "s:\(mangled)"
-            return (named[name] ?? []).filter { $0.hasPrefix(prefix) }.sorted()
+            return usrs.filter { $0.hasPrefix(prefix) }
         }
 
         private struct Scope {
@@ -133,11 +145,7 @@
             guard let name = spelled[requirement], let known = spellings[name] else { return [] }
             let owners = protocols.filter { requirement.hasPrefix($0) }
             let types = owners.reduce(into: owners) { $0.formUnion(conformers[$1] ?? []) }
-            return types.flatMap { type in
-                let members = known.filter { $0.hasPrefix(type) }
-                let same = members.filter { taken[$0] == taken[requirement] }
-                return same.isEmpty ? members : same
-            }.sorted()
+            return types.flatMap { type in alike(requirement, known.filter { $0.hasPrefix(type) }) }.sorted()
         }
 
         private static func visible(_ node: Fleet.Trap.Node) -> Swift.Bool {
@@ -162,7 +170,7 @@
             if !node.implicit, node["body"] != nil || node.all("accessors").contains(where: { !$0.implicit && $0["body"] != nil }) { bodied.insert(usr) }
             if node.kind == "func_decl" || node.kind == "subscript_decl" || node.kind == "constructor_decl" {
                 spelled[usr] = Self.spelled(node)
-                taken[usr] = (node["params"]?.all("params") ?? []).map { $0.texts["interface_type"] ?? "" }
+                taken[usr] = (node.kind == "subscript_decl" ? [node] : node["params"]?.all("params") ?? []).map { $0.texts["interface_type"] ?? "" }
                 if !scope.protocolMembers { spellings[Self.spelled(node), default: []].insert(usr) }
             }
             if !scope.protocolMembers, node.kind != "accessor_decl" { named[node.name, default: []].insert(usr) }

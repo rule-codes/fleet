@@ -41,6 +41,11 @@
             {
                 return inner
             }
+            if sign == "init", Self.labels(bare) == ["clamping"], Self.callee(bare)?.reference.map({ Fleet.Trap.Standard.declares($0.usr) }) ?? false,
+                let inner = interval(arguments[0], facts)
+            {
+                return inner.clipped(whole)
+            }
             if arguments.count == 2, ["&", "|", "^"].contains(sign), let left = interval(arguments[0], facts), let right = interval(arguments[1], facts),
                 let result = left.masked(sign, right), result.within(whole)
             {

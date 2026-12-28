@@ -18,6 +18,7 @@
             package var configuration: Swift.String
             package var rounds: Swift.Int
             package var deadline: Swift.Int
+            package var single: Swift.Int
             package var untested: [Swift.String]
             package var untraited: [Swift.String]
             package var defaults: Swift.Bool
@@ -38,6 +39,7 @@
                 configuration: Swift.String = "debug",
                 rounds: Swift.Int = 16,
                 deadline: Swift.Int = 18000,
+                single: Swift.Int = 6000,
                 untested: [Swift.String] = [],
                 untraited: [Swift.String] = [],
                 defaults: Swift.Bool = false,
@@ -57,6 +59,7 @@
                 self.configuration = configuration
                 self.rounds = rounds
                 self.deadline = deadline
+                self.single = single
                 self.untested = untested
                 self.untraited = untraited
                 self.defaults = defaults
@@ -95,7 +98,8 @@
                     part, platform, tests and test_seconds; <work>/timing.json; and copies of both named for the part, with \
                     <work>/toolchain-<part>.json, the swift --version line and --image. States: green, red, excepted, \
                     offplatform (this platform is not one of the repository's), notbuilt (a repository it depends on does not compile) and notrun (the part ended first). The part \
-                    ends at --deadline seconds after its start. A build of more than one tested repository has two thirds of the time left, \
+                    ends at --deadline seconds after its start. A part that tests one repository cannot be divided further: it ends at \
+                    --single-deadline where that is later, and one run of its tests may then take half of that. A build of more than one tested repository has two thirds of the time left, \
                     so that one that does not end is divided while there is time to build its halves. A build, listing or test run that writes no output for \
                     --silence seconds is stopped; a repository whose tests hang this way is red, and its detail names \
                     the last test that started. With --container, the part runs in that Docker image (with libsqlite3-dev and curl) at the same paths, with --image the image's \
@@ -114,6 +118,12 @@
                 Command::Command.Option(\.configuration, name: .long(.literal("configuration")), placeholder: "debug|release", help: .init(abstract: "The build configuration (default: debug)."))
                 Command::Command.Option(\.rounds, name: .long(.literal("rounds")), placeholder: "count", help: .init(abstract: "The builds compose may try (default: 16)."))
                 Command::Command.Option(\.deadline, name: .long(.literal("deadline")), placeholder: "seconds", help: .init(abstract: "The seconds the part may take (default: 18000)."))
+                Command::Command.Option(
+                    \.single,
+                    name: .long(.literal("single-deadline")),
+                    placeholder: "seconds",
+                    help: .init(abstract: "The seconds a part that tests one repository may take, where later than --deadline (default: 6000).")
+                )
                 Command::Command.Option<Self, Swift.String>.Many(
                     \.untested,
                     name: .long(.literal("without-tests")),
@@ -186,6 +196,15 @@
     }
 
     extension Fleet.Application.Sweep.Part {
+        package func allowed(repositories: Swift.Int) -> Self {
+            guard repositories == 1, single > deadline else { return self }
+            var allowed = self
+            allowed.deadline = single
+            allowed.chunkTimeout = Swift.max(chunkTimeout, single / 2)
+            allowed.alone = Swift.max(alone, single / 2)
+            return allowed
+        }
+
         package static func names(_ values: [Swift.String]) -> [Swift.String] {
             values.flatMap { $0.split(whereSeparator: \.isWhitespace).map(Swift.String.init) }
         }

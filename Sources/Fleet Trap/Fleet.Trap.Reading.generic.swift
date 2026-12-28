@@ -88,7 +88,7 @@
                     for part in receivers + arguments.filter({ !total || $0.kind == "inout_expr" }) { test(part, &facts) }
                 }
                 if declaration.requirement {
-                    let witnesses = index.witnesses(declaration.name, on: subject)
+                    let witnesses = index.witnesses(of: usr, on: subject)
                     if let start = node.start, let end = node.end, !witnesses.isEmpty {
                         pass(node, declaration.name, witnesses, arguments, receivers.first, facts, start, end)
                     } else {
@@ -288,6 +288,7 @@
             }
             if labels.contains("unsafeUninitializedCapacity") { add(.unseen, node, "memory the closure fills") }
             if node.type == "$sSJD", arguments.first?.type == "$sSSD" { add(.precondition, node, "the string may hold other than one character", shown: open(arguments[0], facts)) }
+            if let type, labels == ["clamping"], let value = values[0] { return value.clipped(type) }
             guard let type, arguments.count == 1, labels.first == "" else { return type }
             let source = arguments[0].type
             if Self.abstract(source) {

@@ -123,7 +123,7 @@
             }
             if let declaration = index.declarations[reference.usr] {
                 if declaration.requirement {
-                    let witnesses = index.witnesses(declaration.name, on: node["base"]?.type ?? "")
+                    let witnesses = index.witnesses(of: reference.usr, on: node["base"]?.type ?? "")
                     if let start = node.start, let end = node.end, !witnesses.isEmpty {
                         pass(node, declaration.name, witnesses, [], node["base"], facts, start, end)
                     }
@@ -327,7 +327,9 @@
                 if upper.hasPrefix("\(lower)+") { return true }
                 if facts.isBelow(lower, upper) { return true }
             }
-            return false
+            let bare = Self.bare(high)
+            guard let callee = Self.callee(bare)?.reference, callee.name == "max", Fleet.Trap.Standard.declares(callee.usr) else { return false }
+            return Self.arguments(bare).contains { ordered(low, $0, facts) }
         }
 
         static func literal(_ node: Fleet.Trap.Node) -> Fleet.Trap.Interval? {

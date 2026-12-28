@@ -106,6 +106,8 @@
                 #expect(!Lower.isOlder(Git.Object.ID(rawValue: a.new), than: pin, in: fixture.checkout, git: git))
                 #expect(!Lower.isOlder(Git.Object.ID(rawValue: Self.head), than: pin, in: fixture.checkout, git: git))
                 #expect(!Lower.isOlder(nil, than: pin, in: fixture.checkout, git: git))
+                let gone = Rule.Compare.Pins.Pin(checkout: "gone", revision: pin.revision)
+                #expect(!Lower.isOlder(Git.Object.ID(rawValue: a.new), than: gone, in: fixture.checkout, git: git))
             }
 
             @Test

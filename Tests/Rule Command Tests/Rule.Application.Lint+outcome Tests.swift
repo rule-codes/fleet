@@ -397,6 +397,22 @@
             }
 
             @Test
+            func `an added function is looked up in census, and a census that does not answer fails no lint`() async throws {
+                let stage = try Stage()
+                let root = stage.root
+                try stage.tool("curl", "echo 'curl: (22) 404' >&2; exit 22")
+                await #expect(processExitsWith: .success) { [root = root as Swift.String] in
+                    try Stage.enter(root)
+                    let bench = try await Bench.made()
+                    let resolved = Rule.Application.Lint.Lower.Test.resolved
+                    try bench.stage.write(resolved, to: "lens/Package.resolved")
+                    try bench.stage.write(Rule.Application.Lint.Lower.Test.added, to: "lens/Sources/Lens/Added.swift")
+                    #expect(try await bench.lint() == 0)
+                    #expect(bench.lines.contains { $0.hasPrefix("rule codes lint: compare with lower packages: nothing was compared: UNMEASURED: census did not answer: ") })
+                }
+            }
+
+            @Test
             func `--rule without --fix is refused, and its names lose the white space around them`() {
                 #expect(throws: Rule.Error.configuration("--rule goes with --fix")) { try Lint.named("a", fix: false, rules: false) }
                 #expect(throws: Rule.Error.configuration("--rule goes with --fix")) { try Lint.named("a", fix: true, rules: true) }

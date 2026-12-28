@@ -547,6 +547,8 @@
                 #expect(results.last == "gamma notrun: it takes \(Compose.Reading.unreadable)")
                 _ = try await fleet.stage.run("compose", "alpha", "beta", "gamma", "--build", "--with-tests", "beta")
                 #expect(try fleet.results == ["beta green: it builds; its tests were not run"])
+                _ = try await fleet.stage.run("compose", "beta", "gamma", "--build", exit: 1)
+                #expect(try fleet.results == ["beta green: it builds; its tests were not run", "gamma notrun: it takes \(Compose.Reading.unreadable)"])
             }
 
             @Test

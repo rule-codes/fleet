@@ -14,6 +14,7 @@
             repository: Rule::Rule.Repository.Slug,
             contents: (Git.Path) -> Swift.String?
         ) -> [Rule.Repository.Policy.Index.Finding] {
+            let kept = Swift.Dictionary(tracked.map { ($0.description, $0) }, uniquingKeysWith: { first, _ in first })
             let paths = tracked.map(\.description)
             let roots = paths.filter { $0.hasSuffix("/Package.swift") }.map { Swift.String($0.dropLast("Package.swift".count)) }
             let sources = paths.filter { $0.hasSuffix(".swift") && !$0.hasSuffix("Package.swift") }
@@ -22,9 +23,9 @@
                 let root = roots.filter { path.hasPrefix($0) }.max { $0.count < $1.count } ?? ""
                 let relative = path.dropFirst(root.count)
                 guard relative.hasPrefix("Sources/") || relative.hasPrefix("Tests/") else { continue }
-                let lines = read(path, contents).split(whereSeparator: \.isNewline)
+                let lines = (kept[path].flatMap(contents) ?? "").split(whereSeparator: \.isNewline)
                 for body in Rule.Repository.Policy.Body.all where evidence[root]?[body] == nil {
-                    if root.isEmpty, relative.hasPrefix("Sources/"), body.covers(repository.name) {
+                    if root.isEmpty, relative.hasPrefix("Sources/"), body.covers(repository) {
                         evidence[root, default: [:]][body] = "a package of the body"
                     } else if relative.hasPrefix("Sources/"), body.named(by: relative) {
                         evidence[root, default: [:]][body] = "`\(path)`"
@@ -34,7 +35,7 @@
                 }
             }
             return evidence.keys.sorted().flatMap { root in
-                let notice = [root + file, file].first(where: paths.contains).map { read($0, contents) } ?? ""
+                let notice = [root + file, file].lazy.compactMap { kept[$0] }.first.flatMap(contents) ?? ""
                 return Rule.Repository.Policy.Body.all.compactMap { body -> Rule.Repository.Policy.Index.Finding? in
                     guard let found = evidence[root]?[body], !notice.contains(body.marker) else { return nil }
                     let text = body.notice == nil ? "whose text rule.codes has not read, at \(body.address)" : "read at \(body.address)"
@@ -45,14 +46,6 @@
                         refuses: false
                     )
                 }
-            }
-        }
-
-        static func read(_ path: Swift.String, _ contents: (Git.Path) -> Swift.String?) -> Swift.String {
-            do throws(Git.Path.Error) {
-                return contents(try Git.Path(path)) ?? ""
-            } catch {
-                return ""
             }
         }
     }

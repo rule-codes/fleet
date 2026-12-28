@@ -6,7 +6,8 @@
 
         static let first = 5378
 
-        public func covers(_ repository: Swift.String) -> Swift.Bool {
+        public func covers(_ slug: Rule::Rule.Repository.Slug) -> Swift.Bool {
+            let repository = slug.name
             guard let prefix, repository.hasPrefix(prefix), !Self.series.contains(repository), !repository.hasSuffix("-publications") else { return false }
             guard self == Self.ietf else { return true }
             return Self.isLicensed(repository.dropFirst(prefix.count))

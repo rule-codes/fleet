@@ -10,8 +10,9 @@
 
         static let limit = 10
 
-        public static func covers(_ repository: Swift.String) -> Swift.Bool {
-            repository.split(separator: "-").first.map { bodies.contains(Swift.String($0)) && repository.contains("-") } ?? false
+        public static func covers(_ repository: Rule::Rule.Repository.Slug) -> Swift.Bool {
+            let name = repository.name
+            return name.split(separator: "-").first.map { bodies.contains(Swift.String($0)) && name.contains("-") } ?? false
         }
 
         public static func found(in text: Swift.String) -> [Swift.String] {

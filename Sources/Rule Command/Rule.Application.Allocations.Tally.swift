@@ -7,10 +7,8 @@
         struct Tally: Sendable {
             var counted = 0
             var over = 0
-            var hand = 0
-            var failed: [Swift.String: Swift.Int] = [:]
+            var missing: [Swift.String] = []
             var absent = 0
-            var written = 0
             var recorded = 0
             var unwritten: [Swift.String] = []
             var compared = 0
@@ -20,20 +18,12 @@
     }
 
     extension Rule.Application.Allocations.Tally {
-        var toolFailed: Swift.Int { failed.values.reduce(0, +) }
-
-        var uncounted: Swift.Int { hand + toolFailed + written }
+        func missing(by cause: Rule::Rule.Counted.Refusal.Cause) -> [Swift.String] {
+            missing.filter { Rule::Rule.Counted.Refusal.Cause(reason: $0) == cause }
+        }
 
         mutating func take(uncounted reason: Swift.String, recorded isRecorded: Swift.Bool) {
-            guard !isRecorded else {
-                recorded += 1
-                return
-            }
-            switch Rule::Rule.Counted.Refusal.Cause(reason: reason) {
-            case .hand: hand += 1
-            case .written: written += 1
-            case .tool: failed[reason, default: 0] += 1
-            }
+            if isRecorded { recorded += 1 } else { missing.append(reason) }
         }
 
         mutating func take(_ original: Rule::Rule.Counted.Original?) {
@@ -56,7 +46,7 @@
             case .failed: "notrun"
             case .stopped: "red"
             case .notbuilt: "notbuilt"
-            case .ran: unwritten.isEmpty ? "\(Rule::Rule.Counted.State(counted: counted, over: over, uncounted: uncounted))" : "red"
+            case .ran: unwritten.isEmpty ? "\(Rule::Rule.Counted.State(counted: counted, over: over, uncounted: missing.count))" : "red"
             }
         }
 
@@ -86,12 +76,13 @@
                     line = "empty: no public call of \(package) was counted\(reasoned), \(absent) public declarations are not on this platform"
 
                 default:
-                    let reasons = failed.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
-                    let tool = toolFailed == 0 ? "" : " (\(reasons))"
-                    let lost = unwritten.isEmpty ? "" : ", \(written) with a hand-written call and no count (\(unwritten[0]))"
+                    let failed = missing(by: .tool)
+                    let reasons = Swift.Dictionary(grouping: failed) { $0 }.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value.count)" }.joined(separator: ", ")
+                    let tool = failed.isEmpty ? "" : " (\(reasons))"
+                    let lost = unwritten.first.map { ", \(missing(by: .written).count) with a hand-written call and no count (\($0))" } ?? ""
                     line =
-                        "red: \(counted) calls counted, \(over) over, \(uncounted) public declarations not counted without a recorded reason: "
-                        + "\(hand) to count by hand, \(toolFailed) the tool failed on\(tool)\(lost)\(reasoned)"
+                        "red: \(counted) calls counted, \(over) over, \(missing.count) public declarations not counted without a recorded reason: "
+                        + "\(missing(by: .hand).count) to count by hand, \(failed.count) the tool failed on\(tool)\(lost)\(reasoned)"
                 }
             }
             return revision.map { "\(line); \(package) \($0.text)" } ?? line

@@ -27,7 +27,7 @@
     }
 
     extension Rule.Application.Break.Trial {
-        typealias Regions = (all: [Rule::Rule.Coverage.Region], unrun: [Rule::Rule.Coverage.Region], processor: Swift.Duration)
+        typealias Regions = (all: [Rule::Rule.Coverage.Region], unrun: [Rule::Rule.Coverage.Region], processor: Rule.Application.Break.Spent)
         typealias Unrun = (found: [Rule::Rule.Break.Unrun], judged: Rule::Rule.Reason.Judged)
         typealias Runner = (path: Swift.String, place: Swift.String, skipped: [Rule::Rule.Limits.Test], seconds: Swift.Int, capped: Swift.Bool)
 
@@ -61,16 +61,14 @@
         }
 
         func changes(since commit: Swift.String) async throws(Rule::Rule.Error) -> Rule::Rule.Break.Changes {
-            let diff = try await Rule.Application.Sweep.Lint.run([
-                "git", "-C", root, "-c", "core.quotepath=false", "diff", "--merge-base", "--no-color", "--no-ext-diff", "--relative", "-U0",
-                commit, "--", ".",
-            ])
-            guard diff.code == 0 else { throw .unmeasured("cannot compare the checkout with \(commit): \(diff.err)") }
-            let untracked = try await Rule.Application.Sweep.Lint.run([
-                "git", "-C", root, "-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard", "--", ".",
-            ])
-            guard untracked.code == 0 else { throw .unmeasured("cannot list the new files: \(untracked.err)") }
-            return .init(diff: diff.out, untracked: untracked.out.split(separator: "\n").map(Swift.String.init))
+            func git(_ arguments: [Swift.String]) async throws(Rule::Rule.Error) -> Swift.String {
+                let run = try await Rule.Application.Sweep.Lint.run(["git", "-C", root, "-c", "core.quotepath=false"] + arguments + ["--", "."])
+                guard run.code == 0 else { throw .unmeasured("cannot compare the checkout with \(commit): \(run.err)") }
+                return run.out
+            }
+            let diff = try await git(["diff", "--merge-base", "--no-color", "--no-ext-diff", "--relative", "-U0", commit])
+            let untracked = try await git(["ls-files", "--others", "--exclude-standard"])
+            return .init(diff: diff, untracked: untracked.split(separator: "\n").map(Swift.String.init))
         }
 
         func narrowed(_ regions: Regions) -> Regions {
@@ -109,25 +107,27 @@
             }
         }
 
-        private func module(of file: Swift.String) -> Swift.String {
+        func module(of file: Swift.String) -> Swift.String {
             libraries.filter { "\(root)/\(file)".hasPrefix("\($0.directory)/") }.max { $0.directory.count < $1.directory.count }?.target ?? ""
         }
 
         func tried(_ regions: [Rule::Rule.Coverage.Region]) async throws(Rule::Rule.Error) -> Rule.Application.Break.Outcome {
-            let copy = "\(build)/break/\(root.split(separator: "/").last ?? "package")"
+            let copy = "\(build)/break/\(Rule.Application.Allocations.basename(root))"
             let read = read()
             let every = read.flatMap(\.source.breaks)
             let found = every.filter { candidate in
                 (candidate.kind == .body) == bodies && (!exported || candidate.isPublic) && (changes.map(candidate.isOn) ?? true)
             }
-            var left = Swift.Dictionary(uniqueKeysWithValues: Rule::Rule.Break.chosen(found, in: regions).enumerated().map { ($0.offset, $0.element) })
+            var left = Rule::Rule.Break.chosen(found, in: regions).enumerated().reduce(into: [Swift.Int: Rule::Rule.Break]()) { $0[$1.offset] = $1.element }
             var outcome = Rule.Application.Break.Outcome()
+            outcome.breaks = left.count
             outcome.judged = .init(reasons.filter { $0.claim == .unnoticeable }, at: Swift.Set(every.map(\.place)))
             try await prepare(copy)
             let release = try await built(left, read, in: copy, .release)
             outcome.builds = release.builds
             outcome.building = release.processor
             outcome.refused = release.refused.sorted().compactMap { left.removeValue(forKey: $0) }
+            outcome.tried = left.count
             let first = try await judged(left, in: copy, .release)
             outcome.running = first.processor
             outcome.unsteady = first.unsteady.map { ($0, .release) }
@@ -159,7 +159,7 @@
             return outcome
         }
 
-        typealias Built = (refused: Swift.Set<Swift.Int>, builds: Swift.Int, processor: Swift.Duration)
+        typealias Built = (refused: Swift.Set<Swift.Int>, builds: Swift.Int, processor: Rule.Application.Break.Spent)
 
         private func built(
             _ breaks: [Swift.Int: Rule::Rule.Break],
@@ -168,21 +168,21 @@
             _ configuration: Rule.Application.Test.Limits.Configuration
         ) async throws(Rule::Rule.Error) -> Built {
             var left = breaks
-            var built: Built = ([], 0, .zero)
+            var refused: Swift.Set<Swift.Int> = []
+            var builds: [Rule.Application.Break.Spent] = []
             while true {
                 let byFile = Dictionary(grouping: left, by: \.value.file)
                 for (file, source) in read {
-                    let own = Swift.Dictionary(uniqueKeysWithValues: (byFile[file] ?? []).map { ($0.key, $0.value) })
+                    let own = (byFile[file] ?? []).reduce(into: [Swift.Int: Rule::Rule.Break]()) { $0[$1.key] = $1.value }
                     try Rule.Application.Compose.write(source.written(own), at: "\(copy)/\(file)")
                 }
                 let compiled = try await compile(copy, configuration)
-                built.builds += 1
-                built.processor += compiled.processor
-                if compiled.code == 0 { return built }
-                let refused = Rule::Rule.Break.refused(compiled.output, root: copy, breaks: left)
-                guard !refused.isEmpty else { throw .unmeasured("the broken copy does not build, and no break is the cause:\n\(Self.tail(compiled.output))") }
-                built.refused.formUnion(refused)
-                for number in refused { left.removeValue(forKey: number) }
+                builds.append(compiled.processor)
+                if compiled.code == 0 { return (refused, builds.count, builds.reduce(.zero, +)) }
+                let found = Rule::Rule.Break.refused(compiled.output, root: copy, breaks: left)
+                guard !found.isEmpty else { throw .unmeasured("the broken copy does not build, and no break is the cause:\n\(Self.tail(compiled.output))") }
+                refused.formUnion(found)
+                for number in found { left.removeValue(forKey: number) }
             }
         }
 
@@ -211,8 +211,8 @@
         private func compile(
             _ copy: Swift.String,
             _ configuration: Rule.Application.Test.Limits.Configuration
-        ) async throws(Rule::Rule.Error) -> (code: Swift.Int, output: Swift.String, processor: Swift.Duration) {
-            var processor = Swift.Duration.zero
+        ) async throws(Rule::Rule.Error) -> (code: Swift.Int, output: Swift.String, processor: Rule.Application.Break.Spent) {
+            var processor = Rule.Application.Break.Spent.zero
             for directory in try directories {
                 let command = ["swift"] + configuration.build + ["--package-path", "\(copy)/\(directory)"]
                 let built = try await Rule.Application.Break.Timed.run(command, times: "\(copy)/times")
@@ -242,13 +242,13 @@
         ) async throws(Rule::Rule.Error) -> Judged {
             let runners = try await steady(try runners(in: copy, configuration), in: copy, configuration)
             let start = Swift.ContinuousClock.now
-            let longest = runners.map(\.seconds).max() ?? Rule::Rule.Limits.runaway
-            let whole = try await Self.run(nil, runners, seconds: longest, clock: Self.longest + longest, times: "\(copy)/times")
+            let longest = runners.map(\.seconds).reduce(Rule::Rule.Limits.runaway, Swift.max)
+            let whole = try await Self.run(nil, runners, seconds: longest, clock: Self.clock(beside: longest), times: "\(copy)/times")
             guard whole.verdict == .unnoticed else { throw .unmeasured("the tests fail in the \(configuration.rawValue) copy with every break switched off") }
             var processor = whole.processor
             var verdicts: [Swift.Int: Rule.Application.Break.Verdict] = [:]
-            let seconds = 2 + 5 * Swift.Int(whole.processor.components.seconds + 1)
-            let clock = 20 + 3 * Swift.Int((Swift.ContinuousClock.now - start).components.seconds + 1)
+            let seconds = 2 + 5 * whole.processor.seconds
+            let clock = try Self.clock(after: start.duration(to: .now))
             let ordered = breaks.sorted { $0.key < $1.key }
             let runs: [Swift.Result<Run, Rule::Rule.Error>] = await Async.Fanout(jobs: 4).map(ordered) { entry in
                 do throws(Rule::Rule.Error) {
@@ -269,9 +269,9 @@
             return (verdicts, processor, runners.flatMap(\.skipped))
         }
 
-        typealias Judged = (verdicts: [Swift.Int: Rule.Application.Break.Verdict], processor: Swift.Duration, unsteady: [Rule::Rule.Limits.Test])
+        typealias Judged = (verdicts: [Swift.Int: Rule.Application.Break.Verdict], processor: Rule.Application.Break.Spent, unsteady: [Rule::Rule.Limits.Test])
 
-        typealias Run = (verdict: Rule.Application.Break.Verdict, processor: Swift.Duration)
+        typealias Run = (verdict: Rule.Application.Break.Verdict, processor: Rule.Application.Break.Spent)
 
         static func run(
             _ number: Swift.Int?,
@@ -282,7 +282,7 @@
             events: Swift.String? = nil
         ) async throws(Rule::Rule.Error) -> Run {
             defer { Rule.Application.Sweep.remove(times) }
-            var processor = Swift.Duration.zero
+            var processor = Rule.Application.Break.Spent.zero
             for runner in runners {
                 let program =
                     [
@@ -353,7 +353,7 @@
                 )
             } else {
                 tell(
-                    "\(regions.unrun.count) of \(regions.all.count) stretches never ran, \(unrun.found.count) of them not inside another, \(reasoned) of those with a reason that counts; the build and run with coverage used \(Rule::Rule.Limits.spelled(regions.processor)) of processor time"
+                    "\(regions.unrun.count) of \(regions.all.count) stretches never ran, \(unrun.found.count) of them not inside another, \(reasoned) of those with a reason that counts; the build and run with coverage used \(regions.processor.spelled) of processor time"
                 )
             }
         }
@@ -402,11 +402,10 @@
                 }
             }
             show(outcome.judged, json: json)
-            let tried = outcome.unnoticed.count + outcome.reasoned.count + outcome.noticed + outcome.stopped
             if json {
                 print(
                     JSON.object([
-                        ("breaks", .number(tried + outcome.refused.count)), ("refused", .number(outcome.refused.count)), ("tried", .number(tried)),
+                        ("breaks", .number(outcome.breaks)), ("refused", .number(outcome.refused.count)), ("tried", .number(outcome.tried)),
                         ("noticed", .number(outcome.noticed)), ("stopped", .number(outcome.stopped)), ("unnoticed", .number(outcome.unnoticed.count)),
                         ("reasoned", .number(outcome.reasoned.count)),
                         ("builds", .number(outcome.builds)), ("build processor", .number(outcome.building.milliseconds)),
@@ -418,7 +417,7 @@
                 )
             } else {
                 tell(
-                    "\(tried + outcome.refused.count) breaks: \(outcome.refused.count) refused by the compiler, \(outcome.noticed) noticed, \(outcome.stopped) stopped by a limit, \(outcome.unnoticed.count) unnoticed, \(outcome.reasoned.count) with a reason that counts; \(outcome.builds) builds used \(Rule::Rule.Limits.spelled(outcome.building)) of processor time, the runs \(Rule::Rule.Limits.spelled(outcome.running)); \(outcome.debug.noticed) were noticed only in a debug build, which used \(Rule::Rule.Limits.spelled(outcome.debug.building + outcome.debug.running))"
+                    "\(outcome.breaks) breaks: \(outcome.refused.count) refused by the compiler, \(outcome.noticed) noticed, \(outcome.stopped) stopped by a limit, \(outcome.unnoticed.count) unnoticed, \(outcome.reasoned.count) with a reason that counts; \(outcome.builds) builds used \(outcome.building.spelled) of processor time, the runs \(outcome.running.spelled); \(outcome.debug.noticed) were noticed only in a debug build, which used \((outcome.debug.building + outcome.debug.running).spelled)"
                 )
                 if changes != nil { for line in Self.pushed(outcome.unnoticed) { print(line) } }
             }

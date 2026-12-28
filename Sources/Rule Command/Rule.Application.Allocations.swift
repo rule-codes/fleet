@@ -24,9 +24,10 @@
             package var count: Swift.Bool = false
             package var json: Swift.Bool = false
             package var path: Swift.String = ""
-            package var limit: Swift.Int = Rule::Rule.Counted.Suite.limit
+            package var limit: Limit = 30
             package var inventory: Swift.String = ""
             package var baselines: Swift.String = ""
+            var repeats: Swift.UInt8 = 9
         }
     }
 
@@ -168,7 +169,7 @@
                     \.limit,
                     name: .long(.literal("limit")),
                     placeholder: "seconds",
-                    help: .init(abstract: "With --count, the seconds one call may take before it is not counted as timed out (default: 30).")
+                    help: .init(abstract: "With --count, the seconds one call may take before it is not counted as timed out, from 1 to 65535 (default: 30).")
                 )
                 Command::Command.Option(
                     \.inventory,
@@ -213,7 +214,7 @@
             } catch {
                 throw .filesystem("cannot resolve the current directory: \(error)")
             }
-            let package = "\(root)".split(separator: "/").last.map(Swift.String.init) ?? ""
+            let package = Self.basename("\(root)")
             let objects = try Self.objects(under: "\(build)/out/Intermediates.noindex")
             guard !objects.isEmpty else {
                 throw .configuration("no release object files under \(build)/out/Intermediates.noindex: run swift build -c release first")
@@ -226,42 +227,23 @@
             }
             let built = try Self.built(at: root, objects: objects.map(\.label))
             let verdicts = `Object Code`.Allocation.verdicts(of: graph)
-            var counts: [Swift.String: (functions: Swift.Int, allocate: Swift.Int, unknown: Swift.Int)] = [:]
-            var listed: [(name: Swift.String, lines: [Swift.String])] = []
-            for (function, verdict) in zip(graph.functions, verdicts) where Self.isOwnSwift(function.name) {
+            let own = zip(graph.functions, verdicts).filter { Self.isOwnSwift($0.0.name) }.map { function, verdict in
                 let folder = Self.package(of: function.object)
-                let owner = folder == built ? package : folder
-                var count = counts[owner] ?? (0, 0, 0)
-                count.functions += 1
-                switch verdict {
-                case .allocates(let calls):
-                    count.allocate += 1
-                    if owner == package {
-                        let places = Swift.Set(calls.compactMap { call in call.line.map { Place(file: $0.file.text, line: $0.line) } })
-                        listed.append((function.name, places.sorted().map { "\($0.file):\($0.line)" }))
-                    }
-
-                case .unknown:
-                    count.unknown += 1
-
-                case .clean:
-                    break
-                }
-                counts[owner] = count
+                return (owner: folder == built ? package : folder, name: function.name, verdict: verdict)
             }
-            let shown = all ? counts.keys.sorted() : [package]
-            for name in shown {
-                let count = counts[name] ?? (0, 0, 0)
-                print(
-                    "\(name): \(count.allocate) of \(count.functions) Swift functions can allocate; \(count.unknown) unknown; "
-                        + "\(count.functions - count.allocate - count.unknown) with no allocation call found"
-                )
+            let byOwner = own.reduce(into: [package: []]) { $0[$1.owner, default: []].append($1.verdict) }
+            for (name, verdicts) in byOwner.sorted(by: { $0.key < $1.key }) where all || name == package {
+                let allocate = verdicts.count { if case .allocates = $0 { true } else { false } }
+                let unknown = verdicts.count { if case .unknown = $0 { true } else { false } }
+                let clean = verdicts.count { if case .clean = $0 { true } else { false } }
+                print("\(name): \(allocate) of \(verdicts.count) Swift functions can allocate; \(unknown) unknown; \(clean) with no allocation call found")
             }
-            if lines {
-                for function in listed.sorted(by: { $0.name < $1.name }) {
-                    print(function.name)
-                    for line in function.lines { print("    \(line)") }
-                }
+            guard lines else { return }
+            for function in own.filter({ $0.owner == package }).sorted(by: { $0.name < $1.name }) {
+                guard case .allocates(let calls) = function.verdict else { continue }
+                print(function.name)
+                let places = Swift.Set(calls.compactMap { call in call.line.map { Place(file: $0.file.text, line: $0.line) } })
+                for place in places.sorted() { print("    \(place.file):\(place.line)") }
             }
         }
 
@@ -279,41 +261,57 @@
         }
 
         static func objects(under directory: Swift.String) throws(Rule::Rule.Error) -> [(label: Swift.String, bytes: [Swift.UInt8])] {
+            let paths = try Self.files(under: directory) { path in
+                path.hasSuffix(".o") && (path.contains("/Release/") || path.contains("/Release-linux-"))
+            }
+            return try paths.map { path throws(Rule::Rule.Error) in (path, try Self.bytes(at: path)) }
+        }
+
+        static func bytes(at path: Swift.String) throws(Rule::Rule.Error) -> [Swift.UInt8] {
+            let file = File(try Rule.Application.Compose.path(path))
+            do throws(Either<File.System.Read.Full.Error, Never>) {
+                return try file.read.full { view in
+                    var storage: [Swift.UInt8] = []
+                    storage.reserveCapacity(view.count)
+                    for index in view.indices { storage.append(Swift.UInt8(bitPattern: view[index])) }
+                    return storage
+                }
+            } catch {
+                throw .filesystem("cannot read \(path): \(error)")
+            }
+        }
+
+        static func files(under directory: Swift.String, where holds: (Swift.String) -> Swift.Bool) throws(Rule::Rule.Error) -> [Swift.String] {
             let root = try Rule.Application.Compose.path(directory)
-            guard File(root).stat.isDirectory else { return [] }
-            var paths: [File.Path] = []
+            guard File.System.Stat.exists(at: root) else { return [] }
+            var paths: [Swift.String] = []
             do throws(File.Directory.Walk.Error) {
                 try File.Directory(root).walk.files { file in
                     let path = "\(file.path)"
-                    if path.hasSuffix(".o"), path.contains("/Release/") || path.contains("/Release-linux-") { paths.append(file.path) }
+                    if holds(path) { paths.append(path) }
                     return .continue
                 }
             } catch {
                 throw .filesystem("cannot list \(root): \(error)")
             }
-            var objects: [(label: Swift.String, bytes: [Swift.UInt8])] = []
-            objects.reserveCapacity(paths.count)
-            for path in paths.sorted(by: { "\($0)" < "\($1)" }) {
-                do throws(Either<File.System.Read.Full.Error, Never>) {
-                    let bytes = try File(path).read.full { view in
-                        var storage: [Swift.UInt8] = []
-                        storage.reserveCapacity(view.count)
-                        for index in view.indices { storage.append(Swift.UInt8(bitPattern: view[index])) }
-                        return storage
-                    }
-                    objects.append(("\(path)", bytes))
-                } catch {
-                    throw .filesystem("cannot read \(path): \(error)")
-                }
+            return paths.sorted()
+        }
+
+        static func folders(of directory: Swift.String) throws(Rule::Rule.Error) -> [Swift.String] {
+            let root = try Rule.Application.Compose.path(directory)
+            guard File.System.Stat.exists(at: root) else { return [] }
+            do throws(File.Directory.Contents.Error) {
+                return try File.Directory(root).directories().map { "\($0.path)" }.sorted()
+            } catch {
+                throw .filesystem("cannot list \(root): \(error)")
             }
-            return objects
         }
     }
 
     extension Rule.Application.Allocations {
         func counted() async throws(Rule::Rule.Error) -> Swift.Int32 {
             var (source, countings) = try gathered()
-            source.location = try await Self.location(of: source.checkout ?? ".")
+            source.location = try await Self.location(of: source.folder)
             let package = source.package
             guard !Self.empty(countings) || !source.unread.isEmpty else {
                 if json {
@@ -337,15 +335,16 @@
             var tally = Tally()
             tally.unwritten = source.unread
             let judged = Rule::Rule.Reason.Judged(
-                try Rule.Application.Reasons.read(Rule::Rule.Reason.file, in: source.checkout ?? ".", claims: Rule::Rule.Reason.Claim.allocations),
+                try Rule.Application.Reasons.read(Rule::Rule.Reason.file, in: source.folder, claims: Rule::Rule.Reason.Claim.allocations),
                 at: Swift.Set(countings.flatMap { $0.places.values })
             )
-            for counting in countings where settled.isRun {
-                tally.absent += counting.absent.count
+            let run = settled.isRun ? countings : []
+            tally.absent = run.flatMap(\.absent).count
+            tally.counted = run.flatMap(\.results).count
+            for counting in run {
                 let results = counting.results
                 if case .ran = settled { tally.unwritten += counting.failures }
                 let missing = counting.uncounted
-                tally.counted += results.count
                 let places = counting.places
                 for (declaration, reason, _) in missing where reason != Rule::Rule.Counted.Refusal.same {
                     tally.take(uncounted: reason, recorded: places[declaration].flatMap(judged.reason(at:)) != nil)
@@ -399,8 +398,7 @@
                         print(Self.line(target: counting.library.target, declaration: declaration, reason: reason, message: message, place: place, recorded: recorded, revision: revision))
                     }
                 } else {
-                    var reasons: [Swift.String: Swift.Int] = [:]
-                    for (_, reason, _) in missing { reasons[reason, default: 0] += 1 }
+                    let reasons = Swift.Dictionary(grouping: missing, by: \.reason).mapValues(\.count)
                     for (reason, number) in reasons.sorted(by: { ($1.value, $0.key) < ($0.value, $1.key) }) {
                         print("    not counted: \(number) \(reason)")
                     }
@@ -426,16 +424,14 @@
             }
             let verdict = tally.verdict(settled)
             if json {
-                print(
-                    JSON.object(
-                        [
-                            ("package", .string(package)), ("state", .string(verdict)), ("counted", .number(tally.counted)),
-                            ("over", .number(tally.over)), ("not counted", .number(tally.uncounted)),
-                            ("to count", .number(tally.hand)), ("failed", .number(tally.toolFailed)), ("recorded", .number(tally.recorded)),
-                            ("absent", .number(tally.absent)),
-                        ] + (baseline.map { [("compared", .string(tally.comparison($0)))] } ?? []) + (revision?.fields ?? [])
-                    ).serialize()
-                )
+                let totals: [(Swift.String, JSON)] = [
+                    ("package", .string(package)), ("state", .string(verdict)), ("counted", .number(tally.counted)),
+                    ("over", .number(tally.over)), ("not counted", .number(tally.missing.count)),
+                    ("to count", .number(tally.missing(by: .hand).count)), ("failed", .number(tally.missing(by: .tool).count)),
+                    ("recorded", .number(tally.recorded)), ("absent", .number(tally.absent)),
+                ]
+                let compared: [(Swift.String, JSON)] = baseline.map { [("compared", .string(tally.comparison($0)))] } ?? []
+                print(JSON.object(totals + compared + (revision?.fields ?? [])).serialize())
             } else {
                 let compared = baseline.map { "; \(tally.comparison($0))" } ?? ""
                 print(tally.summary(settled, package: package, revision: revision) + compared)
@@ -446,12 +442,14 @@
         static func checkout(_ path: Swift.String) throws(Rule::Rule.Error) -> Swift.String? {
             guard !path.isEmpty else { return nil }
             let folder = try Rule.Application.Compose.path(path)
-            guard File(folder).stat.isDirectory else { throw .configuration("--path \(path) is not a folder") }
+            let resolved: File.Path
             do throws(File.System.Canonical.Error) {
-                return "\(try File.System.Canonical.resolve(folder))"
+                resolved = try File.System.Canonical.resolve(folder)
             } catch {
-                throw .filesystem("cannot resolve \(path): \(error)")
+                throw .filesystem("cannot resolve --path \(path): \(error)")
             }
+            guard File(resolved).stat.isDirectory else { throw .configuration("--path \(path) is not a folder") }
+            return "\(resolved)"
         }
 
         static func location(of directory: Swift.String) async throws(Rule::Rule.Error) -> Swift.String? {
@@ -566,7 +564,9 @@
                     for index in countings.indices where countings[index].live {
                         let name = try Self.component(Self.basename(countings[index].file))
                         let outcome = Rule::Rule.Counted.Outcome.build(build.out + build.err, file: name, suite: countings[index].suite)
-                        if countings[index].take(unnamed: build.out + "\n" + build.err) || countings[index].take(ambiguous: outcome.ambiguous) {
+                        let isUnnamed = countings[index].take(unnamed: build.out + "\n" + build.err)
+                        let isAmbiguous = countings[index].take(ambiguous: isUnnamed ? [] : outcome.ambiguous)
+                        if isUnnamed || isAmbiguous {
                             removed = true
                             continue
                         }
@@ -588,7 +588,7 @@
                         }
                     }
                     if !removed {
-                        for index in countings.indices where countings[index].live && !countings[index].written.isEmpty {
+                        for index in countings.indices where !countings[index].written.isEmpty {
                             let test = Rule::Rule.Counted.Scratch.test(countings[index].library.target)
                             guard let message = Rule::Rule.Counted.Outcome.written(build.err + "\n" + build.out, test: test) else { continue }
                             removed = true
@@ -643,7 +643,7 @@
                 }
                 if !timedOut.isEmpty || trapped { continue }
                 if run.isSilent {
-                    guard let crashed = run.last else { return .stopped("the run of the counted calls ended no test in \(Self.quiet(limit)) s") }
+                    guard let crashed = run.last else { return .stopped("the run of the counted calls ended no test in \(limit.quiet) s") }
                     var isTaken = false
                     for index in countings.indices where countings[index].take(timedOut: [crashed]).isEmpty { isTaken = true }
                     if isTaken { continue }
@@ -667,7 +667,7 @@
         }
 
         private func lower(_ countings: inout [Counting], scratch: Swift.String) async throws(Rule::Rule.Error) {
-            for _ in 1..<Rule::Rule.Counted.Suite.runs {
+            for _ in 0..<repeats {
                 let run = try await self.run(scratch, skipping: countings.flatMap(\.halted))
                 for index in countings.indices where countings[index].live {
                     let outcome = Rule::Rule.Counted.Outcome.run(
@@ -679,8 +679,6 @@
                 }
             }
         }
-
-        static func quiet(_ limit: Swift.Int) -> Swift.Int { Rule::Rule.Counted.Suite.patience(limit) + 240 }
 
         private func run(_ scratch: Swift.String, skipping halted: [Halted]) async throws(Rule::Rule.Error) -> Run {
             let folder = try Rule.Application.Rename.resolved(scratch)
@@ -696,7 +694,7 @@
                 shown: "swift test -c release --skip-build --no-parallel",
                 in: File.Directory(folder),
                 log: "\(folder)/run.log",
-                silence: .seconds(Self.quiet(limit)),
+                silence: .seconds(limit.quiet),
                 watching: progress
             )
             let begun = try Rule.Application.Rename.text(at: Rule.Application.Compose.path("\(progress)/tests"))
@@ -724,12 +722,9 @@
                 checkout: source.checkout,
                 products: Rule::Rule.Counted.Scratch.products(
                     countings.map(\.library),
-                    imported: Swift.Dictionary(
-                        live.map { ($0.library.target, $0.modules.union($0.plan.imports)) },
-                        uniquingKeysWith: { $0.union($1) }
-                    )
+                    imported: live.reduce(into: [:]) { $0[$1.library.target] = $1.modules.union($1.plan.imports) }
                 ),
-                foreign: Swift.Dictionary(live.map { ($0.library.target, $0.foreign) }, uniquingKeysWith: { first, _ in first })
+                foreign: live.reduce(into: [:]) { $0[$1.library.target] = $1.foreign }
             )
         }
 
@@ -774,16 +769,8 @@
             package: Swift.String,
             locations: [Swift.String: Swift.String]
         ) throws(Rule::Rule.Error) {
-            let root = try Rule.Application.Compose.path(checkouts)
-            guard File(root).stat.isDirectory else { return }
-            let folders: [Swift.String]
-            do throws(File.Directory.Contents.Error) {
-                folders = try File.Directory(root).directories().map { "\($0.path)" }
-            } catch {
-                throw .filesystem("cannot list \(checkouts): \(error)")
-            }
             var modules: [Swift.String: (folder: Swift.String, library: Rule::Rule.Counted.Manifest.Library, traits: [Swift.String])] = [:]
-            for folder in folders.sorted() where Self.basename(folder).lowercased() != package.lowercased() {
+            for folder in try Self.folders(of: checkouts) where Self.basename(folder).lowercased() != package.lowercased() {
                 let path = try Rule.Application.Compose.path("\(folder)/Package.swift")
                 guard File(path).stat.isFile else { continue }
                 let manifest = Rule::Rule.Counted.Manifest(try Rule.Application.Rename.text(at: path))
@@ -792,26 +779,30 @@
                     if modules[module] == nil { modules[module] = (folder, library, manifest.traits) }
                 }
             }
-            var known: [Swift.String: (types: Rule::Rule.Counted.Types, passed: [Swift.String])] = [:]
+            typealias Read = (types: Rule::Rule.Counted.Types, passed: [Swift.String])
+            func read(_ module: Swift.String, of found: (folder: Swift.String, library: Rule::Rule.Counted.Manifest.Library, traits: [Swift.String])) throws(Rule::Rule.Error) -> Read {
+                var types = Rule::Rule.Counted.Types()
+                var passed: [Swift.String] = []
+                for file in try Self.swiftFiles(under: "\(found.folder)/\(found.library.path.description)") {
+                    let text = try Rule.Application.Rename.text(at: Rule.Application.Compose.path(file))
+                    types.merge(.known(in: text, module: module, traits: Swift.Set(found.traits)))
+                    passed += Rule::Rule.Counted.passed(in: text)
+                }
+                return (types, passed)
+            }
+            var known: [Swift.String: Read] = [:]
             for index in countings.indices {
                 var pending = countings[index].imports + countings[index].guarded + countings[index].passed
-                var reached: Swift.Set<Swift.String> = []
+                var reached: [Swift.String: Rule::Rule.Counted.Types] = [:]
                 while let module = pending.popLast() {
-                    guard let found = modules[module], reached.insert(module).inserted else { continue }
-                    if known[module] == nil {
-                        var types = Rule::Rule.Counted.Types()
-                        var passed: [Swift.String] = []
-                        for file in try Self.swiftFiles(under: "\(found.folder)/\(found.library.path.description)") {
-                            let text = try Rule.Application.Rename.text(at: Rule.Application.Compose.path(file))
-                            types.merge(.known(in: text, module: module, traits: Swift.Set(found.traits)))
-                            passed += Rule::Rule.Counted.passed(in: text)
-                        }
-                        known[module] = (types, passed)
-                    }
-                    pending += known[module]?.passed ?? []
+                    guard let found = modules[module], reached[module] == nil else { continue }
+                    let read = if let earlier = known[module] { earlier } else { try read(module, of: found) }
+                    known[module] = read
+                    reached[module] = read.types
+                    pending += read.passed
                 }
                 var more = Rule::Rule.Counted.Types()
-                for module in reached.sorted() { more.merge(known[module]?.types ?? .init()) }
+                for (_, types) in reached.sorted(by: { $0.key < $1.key }) { more.merge(types) }
                 if !more.declarations.isEmpty || !more.conformances.isEmpty { countings[index].replan(knowing: more) }
                 countings[index].foreign = countings[index].modules.sorted().compactMap { module in
                     guard let found = modules[module], let location = locations[Self.basename(found.folder).lowercased()] else { return nil }
@@ -821,10 +812,9 @@
         }
 
         static func passed(through imports: Swift.Set<Swift.String>, among targets: [Swift.String: [Swift.String]]) -> [Swift.String] {
-            let own = Swift.Dictionary(
-                targets.map { (Package::Package.Module(of: $0.key).name, $0.value) },
-                uniquingKeysWith: { first, _ in first }
-            )
+            let own = targets.reduce(into: [Swift.String: [Swift.String]]()) { own, target in
+                own[Package::Package.Module(of: target.key).name, default: []] += target.value
+            }
             var pending = Swift.Array(imports)
             var reached: Swift.Set<Swift.String> = []
             var passed: Swift.Set<Swift.String> = []
@@ -877,19 +867,7 @@
         }
 
         static func swiftFiles(under directory: Swift.String) throws(Rule::Rule.Error) -> [Swift.String] {
-            let root = try Rule.Application.Compose.path(directory)
-            guard File(root).stat.isDirectory else { return [] }
-            var paths: [Swift.String] = []
-            do throws(File.Directory.Walk.Error) {
-                try File.Directory(root).walk.files { file in
-                    let path = "\(file.path)"
-                    if path.hasSuffix(".swift") { paths.append(path) }
-                    return .continue
-                }
-            } catch {
-                throw .filesystem("cannot list \(root): \(error)")
-            }
-            return paths.sorted()
+            try Self.files(under: directory) { $0.hasSuffix(".swift") }
         }
 
         func gathered() throws(Rule::Rule.Error) -> (source: Source, countings: [Counting]) {
@@ -904,7 +882,7 @@
             guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
             let traits = manifest.traits
             var texts: [Swift.String: [Swift.String]] = [:]
-            var libraries: [Rule::Rule.Counted.Manifest.Library] = []
+            var libraries: [(library: Rule::Rule.Counted.Manifest.Library, texts: [Swift.String])] = []
             var reached = manifest.libraries
             while !reached.isEmpty {
                 let library = reached.removeFirst()
@@ -913,7 +891,7 @@
                     try Rule.Application.Rename.text(at: Rule.Application.Compose.path(file))
                 }
                 texts[library.target] = read
-                libraries.append(library)
+                libraries.append((library, read))
                 reached += manifest.libraries(exporting: read.flatMap(Rule::Rule.Counted.exported(in:)), of: library.product)
             }
             var stated = Rule::Rule.Counted.Types()
@@ -930,12 +908,12 @@
                 }
             }
             var countings: [Counting] = []
-            for library in libraries {
+            for (library, own) in libraries {
                 var declarations: [Rule::Rule.Counted.Declaration] = []
                 var types = Rule::Rule.Counted.Types()
                 var imports: Swift.Set<Swift.String> = []
                 var guarded: Swift.Set<Swift.String> = []
-                for text in texts[library.target] ?? [] {
+                for text in own {
                     declarations += Rule::Rule.Counted.declarations(in: text, traits: Swift.Set(traits), flags: true)
                     types.merge(Rule::Rule.Counted.types(in: text))
                     let module = Package::Package.Module(of: library.target).name
@@ -966,7 +944,7 @@
                 counting.guarded = guarded.subtracting(imports).sorted()
                 counting.passed = Self.passed(through: imports.union(guarded), among: texts)
                 counting.modules = modules
-                counting.limit = limit
+                counting.limit = limit.seconds
                 countings.append(counting)
             }
             var read = Source(
@@ -978,21 +956,13 @@
                 location: nil,
                 hand: fork
             )
-            read.unread = try Self.unread(under: stating("Tests/Allocations"), besides: Swift.Set(libraries.map(\.target)))
+            read.unread = try Self.unread(under: stating("Tests/Allocations"), besides: Swift.Set(countings.map(\.library.target)))
             return (read, countings)
         }
 
         static func unread(under directory: Swift.String, besides targets: Swift.Set<Swift.String>) throws(Rule::Rule.Error) -> [Swift.String] {
-            let root = try Rule.Application.Compose.path(directory)
-            guard File(root).stat.isDirectory else { return [] }
-            let folders: [Swift.String]
-            do throws(File.Directory.Contents.Error) {
-                folders = try File.Directory(root).directories().map { Self.basename("\($0.path)") }
-            } catch {
-                throw .filesystem("cannot list \(directory): \(error)")
-            }
             var unread: [Swift.String] = []
-            for folder in folders.sorted() where !targets.contains(folder) {
+            for folder in try Self.folders(of: directory).map(Self.basename) where !targets.contains(folder) {
                 guard try !Self.swiftFiles(under: "\(directory)/\(folder)").isEmpty else { continue }
                 unread.append("the counted calls in Tests/Allocations/\(folder) are not run: no product reaches a target named \(folder)")
             }
@@ -1009,7 +979,7 @@
                 }
             }
             if let edit { _ = try await Rule.Application.Sweep.Lint.run(edit.unedit) }
-            let versions = "\(source.hand ?? source.checkout ?? ".")/\(Rule.Application.Sweep.Pinned.listed)"
+            let versions = "\(source.hand ?? source.folder)/\(Rule.Application.Sweep.Pinned.listed)"
             let listed = File(try Rule.Application.Compose.path(versions)).stat.isFile
             if listed { try Self.mirror(from: versions, to: "\(scratch)/\(Rule.Application.Sweep.Pinned.resolved)") }
             let resolved = try await Rule.Application.Sweep.Lint.run(["swift", "package", listed ? "resolve" : "update", "--package-path", scratch])

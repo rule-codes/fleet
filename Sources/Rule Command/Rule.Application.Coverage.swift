@@ -257,14 +257,14 @@
             root: Swift.String,
             build: Swift.String,
             running: Swift.Bool = true
-        ) async throws(Rule::Rule.Error) -> (exports: [JSON], failed: Swift.Int, output: Swift.String, processor: Swift.Duration) {
+        ) async throws(Rule::Rule.Error) -> (exports: [JSON], failed: Swift.Int, output: Swift.String, processor: Rule.Application.Break.Spent) {
             let nested = File.System.Stat.exists(at: try Rule.Application.Compose.path("\(root)/Tests/Package.swift"))
             let scratch = build.hasPrefix("/") ? build : "\(root)/\(build)"
             let handler = running ? try await Self.handler(in: scratch) : []
             var exports: [JSON] = []
             var failed = 0
             var output = ""
-            var processor = Swift.Duration.zero
+            var processor = Rule.Application.Break.Spent.zero
             let traits = Rule::Rule.Repository.forked(at: root) ? [] : ["--enable-all-traits"]
             for suite in Self.suites(manifest: manifest, nested: nested, build: scratch) {
                 let test = ["env", "-C", root, "swift", "test"] + suite.arguments + traits

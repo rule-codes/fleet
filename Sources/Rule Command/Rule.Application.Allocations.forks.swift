@@ -13,9 +13,9 @@
         static let forks = "rule-forks"
 
         func baseline(of countings: [Counting], source: Source) async -> Rule::Rule.Counted.Baseline? {
-            var stated = ""
+            var stated = "the origin of the checkout cannot be read"
             do throws(Rule::Rule.Error) {
-                guard let repository = try await Rule.Application.origin(of: source.checkout ?? ".").flatMap(Rule::Rule.Repository.Slug.init(remote:)),
+                guard let repository = try await Rule.Application.origin(of: source.folder).flatMap(Rule::Rule.Repository.Slug.init(remote:)),
                     !inventory.isEmpty || "\(repository)".hasPrefix("\(Self.forks)/")
                 else { return nil }
                 stated = "rule.codes' inventory cannot be read"
@@ -26,7 +26,7 @@
                 stated = "the original at \(commit) cannot be counted"
                 return try await original(of: upstream, at: commit, beside: countings, source: source)
             } catch {
-                let reason = stated.isEmpty ? "\(error)" : "\(stated): \(error)"
+                let reason = "\(stated): \(error)"
                 Console.Output.error("rule codes allocations: \(reason)\n")
                 return .init(commit: nil, unavailable: reason)
             }
@@ -40,7 +40,7 @@
         ) async throws(Rule::Rule.Error) -> Rule::Rule.Counted.Baseline {
             let object = Git::Git.Object.ID(rawValue: commit)
             let name = Rule::Rule.Counted.Scratch.identity(of: upstream)
-            let fork = source.checkout ?? "."
+            let fork = source.folder
             let folder = baselines.isEmpty ? "\(build)/baselines" : baselines
             let kept = "\(folder)/\(name)-\(commit)-\(try await key(countings, source: source)).json"
             if let text = Rule.CI.Command.text(atPath: kept), let found = Rule::Rule.Counted.Baseline(kept: text, commit: object) {
@@ -75,14 +75,14 @@
             return found
         }
 
-        private func key(_ countings: [Counting], source: Source) async throws(Rule::Rule.Error) -> Swift.String {
+        func key(_ countings: [Counting], source: Source) async throws(Rule::Rule.Error) -> Swift.String {
             let version = try await Rule.Application.Sweep.Lint.run(["swift", "--version"])
             var parts = [
                 version.out,
                 Rule.Application.Sweep.Measuring.check(.allocations, [Rule.Application.Compose.platformName]),
-                "\(limit)",
+                limit.argument,
             ]
-            let root = source.checkout ?? "."
+            let root = source.folder
             var files = countings.flatMap(\.written).sorted()
             let values = "\(root)/\(Rule::Rule.Counted.values)"
             if File(try Rule.Application.Compose.path(values)).stat.isFile { files.append(values) }

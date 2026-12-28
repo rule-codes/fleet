@@ -11,12 +11,14 @@
             var judged = Rule::Rule.Reason.Judged([], at: [])
             var unsteady: [(Rule::Rule.Limits.Test, Rule.Application.Test.Limits.Configuration)] = []
             var refused: [Rule::Rule.Break] = []
+            var breaks = 0
+            var tried = 0
             var noticed = 0
             var stopped = 0
             var builds = 0
-            var building = Swift.Duration.zero
-            var running = Swift.Duration.zero
-            var debug = (noticed: 0, builds: 0, building: Swift.Duration.zero, running: Swift.Duration.zero)
+            var building = Spent.zero
+            var running = Spent.zero
+            var debug = (noticed: 0, builds: 0, building: Spent.zero, running: Spent.zero)
         }
     }
 #endif

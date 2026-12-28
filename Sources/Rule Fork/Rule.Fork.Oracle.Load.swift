@@ -17,7 +17,9 @@
     }
 
     extension Rule.Fork.Oracle.Load {
-        package static let most: Swift.Int = 3
+        package static let tries: Swift.ClosedRange<Swift.Int> = 1...3
+
+        package static let most: Swift.Int = tries.upperBound
 
         package static let more: Swift.Int = 20
 
@@ -31,7 +33,7 @@
             runs >= Self.most + more || !sought.tests.contains(where: pending.tests.contains)
         }
 
-        package static func isLate(spent: Swift.Duration, last: Swift.Duration) -> Swift.Bool {
+        package static func isLate(spent: Swift.Duration, last: Swift.Duration, limit: Swift.Duration = Self.limit) -> Swift.Bool {
             spent + last >= limit
         }
 

@@ -3,6 +3,7 @@
     import Rule
     import Rule_Composition
     import Rule_Sweep
+    import Sweep
     import Testing
 
     @testable import Rule_Command
@@ -47,6 +48,36 @@
             let resolved = Rule.Application.Sweep.Measuring.resolved(app?.outside ?? [], roots: ["\(fleet)/app"], checkouts: "\(fleet)/checkouts")
             #expect(resolved == ["swiftlang/swift-syntax": "000000000000000000000000000000000000000a", "apple/deep": "000000000000000000000000000000000000000b"])
             #expect(Rule.Application.Sweep.Measuring.resolved(["apple/none"], roots: ["\(fleet)/app"], checkouts: fleet) == ["apple/none": "unresolved"])
+        }
+
+        typealias Measuring = Rule.Application.Sweep.Measuring
+
+        @Test func `a check names its settings, and the commit of rule where its files are not listed`() {
+            #expect(Measuring.settings(platform: "linux", configuration: "debug", defaults: false, untraited: []) == ["linux", "debug"])
+            #expect(Measuring.settings(platform: "linux", configuration: "release", defaults: true, untraited: ["b", "a"]) == ["linux", "release", "default-traits", "without-traits:a,b"])
+            #expect(Measuring.check(.tests, ["linux"], listing: "") == "linux tests:commit \(Rule.Application.Version.built)")
+            #expect(Measuring.check(.tests, ["linux"], listing: "x") == "linux \(Rule.Sweep.Method.tests.version(listing: "x"))")
+            #expect(Measuring.compiler(in: "a\nApple Swift version 6.4.4\nTarget: x") == "Apple Swift version 6.4.4")
+            #expect(Measuring.compiler(in: "none").isEmpty)
+        }
+
+        @Test func `a package is measured with what its roots resolved from outside, and one the graph lacks is not`() throws {
+            let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-measuring-tests", key: "", suffix: "")
+            let root = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-measuring-"))"
+            defer { Rule.Application.Sweep.remove(root) }
+            for folder in ["torn", "app"] { try Rule.Application.Compose.make("\(root)/\(folder)") }
+            let sha = Swift.String(repeating: "a", count: 40)
+            try Rule.Application.Compose.write("torn", at: "\(root)/torn/Package.resolved")
+            try Rule.Application.Compose.write(
+                #"{"pins":[{"identity":"log","location":"https://github.com/apple/log","state":{"revision":"\#(sha)"}}]}"#,
+                at: "\(root)/app/Package.resolved"
+            )
+            let node = Rule.Composition.Plan.Node(name: "app", kind: nil, files: 1, dependencies: [], content: "c", outside: ["apple/log", "nameless"])
+            let measuring = Measuring(graph: ["app": node], version: "swift version 6.4.4", machine: "image")
+            func outside(_ roots: [Swift.String]) -> Swift.String? { measuring.measurement(of: "app", check: "k", roots: roots.map { "\(root)/\($0)" }, checkouts: root)?.outside }
+            #expect(outside(["none", "torn", "app", "a\0b"]) == "apple/log@\(sha)")
+            #expect(outside(["none"]) == "apple/log@unresolved")
+            #expect(measuring.measurement(of: "other", check: "k", roots: [], checkouts: root) == nil)
         }
     }
 #endif

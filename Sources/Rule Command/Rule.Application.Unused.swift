@@ -82,12 +82,7 @@
         }
 
         private func report() async throws(Rule::Rule.Error) {
-            let root: Swift.String
-            do throws(File.System.Canonical.Error) {
-                root = "\(try File.System.Canonical.resolve("."))"
-            } catch {
-                throw .filesystem("cannot resolve the current directory: \(error)")
-            }
+            let root = try Rule.Application.Conformances.absolute(".")
             let manifest = Rule::Rule.Counted.Manifest(
                 try Rule.Application.Rename.text(at: Rule.Application.Compose.path("Package.swift"))
             )
@@ -141,10 +136,10 @@
                 throw .process("swift package dump-symbol-graph failed: \((output.err + output.out).suffix(800))")
             }
             let marker = "Files written to "
-            guard let line = output.out.split(separator: "\n").first(where: { $0.hasPrefix(marker) }) else {
+            guard let line = output.out.split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix(marker) }) else {
                 throw .process("swift package dump-symbol-graph named no directory")
             }
-            return try graphs(in: Swift.String(line.dropFirst(marker.count)).filter { $0 != "\r" })
+            return try graphs(in: Swift.String(line.dropFirst(marker.count)))
         }
 
         static func graphs(in directory: Swift.String) throws(Rule::Rule.Error) -> [Compiler.Symbol.Graph] {

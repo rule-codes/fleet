@@ -19,7 +19,7 @@
             let failed: Swift.Int
             let shared: [Swift.String]
             let aside: [Swift.String]
-            let builds: Swift.Int
+            let builds: [Swift.String]
         }
     }
 
@@ -82,7 +82,6 @@
                 return try await judge(subject, checkout, work: work, traits: traits)
             } catch {
                 let clone = "\(work)/original-build"
-                Rule.Application.Sweep.remove(clone)
                 try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
                     try Rule.Application.Fork.clone(subject.upstream, at: subject.matches, to: clone)
                 }
@@ -105,12 +104,10 @@
             let package = "\(work)/package"
             let clone = "\(work)/upstream"
             let logs = "\(work)/logs"
-            let report = "\(work)/xunit.xml"
+            let report = "\(work)/xunit"
             if !traits.isEmpty { print("the tests run once more, with the traits \(traits.joined(separator: ", ")) on") }
             let laid = try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
-                for stale in [logs, "\(work)/originals", report, report.replacing(".xml", with: "-swift-testing.xml")] {
-                    Rule.Application.Sweep.remove(stale)
-                }
+                for stale in [logs, "\(work)/originals"] { Rule.Application.Sweep.remove(stale) }
                 try Rule.Application.Compose.make(logs)
                 return try Self.lay("\(checkout)", with: upstream, at: matches, clone: clone, into: package)
             }
@@ -143,7 +140,7 @@
             let built = File.Directory(try Rule.Application.Compose.path(package))
             let roots = targets.roots(package: package, checkout: "\(checkout)", clone: clone)
             var compiled = try await Self.compile(built, at: package, roots: roots, tests: targets.folders, log: "\(logs)/build")
-            var number = compiled.builds
+            var builds = compiled.builds
             if uncompiled == nil, !compiled.aside.isEmpty, let theirs = await untouched.uncompiledTests() {
                 let replaced = try await Self.replace(
                     compiled.aside,
@@ -154,7 +151,7 @@
                 )
                 if !replaced.isEmpty {
                     compiled = try await Self.compile(built, at: package, roots: roots, tests: targets.folders, log: "\(logs)/build-replaced")
-                    number += compiled.builds
+                    builds += compiled.builds
                 }
             }
             gaps += compiled.gaps
@@ -172,7 +169,7 @@
                 }
             }
             let known = listed.union(here)
-            let unsteady = try await Self.loaded(run, in: package, against: &untouched, known: known, logs: logs, silence: silence, more: more)
+            let unsteady = try await Self.loaded(run, in: package, against: &untouched, known: known, logs: logs, silence: silence, more: more, limit: limit)
             let alone = Rule::Rule.Fork.Oracle.Listing(tests: run.alone.tests.filter { !unsteady.tests.contains($0) })
             let failures = alone.unfailed(run.unpassed).map { Rule::Rule.Fork.Oracle.explained($0, in: run.texts) }
             let split = Rule::Rule.Fork.Oracle.gaps(failures: failures, failing: known)
@@ -226,7 +223,7 @@
                 failed: failures.count,
                 shared: shared,
                 aside: aside.map(\.file),
-                builds: number
+                builds: builds
             )
         }
     }

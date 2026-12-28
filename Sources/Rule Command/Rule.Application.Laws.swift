@@ -108,14 +108,15 @@
                 let declared = sources.flatMap { Rule::Rule.Counted.declarations(in: $0.text, traits: traits) }
                 absent = Swift.Set(try await Rule.Application.Coverage.absent(["": declared], scratch: "\(build)/laws").values.joined())
             }
-            let counts = Dictionary(laws.functions.map { ($0, $0.count(in: measured) ?? 0) }, uniquingKeysWith: Swift.max)
-            let verdict = Rule::Rule.Laws.Verdict(laws, absent: absent) { (counts[$0] ?? 0) > 0 }
-            show(laws, verdict, counts: counts, package: package)
+            let counted = laws.functions.map { (law: $0, count: $0.count(in: measured) ?? 0) }
+            let executed = Swift.Set(counted.filter { $0.count > 0 }.map(\.law))
+            let verdict = Rule::Rule.Laws.Verdict(laws, absent: absent, executed: executed.contains)
+            show(laws, verdict, counted: counted, package: package)
             return verdict.state == .red ? 1 : 0
         }
 
-        private func show(_ laws: Rule::Rule.Laws, _ verdict: Rule::Rule.Laws.Verdict, counts: [Rule::Rule.Laws.Function: Swift.Int], package: Swift.String) {
-            let judged = verdict.state == .empty ? [] : laws.functions
+        private func show(_ laws: Rule::Rule.Laws, _ verdict: Rule::Rule.Laws.Verdict, counted: [(law: Rule::Rule.Laws.Function, count: Swift.Int)], package: Swift.String) {
+            let judged = verdict.state == .empty ? [] : counted
             guard json else {
                 for subject in verdict.lawless { print("without laws\t\(subject.name)\t\(subject.file):\(subject.line)") }
                 for law in verdict.unrun { print("never executed\t\(law.name)\t\(law.file):\(law.line)") }
@@ -140,8 +141,7 @@
                 )
             }
             let absent = Swift.Set(verdict.absent)
-            for law in judged {
-                let count = counts[law] ?? 0
+            for (law, count) in judged {
                 let state = count > 0 ? "executed" : absent.contains(law) ? "absent" : "never executed"
                 print(
                     JSON.object([
@@ -160,12 +160,11 @@
         }
 
         static func sources(under directories: [Swift.String]) throws(Rule::Rule.Error) -> [Rule::Rule.Laws.Source] {
-            let prefix = "\(try Rule.Application.Conformances.absolute("."))/"
             var sources: [Rule::Rule.Laws.Source] = []
             for directory in directories {
                 for file in try Rule.Application.Allocations.swiftFiles(under: directory) {
                     let text = try Rule.Application.Rename.text(at: Rule.Application.Compose.path(file))
-                    guard let path = Git.Path(rawValue: file.hasPrefix(prefix) ? Swift.String(file.dropFirst(prefix.count)) : file) else {
+                    guard let path = Git.Path(rawValue: file) else {
                         throw .configuration("\(file) is no path inside the package")
                     }
                     sources.append((path, text))

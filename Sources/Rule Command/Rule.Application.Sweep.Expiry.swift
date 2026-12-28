@@ -41,8 +41,10 @@
             }
         }
 
-        package static func verdict(expires: Swift.Int, today: Swift.Int) -> Verdict {
-            let left = expires - today
+        static func day(_ seconds: Swift.Int) -> Swift.Int { seconds >= 0 ? seconds / 86_400 : (seconds + 1) / 86_400 - 1 }
+
+        package static func verdict(expires: Swift.Int, now: Swift.Int) -> Verdict {
+            let left = day(expires) - day(now)
             if left <= 0 { return .expired }
             if left <= 30 { return .expiring(left: left) }
             return .valid(left: left)
@@ -66,7 +68,7 @@
                 Console.Output.error("rule codes sweep expiry: GitHub's clock could not be read\n")
                 Process.Exit.normal(2)
             }
-            let verdict = Self.verdict(expires: day / 86_400, today: (now - (now % 86_400 + 86_400) % 86_400) / 86_400)
+            let verdict = Self.verdict(expires: day, now: now)
             let line = Self.line(verdict, secret: secret, expires: expires)
             switch verdict {
             case .valid:

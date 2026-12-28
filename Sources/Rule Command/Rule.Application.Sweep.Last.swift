@@ -51,15 +51,14 @@
                 guard !platform.isEmpty else { throw .configuration("--platform names no platform") }
                 let named = repository.isEmpty ? (Environment.read("GITHUB_REPOSITORY") ?? "") : repository
                 let owner = named.isEmpty ? "\(Rule.organization)/.github" : named
+                try Rule.Application.Compose.make(Rule.Application.Sweep.Heads.directory(of: into))
                 let text: Swift.String
                 do throws(Rule::Rule.Error) {
                     text = try await Rule.Application.Sweep.Heads.gh(["api", "-H", "Accept: application/vnd.github.raw", Self.path(repository: owner, platform: platform)])
                 } catch {
                     Console.Output.error("state/\(platform).json of \(owner) cannot be read; the last sweep is {}: \(error)\n")
-                    try Rule.Application.Compose.write("{}\n", at: into)
-                    return
+                    text = "{}\n"
                 }
-                try Rule.Application.Compose.make(Rule.Application.Sweep.Heads.directory(of: into))
                 try Rule.Application.Compose.write(text, at: into)
             } catch {
                 Console.Output.error("rule codes sweep last: \(error)\n")

@@ -37,6 +37,13 @@
                 )
             }
 
+            @Test
+            func `the work folder is made where it is not there yet`() throws {
+                let stage = try Rule.Application.Stage()
+                #expect(try Rule.Application.Sweep.Part.absolute("\(stage.root)/new/work") == "\(stage.root)/new/work")
+                #expect(try stage.exists("new/work"))
+            }
+
             typealias Run = Rule.Application.Sweep.Part.Run
 
             static let chunk = [(name: "alpha", modules: ["Alpha_Tests"]), (name: "beta", modules: ["Beta_Tests"])]
@@ -91,7 +98,7 @@
                 #expect(Run.key(listed: "Chart.Chart/Bar/Test/`a/b of a bar`()", among: keys) == "Chart.Chart.Bar.Test")
                 #expect(Run.key(listed: "Chart_Tests.Suite/a()", among: keys) == "Chart_Tests")
                 #expect(Run.key(of: "Chart.Chart.Bar.Test", among: keys) == "Chart.Chart.Bar.Test")
-                #expect(Run.filter(["Chart_Tests", "Chart.Chart.Bar.Test"]) == #"^(Chart_Tests\.|Chart[./]Chart[./]Bar[./]Test/)"#)
+                #expect(Run.filters(["Chart_Tests", "Chart.Chart.Bar.Test"], listed: [], limit: 0) == [#"^(Chart_Tests\.|Chart[./]Chart[./]Bar[./]Test/)"#])
                 let report = #"<testsuite><testcase classname="Chart.Chart.Bar.Test" name="a()" time="1"></testcase><testcase classname="Chart_Tests.Suite" name="b()"></testcase></testsuite>"#
                 let read = Rule.Sweep.XUnit(reports: [report]) { Run.key(of: Swift.String($0), among: keys) }
                 #expect(read.modules["Chart.Chart.Bar.Test"]?.tests == 1)
@@ -133,7 +140,7 @@
                     }
                     #expect(!listed.contains { matched[$0] != 1 })
                 }
-                #expect(Run.filters(keys, listed: Self.listed, limit: 64_000) == [Run.filter(keys)])
+                #expect(Run.filters(keys, listed: Self.listed, limit: 64_000).count == 1)
             }
 
             @Test
@@ -176,18 +183,18 @@
             }
 
             @Test
-            func `a failure in a shared run without a report is told of the repository that owns the test`() {
-                let told = Run.told(by: "✘ Test a() failed after 0.1 seconds with 1 issue.\n", among: Self.chunk, listed: Self.listed, fleet: "/w/fleet")
+            func `a failure in a shared run without a report is told of the repository that owns the test`() throws {
+                let told = try Run.told(by: "✘ Test a() failed after 0.1 seconds with 1 issue.\n", among: Self.chunk, listed: Self.listed, fleet: "/w/fleet")
                 #expect(told.keys.sorted() == ["alpha"])
                 #expect(told["alpha"]?.kind == .failed)
                 #expect(told["alpha"]?.tests == ["Alpha_Tests.Suite/a()"])
             }
 
             @Test
-            func `a trap while tests of two repositories ran blames neither`() {
+            func `a trap while tests of two repositories ran blames neither`() throws {
                 let log = "◇ Test a() started.\n◇ Test c() started.\nerror: Exited with unexpected signal code 4\n"
-                #expect(Run.told(by: log, among: Self.chunk, listed: Self.listed, fleet: "/w/fleet").isEmpty)
-                #expect(Run.told(by: log.replacing("◇ Test c() started.\n", with: ""), among: Self.chunk, listed: Self.listed, fleet: "/w/fleet").keys.sorted() == ["alpha"])
+                #expect(try Run.told(by: log, among: Self.chunk, listed: Self.listed, fleet: "/w/fleet").isEmpty)
+                #expect(try Run.told(by: log.replacing("◇ Test c() started.\n", with: ""), among: Self.chunk, listed: Self.listed, fleet: "/w/fleet").keys.sorted() == ["alpha"])
             }
 
             @Test

@@ -1,4 +1,5 @@
 #if Command
+    import Command
     import File_System
     import JSON
     import Rule
@@ -8,7 +9,15 @@
     @testable import Rule_Command
 
     extension Rule.Application.Sweep.Settle {
-        @Suite struct Test {
+        @Suite(.timeLimit(.minutes(5))) struct Test {
+            @Test
+            func `each option is taken under its name`() throws {
+                let options = ["--work", "w", "--sweeps", "s", "--platform", "p", "--aside"]
+                let command = try Command.parse(Rule.Application.Sweep.Settle.self, from: options, initial: .init())
+                #expect([command.work, command.sweeps, command.platform] == ["w", "s", "p"])
+                #expect(command.aside)
+            }
+
             @Test
             func `a red that turns green in the next run on the same content stays red, and an aside run is not kept`() throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-settle-tests", key: "", suffix: "")
@@ -42,6 +51,48 @@
                 #expect(settled.state == .red)
                 #expect(settled.unstable == ["A/a()"])
             }
+
+            #if !os(Windows)
+                typealias Stage = Rule.Application.Stage
+
+                @Test
+                func `a machine that failed three times in a row is named for a repository the sweep holds, and an unstable test is shown`() async throws {
+                    let stage = try Stage()
+                    let failing = Swift.Array(repeating: Sweep::Sweep.Attempt(kind: .machine, detail: "x"), count: 3)
+                    let first = [Sweep::Sweep.Attempt(kind: .failed, detail: "", tests: ["A/a()"]), .init(kind: .passed, detail: "")]
+                    let results = [Stage.result(.notrun, measured: nil, attempts: failing), Stage.result(.green, of: "beta", attempts: first), Stage.result(.green, of: "gamma")]
+                    try stage.write(results.map { $0.json.serialize() + "\n" }.joined(), to: "work/results-1.jsonl")
+                    let settle = ["sweep", "settle", "--platform", "linux"]
+                    let shown = "unstable beta: A/a()\nfirst failures: 1, unstable tests: 1\nmachine="
+                    #expect(try await stage.run(settle + ["--aside"]).out == shown + "the machine or the network failed 3 times in a row or more for rule-codes/alpha\n")
+                    #expect(try !stage.exists("work/sweeps/attempts"))
+                    try stage.write(results.map { $0.json.serialize() + "\n" }.joined(), to: "work/results-1.jsonl")
+                    try stage.write(#"[{"name":"beta","owner":"rule-codes","sha":"1"}]"#, to: "work/heads.json")
+                    #expect(try await stage.run(settle).out == shown + "\n")
+                    #expect(try stage.text("work/sweeps/attempts/.gitattributes") == "*.jsonl merge=union\n")
+                    #expect(try Rule.Application.Sweep.lines("\(stage.root)/work/sweeps/attempts/linux.jsonl").count == 3)
+                    try stage.write(#"[{"name":"alpha","owner":"rule-codes","sha":"1"}]"#, to: "work/heads.json")
+                    #expect(try await stage.run(settle).out.hasSuffix(" in a row or more for rule-codes/alpha\n"))
+                }
+
+                @Test
+                func `a sweep without a platform and a line that is no result are refused`() async throws {
+                    let stage = try Stage()
+                    #expect(try await stage.run("sweep", "settle", exit: 2).err == "rule codes sweep settle: --platform names no platform\n")
+                    try stage.write("{}\n", to: "work/results-1.jsonl")
+                    #expect(try await stage.run("sweep", "settle", "--platform", "linux", exit: 2).err.hasPrefix("rule codes sweep settle: a line of work/results-1.jsonl is no result: "))
+                }
+
+                @Test
+                func `a result measured off the list of a sweep is held before it is judged`() async throws {
+                    let stage = try Stage()
+                    try stage.write(#"[{"name":"other","sha":"\#(Swift.String(repeating: "a", count: 40))","role":"row"}]"#, to: "work/list.json")
+                    try stage.write(Stage.result(.green).json.serialize() + "\n", to: "work/results-1.jsonl")
+                    #expect(try await stage.run("sweep", "settle", "--platform", "linux").out.hasPrefix("alpha: not measured on the list: the list does not hold alpha\n"))
+                    let held = try #require(try Rule.Application.Sweep.lines("\(stage.root)/work/results-1.jsonl").first)
+                    #expect(Swift.String(held["state"]) == "notrun")
+                }
+            #endif
         }
     }
 #endif

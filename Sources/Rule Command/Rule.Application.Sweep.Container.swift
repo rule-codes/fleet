@@ -54,14 +54,11 @@
 
         package static func inside(_ arguments: [Swift.String], image: Swift.String?) -> [Swift.String] {
             var kept: [Swift.String] = []
-            guard !arguments.isEmpty else { return [] }
-            var index = arguments.index(after: arguments.startIndex)
+            var rest = arguments.dropFirst()
             var named = false
-            while index < arguments.endIndex {
-                let argument = arguments[index]
-                index = arguments.index(after: index)
+            while let argument = rest.popFirst() {
                 if options.contains(argument) {
-                    if index < arguments.endIndex { index = arguments.index(after: index) }
+                    rest = rest.dropFirst()
                     continue
                 }
                 if options.contains(where: { argument.hasPrefix("\($0)=") }) { continue }

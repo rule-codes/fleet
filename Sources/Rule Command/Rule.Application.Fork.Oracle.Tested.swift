@@ -101,7 +101,7 @@
             for (number, test) in suspects.enumerated() {
                 let single = Rule::Rule.Fork.Oracle.Listing(tests: [test])
                 let isSpread = single.failures(message: "").contains { Rule::Rule.Fork.Oracle.isNamed($0, in: whole.spread) }
-                for attempt in 1...(isSpread ? Rule::Rule.Fork.Oracle.Load.most : 1) {
+                for attempt in Rule::Rule.Fork.Oracle.Load.tries where attempt == 1 || isSpread {
                     let run = try await Self.run(single, in: directory, named: "\(logs)alone-\(number + 1)-\(attempt)", silence: silence)
                     texts.append(run.text)
                     guard case .exited(code: 0) = run.status else { continue }
@@ -120,7 +120,7 @@
         ) async throws(Rule::Rule.Error) -> Rule.Application.Fork.Oracle.Whole {
             try await .init(
                 in: directory,
-                report: "\(name).xml",
+                report: name,
                 log: "\(name).log",
                 filters: tests.filters,
                 silence: silence,

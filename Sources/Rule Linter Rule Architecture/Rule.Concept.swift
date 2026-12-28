@@ -1,6 +1,5 @@
 #if Command
     package import Path
-    public import Cardinal
     internal import Lint
     internal import Lint_Place
     public import Rule
@@ -119,8 +118,6 @@
             "SecItemUpdate": "Keychain Security",
         ]
 
-        package static let interim: [Swift::String: Swift::String] = [:]
-
         package static let leaves: [Swift::String] = [" SQL", " Schema", " Command", " CLI", " MCP", " Integration"]
 
         package static func isLeaf(_ file: Path::Path) -> Swift::Bool {
@@ -138,33 +135,6 @@
             guard let anchor = directories.lastIndex(of: "Sources"), anchor + 1 < directories.endIndex else { return nil }
             guard !directories.contains("Tests") else { return nil }
             return Swift::String(directories[anchor + 1])
-        }
-    }
-
-    extension Rule.Concept {
-        public static let ceilings: [Swift::String: Swift::Int] = [
-            "affairs": 13,
-            "coenttb-cli": 1,
-            "database": 20,
-            "reader": 6,
-            "snuffel": 6,
-            "swift-ecma-424": 2,
-            "swift-iso-14496-22": 3,
-            "swift-iso-32000": 4,
-            "swift-iso-5962": 2,
-            "swift-manifest": 2,
-            "swift-processes": 4,
-            "swift-rfc-3986": 1,
-            "swift-rfc-5322": 2,
-            "swift-w3c-css": 4,
-            "swift-w3c-epub": 2,
-        ]
-
-        public static let rules: Swift::Set<Swift::String> = ["raw concept", "concept parallel"]
-
-        public static func overrun(package: Swift::String, findings: Cardinal) -> Swift::String? {
-            guard let ceiling = Self.ceilings[package], findings > Cardinal(Swift::UInt(clamping: ceiling)) else { return nil }
-            return "concept ratchet: \(package) has \(findings) findings of \(ceiling) allowed. Fix them; a ceiling never rises."
         }
     }
 #endif

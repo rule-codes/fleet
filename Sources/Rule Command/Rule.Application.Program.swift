@@ -15,9 +15,11 @@
             .init(
                 name: "rule",
                 abstract: "Operate rule.codes and its code fleet.",
-                version: Rule.Application.Version.built.isEmpty ? nil : Version::Version.Opaque(Rule.Application.Version.built)
+                version: Self.version(built: Rule.Application.Version.built)
             )
         }
+
+        static func version(built: Swift.String) -> Version::Version.Opaque? { built.isEmpty ? nil : .init(built) }
 
         package static var schema: Command::Command.Schema.Definition<Self> {
             .init {

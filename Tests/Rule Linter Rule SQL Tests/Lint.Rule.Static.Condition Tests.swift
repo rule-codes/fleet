@@ -22,6 +22,8 @@
             "extension Item { static func of(_ owner: Int) -> SQL.Where<Self> { Self.where { $0.owner.eq(owner) } } }",
             "extension Shop.Item { package static func of(_ owner: Int) -> SQL.Where<Shop.Item> { Self.all } }",
             "@Table struct Item { static func named(_ name: String, at moment: Int) -> SQL.Where<Item> { Self.all } }",
+            "enum Item { static func of(_ owner: Int) -> SQL.Where<Item> { all } }",
+            "extension Item { enum Inner { static func of(_ owner: Int) -> SQL.Where<Inner> { all } } }",
         ])
         func `FOUNDStatic.Condition`(source: Swift::String) {
             #expect(`Lint.Rule.Static.Condition Tests`.findings(source).count == 1)
@@ -34,6 +36,12 @@
             "extension Item.TableColumns { func latest(at m: Int) -> SQL.Where<Item> { Item.where { $0.at <= m } } }",
             "extension Library.Column { static func row(_ name: String, of letters: Letters) -> SQL.Where<Letter.Field> { Letter.Field.all } }",
             "extension Item { static func newest(_ kind: Kind) -> some SQL.SelectStatementOf<Self> { Self.order { $0.at.desc() } } }",
+            "static func of(_ owner: Int) -> SQL.Where<Item> { all }",
+            "extension Item { static func of(_ owner: Int) -> SQL.Having<Item> { all } }",
+            "extension Item { static func of(_ owner: Int) -> Other.Where<Item> { all } }",
+            "extension Item { static func of(_ owner: Int) -> SQL.Where<Item, Page> { all } }",
+            "extension Item { static func of(_ owner: Int) -> SQL.Where { all } }",
+            "extension Item { func of(_ owner: Int) -> SQL.Where<Item> { all } }",
         ])
         func `CLEANStatic.Condition`(source: Swift::String) {
             #expect(`Lint.Rule.Static.Condition Tests`.findings(source).isEmpty)

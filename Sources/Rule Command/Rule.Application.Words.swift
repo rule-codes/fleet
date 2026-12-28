@@ -28,11 +28,11 @@
         }
 
         package mutating func run() async throws(Rule::Rule.Error) {
-            for line in Self.lines() { print(line) }
+            for line in Self.lines(of: Lint.Word.fleet) { print(line) }
         }
 
-        package static func lines() -> [Swift.String] {
-            Lint.Word.fleet.map { word in
+        static func lines(of words: [Lint.Word]) -> [Swift.String] {
+            words.map { word in
                 let replaced = word.members + word.labels.map { "\($0):" } + word.cases.map { ".\($0)" } + word.types
                 return "\(word.meaning): \(word.word)" + (replaced.isEmpty ? "" : "; replaces \(replaced.joined(separator: ", "))")
             }

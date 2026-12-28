@@ -77,8 +77,7 @@
         }
 
         private mutating func note(_ node: Syntax) {
-            guard seen.insert(node.positionAfterSkippingLeadingTrivia).inserted else { return }
-            reducers.append(node)
+            if seen.insert(node.positionAfterSkippingLeadingTrivia).inserted { reducers.append(node) }
         }
 
         private static func wrapper(of expression: Syntax) -> FunctionCallExprSyntax? {

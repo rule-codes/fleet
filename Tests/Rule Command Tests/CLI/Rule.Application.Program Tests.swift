@@ -1,6 +1,7 @@
 #if Command
     import Command
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -37,5 +38,22 @@
             #expect(throws: Command.Error.self) { _ = try rule(["codes"]) }
             #expect(throws: Command.Error.self) { _ = try rule(["ci"]) }
         }
+
+        @Test
+        func `rule names its commit as its version only where it was built from one`() {
+            #expect(Rule.Application.Program.version(built: "") == nil)
+            #expect(Rule.Application.Program.version(built: "0a1b").map { "\($0)" } == "0a1b")
+        }
+
+        #if !os(Windows)
+            @Test(.hang)
+            func `rule codes runs the command it names`() async throws {
+                let ended = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+                    await Command.main(Rule.Application.Program.self, initial: .version(.init()), arguments: ["codes", "words"])
+                }
+                let printed = Swift.String(decoding: try #require(ended).standardOutputContent, as: Swift.UTF8.self)
+                #expect(printed.contains("`unshare()`"))
+            }
+        #endif
     }
 #endif

@@ -44,6 +44,14 @@
             #expect(findings.first?.message.contains("quoted identifier") == true)
         }
 
+        @Test(arguments: [
+            ("struct S { #sql(\"DELETE FROM item\") }", 1), ("struct S { #query(\"DELETE FROM item\") }", 0), ("let a = #sql()", 0), ("let a = #sql(text)", 0),
+            ("let a = #sql(raw: \"DELETE FROM item\")", 0), ("let a = #query(\"DELETE FROM item\")", 0),
+        ])
+        func `the macro is read as an expression and as a declaration, and only with a literal first`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule.SQL.Fragment Tests`.findings(source).count == count)
+        }
+
         @Test
         func `a fragment without interpolation fires`() {
             let findings = `Lint.Rule.SQL.Fragment Tests`.findings(#"let all = #sql("1", as: Bool.self)"#)

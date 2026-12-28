@@ -8,6 +8,7 @@
     import Linter_Rule_Rules
     import Process
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -90,6 +91,23 @@
                 #expect(repository == .init(owner: "rule-codes", name: "rule"))
                 #expect(line != nil)
             }
+
+            @Test func `a remote that names no owner is an error that shows it`() {
+                let error = #expect(throws: Rule.Error.self) { try Rule.Repository.origin("nowhere") }
+                #expect(error.map { "\($0)".contains("cannot tell the repository from origin's URL nowhere") } == true)
+            }
+
+            #if !os(Windows)
+                @Test(.hang) func `a checkout is a fork's where its origin is in rule-forks`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    for (folder, origin) in [("fork", "https://github.com/\(Rule.forks)/swift-nio"), ("own", "https://github.com/rule-codes/rule"), ("alone", "")] {
+                        _ = try await stage.repository(folder, origin: origin)
+                    }
+                    #expect(Rule.Repository.forked(at: "\(stage.root)/fork"))
+                    #expect(!Rule.Repository.forked(at: "\(stage.root)/own"))
+                    #expect(!Rule.Repository.forked(at: "\(stage.root)/alone"))
+                }
+            #endif
 
             static func run(_ arguments: [Swift.String], at directory: File.Path) throws {
                 let output = try Process.Spawn.run(

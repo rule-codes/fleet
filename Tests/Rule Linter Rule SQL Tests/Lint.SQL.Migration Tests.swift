@@ -56,7 +56,50 @@
                 ])
                 let findings = Lint.Rule.`schema migration`.observe(fixture.parsed(file), .warning).findings
                 #expect(findings.count == (isFound ? 1 : 0), "\(manifest)")
+                #expect(findings.allSatisfy { $0.message.contains("also runs on PostgreSQL") == (manifest == server) })
             }
+        }
+
+        @Test(arguments: [("", false), ("Version6", true), ("a/Version6.swift", true), ("a/Version.swift", false), ("Version٦.swift", false), ("Version60.swift", false)])
+        func `a version is the number at the end of a file's name`(file: Swift::String, isLocked: Swift::Bool) {
+            #expect(Lint.SQL.Migration.isLocked(file, by: "census 6 abc\nx y\n") == isLocked)
+        }
+
+        @Test
+        func `a version the lock beside it names is not judged, and one it does not name is`() throws {
+            let source = "let v = Version { db in try db.execute(\"DELETE\") }"
+            let fixture = try Lint.Source.Fixture(files: [
+                "Sources/Census Schema/V1.swift": source, "Sources/Census Schema/V2.swift": source, "Sources/Census Schema/Migrations.lock": "census 1 abc\n", "V1.swift": source,
+            ])
+            let rule = Lint.Rule.`schema migration`
+            #expect(rule.observe(fixture.parsed("Sources/Census Schema/V1.swift"), .warning).applicability == .inapplicable)
+            #expect(rule.observe(fixture.parsed("Sources/Census Schema/V2.swift"), .warning).findings.count == 1)
+            #expect(Lint.SQL.Migration.lock(beside: fixture.parsed("V1.swift")) == nil)
+        }
+
+        @Test(arguments: [
+            "let v = Version { db in try execute(\"DELETE\") }", "let v = Version { db in try db.execute(statement) }", "let v = Version { db in try db.execute() }",
+            "let v = Version { db in try db.run(\"DELETE\") }", "let v = Version { db in try #query(\"ADD COLUMN b NOT NULL\") }",
+        ])
+        func `only a string given to execute is a finding`(source: Swift::String) {
+            let parsed = Lint.Source.parsed(from: source, file: "Sources/Census Schema/V3.swift")
+            #expect(Lint.Rule.`schema migration`.observe(parsed, .warning).findings.count == (source.contains("try execute") ? 1 : 0))
+        }
+
+        @Test
+        func `a schema is shared where its own manifest or one a folder below names postgresql`() throws {
+            let source = "let v2 = Version { db in try #sql(\"ALTER TABLE a ADD COLUMN b TEXT NOT NULL DEFAULT ''\").execute(db) }"
+            let file = "Sources/Census Schema/V2.swift"
+            for (manifest, isShared) in [
+                ("url: \"https://github.com/rule-codes/postgresql\"", true), ("url: \"https://github.com/rule-codes/postgresql.git\"", true),
+                (".product(name: \"PostgreSQL\", package: \"postgresql\")", true), ("url: \"https://github.com/rule-codes/postgresql-client\"", false),
+            ] {
+                let fixture = try Lint.Source.Fixture(files: ["Package.swift": manifest, file: source])
+                #expect(Lint.SQL.Migration.isShared(fixture.parsed(file)) == isShared, "\(manifest)")
+                let skipped = try Lint.Source.Fixture(files: [".build/Package.swift": manifest, file: source])
+                #expect(Lint.SQL.Migration.isShared(skipped.parsed(file)) == false)
+            }
+            #expect(Lint.SQL.Migration.isShared(Lint.Source.parsed(from: source, file: Lint.Source.Name(file))) == false)
         }
     }
 #endif

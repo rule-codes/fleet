@@ -69,6 +69,8 @@
                 ("    public static func both(_ value: some Feed.Both) -> Bool { true }", ["Feed.Ledger", "Feed.Sorted"]),
                 ("    public static func inside(_ value: some Ledger) -> Bool { true }", ["Feed.Ledger"]),
                 ("    public static func other(_ value: some Other.Ledger) -> Bool { true }", []),
+                ("    public static func element(_ value: [Feed.Ledger].Element) -> Bool { true }", ["Feed.Ledger"]),
+                ("    public static func nested(_ value: Feed.Pair<some Feed.Sorted>.Value) -> Bool { true }", ["Feed.Sorted"]),
             ]
         )
         func `a law belongs to each protocol its signature names, and to no other`(_ function: Swift.String, _ protocols: [Swift.String]) {
@@ -125,6 +127,67 @@
             let laws = Rule.Laws(supports: [(Self.path("Room.Laws.swift"), support)], libraries: [(Self.path("Room.swift"), library)])
             #expect(laws.protocols.map(\.name) == ["Room.Store.Interface"])
             #expect(laws.functions.map(\.protocols) == [protocols])
+        }
+
+        @Test
+        func `a function is a law where it answers violations, or is static and answers Bool inside Laws`() {
+            let support = """
+                extension Feed.Laws {
+                    public static func swift(_ value: some Feed.Ledger) -> Swift.Bool { true }
+                    public func instance(_ value: some Feed.Ledger) -> Bool { true }
+                    public static func number(_ value: some Feed.Ledger) -> Int { 0 }
+                    public static func silent(_ value: some Feed.Ledger) {}
+                    static func hidden(_ value: some Feed.Ledger) -> Bool { true }
+                }
+                extension Feed { public static func outside(_ value: some Feed.Ledger) -> Bool { true } }
+                public func top(_ value: some Feed.Ledger) -> Bool { true }
+                public func free(_ value: some Feed.Ledger) -> [Violation] { [] }
+                extension [Int] { public func violations() -> [Violation] { [] } }
+                public class Suite { public func inClass() -> Violation? { nil } }
+                public actor Runner { public func inActor() -> Violation? { nil } }
+                """
+            let laws = Rule.Laws(supports: [(Self.path("Laws.swift"), support)], libraries: [(Self.path("Feed.swift"), Self.library)])
+            #expect(laws.names == ["Feed.Laws.swift(_:)", "Runner.inActor()", "Suite.inClass()", "[Int].violations()", "free(_:)"])
+            #expect(laws.functions.map(\.line) == [2, 13, 12, 11, 10])
+        }
+
+        @Test
+        func `a law in a class or an actor belongs to the protocol its type is bound to, and to none after that type`() {
+            for kind in ["class", "actor"] {
+                let support = """
+                    public \(kind) Suite<L: Feed.Ledger> { public func inside() -> [Violation] { [] } }
+                    public func outside() -> [Violation] { [] }
+                    """
+                let laws = Rule.Laws(supports: [(Self.path("Laws.swift"), support)], libraries: [(Self.path("Feed.swift"), Self.library)])
+                #expect(laws.functions.map(\.name) == ["Suite.inside()", "outside()"])
+                #expect(laws.functions.map(\.protocols) == [["Feed.Ledger"], []])
+            }
+        }
+
+        @Test
+        func `a protocol inside a hidden type, or in no public place, is not judged`() {
+            let library = """
+                @_spi(Internals) public enum Hidden { public protocol Inside {} }
+                public extension Feed { protocol Shown {} }
+                extension Feed { protocol Unshown {} }
+                """
+            let laws = Rule.Laws(supports: [], libraries: [(Self.path("Feed.swift"), library)])
+            #expect(laws.protocols.map(\.name) == ["Feed.Shown"])
+        }
+
+        @Test
+        func `a law may name a protocol through an alias of the type that holds it`() {
+            let library = "public enum Feed { public enum Room { public protocol Door {} }\npublic typealias Hall = Room }"
+            let support = "extension Feed.Laws { public static func opens(_ door: some Feed.Hall.Door) -> Bool { true } }"
+            let laws = Rule.Laws(supports: [(Self.path("Laws.swift"), support)], libraries: [(Self.path("Feed.swift"), library)])
+            #expect(laws.functions.map(\.protocols) == [["Feed.Room.Door"]])
+        }
+
+        @Test
+        func `the laws of a protocol are those that name it`() throws {
+            let laws = Self.laws([Self.count, Self.store].joined(separator: "\n"))
+            let ledger = try #require(laws.protocols.first)
+            #expect(laws.laws(of: ledger).map(\.name) == ["Feed.Laws.count(_:)"])
         }
 
         @Test

@@ -82,7 +82,7 @@
             #expect(try command.comparisons()[0].dependents.map(\.outcome) == [.broken, .passed])
             #expect(try !command.comparisons()[0].passed)
             try record(before, at: "4", app: "red", core: "notrun")
-            #expect(try command.comparisons()[0].dependents.map(\.outcome) == [.red, .unchecked])
+            #expect(try command.comparisons()[0].dependents.map(\.outcome) == [.red, .passed])
             command.platforms = ["linux", "macos"]
             #expect(try !command.comparisons()[0].passed)
         }

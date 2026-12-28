@@ -30,8 +30,8 @@
                 discussion: """
                     <before> and <after> are the digests of the two lists that rule codes sweep change made, and --sweeps \
                     a checkout of the branch sweeps, which holds the records of the sweeps that measured them. Each \
-                    dependent is passed (its tests pass before and after), broken (they pass before and not after), red \
-                    (they failed before too) or unchecked (not proven before or after), with the reason and the platform. \
+                    dependent is passed (its tests pass after, whatever it was before), broken (they pass before and fail \
+                    after), red (they failed before too) or unchecked (none of these is proven), with the reason and the platform. \
                     A dependent without a result on a platform of --platform is unchecked; a platform a package is not for \
                     does not count. The answer is written to comparisons/<repository>-<before>-<after>.json there, the \
                     commits cut to 12 characters: {"passed", "name", "owner", "before", "after", "dependents": [{"name", \

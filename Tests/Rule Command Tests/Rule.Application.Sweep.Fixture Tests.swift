@@ -37,8 +37,8 @@
                 ) async throws {
                     let stage = try Rule.Application.Stage()
                     try stage.write("stale", to: "fixture/\(fleet)/must-fail/stale")
-                let ended = try await Self.run(stage, check)
-                #expect(try !stage.exists("fixture/\(fleet)/must-fail/stale"))
+                    let ended = try await Self.run(stage, check)
+                    #expect(try !stage.exists("fixture/\(fleet)/must-fail/stale"))
                     let head = try await Rule.Application.Sweep.Lint.run(["git", "-C", "\(stage.root)/fixture/\(fleet)/must-fail", "rev-list", "HEAD"])
                     let shas = head.out.split(separator: "\n").map(Swift.String.init)
                     #expect(shas.count == commits)

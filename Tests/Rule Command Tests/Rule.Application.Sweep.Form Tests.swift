@@ -190,7 +190,7 @@
             }
             try stage.write(readme(nil), to: "app/README.md")
             _ = try await `Rule.Application.Sweep.Pinned Tests`.commit(in: root)
-            for setting in [["commit.gpgsign", "true"], ["gpg.program", "false"]] { _ = try await Self.run(["git", "config"] + setting, in: root) }
+            for setting in [["commit.gpgsign", "true"], ["gpg.format", "openpgp"], ["gpg.openpgp.program", "false"]] { _ = try await Self.run(["git", "config"] + setting, in: root) }
             try Rule.Application.Sweep.Form.apply(to: root)
             #expect(try await Self.run(["git", "log", "-1", "--format=%an|%ae"], in: root) == "rule|rule@rule.codes")
             #expect(try stage.text("app/README.md") == readme(.init(major: 0, minor: 1, patch: 0)))

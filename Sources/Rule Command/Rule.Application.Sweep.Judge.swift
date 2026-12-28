@@ -65,7 +65,7 @@
             }
             print("\(check): \(verdict.detail)")
             if !verdict.failed {
-                let reason = verdict.detail.replacing("\n", with: " ")
+                let reason = verdict.detail.split(separator: "\n", omittingEmptySubsequences: false).joined(separator: " ")
                 do throws(Rule::Rule.Error) {
                     try Rule.Application.Sweep.output(["reason=\(reason.prefix(500))"])
                 } catch {

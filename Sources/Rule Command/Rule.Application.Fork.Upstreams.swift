@@ -103,9 +103,8 @@
         static func clone(_ repository: Swift.String, to directory: Swift.String) throws(Rule::Rule.Error) {
             Rule.Application.Sweep.remove(directory)
             let path = try Rule.Application.Compose.path(directory)
-            guard let branch = Git.Branch(rawValue: "main") else { throw .repository("main is not a name Git takes for a branch") }
             do throws(Git.Client.Error) {
-                try Git.Client().clone("https://github.com/\(repository)", branch: branch, depth: .one, to: path)
+                try Git.Client().clone("https://github.com/\(repository)", branch: "main", depth: .one, to: path)
             } catch {
                 throw .repository("cannot clone \(repository): \(error)")
             }

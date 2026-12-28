@@ -1,6 +1,7 @@
 #if Command
     import Rule
     import Rule_Linter_Rule_Manifest
+    import Tagged
     import Testing
 
     @testable import Rule_Command
@@ -71,5 +72,65 @@
                 _ = try Rule.Application.Traits.derivation("not json", package: "rule-codes/film")
             }
         }
+
+        @Test
+        func `an answer without a traits array is refused, and a row without a dependency or a product is left out`() throws {
+            #expect {
+                try Rule.Application.Traits.derivation("{}", package: "rule-codes/film")
+            } throws: {
+                "\($0)".contains("census's traits hold no traits array")
+            }
+            let answer = """
+                {"traits": [{"package": "rule-codes/film"}, {"package": "Rule-Codes/Film", "dependency": "sound"},
+                {"package": "rule-codes/film", "dependency": "picture", "required": [{"traits": ["A"]}, {"product": "P", "traits": ["B", 1], "named": true}], "unneeded": ["C", 2]}]}
+                """
+            let dependencies = try Rule.Application.Traits.derivation(answer, package: "rule-codes/film").dependencies
+            #expect(dependencies.map(\.identity) == ["sound", "picture"])
+            let picture = try #require(dependencies.last)
+            #expect(picture.unneeded == ["C"])
+            #expect(picture.required == [.init(product: "P", target: "P", traits: ["B"], isNamed: true)])
+            #expect(dependencies.first?.required.isEmpty == true)
+        }
+
+        #if !os(Windows)
+            private static func stage(origin: Swift.String = "https://github.com/rule-codes/film.git") async throws -> Rule.Application.Stage {
+                let stage = try Rule.Application.Stage()
+                try stage.write(manifest, to: "film/Package.swift")
+                try stage.write(manifest, to: "film/Examples/Package.swift")
+                try stage.write(census, to: "census.json")
+                _ = try await stage.repository("film", origin: origin)
+                return stage
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `the manifest here is written once, and one in a folder of the checkout by its own rows`() async throws {
+                let stage = try await Self.stage()
+                let first = try await stage.run("traits", "--census", "../census.json", in: "film")
+                #expect(first.out == "rule codes traits: rule-codes/film: picture: added Metal, removed Coder\nrule codes traits: rule-codes/film: sound: added File\n")
+                let written = try stage.text("film/Package.swift")
+                #expect(written.contains(#"branch: "main", traits: ["PNG", "Metal"]),"#))
+                #expect(try await stage.run("traits", "--census", "../census.json", in: "film").out == "rule codes traits: rule-codes/film: every declaration names its derived traits\n")
+                #expect(try stage.text("film/Package.swift") == written)
+                let nested = try await stage.run("traits", "--census", "../../census.json", in: "film/Examples")
+                #expect(nested.out == "rule codes traits: rule-codes/film/Examples: picture: removed PNG\n")
+                #expect(try stage.text("film/Examples/Package.swift").contains(#"traits: ["Coder"]),"#))
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `the derivation is asked of census by the repository's name`() async throws {
+                let stage = try await Self.stage()
+                try stage.tool("curl", "cat '\(stage.root)/census.json'")
+                #expect(try await stage.run("traits", in: "film").out.contains("sound: added File"))
+                #expect(try stage.calls.last?.hasSuffix(" https://rule.codes/repositories/traits.json?repository=rule-codes/film") == true)
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a folder that is no package, and a package that is no checkout, are refused`() async throws {
+                let stage = try Rule.Application.Stage()
+                #expect(try await stage.run("traits", exit: 1, in: "none").err.contains("run it in a package directory; \(stage.root)/none has no Package.swift"))
+                try stage.write(Self.manifest, to: "bare/Package.swift")
+                #expect(try await stage.run("traits", exit: 1, in: "bare").err.contains("cannot read the Git checkout at \(stage.root)/bare: "))
+            }
+        #endif
     }
 #endif

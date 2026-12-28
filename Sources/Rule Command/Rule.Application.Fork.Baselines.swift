@@ -54,22 +54,26 @@
             }
         }
 
-        static let most = 11
-
         static func rows(_ placement: JSON) -> [Row] {
             (placement["placement"].array ?? []).compactMap { row in
                 guard Swift.String(row["class"]) == "fork", row["archived"] != .bool(true) else { return nil }
                 let repository = Swift.String(row["repository"])
                 let prefix = "\(Rule.forks)/"
                 let baseline = Swift.String(row["baseline"])
-                guard repository.hasPrefix(prefix), !baseline.isEmpty, row["baseline"] != .null else { return nil }
+                guard repository.hasPrefix(prefix), !baseline.isEmpty else { return nil }
                 return Row(name: Swift.String(repository.dropFirst(prefix.count)), baseline: baseline)
             }
         }
 
         static func runs(_ rows: [Row], marked: (Swift.String) -> Swift.String?) -> [[Row]] {
             let owed = rows.filter { marked($0.name) != $0.baseline }
-            return stride(from: 0, to: owed.count, by: most).map { Swift.Array(owed[$0..<Swift.min($0 + most, owed.count)]) }
+            var rest = owed[...]
+            var runs: [[Row]] = []
+            while !rest.isEmpty {
+                runs.append(Swift.Array(rest.prefix(11)))
+                rest = rest.dropFirst(11)
+            }
+            return runs
         }
 
         static func inputs(_ rows: [Row]) -> [Swift.String] {

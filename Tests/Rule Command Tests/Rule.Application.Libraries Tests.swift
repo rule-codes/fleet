@@ -36,6 +36,125 @@
         }
     }
 
+    #if !os(Windows)
+        @Suite(.timeLimit(.minutes(5))) struct `Rule.Application.Libraries.run Tests` {
+            static let manifest = """
+                .linkedLibrary("uuid"), .linkedLibrary("sqlite3"), .linkedLibrary("m"), .linkedLibrary("odd"),
+                .apt(["libssl-dev", "strange-dev"])
+                """
+
+            static func stage() throws -> Rule.Application.Stage {
+                let stage = try Rule.Application.Stage()
+                try stage.write(manifest, to: "Package.swift")
+                try stage.tool("apt-get", "")
+                try stage.tool("sleep", "")
+                try stage.tool("dpkg", "[ $2 = uuid-dev ]")
+                try stage.tool("swift", "")
+                return stage
+            }
+
+            @Test
+            func `each package that is missing is installed, and a name the map does not know is a warning`() async throws {
+                let stage = try Self.stage()
+                let ended = try await stage.run("libraries", "Package.swift", environment: ["GITHUB_STEP_SUMMARY": "\(stage.root)/summary.md"])
+                #expect(ended.out == "libsqlite3-dev libssl-dev uuid-dev\n")
+                #expect(ended.err.contains("::warning::No apt mapping for linked library 'odd'."))
+                #expect(ended.err.contains("::warning::Apt provider 'strange-dev' is not in"))
+                #expect(ended.err.contains("Installing system dev-packages: libsqlite3-dev libssl-dev\n"))
+                #expect(
+                    try stage.calls == [
+                        "dpkg -s libsqlite3-dev", "dpkg -s libssl-dev", "dpkg -s uuid-dev", "apt-get update -qq",
+                        "apt-get install -qq -y libsqlite3-dev libssl-dev",
+                    ]
+                )
+                #expect(try !stage.exists("summary.md"))
+            }
+
+            @Test
+            func `nothing is installed where every package is there or none is needed`() async throws {
+                let stage = try Self.stage()
+                try stage.tool("dpkg", "")
+                #expect(try await stage.run("libraries", "Package.swift").err.contains("Installing") == false)
+                #expect(try stage.calls.allSatisfy { $0.hasPrefix("dpkg ") })
+                try stage.write("", to: "Package.swift")
+                #expect(try await stage.run("libraries", environment: ["GITHUB_STEP_SUMMARY": "\(stage.root)/summary.md"]).out == "\n")
+                #expect(try !stage.exists("summary.md"))
+            }
+
+            @Test
+            func `the graph is the package, its tests and every checkout beneath them, and the summary names what it needs`() async throws {
+                let stage = try Self.stage()
+                try stage.write(#".linkedLibrary("uuid")"#, to: "Package.swift")
+                try stage.write(#".linkedLibrary("z")"#, to: ".build/checkouts/a/Package.swift")
+                try stage.write(#".linkedLibrary("curl")"#, to: ".build/checkouts/b/Package@swift-6.0.swift")
+                try stage.write(#".linkedLibrary("xml2")"#, to: "Tests/Package.swift")
+                try stage.tool("swift", "[ $3 = . ]")
+                try stage.tool("dpkg", "")
+                try stage.write("before\n", to: "summary.md")
+                let summary = ["GITHUB_STEP_SUMMARY": "\(stage.root)/summary.md"]
+                let ended = try await stage.run("libraries", environment: summary)
+                #expect(ended.out == "libcurl4-openssl-dev libxml2-dev uuid-dev zlib1g-dev\n")
+                #expect(ended.err.contains("::warning::swift package resolve failed for Tests; the system libraries are read from what resolved\n"))
+                #expect(!ended.err.contains("resolve failed for .;"))
+                #expect(
+                    try stage.calls.prefix(2) == [
+                        "swift package --package-path . resolve --enable-all-traits", "swift package --package-path Tests resolve --enable-all-traits",
+                    ]
+                )
+                let line = "System dev-packages provisioned for this graph: `libcurl4-openssl-dev libxml2-dev uuid-dev zlib1g-dev`\n"
+                #expect(try stage.text("summary.md") == "before\n" + line)
+                _ = try await stage.run("libraries", environment: ["GITHUB_STEP_SUMMARY": "\(stage.root)/new.md"])
+                #expect(try stage.text("new.md") == line)
+                _ = try await stage.run("libraries", environment: ["GITHUB_STEP_SUMMARY": ""])
+            }
+
+            @Test
+            func `a list of packages that cannot be read is asked for three times, with a pause between`() async throws {
+                let stage = try Self.stage()
+                try stage.tool("apt-get", "[ $1 != update ]")
+                let ended = try await stage.run("libraries", "Package.swift", exit: 1)
+                #expect(ended.err.contains("rule codes libraries: "))
+                #expect(ended.err.contains("apt-get update failed three times"))
+                let asked = try stage.calls.filter { !$0.hasPrefix("dpkg") }
+                #expect(asked == ["apt-get update -qq", "sleep 20", "apt-get update -qq", "sleep 20", "apt-get update -qq"])
+
+                let second = try Self.stage()
+                try second.tool("apt-get", "[ $1 != update ] || [ -e tried ] || { touch tried; exit 1; }")
+                _ = try await second.run("libraries", "Package.swift")
+                let repaired = try second.calls.filter { !$0.hasPrefix("dpkg") }
+                #expect(repaired == ["apt-get update -qq", "sleep 20", "apt-get update -qq", "apt-get install -qq -y libsqlite3-dev libssl-dev"])
+            }
+
+            @Test
+            func `a package that cannot be installed ends with the status 1`() async throws {
+                let stage = try Self.stage()
+                try stage.tool("apt-get", "[ $1 != install ]")
+                #expect(try await stage.run("libraries", "Package.swift", exit: 1).err.contains("apt-get install failed for libsqlite3-dev libssl-dev"))
+                try stage.tool("dpkg", "kill -9 $$")
+                #expect(try await stage.run("libraries", "Package.swift", exit: 1).err.contains("apt-get install failed for libsqlite3-dev libssl-dev uuid-dev"))
+            }
+
+            @Test
+            func `a runner without apt-get is left alone`() async throws {
+                let stage = try Rule.Application.Stage()
+                try stage.tool("sh", "exec /bin/sh \"$@\"")
+                let ended = try await stage.run("libraries", environment: ["PATH": "\(stage.root)/bin"])
+                #expect(ended.err == "no apt-get (non-Debian runner): skipping system-dependency derivation\n")
+                #expect(ended.out.isEmpty)
+            }
+
+            @Test
+            func `a program that cannot be started is named by its first two words`() async throws {
+                let long = Swift.String(repeating: "x", count: 4_000_000)
+                await #expect {
+                    try await Rule.Application.Libraries.run(["dpkg", "-s", long])
+                } throws: {
+                    "\($0)".contains("cannot run dpkg -s: ")
+                }
+            }
+        }
+    #endif
+
     @Suite struct `Rule.Application.Sweep.Heads Tests` {
         typealias Heads = Rule.Application.Sweep.Heads
 

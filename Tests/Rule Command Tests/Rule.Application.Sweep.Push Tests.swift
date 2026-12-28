@@ -1,8 +1,11 @@
 #if Command
     import File_System
     import Git
+    import Git_Client
     import JSON
+    import Process
     import Rule
+    import Rule_Sweep
     import Testing
 
     @testable import Rule_Command
@@ -83,6 +86,128 @@
                 #expect(Swift.String(lines[1]["reason"]).hasPrefix("main moved from \(b.prefix(7)) to "))
                 #expect(try await Self.git(["show", "main:Fixture.txt"], at: "\(site)/rule-codes/b") == "moved")
             }
+
+            @Test
+            func `the first line of an error that git heads as one is told, and else the whole error`() {
+                func error(_ text: Swift.String) -> Git.Client.Error { .command(arguments: ["push"], termination: .exited(code: 1), stdout: [], stderr: Swift.Array(text.utf8)) }
+                #expect(Rule.Application.Sweep.Push.first(error("hint: a\nerror: b\nfatal: c\n")) == "error: b")
+                #expect(Rule.Application.Sweep.Push.first(error("To x\nfatal: c\n")) == "fatal: c")
+                #expect(Rule.Application.Sweep.Push.first(error("To x\n ! [remote rejected] main\n")) == " ! [remote rejected] main")
+                #expect(Rule.Application.Sweep.Push.first(error("hint: a\n")) == "\(error("hint: a\n"))")
+                #expect(Rule.Application.Sweep.Push.first(.object("x")) == "\(Git.Client.Error.object("x"))")
+            }
+
+            #if !os(Windows)
+                static let patch = "diff --git a/Fixture.txt b/Fixture.txt\n--- a/Fixture.txt\n+++ b/Fixture.txt\n@@ -1 +1 @@\n-first\n+fixed\n"
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a change that has no patch, does not apply, cannot be read or is refused is left with its reason`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    let site = "\(stage.root)/site"
+                    let proven = try await Self.remote("a", site: site, scratch: "\(stage.root)/scratch")
+                    try stage.write(Self.patch, to: "good.patch")
+                    try stage.write(Self.patch.replacing("-first", with: "-other"), to: "bad.patch")
+                    let command = Rule.Application.Sweep.Push(site: "file://\(site)")
+                    func reason(_ change: Rule.Application.Sweep.Push.Change, of name: Swift.String = "a") async throws -> Swift.String {
+                        let into = "\(stage.root)/into"
+                        Rule.Application.Sweep.remove(into)
+                        let outcome = await command.push(name, owner: "rule-codes", proven: proven, change: change, message: "m", into: into)
+                        guard case .refused(let reason) = outcome else { throw Rule.Error.process("\(outcome)") }
+                        return reason
+                    }
+                    #expect(try await reason(.patch("\(stage.root)/none.patch")) == "its patch is missing")
+                    #expect(try await reason(.patch("a\0b")) == "its patch is missing")
+                    #expect(try await reason(.patch("\(stage.root)/good.patch"), of: "gone").hasPrefix("main could not be read: "))
+                    #expect(try await reason(.patch("\(stage.root)/bad.patch")).hasPrefix("the patch did not apply: error: "))
+                    #expect(try await reason(.readme(site)).contains(site))
+                    _ = try await Self.git(["config", "receive.hideRefs", "refs/heads/main"], at: "\(site)/rule-codes/a")
+                    #expect(try await reason(.patch("\(stage.root)/good.patch")).hasPrefix("the push was refused:  ! [remote rejected]"))
+                    #expect(try await Self.git(["rev-parse", "main"], at: "\(site)/rule-codes/a") == proven)
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a README that git does not take is left with git's reason`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    let root = stage.root
+                    let proven = try await Self.remote("a", site: "\(root)/site", scratch: "\(root)/scratch")
+                    try stage.tool("git", "case \" $* \" in *' remote '*) ;; *' add '*) echo 'fatal: no room' >&2; exit 1;; esac; PATH=${PATH#*:} exec git \"$@\"")
+                    try stage.write("text\n", to: "a.md")
+                    await #expect(processExitsWith: .success) { [root = root as Swift.String, proven = proven as Swift.String] in
+                        try Rule.Application.Stage.enter(root)
+                        let outcome = await Rule.Application.Sweep.Push(site: "file://\(root)/site")
+                            .push("a", owner: "rule-codes", proven: proven, change: .readme("\(root)/a.md"), message: "m", into: "\(root)/into")
+                        #expect(outcome == .refused("git could not take the README: fatal: no room"))
+                    }
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `git gets the token of each organization that has one, and the others are named`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    try stage.write("[]", to: "work/heads.json")
+                    let tokens = ["HOME": stage.root, "PUSH_TOKEN_RULE_CODES": "secret", "PUSH_TOKEN_RULE_INTERFACES": "", "PUSH_TOKEN_RULE_WORKS": "other"]
+                    let ended = try await stage.run("sweep", "push", environment: tokens)
+                    #expect(
+                        ended.out == "::warning::PUSH_TOKEN_RULE_INTERFACES is not set: no kept change in rule-interfaces can be pushed\nkept changes: 0; pushed: 0\n"
+                    )
+                    let configuration = try stage.text(".gitconfig")
+                    #expect(configuration.contains("[url \"https://x-access-token:secret@github.com/rule-codes/\"]\n\tinsteadOf = https://github.com/rule-codes/\n"))
+                    #expect(configuration.contains("[url \"https://x-access-token:other@github.com/rule-works/\"]"))
+                    #expect(!configuration.contains("rule-interfaces"))
+                    #expect(try stage.text("work/pushed.jsonl").isEmpty)
+                    #expect(try !stage.exists("work/pushed"))
+                    for body in ["exit 1", "kill -9 $$"] {
+                        try stage.tool("git", body)
+                        #expect(try await stage.run("sweep", "push", environment: tokens).out.contains("::warning::git could not take the token of rule-works\n"))
+                    }
+                    try stage.tool("git", "")
+                    let root = stage.root
+                    let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = root as Swift.String] in
+                        try Rule.Application.Stage.enter(root, ["PUSH_TOKEN_RULE_WORKS": Swift.String(repeating: "x", count: 4_000_000)])
+                        await Rule.Application.Sweep.Push().authorize()
+                    }
+                    let said = Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self)
+                    #expect(said.contains("::warning::git could not take the token of rule-works\n"))
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `the table names each change with its owner, and the message and author asked for are used`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    let site = "\(stage.root)/site"
+                    let proven = try await Self.remote("a", site: site, scratch: "\(stage.root)/scratch")
+                    try stage.write(#"[{"name": "a", "sha": "1", "owner": "rule-codes"}, {"name": "b", "sha": "1", "owner": "rule-works"}]"#, to: "heads.json")
+                    try stage.write(Self.patch, to: "work/patches/a.patch")
+                    try stage.write(#"{"name": "b", "sha": "2", "tool": "fix", "verdict": "kept"}"# + "\n", to: "work/harness-1.jsonl")
+                    try stage.write(#"{"name": "a", "sha": "\#(proven)", "tool": "fix", "verdict": "kept"}"# + "\n", to: "work/harness-2.jsonl")
+                    try stage.write("not read", to: "work/harness-3.txt")
+                    try stage.write("not read", to: "work/other.jsonl")
+                    let ended = try await stage.run(
+                        "sweep",
+                        "push",
+                        "--site",
+                        "file://\(site)",
+                        "--heads",
+                        "heads.json",
+                        "--message",
+                        "M",
+                        "--name",
+                        "N",
+                        "--email",
+                        "e@example.invalid"
+                    )
+                    #expect(ended.out == "kept changes: 2; pushed: 1\npushed\trule-codes/a\tpushed to main\nleft\trule-works/b\tits patch is missing\n")
+                    #expect(try await Self.git(["log", "-1", "--format=%s %an %ae", "main"], at: "\(site)/rule-codes/a") == "M N e@example.invalid")
+                    let again = try await stage.run("sweep", "push", "--site", "file://\(site)")
+                    #expect(again.out.contains("left\trule-codes/a\tmain moved from "))
+                    #expect(again.out.contains("left\trule-codes/b\t"))
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a line of results that cannot be read ends with the status 2`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    try stage.write("no json\n", to: "work/harness-1.jsonl")
+                    #expect(try await stage.run("sweep", "push", "--site", "file:///none", exit: 2).err.hasPrefix("rule codes sweep push: "))
+                }
+            #endif
         }
     }
 #endif

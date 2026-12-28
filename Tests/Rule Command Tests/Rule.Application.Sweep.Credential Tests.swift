@@ -1,6 +1,13 @@
 #if Command
+    import Environment
     import Rule
     import Testing
+
+    #if canImport(Glibc)
+        import Glibc
+    #elseif canImport(Darwin)
+        import Darwin
+    #endif
 
     @testable import Rule_Command
 
@@ -19,6 +26,31 @@
                 #expect(Rule.Application.Sweep.Credential.variable(action: "get", request: ["host=example.com", "path=rule-codes/x"]) == nil)
                 #expect(Rule.Application.Sweep.Credential.variable(action: "store", request: ["host=github.com", "path=rule-codes/x"]) == nil)
             }
+
+            #if !os(Windows)
+                static func answer(_ action: Swift.String, to request: Swift.String, token: Swift.String) async throws -> Swift.String {
+                    let stage = try Rule.Application.Stage()
+                    try stage.write(request, to: "request")
+                    let file = "\(stage.root)/request"
+                    let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+                        [file = file as Swift.String, action = action as Swift.String, token = token as Swift.String] in
+                        try Environment.write("MACOS_READ_RULE_CODES", to: token)
+                        let isRead = dup2(unsafe open(file, O_RDONLY), STDIN_FILENO) == STDIN_FILENO
+                        try #require(isRead)
+                        var command = Rule.Application.Sweep.Credential(action: action)
+                        try await command.run()
+                    }
+                    return Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self)
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `the token is answered to the request that git writes, read up to its empty line`() async throws {
+                    let request = "protocol=https\nhost=github.com\npath=rule-codes/json.git\n\nhost=example.com\n"
+                    #expect(try await Self.answer("get", to: request, token: "secret") == "username=x-access-token\npassword=secret\n")
+                    #expect(try await Self.answer("get", to: request, token: "").isEmpty)
+                    #expect(try await Self.answer("erase", to: request, token: "secret").isEmpty)
+                }
+            #endif
         }
     }
 #endif

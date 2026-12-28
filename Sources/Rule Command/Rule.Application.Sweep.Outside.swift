@@ -81,8 +81,8 @@
             let cache = "\(folder)/cache"
             var lines = list.moves(to: try await Rule.Application.Tag.packages(of: members, in: "\(folder)/resolution", cache: cache))
                 .map { $0.line(takers: Self.takers(of: $0.name, among: members).count) }
-            for (offset, member) in Self.apart(members).enumerated() {
-                let alone = try await Rule.Application.Tag.packages(of: Self.beneath(member, among: members), in: "\(folder)/resolution-\(offset + 1)", cache: cache)
+            for (number, member) in zip(1..., Self.apart(members)) {
+                let alone = try await Rule.Application.Tag.packages(of: Self.beneath(member, among: members), in: "\(folder)/resolution-\(number)", cache: cache)
                 lines += list.moves(to: alone, whole: false)
                     .map { $0.line(takers: Self.takers(of: $0.name, among: members).count) }
                     .filter { !lines.contains($0) }

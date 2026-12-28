@@ -88,9 +88,9 @@
             }
             let taken = changed.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion($1.dependencies) }
             let needed = Self.needed(by: rows, and: nodes.map(\.name).filter { taken.contains($0.lowercased()) }, but: name, among: nodes)
-            let others = needed.filter { heads[$0] != nil }
-            let readable = others.filter { heads[$0]?.isUnreadable != true }
-            let members = try await Rule.Application.Tag.members(readable, at: readable.compactMap { heads[$0] }, tested: rows, in: fleet, site: site)
+            let others = needed.compactMap { name in heads[name].map { (name: name, head: $0) } }
+            let readable = others.filter { !$0.head.isUnreadable }
+            let members = try await Rule.Application.Tag.members(readable.map(\.name), at: readable.map(\.head), tested: rows, in: fleet, site: site)
             var packages: [Swift.String: Rule::Rule.Sweep.List.Entry] = [:]
             for (index, member) in changed.enumerated() {
                 for entry in try await Rule.Application.Tag.packages(of: members + [member], in: "\(work)/change-\(index)") where packages[entry.name] == nil {
@@ -98,9 +98,8 @@
                 }
             }
             var entries = Swift.Array(packages.values)
-            for each in others {
-                guard let head = heads[each] else { continue }
-                entries.append(try Self.entry(each, at: head.sha, owner: head.owner, role: rows.contains(each) ? .row : .outside))
+            for (name, head) in others {
+                entries.append(try Self.entry(name, at: head.sha, owner: head.owner, role: rows.contains(name) ? .row : .outside))
             }
             return (
                 try .init(entries + [try Self.entry(name, at: before, owner: head.owner, role: .outside)]),

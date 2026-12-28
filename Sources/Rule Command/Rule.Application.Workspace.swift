@@ -137,7 +137,7 @@
                 }
                 return (made, files)
             }
-            outcome.members = made.groups.reduce(0) { $0 + $1.locations.count }
+            outcome.members = made.groups.flatMap(\.locations).count
             outcome.builds = made.builds.count
             outcome.tests = made.tests.count
             outcome.files = files

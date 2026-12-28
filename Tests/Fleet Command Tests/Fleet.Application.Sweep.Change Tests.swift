@@ -132,18 +132,18 @@
         }
 
         @Test(.timeLimit(.minutes(5)))
-        func `the two lists are kept by their digests, with a dependent that cannot be read as a row, and the output names them`() async throws {
+        func `the two lists are kept by their digests, with a dependent that cannot be read as a row, and one that takes a package by its former name`() async throws {
             let stage = try Fleet.Application.Stage()
             var heads: [Swift.String] = []
             typealias Outside = Fleet.Application.Sweep.Outside.Test
             try await Outside.release("1.0.0", of: "log", in: "\(stage.root)/origin/acme")
             func fleet(_ name: Swift.String) -> Swift.String { ".package(url: \"https://github.com/rule-codes/\(name)\", branch: \"main\")" }
             let taken = [
-                ("app", [fleet("core"), fleet("side")]), ("core", [fleet("leaf"), ".package(url: \"file://\(stage.root)/origin/acme/log\", from: \"1.0.0\")"]), ("leaf", []), ("side", []),
+                ("app", [fleet("old-core"), fleet("side")]), ("core", [fleet("leaf"), ".package(url: \"file://\(stage.root)/origin/acme/log\", from: \"1.0.0\")"]), ("leaf", []), ("side", []),
             ]
             for (name, dependencies) in taken {
                 let sha = try await Outside.package(name, taking: dependencies, in: "\(stage.root)/origin/rule-codes")
-                heads.append(#"{"name": "\#(name)", "sha": "\#(sha)"}"#)
+                heads.append(#"{"name": "\#(name)", "sha": "\#(sha)", "former": ["rule-codes/old-\#(name)"]}"#)
             }
             let zeroes = Swift.String(repeating: "0", count: 40)
             heads.append(#"{"name": "hidden", "sha": "\#(zeroes)", "owner": "rule-works", "unreadable": true}"#)

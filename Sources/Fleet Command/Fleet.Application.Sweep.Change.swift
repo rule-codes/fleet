@@ -109,6 +109,7 @@
             let heads = try Fleet.Application.Sweep.heads("\(work)/heads.json")
             let nodes = try Fleet.Application.Sweep.graph("\(work)/graph.json")
             let changes = try changes(among: heads)
+            let renames = Fleet.Application.Sweep.renames(in: heads)
             let names = changes.map(\.name)
             let rows = names.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion(Self.dependents(of: $1, among: nodes)) }
             guard !rows.isEmpty else { return nil }
@@ -120,7 +121,8 @@
                         at: zip(commits, changes).map { .init(sha: $0, owner: $1.owner) },
                         tested: rows.intersection(names),
                         in: "\(work)/change-\(commit)",
-                        site: site
+                        site: site,
+                        renames: renames
                     )
                 )
             }
@@ -128,7 +130,7 @@
             let needed = Self.needed(by: rows, and: nodes.map(\.name).filter { taken.contains($0.lowercased()) }, but: Swift.Set(names), among: nodes)
             let others = needed.compactMap { name in heads[name].map { (name: name, head: $0) } }
             let readable = others.filter { !$0.head.isUnreadable }
-            let members = try await Fleet.Application.Tag.members(readable.map(\.name), at: readable.map(\.head), tested: rows, in: fleet, site: site)
+            let members = try await Fleet.Application.Tag.members(readable.map(\.name), at: readable.map(\.head), tested: rows, in: fleet, site: site, renames: renames)
             var packages: [Swift.String: Fleet::Fleet.Sweep.List.Entry] = [:]
             for (index, side) in sides.enumerated() {
                 for entry in try await Fleet.Application.Tag.packages(of: members + side, in: "\(work)/change-\(index)") where packages[entry.name] == nil {

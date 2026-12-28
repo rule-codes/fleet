@@ -180,7 +180,7 @@
             let graph = nodes.reduce(into: [Swift.String: [Swift.String]]()) { $0[$1.name] = $1.dependencies + $1.nested }
             var reached = names
             var next = rows + taken
-            next += names.flatMap { graph[$0] ?? [] }
+            next += names.compactMap { graph[$0] }.joined()
             while let each = next.popLast() {
                 if reached.insert(each).inserted { next += graph[each] ?? [] }
             }

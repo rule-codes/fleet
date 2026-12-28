@@ -1,0 +1,54 @@
+extension Fleet.Repository {
+    public struct Slug: Swift.Sendable, Swift.Hashable {
+        public let owner: Swift.String
+        public let name: Swift.String
+
+        public init(owner: Swift.String, name: Swift.String) {
+            self.owner = owner
+            self.name = name
+        }
+
+        public init?(_ text: some Swift.StringProtocol) {
+            let parts = text.split(separator: "/", omittingEmptySubsequences: false)
+            guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
+            self.init(owner: Swift.String(parts[0]), name: Swift.String(parts[1]))
+        }
+    }
+}
+
+extension Fleet.Repository.Slug: Swift.CustomStringConvertible {
+    public var description: Swift.String { "\(owner)/\(name)" }
+}
+
+extension Fleet.Repository.Slug {
+    public var fork: Self { .init(owner: Fleet.forks, name: "\(owner)-\(name)") }
+
+    public var title: Swift.String? {
+        guard owner == Fleet.interfaces else { return nil }
+        var words = name.lowercased().split(separator: "-").dropFirst()
+        if words.last == "api" { words = words.dropLast() }
+        return words.count > 1 ? words.joined() : nil
+    }
+
+    public var forks: [Self] { [fork, .init(owner: Fleet.forks, name: name)] }
+
+    public func fork(licensed spdx: Swift.String?) -> Self {
+        owner.lowercased() == "apple" || spdx == "BSD-3-Clause" ? .init(owner: Fleet.forks, name: name) : fork
+    }
+}
+
+extension Fleet.Repository.Slug {
+    package init?(remote: Swift.String) {
+        var path = Swift.Substring(remote)
+        var isHosted = false
+        if let scheme = path.firstRange(of: "://") {
+            path = path[scheme.upperBound...]
+            isHosted = true
+        }
+        while path.hasSuffix("/") { path = path.dropLast() }
+        if path.hasSuffix(".git") { path = path.dropLast(4) }
+        let segments = path.split(whereSeparator: { $0 == "/" || $0 == ":" })
+        guard segments.count >= (isHosted ? 3 : 2) else { return nil }
+        self.init(segments.suffix(2).joined(separator: "/"))
+    }
+}

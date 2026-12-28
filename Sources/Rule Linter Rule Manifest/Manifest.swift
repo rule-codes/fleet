@@ -3,22 +3,22 @@
     package import Lint
     package import Lint_Place
     package import Package
-    internal import Rule
-    package import Rule_Manifest
+    internal import Fleet
+    package import Fleet_Manifest
     internal import SwiftParser
     internal import SwiftSyntax
     internal import Synchronization
 
     extension Manifest {
         package static func concept(of name: Package.Name) -> Package.Concept {
-            if let namespace = Rule.Repository.Name.namespace(name.underlying) {
+            if let namespace = Fleet.Repository.Name.namespace(name.underlying) {
                 return Package.Concept(Package.Name(_unchecked: namespace))
             }
             return ManifestVendor(name)?.concept ?? Package.Concept(name)
         }
 
         package static func concepts(of name: Package.Name) -> [Package.Concept] {
-            let vendor = Rule.Repository.Name.vendor(name.underlying).map { Package.Concept(Package.Name(_unchecked: $0)) }
+            let vendor = Fleet.Repository.Name.vendor(name.underlying).map { Package.Concept(Package.Name(_unchecked: $0)) }
             return [concept(of: name)] + (vendor.map { [$0] } ?? [])
         }
 

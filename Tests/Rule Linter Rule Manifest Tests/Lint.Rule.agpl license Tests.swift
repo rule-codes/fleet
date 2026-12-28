@@ -2,7 +2,7 @@
     import Lint
     import Lint_Place
     import Lint_Rule_Test_Support
-    import Rule
+    import Fleet
     import Rule_Definitions
     import SwiftParser
     import Testing
@@ -177,8 +177,8 @@
 
         @Test
         func `the licence files are not stray prose`() {
-            #expect(Rule::Rule.Markdown.stray(["README.md", "LICENSE.md", "LICENSE-COMMERCIAL.md", "NOTICE.md"]).isEmpty)
-            #expect(Rule::Rule.Markdown.stray(["Docs/NOTICE.md"]) == ["Docs/NOTICE.md"])
+            #expect(Fleet::Fleet.Markdown.stray(["README.md", "LICENSE.md", "LICENSE-COMMERCIAL.md", "NOTICE.md"]).isEmpty)
+            #expect(Fleet::Fleet.Markdown.stray(["Docs/NOTICE.md"]) == ["Docs/NOTICE.md"])
         }
     }
 

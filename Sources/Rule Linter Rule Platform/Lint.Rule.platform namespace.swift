@@ -2,14 +2,14 @@
     internal import Path
     public import Lint
     public import Lint_Place
-    public import Rule
+    public import Fleet
     internal import Rule_Definitions
     internal import SwiftSyntax
 
     extension Lint.Rule {
         public static let `platform namespace` = Lint.Rule.`platform namespace`(in: .init())
 
-        public static func `platform namespace`(in standing: Rule::Rule.Repository.Standing) -> Lint.Rule {
+        public static func `platform namespace`(in standing: Fleet::Fleet.Repository.Standing) -> Lint.Rule {
             let platform = standing.platform || standing.layer != nil
             return Lint.Rule(.`platform namespace`(platform: platform), default: .error) { source in
                 guard !platform, !platformNamespaceIsPackageManifest(source.address) else { return nil }

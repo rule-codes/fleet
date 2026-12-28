@@ -1,0 +1,24 @@
+#if Command
+    import Fleet
+    import Fleet_Break
+    import Fleet_Limits
+    import Fleet_Reason
+
+    extension Fleet.Application.Break {
+        struct Outcome {
+            var unnoticed: [Fleet::Fleet.Break] = []
+            var reasoned: [(Fleet::Fleet.Break, Swift.String)] = []
+            var judged = Fleet::Fleet.Reason.Judged([], at: [])
+            var unsteady: [(Fleet::Fleet.Limits.Test, Fleet.Application.Test.Limits.Configuration)] = []
+            var refused: [Fleet::Fleet.Break] = []
+            var breaks = 0
+            var tried = 0
+            var noticed = 0
+            var stopped = 0
+            var builds = 0
+            var building = Spent.zero
+            var running = Spent.zero
+            var debug = (noticed: 0, builds: 0, building: Spent.zero, running: Spent.zero)
+        }
+    }
+#endif

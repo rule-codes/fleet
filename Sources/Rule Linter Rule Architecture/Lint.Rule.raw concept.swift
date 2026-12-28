@@ -3,7 +3,7 @@
     public import Lint
     public import Lint_Place
     internal import Lint_Rule_Scope
-    internal import Rule
+    internal import Fleet
     internal import Rule_Definitions
     internal import SwiftSyntax
 
@@ -12,7 +12,7 @@
             .`raw concept`,
             suppression: .both
         ) { source in
-            guard !Rule::Rule.Concept.isLeaf(source.address) else { return [] }
+            guard !Fleet::Fleet.Concept.isLeaf(source.address) else { return [] }
             var sites: [(node: Syntax, name: Swift::String, type: TypeSyntax, others: [Swift::String])] = []
             Lint.Syntax.walk(in: source.tree) { node in
                 if let function = node.as(FunctionDeclSyntax.self) {
@@ -20,7 +20,7 @@
                 } else if let initializer = node.as(InitializerDeclSyntax.self) {
                     sites += rawConceptParameters(initializer.signature.parameterClause)
                 } else if let variable = node.as(VariableDeclSyntax.self), variable.parent?.is(MemberBlockItemSyntax.self) == true,
-                    !Rule::Rule.Concept.isWords(source.address)
+                    !Fleet::Fleet.Concept.isWords(source.address)
                 {
                     for binding in variable.bindings {
                         guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text,
@@ -36,7 +36,7 @@
             )
             return sites.compactMap { site in
                 let declaration = rawConceptDeclaration(around: site.node)
-                guard !Rule::Rule.Concept.text.contains("\(declaration).\(site.name)") else { return nil }
+                guard !Fleet::Fleet.Concept.text.contains("\(declaration).\(site.name)") else { return nil }
                 let owner = rawConceptOwner(name: site.name, type: site.type, in: declaration, besideModule: interfaces.contains(declaration))
                 return owner.map { owner in
                     Lint.Rule.Site(site.node, case: "raw value", ["name": site.name, "owner": owner])
@@ -72,12 +72,12 @@
         besideModule: Swift::Bool
     ) -> Swift::String? {
         if rawConceptIsRaw(type) {
-            if Rule::Rule.Concept.isNamePath(name, isList: rawConceptIsList(type), in: declaration, besideModule: besideModule) { return nil }
-            let owner = Rule::Rule.Concept.owner(of: name)
-            if owner == Rule::Rule.Concept.values["language"], Rule::Rule.Concept.isCodeBlock(declaration) { return nil }
+            if Fleet::Fleet.Concept.isNamePath(name, isList: rawConceptIsList(type), in: declaration, besideModule: besideModule) { return nil }
+            let owner = Fleet::Fleet.Concept.owner(of: name)
+            if owner == Fleet::Fleet.Concept.values["language"], Fleet::Fleet.Concept.isCodeBlock(declaration) { return nil }
             return owner
         }
-        if rawConceptIsNumber(type) { return Rule::Rule.Concept.owner(of: name, in: Rule::Rule.Concept.numbers) }
+        if rawConceptIsNumber(type) { return Fleet::Fleet.Concept.owner(of: name, in: Fleet::Fleet.Concept.numbers) }
         return nil
     }
 

@@ -1,6 +1,6 @@
 #if Command
     import Git
-    import Rule
+    import Fleet
     import Source_Measurement
     import Source_Profile
     import Synchronization
@@ -8,28 +8,28 @@
     @testable import Source_Repair
 
     enum Fixture {
-        static let subject = Rule.Source.Subject(
+        static let subject = Fleet.Source.Subject(
             identity: "rule-codes/example",
             root: "/repo",
             artifacts: [artifact("A.swift"), artifact("B.swift")]
         )
         static let files = ["A.swift": bytes("a"), "B.swift": bytes("b")]
-        static let profile = Rule.Source.Profile.Digest("profile")
-        static let sources = Rule.Source.Files.digest([
+        static let profile = Fleet.Source.Profile.Digest("profile")
+        static let sources = Fleet.Source.Files.digest([
             .init(path: "A.swift", contents: bytes("a")), .init(path: "B.swift", contents: bytes("b")),
         ])
-        static let engine = Rule.Source.Engine.ID("swift-format")
-        static let rule = Rule.Source.Check.ID(engine: engine, token: "format")
+        static let engine = Fleet.Source.Engine.ID("swift-format")
+        static let rule = Fleet.Source.Check.ID(engine: engine, token: "format")
 
-        static func artifact(_ path: Git.Path) -> Rule.Source.Artifact {
+        static func artifact(_ path: Git.Path) -> Fleet.Source.Artifact {
             .init(path: path, kind: .swift, purpose: .governedSource, provenance: .authored, digest: .init("00"))
         }
 
         static func bytes(_ text: Swift.String) -> [Swift.UInt8] { Swift.Array(text.utf8) }
 
-        static func digest(_ text: Swift.String) -> Swift.String { Rule.Source.Files.digest(of: bytes(text)) }
+        static func digest(_ text: Swift.String) -> Swift.String { Fleet.Source.Files.digest(of: bytes(text)) }
 
-        static func reason(_ result: Swift.Result<Swift.Void, Rule.Source.Reason>) -> Rule.Source.Reason? {
+        static func reason(_ result: Swift.Result<Swift.Void, Fleet.Source.Reason>) -> Fleet.Source.Reason? {
             guard case .failure(let reason) = result else { return nil }
             return reason
         }
@@ -48,12 +48,12 @@
                 files.withLock { $0.mapValues { Swift.String(decoding: $0, as: Swift.UTF8.self) } }
             }
 
-            private func act(_ act: Swift.String) -> Rule.Source.Reason? {
+            private func act(_ act: Swift.String) -> Fleet.Source.Reason? {
                 log.withLock { $0.append(act) }
                 return refused.contains(act) ? .init(code: "refused", detail: act) : nil
             }
 
-            var disk: Rule.Source.Repair.Disk {
+            var disk: Fleet.Source.Repair.Disk {
                 .init(
                     exists: { path in self.files.withLock { $0[path] != nil } },
                     read: { path in

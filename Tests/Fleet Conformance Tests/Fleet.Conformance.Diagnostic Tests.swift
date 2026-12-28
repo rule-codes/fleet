@@ -1,0 +1,51 @@
+#if Command
+    import Path
+    import Fleet
+    import Fleet_Conformance
+    import Testing
+
+    @Suite struct `Fleet.Conformance.Diagnostic Tests` {
+        static func message(_ text: Swift.String) -> Fleet.Conformance.Diagnostic { .init(file: "A.swift", line: 1, error: true, message: text) }
+
+        @Test func `a line without a file, a line number and a column is no diagnostic`() {
+            for line in ["error: no such module", ": error: x", "3:9: error: x", "A.swift: error: x", "A.swift:3: error: x", "A.swift:b:9: error: x", "A.swift:3:b: error: x", "A.swift:3:9: note: x"] {
+                #expect(Fleet.Conformance.Diagnostic.all(in: line).isEmpty, "\(line)")
+            }
+        }
+
+        @Test func `a diagnostic is read once, with spaces before it and a colon in its path`() {
+            let output = "  C:/A.swift:3:9: warning: x\nC:/A.swift:3:9: warning: x\nC:/A.swift:3:9: error: x: error: y"
+            #expect(
+                Fleet.Conformance.Diagnostic.all(in: output) == [
+                    .init(file: "C:/A.swift", line: 3, error: false, message: "x"), .init(file: "C:/A.swift", line: 3, error: true, message: "x: error: y"),
+                ]
+            )
+        }
+
+        @Test(arguments: Fleet.Conformance.Name.allCases)
+        func `each way the compiler refuses a conformance names that conformance`(name: Fleet.Conformance.Name) {
+            for text in ["type 'A' does not conform to the '\(name.spelled)' protocol", "requires that 'A' conform to '\(name.spelled)'", "type 'A' does not conform to protocol '\(name.spelled)'"] {
+                #expect(Self.message(text).refuses(name), "\(text)")
+                #expect(Fleet.Conformance.Name.allCases.count { Self.message(text).refuses($0) } == 1, "\(text)")
+            }
+            #expect(!Self.message("cannot find '\(name.spelled)' in scope").refuses(name))
+        }
+
+        @Test func `a given argument misses a requirement in any of the compiler's four ways, also through a member or the module`() {
+            for text in ["does not conform to protocol 'P'", "be equivalent", "requires that x", "is not a member type of y"] {
+                for name in ["'Int'", "'Int.Element'", "'Swift.Never'", "'Swift.String.Index'", "'Own'"] {
+                    #expect(Fleet.Conformance.Diagnostic.unmet("\(name) \(text)", given: ["Own"]), "\(name) \(text)")
+                }
+                #expect(!Fleet.Conformance.Diagnostic.unmet("'Own' \(text)"), "\(text)")
+            }
+            #expect(!Fleet.Conformance.Diagnostic.unmet("cannot find 'Int' in scope"))
+        }
+
+        @Test func `the subject of a failed Sendable is the name in quotes after it`() {
+            #expect(Self.message("of 'Sendable'-conforming generic struct 'A.B' has").sendableSubject == "A.B")
+            #expect(Self.message("of 'Sendable'-conforming struct").sendableSubject == nil)
+            #expect(Self.message("of 'Sendable'-conforming struct 'A").sendableSubject == nil)
+            #expect(Self.message("of a struct 'A'").sendableSubject == nil)
+        }
+    }
+#endif

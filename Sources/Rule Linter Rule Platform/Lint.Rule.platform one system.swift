@@ -3,14 +3,14 @@
     public import Lint
     public import Lint_Place
     internal import Lint_Rule_Scope
-    public import Rule
+    public import Fleet
     internal import Rule_Definitions
     internal import SwiftSyntax
 
     extension Lint.Rule {
         public static let `platform one system` = Lint.Rule.`platform one system`(in: .init())
 
-        public static func `platform one system`(in standing: Rule::Rule.Repository.Standing) -> Lint.Rule {
+        public static func `platform one system`(in standing: Fleet::Fleet.Repository.Standing) -> Lint.Rule {
             let standard = standing.layer == .standard
             return Lint.Rule(.`platform one system`(standard: standard)) { source in
                 guard standard, platformIsLibrarySource(source.path) else { return nil }

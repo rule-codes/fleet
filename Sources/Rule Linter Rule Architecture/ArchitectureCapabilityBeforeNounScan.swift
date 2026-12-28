@@ -3,7 +3,7 @@
     public import Lint
     public import Lint_Place
     internal import Package
-    public import Rule
+    public import Fleet
     internal import Rule_Definitions
     internal import Rule_Linter_Rule_Manifest
     internal import SwiftSyntax
@@ -11,7 +11,7 @@
     extension Lint.Rule {
         public static let `capability before noun` = Lint.Rule.`capability before noun`(in: nil)
 
-        public static func `capability before noun`(in repository: Rule::Rule.Repository.Coordinate?) -> Lint.Rule {
+        public static func `capability before noun`(in repository: Fleet::Fleet.Repository.Coordinate?) -> Lint.Rule {
             let name = repository?.name ?? "swift-radix"
             let formatter = Package.Concept(Package.Name(_unchecked: name)) == Package.Concept(type: ["Formatter"])
             return Lint.Rule(.`capability before noun`(package: name, ownsFormatter: formatter), suppression: .both) { source in
@@ -51,11 +51,11 @@
     ]
 
     internal struct ArchitectureCapabilityBeforeNounScan {
-        let repository: Rule::Rule.Repository.Coordinate?
+        let repository: Fleet::Fleet.Repository.Coordinate?
         var ownedTopLevelTypes: Swift::Set<Swift::String> = []
         private(set) var findings: [Lint.Rule.Site] = []
 
-        init(repository: Rule::Rule.Repository.Coordinate?, packageRoots: Swift::Set<Swift::String>) {
+        init(repository: Fleet::Fleet.Repository.Coordinate?, packageRoots: Swift::Set<Swift::String>) {
             self.repository = repository
             self.ownedTopLevelTypes = packageRoots
         }

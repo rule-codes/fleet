@@ -1,3 +1,3 @@
 #if Command
-    @_exported public import Rule_Manifest
+    @_exported public import Fleet_Manifest
 #endif

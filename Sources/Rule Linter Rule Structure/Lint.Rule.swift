@@ -6,7 +6,7 @@
     public import Lint_Place
     internal import Lint_Rule_Scope
     internal import Lint_Rule_Structure
-    internal import Rule
+    internal import Fleet
     internal import Rule_Definitions
     internal import Rule_Linter_Rule_Manifest
     internal import SwiftSyntax
@@ -313,7 +313,7 @@
         let components = path.split(separator: "/", omittingEmptySubsequences: true)
         guard let root = components.firstIndex(where: { $0 == "Sources" || $0 == "Tests" }) else { return nil }
         for component in components[root...] {
-            if let refusal = Rule::Rule.Repository.Name.refusal(component) { return refusal }
+            if let refusal = Fleet::Fleet.Repository.Name.refusal(component) { return refusal }
         }
         return nil
     }

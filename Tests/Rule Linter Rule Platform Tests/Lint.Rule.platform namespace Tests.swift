@@ -2,7 +2,7 @@
     import Lint
     import Lint_Place
     import Lint_Rule_Test_Support
-    import Rule
+    import Fleet
     import Testing
 
     @testable import Rule_Linter_Rule_Platform
@@ -22,7 +22,7 @@
             platform: Swift::Bool = false
         ) -> [Diagnostic.Record] {
             let parsed = Lint.Source.parsed(from: source, file: Lint.Source.Name(file))
-            return Lint.Rule.`platform namespace`(in: Rule.Repository.Standing(platform: platform)).observe(parsed, .error).findings
+            return Lint.Rule.`platform namespace`(in: Fleet.Repository.Standing(platform: platform)).observe(parsed, .error).findings
         }
     }
 
@@ -73,7 +73,7 @@
                 from: "extension POSIX.Kernel.IO.Read {}",
                 file: Lint.Source.Name("Sources/ISO 9945/ISO_9945.IO.swift")
             )
-            let standing = Rule.Repository.Standing(kind: "standard", layer: .standard)
+            let standing = Fleet.Repository.Standing(kind: "standard", layer: .standard)
             #expect(Lint.Rule.`platform namespace`(in: standing).observe(parsed, .error).findings.isEmpty)
         }
 

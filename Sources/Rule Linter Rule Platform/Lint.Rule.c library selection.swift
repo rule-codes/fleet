@@ -2,14 +2,14 @@
     public import Lint
     public import Lint_Place
     internal import Lint_Rule_Scope
-    public import Rule
+    public import Fleet
     internal import Rule_Definitions
     internal import SwiftSyntax
 
     extension Lint.Rule {
         public static let `c library selection` = Lint.Rule.`c library selection`(in: .init())
 
-        public static func `c library selection`(in standing: Rule::Rule.Repository.Standing) -> Lint.Rule {
+        public static func `c library selection`(in standing: Fleet::Fleet.Repository.Standing) -> Lint.Rule {
             let platform = standing.layer != nil
             return Lint.Rule(
                 .`c library selection`(platform: platform),

@@ -3,7 +3,7 @@
     import Lint_Place
     import Lint_Rule_Test_Support
     import Package
-    import Rule
+    import Fleet
     import Testing
 
     @testable import Rule_Linter_Rule_Architecture
@@ -14,7 +14,7 @@
                 for outcome in Lint.Rule.`capability before noun`.outcomes() {
                     #expect(outcome.holds, "\(outcome)")
                 }
-                let formatterRepo = Rule::Rule.Repository.Coordinate(name: "formatter", kind: .atom)
+                let formatterRepo = Fleet::Fleet.Repository.Coordinate(name: "formatter", kind: .atom)
                 for outcome in Lint.Rule.`capability before noun`(in: formatterRepo).outcomes() {
                     #expect(outcome.holds, "\(outcome)")
                 }
@@ -24,7 +24,7 @@
                 for outcome in Lint.Rule.`top level type owner`.outcomes() {
                     #expect(outcome.holds, "\(outcome)")
                 }
-                let repos: [Rule::Rule.Repository.Coordinate] = [
+                let repos: [Fleet::Fleet.Repository.Coordinate] = [
                     .init(name: "package", kind: .atom),
                     .init(name: "file-system", kind: .atom),
                     .init(name: "buffer-linear", kind: .atom),
@@ -50,7 +50,7 @@
                     from: "public enum `File System` {}",
                     file: "/workspace/swift-file-system/Sources/File System/File System.swift"
                 )
-                let owner = Rule::Rule.Repository.Coordinate(name: "file-system", kind: .atom)
+                let owner = Fleet::Fleet.Repository.Coordinate(name: "file-system", kind: .atom)
                 #expect(Lint.Rule.`top level type owner`(in: owner).observe(spaced, .warning).findings.isEmpty)
             }
         }

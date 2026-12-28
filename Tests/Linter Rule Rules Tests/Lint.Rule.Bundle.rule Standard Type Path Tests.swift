@@ -3,7 +3,7 @@
     import Lint_Place
     import Lint_Rule_Test_Support
     import Linter_Rule_Rules
-    import Rule
+    import Fleet
     import Rule_Linter_Rule_Architecture
     import Testing
 
@@ -25,10 +25,10 @@
             kind: Swift::String = "standard",
             namespaces: Swift::Set<Swift::String>? = nil
         ) -> [Diagnostic.Record] {
-            let inventory = Rule.Inventory(rows: Self.fleet.map { .init(repository: .init(owner: "rule-codes", name: $0)) })
+            let inventory = Fleet.Inventory(rows: Self.fleet.map { .init(repository: .init(owner: "rule-codes", name: $0)) })
             let bundle = Lint.Rule.Bundle.rule.located(
-                in: Rule.Repository.Coordinate(name: repository, kind: .standard),
-                standing: Rule.Repository.Standing(
+                in: Fleet.Repository.Coordinate(name: repository, kind: .standard),
+                standing: Fleet.Repository.Standing(
                     kind: kind,
                     namespaces: namespaces ?? inventory.namespaces(of: repository),
                     neighbours: inventory.neighbours(of: repository)
@@ -100,8 +100,8 @@
             let file = "Sources/Google Robots Meta Tag/Google.Robots.Meta.Tag.swift"
             #expect(Self.findings(in: "google-robots-meta-tag", source, file: file, kind: "composition").isEmpty)
             let unknown = Lint.Rule.Bundle.rule.located(
-                in: Rule.Repository.Coordinate(name: "google-robots-meta-tag", kind: .standard),
-                standing: Rule.Repository.Standing(kind: "standard")
+                in: Fleet.Repository.Coordinate(name: "google-robots-meta-tag", kind: .standard),
+                standing: Fleet.Repository.Standing(kind: "standard")
             )
             let rule = unknown.first { $0.rule.id == Lint.Rule.`standard type path`.id }?.rule
             #expect(rule?.observe(Lint.Source.parsed(from: source, file: Lint.Source.Name(file)), .warning).findings.isEmpty == true)

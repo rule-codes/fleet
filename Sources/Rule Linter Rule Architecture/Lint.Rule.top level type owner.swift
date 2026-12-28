@@ -3,7 +3,7 @@
     public import Lint
     public import Lint_Place
     internal import Package
-    public import Rule
+    public import Fleet
     internal import Rule_Definitions
     internal import Rule_Linter_Rule_Manifest
     internal import SwiftSyntax
@@ -11,7 +11,7 @@
     extension Lint.Rule {
         public static let `top level type owner` = Lint.Rule.`top level type owner`(in: nil)
 
-        public static func `top level type owner`(in repository: Rule::Rule.Repository.Coordinate?) -> Lint.Rule {
+        public static func `top level type owner`(in repository: Fleet::Fleet.Repository.Coordinate?) -> Lint.Rule {
             let name = repository?.name ?? "swift-package"
             let words = architectureClaimWords(of: Package.Name(_unchecked: name))
             let owner = words.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()

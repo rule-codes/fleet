@@ -16,9 +16,9 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - `.product(name: "Rule Linter Rule Manifest", package: "rule")`
 - `.product(name: "Rule Definitions", package: "rule")`
 - `.product(name: "Rule Linter Rule SQL", package: "rule")`
-- `.product(name: "Rule", package: "rule")`
-- `.product(name: "Rule Checkout", package: "rule")`
-- `.product(name: "Rule Repository Policy", package: "rule")`
+- `.product(name: "Fleet", package: "rule")`
+- `.product(name: "Fleet Checkout", package: "rule")`
+- `.product(name: "Fleet Repository Policy", package: "rule")`
 
 ## Products
 
@@ -32,9 +32,9 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - `Rule Linter Rule Manifest` (library)
 - `Rule Definitions` (library)
 - `Rule Linter Rule SQL` (library)
-- `Rule` (library)
-- `Rule Checkout` (library)
-- `Rule Repository Policy` (library)
+- `Fleet` (library)
+- `Fleet Checkout` (library)
+- `Fleet Repository Policy` (library)
 
 ## Traits
 
@@ -50,34 +50,60 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 
 ## Interface
 
-### Rule
+### Fleet
 
-- `Rule` (enum)
-- `Rule.Application` (enum)
-- `Rule.CI` (enum)
-- `Rule.Error` (enum)
-- `Rule.Inventory` (struct)
-- `Rule.Inventory.Row` (struct)
-- `Rule.Kind` (enum)
-- `Rule.Repository` (enum)
-- `Rule.Repository.Coordinate` (struct)
-- `Rule.Repository.Layer` (enum)
-- `Rule.Repository.Name` (enum)
-- `Rule.Repository.Slug` (struct)
-- `Rule.Repository.Standing` (struct)
-- `Rule.Repository.Standing.Upstream` (struct)
-- `Rule.Roles` (struct)
-- `Rule.Source` (enum)
-- `Rule.Source.Kind` (enum)
+- `Fleet` (enum)
+- `Fleet.Application` (enum)
+- `Fleet.CI` (enum)
+- `Fleet.Error` (enum)
+- `Fleet.Inventory` (struct)
+- `Fleet.Inventory.Row` (struct)
+- `Fleet.Kind` (enum)
+- `Fleet.Repository` (enum)
+- `Fleet.Repository.Coordinate` (struct)
+- `Fleet.Repository.Layer` (enum)
+- `Fleet.Repository.Name` (enum)
+- `Fleet.Repository.Slug` (struct)
+- `Fleet.Repository.Standing` (struct)
+- `Fleet.Repository.Standing.Upstream` (struct)
+- `Fleet.Roles` (struct)
+- `Fleet.Source` (enum)
+- `Fleet.Source.Kind` (enum)
 
-### Rule_Checkout
+### Fleet_Checkout
 
-- `Rule.Checkout` (struct)
-- `Rule.Checkout.Key` (enum)
+- `Fleet.Checkout` (struct)
+- `Fleet.Checkout.Key` (enum)
 
-### Rule_Compare
+### Fleet_Compare
 
-- `Rule.Compare` (enum)
+- `Fleet.Compare` (enum)
+
+### Fleet_Repository_Policy
+
+- `Fleet.Repository.Policy` (enum)
+- `Fleet.Repository.Policy.Branch` (enum)
+- `Fleet.Repository.Policy.Branch.Finding` (struct)
+- `Fleet.Repository.Policy.Decision` (enum)
+- `Fleet.Repository.Policy.Exclusion` (enum)
+- `Fleet.Repository.Policy.Index` (enum)
+- `Fleet.Repository.Policy.Index.Finding` (struct)
+- `Fleet.Repository.Policy.Manifest` (struct)
+- `Fleet.Repository.Policy.Manifest.Document` (struct)
+- `Fleet.Repository.Policy.Manifest.Error` (enum)
+- `Fleet.Repository.Policy.Name` (enum)
+- `Fleet.Repository.Policy.Prose` (enum)
+- `Fleet.Repository.Policy.Prose.Admitted` (enum)
+- `Fleet.Repository.Policy.Reporting` (enum)
+- `Fleet.Repository.Policy.Repository` (struct)
+- `Fleet.Repository.Policy.Support` (enum)
+- `Fleet.Repository.Policy.Support.Finding` (struct)
+- `Fleet.Repository.Policy.Symlink` (enum)
+- `Fleet.Repository.Policy.Symlink.Error` (enum)
+- `Fleet.Repository.Policy.Symlink.Finding` (struct)
+- `Fleet.Repository.Policy.Tooling` (enum)
+- `Fleet.Repository.Policy.Tracked` (enum)
+- `Fleet.Repository.Policy.Tracked.Admitted` (enum)
 
 ### Rule_Definitions
 
@@ -89,7 +115,7 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 
 ### Rule_Linter_Rule_Architecture
 
-- `Rule.Concept` (enum)
+- `Fleet.Concept` (enum)
 
 ### Rule_Linter_Rule_Feature
 
@@ -97,7 +123,7 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 
 ### Rule_Linter_Rule_Manifest
 
-- `Rule.Markdown` (enum)
+- `Fleet.Markdown` (enum)
 
 ### Rule_Linter_Rule_Naming
 
@@ -121,29 +147,3 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - `Lint.SwiftUI.Hit` (struct)
 - `Lint.SwiftUI.Kind` (enum)
 - `Lint.SwiftUI.Visitor` (struct)
-
-### Rule_Repository_Policy
-
-- `Rule.Repository.Policy` (enum)
-- `Rule.Repository.Policy.Branch` (enum)
-- `Rule.Repository.Policy.Branch.Finding` (struct)
-- `Rule.Repository.Policy.Decision` (enum)
-- `Rule.Repository.Policy.Exclusion` (enum)
-- `Rule.Repository.Policy.Index` (enum)
-- `Rule.Repository.Policy.Index.Finding` (struct)
-- `Rule.Repository.Policy.Manifest` (struct)
-- `Rule.Repository.Policy.Manifest.Document` (struct)
-- `Rule.Repository.Policy.Manifest.Error` (enum)
-- `Rule.Repository.Policy.Name` (enum)
-- `Rule.Repository.Policy.Prose` (enum)
-- `Rule.Repository.Policy.Prose.Admitted` (enum)
-- `Rule.Repository.Policy.Reporting` (enum)
-- `Rule.Repository.Policy.Repository` (struct)
-- `Rule.Repository.Policy.Support` (enum)
-- `Rule.Repository.Policy.Support.Finding` (struct)
-- `Rule.Repository.Policy.Symlink` (enum)
-- `Rule.Repository.Policy.Symlink.Error` (enum)
-- `Rule.Repository.Policy.Symlink.Finding` (struct)
-- `Rule.Repository.Policy.Tooling` (enum)
-- `Rule.Repository.Policy.Tracked` (enum)
-- `Rule.Repository.Policy.Tracked.Admitted` (enum)

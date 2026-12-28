@@ -1,0 +1,426 @@
+#if Command
+    import Async_Fanout
+    import Console
+    import File_System
+    import Git
+    import JSON
+    import Fleet
+    import Fleet_Break
+    import Fleet_Counted
+    import Fleet_Coverage
+    import Fleet_Limits
+    import Fleet_Reason
+
+    extension Fleet.Application.Break {
+        struct Trial {
+            let root: Swift.String
+            let build: Swift.String
+            let bodies: Swift.Bool
+            let manifest: Swift.String
+            let sources: [Swift.String: Swift.String]
+            let tests: [Swift.String]
+            let libraries: [Fleet::Fleet.Coverage.Export.Library]
+            var exported: Swift.Bool = false
+            var changes: Fleet::Fleet.Break.Changes? = nil
+            var reasons: [Fleet::Fleet.Reason] = []
+        }
+    }
+
+    extension Fleet.Application.Break.Trial {
+        typealias Regions = (all: [Fleet::Fleet.Coverage.Region], unrun: [Fleet::Fleet.Coverage.Region], processor: Fleet.Application.Break.Spent)
+        typealias Unrun = (found: [Fleet::Fleet.Break.Unrun], judged: Fleet::Fleet.Reason.Judged)
+        typealias Runner = (path: Swift.String, place: Swift.String, skipped: [Fleet::Fleet.Limits.Test], seconds: Swift.Int, capped: Swift.Bool)
+
+        init(root: Swift.String, build: Swift.String, bodies: Swift.Bool, exported: Swift.Bool = false) throws(Fleet::Fleet.Error) {
+            let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(root)/Package.swift"))
+            var targets: [(target: Swift.String, directory: Swift.String)] = []
+            var sources: [Swift.String: Swift.String] = [:]
+            for target in Fleet::Fleet.Counted.Manifest(text).libraries {
+                let files = try Fleet.Application.Allocations.swiftFiles(under: "\(root)/\(target.path)")
+                if !files.isEmpty { targets.append((target.target, "\(root)/\(target.path)")) }
+                for file in files {
+                    let relative = Swift.String(file.dropFirst(root.count + 1))
+                    guard let path = Git::Git.Path(rawValue: relative), !Fleet::Fleet.Coverage.Function.generated(path) else { continue }
+                    sources[relative] = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
+                }
+            }
+            var tests: [Swift.String] = []
+            for file in try Fleet.Application.Allocations.swiftFiles(under: "\(root)/Tests") where !file.contains("/.build/") {
+                tests.append(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)))
+            }
+            self.init(
+                root: root,
+                build: build,
+                bodies: bodies,
+                manifest: text,
+                sources: sources,
+                tests: tests,
+                libraries: targets
+            )
+            self.exported = exported
+        }
+
+        func changes(since commit: Swift.String) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Break.Changes {
+            func git(_ arguments: [Swift.String]) async throws(Fleet::Fleet.Error) -> Swift.String {
+                let run = try await Fleet.Application.Sweep.Lint.run(["git", "-C", root, "-c", "core.quotepath=false"] + arguments + ["--", "."])
+                guard run.code == 0 else { throw .unmeasured("cannot compare the checkout with \(commit): \(run.err)") }
+                return run.out
+            }
+            let diff = try await git(["diff", "--merge-base", "--no-color", "--no-ext-diff", "--relative", "-U0", commit])
+            let untracked = try await git(["ls-files", "--others", "--exclude-standard"])
+            return .init(diff: diff, untracked: untracked.split(separator: "\n").map(Swift.String.init))
+        }
+
+        func narrowed(_ regions: Regions) -> Regions {
+            guard let changes else { return regions }
+            let unrun = regions.unrun.filter { changes.holds($0.file, $0.start.line, through: $0.end.line) }
+            return (regions.all, unrun, regions.processor)
+        }
+
+        func unrun(_ regions: Regions) -> Unrun {
+            let found = Fleet::Fleet.Break.Unrun.outermost(regions.unrun, in: sources)
+            let judged = Fleet::Fleet.Reason.Judged(reasons.filter { $0.claim == .unreachable }, at: Swift.Set(found.map(\.place)))
+            let shown = found.filter { changes?.holds($0.region.file, $0.region.start.line, through: $0.region.end.line) ?? true }
+            return (shown, judged)
+        }
+
+        func regions() async throws(Fleet::Fleet.Error) -> Regions {
+            let (exports, failed, output, processor) = try await Fleet.Application.Coverage.exports(manifest: manifest, root: root, build: build)
+            guard failed == 0 else { throw .unmeasured("the tests fail before anything is broken:\n\(Self.tail(output))") }
+            guard !exports.isEmpty else { throw .unmeasured("the tests gave no coverage record") }
+            let export = Fleet::Fleet.Coverage.Export(exports)
+            let mangled = export.functions(root: root, libraries: libraries).map(\.mangled)
+            let excepted = Fleet::Fleet.Coverage.Demangling.exceptions(try await Fleet.Application.Coverage.demangled(mangled, ["--expand"]))
+            let all = export.regions(root: root, libraries: libraries, excepting: Swift.Set(excepted.keys))
+            let unrecordable = sources.mapValues { Fleet::Fleet.Coverage.Unrecordable(source: $0) }
+            let judged = all.filter { region in
+                unrecordable[region.file.description].map { $0.exception(line: region.start.line, column: region.start.column) == nil } ?? false
+            }
+            return (judged, judged.filter { $0.count == 0 }, processor)
+        }
+
+        func read() -> [(file: Git::Git.Path, source: Fleet::Fleet.Break.Source)] {
+            let modules = Swift.Dictionary(grouping: sources) { module(of: $0.key) }
+            let uses = modules.mapValues { Fleet::Fleet.Break.Uses($0.map(\.value) + tests) }
+            return sources.sorted { $0.key < $1.key }.compactMap { entry in
+                Git::Git.Path(rawValue: entry.key).map { (file: $0, source: Fleet::Fleet.Break.Source(entry.value, file: $0, uses: uses[module(of: entry.key)])) }
+            }
+        }
+
+        func module(of file: Swift.String) -> Swift.String {
+            libraries.filter { "\(root)/\(file)".hasPrefix("\($0.directory)/") }.max { $0.directory.count < $1.directory.count }?.target ?? ""
+        }
+
+        func tried(_ regions: [Fleet::Fleet.Coverage.Region]) async throws(Fleet::Fleet.Error) -> Fleet.Application.Break.Outcome {
+            let copy = "\(build)/break/\(Fleet.Application.Allocations.basename(root))"
+            let read = read()
+            let every = read.flatMap(\.source.breaks)
+            let found = every.filter { candidate in
+                (candidate.kind == .body) == bodies && (!exported || candidate.isPublic) && (changes.map(candidate.isOn) ?? true)
+            }
+            var left = Fleet::Fleet.Break.chosen(found, in: regions).enumerated().reduce(into: [Swift.Int: Fleet::Fleet.Break]()) { $0[$1.offset] = $1.element }
+            var outcome = Fleet.Application.Break.Outcome()
+            outcome.breaks = left.count
+            outcome.judged = .init(reasons.filter { $0.claim == .unnoticeable }, at: Swift.Set(every.map(\.place)))
+            try await prepare(copy)
+            let release = try await built(left, read, in: copy, .release)
+            outcome.builds = release.builds
+            outcome.building = release.processor
+            outcome.refused = release.refused.sorted().compactMap { left.removeValue(forKey: $0) }
+            outcome.tried = left.count
+            let first = try await judged(left, in: copy, .release)
+            outcome.running = first.processor
+            outcome.unsteady = first.unsteady.map { ($0, .release) }
+            let missed = left.filter { first.verdicts[$0.key] == .unnoticed }
+            var verdicts = first.verdicts
+            if !missed.isEmpty {
+                let debug = try await built(missed, read, in: copy, .debug)
+                outcome.debug.builds = debug.builds
+                outcome.debug.building = debug.processor
+                let second = try await judged(missed.filter { !debug.refused.contains($0.key) }, in: copy, .debug)
+                outcome.debug.running = second.processor
+                outcome.unsteady += second.unsteady.map { ($0, .debug) }
+                outcome.debug.noticed = second.verdicts.count { $0.value != .unnoticed }
+                verdicts.merge(second.verdicts) { $1 }
+            }
+            for (number, candidate) in left.sorted(by: { $0.key < $1.key }) {
+                switch verdicts[number] {
+                case .noticed: outcome.noticed += 1
+                case .stopped: outcome.stopped += 1
+
+                case .unnoticed, nil:
+                    if let reason = outcome.judged.reason(at: candidate.place) {
+                        outcome.reasoned.append((candidate, reason.text))
+                    } else {
+                        outcome.unnoticed.append(candidate)
+                    }
+                }
+            }
+            return outcome
+        }
+
+        typealias Built = (refused: Swift.Set<Swift.Int>, builds: Swift.Int, processor: Fleet.Application.Break.Spent)
+
+        private func built(
+            _ breaks: [Swift.Int: Fleet::Fleet.Break],
+            _ read: [(file: Git::Git.Path, source: Fleet::Fleet.Break.Source)],
+            in copy: Swift.String,
+            _ configuration: Fleet.Application.Test.Limits.Configuration
+        ) async throws(Fleet::Fleet.Error) -> Built {
+            var left = breaks
+            var refused: Swift.Set<Swift.Int> = []
+            var builds: [Fleet.Application.Break.Spent] = []
+            while true {
+                let byFile = Dictionary(grouping: left, by: \.value.file)
+                for (file, source) in read {
+                    let own = (byFile[file] ?? []).reduce(into: [Swift.Int: Fleet::Fleet.Break]()) { $0[$1.key] = $1.value }
+                    try Fleet.Application.Compose.write(source.written(own), at: "\(copy)/\(file)")
+                }
+                let compiled = try await compile(copy, configuration)
+                builds.append(compiled.processor)
+                if compiled.code == 0 { return (refused, builds.count, builds.reduce(.zero, +)) }
+                let found = Fleet::Fleet.Break.refused(compiled.output, root: copy, breaks: left)
+                guard !found.isEmpty else { throw .unmeasured("the broken copy does not build, and no break is the cause:\n\(Self.tail(compiled.output))") }
+                refused.formUnion(found)
+                for number in found { left.removeValue(forKey: number) }
+            }
+        }
+
+        private func prepare(_ copy: Swift.String) async throws(Fleet::Fleet.Error) {
+            try Fleet.Application.Compose.make(copy)
+            let script = """
+                find "$2" -mindepth 1 -maxdepth 1 ! -name .build -exec rm -rf {} + &&
+                tar -C "$1" --exclude=.build --exclude=.git -cf - . | tar -C "$2" -xf -
+                """
+            let copied = try await Fleet.Application.Sweep.Lint.run(["bash", "-o", "pipefail", "-c", script, "bash", root, copy])
+            guard copied.code == 0 else { throw .filesystem("cannot copy the package to \(copy): \(copied.err)") }
+            try Fleet.Application.Compose.write(Fleet::Fleet.Break.Switch.manifest(manifest), at: "\(copy)/Package.swift")
+            for library in libraries {
+                let directory = library.directory.dropFirst(root.count)
+                try Fleet.Application.Compose.write(Fleet::Fleet.Break.Switch.source, at: "\(copy)\(directory)/\(Fleet::Fleet.Break.Switch.file)")
+            }
+        }
+
+        private var directories: [Swift.String] {
+            get throws(Fleet::Fleet.Error) {
+                let nested = File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(root)/Tests/Package.swift"))
+                return Fleet.Application.Coverage.suites(manifest: manifest, nested: nested, build: "").map(\.package)
+            }
+        }
+
+        private func compile(
+            _ copy: Swift.String,
+            _ configuration: Fleet.Application.Test.Limits.Configuration
+        ) async throws(Fleet::Fleet.Error) -> (code: Swift.Int, output: Swift.String, processor: Fleet.Application.Break.Spent) {
+            var processor = Fleet.Application.Break.Spent.zero
+            for directory in try directories {
+                let command = ["swift"] + configuration.build + ["--package-path", "\(copy)/\(directory)"]
+                let built = try await Fleet.Application.Break.Timed.run(command, times: "\(copy)/times")
+                processor += built.processor
+                guard built.code == 0 else { return (built.code, built.output, processor) }
+            }
+            return (0, "", processor)
+        }
+
+        private func runners(
+            in copy: Swift.String,
+            _ configuration: Fleet.Application.Test.Limits.Configuration
+        ) throws(Fleet::Fleet.Error) -> [Runner] {
+            var runners: [Runner] = []
+            for directory in try directories {
+                let limits = Fleet.Application.Test.Limits(root: copy, json: false, runaway: 0)
+                runners += try limits.runners(in: directory, configuration).map { ($0.path, "\(copy)/\(directory)", [], Fleet::Fleet.Limits.runaway, false) }
+            }
+            guard !runners.isEmpty else { throw .unmeasured("the build wrote no test runner; breaks are tried on Linux") }
+            return runners
+        }
+
+        private func judged(
+            _ breaks: [Swift.Int: Fleet::Fleet.Break],
+            in copy: Swift.String,
+            _ configuration: Fleet.Application.Test.Limits.Configuration
+        ) async throws(Fleet::Fleet.Error) -> Judged {
+            let runners = try await steady(try runners(in: copy, configuration), in: copy, configuration)
+            let start = Swift.ContinuousClock.now
+            let longest = runners.map(\.seconds).reduce(Fleet::Fleet.Limits.runaway, Swift.max)
+            let whole = try await Self.run(nil, runners, seconds: longest, clock: Self.clock(beside: longest), times: "\(copy)/times")
+            guard whole.verdict == .unnoticed else { throw .unmeasured("the tests fail in the \(configuration.rawValue) copy with every break switched off") }
+            var processor = whole.processor
+            var verdicts: [Swift.Int: Fleet.Application.Break.Verdict] = [:]
+            let seconds = 2 + 5 * whole.processor.seconds
+            let clock = try Self.clock(after: start.duration(to: .now))
+            let ordered = breaks.sorted { $0.key < $1.key }
+            let runs: [Swift.Result<Run, Fleet::Fleet.Error>] = await Async.Fanout(jobs: 4).map(ordered) { entry in
+                do throws(Fleet::Fleet.Error) {
+                    return .success(try await Self.run(entry.key, runners, seconds: seconds, clock: clock, times: "\(copy)/times-\(entry.key)"))
+                } catch {
+                    return .failure(error)
+                }
+            }
+            for (entry, result) in zip(ordered, runs) {
+                let run: Run
+                switch result {
+                case .success(let value): run = value
+                case .failure(let error): throw error
+                }
+                processor += run.processor
+                verdicts[entry.key] = run.verdict
+            }
+            return (verdicts, processor, runners.flatMap(\.skipped))
+        }
+
+        typealias Judged = (verdicts: [Swift.Int: Fleet.Application.Break.Verdict], processor: Fleet.Application.Break.Spent, unsteady: [Fleet::Fleet.Limits.Test])
+
+        typealias Run = (verdict: Fleet.Application.Break.Verdict, processor: Fleet.Application.Break.Spent)
+
+        static func run(
+            _ number: Swift.Int?,
+            _ runners: [Runner],
+            seconds: Swift.Int,
+            clock: Swift.Int,
+            times: Swift.String,
+            events: Swift.String? = nil
+        ) async throws(Fleet::Fleet.Error) -> Run {
+            defer { Fleet.Application.Sweep.remove(times) }
+            var processor = Fleet.Application.Break.Spent.zero
+            for runner in runners {
+                let program =
+                    [
+                        "bash", "-c", Self.share, "bash", "\(runner.capped ? Self.shares : 0)", "env", "-C", runner.place, "\(Fleet::Fleet.Break.Switch.variable)=\(number.map { "\($0)" } ?? "")",
+                        "timeout", "-k", "1", "\(clock)",
+                    ]
+                    + [runner.path, "--testing-library", "swift-testing", "--no-parallel"]
+                    + runner.skipped.flatMap { ["--skip", $0.filter] }
+                    + (events.map { ["--event-stream-output-path", $0, "--event-stream-version", "0"] } ?? [])
+                let ended = try await Fleet.Application.Break.Timed.run(
+                    program,
+                    script: Fleet.Application.Test.Limits.script(shown: false),
+                    limits: ["\(seconds)"],
+                    times: times,
+                    contained: true
+                )
+                processor += ended.processor
+                let verdict = Fleet.Application.Break.Verdict(code: ended.code)
+                if verdict != .unnoticed { return (verdict, processor) }
+            }
+            return (.unnoticed, processor)
+        }
+
+        static func tail(_ output: Swift.String) -> Swift.String {
+            let lines = output.split(separator: "\n")
+            let errors = lines.filter { $0.contains("error:") }
+            return (errors.isEmpty ? lines.suffix(20) : errors.prefix(20)).joined(separator: "\n")
+        }
+    }
+
+    extension Fleet.Application.Break.Trial {
+        static func pushed(_ unnoticed: [Fleet::Fleet.Break]) -> [Swift.String] {
+            unnoticed.map { "\($0.file):\($0.position.line): \($0.change)" }
+                + ["\(unnoticed.count) \(unnoticed.count == 1 ? "change" : "changes") on changed lines that no test notices"]
+        }
+
+        private func tell(_ line: Swift.String) {
+            if changes == nil { print(line) } else { Console.Output.error("\(line)\n") }
+        }
+
+        func show(_ regions: Regions, _ unrun: Unrun, json: Swift.Bool) {
+            for stretch in unrun.found {
+                let region = stretch.region
+                let reason = unrun.judged.reason(at: stretch.place)
+                let state = reason == nil ? "unrun" : "reasoned"
+                if json {
+                    print(
+                        JSON.object([
+                            ("state", .string(state)), ("kind", .string("unrun")), ("file", .string(region.file.description)), ("line", .number(region.start.line)),
+                            ("column", .number(region.start.column)), ("last line", .number(region.end.line)),
+                            ("last column", .number(region.end.column)), ("text", .string(stretch.text)), ("place", .string(stretch.place.name)),
+                            ("digest", .string(stretch.place.digest.description)), ("recorded", .string(unrun.judged.said(at: stretch.place))),
+                        ]).serialize()
+                    )
+                } else {
+                    let place = "\(region.file):\(region.start.line):\(region.start.column)-\(region.end.line):\(region.end.column)"
+                    tell("\(state)\t\(place)\t\(stretch.text.prefix(80))\t\(stretch.place.name)\t\(stretch.place.digest)\t\(unrun.judged.said(at: stretch.place))")
+                }
+            }
+            let reasoned = unrun.found.count { unrun.judged.reason(at: $0.place) != nil }
+            if json {
+                print(
+                    JSON.object([
+                        ("stretches", .number(regions.all.count)), ("unrun", .number(regions.unrun.count)), ("outermost", .number(unrun.found.count)),
+                        ("unrun with a reason", .number(reasoned)),
+                        ("coverage processor", .number(regions.processor.milliseconds)),
+                    ]).serialize()
+                )
+            } else {
+                tell(
+                    "\(regions.unrun.count) of \(regions.all.count) stretches never ran, \(unrun.found.count) of them not inside another, \(reasoned) of those with a reason that counts; the build and run with coverage used \(regions.processor.spelled) of processor time"
+                )
+            }
+        }
+
+        func show(_ judged: Fleet::Fleet.Reason.Judged, json: Swift.Bool) {
+            for line in Fleet.Application.Reasons.lines(judged, json: json) { if json { print(line) } else { tell(line) } }
+        }
+
+        func show(_ outcome: Fleet.Application.Break.Outcome, json: Swift.Bool) {
+            for (state, breaks) in [("unnoticed", outcome.unnoticed), ("refused", json ? outcome.refused : [])] {
+                for found in breaks {
+                    if json {
+                        print(
+                            JSON.object([
+                                ("state", .string(state)), ("kind", .string(found.kind.spelled)), ("file", .string(found.file.description)),
+                                ("line", .number(found.position.line)), ("change", .string(found.change)), ("place", .string(found.place.name)),
+                                ("digest", .string(found.place.digest.description)), ("recorded", .string(outcome.judged.said(at: found.place))),
+                            ]).serialize()
+                        )
+                    } else {
+                        tell("\(state)\t\(found.file):\(found.position.line)\t\(found.change)\t\(found.place.name)\t\(found.place.digest)\t\(outcome.judged.said(at: found.place))")
+                    }
+                }
+            }
+            for (found, reason) in outcome.reasoned {
+                if json {
+                    print(
+                        JSON.object([
+                            ("state", .string("reasoned")), ("file", .string(found.file.description)), ("line", .number(found.position.line)),
+                            ("change", .string(found.change)), ("place", .string(found.place.name)), ("digest", .string(found.place.digest.description)), ("reason", .string(reason)),
+                        ]).serialize()
+                    )
+                } else {
+                    tell("reasoned\t\(found.file):\(found.position.line)\t\(found.change)\t\(reason)")
+                }
+            }
+            for (test, configuration) in outcome.unsteady {
+                if json {
+                    print(
+                        JSON.object([
+                            ("state", .string("unsteady test")), ("test", .string(test.id)), ("build", .string(configuration.rawValue)),
+                        ]).serialize()
+                    )
+                } else {
+                    tell("unsteady test\t\(test.name)\tfails now and then in the \(configuration.rawValue) build with nothing broken; it was left out")
+                }
+            }
+            show(outcome.judged, json: json)
+            if json {
+                print(
+                    JSON.object([
+                        ("breaks", .number(outcome.breaks)), ("refused", .number(outcome.refused.count)), ("tried", .number(outcome.tried)),
+                        ("noticed", .number(outcome.noticed)), ("stopped", .number(outcome.stopped)), ("unnoticed", .number(outcome.unnoticed.count)),
+                        ("reasoned", .number(outcome.reasoned.count)),
+                        ("builds", .number(outcome.builds)), ("build processor", .number(outcome.building.milliseconds)),
+                        ("run processor", .number(outcome.running.milliseconds)),
+                        ("noticed in debug", .number(outcome.debug.noticed)), ("debug builds", .number(outcome.debug.builds)),
+                        ("debug build processor", .number(outcome.debug.building.milliseconds)),
+                        ("debug run processor", .number(outcome.debug.running.milliseconds)),
+                    ]).serialize()
+                )
+            } else {
+                tell(
+                    "\(outcome.breaks) breaks: \(outcome.refused.count) refused by the compiler, \(outcome.noticed) noticed, \(outcome.stopped) stopped by a limit, \(outcome.unnoticed.count) unnoticed, \(outcome.reasoned.count) with a reason that counts; \(outcome.builds) builds used \(outcome.building.spelled) of processor time, the runs \(outcome.running.spelled); \(outcome.debug.noticed) were noticed only in a debug build, which used \((outcome.debug.building + outcome.debug.running).spelled)"
+                )
+                if changes != nil { for line in Self.pushed(outcome.unnoticed) { print(line) } }
+            }
+        }
+    }
+#endif

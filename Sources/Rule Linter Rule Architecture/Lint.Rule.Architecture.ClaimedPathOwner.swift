@@ -1,13 +1,13 @@
 #if Command
     internal import Lint
     internal import Package
-    internal import Rule
+    internal import Fleet
     internal import Rule_Linter_Rule_Manifest
     internal import SwiftSyntax
 
     internal func architectureClaims(
         _ declaration: Manifest.Facts.Declaration,
-        repository: Rule.Repository.Coordinate,
+        repository: Fleet.Repository.Coordinate,
         extendsStandard: Swift::Bool = false
     ) -> Swift::Bool {
         let name = Package.Name(_unchecked: repository.name)
@@ -34,7 +34,7 @@
 
     internal func architectureImportsItsStandard(
         _ modules: some Swift::Sequence<Swift::String>,
-        repository: Rule.Repository.Coordinate
+        repository: Fleet.Repository.Coordinate
     ) -> Swift::Bool {
         let concept = Manifest.concept(of: Package.Name(_unchecked: repository.name)).text
         let key = Package::Package.Module(of: concept).name.filter { $0.isLetter || $0.isNumber }
@@ -46,7 +46,7 @@
 
     internal func architectureClaimWords(of name: Package.Name) -> [Swift::String] {
         if let vendor = ManifestVendor(name) { return vendor.claim }
-        let publisher = Rule.Repository.Name.namespace(name.underlying) ?? Rule.Repository.Name.vendor(name.underlying)
+        let publisher = Fleet.Repository.Name.namespace(name.underlying) ?? Fleet.Repository.Name.vendor(name.underlying)
         return architecturePackageWords(of: publisher.map { Package.Name(_unchecked: $0) } ?? name)
     }
 
@@ -57,7 +57,7 @@
 
     internal func architectureCompositionNamespace(
         _ path: [Swift::String],
-        repository: Rule::Rule.Repository.Coordinate
+        repository: Fleet::Fleet.Repository.Coordinate
     ) -> Swift::Bool {
         guard repository.kind == .composition, path.count >= 2 else { return false }
         let packageKey = Package.Concept(Package.Name(_unchecked: repository.name)).text

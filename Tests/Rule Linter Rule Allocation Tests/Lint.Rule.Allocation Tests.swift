@@ -2,7 +2,7 @@
     import Lint
     import Lint_Place
     import Lint_Rule_Test_Support
-    import Rule
+    import Fleet
     import SwiftParser
     import Testing
 
@@ -66,8 +66,8 @@
             }
         }
 
-        @Test(arguments: [Rule.Kind.atom, .standard, .composition, .extensions])
-        func `every library kind is judged`(kind: Rule.Kind) {
+        @Test(arguments: [Fleet.Kind.atom, .standard, .composition, .extensions])
+        func `every library kind is judged`(kind: Fleet.Kind) {
             let repository = Lint.Place.Repository("kernel", kind: kind.name)
             for rule in `Lint.Rule Tests`.`allocation Tests`.rules(in: repository) {
                 for control in rule.controls where control.expectation.count > 0 {
@@ -159,14 +159,14 @@
             #expect(`Lint.Rule Tests`.`allocation Tests`.observe(rule, source, path: "Sources/FIPS 180-4/SHA1.swift").findings.count == count)
         }
 
-        @Test(arguments: [Rule.Kind.control, nil])
-        func `tools and repositories without a library kind are not judged`(kind: Rule.Kind?) {
+        @Test(arguments: [Fleet.Kind.control, nil])
+        func `tools and repositories without a library kind are not judged`(kind: Fleet.Kind?) {
             let repository = Lint.Place.Repository("rule", kind: kind?.name ?? "")
             for rule in `Lint.Rule Tests`.`allocation Tests`.rules(in: repository) {
                 let observation = `Lint.Rule Tests`.`allocation Tests`.observe(
                     rule,
                     "func f(_ s: Substring) -> Int { s.split(separator: \" \").count + [1].map { $0 }.count }",
-                    path: "Sources/Rule/Words.swift"
+                    path: "Sources/Fleet/Words.swift"
                 )
                 #expect(observation.applicability == .inapplicable, "\(rule.id.underlying)")
                 #expect(observation.findings.isEmpty)

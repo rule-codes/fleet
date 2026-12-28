@@ -5,7 +5,7 @@
     internal import Lint_Rule_Scope
     package import Package
     package import Path
-    package import Rule_Manifest
+    package import Fleet_Manifest
     internal import SwiftParser
     internal import SwiftSyntax
     internal import Lint_Rule_Package

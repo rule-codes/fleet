@@ -2,7 +2,7 @@
     import Lint
     import Lint_Place
     import Lint_Rule_Test_Support
-    import Rule
+    import Fleet
     import Testing
 
     @testable import Rule_Linter_Rule_Platform
@@ -16,15 +16,15 @@
     }
 
     extension `Lint.Rule Tests`.`platform one system Tests` {
-        static let rule = Lint.Rule.`platform one system`(in: Rule.Repository.Standing(layer: .standard))
+        static let rule = Lint.Rule.`platform one system`(in: Fleet.Repository.Standing(layer: .standard))
 
         static func findings(
             in source: Swift::String,
             file: Swift::String = "Sources/ISO 9945 Kernel File/Flush.swift",
-            layer: Rule.Repository.Layer? = .standard
+            layer: Fleet.Repository.Layer? = .standard
         ) -> [Diagnostic.Record] {
             let parsed = Lint.Source.parsed(from: source, file: Lint.Source.Name(file))
-            return Lint.Rule.`platform one system`(in: Rule.Repository.Standing(layer: layer)).observe(parsed, .warning).findings
+            return Lint.Rule.`platform one system`(in: Fleet.Repository.Standing(layer: layer)).observe(parsed, .warning).findings
         }
     }
 
@@ -100,7 +100,7 @@
                 file: "/__w/.github/.github/work/lintfleet/iso-9945/Sources/ISO 9945 Kernel File/Flush.swift",
                 path: Path::Path(stringLiteral: "Sources/ISO 9945 Kernel File/Flush.swift")
             )
-            let rule = Lint.Rule.`platform one system`(in: Rule.Repository.Standing(layer: .standard))
+            let rule = Lint.Rule.`platform one system`(in: Fleet.Repository.Standing(layer: .standard))
             #expect(rule.observe(parsed, .warning).findings.count == 1)
         }
 

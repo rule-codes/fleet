@@ -119,9 +119,9 @@
                     .passes(
                         "a file as an engine names it",
                         at: "Sources/Ledger/Evidence.swift",
-                        "extension Rule.Source.Repair {\n    package struct Evidence {\n        package let file: Swift.String\n"
+                        "extension Fleet.Source.Repair {\n    package struct Evidence {\n        package let file: Swift.String\n"
                             + "        package init(file: Swift.String) {}\n    }\n}\n"
-                            + "extension Rule.Source.Repair.Proposal {\n    package struct Edit {\n        package let path: Swift.String\n    }\n}"
+                            + "extension Fleet.Source.Repair.Proposal {\n    package struct Edit {\n        package let path: Swift.String\n    }\n}"
                     ),
                     .breach(
                         "a free text name on another declaration",

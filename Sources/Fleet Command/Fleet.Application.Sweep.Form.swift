@@ -1,0 +1,133 @@
+#if Command
+    import File_System
+    import Git
+    import Git_Client
+    import Fleet
+    import Fleet_Composition
+    import Fleet_Readme
+    import Fleet_Sweep
+    import Sweep
+    import Version
+
+    extension Fleet.Application.Sweep {
+        enum Form {}
+    }
+
+    extension Fleet.Application.Sweep.Form {
+        static func content(of commit: Git.Object.ID, in root: Swift.String, renames: Fleet::Fleet.Sweep.Renames = .init()) throws(Fleet::Fleet.Error) -> Swift.String {
+            let path = try Fleet.Application.Compose.path(root)
+            let names = try manifests(in: root)
+            var texts: [(name: Swift.String, text: Swift.String)] = []
+            let tree: Swift.String
+            do throws(Git.Client.Error) {
+                let client = Git.Client()
+                tree = try client.tree(of: commit, at: path).description
+                for name in names {
+                    guard let file = Git.Path(rawValue: name), let bytes = try client.contents(of: file, at: commit, in: path) else { continue }
+                    texts.append((name, renames.manifest(Swift.String(decoding: bytes, as: Swift.UTF8.self))))
+                }
+            } catch {
+                throw .repository("cannot read the content of \(root) at \(commit): \(error)")
+            }
+            return try release(root) { release throws(Sweep::Sweep.Release.Error) in try release.content(tree: tree, manifests: texts) }
+        }
+
+        static func release<Value>(
+            _ root: Swift.String,
+            _ form: (Sweep::Sweep.Release) throws(Sweep::Sweep.Release.Error) -> Value
+        ) throws(Fleet::Fleet.Error) -> Value {
+            do throws(Sweep::Sweep.Release.Error) {
+                return try form(.measured)
+            } catch {
+                throw .configuration("\(root) has no release form: \(error)")
+            }
+        }
+
+        static func name(of root: Swift.String) -> Swift.String { root.split(separator: "/").suffix(1).joined() }
+
+        @discardableResult
+        static func apply(to root: Swift.String, renames: Fleet::Fleet.Sweep.Renames = .init()) throws(Fleet::Fleet.Error) -> Git.Object.ID {
+            let path = try Fleet.Application.Compose.path(root)
+            let version = try release(root) { release throws(Sweep::Sweep.Release.Error) in try release.version(of: name(of: root)) }
+            var changed: [Swift.String] = []
+            for name in try manifests(in: root) {
+                let file = "\(root)/\(name)"
+                let text = try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(file))
+                let released = try release(root) { release throws(Sweep::Sweep.Release.Error) in try release.manifest(renames.manifest(text)) }
+                guard released != text else { continue }
+                try Fleet.Application.Compose.write(released, at: file)
+                changed.append(name)
+            }
+            if try readme(of: root, as: version) { changed.append("README.md") }
+            let head: Git.Object.ID
+            do throws(Git.Client.Error) {
+                let client = Git.Client()
+                if !changed.isEmpty {
+                    try client.configure("user.name", "rule", at: path)
+                    try client.configure("user.email", "rule@rule.codes", at: path)
+                    try client.configure("commit.gpgsign", "false", at: path)
+                    try client.add(changed, at: path)
+                    _ = try client.commit(message: "Release form", at: path)
+                }
+                head = try client.head(at: path)
+                if try client.head("refs/heads/main", at: path) != head {
+                    try client.branch("main", at: head, in: path)
+                }
+            } catch {
+                throw .repository("cannot derive the release form of \(root): \(error)")
+            }
+            try Fleet.Application.Compose.write("\(head)\n", at: "\(root)/.git/refs/tags/\(version)")
+            return head
+        }
+
+        static func rename(in root: Swift.String, by renames: Fleet::Fleet.Sweep.Renames) throws(Fleet::Fleet.Error) {
+            for name in try manifests(in: root) {
+                let file = "\(root)/\(name)"
+                let text = try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(file))
+                let renamed = renames.manifest(text)
+                if renamed != text { try Fleet.Application.Compose.write(renamed, at: file) }
+            }
+        }
+
+        static func restore(_ root: Swift.String, to commit: Git.Object.ID) throws(Fleet::Fleet.Error) {
+            let path = try Fleet.Application.Compose.path(root)
+            do throws(Git.Client.Error) {
+                let client = Git.Client()
+                try client.checkout(detached: commit, at: path)
+                try client.branch("main", at: commit, in: path)
+            } catch {
+                throw .repository("cannot put \(root) back at \(commit): \(error)")
+            }
+        }
+
+        private static func readme(of root: Swift.String, as version: Version.Semantic) throws(Fleet::Fleet.Error) -> Swift.Bool {
+            let file = "\(root)/README.md"
+            guard File.System.Stat.exists(at: try Fleet.Application.Compose.path(file)) else { return false }
+            let text = try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(file))
+            let manifest = Fleet::Fleet.Readme.Manifest(try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path("\(root)/Package.swift")))
+            let name = name(of: root)
+            for owner in Fleet.organizations {
+                let released: Swift.String
+                do throws(Fleet::Fleet.Error) {
+                    released = try Fleet::Fleet.Readme.released(text, as: version, repository: .init(owner: owner, name: name), manifest: manifest)
+                } catch {
+                    continue
+                }
+                guard released != text else { return false }
+                try Fleet.Application.Compose.write(released, at: file)
+                return true
+            }
+            return false
+        }
+
+        static func manifests(in root: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String] {
+            var names = try Fleet.Application.Sweep.Graph.entries(of: root)
+                .filter { $0.hasPrefix("Package") && $0.hasSuffix(".swift") }
+                .sorted()
+            if File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(root)/Tests/Package.swift")) {
+                names.append("Tests/Package.swift")
+            }
+            return names
+        }
+    }
+#endif

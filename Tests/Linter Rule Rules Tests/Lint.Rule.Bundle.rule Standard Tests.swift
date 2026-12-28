@@ -3,7 +3,7 @@
     import Lint_Place
     import Lint_Rule_Test_Support
     import Linter_Rule_Rules
-    import Rule
+    import Fleet
     import Rule_Linter_Rule_Manifest
     import Rule_Linter_Rule_Naming
     import Rule_Linter_Rule_Raw_Value
@@ -22,13 +22,13 @@
 
     extension Lint.Rule.Bundle.Test.`standard Tests` {
         static let standard = Lint.Rule.Bundle.rule.located(
-            in: Rule.Repository.Coordinate(name: "iso-9945", kind: .standard),
-            standing: Rule.Repository.Standing(kind: "standard")
+            in: Fleet.Repository.Coordinate(name: "iso-9945", kind: .standard),
+            standing: Fleet.Repository.Standing(kind: "standard")
         )
 
         static let composition = Lint.Rule.Bundle.rule.located(
-            in: Rule.Repository.Coordinate(name: "json", kind: .composition),
-            standing: Rule.Repository.Standing(kind: "composition")
+            in: Fleet.Repository.Coordinate(name: "json", kind: .composition),
+            standing: Fleet.Repository.Standing(kind: "composition")
         )
 
         static func applies(_ id: Lint.Rule.ID, in bundle: [Lint.Rule.Configuration]) -> Swift::Bool? {
@@ -253,8 +253,8 @@
             count: Swift::Int
         ) {
             let bundle = Lint.Rule.Bundle.rule.located(
-                in: Rule.Repository.Coordinate(name: repository, kind: .standard),
-                standing: Rule.Repository.Standing(
+                in: Fleet.Repository.Coordinate(name: repository, kind: .standard),
+                standing: Fleet.Repository.Standing(
                     kind: "standard",
                     namespaces: Swift::Set(namespaces.split(separator: " ").map { Swift::String($0) })
                 )
@@ -288,14 +288,14 @@
         }
 
         @Test func `a product keeps a plural name and still names no language`() {
-            let product = Lint.Rule.Bundle.rule.located(in: nil, standing: Rule.Repository.Standing(kind: "product"))
+            let product = Lint.Rule.Bundle.rule.located(in: nil, standing: Fleet.Repository.Standing(kind: "product"))
             let id = Lint.Rule.`repository name`.id
             #expect(Self.manifestFindings(id, "let package = Package(name: \"tours\")", in: product) == 0)
             #expect(Self.manifestFindings(id, "let package = Package(name: \"swift-tours\")", in: product) == 1)
         }
 
         @Test func `an interface keeps the plural name its publisher gives the product`() {
-            let bundle = Lint.Rule.Bundle.rule.located(in: nil, standing: Rule.Repository.Standing(kind: "composition"))
+            let bundle = Lint.Rule.Bundle.rule.located(in: nil, standing: Fleet.Repository.Standing(kind: "composition"))
             let id = Lint.Rule.`repository name`.id
             #expect(Self.manifestFindings(id, "let package = Package(name: \"meta-threads\")", in: bundle) == 0)
             #expect(Self.manifestFindings(id, "let package = Package(name: \"meta-posts\")", in: bundle) == 1)

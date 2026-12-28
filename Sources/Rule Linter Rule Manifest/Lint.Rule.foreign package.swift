@@ -3,7 +3,7 @@
     public import Lint
     public import Lint_Place
     internal import Lint_Rule_Scope
-    internal import Rule
+    internal import Fleet
     internal import Rule_Definitions
     internal import SwiftSyntax
     internal import Lint_Rule_Package
@@ -38,7 +38,7 @@
 
     internal func manifestForeignPackageAdmits(_ url: Git.Remote.Location, excepted: Swift::Set<Swift::String>) -> Swift::Bool {
         guard let coordinate = Manifest.Foreign.coordinate(url) else { return false }
-        return manifestForeignPackageOwner(url) == Rule.organization
+        return manifestForeignPackageOwner(url) == Fleet.organization
             || Manifest.Foreign.admitted.contains(coordinate)
             || excepted.contains(coordinate)
     }

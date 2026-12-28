@@ -1,0 +1,405 @@
+#if Command
+    package import Command
+    import Compiler
+    import Compiler_Symbol_Graph
+    import Console
+    import File_System
+    import Git
+    import JSON
+    import Path
+    import Process
+    import Process_Current
+    import Product_Macro
+    package import Fleet
+    import Fleet_CI_Validation
+    import Fleet_Counted
+    import Fleet_Laws
+    import Fleet_Readme
+    import Fleet_Standard
+
+    extension Fleet.Application {
+        @Memberwise
+        package struct Readme: Sendable, Command::Command.`Protocol` {
+            package var repository: Swift.String = ""
+            package var inventory: Swift.String = ""
+            package var interface: Swift.String = ""
+            package var offer: Swift.String = ""
+            package var catalogue: Swift.String = ""
+            package var released: Swift.String = ""
+            package var local: Swift.Bool = false
+            package var check: Swift.Bool = false
+            package var write: Swift.Bool = false
+            package var json: Swift.Bool = false
+        }
+    }
+
+    extension Fleet.Application.Readme {
+        package static var configuration: Command::Command.Configuration {
+            .init(
+                name: "readme",
+                abstract: "Print or write the package's generated README, or check README.md against it.",
+                discussion: """
+                    Run it in a package directory. The README holds the repository's description and class from \
+                    rule.codes' inventory, the licence, the install lines of its library products, \
+                    the products, traits and platforms of Package.swift, the types and \
+                    protocols of the public interface rule.codes records for the repository, the operations of each \
+                    @Interface its targets declare (by name, and by HTTP method and path where the operation has a \
+                    route), and the law functions \
+                    of its Test Support targets, in the directories Package.swift gives them: their package functions \
+                    whose result names Violation, and the package static functions returning Bool in a type named \
+                    Laws. The Laws section lists the law functions only, and a package with none has no Laws \
+                    section. --write writes the generated README to README.md, \
+                    which it reads first; a shell redirect to README.md empties the file before it can be read, \
+                    so its `## Left out` and `## Notice` sections would be lost. A README.md that holds other text the \
+                    generator does not write (a section, a paragraph or a remark on an item) is left as it is: --write \
+                    stops and names that text, and --check names it as README-HANDWRITTEN beside README-GENERATED. A \
+                    repository of rule-forks keeps a README of its own, by the judgement text rule-codes-forks: --check \
+                    has nothing to judge there (state empty), and the generator writes none. Those two sections of README.md \
+                    stay word for word at the end of the generated README, `## Left out` first: it lists what the \
+                    package leaves out of what it implements, with the reason (written from \(Fleet::Fleet.Standard.file) where the package has \
+                    that file, in place of by hand), and `## Notice` holds the licence \
+                    notices of third-party code. Where README.md has one of them no more, the section of the newest \
+                    commit of README.md that held it comes back; a package that never had one gets none. A repository \
+                    with no interface record gets no Interface section. --local makes both \
+                    from the checkout instead, for a repository rule.codes does not hold, such as a private one: the \
+                    inventory statement from .github/metadata.yaml (its description and class lines) and the platforms \
+                    of Package.swift, and the interface record from the symbol graphs `swift package \
+                    dump-symbol-graph` writes for the library targets, as the sweep's interface check records them; \
+                    it fetches nothing and sends nothing. The licence line stands above the install lines, in the \
+                    README of every repository that is not private: AGPL 3.0 only, or the commercial licence with its \
+                    lowest yearly price and the link to https://rule.codes/licence. The price is the lowest yearly \
+                    figure of the published offer, https://rule.codes/licence.json, or of the local copy --offer \
+                    names; with --local and no --offer the line names no price. A repository whose inventory statement \
+                    names a vendor (vendor) is a vendor interface: its README starts by saying that it is unofficial \
+                    and not affiliated with or endorsed by the vendor. The README of a standard, by its class in the \
+                    inventory, starts by saying that it is an independent implementation, not affiliated with, endorsed \
+                    by or certified by the body whose document it is, or not affiliated with or endorsed by the company; \
+                    one whose publisher is neither gets no such line. Where the statement names well-known Swift packages that share a \
+                    module or a package name with this one (clash), the README says under the install lines what a user \
+                    who wants both writes, and it says so too for a module clash of any package beneath this one, by \
+                    census's catalogue (--catalogue names a local copy; with --inventory and without it, and with \
+                    --local, nothing beneath is read). The field holds `owner/repo Module Alias [Product]` entries separated by \
+                    `;`: `-` for Module where only the package name is shared, and for Alias the new name of their \
+                    module, `ours:Name` for the new name of ours, or `-` where no alias is known to work. Where the statement answers the later documents that replaced or \
+                    changed the one the package implements (later), the section `## Later documents` has one line for \
+                    each: `- Follows RFC 9557: ` or `- Does not follow RFC 9846: `, then the reason. The answer is \
+                    stated with the signed-in tool census_state, never written in README.md. --check prints \
+                    README-GENERATED when README.md is not the generated text, README-INTERFACE-STALE in its place when \
+                    Sources or Package.swift changed since the commit of rule.codes' interface record (without --check \
+                    the command then stops and writes nothing), and README-LEFT-OUT or \
+                    README-NOTICE when README.md has no `## Left out` or `## Notice` section but an earlier commit \
+                    of it had one. The install line names main, because main is what a reader of main can build; in the commit a \
+                    tag points at it names the package's version, as --released writes and checks it, and each of the \
+                    two is refused in the place of the other. A repository the public inventory has no entry for, such as a private \
+                    one, is named on the standard error, for its README then lacks the lines the inventory gives. --check --json prints instead one JSON \
+                    object, as coverage and conformances print theirs: package, state (green or red), the count of \
+                    each finding under its code, and the counts of law functions and law bullets. The exit status is 0 when it printed the README or \
+                    found nothing, 1 when it found something, and 2 when it could not run.
+
+                    The family of a README says which checks `rule codes ci -- package validate` holds it to. It is stated \
+                    per repository in rule.codes' inventory, as the field readme of the signed-in tool census_state; where \
+                    none is stated, a repository whose Package.swift offers a product is held to E, and any other \
+                    gets the finding README-family-unset. The families:
+
+                    """ + Fleet.CI.Validation.Readme.Family.help
+            )
+        }
+
+        package static var schema: Command::Command.Schema.Definition<Self> {
+            .init {
+                Command::Command.Option(
+                    \.repository,
+                    name: .long(.literal("repository")),
+                    placeholder: "owner/name",
+                    help: .init(abstract: "The repository the package is, as rule.codes names it.")
+                )
+                Command::Command.Option(
+                    \.inventory,
+                    name: .long(.literal("inventory")),
+                    placeholder: "path",
+                    help: .init(abstract: Fleet.Inventory.help)
+                )
+                Command::Command.Option(
+                    \.interface,
+                    name: .long(.literal("interface")),
+                    placeholder: "path",
+                    help: .init(abstract: "A local copy of the interface record, as rule.codes serves it or census interface writes it (default: fetched from rule.codes).")
+                )
+                Command::Command.Option(
+                    \.catalogue,
+                    name: .long(.literal("catalogue")),
+                    placeholder: "path",
+                    help: .init(abstract: "A local copy of census's catalogue of packages (default: fetched from rule.codes).")
+                )
+                Command::Command.Option(
+                    \.offer,
+                    name: .long(.literal("offer")),
+                    placeholder: "path",
+                    help: .init(abstract: "A local copy of the published offer (default: fetched from rule.codes).")
+                )
+                Command::Command.Option(
+                    \.released,
+                    name: .long(.literal("released")),
+                    placeholder: "version",
+                    help: .init(abstract: "Make the README a release gets, whose install line names this version, such as 0.1.0 (default: that of main).")
+                )
+                Command::Command.Flag(
+                    \.local,
+                    name: .long(.literal("local")),
+                    help: .init(
+                        abstract: "Make the inventory statement from .github/metadata.yaml and the interface record from a local build."
+                    )
+                )
+                Command::Command.Flag(
+                    \.check,
+                    name: .long(.literal("check")),
+                    help: .init(abstract: "Check README.md against the generated README.")
+                )
+                Command::Command.Flag(
+                    \.write,
+                    name: .long(.literal("write")),
+                    help: .init(abstract: "Write the generated README to README.md, keeping its Left out and Notice sections.")
+                )
+                Command::Command.Flag(
+                    \.json,
+                    name: .long(.literal("json")),
+                    help: .init(abstract: "With --check, print one JSON object with the counted findings.")
+                )
+            }
+        }
+
+        package mutating func run() async throws(Fleet::Fleet.Error) {
+            let code: Swift.Int32
+            do throws(Fleet::Fleet.Error) {
+                code = try await outcome()
+            } catch {
+                Console.Output.error("rule codes readme: \(error)\n")
+                code = 2
+            }
+            Process.Exit.normal(code)
+        }
+
+        private func outcome() async throws(Fleet::Fleet.Error) -> Swift.Int32 {
+            guard let slug = Fleet.Repository.Slug(repository) else { throw .configuration("give --repository owner/name") }
+            if write, check { throw .configuration("give --write or --check, not both") }
+            if local, !inventory.isEmpty || !self.interface.isEmpty { throw .configuration("give --local or --inventory and --interface, not both") }
+            if slug.owner.description == Fleet.forks { return try fork(slug) }
+            let package = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("Package.swift"))
+            let manifest = Fleet::Fleet.Readme.Manifest(package)
+            let version = released.isEmpty ? nil : try Fleet.Application.Tag.Release.version(released)
+            let row: Fleet::Fleet.Inventory.Row?
+            let interface: Fleet::Fleet.Readme.Interface?
+            var carried: [Fleet::Fleet.Readme.Clash] = []
+            let published: Swift.String? =
+                if !offer.isEmpty {
+                    try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(offer))
+                } else if local {
+                    nil
+                } else {
+                    try await Self.fetched(Fleet::Fleet.Readme.Offer.location, what: "the published offer")
+                }
+            if !local, published == nil { throw .process("\(Fleet::Fleet.Readme.Offer.location) answers 404") }
+            let terms = try published.map { text throws(Fleet::Fleet.Error) in try Fleet::Fleet.Readme.Offer(json: text) }
+            if local {
+                row = try Self.metadata().row(repository: slug, manifest: manifest)
+                interface = try await Self.built(Fleet::Fleet.Counted.Manifest(package))
+            } else {
+                let rows = try await Fleet.Inventory.obtain(inventory)
+                row = rows[repository]
+                if row == nil { Console.Output.error("rule codes readme: \(Self.unlisted(slug))\n") }
+                if inventory.isEmpty || !catalogue.isEmpty {
+                    let takes = try Self.takes(
+                        try await Fleet.Inventory.text(catalogue, from: Fleet.Inventory.catalogue, as: "census's catalogue", option: "--catalogue")
+                    )
+                    carried = try Fleet::Fleet.Readme.Clash.carried(by: slug, takes: takes) { rows[$0]?.clash }
+                }
+                let record = try await Self.record(of: slug, at: self.interface)
+                interface = try record.map { text throws(Fleet::Fleet.Error) in try Fleet::Fleet.Readme.Interface(json: text) }
+            }
+            let stale = local ? nil : try await Self.stale(interface)
+            if let stale, !check {
+                throw .configuration(
+                    "the interface record is of \(stale), and Sources or Package.swift changed since; wait for the next sweep"
+                )
+            }
+            let laws = Fleet::Fleet.Laws(supports: try Fleet.Application.Laws.sources(under: manifest.supports))
+            var declarations: [Swift.String] = []
+            for directory in manifest.sources {
+                for file in try Fleet.Application.Allocations.swiftFiles(under: directory) {
+                    declarations.append(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)))
+                }
+            }
+            let path = try Fleet.Application.Compose.path("README.md")
+            let existing = File(path).stat.isFile ? try Fleet.Application.Rename.text(at: path) : nil
+            let stated = try Fleet.Application.Compose.path(Fleet::Fleet.Standard.file)
+            let standard = File(stated).stat.isFile ? try Fleet::Fleet.Standard(parsing: Fleet.Application.Rename.text(at: stated)) : nil
+            var recovered: [Swift.String] = []
+            for kept in Fleet::Fleet.Readme.Kept.allCases where (kept != .leftOut || standard == nil) && kept.section(in: existing) == nil {
+                if let section = try await Self.earlier(kept) { recovered.append(section) }
+            }
+            let earlier = recovered.isEmpty ? nil : recovered.joined(separator: "\n\n")
+            let generated = Fleet::Fleet.Readme.render(
+                repository: slug,
+                row: row,
+                manifest: manifest,
+                interface: interface,
+                contracts: Fleet::Fleet.Readme.contracts(in: declarations),
+                offer: terms,
+                laws: laws,
+                clashes: try Fleet::Fleet.Readme.Clash.stated(row?.clash, of: slug),
+                carried: carried,
+                standard: standard,
+                existing: existing,
+                earlier: earlier,
+                released: version
+            )
+            if write {
+                let handwritten = Fleet::Fleet.Readme.handwritten(in: existing)
+                guard existing == generated || handwritten.isEmpty else {
+                    throw .configuration(Fleet::Fleet.Readme.Finding.handwritten(handwritten).message)
+                }
+                if existing != generated { try Fleet.Application.Rename.write(generated, to: path) }
+                return 0
+            }
+            guard check else {
+                print(generated, terminator: "")
+                return 0
+            }
+            let findings = Fleet::Fleet.Readme.findings(existing: existing, generated: generated, earlier: earlier, stale: stale != nil)
+            if json {
+                func count(_ code: Swift.String) -> JSON { .number(findings.count { $0.code == code }) }
+                let handwritten = findings.compactMap { finding in
+                    if case .handwritten(let lines) = finding { Fleet::Fleet.Readme.Finding.shown(lines) } else { nil }
+                }
+                print(
+                    JSON.object([
+                        ("package", .string(repository)),
+                        ("state", .string(findings.isEmpty ? "green" : "red")),
+                        ("README-GENERATED", count("README-GENERATED")),
+                        ("README-INTERFACE-STALE", count("README-INTERFACE-STALE")),
+                        ("README-NOTICE", count("README-NOTICE")),
+                        ("README-LEFT-OUT", count("README-LEFT-OUT")),
+                        ("README-HANDWRITTEN", count("README-HANDWRITTEN")),
+                        ("handwritten", handwritten.first.map(JSON.string) ?? .null),
+                        ("law functions", .number(laws.names.count)),
+                        ("law bullets", .number(Fleet::Fleet.Readme.bullets(in: existing ?? "").count)),
+                    ]).serialize()
+                )
+            } else {
+                for finding in findings { print("\(repository)\t\(finding.code)\t\(finding.message)") }
+            }
+            return findings.isEmpty ? 0 : 1
+        }
+
+        static func unlisted(_ repository: Fleet::Fleet.Repository.Slug) -> Swift.String {
+            "the public inventory has no entry for \(repository), as for every private repository, so the README has no description, vendor or class line; "
+                + "--inventory gives the inventory to read instead"
+        }
+
+        private func fork(_ slug: Fleet::Fleet.Repository.Slug) throws(Fleet::Fleet.Error) -> Swift.Int32 {
+            guard check else { throw .configuration(Fleet::Fleet.Readme.fork) }
+            print(json ? Fleet::Fleet.Readme.fork(slug).serialize() : "\(repository)\t\(Fleet::Fleet.Readme.fork)")
+            return 0
+        }
+
+        static func takes(_ text: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String: [Swift.String]] {
+            let document: JSON
+            do throws(JSON.Error) {
+                document = try JSON.parse(text)
+            } catch {
+                throw .configuration("census's catalogue is not JSON: \(error)")
+            }
+            guard let entries = document["entries"].array else { throw .configuration("census's catalogue holds no entries array") }
+            var takes: [Swift.String: [Swift.String]] = [:]
+            for entry in entries {
+                guard let repository = Swift.String(entry["repository"] as JSON?) else { continue }
+                takes[repository] = (entry["takes"].array ?? []).compactMap { Swift.String($0 as JSON?) }
+            }
+            return takes
+        }
+
+        private static func earlier(_ kept: Fleet::Fleet.Readme.Kept) async throws(Fleet::Fleet.Error) -> Swift.String? {
+            let log = try await git(["log", "--format=%H", "-S", kept.rawValue, "--", "README.md"])
+            guard let commit = log?.split(separator: "\n").first else { return nil }
+            let text = try await git(["show", "\(commit):README.md"])
+            return if let section = kept.section(in: text) { section } else { kept.section(in: try await git(["show", "\(commit)^:README.md"])) }
+        }
+
+        static func stale(_ interface: Fleet::Fleet.Readme.Interface?, in folder: Swift.String = ".") async throws(Fleet::Fleet.Error) -> Swift.String? {
+            guard let sha = interface?.sha?.description else { return nil }
+            let commit = "\(sha)^{commit}"
+            if try await git(["-C", folder, "cat-file", "-e", commit]) == nil {
+                _ = try await git(["-C", folder, "fetch", "--quiet", "origin", sha])
+                guard try await git(["-C", folder, "cat-file", "-e", commit]) != nil else {
+                    throw .process("the interface record is of \(sha), a commit this checkout and its origin do not have")
+                }
+            }
+            guard let changed = try await git(["-C", folder, "diff", "--name-only", sha, "HEAD", "--", "Sources", "Package.swift"]) else {
+                throw .process("git cannot compare \(sha) with HEAD")
+            }
+            return changed.isEmpty ? nil : sha
+        }
+
+        private static func git(_ arguments: [Swift.String]) async throws(Fleet::Fleet.Error) -> Swift.String? {
+            let ran = try await Fleet.Application.Sweep.Lint.run(["git"] + arguments)
+            return ran.code == 0 ? ran.out : nil
+        }
+
+        private static func metadata() throws(Fleet::Fleet.Error) -> Fleet::Fleet.Readme.Metadata {
+            let path = try Fleet.Application.Compose.path(Fleet::Fleet.Readme.Metadata.path.description)
+            guard File(path).stat.isFile else {
+                throw .configuration("--local reads \(Fleet::Fleet.Readme.Metadata.path), and the checkout has none")
+            }
+            return Fleet::Fleet.Readme.Metadata(yaml: try Fleet.Application.Rename.text(at: path))
+        }
+
+        private static func built(_ manifest: Fleet::Fleet.Counted.Manifest) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Readme.Interface {
+            let root = "\(try Fleet.Application.Rename.resolved("."))"
+            let graphs = try await Fleet.Application.Unused.graphs(build: ".build")
+            var modules: [Swift.String: [Fleet::Fleet.Readme.Interface.Symbol]] = [:]
+            var seen: Swift.Set<Swift.String> = []
+            for library in manifest.libraries {
+                for graph in graphs {
+                    for symbol in graph.declared(in: "\(root)/\(library.path)") where seen.insert(symbol.identifier).inserted {
+                        modules[graph.module, default: []].append(.init(kind: symbol.kind, name: symbol.name))
+                    }
+                }
+            }
+            return Fleet::Fleet.Readme.Interface(
+                sha: nil,
+                modules: modules.sorted { $0.key < $1.key }.map { .init(name: $0.key, symbols: $0.value) }
+            )
+        }
+
+        private static func record(of repository: Fleet::Fleet.Repository.Slug, at path: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.String? {
+            guard path.isEmpty else { return try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(path)) }
+            return try await fetched(Fleet::Fleet.Readme.Interface.location(of: repository), what: "the interface record")
+        }
+
+        static func fetched(_ location: Swift.String, what: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.String? {
+            try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) -> Swift.String? in
+                let output: Process.Output
+                do throws(Process.Error) {
+                    output = try Process.Spawn.run(
+                        .init(
+                            executable: "curl",
+                            arguments: ["--silent", "--show-error", "--location", "--max-time", "60", "--write-out", "\n%{http_code}", location],
+                            stdout: .pipe,
+                            stderr: .pipe
+                        )
+                    )
+                } catch {
+                    throw .process("cannot run curl to fetch \(what): \(error)")
+                }
+                let text = output.output
+                guard case .exited(0) = output.status, let newline = text.lastIndex(of: "\n") else {
+                    throw .process("cannot fetch \(location): curl ended \(output.status)")
+                }
+                let status = text[newline...].dropFirst()
+                if status == "404" { return nil }
+                guard status == "200" else { throw .process("cannot fetch \(location): HTTP \(status)") }
+                return Swift.String(text[..<newline])
+            }
+        }
+    }
+#endif

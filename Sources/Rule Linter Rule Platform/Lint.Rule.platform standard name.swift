@@ -2,7 +2,7 @@
     public import Lint
     public import Lint_Place
     internal import Lint_Rule_Scope
-    public import Rule
+    public import Fleet
     internal import Rule_Definitions
     internal import SwiftSyntax
 
@@ -10,8 +10,8 @@
         public static let `platform standard name` = Lint.Rule.`platform standard name`(in: nil, standing: .init())
 
         public static func `platform standard name`(
-            in repository: Rule::Rule.Repository.Coordinate?,
-            standing: Rule::Rule.Repository.Standing
+            in repository: Fleet::Fleet.Repository.Coordinate?,
+            standing: Fleet::Fleet.Repository.Standing
         ) -> Lint.Rule {
             let standard = standing.layer == .standard
             var shims: Swift::Set<Swift::String> = ["swift_"]

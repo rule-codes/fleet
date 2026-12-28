@@ -2,7 +2,7 @@
     public import Lint
     public import Lint_Place
     internal import Package
-    public import Rule
+    public import Fleet
     internal import Rule_Linter_Rule_Architecture
     internal import Rule_Linter_Rule_Framework
     internal import Rule_Linter_Rule_Manifest
@@ -12,8 +12,8 @@
 
     extension Array where Element == Lint.Rule.Configuration {
         public func located(
-            in repository: Rule.Repository.Coordinate?,
-            standing: Rule.Repository.Standing = .init()
+            in repository: Fleet.Repository.Coordinate?,
+            standing: Fleet.Repository.Standing = .init()
         ) -> Self {
             var located: [Lint.Rule.ID: Lint.Rule] = [
                 Lint.Rule.`agpl license`.id: standing.published ? .`agpl license` : .`agpl license in private repository`,
@@ -48,7 +48,7 @@
             }
             let place = repository.map { Lint.Place.Repository($0, standing: standing) }
             let claimed: Swift.Set<Lint.Rule.ID> = [Lint.Rule.`path name grammar`.id]
-            let standard = standing.kind == Rule.Kind.standard.name
+            let standard = standing.kind == Fleet.Kind.standard.name
             return map { configuration in
                 standard ? configuration.ofStandard : configuration.outsideStandards
             }.map { configuration in

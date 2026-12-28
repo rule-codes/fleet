@@ -2,7 +2,7 @@
     internal import Lint
     internal import Lint_Place
     internal import Lint_Rule_Scope
-    internal import Rule
+    internal import Fleet
     internal import Rule_Linter_Rule_Manifest
     internal import SwiftSyntax
     internal import Package

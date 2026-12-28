@@ -1,0 +1,79 @@
+#if Command
+    import Fleet
+    import Fleet_Standard
+    import Testing
+
+    @Suite
+    struct `Fleet.Standard.Text Tests` {
+        static func ids(_ text: Swift.String) -> [Swift.String] {
+            Fleet.Standard.Text(text).clauses.map(\.id.description)
+        }
+
+        @Test
+        func `sections and grammar rules are read once each, without contents, margins and back matter`() {
+            let text = """
+                Table of Contents
+
+                   1. Rows ..........................2
+                   2. Codes .........................2
+
+                Nobody                       Informational                      [Page 1]
+                \u{0C}
+                RFC 1                             Rows                      October 2005
+
+                1.  Rows
+
+                   A row is a line.
+
+                   row   =  field *(COMMA field)
+                   field = *%x20-7E
+                   ROW   =  field
+                   The value of x = y here.
+
+                2.  Codes
+
+                2.1.  100 Continue
+
+                   It goes on.
+
+                3.  References
+
+                   [1]  Nobody.
+
+                Appendix A.  Hints
+
+                   None.
+
+                A.1.  More
+
+                   None.
+                """
+            #expect(Self.ids(text) == ["section 1", "section 2.1", "section A", "section A.1", "rule row", "rule field"])
+        }
+
+        @Test
+        func `a section that only the contents name is counted`() {
+            let text = """
+                Table of Contents
+
+                   1. Rows ..........................2
+                      1.1. Short rows ...............2
+                      1.2. References ...............2
+
+                1.  Rows
+
+                   A row is a line.
+
+                   1.1.  Short rows
+                """
+            #expect(Self.ids(text) == ["section 1", "section 1.1"])
+        }
+
+        @Test
+        func `a document without key words still has clauses, and one without numbers has none`() {
+            #expect(Self.ids("1.  Rows\n\n   A row is a line.\n") == ["section 1"])
+            #expect(Self.ids("Rows\n\n   A row MUST be a line.\n").isEmpty)
+            #expect(Self.ids("28 Aug 1980\n\n   A row is a line.\n").isEmpty)
+        }
+    }
+#endif

@@ -1,0 +1,36 @@
+#if Command
+    package import Git
+    internal import Fleet
+
+    extension Fleet.Break {
+        package struct Changes: Sendable, Hashable {
+            package var lines: [Swift.String: Swift.Set<Swift.Int>]
+            package var whole: Swift.Set<Swift.String>
+        }
+    }
+
+    extension Fleet.Break.Changes {
+        package init(diff: Swift.String, untracked: [Swift.String] = []) {
+            var lines: [Swift.String: Swift.Set<Swift.Int>] = [:]
+            var file: Swift.String?
+            for line in diff.split(separator: "\n") {
+                if line.hasPrefix("+++ ") {
+                    file = line.hasPrefix("+++ b/") ? Swift.String(line.dropFirst(6).prefix { $0 != "\t" }) : nil
+                    continue
+                }
+                guard let file, line.hasPrefix("@@ "), let added = line.split(separator: " ").first(where: { $0.hasPrefix("+") }) else { continue }
+                let parts = added.dropFirst().split(separator: ",")
+                guard let first = parts.first.flatMap({ Swift.UInt32($0) }) else { continue }
+                let count = parts.dropFirst().first.flatMap { Swift.UInt32($0) } ?? 1
+                for number in Swift.Int(first)..<(Swift.Int(first) + Swift.Int(count)) { lines[file, default: []].insert(number) }
+            }
+            self.init(lines: lines, whole: Swift.Set(untracked))
+        }
+
+        package func holds(_ file: Git::Git.Path, _ first: Swift.Int, through last: Swift.Int) -> Swift.Bool {
+            if whole.contains(file.description) { return true }
+            guard let changed = lines[file.description], first <= last else { return false }
+            return (first...last).contains { changed.contains($0) }
+        }
+    }
+#endif

@@ -1,0 +1,1000 @@
+#if Command
+    package import Command
+    import Console
+    import DWARF
+    import File_System
+    import Git
+    import JSON
+    import Object_Code
+    import Process
+    import Process_Current
+    import Product_Macro
+    package import Fleet
+    import Fleet_Counted
+    import Fleet_Reason
+    internal import Package
+
+    extension Fleet.Application {
+        @Memberwise
+        package struct Allocations: Sendable, Command::Command.`Protocol` {
+            package var build: Swift.String = ".build"
+            package var lines: Swift.Bool = false
+            package var all: Swift.Bool = false
+            package var check: Swift.Bool = false
+            package var count: Swift.Bool = false
+            package var json: Swift.Bool = false
+            package var path: Swift.String = ""
+            package var limit: Limit = 30
+            package var inventory: Swift.String = ""
+            package var baselines: Swift.String = ""
+            var repeats: Swift.UInt8 = 9
+        }
+    }
+
+    extension Fleet.Application.Allocations {
+        package static var configuration: Command::Command.Configuration {
+            .init(
+                name: "allocations",
+                abstract: "Say which Swift functions of a release build can reach a heap allocation.",
+                discussion: """
+                    Run it in a package directory after `swift build -c release` on macOS. It reads every arm64 \
+                    object file of the release build, the package's and its dependencies', so calls between packages \
+                    resolve, and builds nothing. For the package of the current directory it prints how many of its \
+                    Swift functions can allocate, how many reach code it cannot see, and how many have no allocation \
+                    call; --lines adds each function that can allocate with the source lines of those calls, and --all \
+                    prints the count of every package of the build. The verdicts are rule-codes/object-code's. The exit \
+                    status is 0, or 2 when the objects could not be read.
+
+                    --check is the no-allocations check of a package instead (rule-codes/Issues#113): it finds the \
+                    counted suites under Tests (a file guarded by `!DEBUG` that calls `Allocation.Count.measure`), \
+                    builds the tests in release, runs those suites with swift-testing's error backtraces off, and \
+                    passes when counted tests ran and every count held. Its exit status is 0 on a pass, 1 on a fail \
+                    (no counted suite, a failed build, a failed count, or no counted test ran) and 2 when it could not \
+                    run.
+
+                    --count counts from outside the package instead (rule-codes/Issues#113, Coen 21:20 UTC): it \
+                    reads the public declarations of each library target and writes, for each one it can call, a \
+                    counted test into a scratch package under <build>/allocations. Values are built from literals, \
+                    the standard library's types (strings, numbers, Bool, Void, optionals, arrays, sets, \
+                    dictionaries, ranges, Result), cases, static properties and package initializers; a generic \
+                    parameter is given a standard type that meets its requirements, and a parameter that takes a \
+                    function gets a closure that captures nothing. A `some P` parameter is a generic parameter that requires P, an `any P` parameter gets \
+                    a value of a conforming type, boxed before the count, and an opaque or existential result is \
+                    consumed as it is. A target of the package that a product's target exports (`@_exported import`) is counted like the product's own. Hand-written counted calls under \
+                    Tests/Allocations/<target>, which the package's manifest does not name, are compiled into that \
+                    target's scratch test target, which also takes each Test Support product of the package: each is a file guarded by `#if (os(macOS) || os(Linux)) && !DEBUG` \
+                    that extends `Allocations` with tests calling `Self.record("Owner.name(label:)", expected: 0) { \
+                    Benchmark.consume(...) }`, and a call it names counts for that declaration. The name is a string literal: in the record, \
+                    in a constant, or in the call of a function that passes it on to the record; any other makes the count red, and so does a folder under Tests/Allocations that names no counted target. A record names a \
+                    declaration by its labels, or by its signature, `Owner.name(label: Int)`, which an overload needs, \
+                    with or without backticks; each overload is its own entry, named by its signature, and overloads whose signatures read the same are named with what their where clauses require, `Owner.name(label: E) where S == T`, as the list of declarations not counted prints it. The scratch package \
+                    names this one by the GitHub URL of its origin, so it counts the pushed head; with --path <checkout> it reads \
+                    that checkout and builds it in edit mode from there, so it counts the checkout as it is, committed or not. \
+                    It resolves with the package's SwiftPM mirrors (.swiftpm/configuration/mirrors.json), when it has them, and at the versions of \
+                    .swiftpm/configuration/versions.json, a Package.resolved that a sweep of a list writes. \
+                    It enables every trait the package declares, and each scratch test target takes the Swift settings of its library target \
+                    (all but MemberImportVisibility and those that turn warnings into errors or pass flags); nothing \
+                    is written into this package. A hand-written call may count an async declaration: `Self.record` also takes an async \
+                    body, which it runs to its end on the counting thread. A count holds the allocations of every thread of the process \
+                    while the call runs, until no thread allocates any more, and is the least of up to \(Fleet::Fleet.Counted.Suite.samples) counts in each of \(Fleet::Fleet.Counted.Suite.runs) runs of the suite. A call is expected to make no allocation, or at most one when it returns a string or \
+                    collection, or a class instance, one more when that collection holds collections, and at most four when it returns a `Mirror`, whose \
+                    children the standard library copies into storage of its own. An async method that only forwards to a call on an HTTP interface it \
+                    stores, as a generated package's chain of calls does, is expected to make no more than that call, counted just before it over an \
+                    interface that answers every request with `{}`. It builds the scratch package in release, takes out each \
+                    generated call the compiler refuses, in a macro's expansion too, or whose run stops the process, runs it one call at a time, \
+                    ends a run when a call takes longer than --limit seconds (default: 30), takes that call out as timed out and runs again, as it does when a test waits longer than twice that and half a minute outside its counted call; \
+                    a hand-written call that stops the run or times out is left out by name, and the rest is counted. It prints each \
+                    call's count as `held|over<TAB>call<TAB>count<TAB>expected`, then the public declarations not \
+                    counted, by reason; when the scratch package does not resolve or build it prints that fault and no call. \
+                    The summary line ends with the commit it counted, and with --path whether the checkout has \
+                    uncommitted changes. --json prints instead one JSON object per line: one per call (target, call, \
+                    count, expected, verdict held or over, written generated or by hand), one per declaration not counted (target, \
+                    declaration, reason, and cause: count by hand when no call could be built for it and none is written by \
+                    hand, written call failed when its hand-written call gave no count, tool failed when the compiler refused the tool's call, its run \
+                    stopped or it printed no count; count by hand when its call timed out, as one that blocks until another thread stops it does), and last the package's state with its totals; each line names the \
+                    counted commit, and with --path whether the checkout has uncommitted changes. The totals: calls over, \
+                    and the declarations neither counted nor excused by a recorded reason, of them those to count by hand and \
+                    those the tool failed on. A package passes only when every public call is counted or has a recorded \
+                    reason, and every count holds. The state is red when a call is over, a declaration is not counted and has \
+                    no reason that counts, or a hand-written call gave no count (its file does not compile, or it printed no \
+                    count, timed out or stopped the run; the compiler's first error or the call is named on standard error); \
+                    else notrun when its scratch package does not build or run; else green when a call was counted, and \
+                    empty when none was. So removing a hand-written call leaves its declaration uncounted, and red, unless \
+                    the tool can write the call itself. A reason has the claim uncounted, and the place and digest that \
+                    --json prints beside its declaration; the digest is made of the declaration's code. A reason that does \
+                    not count is named on standard error. \(Fleet.Application.Reasons.help) A declaration under `#if os(...)`, `#if canImport(...)` or a custom compilation condition, or under a trait's \
+                    condition, which reads every trait as enabled, exists here when the compiler that builds the \
+                    scratch package says its condition holds; the package's line counts the \
+                    ones that do not as `absent`. The exit status is 0 when green or empty, 1 when red or \
+                    notbuilt, and 2 when notrun or when it could not run.
+
+                    In a fork (rule.codes' inventory, --inventory, or a checkout of rule-forks) each call is judged \
+                    against the same call of the untouched original at the baseline the inventory states, not against \
+                    zero: it is over when the fork allocates more than the original, by any number. The original is \
+                    fetched, counted by the same tool with the same calls, hand-written ones included, and its counts \
+                    are kept under --baselines for the next run. A call the original lacks, or one that cannot be \
+                    counted there, is held as above and named. A call's line then ends with what the original gave, and \
+                    its expected number is the original's count.
+
+                    A call that takes a string or a collection is also counted at \(Fleet::Fleet.Counted.Growth.size) and twice as many \
+                    elements: its growth line has the allocation calls and the bytes at both sizes and, on Linux where valgrind is \
+                    installed, the instructions the call executes, which callgrind counts in the call alone. A line without \
+                    instructions says that they were not counted. When one of these numbers grows by more than two and a half times, the line has \
+                    the counts at twice and four times the size instead, so a buffer that first outgrows its room between two \
+                    sizes does not read as growth past linear.
+                    """
+            )
+        }
+
+        package static var schema: Command::Command.Schema.Definition<Self> {
+            .init {
+                Command::Command.Option(
+                    \.build,
+                    name: .long(.literal("build")),
+                    placeholder: "directory",
+                    help: .init(abstract: "The build directory (default: .build).")
+                )
+                Command::Command.Flag(
+                    \.lines,
+                    name: .long(.literal("lines")),
+                    help: .init(abstract: "List each function that can allocate, with the lines of its allocating calls.")
+                )
+                Command::Command.Flag(
+                    \.all,
+                    name: .long(.literal("all")),
+                    help: .init(abstract: "Print the count of every package of the build.")
+                )
+                Command::Command.Flag(
+                    \.check,
+                    name: .long(.literal("check")),
+                    help: .init(abstract: "Run the package's counted suites in a release build, and pass when every count held.")
+                )
+                Command::Command.Flag(
+                    \.count,
+                    name: .long(.literal("count")),
+                    help: .init(abstract: "Count the package's public calls from a scratch package outside it, in release.")
+                )
+                Command::Command.Flag(
+                    \.json,
+                    name: .long(.literal("json")),
+                    help: .init(abstract: "With --count, print one JSON object per call, per declaration not counted, and for the package.")
+                )
+                Command::Command.Option(
+                    \.path,
+                    name: .long(.literal("path")),
+                    placeholder: "checkout",
+                    help: .init(abstract: "With --count, count this local checkout, committed or not, in place of the pushed head.")
+                )
+                Command::Command.Option(
+                    \.limit,
+                    name: .long(.literal("limit")),
+                    placeholder: "seconds",
+                    help: .init(abstract: "With --count, the seconds one call may take before it is not counted as timed out, from 1 to 65535 (default: 30).")
+                )
+                Command::Command.Option(
+                    \.inventory,
+                    name: .long(.literal("inventory")),
+                    placeholder: "path",
+                    help: .init(abstract: Fleet.Inventory.help)
+                )
+                Command::Command.Option(
+                    \.baselines,
+                    name: .long(.literal("baselines")),
+                    placeholder: "directory",
+                    help: .init(abstract: "With --count in a fork, where the original's counts are kept (default: <build>/baselines).")
+                )
+            }
+        }
+
+        package mutating func run() async throws(Fleet::Fleet.Error) {
+            let code: Swift.Int32
+            do throws(Fleet::Fleet.Error) {
+                if count {
+                    Process.Exit.normal(try await counted())
+                }
+                if check {
+                    let verdict = try await verdict()
+                    print(verdict.line)
+                    code = if case .pass = verdict { 0 } else { 1 }
+                    Process.Exit.normal(code)
+                }
+                try report()
+                code = 0
+            } catch {
+                Console.Output.error("rule codes allocations: \(error)\n")
+                code = 2
+            }
+            Process.Exit.normal(code)
+        }
+
+        private func report() throws(Fleet::Fleet.Error) {
+            let root: File.Path
+            do throws(File.System.Canonical.Error) {
+                root = try File.System.Canonical.resolve(".")
+            } catch {
+                throw .filesystem("cannot resolve the current directory: \(error)")
+            }
+            let package = Self.basename("\(root)")
+            let objects = try Self.objects(under: "\(build)/out/Intermediates.noindex")
+            guard !objects.isEmpty else {
+                throw .configuration("no release object files under \(build)/out/Intermediates.noindex: run swift build -c release first")
+            }
+            let graph: `Object Code`.Graph
+            do throws(`Object Code`.Error) {
+                graph = try `Object Code`.Graph(reading: objects)
+            } catch {
+                throw .filesystem("cannot read the object files: \(error)")
+            }
+            let built = try Self.built(at: root, objects: objects.map(\.label))
+            let verdicts = `Object Code`.Allocation.verdicts(of: graph)
+            let own = zip(graph.functions, verdicts).filter { Self.isOwnSwift($0.0.name) }.map { function, verdict in
+                let folder = Self.package(of: function.object)
+                return (owner: folder == built ? package : folder, name: function.name, verdict: verdict)
+            }
+            let byOwner = own.reduce(into: [package: []]) { $0[$1.owner, default: []].append($1.verdict) }
+            for (name, verdicts) in byOwner.sorted(by: { $0.key < $1.key }) where all || name == package {
+                let allocate = verdicts.count { if case .allocates = $0 { true } else { false } }
+                let unknown = verdicts.count { if case .unknown = $0 { true } else { false } }
+                let clean = verdicts.count { if case .clean = $0 { true } else { false } }
+                print("\(name): \(allocate) of \(verdicts.count) Swift functions can allocate; \(unknown) unknown; \(clean) with no allocation call found")
+            }
+            guard lines else { return }
+            for function in own.filter({ $0.owner == package }).sorted(by: { $0.name < $1.name }) {
+                guard case .allocates(let calls) = function.verdict else { continue }
+                print(function.name)
+                let places = Swift.Set(calls.compactMap { call in call.line.map { Place(file: $0.file.text, line: $0.line) } })
+                for place in places.sorted() { print("    \(place.file):\(place.line)") }
+            }
+        }
+
+        static func isOwnSwift(_ name: Swift.String) -> Swift.Bool {
+            let name = name.hasPrefix("_") ? name.dropFirst() : Swift.Substring(name)
+            guard name.hasPrefix("$s"), !name.hasPrefix("$ss") else { return false }
+            return !name.hasPrefix("$sS") || name.hasPrefix("$sSo")
+        }
+
+        static func package(of object: Swift.String) -> Swift.String {
+            let parts = object.split(separator: "/")
+            guard let index = parts.firstIndex(of: "Intermediates.noindex"), index + 1 < parts.count else { return "" }
+            let folder = parts[index + 1]
+            return Swift.String(folder.hasSuffix(".build") ? folder.dropLast(6) : folder)
+        }
+
+        static func objects(under directory: Swift.String) throws(Fleet::Fleet.Error) -> [(label: Swift.String, bytes: [Swift.UInt8])] {
+            let paths = try Self.files(under: directory) { path in
+                path.hasSuffix(".o") && (path.contains("/Release/") || path.contains("/Release-linux-"))
+            }
+            return try paths.map { path throws(Fleet::Fleet.Error) in (path, try Self.bytes(at: path)) }
+        }
+
+        static func bytes(at path: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.UInt8] {
+            let file = File(try Fleet.Application.Compose.path(path))
+            do throws(Either<File.System.Read.Full.Error, Never>) {
+                return try file.read.full { view in
+                    var storage: [Swift.UInt8] = []
+                    storage.reserveCapacity(view.count)
+                    for index in view.indices { storage.append(Swift.UInt8(bitPattern: view[index])) }
+                    return storage
+                }
+            } catch {
+                throw .filesystem("cannot read \(path): \(error)")
+            }
+        }
+
+        static func files(under directory: Swift.String, where holds: (Swift.String) -> Swift.Bool) throws(Fleet::Fleet.Error) -> [Swift.String] {
+            let root = try Fleet.Application.Compose.path(directory)
+            guard File.System.Stat.exists(at: root) else { return [] }
+            var paths: [Swift.String] = []
+            do throws(File.Directory.Walk.Error) {
+                try File.Directory(root).walk.files { file in
+                    let path = "\(file.path)"
+                    if holds(path) { paths.append(path) }
+                    return .continue
+                }
+            } catch {
+                throw .filesystem("cannot list \(root): \(error)")
+            }
+            return paths.sorted()
+        }
+
+        static func folders(of directory: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String] {
+            let root = try Fleet.Application.Compose.path(directory)
+            guard File.System.Stat.exists(at: root) else { return [] }
+            do throws(File.Directory.Contents.Error) {
+                return try File.Directory(root).directories().map { "\($0.path)" }.sorted()
+            } catch {
+                throw .filesystem("cannot list \(root): \(error)")
+            }
+        }
+    }
+
+    extension Fleet.Application.Allocations {
+        func counted() async throws(Fleet::Fleet.Error) -> Swift.Int32 {
+            var (source, countings) = try gathered()
+            source.location = try await Self.location(of: source.folder)
+            let package = source.package
+            guard !Self.empty(countings) || !source.unread.isEmpty else {
+                if json {
+                    print(
+                        JSON.object([
+                            ("package", .string(package)), ("state", .string("empty")), ("counted", .number(0)), ("over", .number(0)),
+                            ("not counted", .number(0)), ("to count", .number(0)), ("failed", .number(0)),
+                        ]).serialize()
+                    )
+                } else {
+                    print("empty: \(package) has no public call")
+                }
+                return 0
+            }
+            let scratch = "\(build)/allocations"
+            let settled = try await settled(&countings, source: source, scratch: scratch)
+            if settled.isRun { try await Self.execute(&countings, scratch: scratch, limit: limit) }
+            let revision = try await Self.revision(of: source, scratch: scratch)
+            var baseline: Fleet::Fleet.Counted.Baseline?
+            if settled.isRun { baseline = await self.baseline(of: countings, source: source) }
+            var tally = Tally()
+            tally.unwritten = source.unread
+            let judged = Fleet::Fleet.Reason.Judged(
+                try Fleet.Application.Reasons.read(Fleet::Fleet.Reason.file, in: source.folder, claims: Fleet::Fleet.Reason.Claim.allocations),
+                at: Swift.Set(countings.flatMap { $0.places.values })
+            )
+            let run = settled.isRun ? countings : []
+            tally.absent = run.flatMap(\.absent).count
+            tally.counted = run.flatMap(\.results).count
+            for counting in run {
+                let results = counting.results
+                if case .ran = settled { tally.unwritten += counting.failures }
+                let missing = counting.uncounted
+                let places = counting.places
+                for (declaration, reason, _) in missing where reason != Fleet::Fleet.Counted.Refusal.same {
+                    tally.take(uncounted: reason, recorded: places[declaration].flatMap(judged.reason(at:)) != nil)
+                }
+                if !json {
+                    print(
+                        "\(counting.library.target): \(results.count) calls counted (\(results.count { $0.byHand }) by hand), \(missing.count) public declarations not counted, \(counting.absent.count) not on this platform"
+                    )
+                }
+                for result in results {
+                    let original = baseline?.original(of: .init(target: counting.library.target, call: result.call))
+                    let holds = Fleet::Fleet.Counted.Original.holds(count: result.count, expected: result.expected, original: original)
+                    if !holds { tally.over += 1 }
+                    tally.take(original)
+                    if json {
+                        print(
+                            Self.line(
+                                target: counting.library.target,
+                                call: result.call,
+                                count: result.count,
+                                expected: result.expected,
+                                byHand: result.byHand,
+                                original: original,
+                                revision: revision
+                            )
+                        )
+                    } else {
+                        var expected = result.expected
+                        if case .counted(let before) = original { expected = before }
+                        let compared = original.map { "\t\($0.text)" } ?? ""
+                        print("    \(holds ? "held" : "over")\t\(result.call)\t\(result.count)\t\(expected)\(compared)")
+                    }
+                }
+                let grown = counting.growth
+                if json {
+                    for call in grown {
+                        print(Self.line(target: counting.library.target, grown: call, revision: revision))
+                    }
+                    for (declaration, reason) in counting.unmeasured + counting.plan.unsized.map({ ($0.declaration, $0.reason) }) {
+                        print(Self.line(target: counting.library.target, unmeasured: declaration, reason: reason, revision: revision))
+                    }
+                } else if !grown.isEmpty || !counting.unmeasured.isEmpty || !counting.plan.unsized.isEmpty {
+                    print(
+                        "    growth: \(grown.count) calls counted at n and 2n elements, \(grown.count { $0.large.instructions != nil }) with their instructions, \(counting.unmeasured.count + counting.plan.unsized.count) not measured"
+                    )
+                }
+                if json {
+                    for (declaration, reason, message) in missing {
+                        let place = places[declaration]
+                        let recorded = place.flatMap(judged.reason(at:))?.text
+                        print(Self.line(target: counting.library.target, declaration: declaration, reason: reason, message: message, place: place, recorded: recorded, revision: revision))
+                    }
+                } else {
+                    let reasons = Swift.Dictionary(grouping: missing, by: \.reason).mapValues(\.count)
+                    for (reason, number) in reasons.sorted(by: { ($1.value, $0.key) < ($0.value, $1.key) }) {
+                        print("    not counted: \(number) \(reason)")
+                    }
+                }
+            }
+            switch settled {
+            case .failed(let reasons):
+                for reason in reasons { Console.Output.error(reason + "\n") }
+
+            case .stopped(let reason):
+                Console.Output.error(reason + "\n")
+
+            case .notbuilt(let broken, let reasons):
+                Console.Output.error("it depends on \(broken.joined(separator: ", ")), which does not compile\n")
+                for reason in reasons { Console.Output.error(reason + "\n") }
+
+            case .ran:
+                break
+            }
+            for failure in tally.unwritten { Console.Output.error(failure + "\n") }
+            for (reason, fault) in judged.refused {
+                Console.Output.error("reason that does not count\t\(reason.place.name)\t\(reason.place.digest)\t\(fault.spelled)\n")
+            }
+            let verdict = tally.verdict(settled)
+            if json {
+                let totals: [(Swift.String, JSON)] = [
+                    ("package", .string(package)), ("state", .string(verdict)), ("counted", .number(tally.counted)),
+                    ("over", .number(tally.over)), ("not counted", .number(tally.missing.count)),
+                    ("to count", .number(tally.missing(by: .hand).count)), ("failed", .number(tally.missing(by: .tool).count)),
+                    ("recorded", .number(tally.recorded)), ("absent", .number(tally.absent)),
+                ]
+                let compared: [(Swift.String, JSON)] = baseline.map { [("compared", .string(tally.comparison($0)))] } ?? []
+                print(JSON.object(totals + compared + (revision?.fields ?? [])).serialize())
+            } else {
+                let compared = baseline.map { "; \(tally.comparison($0))" } ?? ""
+                print(tally.summary(settled, package: package, revision: revision) + compared)
+            }
+            return verdict == "notrun" ? 2 : verdict == "red" || verdict == "notbuilt" ? 1 : 0
+        }
+
+        static func checkout(_ path: Swift.String) throws(Fleet::Fleet.Error) -> Swift.String? {
+            guard !path.isEmpty else { return nil }
+            let folder = try Fleet.Application.Compose.path(path)
+            let resolved: File.Path
+            do throws(File.System.Canonical.Error) {
+                resolved = try File.System.Canonical.resolve(folder)
+            } catch {
+                throw .filesystem("cannot resolve --path \(path): \(error)")
+            }
+            guard File(resolved).stat.isDirectory else { throw .configuration("--path \(path) is not a folder") }
+            return "\(resolved)"
+        }
+
+        static func location(of directory: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.String? {
+            try await Fleet.Application.origin(of: directory).flatMap(Fleet::Fleet.Counted.Scratch.location(ofRemote:))
+        }
+
+        static func revision(of source: Source, scratch: Swift.String) async throws(Fleet::Fleet.Error) -> Revision? {
+            if let checkout = source.checkout {
+                let head = try await Fleet.Application.Sweep.Lint.run(["git", "-C", checkout, "rev-parse", "HEAD"])
+                guard head.code == 0 else { return nil }
+                let status = try await Fleet.Application.Sweep.Lint.run(["git", "-C", checkout, "status", "--porcelain"])
+                let commit = Swift.String(head.out.filter { !$0.isWhitespace })
+                return .init(commit: commit, uncommitted: status.code == 0 ? !status.out.allSatisfy(\.isWhitespace) : nil)
+            }
+            let resolved = try Fleet.Application.Compose.path("\(scratch)/Package.resolved")
+            guard File(resolved).stat.isFile else { return nil }
+            return Revision.pinned(try Fleet.Application.Rename.text(at: resolved), identity: source.identity)
+        }
+
+        static func empty(_ countings: [Counting]) -> Swift.Bool {
+            !countings.contains { $0.declared > 0 || !$0.written.isEmpty }
+        }
+
+        static func line(
+            target: Swift.String,
+            call: Swift.String,
+            count: Swift.Int,
+            expected: Swift.Int,
+            byHand: Swift.Bool,
+            original: Fleet::Fleet.Counted.Original? = nil,
+            revision: Revision? = nil
+        ) -> Swift.String {
+            let holds = Fleet::Fleet.Counted.Original.holds(count: count, expected: expected, original: original)
+            var limit = expected
+            var compared: [(Swift.String, JSON)] = []
+            if case .counted(let before) = original {
+                limit = before
+                compared = [("original", .number(before))]
+            } else if let original {
+                compared = [("comparison", .string(original.text))]
+            }
+            return JSON.object(
+                [
+                    ("target", .string(target)), ("call", .string(call)), ("count", .number(count)), ("expected", .number(limit)),
+                    ("verdict", .string(holds ? "held" : "over")), ("written", .string(byHand ? "by hand" : "generated")),
+                ] + compared + (revision?.fields ?? [])
+            ).serialize()
+        }
+
+        static func line(
+            target: Swift.String,
+            grown: (call: Swift.String, small: Fleet::Fleet.Counted.Outcome.Grown.Amounts, large: Fleet::Fleet.Counted.Outcome.Grown.Amounts),
+            revision: Revision? = nil
+        ) -> Swift.String {
+            var executed: [(Swift.String, JSON)] = []
+            if let small = grown.small.instructions, let large = grown.large.instructions {
+                executed = [("small instructions", .number(small)), ("large instructions", .number(large))]
+            }
+            return JSON.object(
+                [
+                    ("target", .string(target)), ("growth", .string(grown.call)), ("size", .number(grown.small.size)),
+                    ("small", .number(grown.small.calls)), ("large", .number(grown.large.calls)),
+                    ("small bytes", .number(grown.small.bytes)), ("large bytes", .number(grown.large.bytes)),
+                ] + executed + (revision?.fields ?? [])
+            ).serialize()
+        }
+
+        static func line(target: Swift.String, unmeasured: Swift.String, reason: Swift.String, revision: Revision? = nil) -> Swift.String {
+            JSON.object(
+                [("target", .string(target)), ("unmeasured", .string(unmeasured)), ("reason", .string(reason))] + (revision?.fields ?? [])
+            ).serialize()
+        }
+
+        static func line(
+            target: Swift.String,
+            declaration: Swift.String,
+            reason: Swift.String,
+            message: Swift.String? = nil,
+            place: Fleet::Fleet.Reason.Place? = nil,
+            recorded: Swift.String? = nil,
+            revision: Revision? = nil
+        ) -> Swift.String {
+            let cause = "\(Fleet::Fleet.Counted.Refusal.Cause(reason: reason))"
+            var fields: [(Swift.String, JSON)] = [
+                ("target", .string(target)), ("declaration", .string(declaration)), ("reason", .string(reason)), ("cause", .string(cause)),
+            ]
+            if let message { fields.append(("message", .string(message))) }
+            if let place {
+                fields += [("place", .string(place.name)), ("digest", .string(place.digest.description))]
+            }
+            if let recorded { fields.append(("recorded", .string(recorded))) }
+            return JSON.object(fields + (revision?.fields ?? [])).serialize()
+        }
+
+        private func settle(
+            _ countings: inout [Counting],
+            source: Source,
+            scratch: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> Settled {
+            let package = source.package
+            while true {
+                let live = countings.filter(\.live)
+                guard !live.isEmpty else { return .ran }
+                try Self.place(countings, source: source, scratch: scratch)
+                let build = try await Fleet.Application.Sweep.Lint.run([
+                    "swift", "build", "-c", "release", "--build-tests", "--package-path", scratch,
+                ])
+                if build.code != 0 {
+                    var removed = false
+                    for index in countings.indices where countings[index].take(unlinked: build.err + "\n" + build.out) { removed = true }
+                    if removed { continue }
+                    for index in countings.indices where countings[index].live {
+                        let name = try Self.component(Self.basename(countings[index].file))
+                        let outcome = Fleet::Fleet.Counted.Outcome.build(build.out + build.err, file: name, suite: countings[index].suite)
+                        let isUnnamed = countings[index].take(unnamed: build.out + "\n" + build.err)
+                        let isAmbiguous = countings[index].take(ambiguous: isUnnamed ? [] : outcome.ambiguous)
+                        if isUnnamed || isAmbiguous {
+                            removed = true
+                            continue
+                        }
+                        guard !outcome.failed.isEmpty else { continue }
+                        removed = true
+                        let values = Swift.Set(countings[index].plan.values.map(\.name)).intersection(outcome.failed)
+                        let before = countings[index].plan.calls
+                        let growing = countings[index].plan.growth
+                        countings[index].plan = countings[index].plan.removing(values: values, calls: outcome.failed)
+                        let grown = Swift.Set(countings[index].plan.growth.map(\.test))
+                        for call in growing where !grown.contains(call.test) {
+                            let message = outcome.messages[call.test] ?? call.uses.lazy.compactMap { outcome.messages[$0] }.first
+                            countings[index].unmeasured.append((call.declaration, Fleet::Fleet.Counted.Refusal.refused(growth: message)))
+                        }
+                        let kept = Swift.Set(countings[index].plan.calls.map(\.test))
+                        for call in before where !kept.contains(call.test) {
+                            let message = outcome.messages[call.test] ?? call.uses.lazy.compactMap { outcome.messages[$0] }.first
+                            countings[index].refused.append((call.declaration, message ?? "a value it is built from was refused"))
+                        }
+                    }
+                    if !removed {
+                        for index in countings.indices where !countings[index].written.isEmpty {
+                            let test = Fleet::Fleet.Counted.Scratch.test(countings[index].library.target)
+                            guard let message = Fleet::Fleet.Counted.Outcome.written(build.err + "\n" + build.out, test: test) else { continue }
+                            removed = true
+                            countings[index].written = []
+                            countings[index].broken = message
+                        }
+                    }
+                    guard removed else {
+                        let errors = Fleet::Fleet.Counted.Outcome.errors(build.err + "\n" + build.out)
+                        let broken = Fleet::Fleet.Counted.Outcome.dependencies(build.err + "\n" + build.out, package: package)
+                        return broken.isEmpty ? .failed(errors) : .notbuilt(broken, errors)
+                    }
+                    continue
+                }
+                let run = try await self.run(scratch, skipping: countings.flatMap(\.halted))
+                var crashed: Swift.String?
+                var open: [Swift.String] = []
+                var timedOut: [Swift.String] = []
+                var trapped = false
+                var byHand: [Swift.String] = []
+                var stuck: Swift.Set<Swift.String> = []
+                for index in countings.indices where countings[index].live {
+                    let outcome = Fleet::Fleet.Counted.Outcome.run(
+                        run.text,
+                        file: try Self.component(Self.basename(countings[index].file)),
+                        suite: countings[index].suite
+                    )
+                    countings[index].take(counted: outcome.counted, expected: outcome.expected)
+                    countings[index].grown = outcome.grown
+                    countings[index].decided = Fleet::Fleet.Counted.Platform.decided(
+                        run.text,
+                        conditions: countings[index].conditions,
+                        module: countings[index].module
+                    )
+                    open = outcome.open
+                    if !run.passed, let stopped = outcome.crashed { crashed = stopped }
+                    timedOut += outcome.timedOut
+                    byHand += countings[index].take(timedOut: outcome.timedOut)
+                    stuck.formUnion(countings[index].take(timedOut: outcome.stuck))
+                    if !outcome.stuck.isEmpty { timedOut += outcome.stuck }
+                    if let value = outcome.trapped, countings[index].take(trapped: value) { trapped = true }
+                }
+                if let call = byHand.first {
+                    var isHalted = false
+                    for test in open.reversed() where !isHalted { isHalted = try Self.halt(test, why: "timed out", in: &countings) }
+                    if isHalted { continue }
+                    return .stopped("the hand-written counted call \"\(call)\" timed out")
+                }
+                for test in stuck.sorted() {
+                    guard try !Self.halt(test, why: "timed out", in: &countings) else { continue }
+                    return .stopped("the hand-written counted call \"\(test)\" timed out")
+                }
+                if !timedOut.isEmpty || trapped { continue }
+                if run.isSilent {
+                    guard let crashed = run.last else { return .stopped("the run of the counted calls ended no test in \(limit.quiet) s") }
+                    var isTaken = false
+                    for index in countings.indices where countings[index].take(timedOut: [crashed]).isEmpty { isTaken = true }
+                    if isTaken { continue }
+                    if try Self.halt(crashed, why: "timed out", in: &countings) { continue }
+                    return .stopped("the hand-written counted call \"\(crashed)\" timed out")
+                }
+                guard let crashed else {
+                    try await lower(&countings, scratch: scratch)
+                    return .ran
+                }
+                var found = false
+                for index in countings.indices where countings[index].plan.calls.contains(where: { $0.test == crashed }) {
+                    found = true
+                    countings[index].stopped += countings[index].plan.calls.filter { $0.test == crashed }.map(\.declaration)
+                    countings[index].plan = countings[index].plan.removing(values: [], calls: [crashed])
+                }
+                for index in countings.indices where countings[index].take(stopped: crashed) { found = true }
+                if !found { found = try Self.halt(crashed, why: "stopped the run", in: &countings) }
+                guard found else { return .stopped("the hand-written counted call \"\(crashed)\" stopped the run") }
+            }
+        }
+
+        private func lower(_ countings: inout [Counting], scratch: Swift.String) async throws(Fleet::Fleet.Error) {
+            for _ in 0..<repeats {
+                let run = try await self.run(scratch, skipping: countings.flatMap(\.halted))
+                for index in countings.indices where countings[index].live {
+                    let outcome = Fleet::Fleet.Counted.Outcome.run(
+                        run.text,
+                        file: try Self.component(Self.basename(countings[index].file)),
+                        suite: countings[index].suite
+                    )
+                    countings[index].lower(outcome)
+                }
+            }
+        }
+
+        private func run(_ scratch: Swift.String, skipping halted: [Halted]) async throws(Fleet::Fleet.Error) -> Run {
+            let folder = try Fleet.Application.Rename.resolved(scratch)
+            let progress = "\(folder)/progress"
+            try Self.create(progress)
+            try Fleet.Application.Rename.write("", to: Fleet.Application.Compose.path("\(progress)/tests"))
+            let run = try await Fleet.Application.Compose().run(
+                [
+                    "\(Fleet::Fleet.Counted.Suite.progress)=\(progress)/tests", "SWIFT_BACKTRACE=enable=no", "SWT_SWIFT_ERROR_BACKTRACING_ENABLED=0", "swift", "test", "-c", "release", "--skip-build",
+                    "--no-parallel",
+                ]
+                    + halted.flatMap { ["--skip", $0.pattern] },
+                shown: "swift test -c release --skip-build --no-parallel",
+                in: File.Directory(folder),
+                log: "\(folder)/run.log",
+                silence: .seconds(limit.quiet),
+                watching: progress
+            )
+            let begun = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(progress)/tests"))
+            let last = begun.split(separator: "\n").last.map { Fleet::Fleet.Counted.Outcome.named(Swift.String($0)) }
+            return .init(text: run.text, passed: run.status == .exited(code: 0), last: last)
+        }
+
+        private static func halt(_ test: Swift.String, why: Swift.String, in countings: inout [Counting]) throws(Fleet::Fleet.Error) -> Swift.Bool {
+            for index in countings.indices {
+                var texts: [Swift.String] = []
+                for file in countings[index].written { texts.append(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))) }
+                if countings[index].take(halted: test, why: why, among: texts) { return true }
+            }
+            return false
+        }
+
+        static func manifest(of countings: [Counting], source: Source) -> Swift.String {
+            let live = countings.filter(\.live)
+            return Fleet::Fleet.Counted.Scratch.manifest(
+                package: source.package,
+                libraries: live.map(\.library),
+                traits: source.traits,
+                support: source.support,
+                location: source.location,
+                checkout: source.checkout,
+                products: Fleet::Fleet.Counted.Scratch.products(
+                    countings.map(\.library),
+                    imported: live.reduce(into: [:]) { $0[$1.library.target] = $1.modules.union($1.plan.imports) }
+                ),
+                foreign: live.reduce(into: [:]) { $0[$1.library.target] = $1.foreign }
+            )
+        }
+
+        static func place(
+            _ countings: [Counting],
+            source: Source,
+            scratch: Swift.String
+        ) throws(Fleet::Fleet.Error) {
+            let manifest = Self.manifest(of: countings, source: source)
+            Fleet.Application.Sweep.remove("\(scratch)/Tests")
+            Fleet.Application.Sweep.remove("\(scratch)/Package.resolved")
+            try Self.create("\(scratch)/Tests")
+            let callgrind = "\(scratch)/Sources/\(Fleet::Fleet.Counted.Callgrind.target)"
+            try Self.create("\(callgrind)/include")
+            try Fleet.Application.Rename.write(Fleet::Fleet.Counted.Callgrind.header, to: Fleet.Application.Compose.path("\(callgrind)/include/callgrind.h"))
+            try Fleet.Application.Rename.write(Fleet::Fleet.Counted.Callgrind.source, to: Fleet.Application.Compose.path("\(callgrind)/callgrind.c"))
+            try Fleet.Application.Rename.write(manifest, to: Fleet.Application.Compose.path("\(scratch)/Package.swift"))
+            for counting in countings.filter(\.live) {
+                let directory = "\(scratch)/Tests/\(Fleet::Fleet.Counted.Scratch.test(counting.library.target))"
+                try Self.create(directory)
+                try Fleet.Application.Rename.write(counting.suite.text, to: Fleet.Application.Compose.path("\(scratch)/\(counting.file)"))
+                if !counting.shadowed.isEmpty {
+                    try Fleet.Application.Rename.write(
+                        counting.names,
+                        to: Fleet.Application.Compose.path("\(directory)/\(Fleet::Fleet.Counted.Suite.names)")
+                    )
+                }
+                if !counting.conditions.isEmpty {
+                    try Fleet.Application.Rename.write(
+                        Fleet::Fleet.Counted.Platform.probe(counting.conditions, module: counting.module),
+                        to: Fleet.Application.Compose.path("\(directory)/Platform.swift")
+                    )
+                }
+                let written = "Tests/Allocations/\(counting.library.target)"
+                try Self.copy(counting.written, from: (source.hand ?? source.checkout).map { "\($0)/\(written)" } ?? written, into: directory)
+            }
+        }
+
+        static func learn(
+            _ countings: inout [Counting],
+            from checkouts: Swift.String,
+            package: Swift.String,
+            locations: [Swift.String: Swift.String]
+        ) throws(Fleet::Fleet.Error) {
+            var modules: [Swift.String: (folder: Swift.String, library: Fleet::Fleet.Counted.Manifest.Library, traits: [Swift.String])] = [:]
+            for folder in try Self.folders(of: checkouts) where Self.basename(folder).lowercased() != package.lowercased() {
+                let path = try Fleet.Application.Compose.path("\(folder)/Package.swift")
+                guard File(path).stat.isFile else { continue }
+                let manifest = Fleet::Fleet.Counted.Manifest(try Fleet.Application.Rename.text(at: path))
+                for library in manifest.libraries {
+                    let module = Package::Package.Module(of: library.target).name
+                    if modules[module] == nil { modules[module] = (folder, library, manifest.traits) }
+                }
+            }
+            typealias Read = (types: Fleet::Fleet.Counted.Types, passed: [Swift.String])
+            func read(_ module: Swift.String, of found: (folder: Swift.String, library: Fleet::Fleet.Counted.Manifest.Library, traits: [Swift.String])) throws(Fleet::Fleet.Error) -> Read {
+                var types = Fleet::Fleet.Counted.Types()
+                var passed: [Swift.String] = []
+                for file in try Self.swiftFiles(under: "\(found.folder)/\(found.library.path.description)") {
+                    let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
+                    types.merge(.known(in: text, module: module, traits: Swift.Set(found.traits)))
+                    passed += Fleet::Fleet.Counted.passed(in: text)
+                }
+                return (types, passed)
+            }
+            var known: [Swift.String: Read] = [:]
+            for index in countings.indices {
+                var pending = countings[index].imports + countings[index].guarded + countings[index].passed
+                var reached: [Swift.String: Fleet::Fleet.Counted.Types] = [:]
+                while let module = pending.popLast() {
+                    guard let found = modules[module], reached[module] == nil else { continue }
+                    let read = if let earlier = known[module] { earlier } else { try read(module, of: found) }
+                    known[module] = read
+                    reached[module] = read.types
+                    pending += read.passed
+                }
+                var more = Fleet::Fleet.Counted.Types()
+                for (_, types) in reached.sorted(by: { $0.key < $1.key }) { more.merge(types) }
+                if !more.declarations.isEmpty || !more.conformances.isEmpty { countings[index].replan(knowing: more) }
+                countings[index].foreign = countings[index].modules.sorted().compactMap { module in
+                    guard let found = modules[module], let location = locations[Self.basename(found.folder).lowercased()] else { return nil }
+                    return ("\(found.library.product)", location)
+                }
+            }
+        }
+
+        static func passed(through imports: Swift.Set<Swift.String>, among targets: [Swift.String: [Swift.String]]) -> [Swift.String] {
+            let own = targets.reduce(into: [Swift.String: [Swift.String]]()) { own, target in
+                own[Package::Package.Module(of: target.key).name, default: []] += target.value
+            }
+            var pending = Swift.Array(imports)
+            var reached: Swift.Set<Swift.String> = []
+            var passed: Swift.Set<Swift.String> = []
+            while let module = pending.popLast() {
+                guard let texts = own[module], reached.insert(module).inserted else { continue }
+                let shown = texts.flatMap(Fleet::Fleet.Counted.passed(in:))
+                passed.formUnion(shown)
+                pending += shown
+            }
+            return passed.subtracting(own.keys).sorted()
+        }
+
+        static func copy(_ files: [Swift.String], from root: Swift.String, into directory: Swift.String) throws(Fleet::Fleet.Error) {
+            let prefix = "\(try Fleet.Application.Compose.path(root))/"
+            for file in files {
+                let relative = file.hasPrefix(prefix) ? Swift.String(file.dropFirst(prefix.count)) : Self.basename(file)
+                let target = "\(directory)/\(Fleet::Fleet.Counted.Scratch.written(relative))"
+                let folder = target.split(separator: "/", omittingEmptySubsequences: false).dropLast().joined(separator: "/")
+                try Self.create(folder)
+                let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
+                try Fleet.Application.Rename.write(text, to: Fleet.Application.Compose.path(target))
+            }
+        }
+
+        static func mirror(from file: Swift.String, to copy: Swift.String) throws(Fleet::Fleet.Error) {
+            Fleet.Application.Sweep.remove(copy)
+            let path = try Fleet.Application.Compose.path(file)
+            guard File(path).stat.isFile else { return }
+            try Self.create(copy.split(separator: "/", omittingEmptySubsequences: false).dropLast().joined(separator: "/"))
+            try Fleet.Application.Rename.write(try Fleet.Application.Rename.text(at: path), to: Fleet.Application.Compose.path(copy))
+        }
+
+        static func create(_ directory: Swift.String) throws(Fleet::Fleet.Error) {
+            let path = try Fleet.Application.Compose.path(directory)
+            do throws(File.System.Create.Directory.Error) {
+                try File.System.Create.Directory.create(at: path, intermediates: .created)
+            } catch {
+                throw .filesystem("cannot create \(directory): \(error)")
+            }
+        }
+
+        static func component(_ name: Swift.String) throws(Fleet::Fleet.Error) -> File.Path.Component {
+            do throws(File.Path.Component.Error) { return try File.Path.Component(name) } catch {
+                throw .configuration("not a file name: \(name): \(error)")
+            }
+        }
+
+        static func basename(_ path: Swift.String) -> Swift.String {
+            path.split(separator: "/").last.map(Swift.String.init) ?? path
+        }
+
+        static func swiftFiles(under directory: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String] {
+            try Self.files(under: directory) { $0.hasSuffix(".swift") }
+        }
+
+        func gathered() throws(Fleet::Fleet.Error) -> (source: Source, countings: [Counting]) {
+            try gathered(at: try Self.checkout(path), written: nil)
+        }
+
+        func gathered(at checkout: Swift.String?, written fork: Swift.String?) throws(Fleet::Fleet.Error) -> (source: Source, countings: [Counting]) {
+            let inside = { (relative: Swift.String) in checkout.map { "\($0)/\(relative)" } ?? relative }
+            let manifest = Fleet::Fleet.Counted.Manifest(
+                try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(inside("Package.swift")))
+            )
+            guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
+            let traits = manifest.traits
+            var texts: [Swift.String: [Swift.String]] = [:]
+            var libraries: [(library: Fleet::Fleet.Counted.Manifest.Library, texts: [Swift.String])] = []
+            var reached = manifest.libraries
+            while !reached.isEmpty {
+                let library = reached.removeFirst()
+                guard texts[library.target] == nil else { continue }
+                let read = try Self.swiftFiles(under: inside(library.path.description)).map { file throws(Fleet::Fleet.Error) in
+                    try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
+                }
+                texts[library.target] = read
+                libraries.append((library, read))
+                reached += manifest.libraries(exporting: read.flatMap(Fleet::Fleet.Counted.exported(in:)), of: library.product)
+            }
+            var stated = Fleet::Fleet.Counted.Types()
+            let stating = { (relative: Swift.String) in fork.map { "\($0)/\(relative)" } ?? inside(relative) }
+            let values = try Fleet.Application.Compose.path(stating(Fleet::Fleet.Counted.values))
+            if File(values).stat.isFile {
+                stated.values = Fleet::Fleet.Counted.values(in: try Fleet.Application.Rename.text(at: values))
+            }
+            for support in manifest.supporting {
+                let module = Package::Package.Module(of: support.target).name
+                for file in try Self.swiftFiles(under: inside(support.path.description)) {
+                    let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
+                    stated.merge(.known(in: text, module: module, traits: Swift.Set(traits)))
+                }
+            }
+            var countings: [Counting] = []
+            for (library, own) in libraries {
+                var declarations: [Fleet::Fleet.Counted.Declaration] = []
+                var types = Fleet::Fleet.Counted.Types()
+                var imports: Swift.Set<Swift.String> = []
+                var guarded: Swift.Set<Swift.String> = []
+                for text in own {
+                    declarations += Fleet::Fleet.Counted.declarations(in: text, traits: Swift.Set(traits), flags: true)
+                    types.merge(Fleet::Fleet.Counted.types(in: text))
+                    let module = Package::Package.Module(of: library.target).name
+                    types.shadowing.merge(Fleet::Fleet.Counted.Types.shadowing(in: text, module: module)) { first, _ in first }
+                    imports.formUnion(Fleet::Fleet.Counted.imports(in: text))
+                    guarded.formUnion(Fleet::Fleet.Counted.guarded(in: text))
+                }
+                types.merge(stated)
+                for (target, others) in texts.sorted(by: { $0.key < $1.key }) where target != library.target {
+                    let module = Package::Package.Module(of: target).name
+                    for text in others {
+                        types.merge(.known(in: text, module: module, traits: Swift.Set(traits)))
+                        types.shadowing.merge(Fleet::Fleet.Counted.Types.shadowing(in: text, module: module)) { first, _ in first }
+                    }
+                }
+                let written = try Self.swiftFiles(under: stating("Tests/Allocations/\(library.target)"))
+                var hands: [Swift.String] = []
+                var modules: Swift.Set<Swift.String> = []
+                for file in written {
+                    let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
+                    hands.append(text)
+                    modules.formUnion(Fleet::Fleet.Counted.written(in: text))
+                }
+                let records = Fleet::Fleet.Counted.Records(in: hands)
+                var counting = Counting(library: library, declarations: declarations, types: types, written: written, recorded: records.names)
+                counting.unread = records.unread
+                counting.imports = imports.sorted()
+                counting.guarded = guarded.subtracting(imports).sorted()
+                counting.passed = Self.passed(through: imports.union(guarded), among: texts)
+                counting.modules = modules
+                counting.limit = limit.seconds
+                countings.append(counting)
+            }
+            var read = Source(
+                package: package,
+                traits: traits,
+                support: manifest.support,
+                locations: manifest.locations,
+                checkout: checkout,
+                location: nil,
+                hand: fork
+            )
+            read.unread = try Self.unread(under: stating("Tests/Allocations"), besides: Swift.Set(countings.map(\.library.target)))
+            return (read, countings)
+        }
+
+        static func unread(under directory: Swift.String, besides targets: Swift.Set<Swift.String>) throws(Fleet::Fleet.Error) -> [Swift.String] {
+            var unread: [Swift.String] = []
+            for folder in try Self.folders(of: directory).map(Self.basename) where !targets.contains(folder) {
+                guard try !Self.swiftFiles(under: "\(directory)/\(folder)").isEmpty else { continue }
+                unread.append("the counted calls in Tests/Allocations/\(folder) are not run: no product reaches a target named \(folder)")
+            }
+            return unread
+        }
+
+        func settled(_ countings: inout [Counting], source: Source, scratch: Swift.String) async throws(Fleet::Fleet.Error) -> Settled {
+            try Self.place(countings, source: source, scratch: scratch)
+            let mirrors = Fleet.Application.Sweep.Pinned.file
+            try Self.mirror(from: source.checkout.map { "\($0)/\(mirrors)" } ?? mirrors, to: "\(scratch)/\(mirrors)")
+            let edit = source.checkout.flatMap { checkout in
+                source.location.map {
+                    Fleet::Fleet.Counted.Scratch.edit(package: Fleet::Fleet.Counted.Scratch.identity(of: $0), checkout: checkout, scratch: scratch)
+                }
+            }
+            if let edit { _ = try await Fleet.Application.Sweep.Lint.run(edit.unedit) }
+            let versions = "\(source.hand ?? source.folder)/\(Fleet.Application.Sweep.Pinned.listed)"
+            let listed = File(try Fleet.Application.Compose.path(versions)).stat.isFile
+            if listed { try Self.mirror(from: versions, to: "\(scratch)/\(Fleet.Application.Sweep.Pinned.resolved)") }
+            let resolved = try await Fleet.Application.Sweep.Lint.run(["swift", "package", listed ? "resolve" : "update", "--package-path", scratch])
+            guard resolved.code == 0 else {
+                let errors = Fleet::Fleet.Counted.Outcome.errors(resolved.err + "\n" + resolved.out)
+                return .failed(Fleet::Fleet.Counted.Outcome.cause(errors).map { [$0] } ?? [])
+            }
+            if let edit {
+                let edited = try await Fleet.Application.Sweep.Lint.run(edit.edit)
+                guard edited.code == 0 else {
+                    throw .configuration("cannot build \(source.package) from its checkout in the scratch package: \(edited.err)\(edited.out)")
+                }
+            }
+            try Self.learn(&countings, from: "\(scratch)/.build/checkouts", package: source.identity, locations: source.locations)
+            return try await settle(&countings, source: source, scratch: scratch)
+        }
+    }
+#endif

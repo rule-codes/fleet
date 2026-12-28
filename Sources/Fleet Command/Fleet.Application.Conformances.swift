@@ -1,0 +1,652 @@
+#if Command
+    package import Command
+    import Console
+    import File_System
+    import Git
+    import JSON
+    import Process
+    import Process_Current
+    package import Fleet
+    import Fleet_Composition
+    import Fleet_Conformance
+    import Fleet_Counted
+    import Fleet_Reason
+
+    extension Fleet.Application {
+        package struct Conformances: Sendable, Command::Command.`Protocol` {
+            package var build: Swift.String
+            package var json: Swift.Bool
+            package var write: Swift.Bool
+            package var reasons: Swift.String
+
+            package init(
+                build: Swift.String = ".build",
+                json: Swift.Bool = false,
+                write: Swift.Bool = false,
+                reasons: Swift.String = Fleet::Fleet.Reason.file
+            ) {
+                self.build = build
+                self.reasons = reasons
+                self.json = json
+                self.write = write
+            }
+        }
+    }
+
+    extension Fleet.Application.Conformances {
+        package static var configuration: Command::Command.Configuration {
+            .init(
+                name: "conformances",
+                abstract: "Say which of Sendable, Equatable and Hashable hold for the package's public value types.",
+                discussion: """
+                    Run it in a package directory (rule-codes/Issues#134). It reads the package structs and enums of \
+                    each library target, an enum without a case left out, and asks the compiler from a scratch package \
+                    under <build>/conformances, which names this one by its path, whether each type conforms to \
+                    Sendable, Equatable and Hashable, inferred conformances included; each generic parameter is given \
+                    Int, one constrained to AnyObject a class that is Sendable and Hashable, one constrained to a \
+                    class of the target that class, one constrained to a protocol of the package a public type of its \
+                    libraries without a generic parameter that declares it, and one constrained to a standard protocol \
+                    that Int does not meet a standard type that does, such as Never for Error. A question that cannot be asked is not judged, and the package is \
+                    then not green, unless the compiler refuses the type because a given type does not meet a \
+                    requirement of a generic parameter. A type with a stored weak or unowned property is not asked \
+                    Equatable or Hashable: a weak reference turns nil, so its hash would change, and an unowned one traps \
+                    once its object is gone. Nor is a type with a deinit: \
+                    it is a unique handle, and equality of what it stores does not fit it. Nor is a type that holds a \
+                    secret, one whose own code gives a property it stores to CPU.Secret.mark: the equality the compiler \
+                    writes stops at the first difference, so its time tells the secret. A type that stores a SwiftSyntax \
+                    node, directly or through a type of the package without its own ==, gets no Equatable or Hashable \
+                    either: a node is compared by its identity, so two equal sources would be unequal. A scratch copy asks \
+                    the compiler which stored types conform to SyntaxProtocol. Each of these two is named as left out, with \
+                    the reason, unless the type declares the conformance. A conformance that holds is declared when the type's declaration or an extension in the \
+                    target names it (Hashable declares Equatable), and inferred otherwise. For each that does not \
+                    hold, a scratch copy of the package adds it, conditional on every generic parameter in scope, at \
+                    the end of the file that declares the type, or of the `#if` in that file that holds the \
+                    declaration, and is built with every trait and with the default traits: when it builds, the finding is \
+                    \"possible and missing\". For each type that writes Sendable without a condition, a second copy \
+                    takes that out and the compiler is asked again: when the type is still Sendable, the finding is \
+                    \"declared and inferred\", and its place and digest follow. A recorded reason with the claim toolchain \
+                    takes that finding away, and --write then leaves the declaration, while an issue the reason names as \
+                    owner/name#number or by its URL is open: a compiler fault needs the declaration. A Sendable written under another `#if`, such as a trait's, has a condition \
+                    and is not asked: the trait's code may need it. A type under `#if os(...)` or `#if canImport(...)` whose condition does \
+                    not hold here is absent and not asked. Nothing is written into this package. It prints, per \
+                    target, each finding and each conformance that could not be asked, and a last line with the \
+                    state: green when there is no finding, red when there is one, empty when the libraries have no \
+                    package struct or enum with a value. --json prints instead one JSON object per type and \
+                    conformance (target, type, conformance, state declared, inferred, missing, absent or unknown, \
+                    frozen, generic, finding, message) and last the package's state with its totals. --write writes each finding into this \
+                    package: it takes each declared Sendable the compiler infers out of the declaration and its \
+                    extensions, and appends each missing conformance that built in the copy to the file of the type's \
+                    declaration, as the copy did. A change is kept only when the package then builds with its default traits and its tests pass with every trait \
+                    (it builds, when it has no tests): all changes are tried at once, and when that fails, by halves down \
+                    to each conformance, which is left out with the reason. When the package does not pass before the \
+                    change, nothing is written. A conformance that could not be asked is left alone. It prints each \
+                    change, written or not written with its reason; --json gives each finding's line a field written, \
+                    and unwritten with the reason. The exit status is 0 when green or empty, 1 when red, and 2 when it \
+                    could not run; with --write, red means a finding was not written.
+
+                    \(Fleet.Application.Reasons.help)
+                    """
+            )
+        }
+
+        package static var schema: Command::Command.Schema.Definition<Self> {
+            .init {
+                Command::Command.Option(
+                    \.build,
+                    name: .long(.literal("build")),
+                    placeholder: "directory",
+                    help: .init(abstract: "The build directory (default: .build).")
+                )
+                Command::Command.Flag(
+                    \.json,
+                    name: .long(.literal("json")),
+                    help: .init(abstract: "Print one JSON object per type and conformance, and for the package.")
+                )
+                Command::Command.Flag(
+                    \.write,
+                    name: .long(.literal("write")),
+                    help: .init(abstract: "Write each finding into the package where it then builds and its tests pass.")
+                )
+                Command::Command.Option(
+                    \.reasons,
+                    name: .long(.literal("reasons")),
+                    placeholder: "file",
+                    help: .init(abstract: "The recorded reasons (default: \(Fleet::Fleet.Reason.file), when it is there).")
+                )
+            }
+        }
+
+        package mutating func run() async throws(Fleet::Fleet.Error) {
+            let code: Swift.Int32
+            do throws(Fleet::Fleet.Error) {
+                code = try await checked()
+            } catch {
+                Console.Output.error("rule codes conformances: \(error)\n")
+                code = 2
+            }
+            Process.Exit.normal(code)
+        }
+
+        private func checked() async throws(Fleet::Fleet.Error) -> Swift.Int32 {
+            let root = try Self.absolute(".")
+            let manifest = Fleet::Fleet.Counted.Manifest(
+                try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("Package.swift"))
+            )
+            guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
+            var targets: [Target] = []
+            var whole = Fleet::Fleet.Conformance.Reading()
+            var syntactic: [File.Path] = []
+            for file in try Fleet.Application.Allocations.swiftFiles(under: "\(root)/Sources") {
+                let path = try Fleet.Application.Compose.path(Fleet.Application.Traps.relative(file, to: root))
+                let reading = Fleet::Fleet.Conformance.Reading(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)), file: path)
+                if reading.importsSyntax { syntactic.append(path) }
+                whole.merge(reading)
+            }
+            for library in manifest.libraries {
+                var reading = Fleet::Fleet.Conformance.Reading()
+                var files: [File.Path] = []
+                for file in try Fleet.Application.Allocations.swiftFiles(under: library.path.description) {
+                    let path = try Fleet.Application.Compose.path(Fleet.Application.Traps.relative(file, to: root))
+                    files.append(path)
+                    let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
+                    reading.merge(Fleet::Fleet.Conformance.Reading(text, file: path))
+                }
+                targets.append(.init(library: library, reading: reading, files: files))
+            }
+            let libraries = targets.map { (reading: $0.reading, module: $0.module) }
+            targets = targets.map { target in
+                var reading = target.reading
+                reading.borrow(from: whole, libraries: libraries)
+                return .init(library: target.library, reading: reading, files: target.files)
+            }
+            var answers: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Answer] = [:]
+            var questions: [Fleet::Fleet.Conformance.Question] = []
+            var unasked: [(target: Swift.String, subject: Fleet::Fleet.Conformance.Subject)] = []
+            var owners: [Fleet::Fleet.Conformance.Question: Target] = [:]
+            for target in targets {
+                for subject in target.reading.resolved {
+                    guard let type = target.reading.expression(of: subject, module: target.module) else {
+                        unasked.append((target.library.target, subject))
+                        continue
+                    }
+                    for name in Fleet::Fleet.Conformance.Name.allCases where subject.asks(name) {
+                        let question = Fleet::Fleet.Conformance.Question(subject: subject, conformance: name, type: type)
+                        questions.append(question)
+                        owners[question] = target
+                    }
+                }
+            }
+            guard !questions.isEmpty || !unasked.isEmpty else {
+                if json {
+                    print(JSON.object([("package", .string(package)), ("state", .string("empty")), ("types", .number(0))]).serialize())
+                } else {
+                    print("empty: \(package) has no public struct or enum with a value")
+                }
+                return 0
+            }
+            try Fleet.Application.Allocations.create("\(build)/conformances")
+            let scratch = try Self.absolute("\(build)/conformances")
+            let products = targets.map { "\($0.library.product)" }
+            let modules = targets.map(\.module)
+            answers = try await Self.ask(questions, dependency: root, products: products, modules: modules, probe: "\(scratch)/probe")
+
+            let traited = try await !Self.traits(of: root).isEmpty
+            var left: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
+            var missing = questions.filter { answers[$0] == .missing }
+            var possible: Swift.Set<Fleet::Fleet.Conformance.Question> = []
+            var impossible: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
+            var added: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Addition] = [:]
+            if !missing.isEmpty {
+                let copy = "\(scratch)/added/\(package)"
+                try await Self.copy(root, to: copy, build: build)
+                if !syntactic.isEmpty, missing.contains(where: { $0.conformance != .sendable }) {
+                    let nodes = try await Nodes(copy: copy, files: syntactic).found()
+                    for question in missing where question.conformance != .sendable {
+                        guard let holding = whole.node(of: question.subject, among: nodes) else { continue }
+                        left[question] = "\(holding.owner) stores \(holding.type): \(Fleet::Fleet.Conformance.Holding.marker), so two equal sources would be unequal"
+                    }
+                    missing.removeAll { left[$0] != nil }
+                }
+                let additions = missing.compactMap { question -> (Fleet::Fleet.Conformance.Question, Fleet::Fleet.Conformance.Addition)? in
+                    owners[question]?.reading.parameters(of: question.subject).map {
+                        (question, .init(subject: question.subject, conformance: question.conformance, parameters: $0))
+                    }
+                }
+                let failed = try await Self.add(additions.map(\.1), copy: copy, traited: traited)
+                for (question, addition) in additions {
+                    if let message = failed[addition] { impossible[question] = message } else { possible.insert(question) }
+                    added[question] = addition
+                }
+            }
+
+            let candidates = questions.filter { $0.conformance == .sendable && $0.subject.sendableWritten && answers[$0] == .holds }
+            var inferred: Swift.Set<Fleet::Fleet.Conformance.Question> = []
+            if !candidates.isEmpty {
+                let copy = "\(scratch)/removed/\(package)"
+                try await Self.copy(root, to: copy, build: build)
+                inferred = try await Self.removed(
+                    candidates,
+                    copy: copy,
+                    files: targets.flatMap(\.files),
+                    products: products,
+                    modules: modules,
+                    probe: "\(scratch)/probe-removed"
+                )
+            }
+
+            let judged = Fleet::Fleet.Reason.Judged(
+                try Fleet.Application.Reasons.read(reasons, in: root, claims: Fleet::Fleet.Reason.Claim.conformances),
+                at: Swift.Set(candidates.map(\.subject.place))
+            )
+            var told: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
+            var reasoned: Swift.Set<Fleet::Fleet.Conformance.Question> = []
+            for question in inferred {
+                told[question] = judged.said(at: question.subject.place)
+                guard let reason = judged.reason(at: question.subject.place) else { continue }
+                if let fault = await Fleet.Application.Reasons.fault(in: reason) { told[question] = fault } else { reasoned.insert(question) }
+            }
+            inferred.subtract(reasoned)
+
+            var unwritten: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
+            if write {
+                let changes: [(question: Fleet::Fleet.Conformance.Question, change: Fleet::Fleet.Conformance.Change)] =
+                    questions.filter(inferred.contains).map { ($0, .removal($0)) }
+                    + questions.filter(possible.contains).compactMap { question in added[question].map { (question, .addition($0)) } }
+                if !changes.isEmpty {
+                    let refused = try await Self.written(changes.map(\.change), root: root, files: targets.flatMap(\.files), traited: traited)
+                    for (question, change) in changes {
+                        if let why = refused[change] { unwritten[question] = why }
+                        if !json {
+                            let state = refused[change] == nil ? "written" : "not written"
+                            let why = refused[change].map { "\t\($0)" } ?? ""
+                            print("\(state)\t\(change.spelled)\t\(change.subject.name)\t\(change.conformance.spelled)\(why)")
+                        }
+                    }
+                }
+            }
+
+            var findings = 0
+            var unjudged = 0
+            var unknown = 0
+            var absent = 0
+            var withheld = left.count
+            for target in targets {
+                let own = questions.filter { owners[$0]?.library.target == target.library.target }
+                var lines: [Swift.String] = []
+                for (question, answer) in own.compactMap({ question in answers[question].map { (question, $0) } }) {
+                    var state = answer.spelled
+                    var message: Swift.String?
+                    var finding: Swift.String?
+                    switch answer {
+                    case .holds:
+                        state = question.subject.declares(question.conformance) ? "declared" : "inferred"
+                        if inferred.contains(question) { finding = "declared and inferred" }
+
+                    case .missing:
+                        if possible.contains(question) { finding = "possible and missing" }
+                        if left[question] != nil { state = "left out" }
+                        message = left[question] ?? impossible[question]
+
+                    case .absent:
+                        absent += 1
+
+                    case .unknown(let why):
+                        unknown += 1
+                        message = why
+                    }
+                    if finding != nil { findings += 1 }
+                    let blind =
+                        answer.broken(given: target.reading.conformers.map(\.type))
+                        || (answer.spelled == "unknown" && target.reading.classed(question.subject))
+                    if blind { unjudged += 1 }
+                    if json {
+                        var fields: [(Swift.String, JSON)] = [
+                            ("target", .string(target.library.target)), ("type", .string(question.subject.name)),
+                            ("conformance", .string(question.conformance.spelled)), ("state", .string(state)),
+                            ("frozen", .bool(question.subject.frozen)), ("generic", .bool(question.subject.parameters != [])),
+                        ]
+                        if let finding { fields.append(("finding", .string(finding))) }
+                        if write, finding != nil {
+                            fields.append(("written", .bool(unwritten[question] == nil)))
+                            if let why = unwritten[question] { fields.append(("unwritten", .string(why))) }
+                        }
+                        if let told = told[question] {
+                            fields += [
+                                ("place", .string(question.subject.place.name)), ("digest", .string(question.subject.place.digest.description)),
+                                ("reason", .string(told)),
+                            ]
+                        }
+                        if let message { fields.append(("message", .string(message))) }
+                        print(JSON.object(fields).serialize())
+                    } else if let finding {
+                        let place = told[question].map { "\t\(question.subject.place.name)\t\(question.subject.place.digest)\t\($0)" } ?? ""
+                        lines.append("    \(finding)\t\(question.subject.name)\t\(question.conformance.spelled)\(place)")
+                    } else if let why = left[question] {
+                        lines.append("    left out\t\(question.subject.name)\t\(question.conformance.spelled)\t\(why)")
+                    } else if reasoned.contains(question), let why = told[question] {
+                        lines.append("    declared with a reason\t\(question.subject.name)\t\(question.conformance.spelled)\t\(why)")
+                    } else if case .unknown(let why) = answer {
+                        lines.append("    \(blind ? "not judged" : "unknown")\t\(question.subject.name)\t\(question.conformance.spelled)\t\(why)")
+                    }
+                }
+                for entry in unasked where entry.target == target.library.target {
+                    unknown += 1
+                    let why = "a type on its path has a value generic or a pack"
+                    if json {
+                        print(
+                            JSON.object([
+                                ("target", .string(entry.target)), ("type", .string(entry.subject.name)), ("state", .string("unknown")),
+                                ("message", .string(why)),
+                            ]).serialize()
+                        )
+                    } else {
+                        lines.append("    unknown\t\(entry.subject.name)\t\(why)")
+                    }
+                }
+                for subject in target.reading.resolved {
+                    guard let secret = subject.secret else { continue }
+                    for name in Fleet::Fleet.Conformance.Name.allCases where !subject.asks(name) && !subject.declares(name) {
+                        let why = "it holds a secret, \(secret), and the equality the compiler writes stops at the first difference"
+                        withheld += 1
+                        if json {
+                            print(
+                                JSON.object([
+                                    ("target", .string(target.library.target)), ("type", .string(subject.name)), ("conformance", .string(name.spelled)),
+                                    ("state", .string("left out")), ("message", .string(why)),
+                                ]).serialize()
+                            )
+                        } else {
+                            lines.append("    left out\t\(subject.name)\t\(name.spelled)\t\(why)")
+                        }
+                    }
+                }
+                if !json {
+                    let types = Swift.Set(own.map(\.subject.name)).count
+                    print("\(target.library.target): \(types) public structs and enums with a value")
+                    for line in lines { print(line) }
+                }
+            }
+            let types = Swift.Set(questions.map(\.subject.name)).count + unasked.count
+            let remaining = write ? unwritten.count : findings
+            let state = remaining > 0 || unjudged > 0 ? "red" : "green"
+            let missed = possible.count
+            let redundant = inferred.count
+            if !judged.counted.isEmpty || !judged.refused.isEmpty { for line in Fleet.Application.Reasons.lines(judged, json: json) { print(line) } }
+            if json {
+                var fields: [(Swift.String, JSON)] = [
+                    ("package", .string(package)), ("state", .string(state)), ("types", .number(types)),
+                    ("possible and missing", .number(missed)), ("declared and inferred", .number(redundant)),
+                    ("unknown", .number(unknown)), ("not judged", .number(unjudged)), ("absent", .number(absent)),
+                    ("left out", .number(withheld)), ("declared with a reason", .number(reasoned.count)),
+                ]
+                if write { fields += [("written", .number(findings - unwritten.count)), ("unwritten", .number(unwritten.count))] }
+                print(JSON.object(fields).serialize())
+            } else {
+                let written = write ? "; \(findings - unwritten.count) written, \(unwritten.count) not written" : ""
+                let asked =
+                    "\(unknown) not asked (\(unjudged) not judged), \(absent) absent on this platform, "
+                    + "\(withheld) left out, \(reasoned.count) declared with a reason"
+                print("\(state): \(types) types; \(missed) possible and missing, \(redundant) declared and inferred, \(asked)\(written)")
+            }
+            return state == "red" ? 1 : 0
+        }
+    }
+
+    extension Fleet.Application.Conformances {
+        static func asked(
+            _ questions: [Fleet::Fleet.Conformance.Question],
+            dependency: Swift.String,
+            products: [Swift.String],
+            modules: [Swift.String],
+            probe: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> (answers: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Answer], failure: [Fleet::Fleet.Conformance.Diagnostic]?) {
+            let directory = "\(probe)/Sources/ConformanceProbe"
+            try Fleet.Application.Allocations.create(directory)
+            let mirrors = Fleet.Application.Sweep.Pinned.file
+            try Fleet.Application.Allocations.mirror(from: "\(dependency)/\(mirrors)", to: "\(probe)/\(mirrors)")
+            try Fleet.Application.Allocations.mirror(
+                from: "\(dependency)/\(Fleet.Application.Sweep.Pinned.listed)",
+                to: "\(probe)/\(Fleet.Application.Sweep.Pinned.resolved)"
+            )
+            let traits = try await Self.traits(of: dependency)
+            try Fleet.Application.Rename.write(Self.manifest(dependency: dependency, products: products, traits: traits), to: Fleet.Application.Compose.path("\(probe)/Package.swift"))
+            var answers: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Answer] = [:]
+            var remaining = questions
+            for _ in 0..<8 {
+                let source = Fleet::Fleet.Conformance.Probe(imports: modules, questions: remaining)
+                try Fleet.Application.Rename.write(source.text, to: Fleet.Application.Compose.path("\(directory)/Probe.swift"))
+                let build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", probe])
+                let diagnostics = Fleet::Fleet.Conformance.Diagnostic.all(in: build.out + "\n" + build.err)
+                var placed: [Fleet::Fleet.Conformance.Question: [Fleet::Fleet.Conformance.Diagnostic]] = [:]
+                for diagnostic in diagnostics where diagnostic.file.description.hasSuffix("ConformanceProbe/Probe.swift") {
+                    if let question = source.lines[diagnostic.line] { placed[question, default: []].append(diagnostic) }
+                }
+                var refused = false
+                for (question, found) in placed {
+                    if let answer = Fleet::Fleet.Conformance.Answer.reading(found, question: question) {
+                        answers[question] = answer
+                        if answer != .absent { refused = true }
+                    }
+                }
+                remaining.removeAll { answers[$0] != nil }
+                if build.code == 0 {
+                    for question in remaining { answers[question] = .holds }
+                    return (answers, nil)
+                }
+                guard refused else {
+                    let errors = diagnostics.filter(\.error)
+                    return (answers, errors.isEmpty ? [.init(file: try Fleet.Application.Compose.path(dependency), line: 0, error: true, message: Self.said(build.err + "\n" + build.out))] : errors)
+                }
+            }
+            throw .process("the probe did not settle in 8 builds")
+        }
+
+        static func ask(
+            _ questions: [Fleet::Fleet.Conformance.Question],
+            dependency: Swift.String,
+            products: [Swift.String],
+            modules: [Swift.String],
+            probe: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Answer] {
+            let result = try await asked(questions, dependency: dependency, products: products, modules: modules, probe: probe)
+            if let failure = result.failure {
+                throw .process(Self.unbuilt(failure, at: dependency))
+            }
+            return result.answers
+        }
+
+        static func add(_ additions: [Fleet::Fleet.Conformance.Addition], copy: Swift.String, traited: Swift.Bool) async throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Conformance.Addition: Swift.String]
+        {
+            var originals: [File.Path: Swift.String] = [:]
+            for file in Swift.Set(additions.map(\.subject.file)) {
+                originals[file] = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(copy)/\(file)"))
+            }
+            var failed: [Fleet::Fleet.Conformance.Addition: Swift.String] = [:]
+            var remaining = additions
+            for _ in 0..<12 {
+                guard !remaining.isEmpty else { return failed }
+                var placed: [File.Path: [Swift.Int: Fleet::Fleet.Conformance.Addition]] = [:]
+                var byFile: [File.Path: [Fleet::Fleet.Conformance.Addition]] = [:]
+                var sendables: [Swift.String: [Fleet::Fleet.Conformance.Addition]] = [:]
+                for addition in remaining {
+                    byFile[addition.subject.file, default: []].append(addition)
+                    if addition.conformance == .sendable {
+                        sendables["\(addition.subject.file)\u{0}\(addition.subject.simple)", default: []].append(addition)
+                    }
+                }
+                for (file, original) in originals {
+                    let written = Fleet::Fleet.Conformance.Addition.appended(byFile[file] ?? [], to: original)
+                    placed[file] = written.lines
+                    try Fleet.Application.Rename.write(written.text, to: Fleet.Application.Compose.path("\(copy)/\(file)"))
+                }
+                var build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy, "--enable-all-traits"])
+                if build.code == 0, traited { build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy]) }
+                var attributed = false
+                var unattributed: [Fleet::Fleet.Conformance.Diagnostic] = []
+                for diagnostic in Fleet::Fleet.Conformance.Diagnostic.all(in: build.out + "\n" + build.err) {
+                    guard diagnostic.error || diagnostic.sendableSubject != nil else { continue }
+                    let file = originals.keys.first { diagnostic.file.description.hasSuffix("/\($0)") }
+                    var culprit = file.flatMap { placed[$0]?[diagnostic.line] }
+                    if culprit == nil, let file, let name = diagnostic.sendableSubject {
+                        culprit = sendables["\(file)\u{0}\(name)"]?.first { failed[$0] == nil }
+                    }
+                    if let culprit, remaining.contains(culprit) {
+                        failed[culprit] = diagnostic.message
+                        remaining.removeAll { $0 == culprit }
+                        attributed = true
+                    } else if diagnostic.error {
+                        unattributed.append(diagnostic)
+                    }
+                }
+                if build.code == 0 { return failed }
+                if attributed { continue }
+                var blamed = false
+                for diagnostic in unattributed {
+                    guard let file = originals.keys.first(where: { diagnostic.file.description.hasSuffix("/\($0)") }) else { continue }
+                    for addition in remaining where addition.subject.file == file {
+                        failed[addition] = "the build failed in its file: \(diagnostic.message)"
+                        blamed = true
+                    }
+                    remaining.removeAll { $0.subject.file == file }
+                }
+                if !blamed {
+                    let why = unattributed.first.map { "\($0.file):\($0.line): \($0.message)" } ?? Self.said(build.err + "\n" + build.out)
+                    for addition in remaining { failed[addition] = "the copy does not build: \(why)" }
+                    return failed
+                }
+            }
+            for addition in remaining { failed[addition] = "the copy did not settle in 12 builds" }
+            return failed
+        }
+
+        static func removed(
+            _ candidates: [Fleet::Fleet.Conformance.Question],
+            copy: Swift.String,
+            files: [File.Path],
+            products: [Swift.String],
+            modules: [Swift.String],
+            probe: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> Swift.Set<Fleet::Fleet.Conformance.Question> {
+            var originals: [File.Path: Swift.String] = [:]
+            for file in files {
+                originals[file] = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(copy)/\(file)"))
+            }
+            var keys = Swift.Set(candidates.map(\.subject.key))
+            var asked = candidates
+            for _ in 0..<8 {
+                guard !keys.isEmpty else { return [] }
+                for (file, original) in originals {
+                    try Fleet.Application.Rename.write(
+                        Fleet::Fleet.Conformance.text(removingSendableFrom: original, keys: keys),
+                        to: Fleet.Application.Compose.path("\(copy)/\(file)")
+                    )
+                }
+                let result = try await Self.asked(asked, dependency: copy, products: products, modules: modules, probe: probe)
+                guard let failure = result.failure else {
+                    return Swift.Set(result.answers.filter { $0.value == .holds }.keys).intersection(asked)
+                }
+                var restored: Swift.Set<Swift.String> = []
+                for diagnostic in failure {
+                    for question in asked
+                    where diagnostic.message.contains("'\(question.subject.simple)'") || diagnostic.file.description.hasSuffix("/\(question.subject.file)") {
+                        restored.insert(question.subject.key)
+                    }
+                }
+                guard !restored.isEmpty else { return [] }
+                keys.subtract(restored)
+                asked.removeAll { restored.contains($0.subject.key) }
+            }
+            return []
+        }
+
+        static func traits(of package: Swift.String) async throws(Fleet::Fleet.Error) -> [Swift.String] {
+            let dump = try await Fleet.Application.Sweep.Lint.run(["swift", "package", "--package-path", package, "dump-package"])
+            guard dump.code == 0 else { throw .process("the manifest does not evaluate: " + Self.said(dump.err)) }
+            return try Self.traits(dumped: dump.out)
+        }
+
+        static func traits(dumped text: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String] {
+            do throws(JSON.Error) {
+                return (try JSON.parse(text)["traits"].array ?? []).compactMap { Swift.String($0["name"] as JSON?) }.filter { $0 != "default" }.sorted()
+            } catch {
+                throw .configuration("the evaluated manifest is not JSON: \(error)")
+            }
+        }
+
+        static func manifest(dependency: Swift.String, products: [Swift.String], traits: [Swift.String] = []) -> Swift.String {
+            let identity = Fleet.Application.Traps.Package(root: dependency).name
+            let enabled = traits.isEmpty ? "" : ", traits: [\(traits.map { "\"\($0)\"" }.joined(separator: ", "))]"
+            let named = Swift.Array(Swift.Set(products)).sorted().map { "                .product(name: \"\($0)\", package: \"\(identity)\")," }
+            return """
+                // swift-tools-version: 6.4
+
+                import PackageDescription
+
+                let package = Package(
+                    name: "conformance-probe",
+                    platforms: [.macOS(.v27), .iOS(.v27), .tvOS(.v27), .watchOS(.v27), .visionOS(.v27)],
+                    dependencies: [
+                        .package(path: "\(dependency)"\(enabled)),
+                    ],
+                    targets: [
+                        .target(
+                            name: "ConformanceProbe",
+                            dependencies: [
+                \(named.joined(separator: "\n"))
+                            ]
+                        ),
+                    ],
+                    swiftLanguageModes: [.v6]
+                )
+
+                """
+        }
+
+        static func quoted(_ text: Swift.String) -> Swift.String { "'" + text.split(separator: "'", omittingEmptySubsequences: false).joined(separator: "'\\''") + "'" }
+
+        static func copy(
+            _ root: Swift.String,
+            to destination: Swift.String,
+            build: Swift.String,
+            following links: Swift.Bool = false
+        ) async throws(Fleet::Fleet.Error) {
+            let excluded = Fleet.Application.Traps.Package(root: build).name
+            let script =
+                "rm -rf \(quoted(destination)) && mkdir -p \(quoted(destination)) && tar -C \(quoted(root)) --exclude .build --exclude .git "
+                + "--exclude \(quoted(excluded)) \(links ? "-h " : "")-cf - . | tar -C \(quoted(destination)) -xf -"
+            let result = try await Fleet.Application.Sweep.Lint.run(["sh", "-c", script])
+            guard result.code == 0 else { throw .filesystem("cannot copy the package to \(destination): \(result.err)") }
+        }
+
+        static func absolute(_ path: Swift.String) throws(Fleet::Fleet.Error) -> Swift.String {
+            let written = try Fleet.Application.Compose.path(path)
+            do throws(File.System.Canonical.Error) {
+                return "\(try File.System.Canonical.resolve(written))"
+            } catch {
+                throw .filesystem("cannot resolve \(path): \(error)")
+            }
+        }
+
+        static func said(_ output: Swift.String) -> Swift.String {
+            let lines = Fleet::Fleet.Composition.Log.plain(output).split(separator: "\n")
+            var errors: [Swift.Substring] = []
+            for line in lines where (line.hasPrefix("error: ") || line.contains(": error: ")) && !errors.contains(line) {
+                errors.append(line)
+            }
+            return (errors.isEmpty ? Swift.Array(lines.suffix(5)) : Swift.Array(errors.prefix(5))).joined(separator: " ")
+        }
+
+        static func unbuilt(_ failure: [Fleet::Fleet.Conformance.Diagnostic], at root: Swift.String) -> Swift.String {
+            let told = failure.prefix(5).map { diagnostic in
+                guard diagnostic.line > 0 else { return diagnostic.message }
+                let place = Fleet.Application.Traps.relative(diagnostic.file.description, to: root)
+                return "error: \(diagnostic.message) (\(place):\(diagnostic.line))"
+            }
+            return "the package does not build: " + told.joined(separator: "; ")
+        }
+
+        static func tail(_ text: Swift.String) -> Swift.String {
+            text.split(separator: "\n").suffix(5).joined(separator: " ")
+        }
+    }
+#endif

@@ -1,0 +1,10 @@
+#if Command
+    public import Fleet
+
+    extension Fleet.Repository.Policy {
+        public enum Reporting: String, Codable, Equatable, Sendable {
+            case disabled
+            case enabled
+        }
+    }
+#endif

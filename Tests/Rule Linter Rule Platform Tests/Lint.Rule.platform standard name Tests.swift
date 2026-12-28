@@ -2,7 +2,7 @@
     import Lint
     import Lint_Place
     import Lint_Rule_Test_Support
-    import Rule
+    import Fleet
     import Testing
 
     @testable import Rule_Linter_Rule_Platform
@@ -16,14 +16,14 @@
     }
 
     extension `Lint.Rule Tests`.`platform standard name Tests` {
-        static func rule(_ layer: Rule.Repository.Layer? = .standard) -> Lint.Rule {
-            Lint.Rule.`platform standard name`(in: .init(name: "iso-9945"), standing: Rule.Repository.Standing(layer: layer))
+        static func rule(_ layer: Fleet.Repository.Layer? = .standard) -> Lint.Rule {
+            Lint.Rule.`platform standard name`(in: .init(name: "iso-9945"), standing: Fleet.Repository.Standing(layer: layer))
         }
 
         static func findings(
             in source: Swift::String,
             file: Swift::String = "Sources/ISO 9945 Kernel Clock/Clock.swift",
-            layer: Rule.Repository.Layer? = .standard
+            layer: Fleet.Repository.Layer? = .standard
         ) -> [Diagnostic.Record] {
             rule(layer).observe(Lint.Source.parsed(from: source, file: Lint.Source.Name(file)), .warning).findings
         }

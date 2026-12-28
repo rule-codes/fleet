@@ -1,0 +1,26 @@
+#if Command
+    internal import Product_Macro
+    package import Fleet
+
+    extension Fleet.Counted.Plan {
+        @Memberwise
+        package struct Growth: Sendable, Hashable {
+            package let test: Swift.String
+            package let declaration: Swift.String
+            package var sizes: [Written]
+        }
+    }
+
+    extension Fleet.Counted.Plan.Growth {
+        package var uses: [Swift.String] {
+            var seen: Swift.Set<Swift.String> = []
+            return sizes.flatMap(\.uses).filter { seen.insert($0).inserted }
+        }
+
+        package mutating func keep(first count: Swift.Int) -> Swift.Bool {
+            guard count > 1, count < sizes.count else { return false }
+            sizes.removeLast(sizes.count - count)
+            return true
+        }
+    }
+#endif

@@ -2,7 +2,7 @@
     internal import Path
     public import Lint
     public import Lint_Place
-    internal import Rule
+    internal import Fleet
     internal import Rule_Definitions
     internal import SwiftSyntax
     internal import Lint_Rule_Package

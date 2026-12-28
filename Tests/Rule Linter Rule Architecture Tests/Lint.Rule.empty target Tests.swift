@@ -2,7 +2,7 @@
     import Lint
     import Lint_Place
     import Lint_Rule_Test_Support
-    import Rule
+    import Fleet
     import Testing
 
     @testable import Rule_Linter_Rule_Architecture
@@ -155,11 +155,11 @@
     }
 
     extension `Lint.Rule Tests`.`claimed path owner Tests`.Unit {
-        static let atoms = Rule.Repository.Coordinate(name: "owner", kind: .atom)
+        static let atoms = Fleet.Repository.Coordinate(name: "owner", kind: .atom)
 
         @Test
         func `controls hold in each layer`() {
-            let repositories: [Rule.Repository.Coordinate] = [
+            let repositories: [Fleet.Repository.Coordinate] = [
                 Self.atoms,
                 .init(name: "buffer-ring", kind: .atom),
                 .init(name: "ietf-rfc-3986", kind: .standard),
@@ -203,9 +203,9 @@
     extension `Lint.Rule Tests`.`top level type owner Tests`.Unit {
         @Test
         func `an authority's namespace is owned only by the package named for it, and compositions are judged`() {
-            let authority = Rule.Repository.Coordinate(name: "ietf", kind: .standard)
-            let standard = Rule.Repository.Coordinate(name: "github-standard", kind: .standard)
-            let composition = Rule.Repository.Coordinate(name: "json", kind: .composition)
+            let authority = Fleet.Repository.Coordinate(name: "ietf", kind: .standard)
+            let standard = Fleet.Repository.Coordinate(name: "github-standard", kind: .standard)
+            let composition = Fleet.Repository.Coordinate(name: "json", kind: .composition)
             let file = "/workspace/repo/Sources/Owner/Owner.swift"
             #expect(
                 Lint.Rule.`top level type owner`(in: authority)
@@ -243,7 +243,7 @@
 
         @Test
         func `a two-letter owner's own able protocol is owned, and a two-letter prefix is not`() {
-            let eu = Rule.Repository.Coordinate(name: "eu", kind: .composition)
+            let eu = Fleet.Repository.Coordinate(name: "eu", kind: .composition)
             let file = "/workspace/eu/Sources/EU/EU.swift"
             let rule = Lint.Rule.`top level type owner`(in: eu)
             let source = "public enum EU { public protocol `Protocol` {} }\npublic typealias EUable = EU.`Protocol`"
@@ -258,7 +258,7 @@
 
         @Test
         func `a top-level typealias at another package's path is found, and one of the package's own type is not`() {
-            let space = Rule.Repository.Coordinate(name: "space", kind: .composition)
+            let space = Fleet.Repository.Coordinate(name: "space", kind: .composition)
             let file = "/workspace/space/Sources/Space/Space.swift"
             let rule = Lint.Rule.`top level type owner`(in: space)
             let found = rule.observe(
@@ -277,7 +277,7 @@
 
         @Test
         func `a top-level typealias of the package's nested protocol is allowed under its -able name`() {
-            let initialization = Rule.Repository.Coordinate(name: "initialization", kind: .atom)
+            let initialization = Fleet.Repository.Coordinate(name: "initialization", kind: .atom)
             let file = "/workspace/initialization/Sources/Initialization/Initiable.swift"
             let rule = Lint.Rule.`top level type owner`(in: initialization)
             let allowed = "public typealias Initiable = Initialization.`Protocol`"
@@ -293,7 +293,7 @@
 
         @Test
         func `a package named for a publisher's domain declares the publisher's namespace`() {
-            let vendor = Rule.Repository.Coordinate(name: "openai-com-chat-completions", kind: .standard)
+            let vendor = Fleet.Repository.Coordinate(name: "openai-com-chat-completions", kind: .standard)
             let file = "/workspace/openai-com-chat-completions/Sources/OpenAI Chat Completions/OpenAI.swift"
             let rule = Lint.Rule.`top level type owner`(in: vendor)
             #expect(rule.observe(Lint.Source.parsed(from: "public enum OpenAI {}", file: Lint.Source.Name(file)), .warning).findings.isEmpty)
@@ -305,7 +305,7 @@
 
         @Test
         func `a package named for a publisher's domain alone declares the publisher's namespace`() {
-            let publisher = Rule.Repository.Coordinate(name: "schema-org", kind: .standard)
+            let publisher = Fleet.Repository.Coordinate(name: "schema-org", kind: .standard)
             let file = "/workspace/schema-org/Sources/Schema Org/Schema.swift"
             let rule = Lint.Rule.`top level type owner`(in: publisher)
             #expect(rule.observe(Lint.Source.parsed(from: "public enum Schema {}", file: Lint.Source.Name(file)), .warning).findings.isEmpty)
@@ -319,7 +319,7 @@
     extension `Lint.Rule Tests`.`claimed path owner Tests`.Unit {
         @Test
         func `a name claims its path at the layer the repository states`() {
-            let cases: [(Rule.Repository.Coordinate, Swift::String, Swift::Bool)] = [
+            let cases: [(Fleet.Repository.Coordinate, Swift::String, Swift::Bool)] = [
                 (.init(name: "buffer-ring", kind: .atom), "extension Buffer {\n    public struct Ring {}\n}", true),
                 (.init(name: "ietf-rfc-3986", kind: .standard), "extension IETF.RFC {\n    public enum `3986` {}\n}", true),
                 (.init(name: "iso-9945", kind: .standard), "extension ISO {\n    public enum `9945` {}\n}", true),
@@ -364,7 +364,7 @@
 
         @Test
         func `a repository in rule-codes that states no layer is not judged`() {
-            let repository = Rule.Repository.Coordinate(name: "uri")
+            let repository = Fleet.Repository.Coordinate(name: "uri")
             let observation = Lint.Rule.`claimed path owner`(in: repository).observe(
                 Lint.Source.parsed(from: "public enum Zebra {}", file: "/workspace/uri/Sources/URI/Zebra.swift"),
                 .warning
@@ -376,7 +376,7 @@
     extension `Lint.Rule Tests`.`claimed path owner Tests`.Unit {
         @Test
         func `a package named for a root's agent noun owns that root and claims the rest of its name under it`() {
-            let linterRule = Rule.Repository.Coordinate(name: "linter-rule", kind: .composition)
+            let linterRule = Fleet.Repository.Coordinate(name: "linter-rule", kind: .composition)
             let file = "/workspace/linter-rule/Sources/Linter Rule/Lint.Scope.swift"
             let nested = Lint.Source.parsed(from: "extension Lint.Rule {\n    public enum Package {}\n}", file: Lint.Source.Name(file))
             let beside = Lint.Source.parsed(from: "extension Lint {\n    public enum Scope {}\n}", file: Lint.Source.Name(file))
@@ -390,8 +390,8 @@
     extension `Lint.Rule Tests`.`claimed path owner Tests`.Unit {
         @Test
         func `a composition named for a publisher or document extends that namespace and claims what it declares there`() {
-            let html = Rule.Repository.Coordinate(name: "html", kind: .composition)
-            let lettermint = Rule.Repository.Coordinate(name: "lettermint", kind: .composition)
+            let html = Fleet.Repository.Coordinate(name: "html", kind: .composition)
+            let lettermint = Fleet.Repository.Coordinate(name: "lettermint", kind: .composition)
             let file = "/workspace/html/Sources/HTML/WHATWG.HTML.Anchor.swift"
             let layer = Lint.Source.parsed(from: "extension WHATWG.HTML {\n    public struct Anchor {}\n}", file: Lint.Source.Name(file))
             let sender = Lint.Source.parsed(
@@ -405,7 +405,7 @@
                 from: "extension URI {\n    public struct Parser {}\n}",
                 file: "/workspace/uri/Sources/URI/URI.Parser.swift"
             )
-            let uri = Rule.Repository.Coordinate(name: "uri", kind: .composition)
+            let uri = Fleet.Repository.Coordinate(name: "uri", kind: .composition)
             #expect(Lint.Rule.`claimed path owner`(in: uri).observe(concept, .warning).findings.count == 1)
         }
     }

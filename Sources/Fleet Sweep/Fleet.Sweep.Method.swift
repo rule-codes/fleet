@@ -1,0 +1,88 @@
+#if Command
+    internal import Fleet
+
+    extension Fleet.Sweep {
+        package enum Method: Swift.String, Swift.CaseIterable, Swift.Sendable {
+            case tests
+            case package
+            case allocations
+            case validate
+            case hops
+            case hidden
+            case interface
+            case readme
+            case coverage
+            case conformances
+            case laws
+            case standard
+        }
+    }
+
+    extension Fleet.Sweep.Method {
+        package var prefixes: [Swift.String] {
+            guard self != .tests, self != .package, self != .standard else { return [] }
+            let command = "Sources/Fleet Command/Fleet.Application."
+            let keying = [
+                "Fleet Sweep/Fleet.Sweep.Method", "Fleet Sweep/Fleet.Sweep.Subject", "Fleet Sweep/Fleet.Sweep.Lint.Identity", "Fleet Command/Fleet.Application.Sweep.Measuring",
+                "Fleet Command/Fleet.Application.Sweep.Form", "Fleet Command/Fleet.Application.Sweep.Pinned",
+            ].map {
+                "Sources/\($0).swift"
+            }
+            let counting = ["Sources/Fleet Sweep/Fleet.Sweep.Checks", command + "Sweep.Checks", command + "Sweep.step", command + "Sweep.swift"]
+            let reporting = ["Sources/Fleet Sweep/Fleet.Sweep.Reports", command + "Sweep.Reports", command + "Sweep.swift"]
+            let deciding: [Swift.String] =
+                switch self {
+                case .tests, .package, .standard:
+                    []
+
+                case .allocations:
+                    counting + [command + "Allocations", command + "Rename", command + "Sweep.Lint.swift", "Sources/Fleet Counted/"]
+
+                case .validate:
+                    counting + ["Sources/Fleet Command/Fleet.CI.Command", "Sources/Fleet CI Validation/", "Sources/Fleet Repository Policy/"]
+
+                case .hops:
+                    counting + [command + "Hops", command + "Allocations"]
+
+                case .hidden:
+                    counting + [command + "Hidden", command + "Secrets", command + "Allocations", command + "Coverage"]
+
+                case .interface:
+                    reporting
+
+                case .readme:
+                    reporting + [
+                        command + "Readme", command + "Laws", "Sources/Fleet Readme/", "Sources/Fleet Standard/", "Sources/Fleet Laws/", "Sources/Fleet/Fleet.Inventory",
+                        "Sources/Fleet Sweep/Fleet.Sweep.Checks",
+                    ]
+
+                case .coverage:
+                    reporting + [
+                        command + "Coverage", command + "Allocations", command + "Break.Timed", command + "Sweep.Lint.swift",
+                        "Sources/Fleet Coverage/", "Sources/Fleet Counted/", "Sources/Fleet Sweep/Fleet.Sweep.Reason",
+                    ]
+
+                case .conformances:
+                    reporting + [
+                        command + "Conformances", command + "Allocations", command + "Sweep.Lint.swift", "Sources/Fleet Conformance/",
+                        "Sources/Fleet Counted/",
+                    ]
+
+                case .laws:
+                    reporting + [
+                        command + "Laws", command + "Coverage", command + "Allocations", command + "Break.Timed", command + "Sweep.Lint.swift",
+                        "Sources/Fleet Laws/", "Sources/Fleet Readme/Fleet.Readme.Manifest", "Sources/Fleet Coverage/", "Sources/Fleet Counted/",
+                    ]
+                }
+            return keying + deciding
+        }
+
+        package func version(listing: Swift.String) -> Swift.String {
+            let prefixes = prefixes
+            let digest = Fleet.Sweep.Lint.Identity.digest(listing: listing, title: "rule \(rawValue) \(revision)") { path in
+                prefixes.contains { path.hasPrefix($0) }
+            }
+            return "\(rawValue):\(digest)"
+        }
+    }
+#endif

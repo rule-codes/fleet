@@ -3,7 +3,7 @@
     public import Lint
     public import Lint_Place
     internal import Lint_Rule_Scope
-    public import Rule
+    public import Fleet
     internal import Rule_Definitions
     internal import Rule_Linter_Rule_Manifest
     internal import SwiftSyntax
@@ -12,7 +12,7 @@
         public static let `libc import in composition` = Lint.Rule.`libc import in composition`(in: nil)
 
         public static func `libc import in composition`(
-            in repository: Rule::Rule.Repository.Coordinate?
+            in repository: Fleet::Fleet.Repository.Coordinate?
         ) -> Lint.Rule {
             let definition = Guidance.Rule<Lint.Place>.`libc import in composition`(
                 composition: repository?.kind == .composition,

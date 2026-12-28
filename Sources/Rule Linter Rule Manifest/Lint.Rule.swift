@@ -7,9 +7,9 @@
     internal import Lint_Rule_Scope
     internal import Package
     internal import Package_Graph_Syntax
-    internal import Rule
+    internal import Fleet
     internal import Rule_Definitions
-    internal import Rule_Repository_Policy
+    internal import Fleet_Repository_Policy
     internal import SwiftParser
     package import SwiftSyntax
     internal import Synchronization
@@ -170,7 +170,7 @@
 
         public static let `commercial license` = Lint.Rule(.`commercial license`) { source in
             guard Manifest.isRoot(path: source.path), source.index.license != .unread else { return nil }
-            guard !source.index.documents.contains(Rule::Rule.Markdown.commercialLicense) else { return [] }
+            guard !source.index.documents.contains(Fleet::Fleet.Markdown.commercialLicense) else { return [] }
             return [Lint.Rule.Site(at: AbsolutePosition(utf8Offset: 0))]
         }
     }
@@ -208,7 +208,7 @@
 
     extension Lint.Rule {
         public static let `markdown file` = Lint.Rule(.`markdown file`) { source in
-            Rule::Rule.Markdown.stray(source.index.documents, packages: source.index.packages).map { document in
+            Fleet::Fleet.Markdown.stray(source.index.documents, packages: source.index.packages).map { document in
                 Lint.Rule.Site(
                     at: AbsolutePosition(utf8Offset: 0),
                     found: "`\(document)` is prose outside a package's README.md."
@@ -992,7 +992,7 @@
 
     private func standardNameSpelled(_ name: Swift::String) -> Swift::String {
         ManifestVendor(Package.Name(_unchecked: name))?.claim.joined(separator: " ")
-            ?? Swift::String((Rule.Repository.Name.namespace(name) ?? name).map { $0 == "-" ? " " : $0 })
+            ?? Swift::String((Fleet.Repository.Name.namespace(name) ?? name).map { $0 == "-" ? " " : $0 })
     }
 
     private func standardNameHasPrimary(_ graph: Manifest.Graph, named name: Swift::String) -> Swift::Bool {
@@ -1109,12 +1109,12 @@
                     let words = name.lowercased().split(separator: "-").map(Swift::String.init)
                     var sites: [Lint.Rule.Site] = []
                     let own =
-                        product || Rule.Repository.Name.publications.contains(name)
+                        product || Fleet.Repository.Name.publications.contains(name)
                         || standards && (words.count == 1 || standardNameHasPrimary(graph, named: name))
-                    if !own, let last = Rule.Repository.Name.plural(name) {
+                    if !own, let last = Fleet.Repository.Name.plural(name) {
                         sites.append(Lint.Rule.Site(at: position, case: "plural", ["name": name, "word": last]))
                     }
-                    if let language = Rule.Repository.Name.language(name) {
+                    if let language = Fleet.Repository.Name.language(name) {
                         sites.append(Lint.Rule.Site(at: position, case: "language", ["name": name, "language": language]))
                     }
                     return sites

@@ -2,7 +2,7 @@
     import Lint
     import Lint_Place
     import Lint_Rule_Test_Support
-    import Rule
+    import Fleet
     import SwiftParser
     import SwiftSyntax
     import Testing
@@ -22,10 +22,10 @@
         static func observation(
             _ source: Swift::String,
             file: Swift::String = "Sources/Linux Kernel/Descriptor.swift",
-            layer: Rule.Repository.Layer? = .system
+            layer: Fleet.Repository.Layer? = .system
         ) -> Lint.Rule.Observation {
             let parsed = Lint.Source.parsed(from: source, file: Lint.Source.Name(file))
-            return Lint.Rule.`c library selection`(in: Rule.Repository.Standing(layer: layer)).observe(parsed, .warning)
+            return Lint.Rule.`c library selection`(in: Fleet.Repository.Standing(layer: layer)).observe(parsed, .warning)
         }
 
         static func repaired(_ source: Swift::String) -> Swift::String? {
@@ -34,9 +34,9 @@
     }
 
     extension `Lint.Rule Tests`.`c library selection Tests`.Unit {
-        @Test(arguments: [Rule.Repository.Layer?.some(.standard), nil])
-        func `each control yields its declared count`(layer: Rule.Repository.Layer?) {
-            for control in Lint.Rule.`c library selection`(in: Rule.Repository.Standing(layer: layer)).controls {
+        @Test(arguments: [Fleet.Repository.Layer?.some(.standard), nil])
+        func `each control yields its declared count`(layer: Fleet.Repository.Layer?) {
+            for control in Lint.Rule.`c library selection`(in: Fleet.Repository.Standing(layer: layer)).controls {
                 let observation = `Lint.Rule Tests`.`c library selection Tests`.observation(
                     control.source,
                     file: control.path.portable,

@@ -3,7 +3,7 @@
     import Lint_Place
     import Lint_Rule
     import Linter_Rule_Rules
-    import Rule
+    import Fleet
     import Rule_Linter_Rule_Architecture
     import SwiftParser
     import SwiftSyntax
@@ -15,16 +15,16 @@
     }
 
     extension Lint.Rule.Bundle.Test.`digit name Tests` {
-        static func rules(for name: Swift::String, kind: Rule.Kind) -> [Lint.Rule] {
+        static func rules(for name: Swift::String, kind: Fleet.Kind) -> [Lint.Rule] {
             Lint.Rule.Bundle.rule.located(
-                in: Rule.Repository.Coordinate(name: name, kind: kind),
-                standing: Rule.Repository.Standing(kind: kind.name)
+                in: Fleet.Repository.Coordinate(name: name, kind: kind),
+                standing: Fleet.Repository.Standing(kind: kind.name)
             )
             .map(\.rule)
         }
 
-        @Test(arguments: ["3d-systems", "3d-systems-stl", "radix"], [Rule.Kind.composition, .standard])
-        func `every control of the bundle holds whatever the repository's name begins with`(name: Swift::String, kind: Rule.Kind) {
+        @Test(arguments: ["3d-systems", "3d-systems-stl", "radix"], [Fleet.Kind.composition, .standard])
+        func `every control of the bundle holds whatever the repository's name begins with`(name: Swift::String, kind: Fleet.Kind) {
             for rule in Self.rules(for: name, kind: kind) {
                 for outcome in rule.outcomes() {
                     #expect(outcome.holds, "\(name): \(outcome)")

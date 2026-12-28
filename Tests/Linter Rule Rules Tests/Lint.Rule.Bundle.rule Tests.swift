@@ -3,7 +3,7 @@
     import Lint_Place
     import Lint_Rule
     import Lint_Rule_Test_Support
-    import Rule
+    import Fleet
     import SwiftParser
     import Testing
 
@@ -432,7 +432,7 @@
     }
 
     extension Lint.Rule.Bundle.Test {
-        static func located(_ id: Swift::String, standing: Rule.Repository.Standing) -> Lint.Rule? {
+        static func located(_ id: Swift::String, standing: Fleet.Repository.Standing) -> Lint.Rule? {
             Lint.Rule.Bundle.rule.located(in: nil, standing: standing).first { $0.rule.id.underlying == id }?.rule
         }
 
@@ -508,7 +508,7 @@
                 + ".package(url: \"https://github.com/swiftlang/swift-syntax.git\", \"604.0.0\"..<\"605.0.0\"), "
                 + ".package(url: \"https://github.com/pointfreeco/swift-dependencies.git\", from: \"1.0.0\")])"
             let parsed = Lint.Source.parsed(from: source, file: "Package.swift")
-            let codes = Lint.Rule.Bundle.rule.located(in: Rule.Repository.Coordinate(name: "rule"), standing: .init(kind: "composition"))
+            let codes = Lint.Rule.Bundle.rule.located(in: Fleet.Repository.Coordinate(name: "rule"), standing: .init(kind: "composition"))
                 .first { $0.rule.id.underlying == "foreign package" }?.rule
             let fork = Lint.Rule.Bundle.Test.located("foreign package", standing: .init(kind: "fork"))
             let unknown = Lint.Rule.Bundle.Test.located("foreign package", standing: .init(kind: "product"))
@@ -522,7 +522,7 @@
         @Test(arguments: ["compound type name", "manifest naming grammar", "path name grammar"] as [Lint.Rule.ID])
         func `an interface package's title reaches the rules of its names`(id: Lint.Rule.ID) {
             let source = "extension Amazon { public enum SecretsManager {} }; let a = Package(targets: [.target(name: \"Amazon SecretsManager\")])"
-            func findings(_ standing: Rule.Repository.Standing) -> Swift::Int? {
+            func findings(_ standing: Fleet.Repository.Standing) -> Swift::Int? {
                 let file: Lint.Source.Name = id == "manifest naming grammar" ? "Package.swift" : "Sources/Amazon SecretsManager/Amazon.SecretsManager.swift"
                 return Lint.Rule.Bundle.rule.located(in: nil, standing: standing).first { $0.rule.id == id }
                     .map { $0.rule.observe(Lint.Source.parsed(from: source, file: file), .warning).findings.count }

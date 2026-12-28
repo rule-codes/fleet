@@ -44,7 +44,7 @@
 
         static func spelled(_ path: [Swift::String]) -> Swift::String {
             path.map { segment in
-                segment.first.map { ("0"..."9").contains($0) } == true ? "`\(segment)`" : segment
+                segment.first.map { $0.isASCII && $0.isNumber } == true ? "`\(segment)`" : segment
             }
             .joined(separator: ".")
         }

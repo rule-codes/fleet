@@ -137,5 +137,14 @@
                 """
             #expect(Self.findings(in: source).count == 2)
         }
+
+        @Test(arguments: [
+            ("enum A { typealias B = Int }", 0), ("enum A { subscript(i: Int) -> Int { i } }", 1), ("enum A { static subscript(i: Int) -> Int { i } }", 0),
+            ("enum A { init() {} }", 1), ("enum A { var b: Int { 1 } }", 1), ("enum A { class func b() {} }", 0), ("enum A: P { func b() {} }", 0), ("enum A { case a; func b() {} }", 0),
+        ])
+        func `an instance member of an enum without cases or conformances is found, and no other`(source: Swift::String, count: Swift::Int) {
+            let parsed = Lint.Source.parsed(from: source, file: "Sources/A/A.swift")
+            #expect(Lint.Rule.`architecture namespace shape`.observe(parsed, .warning).findings.count == count)
+        }
     }
 #endif

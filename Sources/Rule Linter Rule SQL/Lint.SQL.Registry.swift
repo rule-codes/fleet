@@ -2,6 +2,7 @@
     package import Lint
     package import Lint_Place
     internal import Lint_Rule_Scope
+    internal import Path
     internal import Product_Macro
     internal import SwiftSyntax
 
@@ -32,8 +33,7 @@
             }
             var sites: [Lint.Rule.Site] = []
             let entries = Swift::Dictionary(listed.map { ($0.declaration, $0) }, uniquingKeysWith: { first, _ in first })
-            for declaration in order {
-                let group = groups[declaration] ?? []
+            for (declaration, group) in order.compactMap({ name in groups[name].map { (name, $0) } }) {
                 guard let entry = entries[declaration] else {
                     sites += group.map { site in
                         Lint.Rule.Site(site, case: "not listed", ["declaration": declaration, "file": file])
@@ -88,7 +88,7 @@
             if entry.reason.contains(where: { $0.isNewline }) { problems.append("long reason") }
             if Self.missing(reason), !Self.linked(reason) { problems.append("unlinked missing API") }
             if entry.sites < 1 { problems.append("no sites") }
-            if let file = try? Path::Path(validating: entry.file), Lint.Scope.Target.named(file, suffix: " Schema") { problems.append("schema file") }
+            if let file = Path::Path(checking: entry.file), Lint.Scope.Target.named(file, suffix: " Schema") { problems.append("schema file") }
             if let root, !Lint.Rule.Scope.File.isFile(root + "/" + entry.file) { problems.append("missing file") }
             return problems
         }
@@ -99,16 +99,9 @@
         }
 
         package static func linked(_ reason: Swift::String) -> Swift::Bool {
-            let marker = "rule-codes/sql#"
-            var remainder = reason[...]
-            while let range = remainder.range(of: marker) {
-                let after = remainder[range.upperBound...]
-                if let first = after.first, first.isASCII, first.isNumber {
-                    return true
-                }
-                remainder = after
+            reason.split(separator: "rule-codes/sql#", omittingEmptySubsequences: false).dropFirst().contains { after in
+                after.first.map { $0.isASCII && $0.isNumber } == true
             }
-            return false
         }
     }
 

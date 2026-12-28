@@ -62,10 +62,8 @@
             } catch {
                 return module
             }
-            for path in Lint.Rule.Scope.File.sources(under: folder) where !path.contains("Migration") {
-                guard let text = Lint.Rule.Scope.File.text(at: path) else { continue }
-                module.merge(Self.collect(Parser.parse(source: text)))
-            }
+            let files = Lint.Rule.Scope.File.sources(under: folder).filter { !$0.contains("Migration") }
+            for text in files.compactMap(Lint.Rule.Scope.File.text(at:)) { module.merge(Self.collect(Parser.parse(source: text))) }
             cache.withLock { $0[raw] = module }
             return module
         }

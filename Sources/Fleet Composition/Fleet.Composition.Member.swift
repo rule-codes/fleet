@@ -80,11 +80,13 @@
             manifest.targets.filter { $0.kind == .regular && holdsMain($0, at: checkout) }.map(\.name)
         }
 
+        package static let roots = ["Sources", "Source", "src", "srcs"]
+
         static func folders(of target: Package.Manifest.Target) -> [Swift.String] {
-            target.path.map { [$0.string] } ?? ["Sources", "Source", "src", "srcs"].map { "\($0)/\(target.name)" }
+            target.path.map { [$0.string] } ?? roots.map { "\($0)/\(target.name)" }
         }
 
-        static func folder(of target: Package.Manifest.Target, at checkout: File.Directory) -> Swift.String {
+        package static func folder(of target: Package.Manifest.Target, at checkout: File.Directory) -> Swift.String {
             let folders = folders(of: target)
             let found = folders.first { folder in
                 do {

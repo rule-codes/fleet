@@ -10,6 +10,7 @@ extension Fleet.Repository.Standing {
         public var stored: Swift.Set<Swift.String> = []
         public var imports: [Swift.String: Swift.Set<Swift.String>] = [:]
         public var targets: Swift.Set<Swift.String> = []
+        public var folders: [Swift.String: Swift.String] = [:]
         public var requirements: Swift.Set<Swift.String> = []
         public var inherits: [Swift.String: Swift.Set<Swift.String>] = [:]
         public var locks: Swift.Set<Swift.String> = []

@@ -13,9 +13,7 @@
         let name = Package.Name(_unchecked: repository.name)
         if Manifest.concepts(of: name).contains(Package.Concept(type: declaration.path)) { return true }
         if extendsStandard, repository.kind == .composition,
-            (1..<declaration.path.count).contains(where: { end in
-                Package.Concept(type: declaration.path[..<end]) == Manifest.concept(of: name)
-            })
+            architecturePrefixes(of: declaration.path.dropLast()).contains(where: { Package.Concept(type: $0) == Manifest.concept(of: name) })
         {
             return true
         }
@@ -27,9 +25,7 @@
             words[0] == Package.Concept(type: [root]).text + "er"
         else { return false }
         let rest = words.dropFirst().joined()
-        return (2...declaration.path.count).contains { end in
-            Package.Concept(type: declaration.path[1..<end]).text == rest
-        }
+        return architecturePrefixes(of: declaration.path.dropFirst()).contains { Package.Concept(type: $0).text == rest }
     }
 
     internal func architectureImportsItsStandard(
@@ -59,13 +55,23 @@
         _ path: [Swift::String],
         repository: Fleet::Fleet.Repository.Coordinate
     ) -> Swift::Bool {
-        guard repository.kind == .composition, path.count >= 2 else { return false }
+        guard repository.kind == .composition else { return false }
         let packageKey = Package.Concept(Package.Name(_unchecked: repository.name)).text
-        for start in 1..<path.count {
-            for end in (start + 1)...path.count where Package.Concept(type: path[start..<end]).text == packageKey {
-                return true
-            }
+        var rest = path.dropFirst()
+        while !rest.isEmpty {
+            if architecturePrefixes(of: rest).contains(where: { Package.Concept(type: $0).text == packageKey }) { return true }
+            rest = rest.dropFirst()
         }
         return false
+    }
+
+    internal func architecturePrefixes(of path: Swift::ArraySlice<Swift::String>) -> [Swift::ArraySlice<Swift::String>] {
+        var prefixes: [Swift::ArraySlice<Swift::String>] = []
+        var rest = path
+        while !rest.isEmpty {
+            prefixes.append(rest)
+            rest = rest.dropLast()
+        }
+        return prefixes
     }
 #endif

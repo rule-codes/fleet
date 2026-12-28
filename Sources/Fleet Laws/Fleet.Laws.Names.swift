@@ -25,8 +25,7 @@
                 }
             }
             for (path, name) in shown(files.flatMap(\.aliases)) {
-                guard let subject = protocols[path] else { continue }
-                protocols[path] = .init(name: name, file: subject.file, line: subject.line)
+                protocols[path] = protocols[path].map { .init(name: name, file: $0.file, line: $0.line) }
             }
         }
 
@@ -50,10 +49,11 @@
         }
 
         func known(_ reference: Fleet.Laws.Reference) -> [Swift.String]? {
-            for depth in (0...reference.scope.count).reversed() {
-                let written = Swift.Array(reference.scope.prefix(depth)) + reference.path
+            var scope = reference.scope
+            repeat {
+                let written = scope + reference.path
                 for path in [written, canonical(written)] where protocols[path] != nil || aliases[path] != nil || bounds[path] != nil { return path }
-            }
+            } while scope.popLast() != nil
             return nil
         }
 
@@ -61,7 +61,8 @@
             var names: Swift.Set<Swift.String> = []
             var seen: Swift.Set<[Swift.String]> = []
             var waiting = found.references
-            for length in 0...found.owner.count { waiting += bounds[canonical(Swift.Array(found.owner.prefix(length)))] ?? [] }
+            var owner = found.owner
+            repeat { waiting += bounds[canonical(owner)] ?? [] } while owner.popLast() != nil
             while let next = waiting.popLast() {
                 guard let path = known(next), seen.insert(path).inserted else { continue }
                 if let subject = protocols[path] { names.insert(subject.name) }

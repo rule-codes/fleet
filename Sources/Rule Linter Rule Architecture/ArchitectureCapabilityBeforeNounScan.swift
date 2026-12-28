@@ -52,7 +52,7 @@
 
     internal struct ArchitectureCapabilityBeforeNounScan {
         let repository: Fleet::Fleet.Repository.Coordinate?
-        var ownedTopLevelTypes: Swift::Set<Swift::String> = []
+        let ownedTopLevelTypes: Swift::Set<Swift::String>
         private(set) var findings: [Lint.Rule.Site] = []
 
         init(repository: Fleet::Fleet.Repository.Coordinate?, packageRoots: Swift::Set<Swift::String>) {
@@ -64,25 +64,7 @@
     extension ArchitectureCapabilityBeforeNounScan {
 
         mutating func scan(_ tree: SourceFileSyntax) {
-            collectTopLevelTypes(tree.statements)
             scan(tree.statements, prefix: [])
-        }
-
-        private mutating func collectTopLevelTypes(_ statements: CodeBlockItemListSyntax) {
-            for statement in statements {
-                guard let decl = statement.item.as(DeclSyntax.self) else { continue }
-                if let conditional = decl.as(IfConfigDeclSyntax.self) {
-                    for clause in conditional.clauses {
-                        if case .statements(let nested) = clause.elements {
-                            collectTopLevelTypes(nested)
-                        }
-                    }
-                    continue
-                }
-                if let name = nominalName(of: decl) {
-                    ownedTopLevelTypes.insert(name)
-                }
-            }
         }
 
         private mutating func scan(_ statements: CodeBlockItemListSyntax, prefix: [Swift::String]) {
@@ -102,11 +84,7 @@
                     continue
                 }
                 if let member = nominalDecl(of: decl) {
-                    let path = prefix + [member.name]
-                    if member.isPublicOrPackage {
-                        check(path: path, position: member.token.positionAfterSkippingLeadingTrivia)
-                    }
-                    scanMembers(member.members, prefix: path)
+                    scanMembers(member.members, prefix: prefix + [member.name])
                 }
             }
         }
@@ -175,10 +153,6 @@
 
         private func unescaped(_ raw: Swift::String) -> Swift::String {
             raw.filter { $0 != "`" }
-        }
-
-        private func nominalName(of decl: DeclSyntax) -> Swift::String? {
-            Lint.Scope.Declaration.nominal(decl).map { unescaped($0.name.text) }
         }
 
         private func nominalDecl(

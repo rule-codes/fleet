@@ -164,5 +164,51 @@
                 .findings
             #expect(findings.isEmpty)
         }
+
+        @Test(arguments: [
+            ("extension Licensing.Checkout { public static func make(_ c: Stripe.Client) -> Licensing.Checkout {} }", 1),
+            ("extension Licensing.Checkout { public class func make(_ c: Stripe.Client) -> Self {} }", 1),
+            ("extension Licensing.Checkout { public func make(_ c: Stripe.Client) -> Self {} }", 0),
+            ("extension Licensing.Checkout { public static func make(_ c: Stripe.Client) -> Int {} }", 0),
+            ("extension Licensing.Checkout { public static func make(_ c: Stripe.Client) {} }", 0),
+            ("extension Licensing.Checkout { public static var made: Stripe.Client { get } }", 0),
+            ("extension Licensing.Checkout { public init(note: String = \"stripe\") {} }", 0),
+            ("extension Stripe.Client { public init(_ c: Licensing.Checkout) {} }", 0),
+        ])
+        func `only an initializer or a static factory of the contract that names the vendor is an answer`(source: Swift::String, count: Swift::Int) throws {
+            let dependencies = ".product(name: \"Licensing\", package: \"licensing\"), .product(name: \"Stripe\", package: \"stripe\"), "
+            let manifest = """
+                let package = Package(
+                    name: "p",
+                    dependencies: [
+                        .package(url: "https://github.com/rule-codes/licensing", branch: "main"),
+                        .package(url: "https://github.com/rule-interfaces/stripe", branch: "main"),
+                        .package(url: "https://github.com/apple/swift-log", branch: "main"),
+                    ],
+                    targets: [
+                        .target(name: "Own"),
+                        .target(name: "P", dependencies: ["Own", \(dependencies).product(name: "Logging", package: "swift-log")]),
+                        .testTarget(name: "P Tests", dependencies: ["P", \(dependencies)]),
+                    ]
+                )
+                """
+            let fixture = try Lint.Source.Fixture(files: ["Package.swift": manifest, "Sources/P/A.swift": source, "Tests/P Tests/A.swift": source, "Other/A.swift": source])
+            let rule = Lint.Rule.`contract home`
+            #expect(rule.observe(fixture.parsed("Sources/P/A.swift"), .warning).findings.count == count)
+            for file in ["Tests/P Tests/A.swift", "Other/A.swift"] {
+                #expect(rule.observe(fixture.parsed(file), .warning).applicability == .inapplicable)
+            }
+        }
+
+        @Test
+        func `a product whose name is empty still answers under its package's name`() throws {
+            let manifest = `Lint.Rule Tests`.`contract home Tests`.manifest(
+                name: "p",
+                target: "P",
+                dependencies: ".product(name: \"\", package: \"licensing\"), .product(name: \"Stripe\", package: \"stripe\")"
+            )
+            let fixture = try Lint.Source.Fixture(files: ["Package.swift": manifest, "Sources/P/A.swift": `Lint.Rule Tests`.`contract home Tests`.checkout])
+            #expect(Lint.Rule.`contract home`.observe(fixture.parsed("Sources/P/A.swift"), .warning).findings.count == 1)
+        }
     }
 #endif

@@ -67,12 +67,11 @@
         }
 
         private func commit() async throws(Fleet::Fleet.Error) {
-            let work = try Fleet.Application.Sweep.Part.absolute(self.work)
+            let work = try Fleet.Application.Conformances.absolute(self.work)
             let push = Fleet.Application.Sweep.Push(work: work, site: site)
             await push.authorize()
             let checkouts = "\(work)/readmecheckouts"
             Fleet.Application.Sweep.remove(checkouts)
-            try Fleet.Application.Compose.make(checkouts)
             defer { Fleet.Application.Sweep.remove(checkouts) }
             let message = Self.message(run: run)
             for entry in try Fleet.Application.Sweep.Graph.entries(of: work).sorted() where entry.hasPrefix("readme-") && entry.hasSuffix(".jsonl") {

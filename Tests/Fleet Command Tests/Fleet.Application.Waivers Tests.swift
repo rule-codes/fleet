@@ -1,0 +1,81 @@
+#if Command
+    import JSON
+    import Path
+    import Fleet
+    import Fleet_Reason
+    import Fleet_Waiver
+    import Standard_Library_Extensions_Test_Support
+    import Testing
+
+    @testable import Fleet_Command
+
+    #if !os(Windows)
+        extension Fleet.Application.Waivers {
+            @Suite struct Test {
+                static let text = "final class A: @unchecked Sendable {}\nnonisolated(unsafe) var b = 0\n"
+
+                static func reasons(_ place: Fleet::Fleet.Waiver) -> Swift.String {
+                    """
+                    [{"place": "\(place.place.name)", "digest": "\(place.place.digest)", "claim": "lock", "reason": "one lock", "writer": 1},
+                     {"place": "gone", "digest": "ab", "claim": "lock", "reason": "old", "writer": 1},
+                     {"place": "elsewhere", "digest": "ab", "claim": "safe", "reason": "a trap's", "writer": 1}]
+                    """
+                }
+
+                static func stage() async throws -> (Fleet.Application.Stage, [Fleet::Fleet.Waiver]) {
+                    let stage = try Fleet.Application.Stage()
+                    try stage.write(text, to: "p/Sources/A/A.swift")
+                    try stage.write("let c = 0\n", to: "p/Sources/A/C.swift")
+                    _ = try await stage.repository("p")
+                    try stage.write(text, to: "p/Untracked.swift")
+                    return (stage, Fleet::Fleet.Waiver.places(in: [.init(path: "Sources/A/A.swift", text: text)]))
+                }
+
+                @Test(.hang)
+                func `each opt-out of a file git holds is a line, with its reason where one counts`() async throws {
+                    let (stage, places) = try await Self.stage()
+                    #expect(places.map(\.line) == [1, 2])
+                    let bare = try await stage.run("waivers", in: "p").out.split(separator: "\n")
+                    #expect(bare.last == "2 opt-outs in 2 files, 0 with a reason that counts")
+                    try stage.write(Self.reasons(places[0]), to: "p/reasons.json")
+                    let lines = try await stage.run("waivers", "--reasons", "reasons.json", in: "p").out.split(separator: "\n").map { $0.split(separator: "\t").map(Swift.String.init) }
+                    try #require(lines.count == 5)
+                    for (line, place) in zip(lines, places) {
+                        #expect(line.prefix(4) == ["Sources/A/A.swift:\(place.line)", place.kind.rawValue, place.place.name, "\(place.place.digest)"])
+                    }
+                    #expect(lines[0].last?.contains("one lock") == true)
+                    #expect(lines[2] == ["reason that does not count", "gone", "ab", "its code changed or is gone", "old"])
+                    #expect(lines[3] == ["reasons that count: 1; that do not: 1 (1: its code changed or is gone)"])
+                    #expect(lines[4] == ["2 opt-outs in 2 files, 1 with a reason that counts"])
+                }
+
+                @Test(.hang)
+                func `json gives one object per opt-out, then the reasons that do not count and their number`() async throws {
+                    let (stage, places) = try await Self.stage()
+                    try stage.write(Self.reasons(places[0]), to: "p/reasons.json")
+                    let objects = try await stage.run("waivers", "--json", "--reasons", "reasons.json", in: "p").out.split(separator: "\n").map { try JSON.parse(Swift.String($0)) }
+                    try #require(objects.count == 4)
+                    for (object, place) in zip(objects, places) {
+                        let said = ["kind", "file", "subject", "text", "place", "digest"].map { Swift.String(object[$0]) }
+                        #expect(said == [place.kind.rawValue, "Sources/A/A.swift", place.subject, place.text, place.place.name, "\(place.place.digest)"])
+                        #expect(Swift.Int(object["line"]) == place.line)
+                        #expect(Swift.String(object["fault"]).isEmpty)
+                    }
+                    #expect(objects.prefix(2).map { Swift.String($0["claim"]) } == ["lock", ""])
+                    #expect(objects.prefix(2).map { Swift.String($0["reason"]) } == ["one lock", ""])
+                    #expect(Swift.String(objects[2]["cause"]) == "its code changed or is gone")
+                    #expect(Swift.Int(objects[3]["reasons that count"]) == 1)
+                }
+
+                @Test(.hang)
+                func `a folder that is no checkout is an error`() async throws {
+                    let stage = try Fleet.Application.Stage()
+                    let ended = try await stage.run("waivers", exit: 2, environment: ["GIT_CEILING_DIRECTORIES": stage.root])
+                    #expect(ended.out.isEmpty)
+                    #expect(ended.err.hasPrefix("rule codes waivers: "))
+                    #expect(ended.err.contains("git ls-files failed: "))
+                }
+            }
+        }
+    #endif
+#endif

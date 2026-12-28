@@ -214,5 +214,12 @@
             #expect(message.contains("states its result type"))
             #expect(message.contains("Fix:"))
         }
+
+        @Test
+        func `a closure after the first trailing one is read too`() {
+            let source = "database.write { $0 } then: { db in let a = 1; return a }"
+            let parsed = Lint.Source.parsed(from: source, file: "Sources/Controls Store/Store.swift")
+            #expect(DatabaseClosureVisitor.closures(in: parsed.tree).count == 1)
+        }
     }
 #endif

@@ -69,7 +69,7 @@
     private func architectureFoundationTypeIsFoundationClassName(
         _ name: Swift::String
     ) -> Swift::Bool {
-        guard name.count > 2, name.hasPrefix("NS") else { return false }
+        guard name.hasPrefix("NS") else { return false }
         let remainder = name.dropFirst(2)
         guard let first = remainder.first, first.isUppercase else { return false }
         return remainder.contains { $0.isLowercase }
@@ -106,7 +106,6 @@
     ) -> Swift::Bool {
         let filePath = file.portable
         let components = filePath.split(separator: "/", omittingEmptySubsequences: true)
-        guard components.count > 1 else { return false }
         return components.dropLast().contains {
             $0.hasSuffix(architectureFoundationTypeIntegrationTargetSuffix)
                 || $0 == architectureFoundationTypeExtensionsTarget
@@ -126,7 +125,6 @@
     ) -> Swift::Bool {
         let filePath = file.portable
         let components = filePath.split(separator: "/", omittingEmptySubsequences: true)
-        guard components.count > 1 else { return false }
         return components.dropLast().contains { component in
             architectureFoundationTypeNonMainTargetRoots.contains(Swift::String(component))
         }

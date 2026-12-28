@@ -265,9 +265,11 @@
                 let directory = try work("", tool: "baseline", for: row.repository.description)
                 try fetch(upstream, commit: baseline, to: directory)
                 defer { Fleet.Application.Sweep.remove(directory) }
-                let files = try Fleet.Application.Fork.Own.sources(of: directory)
+                let layout = try Fleet.Application.Fork.Own.layout(of: directory)
+                let files = try Fleet.Application.Fork.Own.sources(of: directory, in: layout)
                 let paths = try Fleet.Application.Fork.Own.paths(of: directory, under: "")
-                var surface = Fleet::Fleet.Source.Surface.upstream(of: files, beside: paths)
+                var surface = Fleet::Fleet.Source.Surface.upstream(of: files, beside: paths, in: layout?.folders ?? [:])
+                surface.folders = try Fleet.Application.Fork.Own.layout(of: root)?.folders ?? [:]
                 let kept = Fleet::Fleet.Source.Surface.Kept(readme: Fleet.CI.Command.text(atPath: "\(root)/README.md") ?? "")
                 surface.kept = kept.files(of: files) { Fleet.CI.Command.text(atPath: "\(root)/\($0)") }
                 return (standing.with(upstream: surface), nil)

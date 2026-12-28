@@ -11,7 +11,8 @@
     extension Fleet.Source.Surface {
         package static func upstream(
             of files: [(path: Swift.String, text: Swift.String)],
-            beside paths: [Swift.String] = []
+            beside paths: [Swift.String] = [],
+            in folders: [Swift.String: Swift.String] = [:]
         ) -> Fleet.Repository.Standing.Upstream {
             var upstream = Fleet.Repository.Standing.Upstream(files: Swift.Set(files.map(\.path) + paths))
             var conformances = Conformances()
@@ -34,7 +35,7 @@
                     upstream.declarations.insert(declaration.key)
                     if !declaration.renames.isEmpty { upstream.renamed.insert(declaration.key) }
                 }
-                guard let target = Git.Path(rawValue: file.path).flatMap({ target(of: $0) }) else { continue }
+                guard let target = Git.Path(rawValue: file.path).flatMap({ target(of: $0, in: folders) }) else { continue }
                 upstream.targets.insert(target)
                 upstream.imports[target, default: []].formUnion(walker.imports.map(\.module))
             }
@@ -62,8 +63,11 @@
 
         package static let folders = ["Sources", "Source", "src", "srcs"]
 
-        static func target(of path: Git.Path) -> Swift.String? {
+        static func target(of path: Git.Path, in stated: [Swift.String: Swift.String] = [:]) -> Swift.String? {
             let components = path.description.split(separator: "/")
+            guard stated.isEmpty else {
+                return components.indices.reversed().lazy.compactMap { stated[components[..<$0].joined(separator: "/")] }.first
+            }
             guard components.count > 2, folders.contains(Swift.String(components[0])) else { return nil }
             return Swift.String(components[1])
         }

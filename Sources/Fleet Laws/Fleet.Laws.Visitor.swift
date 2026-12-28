@@ -41,31 +41,31 @@
                 return .visitChildren
             }
 
-            override func visitPost(_ node: ExtensionDeclSyntax) { scopes.removeLast() }
+            override func visitPost(_ node: ExtensionDeclSyntax) { _ = scopes.popLast() }
 
             override func visit(_ node: EnumDeclSyntax) -> SyntaxVisitorContinueKind {
                 open(node.name, node.genericParameterClause, node.genericWhereClause, node.attributes)
             }
 
-            override func visitPost(_ node: EnumDeclSyntax) { scopes.removeLast() }
+            override func visitPost(_ node: EnumDeclSyntax) { _ = scopes.popLast() }
 
             override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
                 open(node.name, node.genericParameterClause, node.genericWhereClause, node.attributes)
             }
 
-            override func visitPost(_ node: StructDeclSyntax) { scopes.removeLast() }
+            override func visitPost(_ node: StructDeclSyntax) { _ = scopes.popLast() }
 
             override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
                 open(node.name, node.genericParameterClause, node.genericWhereClause, node.attributes)
             }
 
-            override func visitPost(_ node: ClassDeclSyntax) { scopes.removeLast() }
+            override func visitPost(_ node: ClassDeclSyntax) { _ = scopes.popLast() }
 
             override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind {
                 open(node.name, node.genericParameterClause, node.genericWhereClause, node.attributes)
             }
 
-            override func visitPost(_ node: ActorDeclSyntax) { scopes.removeLast() }
+            override func visitPost(_ node: ActorDeclSyntax) { _ = scopes.popLast() }
 
             override func visit(_ node: ProtocolDeclSyntax) -> SyntaxVisitorContinueKind {
                 let isHidden = Self.isHidden(node.attributes) || scopes.contains(where: \.isHidden)

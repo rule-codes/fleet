@@ -25,6 +25,16 @@
             )
         }
 
+        @Test func `a file belongs to the target of the deepest stated folder that holds it`() {
+            let folders = ["": "Root", "Kit/Code": "Kit"]
+            #expect(Fleet.Source.Surface.target(of: "Kit/Code/A.swift", in: folders) == "Kit")
+            #expect(Fleet.Source.Surface.target(of: "Kit/Other.swift", in: folders) == "Root")
+            #expect(Fleet.Source.Surface.target(of: "Sources/Kit/A.swift", in: ["Kit/Code": "Kit"]) == nil)
+            #expect(Fleet.Source.Surface.target(of: "Sources/Kit/A.swift") == "Kit")
+            let upstream = Fleet.Source.Surface.upstream(of: [(path: "Kit/Code/A.swift", text: "import Foundation\n")], in: folders)
+            #expect(upstream.targets == ["Kit"] && upstream.imports == ["Kit": ["Foundation"]])
+        }
+
         @Test(arguments: [
             ("public struct A { public subscript(i: Int) -> Int { get throws { 0 } } }", "Int)"),
             ("public struct A { public subscript(i: Int) -> Int { get throws { 0 } } }", "Int {"),

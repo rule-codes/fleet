@@ -35,7 +35,7 @@
         private static func names(module: Swift::String, package: Swift::String) -> [Swift::String] {
             let words = module.split(separator: " ").map(Swift::String.init)
             let concept = package.split(separator: "-").joined()
-            return Array(Swift::Set([module, words.joined(), words.first ?? module, concept].map { $0.lowercased() }))
+            return Array(Swift::Set(([module, words.joined(), concept] + words.prefix(1)).map { $0.lowercased() }))
         }
 
         func answers(in node: ExtensionDeclSyntax) -> [`Contract Home`.Answer] {

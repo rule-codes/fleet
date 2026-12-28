@@ -7,7 +7,7 @@
 
     extension Fleet.Source.Surface {
         package struct Page {
-            let target: Swift.String?
+            let path: Git.Path
             let walker: Walker
             let tree: Syntax
             let locks: Locks
@@ -18,7 +18,7 @@
                 let tree = Parser.parse(source: text)
                 var walker = Walker()
                 walker.walk(tree.statements, in: .file)
-                self.target = Fleet.Source.Surface.target(of: path)
+                self.path = path
                 self.walker = walker
                 self.tree = Syntax(tree)
                 self.locks = Locks(of: Syntax(tree))
@@ -52,6 +52,7 @@
         ) -> Swift.Bool {
             if Self.filing.contains(rule) { return upstream.files.contains(converter.location(for: tree.position).file) }
             guard line > 0, column > 0 else { return false }
+            let target = Fleet.Source.Surface.target(of: path, in: upstream.folders)
             if rule == "empty target" { return target.map(upstream.targets.contains) == true }
             let position = converter.position(ofLine: line, column: column)
             if Self.locking.contains(rule), let owner = locks.site(at: position) {

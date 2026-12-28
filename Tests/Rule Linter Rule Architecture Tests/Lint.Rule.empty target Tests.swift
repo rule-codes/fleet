@@ -408,5 +408,112 @@
             let uri = Fleet.Repository.Coordinate(name: "uri", kind: .composition)
             #expect(Lint.Rule.`claimed path owner`(in: uri).observe(concept, .warning).findings.count == 1)
         }
+
+        @Test
+        func `controls hold without a repository, and nothing is judged there`() {
+            for rule in [Lint.Rule.`claimed path owner`, Lint.Rule.`claimed path owner`(in: .init(name: "owner"))] {
+                for outcome in rule.outcomes() { #expect(outcome.holds, "\(outcome)") }
+                let parsed = Lint.Source.parsed(from: "public enum Zebra {}", file: "Sources/Owner/A.swift")
+                #expect(rule.observe(parsed, .warning).applicability == .inapplicable)
+            }
+        }
+
+        @Test(arguments: [("Owner.swift", false), ("Sources/Owner Test Support/A.swift", false), ("Sources/Owner/A.swift", true)])
+        func `only a file of a target that is no test support is judged`(file: Swift::String, isJudged: Swift::Bool) {
+            let parsed = Lint.Source.parsed(from: "public enum Zebra {}", file: Lint.Source.Name(file))
+            let observation = Lint.Rule.`claimed path owner`(in: Self.atoms).observe(parsed, .warning)
+            #expect((observation.applicability == .applicable) == isJudged)
+            #expect(observation.findings.count == (isJudged ? 1 : 0))
+        }
+
+        @Test
+        func `the claimed path in any file that is no test support's settles it, and the first public file bears the finding`() throws {
+            func counts(_ claimed: Swift::String, at file: Swift::String) throws -> [Swift::Int] {
+                let fixture = try Lint.Source.Fixture(files: [
+                    "Package.swift": "let package = Package(name: \"owner\", targets: [.target(name: \"Owner\"), .target(name: \"Owner Test Support\", path: \"Support\")])",
+                    "Sources/Owner/A.swift": "enum Hidden {}", "Sources/Owner/B.swift": "public enum Zebra {}", "Sources/Owner/C.swift": "public enum Lion {}", file: claimed,
+                ])
+                return ["A", "B", "C"].map { name in
+                    Lint.Rule.`claimed path owner`(in: Self.atoms).observe(fixture.parsed("Sources/Owner/\(name).swift"), .warning).findings.count
+                }
+            }
+            #expect(try counts("public enum Owner {}", at: "Sources/Owner/D.swift") == [0, 0, 0])
+            #expect(try counts("enum Owner {}", at: "Sources/Owner/D.swift") == [0, 1, 0])
+            #expect(try counts("public enum Owner {}", at: "Support/D.swift") == [0, 1, 0])
+        }
+
+        @Test
+        func `a composition may stand under its standard where the package imports it`() throws {
+            let composition = Fleet.Repository.Coordinate(name: "json", kind: .composition)
+            func count(_ source: Swift::String) -> Swift::Int {
+                Lint.Rule.`claimed path owner`(in: composition).observe(Lint.Source.parsed(from: source, file: "Sources/JSON Coder/A.swift"), .warning).findings.count
+            }
+            let declared = "extension JSON { public struct Coder {} }"
+            #expect(count("import JSON_Standard\n\(declared)") == 0)
+            #expect(count("import JSON\n\(declared)") == 1)
+            var index = Lint.Source.Index()
+            index.imports = ["Sources/JSON Coder/B.swift": [.init(module: "JSON_Standard", clauses: [], line: 1)]]
+            let beside = Lint.Source.parsed(from: declared, file: "Sources/JSON Coder/A.swift", index: index)
+            #expect(Lint.Rule.`claimed path owner`(in: composition).observe(beside, .warning).findings.isEmpty)
+            #expect(count("import Other\n\(declared)") == 1)
+            #expect(architecturePrefixes(of: ["A", "B", "C"]) == [["A", "B", "C"], ["A", "B"], ["A"]])
+            #expect(architecturePrefixes(of: []).isEmpty)
+        }
+    }
+
+    extension `Lint.Rule Tests`.`empty target Tests`.Unit {
+        @Test(arguments: [("A.swift", false), ("Tests/Sources/Owner/A.swift", false), ("Sources/Owner/A.swift", true)])
+        func `without a manifest a file is judged where it lies in a target and in no test`(file: Swift::String, isJudged: Swift::Bool) {
+            let twice = Lint.Source.parsed(from: "public enum A {}\npublic enum A {}", file: Lint.Source.Name(file))
+            #expect(Lint.Rule.`duplicate type path`.observe(twice, .warning).findings.count == (isJudged ? 1 : 0))
+            let empty = Lint.Source.parsed(from: "import B", file: Lint.Source.Name(file))
+            #expect(Lint.Rule.`empty target`.observe(empty, .warning).findings.count == (isJudged ? 1 : 0))
+        }
+
+        @Test
+        func `a file of a test target or of no target is not judged, and a macro shares its type's name`() throws {
+            let source = "public enum Owner {}"
+            let fixture = try Lint.Source.Fixture(files: [
+                "Package.swift": "let package = Package(name: \"owner\", targets: [.target(name: \"Owner\"), .testTarget(name: \"Owner Tests\"), .executableTarget(name: \"A Tool\")])",
+                "Sources/Owner/A.swift": source, "Sources/Owner/B.swift": "@attached(member) public macro Owner() = #externalMacro(module: \"M\", type: \"T\")\nenum Owner {}",
+                "Sources/Owner/C.swift": source, "Sources/A Tool/A.swift": source, "Tests/Owner Tests/A.swift": source, "Other/A.swift": source,
+            ])
+            for file in ["Tests/Owner Tests/A.swift", "Other/A.swift", "Sources/A Tool/A.swift"] {
+                #expect(Lint.Rule.`duplicate type path`.observe(fixture.parsed(file), .warning).applicability == .inapplicable, "\(file)")
+                #expect(Lint.Rule.`empty target`.observe(fixture.parsed(file), .warning).applicability == .inapplicable, "\(file)")
+            }
+            for (file, count) in [("A", 0), ("B", 0), ("C", 1)] {
+                #expect(Lint.Rule.`duplicate type path`.observe(fixture.parsed("Sources/Owner/\(file).swift"), .warning).findings.count == count, "\(file)")
+            }
+        }
+    }
+
+    extension `Lint.Rule Tests`.`top level type owner Tests`.Unit {
+        @Test(arguments: [
+            ("open class Zebra {}", 1), ("public actor Zebra {}", 1), ("class Zebra {}", 0), ("package enum Zebra {}", 0), ("public enum _Zebra {}", 0), ("print(1)", 0),
+            ("public func zebra() {}", 0), ("#if A\npublic enum Zebra {}\n#endif", 1), ("public typealias Zebra = (Int, Int)", 1), ("public typealias Zebra = [Owner]", 1),
+            ("public typealias Ownering = [Owner]", 1),
+            ("public protocol Ownering {}", 0), ("public protocol Ownable {}", 0), ("public protocol Owning {}", 0), ("public enum Owning {}", 1), ("public protocol Zebraing {}", 1),
+            ("public typealias Zebraing = Protocol", 1),
+        ])
+        func `an open or public name that is not the package's is found`(source: Swift::String, count: Swift::Int) {
+            let rule = Lint.Rule.`top level type owner`(in: .init(name: "owner", kind: .atom))
+            #expect(rule.observe(Lint.Source.parsed(from: source, file: "Sources/Owner/A.swift"), .warning).findings.count == count)
+        }
+
+        @Test
+        func `a repository without a kind, a macro target and a test support are not judged`() {
+            func isJudged(_ repository: Fleet.Repository.Coordinate?, _ file: Swift::String) -> Swift::Bool {
+                let rule = Lint.Rule.`top level type owner`(in: repository)
+                for outcome in rule.outcomes() { #expect(outcome.holds, "\(outcome)") }
+                return rule.observe(Lint.Source.parsed(from: "public enum Zebra {}", file: Lint.Source.Name(file)), .warning).applicability == .applicable
+            }
+            let owner = Fleet.Repository.Coordinate(name: "owner", kind: .atom)
+            #expect(isJudged(owner, "Sources/Owner/A.swift"))
+            #expect(!isJudged(nil, "Sources/Owner/A.swift"))
+            #expect(!isJudged(.init(name: "owner"), "Sources/Owner/A.swift"))
+            #expect(!isJudged(.init(name: "owner", kind: .control), "Sources/Owner/A.swift"))
+            for file in ["A.swift", "Sources/Owner Macro/A.swift", "Sources/Owner Macros/A.swift", "Sources/Owner Test Support/A.swift"] { #expect(!isJudged(owner, file)) }
+        }
     }
 #endif

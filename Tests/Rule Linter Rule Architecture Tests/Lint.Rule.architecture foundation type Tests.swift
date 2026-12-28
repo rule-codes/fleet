@@ -42,6 +42,24 @@
             }
         }
 
+        @Test(arguments: [("NS", 0), ("NSa", 0), ("NSlock", 0), ("NSURL", 0), ("NS3D", 0), ("NSUrl", 1), ("Lock", 0)])
+        func `a Foundation class is NS, an upper-case letter and a lower-case one after it`(name: Swift::String, count: Swift::Int) {
+            #expect(Self.findings(in: "let value: \(name)").count == count)
+        }
+
+        @Test(arguments: [
+            ("private class D: NSObject, UITableViewDelegate {}", 0), ("fileprivate final class D: NSObject, UITableViewDelegate {}", 0), ("class D: NSObject, UITableViewDelegate {}", 1),
+            ("private class D: NSObject {}", 1), ("private class D: Base, NSObject {}", 1), ("private protocol D: NSObject, P {}", 1), ("private let d: NSObject", 1),
+            ("private class D: NSLock, P {}", 1), ("private class D: NSObject<Int>, P {}", 1), ("import UIKit\nlet d: NSLock", 0), ("import AppKit\nlet d: NSLock", 1),
+            ("import UIKit\nlet d: Foundation.Data", 1),
+        ])
+        func `in a product a file of an interface framework and the base of a private delegate are allowed`(source: Swift::String, count: Swift::Int) {
+            let rule = Lint.Rule.`architecture foundation type`(frameworks: ["UIKit"])
+            #expect(rule.observe(Lint.Source.parsed(from: source, file: "Sources/Model Core/Model.swift"), .warning).findings.count == count)
+            for outcome in rule.outcomes() { #expect(outcome.holds, "\(outcome)") }
+            for outcome in Lint.Rule.`architecture foundation type`.outcomes() { #expect(outcome.holds, "\(outcome)") }
+        }
+
         @Test
         func `an NS-prefixed class in type position is flagged`() {
             let findings = Self.findings(in: "let lock: NSLock")

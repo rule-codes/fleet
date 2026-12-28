@@ -8,9 +8,10 @@
         static func step(
             _ program: [Swift.String],
             in directory: Swift.String? = nil,
-            until end: Swift.ContinuousClock.Instant
+            until end: Swift.ContinuousClock.Instant,
+            now: () -> Swift.ContinuousClock.Instant = { .now }
         ) async throws(Fleet::Fleet.Error) -> (code: Swift.Int, out: Swift.String, err: Swift.String, late: Swift.Bool) {
-            let left = (end - Swift.ContinuousClock.now).components.seconds
+            let left = (end - now()).components.seconds
             guard left > 0 else { return (124, "", "", true) }
             let path = try directory.map { directory throws(Fleet::Fleet.Error) in try Fleet.Application.Compose.path(directory) }
             #if os(Windows)
@@ -32,19 +33,25 @@
                     throw .process("cannot run \(program.prefix(5).joined(separator: " ")): \(error)")
                 }
             }
-            let code: Swift.Int
-            switch output.status {
-            case .exited(let value): code = Swift.Int(value)
-            case .signaled(let signal), .stopped(let signal): code = 128 + Swift.Int(signal)
-            }
-            let late = (code == 124 || code == 137) && Swift.ContinuousClock.now + .seconds(2) >= end
+            let (code, late) = Self.ended(output.status, left: end - now())
             return (
                 code,
-                Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self),
-                Swift.String(decoding: output.stderr ?? [], as: Swift.UTF8.self),
+                Self.text(output.stdout),
+                Self.text(output.stderr),
                 late
             )
         }
+
+        static func ended(_ status: Process.Status, left: Swift.Duration) -> (code: Swift.Int, late: Swift.Bool) {
+            let code: Swift.Int
+            switch status {
+            case .exited(let value): code = Swift.Int(value)
+            case .signaled(let signal), .stopped(let signal): code = 128 + Swift.Int(signal)
+            }
+            return (code, (code == 124 || code == 137) && left <= .seconds(2))
+        }
+
+        static func text(_ piped: [Swift.UInt8]?) -> Swift.String { Swift.String(decoding: piped ?? [], as: Swift.UTF8.self) }
 
         static let stepWatchdog = """
             t=$1; shift

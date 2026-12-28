@@ -89,12 +89,8 @@
             while let parent = current.parent, parent.is(TryExprSyntax.self) || parent.is(AwaitExprSyntax.self) {
                 current = parent
             }
-            guard let list = current.parent?.as(ExprListSyntax.self),
-                let index = list.firstIndex(where: { Syntax($0) == current })
-            else { return false }
-            let next = list.index(after: index)
-            guard next != list.endIndex else { return false }
-            return list[next].as(BinaryOperatorExprSyntax.self)?.operator.text == "??"
+            let after = current.parent?.as(ExprListSyntax.self)?.drop { Syntax($0) != current }.dropFirst().first
+            return after?.as(BinaryOperatorExprSyntax.self)?.operator.text == "??"
         }
 
         private mutating func find(in body: Syntax, listed: Swift::Set<Swift::String> = []) {
@@ -137,8 +133,7 @@
             if let reference = member.base?.as(DeclReferenceExprSyntax.self), listed.contains(reference.baseName.text) {
                 return true
             }
-            guard let statement = node.arguments.first?.expression else { return false }
-            return listed.contains(Self.root(of: ExprSyntax(statement)))
+            return node.arguments.first.map { listed.contains(Self.root(of: $0.expression)) } == true
         }
 
         private static func root(of expression: ExprSyntax) -> Swift::String {

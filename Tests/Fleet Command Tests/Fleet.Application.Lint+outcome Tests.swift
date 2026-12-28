@@ -276,6 +276,10 @@
             @Test
             func `a fork's own code is measured in the line before the outcome`() async throws {
                 let bench = try await Bench.made(class: "fork")
+                try bench.stage.write(
+                    "// swift-tools-version: 6.4\nimport PackageDescription\nlet package = Package(name: \"lens\", targets: [.target(name: \"Lens\")])\n",
+                    to: "lens/Package.swift"
+                )
                 #expect(try await bench.lint() == 0)
                 #expect(bench.lines.first?.contains("cannot read an upstream's default traits") == true)
                 let line = try #require(bench.lines.dropLast().last)

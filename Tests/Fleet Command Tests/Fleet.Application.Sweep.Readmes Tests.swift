@@ -57,5 +57,53 @@
             #expect(Swift.String(after[4]["detail"]).contains("the generated README was not taken"))
             #expect(Swift.Int(after[4]["README-GENERATED"]) == 1)
         }
+
+        #if !os(Windows)
+            @Test(.timeLimit(.minutes(5)))
+            func `the command says what became of each red README, names its run in the commit and leaves no checkout`() async throws {
+                let stage = try Fleet.Application.Stage()
+                let site = "\(stage.root)/site"
+                let sha = try await Fleet.Application.Sweep.Push.Test.remote("changed", site: site, scratch: "\(stage.root)/scratch")
+                try stage.write("# changed\n", to: "work/readmes/changed.md")
+                try stage.write("left by a run that was stopped\n", to: "work/readmecheckouts/changed/.git/HEAD")
+                try stage.write(
+                    #"{"name":"changed","owner":"rule-codes","sha":"\#(sha)","state":"red","detail":"README-GENERATED 1","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0}"# + "\n",
+                    to: "work/readme-1.jsonl"
+                )
+                let ended = try await stage.run("sweep", "readmes", "--site", "file://\(site)", "--run", "https://run")
+                #expect(ended.out.hasPrefix("rule-codes/changed\tnotrun\tthe generator wrote the README again, as "))
+                let message = try await Fleet.Application.Sweep.Lint.run(["git", "-C", "\(site)/rule-codes/changed", "log", "-1", "--format=%B", "main"]).out
+                #expect(message.hasPrefix("Write README.md again (generated)\n") && message.contains("https://run\n[skip ci]"))
+                #expect(try !stage.exists("work/readmecheckouts"))
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `on GitHub the command says for each organization that no token was given`() async throws {
+                let stage = try Fleet.Application.Stage()
+                try stage.write("", to: "work/readme-1.jsonl")
+                let tokens = ["PUSH_TOKEN_RULE_CODES": "", "PUSH_TOKEN_RULE_INTERFACES": "", "PUSH_TOKEN_RULE_WORKS": "", "HOME": stage.root]
+                let ended = try await stage.run("sweep", "readmes", environment: tokens)
+                #expect(ended.out.split(separator: "\n").count { $0.hasPrefix("::warning::PUSH_TOKEN_RULE_") } == 3)
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a folder that is absent and a line that is no README's are errors`() async throws {
+                let stage = try Fleet.Application.Stage()
+                let absent = try await stage.run("sweep", "readmes", "--work", "absent", exit: 2)
+                #expect(absent.err.hasPrefix("rule codes sweep readmes: "))
+                try stage.write("{}\n", to: "work/readme-1.jsonl")
+                let ended = try await stage.run("sweep", "readmes", exit: 2)
+                #expect(ended.err.contains("a line of readme-1.jsonl is no README's: "))
+                #expect(try !stage.exists("work/readmecheckouts"))
+            }
+        #endif
+
+        @Test
+        func `the commit's message names the workflow run only where there is one`() {
+            let message = Fleet.Application.Sweep.Readmes.message(run: "")
+            #expect(message.hasPrefix("Write README.md again (generated)\n\nWritten by `rule codes readme` of rule "))
+            #expect(message.hasSuffix(", from the interface the sweep read.\n[skip ci]"))
+            #expect(Fleet.Application.Sweep.Readmes.message(run: "https://run").hasSuffix(".\nhttps://run\n[skip ci]"))
+        }
     }
 #endif

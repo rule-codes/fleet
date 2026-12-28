@@ -25,8 +25,11 @@
             text.split(separator: "\n").first { $0.lowercased().contains("swift version") }.map(Swift.String.init) ?? ""
         }
 
-        static func check(_ method: Rule::Rule.Sweep.Method, _ settings: [Swift.String]) -> Swift.String {
-            let listing = Rule.Application.Version.listing
+        static func check(
+            _ method: Rule::Rule.Sweep.Method,
+            _ settings: [Swift.String],
+            listing: Swift.String = Rule.Application.Version.listing
+        ) -> Swift.String {
             let version = listing.isEmpty ? "\(method.rawValue):commit \(Rule.Application.Version.built)" : method.version(listing: listing)
             return (settings + [version]).joined(separator: " ")
         }
@@ -64,7 +67,7 @@
                 found[repository] = pin.map { "\($0.revision)" } ?? "unresolved"
                 guard let pin, let manifest = text(at: "\(checkouts)/\(pin.checkout)/Package.swift") else { continue }
                 next += Sweep::Sweep.Manifests.repositories(namedIn: manifest).filter { name in
-                    Rule::Rule.Repository.Slug(name).map { slug in pins.contains { $0[slug] != nil } } ?? false
+                    Rule::Rule.Repository.Slug(name).flatMap { slug in pins.first { $0[slug] != nil } } != nil
                 }
             }
             return found

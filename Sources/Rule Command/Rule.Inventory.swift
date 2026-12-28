@@ -25,15 +25,14 @@
             _ path: Swift.String,
             from location: Swift.String,
             as subject: Swift.String,
-            option: Swift.String,
-            pause: Swift.Duration = .seconds(5)
+            option: Swift.String
         ) async throws(Rule.Error) -> Swift.String {
             guard path.isEmpty else {
                 return try await Rule.Application.Compose.blocking { () throws(Rule.Error) in
                     try Rule.Composition.text(at: try Rule.Application.Compose.path(path))
                 }
             }
-            return try await Self.retrying(subject, from: location, option: option, pause: pause) { () async throws(Rule.Error) in
+            return try await Self.retrying(subject, from: location, option: option) { () async throws(Rule.Error) in
                 try await Rule.Application.Compose.blocking { () throws(Rule.Error) in try Self.attempt(location) }
             }
         }
@@ -55,8 +54,8 @@
             guard case .exited(let status) = output.status else {
                 return (nil, "curl ended \(output.status)", false)
             }
-            guard status != 0 else { return (Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self), "", false) }
-            let said = Swift.String(decoding: output.stderr ?? [], as: Swift.UTF8.self)
+            guard status != 0 else { return (output.output, "", false) }
+            let said = output.error
                 .split(whereSeparator: \.isNewline).joined(separator: " ")
             return (nil, "curl ended \(output.status)" + (said.isEmpty ? "" : ": \(said)"), Self.transient(status: status, said: said))
         }
@@ -80,24 +79,23 @@
             _ subject: Swift.String,
             from location: Swift.String,
             option: Swift.String,
-            attempts: Swift.Int = attempts,
-            pause: Swift.Duration,
+            waits: [Swift.Duration] = [.seconds(5), .seconds(10), .seconds(15)],
             clock: some Swift.Clock<Swift.Duration> = Swift.ContinuousClock(),
             _ attempt: () async throws(Rule.Error) -> (text: Swift.String?, said: Swift.String, again: Swift.Bool)
         ) async throws(Rule.Error) -> Swift.String {
-            var said = ""
+            var left = Swift.ArraySlice(waits)
             var tried = 0
-            while tried < Swift.max(attempts, 1) {
+            while true {
                 tried += 1
                 let answer = try await attempt()
                 if let text = answer.text { return text }
-                said = answer.said
-                guard answer.again, tried < attempts else { break }
-                do { try await clock.sleep(for: pause * tried) } catch {}
+                guard answer.again, let wait = left.popFirst() else {
+                    throw .unmeasured(
+                        "cannot read \(subject) from \(location) (\(tried) of \(waits.count + 1) attempts): \(answer.said); give a copy with \(option) <path>"
+                    )
+                }
+                do { try await clock.sleep(for: wait) } catch {}
             }
-            throw .unmeasured(
-                "cannot read \(subject) from \(location) (\(tried) of \(attempts) attempts): \(said); give a copy with \(option) <path>"
-            )
         }
     }
 #endif

@@ -77,7 +77,7 @@
                     for name in kind.packages {
                         let pinned = "\(into)/\(kind == .reports ? "reportpinned" : "pinned")/\(name)"
                         Rule.Application.Sweep.remove(pinned)
-                        let end = Swift.ContinuousClock.now.advanced(by: .seconds(120))
+                        let end = Swift.ContinuousClock.now + .seconds(120)
                         let cloned = try await Rule.Application.Sweep.step(["git", "clone", "-q", "\(into)/\(fleet)/\(name)", pinned], until: end)
                         guard cloned.code == 0 else { throw .process("git could not copy \(name): \(cloned.err)") }
                     }
@@ -102,7 +102,7 @@
         ) async throws(Rule::Rule.Error) -> Swift.String {
             Rule.Application.Sweep.remove(root)
             try Rule.Application.Compose.make(root)
-            let end = Swift.ContinuousClock.now.advanced(by: .seconds(120))
+            let end = Swift.ContinuousClock.now + .seconds(120)
             func git(_ command: [Swift.String]) async throws(Rule::Rule.Error) -> Swift.String {
                 let ran = try await Rule.Application.Sweep.step(
                     ["git", "-C", root, "-c", "user.name=rule", "-c", "user.email=rule@rule.codes"] + command,

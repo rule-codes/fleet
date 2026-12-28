@@ -48,7 +48,8 @@
             for platform in try Rule.Application.Sweep.Graph.entries(of: folder).sorted() where !platform.hasPrefix(".") {
                 for file in try Rule.Application.Sweep.Graph.entries(of: "\(folder)/\(platform)").sorted() where file.hasSuffix("-\(id).json") {
                     let record = "\(folder)/\(platform)/\(file)"
-                    let members = (try Rule.Application.Sweep.read(record).object ?? []).filter { $0.key != "list" }.map { ($0.key, $0.value) }
+                    guard let object = try Rule.Application.Sweep.read(record).object else { throw .configuration("\(record) is no record") }
+                    let members = object.filter { $0.key != "list" }.map { ($0.key, $0.value) }
                     try Rule.Application.Compose.write(JSON.object([("list", .string(list.digest.hex))] + members).serialize() + "\n", at: record)
                     named += 1
                 }

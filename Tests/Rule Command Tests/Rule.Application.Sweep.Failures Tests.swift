@@ -34,6 +34,33 @@
                 let lines = Rule.Application.Sweep.Failures.lines("a\r\nFatal error: x\r\n1\r\n2\r\n3\r\n4\r\nCrash\r\n5")
                 #expect(lines == ["Fatal error: x", "1", "2", "3", "Crash", "5"])
             }
+
+            #if !os(Windows)
+                @Test(.timeLimit(.minutes(5)))
+                func `each log at any depth that names a failure is one group, and a named one is shown whole`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    try stage.write("a\nFatal error: x\nb", to: "logs/deep/one.log")
+                    try stage.write("all is well", to: "logs/two.log")
+                    try stage.write("Fatal error: y", to: "logs/three.txt")
+                    let failing = "::group::Failing tests: logs/deep/one.log\nFatal error: x\nb\n::endgroup::\n"
+                    #expect(try await stage.run("sweep", "failures", "logs", "none").out == failing + "Logs with failing tests: 1\n")
+                    #expect(
+                        try await stage.run("sweep", "failures", "--whole", "two three", "logs").out
+                            == failing + "::group::logs/three.txt\nFatal error: y\n::endgroup::\n::group::logs/two.log\nall is well\n::endgroup::\nLogs with failing tests: 1\n"
+                    )
+                    let long = Swift.String(repeating: "x", count: 401)
+                    try stage.write(long, to: "long/three")
+                    #expect(try await stage.run("sweep", "failures", "--whole", "three", "long").out == "::group::long/three\n\(long.dropLast())\n::endgroup::\nLogs with failing tests: 0\n")
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a log that cannot be read ends with the status 2`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    let made = try await Rule.Application.Sweep.Lint.run(["sh", "-c", "mkdir \"$1/logs\" && ln -s none \"$1/logs/a.log\"", "sh", stage.root])
+                    try #require(made.code == 0)
+                    #expect(try await stage.run("sweep", "failures", "logs", exit: 2).err.hasPrefix("rule codes sweep failures: "))
+                }
+            #endif
         }
     }
 #endif

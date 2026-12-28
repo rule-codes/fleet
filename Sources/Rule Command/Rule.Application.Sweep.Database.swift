@@ -64,33 +64,39 @@
         }
 
         package mutating func run() async throws(Rule::Rule.Error) {
+            let code: Swift.Int32
             do throws(Rule::Rule.Error) {
-                guard !image.isEmpty, let user = Environment.read("POSTGRES_USER"), let name = Environment.read("POSTGRES_DB") else {
-                    throw .configuration("--image, POSTGRES_USER and POSTGRES_DB are needed")
-                }
-                var folder = ""
-                if !tls.isEmpty {
-                    try Rule.Application.Compose.make(tls)
-                    folder = try Rule.Application.Conformances.absolute(tls)
-                    for command in Self.certificate(in: folder) { try await Self.need(command) }
-                    try Self.export("POSTGRES_TLS_CA=\(folder)/server.crt")
-                }
-                try await Self.need(Self.docker(image: image, tls: folder, hasPassword: Environment.read("POSTGRES_PASSWORD")?.isEmpty == false))
-                for _ in 0..<60 {
-                    let asked = try await Rule.Application.Sweep.Lint.run(["docker", "exec", "database", "pg_isready", "-h", "localhost", "-U", user, "-d", name])
-                    if asked.code == 0 {
-                        print("The database answers")
-                        return
-                    }
-                    do { try await Swift.ContinuousClock().sleep(for: .seconds(1)) } catch {}
-                }
+                code = try await start()
             } catch {
                 Console.Output.error("rule codes sweep database: \(error)\n")
-                Process.Exit.normal(2)
+                code = 2
+            }
+            Process.Exit.normal(code)
+        }
+
+        func start(clock: some Swift.Clock<Swift.Duration> = Swift.ContinuousClock()) async throws(Rule::Rule.Error) -> Swift.Int32 {
+            guard !image.isEmpty, let user = Environment.read("POSTGRES_USER"), let name = Environment.read("POSTGRES_DB") else {
+                throw .configuration("--image, POSTGRES_USER and POSTGRES_DB are needed")
+            }
+            var folder = ""
+            if !tls.isEmpty {
+                try Rule.Application.Compose.make(tls)
+                folder = try Rule.Application.Conformances.absolute(tls)
+                for command in Self.certificate(in: folder) { try await Self.need(command) }
+                try Self.export("POSTGRES_TLS_CA=\(folder)/server.crt")
+            }
+            try await Self.need(Self.docker(image: image, tls: folder, hasPassword: Environment.read("POSTGRES_PASSWORD")?.isEmpty == false))
+            for _ in 0..<60 {
+                let asked = try await Rule.Application.Sweep.Lint.run(["docker", "exec", "database", "pg_isready", "-h", "localhost", "-U", user, "-d", name])
+                if asked.code == 0 {
+                    print("The database answers")
+                    return 0
+                }
+                do { try await clock.sleep(for: .seconds(1)) } catch {}
             }
             _ = try await Rule.Application.Sweep.Build.spawn(["docker", "logs", "database"])
             Console.Output.error("rule codes sweep database: the server did not answer within a minute\n")
-            Process.Exit.normal(1)
+            return 1
         }
 
         private static func need(_ command: [Swift.String]) async throws(Rule::Rule.Error) {

@@ -1,6 +1,7 @@
 #if Command
     import Environment
     import JSON
+    import NIST_FIPS_180
     import Rule
     import Rule_Sweep
     import Testing

@@ -1,0 +1,139 @@
+#if Command && !os(Windows)
+    import JSON
+    import Rule
+    import Rule_Composition
+    import Rule_Sweep
+    import Testing
+
+    @testable import Rule_Command
+
+    extension Rule.Application.Sweep.Fetch {
+        @Suite(.timeLimit(.minutes(5))) struct Test {
+            static func manifest(_ name: Swift.String, taking others: Swift.String...) -> Swift.String {
+                let taken = others.map { ".package(url: \"https://github.com/\($0)\", branch: \"main\")" }.joined(separator: ", ")
+                return "// swift-tools-version: 6.4\nimport PackageDescription\nlet package = Package(name: \"\(name)\", dependencies: [\(taken)])\n"
+            }
+
+            static func stage(_ packages: [Swift.String: Swift.String]) async throws -> Rule.Application.Stage {
+                let stage = try Rule.Application.Stage()
+                var heads: [Rule.Application.Sweep.Heads.Entry] = []
+                for (name, manifest) in packages {
+                    try stage.write(manifest, to: "origin/rule-codes/\(name)/Package.swift")
+                    heads.append(.init(name: name, owner: "rule-codes", sha: try await stage.repository("origin/rule-codes/\(name)")))
+                }
+                try stage.write(Rule.Application.Sweep.Heads.text(heads), to: "work/heads.json")
+                try stage.write(#"{"placement": [{"repository": "rule-codes/core", "class": "atom", "platforms": ["linux"], "embedded-target": "Core"}]}"#, to: "placement.json")
+                try stage.write(#"{"entries": []}"#, to: "packages.json")
+                try stage.write(#"{"roles": []}"#, to: "roles.json")
+                try stage.tool(
+                    "curl",
+                    """
+                    for last; do :; done
+                    case "$last" in
+                      *rule.codes/*) cat "\(stage.root)/${last##*/}";;
+                      */old-*) printf 'page\\nhttps://github.com/rule-codes/core';;
+                      */hidden) echo 'curl: (22) The requested URL returned error: 404' >&2; exit 22;;
+                      */silent) ;;
+                      *) echo 'curl: (3) no address' >&2; exit 3;;
+                    esac
+                    """
+                )
+                return stage
+            }
+
+            static func run(_ stage: Rule.Application.Stage, _ options: Swift.String..., exit code: Swift.Int32 = 0) async throws -> Rule.Application.Stage.Ended {
+                try await stage.run(["sweep", "fetch"] + options, exit: code, environment: stage.redirected)
+            }
+
+            @Test
+            func `every repository of the heads is fetched, or those named, and one the heads do not hold is refused`() async throws {
+                let stage = try await Self.stage(["app": Self.manifest("app"), "core": Self.manifest("core")])
+                #expect(try await Self.run(stage, "app").out == "fetched 1 of 1 repositories\n")
+                #expect(try !stage.exists("fleet/core"))
+                let every = try await Self.run(stage)
+                #expect(every.out == "fetched 2 of 2 repositories\n")
+                #expect(try stage.text("fleet/core/Package.swift") == Self.manifest("core"))
+                try stage.write("[]", to: "none.json")
+                let none = try await Self.run(stage, "--heads", "none.json", "--into", "empty", "--graph", "none-graph.json")
+                #expect(none.out == "fetched 0 of 0 repositories\ngraph of 0 repositories\n")
+                #expect(try stage.exists("empty"))
+                try stage.write("", to: "calls")
+                #expect(try stage.calls.isEmpty)
+                let refused = try await Self.run(stage, "app", "gone", "--graph", "graph.json", exit: 1)
+                #expect(refused.err == "gone: the heads do not name it\n")
+                #expect(refused.out == "fetched 1 of 2 repositories\n")
+                #expect(try !stage.exists("graph.json"))
+            }
+
+            @Test
+            func `the inventory, the roles and the graph are kept in their files`() async throws {
+                let stage = try await Self.stage(["app": Self.manifest("app", taking: "rule-codes/core", "apple/swift-log"), "core": Self.manifest("core")])
+                try stage.write("struct App {}\n", to: "origin/rule-codes/app/Sources/App/App.swift")
+                let ended = try await Self.run(stage, "--inventory", "inventory.json", "--roles", "kept-roles.json", "--graph", "graph.json")
+                #expect(ended.out == "fetched 2 of 2 repositories\ngraph of 2 repositories\n")
+                #expect(try stage.text("inventory.json").contains("rule-codes/core"))
+                #expect(try stage.text("kept-roles.json") == stage.text("roles.json"))
+                let nodes = try #require(try JSON.parse(stage.text("graph.json")).array).map(Rule.Composition.Plan.Node.init(json:))
+                #expect(nodes.map(\.name) == ["app", "core"])
+                #expect(nodes.map(\.dependencies) == [["core"], []])
+                #expect(nodes.map(\.platforms) == [[], ["linux"]])
+                #expect(nodes.map(\.target) == ["", "Core"])
+
+                try stage.write("", to: "calls")
+                _ = try await Self.run(stage, "--inventory", "again.json")
+                #expect(try stage.text("again.json") == stage.text("inventory.json"))
+                #expect(try stage.calls.allSatisfy { !$0.contains("roles.json") })
+                try stage.write("", to: "calls")
+                _ = try await Self.run(stage, "--roles", "again-roles.json")
+                #expect(try stage.calls.count == 1)
+            }
+
+            @Test
+            func `a former name is written in the heads, and a taker of what GitHub does not show is marked and named`() async throws {
+                let stage = try await Self.stage([
+                    "app": Self.manifest("app", taking: "rule-codes/old-core", "rule-codes/old-seed"), "core": Self.manifest("core"),
+                    "shy": Self.manifest("shy", taking: "rule-codes/hidden"), "above": Self.manifest("above", taking: "rule-codes/shy"),
+                    "beside": Self.manifest("beside", taking: "rule-codes/shy"), "top": Self.manifest("top", taking: "rule-codes/above", "rule-codes/beside"),
+                    "odd": Self.manifest("odd", taking: "rule-codes/silent", "rule-codes/lost"),
+                ])
+                let ended = try await Self.run(stage, "--graph", "graph.json")
+                #expect(ended.out.contains("\nrule-codes/old-core is now rule-codes/core\nrule-codes/old-seed is now rule-codes/core\n"))
+                #expect(ended.out.contains("\nnot measured here, for each takes \(Rule.Sweep.Outage.unreadable): above, beside, shy, top\n"))
+                #expect(ended.out.contains("::warning::a repository of the fleet that the heads do not hold is taken by odd\n"))
+                #expect(ended.out.hasSuffix("\ngraph of 7 repositories\n"))
+                let heads = try #require(try JSON.parse(stage.text("work/heads.json")).array)
+                #expect(heads.filter { Swift.Bool($0["unreadable"]) == true }.map { Swift.String($0["name"]) }.sorted() == ["above", "beside", "shy", "top"])
+                #expect(heads.filter { $0["former"].array != nil }.map { Swift.String($0["name"]) } == ["core"])
+                let nodes = try #require(try JSON.parse(stage.text("graph.json")).array).map(Rule.Composition.Plan.Node.init(json:))
+                #expect(nodes.first { $0.name == "app" }?.dependencies == ["core"])
+            }
+
+            @Test
+            func `a list that lacks a package one of its own takes is refused`() async throws {
+                let stage = try await Self.stage(["app": Self.manifest("app", taking: "rule-codes/lost")])
+                let sha = Swift.String(repeating: "a", count: 40)
+                try stage.write(#"[{"name": "app", "sha": "\#(sha)", "role": "row"}]"#, to: "work/list.json")
+                let refused = try await Self.run(stage, "--graph", "graph.json", exit: 2)
+                #expect(refused.err.contains("the list does not hold every package of the fleet that its packages take: app takes rule-codes/lost"))
+                #expect(try !stage.exists("graph.json"))
+                try stage.write(Self.manifest("app"), to: "fleet/app/Package.swift")
+                #expect(try await Self.run(stage, "--graph", "graph.json").out.hasSuffix("graph of 1 repositories\n"))
+            }
+
+            @Test
+            func `heads that are no list, and a head that is no object, are left as they are`() throws {
+                let core = try #require(Rule.Repository.Slug("rule-codes/core"))
+                for text in ["{}", #"["core"]"#] {
+                    let heads = try JSON.parse(text)
+                    #expect(Rule.Application.Sweep.Fetch.marking(heads, unreadable: ["core", ""]) == heads)
+                    #expect(Rule.Application.Sweep.Fetch.naming(heads, former: ["rule-codes/old": core]) == heads)
+                }
+            }
+
+            @Test
+            func `heads that cannot be read end with the status 2`() async throws {
+                #expect(try await Self.run(try Rule.Application.Stage(), exit: 2).err.hasPrefix("rule codes sweep fetch: "))
+            }
+        }
+    }
+#endif

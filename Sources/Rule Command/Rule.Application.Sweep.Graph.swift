@@ -181,20 +181,11 @@
         }
 
         static func swiftFiles(in root: Swift.String) throws(Rule::Rule.Error) -> Swift.Int {
-            var count = 0
-            for directory in ["Sources", "Tests"] {
-                let path = try Rule.Application.Compose.path("\(root)/\(directory)")
-                guard File(path).stat.isDirectory else { continue }
-                do throws(File.Directory.Walk.Error) {
-                    try File.Directory(path).walk.files { file in
-                        if "\(file.path)".hasSuffix(".swift") { count += 1 }
-                        return .continue
-                    }
-                } catch {
-                    throw .filesystem("cannot list \(path): \(error)")
-                }
+            var files: [Swift.String] = []
+            for directory in ["Sources", "Tests"] where File(try Rule.Application.Compose.path("\(root)/\(directory)")).stat.isDirectory {
+                files += try Rule.Application.Allocations.files(under: "\(root)/\(directory)") { $0.hasSuffix(".swift") }
             }
-            return count
+            return files.count
         }
     }
 #endif

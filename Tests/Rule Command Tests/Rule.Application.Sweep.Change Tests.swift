@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import Command
     import Git
     import JSON
     import NIST_FIPS_180
@@ -7,6 +8,7 @@
     import Rule_Sweep
     import Sweep
     import Testing
+    import Version
 
     @testable import Rule_Command
 
@@ -119,6 +121,92 @@
             #expect(try list(0, 0).changes(to: list(1, 1)).map(\.before.name) == ["core", "leaf"])
             #expect(throws: Rule::Rule.Error.self) { try list(0, 0).changes(to: list(0, 0)) }
             #expect(throws: Rule::Rule.Error.self) { try list(0, 0).changes(to: list(1, 0, name: "dart")) }
+        }
+
+        @Test
+        func `each option names its folder or commit`() throws {
+            let options = ["leaf", "--before", "b", "--after", "a", "--work", "w", "--fleet", "f", "--sweeps", "s", "--also", "x 1 2", "--also", "y 3 4"]
+            let command = try Command.parse(Rule.Application.Sweep.Change.self, from: options, initial: .init())
+            #expect([command.repository, command.before, command.after, command.work, command.fleet, command.sweeps] == ["leaf", "b", "a", "w", "f", "s"])
+            #expect(command.also == ["x 1 2", "y 3 4"])
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `the two lists are kept by their digests, with a dependent that cannot be read as a row, and the output names them`() async throws {
+            let stage = try Rule.Application.Stage()
+            var heads: [Swift.String] = []
+            typealias Outside = Rule.Application.Sweep.Outside.Test
+            try await Outside.release("1.0.0", of: "log", in: "\(stage.root)/origin/acme")
+            func fleet(_ name: Swift.String) -> Swift.String { ".package(url: \"https://github.com/rule-codes/\(name)\", branch: \"main\")" }
+            let taken = [
+                ("app", [fleet("core"), fleet("side")]), ("core", [fleet("leaf"), ".package(url: \"file://\(stage.root)/origin/acme/log\", from: \"1.0.0\")"]), ("leaf", []), ("side", []),
+            ]
+            for (name, dependencies) in taken {
+                let sha = try await Outside.package(name, taking: dependencies, in: "\(stage.root)/origin/rule-codes")
+                heads.append(#"{"name": "\#(name)", "sha": "\#(sha)"}"#)
+            }
+            let zeroes = Swift.String(repeating: "0", count: 40)
+            heads.append(#"{"name": "hidden", "sha": "\#(zeroes)", "owner": "rule-works", "unreadable": true}"#)
+            try stage.write("[\(heads.joined(separator: ","))]", to: "work/heads.json")
+            try stage.write(
+                """
+                [{"name": "app", "nested": ["core"], "deps": ["side"]}, {"name": "side"}, {"name": "core", "deps": ["leaf"]}, {"name": "hidden", "deps": ["core", "unlisted"]}, {"name": "leaf"}]
+                """,
+                to: "work/graph.json"
+            )
+            let before = try Rule.Application.Sweep.heads("\(stage.root)/work/heads.json")["leaf"]?.sha ?? ""
+            let after = try await Listings.move("leaf", in: stage.root).description
+            func run(_ options: Swift.String..., exit code: Swift.Int32 = 0) async throws -> Rule.Application.Stage.Ended {
+                try await stage.run(["sweep", "change"] + options, exit: code, environment: stage.redirected)
+            }
+
+            let ended = try await run("leaf", "--before", before, "--after", after)
+            let lines = ended.out.split(separator: "\n").map(Swift.String.init)
+            #expect(lines.first == "dependents: app, core, hidden")
+            #expect(lines.last == "dependents=3")
+            let digests = lines.dropFirst().prefix(2).compactMap { $0.split(separator: "=").last.map(Swift.String.init) }
+            #expect(lines.dropFirst().prefix(2).map { $0.prefix { $0 != "=" } } == ["before", "after"])
+            for (digest, sha) in zip(digests, [before, after]) {
+                let list = try Rule::Rule.Sweep.List(json: stage.text("work/sweeps/lists/\(digest).json"))
+                #expect(list.digest == digest)
+                #expect(list.entries.first { $0.name == "leaf" }?.sha.description == sha)
+                #expect(list.entries.first { $0.name == "rule-works/hidden" }?.role == .row)
+                #expect(list.entries.first { $0.name == "side" }?.role == .outside)
+                #expect(list.entries.first { $0.name == "acme/log" }?.version?.description == "1.0.0")
+            }
+
+            #expect(try await run("app", "--before", before, "--after", after).out == "no package takes app\nbefore=\nafter=\ndependents=0\n")
+            #expect(try await run("leaf", "--before", before, "--after", before, exit: 2).err.contains("--before and --after of leaf are one commit"))
+            for (also, reason) in [("core \(before)", "--also \"core \(before)\" is not"), ("rule-codes/leaf \(after) \(before)", "leaf is changed twice"), ("core 1 1", "of core are one commit")] {
+                #expect(try await run("leaf", "--before", before, "--after", after, "--also", also, exit: 2).err.contains(reason))
+            }
+            for name in ["gone", "acme/leaf", "/"] {
+                #expect(try await run(name, "--before", before, "--after", after, exit: 2).err.contains("the heads hold no repository \(name)"))
+            }
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `a head that is no commit is refused by its name`() async throws {
+            let work = try Listings.folder()
+            defer { Rule.Application.Sweep.remove(work) }
+            let before = try await Listings.Form.package("leaf", taking: "", in: "\(work)/origin/rule-codes")
+            let after = try await Listings.move("leaf", in: work).description
+            try Rule.Application.Compose.write(
+                #"[{"name": "leaf", "sha": "\#(before)"}, {"name": "app", "sha": "x", "unreadable": true}]"#,
+                at: "\(work)/heads.json"
+            )
+            try Rule.Application.Compose.write(#"[{"name": "leaf"}, {"name": "app", "deps": ["leaf"]}]"#, at: "\(work)/graph.json")
+            var command = Rule.Application.Sweep.Change()
+            command.repository = "leaf"
+            command.before = before
+            command.after = after
+            command.work = work
+            command.fleet = "\(work)/fleet"
+            await #expect {
+                try await command.lists(site: "\(work)/origin")
+            } throws: {
+                "\($0)".contains("\"x\" is no commit of app")
+            }
         }
     }
 #endif

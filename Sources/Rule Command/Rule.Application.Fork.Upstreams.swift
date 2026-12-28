@@ -95,7 +95,7 @@
         static func rows(_ text: Swift.String) -> [Rule.Application.Fork.Grew.Row] {
             text.split(separator: "\n").compactMap { line in
                 let words = line.split(separator: " ").map(Swift.String.init)
-                guard words.count == 3 || words.count == 4 else { return nil }
+                guard words.count >= 3, words.count <= 4 else { return nil }
                 return .init(repository: words[0], matches: words[1], latest: words[2], upstream: words.count == 4 ? words[3] : "")
             }
         }
@@ -103,9 +103,8 @@
         static func clone(_ repository: Swift.String, to directory: Swift.String) throws(Rule::Rule.Error) {
             Rule.Application.Sweep.remove(directory)
             let path = try Rule.Application.Compose.path(directory)
-            guard let branch = Git.Branch(rawValue: "main") else { throw .repository("main is not a name Git takes for a branch") }
             do throws(Git.Client.Error) {
-                try Git.Client().clone("https://github.com/\(repository)", branch: branch, depth: .one, to: path)
+                try Git.Client().clone("https://github.com/\(repository)", branch: "main", depth: .one, to: path)
             } catch {
                 throw .repository("cannot clone \(repository): \(error)")
             }

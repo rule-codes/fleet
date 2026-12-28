@@ -108,7 +108,10 @@
             var members: [Swift.String: Rule::Rule.Composition.Member] = [:]
             let locations = groups.flatMap(\.locations)
             for (location, member) in zip(locations, await Self.members(at: locations.map { "\(root)/\($0)" })) {
-                members[location] = try member.get()
+                switch member {
+                case .success(let member): members[location] = member
+                case .failure(let error): throw error
+                }
             }
             let resolved = try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in try Self.resolved(name, in: derived) }
             if resolved == nil {
@@ -137,7 +140,7 @@
                 }
                 return (made, files)
             }
-            outcome.members = made.groups.reduce(0) { $0 + $1.locations.count }
+            outcome.members = made.groups.flatMap(\.locations).count
             outcome.builds = made.builds.count
             outcome.tests = made.tests.count
             outcome.files = files

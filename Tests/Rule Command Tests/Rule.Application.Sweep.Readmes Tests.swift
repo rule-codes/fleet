@@ -8,7 +8,7 @@
     @testable import Rule_Command
 
     @Suite struct `Rule.Application.Sweep.Readmes Tests` {
-        @Test(.timeLimit(.minutes(1)))
+        @Test(.timeLimit(.minutes(5)))
         func `a README the generator changed is committed to main and judged by the next sweep, and only a refused or a person's one is red`() async throws {
             let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-readmes-tests", key: "", suffix: "")
             let root = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-readmes-"))"

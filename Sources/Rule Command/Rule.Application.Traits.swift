@@ -51,12 +51,7 @@
         }
 
         package mutating func run() async throws(Rule::Rule.Error) {
-            let root: File.Path
-            do throws(File.System.Canonical.Error) {
-                root = try File.System.Canonical.resolve(".")
-            } catch {
-                throw .filesystem("cannot resolve the current directory: \(error)")
-            }
+            let root = try Rule.Application.Rename.resolved(".")
             let manifest = root / File.Path.Component(unchecked: "Package.swift")
             guard File(manifest).stat.isFile else {
                 throw .configuration("run it in a package directory; \(root) has no Package.swift")
@@ -85,11 +80,7 @@
             let (written, lines) = try Self.repaired(text, census: answer, package: package)
             if written != text {
                 try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in
-                    do throws(File.System.Write.Atomic.Error) {
-                        try File(manifest).write.atomic(written)
-                    } catch {
-                        throw .filesystem("cannot write \(manifest): \(error)")
-                    }
+                    try Rule.Application.Compose.write(written, at: "\(manifest)")
                 }
             }
             for line in lines { print(line) }

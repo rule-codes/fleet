@@ -128,6 +128,105 @@
             try pinned.unpin(root)
             #expect(!File.System.Stat.exists(at: File.Path("\(root)/Tests/\(Rule.Application.Sweep.Pinned.file)")))
         }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `the versions of a list stand beside a package and its tests while it is pinned, and its own pin files come back`() async throws {
+            let stage = try Rule.Application.Stage()
+            for file in ["Package.swift", "Tests/Package.swift", "Tests/Package.resolved"] { try stage.write("own \(file)\n", to: "top/\(file)") }
+            _ = try await stage.repository("top")
+            let leaf = "\(stage.root)/origin/acme"
+            let sha = try await `Rule.Application.Sweep.Form Tests`.package("leaf", taking: "", in: leaf)
+            let pinned = Rule.Application.Sweep.Pinned(
+                heads: ["leaf": .init(sha: sha, owner: "acme")],
+                graph: [:],
+                directory: "\(stage.root)/pinned",
+                versions: "versions\n"
+            )
+            let root = "\(stage.root)/top"
+            try await pinned.pin(root, to: ["leaf", "unlisted"], released: false, site: "\(stage.root)/origin")
+            for package in ["top", "top/Tests"] {
+                #expect(try stage.text("\(package)/.swiftpm/configuration/mirrors.json").contains("https://github.com/acme/leaf"))
+                #expect(try stage.text("\(package)/.swiftpm/configuration/versions.json") == "versions\n")
+                #expect(try stage.text("\(package)/Package.resolved") == "versions\n")
+            }
+            #expect(try stage.text("pinned/leaf/Package.swift") == stage.text("origin/acme/leaf/Package.swift"))
+            #expect(try stage.text("top/Package.swift") == "own Package.swift\n")
+
+            try pinned.unpin(root)
+            #expect(try !stage.exists("top/Package.resolved"))
+            #expect(try stage.text("top/Tests/Package.resolved") == "own Tests/Package.resolved\n")
+            for package in ["top", "top/Tests"] {
+                #expect(try !stage.exists("\(package)/.swiftpm/configuration/mirrors.json"))
+                #expect(try !stage.exists("\(package)/.swiftpm/configuration/versions.json"))
+            }
+
+            try stage.write("kept\n", to: "top/Package.resolved")
+            try Rule.Application.Sweep.Pinned(heads: [:], graph: [:], directory: "").unpin(root)
+            #expect(try stage.text("top/Package.resolved") == "kept\n")
+            #expect {
+                try pinned.unpin("\(stage.root)/pinned")
+            } throws: {
+                "\($0)".contains("cannot put Package.resolved of \(stage.root)/pinned back: ")
+            }
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `a checkout is judged by the mirror it came from, and one that is no repository stands at no commit`() async throws {
+            let stage = try Rule.Application.Stage()
+            try stage.write("a\n", to: "checkouts/leaf/file")
+            let taken = try await stage.repository("checkouts/leaf")
+            try stage.write("b\n", to: "mirrors/leaf/file")
+            let mirror = try await stage.repository("mirrors/leaf")
+            let heads: [Swift.String: Rule.Application.Sweep.Head] = ["leaf": .init(sha: taken), "loose": .init(sha: taken)]
+            func mismatch(mirrors: Swift.String = "") throws -> Swift.String? {
+                try Rule.Application.Sweep.Pinned.mismatch(in: "\(stage.root)/checkouts", at: heads, mirrors: mirrors)
+            }
+            #expect(try mismatch() == nil)
+            #expect(try mismatch(mirrors: "\(stage.root)/mirrors") == "leaf is at \(taken.prefix(7)), not \(mirror.prefix(7))")
+            #expect(try mismatch(mirrors: "\(stage.root)/none") == nil)
+            try stage.write("", to: "mirrors/leaf/.git/HEAD")
+            #expect(try mismatch(mirrors: "\(stage.root)/mirrors") == nil)
+            try stage.write("x\n", to: "checkouts/unlisted/file")
+            #expect(try mismatch() == nil)
+            try stage.write("{}", to: "workspace-state.json")
+            #expect(try mismatch() == nil)
+            let state = #"{"object": {"dependencies": [{"subpath": "leaf"}, {"packageRef": {"location": "https://github.com/apple/leaf"}}]}}"#
+            try stage.write(state, to: "workspace-state.json")
+            try stage.write("", to: "checkouts/leaf/.git/HEAD")
+            #expect(try mismatch() == "leaf is at , not \(taken.prefix(7))")
+            #expect(try Rule.Application.Sweep.Pinned.mismatch(in: "\(stage.root)/none", at: heads) == nil)
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `a package that is pinned in the release form takes a renamed dependency by its present name`() async throws {
+            let stage = try Rule.Application.Stage()
+            try stage.write(Self.manifest("top", target: "Top", dependency: ".package(url: \"https://github.com/rule-codes/old\", branch: \"main\")"), to: "top/Package.swift")
+            let sha = try await `Rule.Application.Sweep.Form Tests`.package("leaf", taking: "", in: "\(stage.root)/origin/rule-codes")
+            let heads = ["leaf": Rule.Application.Sweep.Head(sha: sha, former: ["rule-codes/old"])]
+            let pinned = Rule.Application.Sweep.Pinned(heads: heads, graph: [:], directory: "\(stage.root)/pinned")
+            try await pinned.pin("\(stage.root)/top", to: ["leaf"], released: false, site: "\(stage.root)/origin")
+            #expect(try stage.text("top/Package.swift").contains("https://github.com/rule-codes/old\""))
+            try await pinned.pin("\(stage.root)/top", to: ["leaf"], site: "\(stage.root)/origin")
+            #expect(try stage.text("top/Package.swift").contains("https://github.com/rule-codes/leaf\""))
+        }
+
+        @Test
+        func `the environment names the mirrors only where there are some`() {
+            let variable = Rule.Application.Sweep.Pinned.variable
+            #expect(Rule.Application.Sweep.Pinned.environment(naming: File.Path("/m/mirrors.json"))[variable] == "/m/mirrors.json")
+            #expect(Rule.Application.Sweep.Pinned.environment(naming: nil)[variable] == nil)
+        }
+
+        @Test
+        func `an address that ends with a slash names the same repository`() async throws {
+            let stage = try Rule.Application.Stage()
+            try stage.write("a\n", to: "checkouts/leaf/file")
+            _ = try await stage.repository("checkouts/leaf")
+            for (location, isJudged) in [("https://github.com/RULE-codes/Leaf/", true), ("https://github.com/rule-codes/leaf.git/", true), ("https://github.com/apple/leaf/", false)] {
+                try stage.write(#"{"object": {"dependencies": [{"subpath": "leaf", "packageRef": {"location": "\#(location)"}}]}}"#, to: "workspace-state.json")
+                #expect(try (Rule.Application.Sweep.Pinned.mismatch(in: "\(stage.root)/checkouts", at: ["leaf": .init(sha: "1234567890")]) != nil) == isJudged)
+            }
+        }
     }
 
     extension `Rule.Application.Sweep.Pinned Tests` {

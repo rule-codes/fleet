@@ -70,7 +70,6 @@
         ) async throws(Rule::Rule.Error) -> [Swift.String] {
             Rule.Application.Sweep.remove(folder)
             let fleet = "\(folder)/fleet"
-            try Rule.Application.Compose.make(fleet)
             let members = try await Rule.Application.Tag.members(
                 list.repositories.map(\.repository),
                 at: list.repositories.map { .init(sha: $0.sha.description, owner: $0.owner) },
@@ -81,8 +80,8 @@
             let cache = "\(folder)/cache"
             var lines = list.moves(to: try await Rule.Application.Tag.packages(of: members, in: "\(folder)/resolution", cache: cache))
                 .map { $0.line(takers: Self.takers(of: $0.name, among: members).count) }
-            for (offset, member) in Self.apart(members).enumerated() {
-                let alone = try await Rule.Application.Tag.packages(of: Self.beneath(member, among: members), in: "\(folder)/resolution-\(offset + 1)", cache: cache)
+            for (number, member) in zip(1..., Self.apart(members)) {
+                let alone = try await Rule.Application.Tag.packages(of: Self.beneath(member, among: members), in: "\(folder)/resolution-\(number)", cache: cache)
                 lines += list.moves(to: alone, whole: false)
                     .map { $0.line(takers: Self.takers(of: $0.name, among: members).count) }
                     .filter { !lines.contains($0) }
@@ -133,7 +132,7 @@
             let fleet = Swift.Set(members.map { "\($0.name)" })
             var stated: [Swift.String: [Swift.String: [Rule::Rule.Composition.Member]]] = [:]
             for member in members {
-                for (name, end) in ends(of: member) where !fleet.contains(Swift.String(name.split(separator: "/").last ?? "")) {
+                for (name, end) in ends(of: member) where !fleet.contains(Rule.Application.Allocations.basename(name)) {
                     stated[name, default: [:]][end, default: []].append(member)
                 }
             }

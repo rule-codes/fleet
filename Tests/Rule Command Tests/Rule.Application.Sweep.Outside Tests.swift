@@ -1,6 +1,7 @@
 #if Command
     import Command
     import File_System
+    import Git
     import Package_Manager_Model
     import Rule
     import Rule_Composition
@@ -94,6 +95,80 @@
                 #expect(alone.first?.hasPrefix("core alone: elsewhere/log: the list has 1.1.0 (") == true)
                 #expect(alone.first?.contains("a new user gets 1.2.0 (") == true)
             }
+
+            @Test
+            func `a requirement that names its versions ends where it says, and one that names a commit ends there`() throws {
+                let (low, high) = (Version.Semantic(major: 1, minor: 0, patch: 0), Version.Semantic(major: 1, minor: 2, patch: 0))
+                #expect(Rule.Application.Sweep.Outside.end(of: .upToNextMajor(from: low)) == "exclusive(2.0.0)")
+                #expect(Rule.Application.Sweep.Outside.end(of: .exact(low)) == "inclusive(1.0.0)")
+                #expect(Rule.Application.Sweep.Outside.end(of: low..<high).contains("1.2.0"))
+                #expect(Rule.Application.Sweep.Outside.end(of: .branch("main")) == "main")
+            }
+
+            @Test
+            func `an address is known by its last two names, without a slash, .git or capitals`() {
+                for address in ["https://github.com/Apple/Swift-Log", "https://github.com/apple/swift-log.git", "https://github.com/apple/swift-log.git/", "/a/apple/swift-log/"] {
+                    #expect(Rule.Application.Sweep.Outside.slug(of: address) == "apple/swift-log")
+                }
+            }
+
+            #if !os(Windows)
+                static func members(_ packages: [(name: Swift.String, dependencies: [Swift.String])], in stage: Rule.Application.Stage) throws -> [Rule.Composition.Member] {
+                    try packages.map { name, dependencies in
+                        try stage.write(
+                            "// swift-tools-version: 6.4\nimport PackageDescription\nlet package = Package(name: \"\(name)\", dependencies: [\(dependencies.joined(separator: ", "))])\n",
+                            to: "\(name)/Package.swift"
+                        )
+                        return try Rule.Composition.Member(checkout: File.Directory(File.Path("\(stage.root)/\(name)")))
+                    }
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `of the packages that end one from outside at the same version the one with the least beneath it is resolved alone`() throws {
+                    func fleet(_ name: Swift.String) -> Swift.String { ".package(url: \"https://github.com/rule-codes/\(name)\", branch: \"main\")" }
+                    let (low, high) = (#".package(url: "https://github.com/apple/swift-log.git", from: "1.0.0")"#, #".package(url: "https://github.com/Apple/swift-log", "1.0.0"..<"1.5.0")"#)
+                    let commit = Swift.String(repeating: "a", count: 40)
+                    let members = try Self.members(
+                        [
+                            ("app", [low, fleet("core")]), ("core", [low, fleet("leaf")]), ("side", [low, fleet("leaf")]), ("kept", [high]), ("leaf", []),
+                            (
+                                "fixed",
+                                [
+                                    ".package(url: \"https://github.com/apple/swift-nio\", revision: \"\(commit)\")", ".package(path: \"/a/apple/near\")",
+                                    ".package(url: \"/a/acme/file\", branch: \"b\")",
+                                ]
+                            ),
+                        ],
+                        in: Rule.Application.Stage()
+                    )
+                    #expect(Rule.Application.Sweep.Outside.apart(members).map { "\($0.name)" } == ["core", "kept"])
+                    let fixed = try #require(members.last)
+                    #expect(Rule.Application.Sweep.Outside.ends(of: fixed) == ["apple/swift-nio": commit, "acme/file": "b"])
+                    let app = try #require(members.first)
+                    #expect(Rule.Application.Sweep.Outside.beneath(app, among: members).map { "\($0.name)" } == ["app", "core", "leaf"])
+                    #expect(Rule.Application.Sweep.Outside.takers(of: "apple/swift-log", among: members) == ["app", "core", "side", "kept"])
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a list whose versions still hold gives the status 0, one that moved 1, and one that cannot be read 2`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    let sha = try await `Rule.Application.Sweep.Form Tests`.package("leaf", taking: "", in: "\(stage.root)/origin/rule-codes")
+                    let row = #"{"name": "leaf", "sha": "\#(sha)", "role": "row"}"#
+                    try stage.write("[\(row)]", to: "list.json")
+                    try stage.write("", to: "work/outside/stale")
+                    let same = try await stage.run("sweep", "outside", "list.json", environment: stage.redirected)
+                    #expect(same.out == "each of the 0 packages from outside still resolves to the list's version\n")
+                    #expect(try stage.exists("work/outside/fleet/leaf/Package.swift"))
+                    #expect(try !stage.exists("work/outside/stale"))
+                    try stage.write(#"[\#(row), {"name": "apple/swift-log", "sha": "\#(sha)", "role": "package", "version": "1.2.3"}]"#, to: "list.json")
+                    let moved = try await stage.run("sweep", "outside", "list.json", "--into", "again", exit: 1, environment: stage.redirected)
+                    #expect(moved.out.hasPrefix("apple/swift-log: the list has 1.2.3 ("))
+                    #expect(
+                        moved.out.hasSuffix("), a new user gets none; taken by 0 of the list's packages, themselves or beneath them\n1 packages from outside no longer resolve to the list's version\n")
+                    )
+                    #expect(try await stage.run("sweep", "outside", "none.json", exit: 2).err.hasPrefix("rule codes sweep outside: "))
+                }
+            #endif
         }
     }
 #endif

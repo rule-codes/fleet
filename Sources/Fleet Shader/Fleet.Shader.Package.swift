@@ -75,7 +75,8 @@
             let installed = try run("\(toolchain)/swift", ["sdk", "list"], as: "list the Swift SDKs")
             guard !installed.split(separator: "\n").contains(where: { $0 == Fleet.Shader.sdk }) else { return }
             try run(
-                "\(toolchain)/swift", ["sdk", "install", Fleet.Shader.download, "--checksum", Fleet.Shader.checksum],
+                "\(toolchain)/swift",
+                ["sdk", "install", Fleet.Shader.download, "--checksum", Fleet.Shader.checksum],
                 as: "install \(Fleet.Shader.sdk)"
             )
         }

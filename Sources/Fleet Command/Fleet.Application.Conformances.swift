@@ -127,7 +127,11 @@
             Process.Exit.normal(code)
         }
 
-        private static func sources(of manifest: Fleet::Fleet.Counted.Manifest, at root: Swift.String, traits: Swift.Set<Swift.String>) throws(Fleet::Fleet.Error)
+        private static func sources(
+            of manifest: Fleet::Fleet.Counted.Manifest,
+            at root: Swift.String,
+            traits: Swift.Set<Swift.String>
+        ) throws(Fleet::Fleet.Error)
             -> (targets: [Target], whole: Fleet::Fleet.Conformance.Reading, syntactic: [File.Path])
         {
             var targets: [Target] = []

@@ -8,7 +8,6 @@
     extension Fleet.Shader {
         package static let release: Swift.String = "6.4.4"
 
-        // swift.org's checksum of the release's WebAssembly SDK: a new release changes both.
         package static let checksum: Swift.String = "01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734"
 
         package static var sdk: Swift.String { "swift-\(release)-RELEASE_wasm-embedded" }

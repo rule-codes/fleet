@@ -777,7 +777,13 @@
                 #expect(try stage.text("late").hasPrefix("$ loop\nx\n"))
                 #expect(Compose.running(of: "late") == "late.running")
                 #expect(try stage.exists("late.running"))
-                let quick = try await Compose(mirrors: directory.path).run(["sh", "-c", "echo \"$SWIFTPM_MIRROR_CONFIG\"; exit 3"], shown: "quick", in: directory, log: "\(stage.root)/quick", timeout: .seconds(30))
+                let quick = try await Compose(mirrors: directory.path).run(
+                    ["sh", "-c", "echo \"$SWIFTPM_MIRROR_CONFIG\"; exit 3"],
+                    shown: "quick",
+                    in: directory,
+                    log: "\(stage.root)/quick",
+                    timeout: .seconds(30)
+                )
                 #expect(quick.status == .exited(code: 3))
                 #expect(try stage.text("quick") == "$ quick\n\(directory.path)\n\n\(Process.Status.exited(code: 3))\n")
             }

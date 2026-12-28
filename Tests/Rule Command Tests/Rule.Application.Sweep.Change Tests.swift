@@ -6,6 +6,7 @@
     import Rule_Sweep
     import Sweep
     import Testing
+    import Version
 
     @testable import Rule_Command
 
@@ -98,8 +99,14 @@
         func `the two lists are kept by their digests, with a dependent that cannot be read as a row, and the output names them`() async throws {
             let stage = try Rule.Application.Stage()
             var heads: [Swift.String] = []
-            for (name, dependency) in [("app", "core"), ("core", "leaf"), ("leaf", "")] {
-                let sha = try await Listings.Form.package(name, taking: dependency, in: "\(stage.root)/origin/rule-codes")
+            typealias Outside = Rule.Application.Sweep.Outside.Test
+            try await Outside.release("1.0.0", of: "log", in: "\(stage.root)/origin/acme")
+            func fleet(_ name: Swift.String) -> Swift.String { ".package(url: \"https://github.com/rule-codes/\(name)\", branch: \"main\")" }
+            let taken = [
+                ("app", [fleet("core"), fleet("side")]), ("core", [fleet("leaf"), ".package(url: \"file://\(stage.root)/origin/acme/log\", from: \"1.0.0\")"]), ("leaf", []), ("side", []),
+            ]
+            for (name, dependencies) in taken {
+                let sha = try await Outside.package(name, taking: dependencies, in: "\(stage.root)/origin/rule-codes")
                 heads.append(#"{"name": "\#(name)", "sha": "\#(sha)"}"#)
             }
             let zeroes = Swift.String(repeating: "0", count: 40)
@@ -107,7 +114,7 @@
             try stage.write("[\(heads.joined(separator: ","))]", to: "work/heads.json")
             try stage.write(
                 """
-                [{"name": "app", "nested": ["core"]}, {"name": "core", "deps": ["leaf"]}, {"name": "hidden", "deps": ["core", "unlisted"]}, {"name": "leaf"}]
+                [{"name": "app", "nested": ["core"], "deps": ["side"]}, {"name": "side"}, {"name": "core", "deps": ["leaf"]}, {"name": "hidden", "deps": ["core", "unlisted"]}, {"name": "leaf"}]
                 """,
                 to: "work/graph.json"
             )
@@ -128,11 +135,13 @@
                 #expect(list.digest == digest)
                 #expect(list.entries.first { $0.name == "leaf" }?.sha.description == sha)
                 #expect(list.entries.first { $0.name == "rule-works/hidden" }?.role == .row)
+                #expect(list.entries.first { $0.name == "side" }?.role == .outside)
+                #expect(list.entries.first { $0.name == "acme/log" }?.version?.description == "1.0.0")
             }
 
             #expect(try await run("app", "--before", before, "--after", after).out == "no package takes app\nbefore=\nafter=\ndependents=0\n")
             #expect(try await run("leaf", "--before", before, "--after", before, exit: 2).err.contains("--before and --after are one commit"))
-            for name in ["gone", "acme/leaf"] {
+            for name in ["gone", "acme/leaf", "/"] {
                 #expect(try await run(name, "--before", before, "--after", after, exit: 2).err.contains("the heads hold no repository \(name)"))
             }
         }

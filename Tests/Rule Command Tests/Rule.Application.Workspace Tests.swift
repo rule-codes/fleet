@@ -1,4 +1,5 @@
 #if Command
+    import Environment
     import File_System
     import Rule
     import Rule_Composition
@@ -520,6 +521,19 @@
                 #expect(try await Self.run("\(root)/shop.xcworkspace", exit: 2).err.hasPrefix("rule codes workspace: "))
             }
 
+            @Test(.timeLimit(.minutes(5)))
+            func `without a home folder and a folder for temporary files, the root and /tmp take their place`() async throws {
+                let root = try Self.fixture()
+                defer { Rule.Application.Sweep.remove(root) }
+                await #expect(processExitsWith: .success) { [root = root as Swift.String] in
+                    try Environment.write.unset("HOME")
+                    try Environment.write.unset("TMPDIR")
+                    let outcome = try await Rule.Application.Workspace(workspace: "\(root)/shop.xcworkspace").written()
+                    #expect(outcome.members == 5)
+                    #expect(outcome.notes == ["no resolution of shop in /Library/Developer/Xcode/DerivedData: only the members' asks for traits are read"])
+                }
+            }
+
             @Test
             func `every resolution of the workspace is read, one of another workspace is not, and one that is not JSON is refused`() throws {
                 let stage = try Rule.Application.Stage()
@@ -533,6 +547,7 @@
                 try state("shop-1", "a")
                 try state("shop-2", "b")
                 try state("shopping-1", "c")
+                try stage.write("{}", to: "shop-4/SourcePackages/workspace-state.json")
                 #expect(
                     try Rule.Application.Workspace.resolved("shop", in: stage.root)
                         == ["\(stage.root)/shop-1/SourcePackages/checkouts/a", "\(stage.root)/shop-2/SourcePackages/checkouts/b"]

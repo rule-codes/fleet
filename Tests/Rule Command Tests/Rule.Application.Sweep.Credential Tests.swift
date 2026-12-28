@@ -1,4 +1,5 @@
 #if Command
+    import Command
     import Environment
     import Rule
     import Testing
@@ -18,6 +19,14 @@
                 let request = ["protocol=https", "host=github.com", "path=rule-works/census.git"]
                 #expect(Rule.Application.Sweep.Credential.variable(action: "get", request: request) == "MACOS_READ_RULE_WORKS")
                 #expect(Rule.Application.Sweep.Credential.variable(action: "get", request: ["host=github.com", "path=rule-codes/x"]) == "MACOS_READ_RULE_CODES")
+            }
+
+            @Test
+            func `the action is what git gives after the command, and the help names the two variables`() throws {
+                #expect(try Command.parse(Rule.Application.Sweep.Credential.self, from: ["erase"], initial: .init()).action == "erase")
+                for variable in Rule.Application.Sweep.Credential.variables.values {
+                    #expect(Rule.Application.Sweep.Credential.configuration.discussion.contains(variable))
+                }
             }
 
             @Test

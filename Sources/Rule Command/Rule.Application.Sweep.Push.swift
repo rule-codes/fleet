@@ -113,7 +113,7 @@
         static let organizations = ["rule-codes", "rule-interfaces", "rule-works"]
 
         package static func variable(_ organization: Swift.String) -> Swift.String {
-            "PUSH_TOKEN_" + organization.uppercased().replacing("-", with: "_")
+            "PUSH_TOKEN_" + Swift.String(organization.uppercased().map { $0 == "-" ? "_" : $0 })
         }
 
         func authorize() async {

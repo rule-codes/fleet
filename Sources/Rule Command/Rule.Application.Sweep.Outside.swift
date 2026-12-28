@@ -133,7 +133,7 @@
             let fleet = Swift.Set(members.map { "\($0.name)" })
             var stated: [Swift.String: [Swift.String: [Rule::Rule.Composition.Member]]] = [:]
             for member in members {
-                for (name, end) in ends(of: member) where !fleet.contains(Swift.String(name.split(separator: "/").last ?? "")) {
+                for (name, end) in ends(of: member) where !fleet.contains(Rule.Application.Allocations.basename(name)) {
                     stated[name, default: [:]][end, default: []].append(member)
                 }
             }

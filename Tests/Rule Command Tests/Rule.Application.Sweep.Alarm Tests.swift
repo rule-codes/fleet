@@ -95,10 +95,21 @@
             func `an answer of GitHub that is refused or cannot be read is named`() async throws {
                 let stage = try Self.stage(answering: "no list")
                 #expect(try await Self.run(stage, exit: 1).out.contains("the issues of rule-codes/.github cannot be read"))
+                try stage.write("{}", to: "issues.json")
+                #expect(try await Self.run(stage, exit: 1).out.contains("the issues of rule-codes/.github cannot be read"))
                 try stage.tool("gh", "case \"$*\" in *state=open*) echo '[]'; exit 1;; esac")
                 #expect(try await Self.run(stage, exit: 1).out.contains("the issues of rule-codes/.github cannot be read"))
                 try stage.tool("gh", "case \"$*\" in *state=open*) echo '[]';; *) exit 1;; esac")
                 #expect(try await Self.run(stage, exit: 1).out.contains("gh api repos/rule-codes/.github/issues -f failed"))
+            }
+
+            @Test
+            func `an alarm without a token in the environment is written out, and a time no calendar holds is unknown`() async throws {
+                let stage = try Rule.Application.Stage()
+                let ended = try await stage.run("sweep", "alarm", "--check", "linux", "--run", "https://r/1", exit: 1)
+                #expect(ended.out.contains("GH_TOKEN is not set"))
+                #expect(Rule.Application.Sweep.Alarm.time(at: 0) == "1970-01-01T00:00:00Z")
+                #expect(Rule.Application.Sweep.Alarm.time(at: .max) == "an unknown time")
             }
 
             @Test

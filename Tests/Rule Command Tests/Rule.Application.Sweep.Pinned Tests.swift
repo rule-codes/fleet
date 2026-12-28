@@ -188,11 +188,20 @@
             #expect(try mismatch(mirrors: "\(stage.root)/mirrors") == nil)
             try stage.write("x\n", to: "checkouts/unlisted/file")
             #expect(try mismatch() == nil)
+            try stage.write("{}", to: "workspace-state.json")
+            #expect(try mismatch() == nil)
             let state = #"{"object": {"dependencies": [{"subpath": "leaf"}, {"packageRef": {"location": "https://github.com/apple/leaf"}}]}}"#
             try stage.write(state, to: "workspace-state.json")
             try stage.write("", to: "checkouts/leaf/.git/HEAD")
             #expect(try mismatch() == "leaf is at , not \(taken.prefix(7))")
             #expect(try Rule.Application.Sweep.Pinned.mismatch(in: "\(stage.root)/none", at: heads) == nil)
+        }
+
+        @Test
+        func `the environment names the mirrors only where there are some`() {
+            let variable = Rule.Application.Sweep.Pinned.variable
+            #expect(Rule.Application.Sweep.Pinned.environment(naming: File.Path("/m/mirrors.json"))[variable] == "/m/mirrors.json")
+            #expect(Rule.Application.Sweep.Pinned.environment(naming: nil)[variable] == nil)
         }
 
         @Test

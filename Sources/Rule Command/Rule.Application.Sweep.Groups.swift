@@ -166,12 +166,11 @@
                     let heads = try Rule.Application.Sweep.heads(self.heads)
                     let devices = Rule::Rule.Sweep.Device.named(platform)
                     if devices.count > 1 {
-                        let place = results.split(separator: "/", omittingEmptySubsequences: false).map(Swift.String.init)
                         for device in devices {
-                            let folder = (place.dropLast() + [device.rawValue]).joined(separator: "/")
+                            let folder = "\(Rule.Application.Sweep.Heads.directory(of: results))/\(device.rawValue)"
                             try Rule.Application.Compose.make(folder)
                             let written = Self.lines(groups.excepted, on: device.rawValue, heads: heads).joined()
-                            try Rule.Application.Compose.write(written, at: "\(folder)/\(place.last ?? "")")
+                            try Rule.Application.Compose.write(written, at: "\(folder)/\(Rule.Application.Allocations.basename(results))")
                         }
                     } else {
                         lines = Self.lines(groups.excepted, on: platform, heads: heads)
@@ -207,7 +206,7 @@
             let names = reused.isEmpty ? [] : try Rule.Application.Sweep.lines(reused).map { $0["name"] }
             if !names.isEmpty {
                 let part = JSON.object([("id", .string("\(platform)-reused")), ("tested", .array(names)), ("members", .array([])), ("files", .number(0))])
-                plan = .object([("parts", .array((plan["parts"].array ?? []) + [part])), ("excepted", plan["excepted"])])
+                plan = .object([("parts", .array([plan["parts"].array, [part]].compactMap { $0 }.flatMap { $0 })), ("excepted", plan["excepted"])])
             }
             if into.isEmpty {
                 print(plan.serialize())

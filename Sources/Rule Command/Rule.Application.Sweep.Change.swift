@@ -136,7 +136,7 @@
             but name: Swift.String,
             among nodes: [Rule::Rule.Composition.Plan.Node]
         ) -> [Swift.String] {
-            let graph = Swift.Dictionary(nodes.map { ($0.name, $0.dependencies + $0.nested) }, uniquingKeysWith: { first, _ in first })
+            let graph = nodes.reduce(into: [Swift.String: [Swift.String]]()) { $0[$1.name] = $1.dependencies + $1.nested }
             var reached: Swift.Set<Swift.String> = [name]
             var next = rows + taken
             while let each = next.popLast() {

@@ -95,7 +95,7 @@
         static func rows(_ text: Swift.String) -> [Rule.Application.Fork.Grew.Row] {
             text.split(separator: "\n").compactMap { line in
                 let words = line.split(separator: " ").map(Swift.String.init)
-                guard words.count == 3 || words.count == 4 else { return nil }
+                guard words.count >= 3, words.count <= 4 else { return nil }
                 return .init(repository: words[0], matches: words[1], latest: words[2], upstream: words.count == 4 ? words[3] : "")
             }
         }

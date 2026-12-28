@@ -16,6 +16,7 @@
                         + #"{"repository":"other/d","class":"fork","baseline":"4"}]}"#
                 )
                 #expect(Rule.Application.Fork.Baselines.rows(placement) == [.init(name: "a", baseline: "1")])
+                #expect(Rule.Application.Fork.Baselines.rows(try JSON.parse("{}")).isEmpty)
             }
 
             @Test

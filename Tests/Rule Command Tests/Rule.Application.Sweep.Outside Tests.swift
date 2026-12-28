@@ -113,6 +113,42 @@
             }
 
             #if !os(Windows)
+                static func members(_ packages: [(name: Swift.String, dependencies: [Swift.String])], in stage: Rule.Application.Stage) throws -> [Rule.Composition.Member] {
+                    try packages.map { name, dependencies in
+                        try stage.write(
+                            "// swift-tools-version: 6.4\nimport PackageDescription\nlet package = Package(name: \"\(name)\", dependencies: [\(dependencies.joined(separator: ", "))])\n",
+                            to: "\(name)/Package.swift"
+                        )
+                        return try Rule.Composition.Member(checkout: File.Directory(File.Path("\(stage.root)/\(name)")))
+                    }
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `of the packages that end one from outside at the same version the one with the least beneath it is resolved alone`() throws {
+                    func fleet(_ name: Swift.String) -> Swift.String { ".package(url: \"https://github.com/rule-codes/\(name)\", branch: \"main\")" }
+                    let (low, high) = (#".package(url: "https://github.com/apple/swift-log.git", from: "1.0.0")"#, #".package(url: "https://github.com/Apple/swift-log", "1.0.0"..<"1.5.0")"#)
+                    let commit = Swift.String(repeating: "a", count: 40)
+                    let members = try Self.members(
+                        [
+                            ("app", [low, fleet("core"), fleet("leaf")]), ("core", [low, fleet("leaf")]), ("side", [low, fleet("leaf")]), ("kept", [high]), ("leaf", []),
+                            (
+                                "fixed",
+                                [
+                                    ".package(url: \"https://github.com/apple/swift-nio\", revision: \"\(commit)\")", ".package(path: \"/a/apple/near\")",
+                                    ".package(url: \"/a/acme/file\", branch: \"b\")",
+                                ]
+                            ),
+                        ],
+                        in: Rule.Application.Stage()
+                    )
+                    #expect(Rule.Application.Sweep.Outside.apart(members).map { "\($0.name)" } == ["core", "kept"])
+                    let fixed = try #require(members.last)
+                    #expect(Rule.Application.Sweep.Outside.ends(of: fixed) == ["apple/swift-nio": commit, "acme/file": "b"])
+                    let app = try #require(members.first)
+                    #expect(Rule.Application.Sweep.Outside.beneath(app, among: members).map { "\($0.name)" } == ["app", "core", "leaf"])
+                    #expect(Rule.Application.Sweep.Outside.takers(of: "apple/swift-log", among: members) == ["app", "core", "side", "kept"])
+                }
+
                 @Test(.timeLimit(.minutes(5)))
                 func `a list whose versions still hold gives the status 0, one that moved 1, and one that cannot be read 2`() async throws {
                     let stage = try Rule.Application.Stage()

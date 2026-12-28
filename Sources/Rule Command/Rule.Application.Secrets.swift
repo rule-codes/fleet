@@ -97,7 +97,7 @@
 
         private func report() async throws(Rule::Rule.Error) -> Swift.Bool {
             let root = try Rule.Application.Rename.resolved(".")
-            let package = "\(root)".split(separator: "/").last.map(Swift.String.init) ?? ""
+            let package = Rule.Application.Allocations.basename("\(root)")
             let objects = try Rule.Application.Allocations.objects(under: "\(build)/out/Intermediates.noindex")
             guard !objects.isEmpty else {
                 throw .configuration("no release object files under \(build)/out/Intermediates.noindex: run swift build -c release first")

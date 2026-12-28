@@ -197,21 +197,22 @@
         }
 
         static func marking(_ heads: JSON, unreadable names: Swift.Set<Swift.String>) -> JSON {
-            .array(
-                (heads.array ?? []).map { head in
-                    guard names.contains(Swift.String(head["name"])) else { return head }
-                    return .object((head.object ?? []).map { ($0.key, $0.value) } + [("unreadable", .bool(true))])
-                }
-            )
+            adding(to: heads) { head in names.contains(Swift.String(head["name"])) ? ("unreadable", .bool(true)) : nil }
         }
 
         static func naming(_ heads: JSON, former: [Swift.String: Rule::Rule.Repository.Slug]) -> JSON {
-            .array(
-                (heads.array ?? []).map { head in
-                    let slug = Rule::Rule.Repository.Slug(owner: Swift.String(head["owner"]), name: Swift.String(head["name"]))
-                    let names = former.filter { $0.value == slug }.keys.sorted()
-                    guard !names.isEmpty else { return head }
-                    return .object((head.object ?? []).map { ($0.key, $0.value) } + [("former", .array(names.map { .string($0) }))])
+            let names = Swift.Dictionary(grouping: former.keys.sorted()) { former[$0] }
+            return adding(to: heads) { head in
+                names[.init(owner: Swift.String(head["owner"]), name: Swift.String(head["name"]))].map { ("former", .array($0.map { .string($0) })) }
+            }
+        }
+
+        private static func adding(to heads: JSON, _ member: (JSON) -> (Swift.String, JSON)?) -> JSON {
+            guard let rows = heads.array else { return heads }
+            return .array(
+                rows.map { head in
+                    guard let members = head.object, let added = member(head) else { return head }
+                    return .object(members.map { ($0.key, $0.value) } + [added])
                 }
             )
         }

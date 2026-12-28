@@ -2,6 +2,7 @@
     import JSON
     import Rule
     import Rule_Composition
+    import Rule_Sweep
     import Testing
 
     @testable import Rule_Command
@@ -30,7 +31,7 @@
                     for last; do :; done
                     case "$last" in
                       *rule.codes/*) cat "\(stage.root)/${last##*/}";;
-                      */old-core) printf 'page\\nhttps://github.com/rule-codes/core';;
+                      */old-*) printf 'page\\nhttps://github.com/rule-codes/core';;
                       */hidden) echo 'curl: (22) The requested URL returned error: 404' >&2; exit 22;;
                       */silent) ;;
                       *) echo 'curl: (3) no address' >&2; exit 3;;
@@ -85,17 +86,18 @@
             @Test
             func `a former name is written in the heads, and a taker of what GitHub does not show is marked and named`() async throws {
                 let stage = try await Self.stage([
-                    "app": Self.manifest("app", taking: "rule-codes/old-core"), "core": Self.manifest("core"),
+                    "app": Self.manifest("app", taking: "rule-codes/old-core", "rule-codes/old-seed"), "core": Self.manifest("core"),
                     "shy": Self.manifest("shy", taking: "rule-codes/hidden"), "above": Self.manifest("above", taking: "rule-codes/shy"),
+                    "beside": Self.manifest("beside", taking: "rule-codes/shy"), "top": Self.manifest("top", taking: "rule-codes/above", "rule-codes/beside"),
                     "odd": Self.manifest("odd", taking: "rule-codes/silent", "rule-codes/lost"),
                 ])
                 let ended = try await Self.run(stage, "--graph", "graph.json")
-                #expect(ended.out.contains("\nrule-codes/old-core is now rule-codes/core\n"))
-                #expect(ended.out.contains(" cannot see: above, shy\n") || ended.out.contains(": above, shy\n"))
+                #expect(ended.out.contains("\nrule-codes/old-core is now rule-codes/core\nrule-codes/old-seed is now rule-codes/core\n"))
+                #expect(ended.out.contains("\nnot measured here, for each takes \(Rule.Sweep.Outage.unreadable): above, beside, shy, top\n"))
                 #expect(ended.out.contains("::warning::a repository of the fleet that the heads do not hold is taken by odd\n"))
-                #expect(ended.out.hasSuffix("\ngraph of 5 repositories\n"))
+                #expect(ended.out.hasSuffix("\ngraph of 7 repositories\n"))
                 let heads = try #require(try JSON.parse(stage.text("work/heads.json")).array)
-                #expect(heads.filter { Swift.Bool($0["unreadable"]) == true }.map { Swift.String($0["name"]) }.sorted() == ["above", "shy"])
+                #expect(heads.filter { Swift.Bool($0["unreadable"]) == true }.map { Swift.String($0["name"]) }.sorted() == ["above", "beside", "shy", "top"])
                 #expect(heads.filter { $0["former"].array != nil }.map { Swift.String($0["name"]) } == ["core"])
                 let nodes = try #require(try JSON.parse(stage.text("graph.json")).array).map(Rule.Composition.Plan.Node.init(json:))
                 #expect(nodes.first { $0.name == "app" }?.dependencies == ["core"])
@@ -111,6 +113,16 @@
                 #expect(try !stage.exists("graph.json"))
                 try stage.write(Self.manifest("app"), to: "fleet/app/Package.swift")
                 #expect(try await Self.run(stage, "--graph", "graph.json").out.hasSuffix("graph of 1 repositories\n"))
+            }
+
+            @Test
+            func `heads that are no list, and a head that is no object, are left as they are`() throws {
+                let core = try #require(Rule.Repository.Slug("rule-codes/core"))
+                for text in ["{}", #"["core"]"#] {
+                    let heads = try JSON.parse(text)
+                    #expect(Rule.Application.Sweep.Fetch.marking(heads, unreadable: ["core", ""]) == heads)
+                    #expect(Rule.Application.Sweep.Fetch.naming(heads, former: ["rule-codes/old": core]) == heads)
+                }
             }
 
             @Test

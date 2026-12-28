@@ -82,13 +82,13 @@
             }
             let answer = """
                 {"traits": [{"package": "rule-codes/film"}, {"package": "Rule-Codes/Film", "dependency": "sound"},
-                {"package": "rule-codes/film", "dependency": "picture", "required": [{"traits": ["A"]}, {"product": "P", "traits": ["B", 1], "named": true}], "unneeded": ["C", 2]}]}
+                {"package": "rule-codes/film", "dependency": "picture", "required": [{"traits": ["A"]}, {"product": "P", "traits": ["B", 1], "named": true}, {"product": "Q", "target": "R"}], "unneeded": ["C", 2]}]}
                 """
             let dependencies = try Rule.Application.Traits.derivation(answer, package: "rule-codes/film").dependencies
             #expect(dependencies.map(\.identity) == ["sound", "picture"])
             let picture = try #require(dependencies.last)
             #expect(picture.unneeded == ["C"])
-            #expect(picture.required == [.init(product: "P", target: "P", traits: ["B"], isNamed: true)])
+            #expect(picture.required == [.init(product: "P", target: "P", traits: ["B"], isNamed: true), .init(product: "Q", target: "R", traits: [], isNamed: false)])
             #expect(dependencies.first?.required.isEmpty == true)
         }
 

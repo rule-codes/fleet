@@ -56,6 +56,11 @@
             #expect(command.json)
         }
 
+        @Test func `only a call outside the build names a symbol`() {
+            #expect(Rule.Application.Secrets.Entry.symbols(.unknown(.call("given"))) == ["given"])
+            #expect(Rule.Application.Secrets.Entry.symbols(.unknown(.indirect)).isEmpty)
+        }
+
         @Test func `each kind of step and each reason that it is unknown has its own words`() {
             let kinds: [`Object Code`.Secret.Finding.Kind] = [
                 .address, .time, .unknown(.indirect), .unknown(.pointer), .unknown(.extent), .unknown(.instruction), .unknown(.depth), .unknown(.call("given")),
@@ -96,7 +101,9 @@
                 #endif
                 volatile unsigned long sink;
                 unsigned long NAME(unsigned long k, unsigned long a) {
+                #ifdef MARKED
                     __asm__ volatile(RECORD : "+r"(k));
+                #endif
                 #ifdef LEAK
                     if (k & 1) sink = a;
                 #endif
@@ -105,12 +112,12 @@
 
                 """
 
-            static func compile(_ name: Swift.String, of package: Swift.String, leaks: Swift.Bool, in stage: Rule.Application.Stage) async throws {
+            static func compile(_ name: Swift.String, of package: Swift.String, leaks: Swift.Bool, marked: Swift.Bool = true, in stage: Rule.Application.Stage) async throws {
                 try stage.write(source, to: "kit.c")
                 let folder = "\(stage.root)/kit/.build/out/Intermediates.noindex/\(package).build/Release/Objects"
                 try Rule.Application.Compose.make(folder)
                 let ran = try await Rule.Application.Sweep.Lint.run(
-                    ["clang", "-c", "-O1", "-g", "-DNAME=\(name)"] + (leaks ? ["-DLEAK"] : []) + ["\(stage.root)/kit.c", "-o", "\(folder)/\(name).o"]
+                    ["clang", "-c", "-O1", "-g", "-DNAME=\(name)"] + (leaks ? ["-DLEAK"] : []) + (marked ? ["-DMARKED"] : []) + ["\(stage.root)/kit.c", "-o", "\(folder)/\(name).o"]
                 )
                 try #require(ran.code == 0, "\(ran.err)")
             }
@@ -132,6 +139,9 @@
                 #expect(every.out.contains("lower: 1 functions take a secret; 1 steps depend on it (branch 1, address 0, time 0)"))
                 #expect(every.out.contains("    branch "))
                 #expect(every.out.hasPrefix("kit: "))
+                Rule.Application.Sweep.remove("\(stage.root)/kit/.build/out/Intermediates.noindex/Kit.build/Release/Objects/seal.o")
+                try await Self.compile("open", of: "Kit", leaks: false, marked: false, in: stage)
+                #expect(try await stage.run("secrets", in: "kit").out == "\(try #require(Rule.Application.Secrets.lines("kit", [], names: [:], json: false).first))\n")
             }
 
             @Test(.timeLimit(.minutes(5)))

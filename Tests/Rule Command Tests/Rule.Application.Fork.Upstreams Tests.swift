@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import Command
     import JSON
     import Rule
     import Testing
@@ -13,6 +14,13 @@
                 #expect(rows == [.init(repository: "a/b", matches: "1", latest: "2", upstream: ""), .init(repository: "a/c", matches: "1", latest: "2", upstream: "u/c")])
                 #expect(Rule.Application.Fork.Upstreams.name(of: "a/b") == "b")
                 #expect(Rule.Application.Fork.Upstreams.name(of: "").isEmpty)
+            }
+
+            @Test
+            func `each option names its file or folder`() throws {
+                let options = ["--grew", "g", "--marks", "m", "--work", "w", "--compared", "c"]
+                let command = try Command.parse(Rule.Application.Fork.Upstreams.self, from: options, initial: .init())
+                #expect([command.grew, command.marks, command.work, command.compared] == ["g", "m", "w", "c"])
             }
 
             @Test(.timeLimit(.minutes(5)))
@@ -31,6 +39,8 @@
                 try stage.write(#"{"entries": []}"#, to: "packages.json")
                 try stage.tool("curl", "for last; do :; done; cat \"\(stage.root)/${last##*/}\"")
                 try stage.write("rule-forks/m 1.0.0 1.1.0\nrule-forks/n 1.1.0 1.1.0\nrule-forks/gone 1.0.0 1.1.0\n", to: "work/grew.txt")
+
+                try stage.write("stale", to: "work/forks/m/file")
 
                 let ended = try await stage.run("fork", "upstreams", environment: stage.redirected)
                 #expect(ended.out.contains("::warning::rule codes fork upstreams could not compare rule-forks/gone with 1.1.0: "))

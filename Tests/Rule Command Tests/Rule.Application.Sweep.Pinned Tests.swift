@@ -197,6 +197,19 @@
             #expect(try Rule.Application.Sweep.Pinned.mismatch(in: "\(stage.root)/none", at: heads) == nil)
         }
 
+        @Test(.timeLimit(.minutes(5)))
+        func `a package that is pinned in the release form takes a renamed dependency by its present name`() async throws {
+            let stage = try Rule.Application.Stage()
+            try stage.write(Self.manifest("top", target: "Top", dependency: ".package(url: \"https://github.com/rule-codes/old\", branch: \"main\")"), to: "top/Package.swift")
+            let sha = try await `Rule.Application.Sweep.Form Tests`.package("leaf", taking: "", in: "\(stage.root)/origin/rule-codes")
+            let heads = ["leaf": Rule.Application.Sweep.Head(sha: sha, former: ["rule-codes/old"])]
+            let pinned = Rule.Application.Sweep.Pinned(heads: heads, graph: [:], directory: "\(stage.root)/pinned")
+            try await pinned.pin("\(stage.root)/top", to: ["leaf"], released: false, site: "\(stage.root)/origin")
+            #expect(try stage.text("top/Package.swift").contains("https://github.com/rule-codes/old\""))
+            try await pinned.pin("\(stage.root)/top", to: ["leaf"], site: "\(stage.root)/origin")
+            #expect(try stage.text("top/Package.swift").contains("https://github.com/rule-codes/leaf\""))
+        }
+
         @Test
         func `the environment names the mirrors only where there are some`() {
             let variable = Rule.Application.Sweep.Pinned.variable

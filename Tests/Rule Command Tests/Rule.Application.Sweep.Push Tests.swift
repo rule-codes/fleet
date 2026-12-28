@@ -180,6 +180,7 @@
                     try stage.write(#"{"name": "a", "sha": "\#(proven)", "tool": "fix", "verdict": "kept"}"# + "\n", to: "work/harness-2.jsonl")
                     try stage.write("not read", to: "work/harness-3.txt")
                     try stage.write("not read", to: "work/other.jsonl")
+                    try stage.write("stale", to: "work/pushed/a/.git/HEAD")
                     let ended = try await stage.run(
                         "sweep",
                         "push",
@@ -196,7 +197,7 @@
                     )
                     #expect(ended.out == "kept changes: 2; pushed: 1\npushed\trule-codes/a\tpushed to main\nleft\trule-works/b\tits patch is missing\n")
                     #expect(try await Self.git(["log", "-1", "--format=%s %an %ae", "main"], at: "\(site)/rule-codes/a") == "M N e@example.invalid")
-                    let again = try await stage.run("sweep", "push", "--site", "file://\(site)")
+                    let again = try await stage.run("sweep", "push", "--site", "file://\(site)", "--work", "../work", in: "elsewhere")
                     #expect(again.out.contains("left\trule-codes/a\tmain moved from "))
                     #expect(again.out.contains("left\trule-codes/b\t"))
                 }

@@ -52,7 +52,6 @@
         ) async throws(Rule::Rule.Error) {
             let members = closure(of: names).compactMap { name in heads[name].map { (name: name, head: $0) } }
             let renames = renames
-            try Rule.Application.Compose.make(directory)
             for (name, head) in members {
                 try await Rule.Application.Sweep.fetch(name, at: head, into: directory, site: site)
                 if released { try Rule.Application.Sweep.Form.apply(to: "\(directory)/\(name)", renames: renames) }

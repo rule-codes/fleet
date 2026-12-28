@@ -70,7 +70,6 @@
         ) async throws(Rule::Rule.Error) -> [Swift.String] {
             Rule.Application.Sweep.remove(folder)
             let fleet = "\(folder)/fleet"
-            try Rule.Application.Compose.make(fleet)
             let members = try await Rule.Application.Tag.members(
                 list.repositories.map(\.repository),
                 at: list.repositories.map { .init(sha: $0.sha.description, owner: $0.owner) },

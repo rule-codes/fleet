@@ -85,7 +85,6 @@
             }
             let checkouts = "\(work)/pushed"
             Rule.Application.Sweep.remove(checkouts)
-            try Rule.Application.Compose.make(checkouts)
             var lines = ""
             var table: [Swift.String] = []
             for result in kept.sorted(by: { Swift.String($0["name"]) < Swift.String($1["name"]) }) {

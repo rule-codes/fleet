@@ -130,7 +130,7 @@
                     let commit = Swift.String(repeating: "a", count: 40)
                     let members = try Self.members(
                         [
-                            ("app", [low, fleet("core"), fleet("leaf")]), ("core", [low, fleet("leaf")]), ("side", [low, fleet("leaf")]), ("kept", [high]), ("leaf", []),
+                            ("app", [low, fleet("core")]), ("core", [low, fleet("leaf")]), ("side", [low, fleet("leaf")]), ("kept", [high]), ("leaf", []),
                             (
                                 "fixed",
                                 [
@@ -155,9 +155,11 @@
                     let sha = try await `Rule.Application.Sweep.Form Tests`.package("leaf", taking: "", in: "\(stage.root)/origin/rule-codes")
                     let row = #"{"name": "leaf", "sha": "\#(sha)", "role": "row"}"#
                     try stage.write("[\(row)]", to: "list.json")
+                    try stage.write("", to: "work/outside/stale")
                     let same = try await stage.run("sweep", "outside", "list.json", environment: stage.redirected)
                     #expect(same.out == "each of the 0 packages from outside still resolves to the list's version\n")
                     #expect(try stage.exists("work/outside/fleet/leaf/Package.swift"))
+                    #expect(try !stage.exists("work/outside/stale"))
                     try stage.write(#"[\#(row), {"name": "apple/swift-log", "sha": "\#(sha)", "role": "package", "version": "1.2.3"}]"#, to: "list.json")
                     let moved = try await stage.run("sweep", "outside", "list.json", "--into", "again", exit: 1, environment: stage.redirected)
                     #expect(moved.out.hasPrefix("apple/swift-log: the list has 1.2.3 ("))

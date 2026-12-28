@@ -36,6 +36,9 @@
                 #expect(app.files == 4)
                 #expect(app.content.contains("1"))
                 #expect(nodes.map(\.kind) == [nil, nil, .atom, .standard])
+                try stage.write("[]", to: "other.json")
+                let alone = try await stage.run("sweep", "graph", "--inventory", "inventory.json", "--heads", "other.json")
+                #expect(try JSON.parse(alone.out).array?.first.map(Rule.Composition.Plan.Node.init(json:))?.dependencies == ["core"])
             }
 
             @Test

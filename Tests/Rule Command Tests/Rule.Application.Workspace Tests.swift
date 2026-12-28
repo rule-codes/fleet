@@ -1,4 +1,5 @@
 #if Command
+    import Command
     import Environment
     import File_System
     import Rule
@@ -532,6 +533,14 @@
                     #expect(outcome.members == 5)
                     #expect(outcome.notes == ["no resolution of shop in /Library/Developer/Xcode/DerivedData: only the members' asks for traits are read"])
                 }
+            }
+
+            @Test
+            func `the members, the folder of Xcode's data and the folder to write into are read`() throws {
+                let options = ["w", "--member", "a", "--member", "b", "--derived-data", "d", "--into", "i"]
+                let command = try Command.parse(Rule.Application.Workspace.self, from: options, initial: .init())
+                #expect(command.only == ["a", "b"])
+                #expect([command.workspace, command.derived, command.into] == ["w", "d", "i"])
             }
 
             @Test

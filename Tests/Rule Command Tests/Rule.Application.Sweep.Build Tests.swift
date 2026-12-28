@@ -1,4 +1,5 @@
 #if Command
+    import Command
     import File_System
     import Rule
     import Testing
@@ -27,6 +28,12 @@
                 #expect(file == "\(folder)/rule")
                 #expect(File(try Rule.Application.Compose.path(folder)).stat.isDirectory)
                 #expect(!File(try Rule.Application.Compose.path(file)).stat.isDirectory)
+            }
+
+            @Test
+            func `the image, the version of Xcode and the folder of the checkout are read`() throws {
+                let command = try Command.parse(Rule.Application.Sweep.Build.self, from: ["--image", "i", "--xcode", "27", "--source", "s"], initial: .init())
+                #expect([command.image, command.xcode, command.source] == ["i", "27", "s"])
             }
 
             @Test

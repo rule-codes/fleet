@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import Command
     import Git
     import JSON
     import Rule
@@ -93,6 +94,13 @@
             #expect(try list(0, 0).change(to: list(1, 0)).before.name == "leaf")
             #expect(throws: Rule::Rule.Error.self) { try list(0, 0).change(to: list(1, 1)) }
             #expect(throws: Rule::Rule.Error.self) { try list(0, 0).change(to: list(0, 0)) }
+        }
+
+        @Test
+        func `each option names its folder or commit`() throws {
+            let options = ["leaf", "--before", "b", "--after", "a", "--work", "w", "--fleet", "f", "--sweeps", "s"]
+            let command = try Command.parse(Rule.Application.Sweep.Change.self, from: options, initial: .init())
+            #expect([command.repository, command.before, command.after, command.work, command.fleet, command.sweeps] == ["leaf", "b", "a", "w", "f", "s"])
         }
 
         @Test(.timeLimit(.minutes(5)))

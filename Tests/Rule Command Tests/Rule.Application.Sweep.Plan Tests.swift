@@ -1,4 +1,5 @@
 #if Command
+    import Command
     import File_System
     import JSON
     import Rule
@@ -119,6 +120,27 @@
                     #expect(try await stage.run("sweep", "plan", "--output").out.hasPrefix("parts=[\"linux-1\",\"linux-2\"]\nlinux-1: "))
                     _ = try await stage.run("sweep", "plan", "--into", "plain.json")
                     #expect(Rule.Composition.Plan(json: try JSON.parse(try stage.text("plain.json"))).parts.map(\.id) == ["linux-1", "linux-2"])
+                }
+
+                @Test
+                func `each command takes its files and numbers`() throws {
+                    let options = ["--graph", "g", "--budget", "7", "--most", "3", "--owed", "o"]
+                    let plan = try Command.parse(Rule.Application.Sweep.Plan.self, from: options, initial: .init())
+                    #expect([plan.graph, plan.owed] == ["g", "o"] && [plan.budget, plan.most] == [7, 3])
+                    let groups = try Command.parse(Rule.Application.Sweep.Groups.self, from: options + ["--heads", "h"], initial: .init())
+                    #expect([groups.graph, groups.owed, groups.heads] == ["g", "o", "h"] && [groups.budget, groups.most] == [7, 3])
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `the rows of a list are planned, and a file of names takes their place`() async throws {
+                    let stage = try Self.stage()
+                    let sha = Swift.String(repeating: "a", count: 40)
+                    try stage.write(#"[{"name": "core", "sha": "\#(sha)", "role": "row"}, {"name": "app", "sha": "\#(sha)", "role": "outside"}]"#, to: "work/list.json")
+                    try stage.write("app\n", to: "tested.txt")
+                    #expect(try await stage.run("sweep", "plan").err == "linux-1: tests 1, members 1, 8 files\n")
+                    #expect(try await stage.run("sweep", "plan", "--tested", "tested.txt").err == "linux-1: tests 1, members 2, 18 files\n")
+                    #expect(try await stage.run("sweep", "groups").err == "windows-01: builds 1, fetches 1, 3 files\n")
+                    #expect(try await stage.run("sweep", "groups", "--tested", "tested.txt").err == "windows-01: builds 1, fetches 2, 8 files\n")
                 }
 
                 @Test(.timeLimit(.minutes(5)))

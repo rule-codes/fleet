@@ -112,22 +112,22 @@
             let rows = names.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion(Self.dependents(of: $1, among: nodes)) }
             guard !rows.isEmpty else { return nil }
             var sides: [[Rule::Rule.Composition.Member]] = []
-            for commits in [changes.map(\.before), changes.map(\.after)] {
+            for (commit, commits) in [(before, changes.map(\.before)), (after, changes.map(\.after))] {
                 sides.append(
                     try await Rule.Application.Tag.members(
                         names,
                         at: zip(commits, changes).map { .init(sha: $0, owner: $1.owner) },
                         tested: rows.intersection(names),
-                        in: "\(work)/change-\(commits[0])",
+                        in: "\(work)/change-\(commit)",
                         site: site
                     )
                 )
             }
             let taken = sides.joined().reduce(into: Swift.Set<Swift.String>()) { $0.formUnion($1.dependencies) }
             let needed = Self.needed(by: rows, and: nodes.map(\.name).filter { taken.contains($0.lowercased()) }, but: Swift.Set(names), among: nodes)
-            let others = needed.filter { heads[$0] != nil }
-            let readable = others.filter { heads[$0]?.isUnreadable != true }
-            let members = try await Rule.Application.Tag.members(readable, at: readable.compactMap { heads[$0] }, tested: rows, in: fleet, site: site)
+            let others = needed.compactMap { name in heads[name].map { (name: name, head: $0) } }
+            let readable = others.filter { !$0.head.isUnreadable }
+            let members = try await Rule.Application.Tag.members(readable.map(\.name), at: readable.map(\.head), tested: rows, in: fleet, site: site)
             var packages: [Swift.String: Rule::Rule.Sweep.List.Entry] = [:]
             for (index, side) in sides.enumerated() {
                 for entry in try await Rule.Application.Tag.packages(of: members + side, in: "\(work)/change-\(index)") where packages[entry.name] == nil {
@@ -135,9 +135,8 @@
                 }
             }
             var entries = Swift.Array(packages.values)
-            for each in others {
-                guard let head = heads[each] else { continue }
-                entries.append(try Self.entry(each, at: head.sha, owner: head.owner, role: rows.contains(each) ? .row : .outside))
+            for (name, head) in others {
+                entries.append(try Self.entry(name, at: head.sha, owner: head.owner, role: rows.contains(name) ? .row : .outside))
             }
             var earlier = entries
             var later = entries
@@ -178,10 +177,10 @@
             but names: Swift.Set<Swift.String>,
             among nodes: [Rule::Rule.Composition.Plan.Node]
         ) -> [Swift.String] {
-            let graph = Swift.Dictionary(nodes.map { ($0.name, $0.dependencies + $0.nested) }, uniquingKeysWith: { first, _ in first })
+            let graph = nodes.reduce(into: [Swift.String: [Swift.String]]()) { $0[$1.name] = $1.dependencies + $1.nested }
             var reached = names
             var next = rows + taken
-            next += names.flatMap { graph[$0] ?? [] }
+            next += names.compactMap { graph[$0] }.joined()
             while let each = next.popLast() {
                 if reached.insert(each).inserted { next += graph[each] ?? [] }
             }

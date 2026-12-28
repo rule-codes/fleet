@@ -1,4 +1,6 @@
 #if Command
+    import Command
+    import Environment
     import File_System
     import Rule
     import Rule_Composition
@@ -483,5 +485,89 @@
             </Scheme>
 
             """
+
+        #if !os(Windows)
+            private static func run(_ options: Swift.String..., exit code: Swift.Int32 = 0) async throws -> Rule.Application.Stage.Ended {
+                try await Rule.Application.Stage().run(["workspace"] + options, exit: code)
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `the command names each file it wrote and what it could not read, and looks for Xcode's data in the home folder`() async throws {
+                let root = try Self.fixture()
+                defer { Rule.Application.Sweep.remove(root) }
+                let folder = "\(root)/shop.xcworkspace"
+                let packages = "\(root)/derived/shop-abc/SourcePackages"
+                try Rule.Application.Compose.make("\(packages)/checkouts/broken")
+                try Rule.Application.Compose.write("no manifest\n", at: "\(packages)/checkouts/broken/Package.swift")
+                try Rule.Application.Compose.write(
+                    #"{"object": {"dependencies": [{"subpath": "far"}, {"subpath": "broken"}, {"identity": "none"}]}}"#,
+                    at: "\(packages)/workspace-state.json"
+                )
+                let first = try await Self.run(folder, "--derived-data", "\(root)/derived")
+                #expect(
+                    first.out == "5 members, 6 build entries, 4 test targets\nwritten: \(folder)/contents.xcworkspacedata\n"
+                        + "written: \(folder)/xcshareddata/xcschemes/shop.xcscheme\n"
+                )
+                #expect(first.err.hasPrefix("rule codes workspace: its asks for traits are not read: "))
+                let home = try await Rule.Application.Stage().run("workspace", folder, environment: ["HOME": root])
+                #expect(home.err == "rule codes workspace: no resolution of shop in \(root)/Library/Developer/Xcode/DerivedData: only the members' asks for traits are read\n")
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a folder that is no workspace, or a member that cannot be read, ends with the status 2`() async throws {
+                let root = try Self.fixture()
+                defer { Rule.Application.Sweep.remove(root) }
+                #expect(try await Self.run("\(root)/fleet", exit: 2).err.contains("\(root)/fleet is not an .xcworkspace folder"))
+                try Rule.Application.Compose.write("no manifest\n", at: "\(root)/counter/Package.swift")
+                #expect(try await Self.run("\(root)/shop.xcworkspace", exit: 2).err.hasPrefix("rule codes workspace: "))
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `without a home folder and a folder for temporary files, the root and /tmp take their place`() async throws {
+                let root = try Self.fixture()
+                defer { Rule.Application.Sweep.remove(root) }
+                await #expect(processExitsWith: .success) { [root = root as Swift.String] in
+                    try Environment.write.unset("HOME")
+                    try Environment.write.unset("TMPDIR")
+                    let outcome = try await Rule.Application.Workspace(workspace: "\(root)/shop.xcworkspace").written()
+                    #expect(outcome.members == 5)
+                    #expect(outcome.notes == ["no resolution of shop in /Library/Developer/Xcode/DerivedData: only the members' asks for traits are read"])
+                }
+            }
+
+            @Test
+            func `the members, the folder of Xcode's data and the folder to write into are read`() throws {
+                let options = ["w", "--member", "a", "--member", "b", "--derived-data", "d", "--into", "i"]
+                let command = try Command.parse(Rule.Application.Workspace.self, from: options, initial: .init())
+                #expect(command.only == ["a", "b"])
+                #expect([command.workspace, command.derived, command.into] == ["w", "d", "i"])
+            }
+
+            @Test
+            func `every resolution of the workspace is read, one of another workspace is not, and one that is not JSON is refused`() throws {
+                let stage = try Rule.Application.Stage()
+                func state(_ folder: Swift.String, _ name: Swift.String) throws {
+                    try stage.write(#"{"object": {"dependencies": [{"subpath": "\#(name)"}, {"subpath": "gone"}, {"identity": "x"}]}}"#, to: "\(folder)/SourcePackages/workspace-state.json")
+                    try stage.write("", to: "\(folder)/SourcePackages/checkouts/\(name)/Package.swift")
+                }
+                #expect(try Rule.Application.Workspace.resolved("shop", in: "\(stage.root)/none") == nil)
+                try stage.write("", to: "shop-0/Info.plist")
+                #expect(try Rule.Application.Workspace.resolved("shop", in: stage.root) == nil)
+                try state("shop-1", "a")
+                try state("shop-2", "b")
+                try state("shopping-1", "c")
+                try stage.write("{}", to: "shop-4/SourcePackages/workspace-state.json")
+                #expect(
+                    try Rule.Application.Workspace.resolved("shop", in: stage.root)
+                        == ["\(stage.root)/shop-1/SourcePackages/checkouts/a", "\(stage.root)/shop-2/SourcePackages/checkouts/b"]
+                )
+                try stage.write("no json", to: "shop-3/SourcePackages/workspace-state.json")
+                #expect {
+                    try Rule.Application.Workspace.resolved("shop", in: stage.root)
+                } throws: {
+                    "\($0)".contains("shop-3/SourcePackages/workspace-state.json is not JSON: ")
+                }
+            }
+        #endif
     }
 #endif

@@ -85,7 +85,6 @@
             }
             let checkouts = "\(work)/pushed"
             Rule.Application.Sweep.remove(checkouts)
-            try Rule.Application.Compose.make(checkouts)
             var lines = ""
             var table: [Swift.String] = []
             for result in kept.sorted(by: { Swift.String($0["name"]) < Swift.String($1["name"]) }) {
@@ -113,7 +112,7 @@
         static let organizations = ["rule-codes", "rule-interfaces", "rule-works"]
 
         package static func variable(_ organization: Swift.String) -> Swift.String {
-            "PUSH_TOKEN_" + organization.uppercased().replacing("-", with: "_")
+            "PUSH_TOKEN_" + Swift.String(organization.uppercased().map { $0 == "-" ? "_" : $0 })
         }
 
         func authorize() async {
@@ -160,15 +159,10 @@
             let address = "\(site)/\(owner)/\(name)"
             let client = Git.Client()
             let main: Swift.Result<Swift.String, Rule::Rule.Error>
-            do throws(Rule::Rule.Error) {
-                let ref = try Self.main()
-                do throws(Git.Client.Error) {
-                    main = .success(try client.probe(address, ref: ref).object.description)
-                } catch {
-                    main = .failure(.repository("\(error)"))
-                }
+            do throws(Git.Client.Error) {
+                main = .success(try client.probe(address, ref: Self.main()).object.description)
             } catch {
-                main = .failure(error)
+                main = .failure(.repository("\(error)"))
             }
             let patched: Swift.Bool
             do { patched = File.System.Stat.exists(at: try Rule.Application.Compose.path(change.file)) } catch { patched = false }
@@ -180,7 +174,6 @@
                 try await Rule.Application.Sweep.fetch(name, at: .init(sha: proven, owner: owner), into: checkouts, site: site)
                 let root = try Rule.Application.Compose.path("\(checkouts)/\(name)")
                 let file = try Rule.Application.Compose.path(change.file)
-                let ref = try Self.main()
                 switch change {
                 case .patch:
                     do throws(Git.Client.Error) {
@@ -202,7 +195,7 @@
                     try client.configure("user.name", self.name, at: root)
                     try client.configure("user.email", email, at: root)
                     commit = try client.commit(message: text, at: root)
-                    try client.push(commit, to: address, as: ref, at: root)
+                    try client.push(commit, to: address, as: Self.main(), at: root)
                 } catch {
                     return .refused("the push was refused: \(Self.first(error))")
                 }
@@ -212,13 +205,7 @@
             }
         }
 
-        static func main() throws(Rule::Rule.Error) -> Git.Ref.Name {
-            do throws(Git.Client.Error) {
-                return try Rule.Application.Sweep.reference("refs/heads/main")
-            } catch {
-                throw .repository("\(error)")
-            }
-        }
+        static func main() throws(Git.Client.Error) -> Git.Ref.Name { try Rule.Application.Sweep.reference("refs/heads/main") }
 
         static func first(_ error: Git.Client.Error) -> Swift.String {
             if case .command(_, _, _, let stderr) = error {

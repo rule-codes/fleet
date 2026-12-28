@@ -96,13 +96,8 @@
         }
 
         private func report() async throws(Rule::Rule.Error) -> Swift.Bool {
-            let root: File.Path
-            do throws(File.System.Canonical.Error) {
-                root = try File.System.Canonical.resolve(".")
-            } catch {
-                throw .filesystem("cannot resolve the current directory: \(error)")
-            }
-            let package = "\(root)".split(separator: "/").last.map(Swift.String.init) ?? ""
+            let root = try Rule.Application.Rename.resolved(".")
+            let package = Rule.Application.Allocations.basename("\(root)")
             let objects = try Rule.Application.Allocations.objects(under: "\(build)/out/Intermediates.noindex")
             guard !objects.isEmpty else {
                 throw .configuration("no release object files under \(build)/out/Intermediates.noindex: run swift build -c release first")
@@ -139,9 +134,8 @@
             json: Swift.Bool
         ) -> [Swift.String] {
             let entries = verdicts.map { verdict in (verdict: verdict, entries: Entry.entries(verdict, names: names)) }
-            func count(_ kinds: Entry.Kind...) -> Swift.Int {
-                entries.reduce(0) { $0 + $1.entries.count { kinds.contains($0.kind) } }
-            }
+            let steps = entries.flatMap(\.entries)
+            func count(_ kinds: Entry.Kind...) -> Swift.Int { steps.count { kinds.contains($0.kind) } }
             let leaks = count(.branch, .address, .time)
             let clean = verdicts.count(where: \.isClean)
             if json {

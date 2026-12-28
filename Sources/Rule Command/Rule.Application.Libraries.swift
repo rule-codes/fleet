@@ -72,7 +72,7 @@
             while let range = rest.firstRange(of: opening) {
                 rest = rest[range.upperBound...]
                 guard let end = rest.firstIndex(of: closing) else { break }
-                spans.append(Swift.String(rest[rest.startIndex..<end]))
+                spans.append(Swift.String(rest[..<end]))
                 rest = rest[end...]
             }
             return spans
@@ -108,7 +108,7 @@
         package mutating func run() async throws(Rule::Rule.Error) {
             let code: Swift.Int32
             do throws(Rule::Rule.Error) {
-                guard await Self.hasApt() else {
+                guard try await Self.hasApt() else {
                     Console.Output.error("no apt-get (non-Debian runner): skipping system-dependency derivation\n")
                     Process.Exit.normal(0)
                 }
@@ -180,8 +180,8 @@
                 .map { "\(directory)/\($0)" }
         }
 
-        static func hasApt() async -> Swift.Bool {
-            do throws(Rule::Rule.Error) { return try await run(["sh", "-c", "command -v apt-get"]) == 0 } catch { return false }
+        static func hasApt() async throws(Rule::Rule.Error) -> Swift.Bool {
+            try await run(["sh", "-c", "command -v apt-get"]) == 0
         }
 
         static func run(_ program: [Swift.String]) async throws(Rule::Rule.Error) -> Swift.Int32 {

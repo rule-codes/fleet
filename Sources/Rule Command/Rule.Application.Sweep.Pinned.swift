@@ -50,16 +50,14 @@
             released: Swift.Bool = true,
             site: Swift.String = "https://github.com"
         ) async throws(Rule::Rule.Error) {
-            let members = closure(of: names)
+            let members = closure(of: names).compactMap { name in heads[name].map { (name: name, head: $0) } }
             let renames = renames
-            try Rule.Application.Compose.make(directory)
-            for name in members {
-                guard let head = heads[name] else { continue }
+            for (name, head) in members {
                 try await Rule.Application.Sweep.fetch(name, at: head, into: directory, site: site)
                 if released { try Rule.Application.Sweep.Form.apply(to: "\(directory)/\(name)", renames: renames) }
             }
             if released { try Rule.Application.Sweep.Form.rename(in: root, by: renames) }
-            let repositories = members.map { "\(heads[$0]?.owner ?? Rule.organization)/\($0)" }
+            let repositories = members.map { "\($0.head.owner)/\($0.name)" }
             let mirrors = Rule.Application.Sweep.Package.Run.mirrors(repositories, in: directory).serialize() + "\n"
             let nested = File.System.Stat.exists(at: try Rule.Application.Compose.path("\(root)/Tests/Package.swift"))
             for package in nested ? [root, "\(root)/Tests"] : [root] {
@@ -74,11 +72,10 @@
         func unpin(_ root: Swift.String) throws(Rule::Rule.Error) {
             for package in [root, "\(root)/Tests"] { Rule.Application.Sweep.remove("\(package)/\(Self.file)") }
             guard versions != nil else { return }
-            for folder in ["", "Tests/"] {
-                Rule.Application.Sweep.remove("\(root)/\(folder)\(Self.listed)")
-                Rule.Application.Sweep.remove("\(root)/\(folder)\(Self.resolved)")
+            for package in [root, "\(root)/Tests"] { Rule.Application.Sweep.remove("\(package)/\(Self.listed)") }
+            for file in [Self.resolved, "Tests/\(Self.resolved)"].compactMap(Git.Path.init(rawValue:)) {
+                Rule.Application.Sweep.remove("\(root)/\(file)")
                 let path = try Rule.Application.Compose.path(root)
-                guard let file = Git.Path(rawValue: "\(folder)\(Self.resolved)") else { continue }
                 let text: Swift.String?
                 do throws(Git.Client.Error) {
                     let client = Git.Client()

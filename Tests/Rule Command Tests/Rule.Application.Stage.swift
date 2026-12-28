@@ -58,7 +58,7 @@
             get throws { try text("calls").split(separator: "\n").map(Swift.String.init) }
         }
 
-        static let install = "for file in *.sh; do cp \"$file\" \"${file%.sh}\"; chmod +x \"${file%.sh}\"; done"
+        static let install = "for file in *.sh; do [ -e \"$file\" ] || continue; cp \"$file\" \"${file%.sh}\"; chmod +x \"${file%.sh}\"; done"
 
         func run(
             _ arguments: Swift.String...,

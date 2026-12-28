@@ -68,7 +68,7 @@
                 Process.Exit.normal(2)
             }
             let repository = self.repository.isEmpty ? "\(Rule.organization)/.github" : self.repository
-            let now = Rule.Application.Sweep.Claim.text(Swift.Int(Time.Instant.realtime().seconds)) ?? "an unknown time"
+            let now = Self.time(at: Swift.Int(Time.Instant.realtime().seconds))
             let alarm = Rule::Rule.Sweep.Alarm(check: check, run: run, now: now, machine: machine)
             do throws(Rule::Rule.Error) {
                 guard !(Environment.read("GH_TOKEN") ?? "").isEmpty else { throw .process("GH_TOKEN is not set") }
@@ -85,15 +85,17 @@
             }
         }
 
+        static func time(at seconds: Swift.Int) -> Swift.String { Rule.Application.Sweep.Claim.text(seconds) ?? "an unknown time" }
+
         func write(_ alarm: Rule::Rule.Sweep.Alarm, in repository: Swift.String) async throws(Rule::Rule.Error) {
             var open: (number: Swift.Int, body: Swift.String)?
             for page in 1...20 {
                 let listed = await Rule.Application.Sweep.Claim.gh(["api", "repos/\(repository)/issues?state=open&per_page=100&page=\(page)"])
-                guard listed.code == 0, let issues = Rule.Application.Sweep.Start.parsed(listed.out) else {
+                guard listed.code == 0, let issues = Rule.Application.Sweep.Start.parsed(listed.out), let held = issues.array else {
                     throw .process("the issues of \(repository) cannot be read")
                 }
                 open = alarm.open(issues: issues)
-                if open != nil || (issues.array ?? []).count < 100 { break }
+                if open != nil || held.count < 100 { break }
             }
             if measured {
                 guard let open else { return }

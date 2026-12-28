@@ -8,7 +8,7 @@ let vendoredSourceSettings: [SwiftSetting] = [
 ]
 
 let package = Package(
-    name: "rule",
+    name: "fleet",
     platforms: [
         .macOS(.v27),
         .iOS(.v27),

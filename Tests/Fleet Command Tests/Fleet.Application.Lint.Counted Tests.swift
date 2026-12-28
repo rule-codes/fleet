@@ -18,7 +18,11 @@
             let root: File.Directory
             let checkout: File.Path
 
-            init(hand call: Swift.String) throws {
+            static func source(shim: Swift.Bool) -> Swift.String {
+                shim ? "public import Core_Shims\n" + source : source
+            }
+
+            init(hand call: Swift.String, shim: Swift.Bool = false) throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-hand-counts-tests", key: "", suffix: "")
                 root = File.Directory(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-hand-counts-tests-"))
                 let upstream = File.Path("\(root.path)/upstream")
@@ -27,13 +31,21 @@
                 try Files.run(["symbolic-ref", "HEAD", "refs/heads/main"], at: upstream)
                 try File.Directory(File.Path("\(upstream)/Sources/Core")).create.recursive()
                 try File.Directory(File.Path("\(upstream)/\(Self.folder)")).create.recursive()
+                if shim {
+                    let shims = "Sources/Core Shims"
+                    try File.Directory(File.Path("\(upstream)/\(shims)/include")).create.recursive()
+                    try Files.write("static inline int core_one(void) { return 1; }\n", to: "\(shims)/include/core_shims.h", in: upstream)
+                    try Files.write("#include \"core_shims.h\"\n", to: "\(shims)/core_shims.c", in: upstream)
+                }
+                let dependency = shim ? "dependencies: [\"Core Shims\"], " : ""
+                let shimmed = shim ? ", .target(name: \"Core Shims\", path: \"Sources/Core Shims\")" : ""
                 let manifest = """
                     // swift-tools-version: 6.2
                     import PackageDescription
                     let package = Package(
                         name: "core",
                         products: [.library(name: "Core", targets: ["Core"])],
-                        targets: [.target(name: "Core", swiftSettings: [.enableUpcomingFeature("ExistentialAny")])]
+                        targets: [.target(name: "Core", \(dependency)swiftSettings: [.enableUpcomingFeature("ExistentialAny")])\(shimmed)]
                     )
 
                     """
@@ -53,7 +65,7 @@
                     """
                 try Files.write(manifest, to: "Package.swift", in: upstream)
                 try Files.write(".build/\n", to: ".gitignore", in: upstream)
-                try Files.write(Self.source, to: "Sources/Core/Core.swift", in: upstream)
+                try Files.write(Self.source(shim: shim), to: "Sources/Core/Core.swift", in: upstream)
                 try Files.write(hand, to: "\(Self.folder)/Core Allocations Tests.swift", in: upstream)
                 try Files.commit("start", at: upstream)
                 try Files.run(["clone", "--quiet", "\(upstream)", "\(checkout)"], at: File.Path("\(root.path)"))
@@ -91,6 +103,14 @@
             #expect(broken.failing.first?.hasPrefix("\(Fixture.folder)/Core Allocations Tests.swift:8:") == true)
             #expect(broken.failing.first?.contains("error: [hand count]") == true)
             #expect(broken.failing.first?.contains("has no member 'one'") == true)
+        }
+
+        @Test func `a count over a package with a C target compiles`() async throws {
+            let fixture = try Fixture(hand: "Core.one()", shim: true)
+            defer { try? fixture.root.delete.recursive() }
+            try Files.write(Fixture.source(shim: true) + "public enum More {}\n", to: "Sources/Core/Core.swift", in: fixture.checkout)
+            try fixture.build()
+            #expect(await fixture.measure() == .init())
         }
 
         @Test func `a change to a package whose count was broken before is a note`() async throws {

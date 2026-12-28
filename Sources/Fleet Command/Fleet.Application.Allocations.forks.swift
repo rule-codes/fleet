@@ -24,7 +24,7 @@
                     return .init(commit: nil, unavailable: "rule.codes' inventory states no upstream and baseline of \(repository)")
                 }
                 stated = "the original at \(commit) cannot be counted"
-                return try await original(of: upstream, at: commit, beside: countings, source: source)
+                return try await original(of: upstream, at: commit, beside: countings, source: source).aliased()
             } catch {
                 let reason = "\(stated): \(error)"
                 Console.Output.error("rule codes allocations: \(reason)\n")

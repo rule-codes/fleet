@@ -110,6 +110,7 @@
                 searched += ["-I", stand]
             }
             for folder in try headers() { searched += ["-I", folder] }
+            for map in try maps(in: built) { searched += ["-Xcc", "-fmodule-map-file=\(map)"] }
             searched += try await Self.testing()
             var command: [Swift.String] = ["swiftc", "-typecheck", "-parse-as-library", "-swift-version", "6", "-suppress-warnings"]
             command += ["-diagnostic-style", "llvm", "-module-name", "\(Package::Package.Module(of: target.name).name)_Allocations"]
@@ -134,6 +135,19 @@
                 }
             }
             return headers
+        }
+
+        private func maps(in built: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String] {
+            let intermediates = built.split(separator: "/").dropLast(2).joined(separator: "/")
+            var maps: [Swift.String] = []
+            for folder in try Self.folders(in: "/\(intermediates)/Intermediates.noindex") {
+                guard folder.split(separator: "/").last?.hasPrefix("GeneratedModuleMaps") == true else { continue }
+                for map in try Fleet.Application.Allocations.files(under: folder, where: { $0.hasSuffix(".modulemap") }) {
+                    let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(map))
+                    if text.contains("umbrella ") { maps.append(map) }
+                }
+            }
+            return maps
         }
 
         private static func folders(in folder: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String] {

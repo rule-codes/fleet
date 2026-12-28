@@ -1288,6 +1288,7 @@ let package = Package(
                 .target(name: "Rule"),
                 .target(name: "Rule Repository Policy"),
                 .target(name: "Rule Source Policy"),
+                .target(name: "Rule Source Profile"),
                 .target(name: "Source Repair"),
                 .target(name: "Source Report"),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),

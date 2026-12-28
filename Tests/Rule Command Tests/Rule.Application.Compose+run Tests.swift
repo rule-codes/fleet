@@ -232,13 +232,22 @@
             func `a compiler that crashes is run once more, and the crash is kept`() async throws {
                 let fleet = try Fleet.made()
                 try fleet.package("alpha")
-                try await fleet.swift(#"[ -e again ] || { : > again; echo "1. swift-frontend -frontend -c -primary-file $PWD/packages/alpha/Sources/Alpha/Alpha.swift"; exit 1; }"#)
-                let ended = try await fleet.stage.run("compose", "alpha", "--build")
+                try fleet.package("beta")
+                try await fleet.swift(
+                    """
+                    [ -e again ] || {
+                      : > again
+                      for name in beta/Sources/Beta/Beta alpha/Sources/Alpha/Alpha; do echo "1. swift-frontend -frontend -c -primary-file $PWD/packages/$name.swift"; done
+                      exit 1
+                    }
+                    """
+                )
+                let ended = try await fleet.stage.run("compose", "alpha", "beta", "--build")
                 #expect(ended.out.contains("the compiler crashed; the build runs once more\n"))
-                #expect(ended.out.hasSuffix("\n1 of 1 repositories build; 0 do not\n"))
-                let crash = try JSON.parse(try fleet.stage.text("composition/crashes.jsonl"))
-                #expect(crash["name"] == "alpha")
-                #expect(Swift.String(crash["detail"]).hasPrefix("the compiler crashed on alpha/Sources/Alpha/Alpha.swift: "))
+                #expect(ended.out.hasSuffix("\n2 of 2 repositories build; 0 do not\n"))
+                let crashes = try fleet.stage.text("composition/crashes.jsonl").split(separator: "\n").map { try JSON.parse(Swift.String($0)) }
+                #expect(crashes.map { Swift.String($0["name"]) } == ["alpha", "beta"])
+                #expect(crashes.first.map { Swift.String($0["detail"]).hasPrefix("the compiler crashed on alpha/Sources/Alpha/Alpha.swift: ") } == true)
             }
 
             @Test(arguments: [
@@ -423,15 +432,19 @@
                     products: [#".executable(name: "tool", targets: ["Log Tool"])"#] + products
                 )
                 _ = try await fleet.stage.repository("log", origin: "https://github.com/rule-forks/log")
-                try await fleet.swift(#"case "$*" in *"--product Two "*) [ -e quiet ] || echo "error: no type"; exit 1;; esac"#)
+                try await fleet.swift(#"case "$*" in *"--product Two "*) echo "error: no type"; exit 1;; esac"#)
                 _ = try await fleet.stage.run("compose", "log", "--build", exit: 1)
                 #expect(try fleet.results == ["log red: its product Two does not build with every trait on: error: no type"])
                 let every = try fleet.builds.filter { $0.contains("--enable-all-traits") }
                 #expect(every.count == 2)
                 #expect(every.first?.hasSuffix("--enable-all-traits --product One --scratch-path \(fleet.stage.root)/composition/every-trait/log -c debug") == true)
+                try fleet.stage.write("", to: "composition/packages/quiet")
+                try await fleet.swift(#"case "$*" in *"--product One "*) exit 6;; esac"#)
+                _ = try await fleet.stage.run("compose", "log", "--build", exit: 1)
+                #expect(try fleet.results == ["log red: its product One does not build with every trait on: \(Process.Status.exited(code: 6))"])
                 _ = try await fleet.stage.run("compose", "log", "--build", "--without-traits", "log")
                 _ = try await fleet.stage.run("compose", "log", "--build", "--default-traits")
-                #expect(try fleet.builds.filter { $0.contains("--enable-all-traits") }.count == 2)
+                #expect(try fleet.builds.filter { $0.contains("--enable-all-traits") }.count == 3)
             }
 
             @Test
@@ -454,6 +467,28 @@
                 #expect(try fleet.stage.text("composition/compile.jsonl").split(separator: "\n").map(Swift.String.init) == expected)
                 let folder = "\(fleet.stage.root)/composition/statistics"
                 #expect(try fleet.builds.first == "swift build --build-tests -c debug -Xswiftc -stats-output-dir -Xswiftc \(folder)")
+            }
+
+            @Test
+            func `--default-traits and --deprecations-as-warnings hold for a written package and for a built one`() async throws {
+                let fleet = try Fleet.made()
+                try fleet.package("alpha", more: #"traits: ["Extra"],"#)
+                try fleet.package("beta", taking: [Fleet.address("alpha")])
+                try fleet.package("alpha-more", targets: [#".target(name: "Alpha")"#])
+                try await fleet.swift("exit 0")
+                func written(_ options: Swift.String...) async throws -> Swift.String {
+                    let command = ["compose", "alpha", "beta", "alpha-more"] + options
+                    _ = try await fleet.stage.run(command, exit: 0)
+                    return try ["composition", "composition/packages/alpha", "composition/packages/beta"].map { try fleet.stage.text("\($0)/Package.swift") }.joined()
+                }
+                let every = try await written()
+                let defaults = try await written("--default-traits")
+                let lenient = try await written("--deprecations-as-warnings")
+                #expect(Swift.Set([every, defaults, lenient]).count == 3)
+                #expect(try await written("--build") == every)
+                #expect(try fleet.results.contains { $0.hasPrefix("alpha-more excepted: alpha also declares its target") })
+                #expect(try await written("--build", "--default-traits") == defaults)
+                #expect(try await written("--build", "--deprecations-as-warnings") == lenient)
             }
 
             @Test
@@ -481,7 +516,7 @@
                     """
                 )
                 let names = ["bare", "fails", "hangs", "passes", "quiet", "slow", "without"]
-                let ended = try await fleet.stage.run(["compose"] + names + ["--test", "--test-timeout", "2", "--without-tests", "without"], exit: 1)
+                let ended = try await fleet.stage.run(["compose"] + names + ["--test", "--test-timeout", "2", "--without-tests", "without", "--platform", "wasm"], exit: 1)
                 let results = try fleet.results
                 #expect(results.count == 7)
                 #expect(results[0] == "bare green: it builds; it has no tests")
@@ -492,6 +527,7 @@
                 #expect(results[5] == "slow red: its tests did not end within 2 s")
                 #expect(results[6] == "without excepted: --without-tests leaves its tests out")
                 #expect(ended.out.contains("\npasses: green, 5 tests: its tests pass\n"))
+                #expect(try fleet.stage.text("composition/results.jsonl").split(separator: "\n").allSatisfy { $0.contains(#""platform":"wasm""#) })
                 #expect(ended.out.contains("\nbare: green: it builds; it has no tests\n"))
                 #expect(try fleet.stage.text("composition/logs/test-passes.log") == "Executed 2 tests, with 0 failures\nTest run with 3 tests passed\n")
             }
@@ -502,7 +538,7 @@
                 try fleet.package("alpha")
                 try fleet.package("beta")
                 try fleet.package("gamma", taking: [Fleet.address("gone")])
-                try await fleet.swift("exit 0")
+                try await fleet.swift("mkdir -p .build/out/Products/Debug-linux")
                 try fleet.stage.write("", to: "composition/checkouts/gone/README.md")
                 _ = try await fleet.stage.run("compose", "alpha", "beta", "gamma", "--test", "--with-tests", "alpha", "--with-tests", "gamma", exit: 1)
                 let results = try fleet.results
@@ -645,6 +681,9 @@
                 let crashed = [[.init(member: "atom", inTests: false, message: "error")], [crash], [crash]].map { build.crashed(first: $0) }
                 #expect(crashed == [false, true, false])
                 #expect(build.crashes == ["atom": crash.message])
+                build.say("atom", .red, "first")
+                build.say("atom", .green, "second")
+                #expect(build.verdicts.map(\.detail) == ["first"])
             }
 
             @Test

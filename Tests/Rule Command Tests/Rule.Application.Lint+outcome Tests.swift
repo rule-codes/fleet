@@ -1,11 +1,14 @@
 #if Command && !os(Windows)
+    import Byte
     import Environment
     import File_System
     import Git
     import Git_Client
+    import NIST_FIPS_180
     import Rule
     import Rule_Source
     import Rule_Source_Policy
+    import Rule_Source_Profile
     import Source_Repair
     import Source_Report
     import Synchronization
@@ -341,6 +344,103 @@
                     await #expect(throws: Rule.Error.self) { _ = try await steps.prepare(setting)() }
                     await #expect(throws: Rule.Error.self) { _ = try await steps.rules(setting)([], false) }
                 }
+            }
+
+            @Test
+            func `with tools that find nothing, the pinned steps mend and repair nothing and print the linter's rules`() async throws {
+                let bench = try await Bench.made()
+                let stage = bench.stage
+                var tools: [Swift.String: Rule.Source.Preparation.Tool] = [:]
+                for (name, body) in [("swift-format", "exit 0"), ("swiftlint", "echo '[]'"), ("linter", "echo \"$*\"")] {
+                    let text = "#!/bin/sh\n\(body)\n"
+                    try await stage.program(text, at: "tools/\(name)")
+                    tools[name] = .init(origin: .local, digest: .init(NIST.FIPS.`180`.SHA256.digest(text.utf8.map(Byte.init(_:))).hex))
+                }
+                let policy = Rule.Source.Policy.current
+                let documents = [policy.format.document, policy.format.repair, policy.lint.document]
+                for document in documents { try stage.write(document.contents, to: "tools/\(document.path)") }
+                for bundle in policy.bundles {
+                    let document = policy.linter(bundle: bundle, rules: bundle.rules)
+                    try stage.write(document.contents, to: "tools/\(bundle.token)-\(document.path)")
+                }
+                let folder = "\(stage.root)/tools"
+                let (format, lint, linter) = (try #require(tools["swift-format"]), try #require(tools["swiftlint"]), try #require(tools["linter"]))
+                let setting = try Lint.Setting(
+                    at: Rule.Application.Compose.path(bench.root),
+                    origin: .init(owner: "rule-codes", name: "lens"),
+                    revision: try Git.Client().head(at: Rule.Application.Compose.path(bench.root)).description,
+                    inventory: .init(rows: []),
+                    roles: .init(),
+                    git: Git.Client(),
+                    preparing: { _ in
+                        { subject, _, _, _, _ throws(Rule.Error) in
+                            .init(
+                                policyRevision: policy.revision,
+                                binding: .package(subject.binding),
+                                format: .init(executable: "\(folder)/swift-format", tool: format.digest),
+                                lint: .init(executable: "\(folder)/swiftlint", tool: lint),
+                                linter: .init(executable: "\(folder)/linter", tool: linter),
+                                directory: File.Directory(try Rule.Application.Compose.path(folder)),
+                                profiles: [:],
+                                verifiedProfiles: policy.bundles.map(\.token)
+                            )
+                        }
+                    }
+                )
+                let steps = Lint.Steps.pinned
+                #expect(try await steps.rules(setting)([.test], true) == "--catalog rule test brief\n")
+                #expect(try await steps.rules(setting)([], false) == "--catalog rule\n")
+                let prepared = try await steps.prepare(setting)()
+                #expect(try await steps.repair(setting)(prepared, nil) == .init(rewritten: [], declined: []))
+                let mended = try await steps.mend(setting)(prepared, ["Package.swift", "Sources/Lens/Lens.swift", "Sources/Lens/Old.swift"], [], ["comment in source"])
+                #expect(!mended.changed)
+            }
+
+            @Test
+            func `--rule without --fix is refused, and its names lose the white space around them`() {
+                #expect(throws: Rule.Error.configuration("--rule goes with --fix")) { try Lint.named("a", fix: false, rules: false) }
+                #expect(throws: Rule.Error.configuration("--rule goes with --fix")) { try Lint.named("a", fix: true, rules: true) }
+                #expect(throws: Never.self) { try Lint.named("", fix: false, rules: true) }
+            }
+
+            @Test
+            func `findings stand by severity, then file, then place, then the rule that found them`() {
+                func found(_ error: Swift.Bool, _ file: Swift.String, line: Swift.Int, _ text: Swift.String) -> Lint.Found {
+                    (error, file, `Policy Report`.finding(.error, line: line).diagnostic, text)
+                }
+                let sorted = [
+                    found(false, "A", line: 9, "1"), found(false, "B", line: 1, "2"), found(true, "A", line: 1, "3"), found(true, "A", line: 2, "4"),
+                    found(true, "A", line: 2, "5"), found(true, "B", line: 1, "6"),
+                ]
+                #expect(Lint.ordered(sorted.reversed()).map(\.text) == ["1", "2", "3", "4", "5", "6"])
+            }
+
+            @Test
+            func `a finding is named by its path under the root, or by its file's name when it has no path`() {
+                func file(_ path: Swift.String?, under root: Swift.String) -> Swift.String {
+                    let finding = Rule.Source.Finding(
+                        rule: `Policy Report`.rule,
+                        diagnostic: .init(
+                            location: .init(fileID: "M/A.swift", filePath: path.flatMap { File.Path(checking: $0) }, line: 1, column: 1),
+                            severity: .error,
+                            identifier: "r",
+                            message: "m"
+                        ),
+                        repair: .automatic
+                    )
+                    return Lint.file(of: finding, under: root)
+                }
+                #expect(file("/r/A.swift", under: "/r") == "A.swift")
+                #expect(file("/r/A.swift", under: "/r/") == "A.swift")
+                #expect(file("/rest/A.swift", under: "/r") == "/rest/A.swift")
+                #expect(file(nil, under: "/r") == "M/A.swift")
+            }
+
+            @Test
+            func `the folder of a package is its path under the checkout, and none for the checkout itself or another`() {
+                #expect(Lint.folder(of: "/r/app/", in: "/r/") == "app/")
+                #expect(Lint.folder(of: "/r/", in: "/r").isEmpty)
+                #expect(Lint.folder(of: "/rest/app", in: "/r").isEmpty)
             }
 
             @Test

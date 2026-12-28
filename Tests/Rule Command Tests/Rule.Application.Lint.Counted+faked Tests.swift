@@ -23,8 +23,8 @@
                     import PackageDescription
                     let package = Package(
                         name: "core",
-                        products: [.library(name: "Core", targets: ["Core"]), .library(name: "Bare", targets: ["Bare"])],
-                        targets: [.target(name: "Core"), .target(name: "Bare")]
+                        products: [.library(name: "Core", targets: ["Core"]), .library(name: "Bare", targets: ["Bare"]), .library(name: "Core Test Support", targets: ["Core Test Support"])],
+                        targets: [.target(name: "Core"), .target(name: "Bare"), .target(name: "Core Test Support")]
                     )
 
                     """
@@ -142,6 +142,22 @@
             }
 
             @Test
+            func `two targets that both fail are held against one checkout of origin/main, and a change of a support target reaches its users`() async throws {
+                let old = #"case "$*" in *-typecheck*) echo "Same.swift:1:2: error: old" >&2; exit 1;; esac"#
+                let stage = try await Self.stage(swiftc: old)
+                try stage.write("import Core\nimport Core_Test_Support\n", to: "core/Tests/Allocations/Bare/Bare Tests.swift")
+                try stage.write("public enum Support {}\n", to: "core/Sources/Core Test Support/Support.swift")
+                _ = try await Rule.Application.Sweep.Lint.run(["git", "-C", "\(stage.root)/core", "add", "--all"])
+                for module in ["Bare", "Core_Test_Support"] { try stage.write("", to: "built/\(module).swiftmodule") }
+                let checkout = Checkout(root: "\(stage.root)/core")
+                #expect(try checkout.targets(changed: ["Sources/Core Test Support/Support.swift"]).map(\.name) == ["Bare"])
+                let note = "Same.swift:1:2: error: [hand count] this change breaks a hand-written allocation count: old"
+                let known = "Same.swift:1:2: note: [hand count] it did not compile at origin/main either: old"
+                await Self.expect(.init(failing: [note], notes: [known]), in: stage)
+                #expect(try stage.calls.count { $0.contains("hand-counts/base --target") } == 1)
+            }
+
+            @Test
             func `errors that cannot be held against origin/main pass, and a line says why`() async throws {
                 let error = "Core Tests.swift:1:2: note: [hand count] it did not compile at origin/main either: x"
                 func passed(_ why: Swift.String) -> Counted { .init(notes: [error, "\(Self.subject): origin/main was not compiled, so they pass: \(why)"]) }
@@ -194,6 +210,8 @@
                 #expect(try stale(["Sources/Bare/A.swift"]).isEmpty)
                 #expect(try stale([deep]) == ["Core"])
                 #expect(try stale(["Sources/Core/Never/A.swift"]).isEmpty)
+                let bare = Checkout.Target(name: "Bare", settings: [], files: [], uses: [(target: "Core", module: "Core", folder: "Sources/None")])
+                #expect(try checkout.stale(bare, in: "\(stage.root)/built", deleted: []).isEmpty)
             }
 
             @Test

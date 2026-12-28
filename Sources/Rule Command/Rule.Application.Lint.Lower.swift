@@ -19,7 +19,7 @@
         package static func measure(
             at root: File.Path,
             git: Git.Client,
-            fetch: @escaping @Sendable (Swift.String) async throws(Rule::Rule.Error) -> Swift.String = Self.read
+            fetch: @escaping @Sendable (Swift.String) async throws(Rule::Rule.Error) -> Swift.String
         ) async -> Self {
             do throws(Rule::Rule.Error) {
                 return try await compare(at: root, git: git, fetch: fetch)
@@ -161,9 +161,9 @@
                 held.formUnion(source.declarations.map(\.key))
             }
             var added: [(file: Git.Path, declaration: Rule::Rule.Compare.Declaration)] = []
-            for file in comparison.files where file.hasPrefix("Sources/") && !file.contains("/Generated/") {
-                guard let text = text(of: file, in: root), let path = Git.Path(rawValue: file) else { continue }
-                for declaration in Rule::Rule.Compare.Source(text).declarations
+            let written = comparison.files.filter { $0.hasPrefix("Sources/") && !$0.contains("/Generated/") }
+            for path in written.compactMap(Git.Path.init(rawValue:)) {
+                for declaration in [text(of: "\(path)", in: root)].compactMap(\.self).flatMap({ Rule::Rule.Compare.Source($0).declarations })
                 where declaration.length >= Rule::Rule.Compare.Declaration.body && !held.contains(declaration.key) {
                     added.append((path, declaration))
                 }
@@ -180,8 +180,7 @@
             guard let old, old != pin.revision else { return false }
             do {
                 let checkout = root / File.Path(".build/checkouts/\(pin.checkout)")
-                guard try git.contains(commit: old, at: checkout) else { return false }
-                return try git.ancestor(old, of: pin.revision, at: checkout)
+                return try git.contains(commit: old, at: checkout) && git.ancestor(old, of: pin.revision, at: checkout)
             } catch {
                 return false
             }

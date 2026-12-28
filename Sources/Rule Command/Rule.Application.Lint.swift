@@ -283,7 +283,7 @@
                 lines += fixed.lines
             }
             let measured = try await steps.measure(setting)(prepared, report.isEmpty ? only : nil)
-            let bytes = Swift.type(of: measured).serialize(measured).serialize(keys: true ? .sorted : .preserved)
+            let bytes = Swift.type(of: measured).serialize(measured).serialize(keys: .sorted)
             let parsed = try Self.parsed(bytes)
             if !report.isEmpty { try Rule.Application.Compose.write(bytes + "\n", at: report) }
             let status = Rule::Rule.Source.Report.Status(parsed, expected: parsed.commitment)
@@ -292,7 +292,7 @@
                 let keeping = before.isEmpty && !fix
                 ratchet = await Self.ratchet { () async throws(Rule::Rule.Error) in try await steps.compare(setting)(parsed, prepared, keeping) }
             }
-            let lower = await Lower.measure(at: root, git: git)
+            let lower = await Lower.measure(at: root, git: git, fetch: Lower.read)
             let counted = changed ? await Counted.measure(at: root, git: git) : Counted()
             lines += ratchet.notes + lower.said + counted.notes
             let faults = messages + counted.failing
@@ -432,11 +432,17 @@
         }
 
         static func folder(of root: Swift.String, in top: Swift.String) -> Swift.String {
-            let base = top.hasSuffix("/") ? top : top + "/"
-            guard root.hasPrefix(base) else { return "" }
-            let folder = root.dropFirst(base.count)
-            guard !folder.isEmpty else { return "" }
-            return folder.hasSuffix("/") ? Swift.String(folder) : folder + "/"
+            let base = closed(top)
+            guard root.hasPrefix(base), root != base else { return "" }
+            return closed(Swift.String(root.dropFirst(base.count)))
+        }
+
+        static func closed(_ folder: Swift.String) -> Swift.String { folder.hasSuffix("/") ? folder : folder + "/" }
+
+        static func file(of finding: Rule::Rule.Source.Finding, under root: Swift.String) -> Swift.String {
+            let file = finding.diagnostic.location.file.path?.string ?? finding.diagnostic.location.file.id
+            let prefix = closed(root)
+            return file.hasPrefix(prefix) ? Swift.String(file.dropFirst(prefix.count)) : file
         }
 
         static func errors(
@@ -445,14 +451,10 @@
             only: Swift.Set<Git.Path>?
         ) -> Swift.Bool {
             guard let only else { return report.errors }
-            let prefix = root.hasSuffix("/") ? root : root + "/"
             return report.measurements.contains { measurement in
                 guard case .findings(let findings) = measurement.verdict else { return false }
                 return findings.contains { finding in
-                    let file = finding.diagnostic.location.file.path?.string ?? finding.diagnostic.location.file.id
-                    return finding.diagnostic.severity == .error
-                        && Git.Path(rawValue: file.hasPrefix(prefix) ? Swift.String(file.dropFirst(prefix.count)) : file)
-                            .map(only.contains) ?? false
+                    finding.diagnostic.severity == .error && Git.Path(rawValue: file(of: finding, under: root)).map(only.contains) == true
                 }
             }
                 || report.artifacts.contains { evidence in
@@ -513,6 +515,17 @@
             return lines
         }
 
+        typealias Found = (error: Swift.Bool, file: Swift.String, record: Diagnostic.Record, text: Swift.String)
+
+        static func ordered(_ findings: [Found]) -> [Found] {
+            findings.sorted { first, second in
+                if first.error != second.error { return second.error }
+                if first.file != second.file { return first.file < second.file }
+                if first.record != second.record { return first.record < second.record }
+                return first.text < second.text
+            }
+        }
+
         static func lines(
             _ report: Rule::Rule.Source.Report,
             root: Swift.String,
@@ -529,18 +542,14 @@
                     + Rule::Rule.CI.Command.Source.summary(report, exitCode: exitCode, limit: .max)
                     .map { $0.replacing("rule codes ci source:", with: "rule codes lint: \(subject):", maxReplacements: 1) }
             }
-            let prefix = root.hasSuffix("/") ? root : root + "/"
-            func relative(_ path: Swift.String) -> Swift.String {
-                path.hasPrefix(prefix) ? Swift.String(path.dropFirst(prefix.count)) : path
-            }
-            var findings: [(error: Swift.Bool, file: Swift.String, record: Diagnostic.Record, text: Swift.String)] = []
+            var findings: [Found] = []
             var counts: (errors: Swift.Int, warnings: Swift.Int, notes: Swift.Int) = (0, 0, 0)
             for measurement in report.measurements {
                 guard case .findings(let found) = measurement.verdict else { continue }
                 for finding in found {
                     let diagnostic = finding.diagnostic
-                    let file = relative(diagnostic.location.file.path?.string ?? diagnostic.location.file.id)
-                    guard only.map({ only in Git.Path(rawValue: file).map(only.contains) ?? false }) ?? true else { continue }
+                    let file = file(of: finding, under: root)
+                    guard only.map({ only in Git.Path(rawValue: file).map(only.contains) == true }) ?? true else { continue }
                     switch diagnostic.severity {
                     case .error: counts.errors += 1
                     case .warning: counts.warnings += 1
@@ -557,13 +566,7 @@
                     )
                 }
             }
-            findings.sort { first, second in
-                if first.error != second.error { return second.error }
-                if first.file != second.file { return first.file < second.file }
-                if first.record != second.record { return first.record < second.record }
-                return first.text < second.text
-            }
-            var lines = findings.map(\.text)
+            var lines = ordered(findings).map(\.text)
             for evidence in report.artifacts {
                 guard case .findings(let reasons) = evidence.verdict else { continue }
                 guard only?.contains(evidence.artifact.path) ?? true else { continue }
@@ -602,14 +605,7 @@
     extension Rule.Application.Lint {
         static func stale(built: Swift.String, executable: File.Path, git: Git.Client) -> Swift.String? {
             guard let commit = Git.Object.ID(rawValue: built) else { return nil }
-            let text = "\(executable)"
-            guard let slash = text.lastIndex(of: "/") else { return nil }
-            let directory: File.Path
-            do throws(Path::Path.Error) {
-                directory = try File.Path(slash == text.startIndex ? "/" : Swift.String(text[..<slash]))
-            } catch {
-                return nil
-            }
+            guard let directory = executable.parent else { return nil }
             do throws(Git.Client.Error) {
                 guard try git.repository(at: directory), try git.contains(commit: commit, at: directory) else { return nil }
                 let head = try git.head("refs/remotes/origin/main", at: directory)

@@ -69,16 +69,7 @@
                 }
                 let addresses = composition.members.flatMap(\.addresses).map { "\"\($0)\"" }
                 if build.part(beside: manifests + addresses, among: composition.members) { continue }
-                let whole =
-                    try await xcodebuild
-                    ? self.xcode(in: directory, log: "\(logs)/build-\(round).log")
-                    : swift(
-                        ["build", "--build-tests"] + configurationArguments + jobsArguments + weighing(in: directory),
-                        in: directory,
-                        log: "\(logs)/build-\(round).log"
-                    )
-                build.runs += 1
-                if weighed { build.weigh(await weights(in: directory, into: &build)) }
+                let whole = try await built(["--build-tests"], into: &build, in: directory, log: "\(logs)/build-\(round).log")
                 print(
                     "round \(round): \(composition.members.count) packages, the build ended with \(whole.status)"
                 )
@@ -106,10 +97,7 @@
                 }
                 build.absorb(failures, among: composition.members)
                 if xcodebuild {
-                    let projects = Dictionary(
-                        composition.members.map { ("\($0.manifest.name)", $0) },
-                        uniquingKeysWith: { first, _ in first }
-                    )
+                    let projects = composition.members.reduce(into: [:]) { $0["\($1.manifest.name)"] = $1 }
                     for (project, command) in Self.failedCommands(in: whole.text) {
                         guard let member = projects[project],
                             !build.removed.contains("\(member.name)"), !build.untested.contains("\(member.name)")
@@ -166,7 +154,7 @@
             logs: Swift.String
         ) async throws(Rule::Rule.Error) {
             let members = composition.members
-            let named = Dictionary(members.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+            let named = Self.named(members)
             for layer in Rule::Rule.Composition.layers(of: members) {
                 for member in layer.compactMap({ named[$0] }) where !build.removed.contains("\(member.name)") {
                     let name = member.name
@@ -180,13 +168,8 @@
                     var tries: Swift.UInt = 0
                     while !build.removed.contains("\(name)"), let product = products.popFirst() {
                         tries += 1
-                        let run = try await swift(
-                            ["build", "--product", "\(product.name)"] + configurationArguments + jobsArguments + weighing(in: directory),
-                            in: directory,
-                            log: "\(logs)/alone-\(name)-\(tries).log"
-                        )
-                        build.runs += 1
-                        if weighed { build.weigh(await weights(in: directory, into: &build)) }
+                        let log = "\(logs)/alone-\(name)-\(tries).log"
+                        let run = try await built(["--product", "\(product.name)"], into: &build, in: directory, log: log)
                         guard run.status != .exited(code: 0) else { continue }
                         let failures = composition.failures(in: run.text, root: "\(directory.path)")
                         if build.crashed(first: failures) {
@@ -217,6 +200,25 @@
                 }
                 print("layer of \(layer.count) built alone; \(build.removed.count) packages left out so far")
             }
+        }
+
+        private func built(
+            _ part: [Swift.String],
+            into build: inout Build,
+            in directory: File.Directory,
+            log: Swift.String
+        ) async throws(Rule::Rule.Error) -> (status: Process.Status, text: Swift.String) {
+            let run =
+                try await xcodebuild
+                ? self.xcode(in: directory, log: log)
+                : swift(["build"] + part + configurationArguments + jobsArguments + weighing(in: directory), in: directory, log: log)
+            build.runs += 1
+            if weighed { build.weigh(await weights(in: directory, into: &build)) }
+            return run
+        }
+
+        static func named(_ members: [Rule::Rule.Composition.Member]) -> [Package.Name: Rule::Rule.Composition.Member] {
+            members.reduce(into: [:]) { $0[$1.name] = $1 }
         }
 
         private func weighing(in directory: File.Directory) -> [Swift.String] {
@@ -251,7 +253,7 @@
             in directory: File.Directory,
             log: Swift.String
         ) async throws(Rule::Rule.Error) -> (status: Process.Status, text: Swift.String) {
-            let name = Swift.String("\(directory.path)".split(separator: "/").last ?? "")
+            let name = "\(directory.path)".split(separator: "/").suffix(1).joined()
             var result = try await xcode(scheme: "\(name)-Package", in: directory, log: log)
             if result.text.contains("does not contain a scheme named") {
                 result = try await xcode(scheme: name, in: directory, log: log)
@@ -404,7 +406,7 @@
             }
             let first = failures.filter { !unresolved($0) }
             let then = failures.filter(unresolved)
-            let named = Dictionary(members.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+            let named = Rule.Application.Compose.named(members)
             for failure in first + then {
                 guard let member = named[failure.member] else { continue }
                 if unresolved(failure),

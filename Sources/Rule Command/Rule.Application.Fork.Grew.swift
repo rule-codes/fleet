@@ -80,7 +80,7 @@
 
         func mark(of row: Row) -> Swift.String? {
             guard !marks.isEmpty else { return nil }
-            let name = row.repository.split(separator: "/").last.map(Swift.String.init) ?? row.repository
+            let name = row.repository.split(separator: "/").suffix(1).joined()
             guard let text = Rule.CI.Command.text(atPath: "\(marks)/\(name)") else { return nil }
             return Swift.String(text.filter { !$0.isWhitespace })
         }

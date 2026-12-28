@@ -22,6 +22,7 @@
             let tools: File.Directory?
             let notes: [Swift.String]
             private let git: Git.Client
+            private let preparing: Preparing
         }
     }
 
@@ -33,7 +34,8 @@
             inventory: Rule::Rule.Inventory,
             roles: Rule::Rule.Roles,
             stated: Swift.String = "",
-            git: Git.Client
+            git: Git.Client,
+            preparing: @escaping Preparing = Rule::Rule.Source.Application.prepare(subject:xcodeApplication:tools:swiftLint:linter:)
         ) throws(Rule::Rule.Error) {
             let (repository, moved) = try Rule::Rule.Repository.present(origin, in: inventory)
             let (inventoried, line) = Rule.Application.Lint.standing(
@@ -56,13 +58,23 @@
             )
             self.notes = [moved, line, upstream].compactMap { $0 }
             self.git = git
+            self.preparing = preparing
         }
+
+        typealias Preparing =
+            @Sendable (Rule::Rule.Source.Application) -> (
+                _ subject: Rule::Rule.Source.Subject,
+                _ xcode: Swift.String?,
+                _ tools: File.Directory?,
+                _ swiftLint: Rule::Rule.Source.Application.Executable,
+                _ linter: Rule::Rule.Source.Application.Executable
+            ) async throws(Rule::Rule.Error) -> Rule::Rule.Source.Preparation
 
         typealias Prepared = (subject: Rule::Rule.Source.Subject, preparation: Rule::Rule.Source.Preparation)
 
         func prepared() async throws(Rule::Rule.Error) -> Prepared {
             let subject = try subject()
-            return (subject, try await application.prepare(subject: subject, tools: tools, linter: linter))
+            return (subject, try await preparing(application)(subject, nil, tools, .published, linter))
         }
 
         func subject() throws(Rule::Rule.Error) -> Rule::Rule.Source.Subject {

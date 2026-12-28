@@ -275,7 +275,7 @@
                     tested: tested.isEmpty ? nil : Swift.Set(tested),
                     prefix: platform.isEmpty ? Self.platformName : platform
                 )
-                print(plan.json.json.serialize(layout: true ? .indented : .compacted, keys: false ? .sorted : .preserved))
+                print(plan.json.json.serialize(layout: .indented, keys: .preserved))
                 return false
             }
             let stated = members + unreadable.map(\.member)
@@ -428,7 +428,7 @@
         }
 
         static func scratch(of checkout: File.Directory, under directory: File.Directory) -> Swift.String {
-            let name = "\(checkout.path)".split(separator: "/").last.map(Swift.String.init) ?? "package"
+            let name = "\(checkout.path)".split(separator: "/").suffix(1).joined()
             return "\(directory.path)/scratch/\(name)"
         }
 
@@ -578,7 +578,7 @@
             }
             for entry in unreadable { say(entry.member, .notrun, entry.detail) }
             let outcome = try await building(members, in: directory, logs: logs)
-            let named = Dictionary(members.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+            let named = Self.named(members)
             for verdict in outcome.verdicts { named[verdict.member].map { say($0, verdict.state, verdict.detail) } }
             guard let composition = outcome.composition else { return ordered() }
             let seconds = timeout ?? 1800
@@ -619,7 +619,7 @@
             let platform = platform.isEmpty ? Self.platformName : platform
             let outcome = try await building(members, in: directory, logs: logs)
             var results: [Rule::Rule.Composition.Result] = []
-            let verdicts = Dictionary(outcome.verdicts.map { ($0.member, $0) }, uniquingKeysWith: { first, _ in first })
+            let verdicts = outcome.verdicts.reduce(into: [:]) { $0[$1.member] = $1 }
             for member in members where tested.isEmpty || tested.contains("\(member.name)") {
                 let verdict = verdicts[member.name]
                 results.append(
@@ -633,7 +633,7 @@
                 )
             }
             if weighed, let composition = outcome.composition {
-                let weights = Swift.Dictionary(outcome.weights.map { ($0.module, $0) }, uniquingKeysWith: { first, _ in first })
+                let weights = outcome.weights.reduce(into: [:]) { $0[$1.module] = $1 }
                 let lines = composition.members.map { member in
                     let modules = composition.weights(of: member, among: weights).map { weight in
                         JSON.object([("module", .string(weight.module)), ("milliseconds", .number(weight.milliseconds))])

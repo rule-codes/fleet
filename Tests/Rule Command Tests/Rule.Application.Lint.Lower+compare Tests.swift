@@ -150,6 +150,18 @@
             }
 
             @Test
+            func `a package whose interface cannot be read keeps its candidates, by the result they give`() async throws {
+                let fixture = try Rule.Application.Lint.Lower.Test.fixture()
+                defer { try? fixture.root.delete.recursive() }
+                try Fixture.write(Self.resolved([("a", Self.head)]), to: "Package.resolved", in: fixture.checkout)
+                let matches = [Self.match("A.reversedLabels()", in: "a", declaration: "func reversedLabels() -> Int"), Self.match("B.reversedLabels()", in: "a")]
+                let lower = await Self.measure(fixture, matches: matches)
+                #expect(lower.said.isEmpty)
+                #expect(lower.notes.count == 2)
+                #expect(lower.notes.first?.contains("compare with B.reversedLabels()") == true)
+            }
+
+            @Test
             func `census that gives no text is unmeasured, and a file that is read is its answer`() async throws {
                 let stage = try Rule.Application.Stage()
                 let root = stage.root

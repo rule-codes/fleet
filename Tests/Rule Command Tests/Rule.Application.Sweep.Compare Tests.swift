@@ -1,5 +1,6 @@
 #if Command && !os(Windows)
     import JSON
+    import NIST_FIPS_180
     import Rule
     import Rule_Sweep
     import Standard_Library_Extensions_Test_Support
@@ -19,8 +20,8 @@
                 var digests: [Swift.String] = []
                 for digit in ["2", "3"] {
                     let list = try Rule::Rule.Sweep.List(json: Self.list.replacing("%", with: Swift.String(repeating: digit, count: 40)))
-                    try stage.write(list.text, to: "sweeps/lists/\(list.digest).json")
-                    digests.append(list.digest)
+                    try stage.write(list.text, to: "sweeps/lists/\(list.digest.hex).json")
+                    digests.append(list.digest.hex)
                 }
                 for (digest, state) in zip(digests, ["green", state]) {
                     let result =
@@ -58,9 +59,9 @@
                 for digit in ["2", "3"] {
                     let row = #", {"name": "rule-works/web", "sha": "\#(Swift.String(repeating: digit, count: 40))", "role": "released"}]"#
                     let list = try Rule::Rule.Sweep.List(json: Self.list.replacing("%", with: Swift.String(repeating: digit, count: 40)).dropLast() + row)
-                    try stage.write(list.text, to: "sweeps/lists/\(list.digest).json")
-                    try stage.write(#"{"list": "\#(list.digest)", "results": []}"#, to: "sweeps/records/linux-probe/two-\(digit).json")
-                    digests.append(list.digest)
+                    try stage.write(list.text, to: "sweeps/lists/\(list.digest.hex).json")
+                    try stage.write(#"{"list": "\#(list.digest.hex)", "results": []}"#, to: "sweeps/records/linux-probe/two-\(digit).json")
+                    digests.append(list.digest.hex)
                 }
                 let ended = try await stage.run("sweep", "compare", digests[0], digests[1], "--platform", "linux", "--sweeps", "sweeps", exit: 1)
                 let files = ["text", "web"].map { "comparisons/\($0)-\(file("2"))-\(file("3")).json" }

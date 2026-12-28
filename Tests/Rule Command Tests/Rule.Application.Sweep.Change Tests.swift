@@ -168,7 +168,7 @@
             #expect(lines.dropFirst().prefix(2).map { $0.prefix { $0 != "=" } } == ["before", "after"])
             for (digest, sha) in zip(digests, [before, after]) {
                 let list = try Rule::Rule.Sweep.List(json: stage.text("work/sweeps/lists/\(digest).json"))
-                #expect(list.digest == digest)
+                #expect(list.digest.hex == digest)
                 #expect(list.entries.first { $0.name == "leaf" }?.sha.description == sha)
                 #expect(list.entries.first { $0.name == "rule-works/hidden" }?.role == .row)
                 #expect(list.entries.first { $0.name == "side" }?.role == .outside)

@@ -168,30 +168,29 @@
             let members = composition.members
             let named = Dictionary(members.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
             for layer in Rule::Rule.Composition.layers(of: members) {
-                for name in layer where !build.removed.contains("\(name)") {
-                    guard let member = named[name] else { continue }
-                    var products: [(name: Package.Product.Name, tests: Swift.Bool)] = []
+                for member in layer.compactMap({ named[$0] }) where !build.removed.contains("\(member.name)") {
+                    let name = member.name
+                    var products: ArraySlice<(name: Package.Product.Name, tests: Swift.Bool)> = []
                     if !member.tests.isEmpty && !build.untested.contains("\(name)") {
                         products.append((member.products.tests, true))
                     } else if member.hasSources {
                         products.append((member.products.sources, false))
                     }
                     products += (member.executables + member.libraries).map { ($0, false) }
-                    var index = 0
-                    while index < products.count, !build.removed.contains("\(name)") {
-                        let product = products[index]
-                        index += 1
+                    var tries: Swift.UInt = 0
+                    while !build.removed.contains("\(name)"), let product = products.popFirst() {
+                        tries += 1
                         let run = try await swift(
                             ["build", "--product", "\(product.name)"] + configurationArguments + jobsArguments + weighing(in: directory),
                             in: directory,
-                            log: "\(logs)/alone-\(name)-\(index).log"
+                            log: "\(logs)/alone-\(name)-\(tries).log"
                         )
                         build.runs += 1
                         if weighed { build.weigh(await weights(in: directory, into: &build)) }
                         guard run.status != .exited(code: 0) else { continue }
                         let failures = composition.failures(in: run.text, root: "\(directory.path)")
                         if build.crashed(first: failures) {
-                            index -= 1
+                            products = [product] + products
                             continue
                         }
                         let error = Self.first(error: run.text) ?? "\(run.status)"
@@ -200,12 +199,12 @@
                             if build.untested.contains("\(name)") && member.hasSources
                                 && !build.removed.contains("\(name)")
                             {
-                                products.insert((member.products.sources, false), at: index)
+                                products = [(member.products.sources, false)] + products
                             }
                         } else if product.tests && member.hasSources {
                             build.untested.insert("\(name)")
                             build.say(name, .red, "its tests do not build: \(error)")
-                            products.insert((member.products.sources, false), at: index)
+                            products = [(member.products.sources, false)] + products
                         } else {
                             build.say(name, .red, "its product \(product.name) does not build: \(error)")
                             build.remove(
@@ -274,7 +273,7 @@
                 "build-for-testing",
             ]
             return try await run(
-                ["/usr/bin/xcodebuild"] + arguments,
+                ["xcodebuild"] + arguments,
                 shown: "xcodebuild \(arguments.joined(separator: " "))",
                 in: directory,
                 log: log
@@ -298,10 +297,10 @@
                 }
                 guard listing else { continue }
                 guard line.hasPrefix("\t") else { break }
-                guard let range = line.ranges(of: " from project '").last, line.hasSuffix("')") else {
+                guard let range = line.ranges(of: " from project '").last, line[range.upperBound...].hasSuffix("')") else {
                     continue
                 }
-                let project = Swift.String(line[range.upperBound..<line.index(line.endIndex, offsetBy: -2)])
+                let project = Swift.String(line[range.upperBound...].dropLast(2))
                 guard !found.contains(where: { $0.project == project }) else { continue }
                 found.append((project, Swift.String(line.drop { $0 == "\t" || $0 == " " })))
             }

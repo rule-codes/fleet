@@ -31,6 +31,74 @@
         }
     }
 
+    #if !os(Windows)
+        extension Rule.Application.Fork.Grew.Test {
+            static func stage() throws -> Rule.Application.Stage {
+                let stage = try Rule.Application.Stage()
+                let rows = [("a", "1.0.0", "1.1.0"), ("b", "1.1.0", "1.1.0"), ("c", "1.0.0", "1.2.0")].map { name, matches, latest in
+                    #"{"repository":"f/\#(name)","class":"fork","upstream":"u/\#(name)","matches":"\#(matches)","latest":"\#(latest)"}"#
+                }
+                try stage.write(#"{"placement":[\#(rows.joined(separator: ","))]}"#, to: "work/placement.json")
+                try stage.write("1.2.0\n", to: "marks/c")
+                try stage.write("1.0.5\n", to: "marks/a")
+                return stage
+            }
+
+            @Test
+            func `a fork that grew is named, one compared already or that matches is not, and the count goes to the output`() async throws {
+                let stage = try Self.stage()
+                try stage.write("before=1\n", to: "output")
+                let ended = try await stage.run("fork", "grew", "--marks", "marks", "--output", "output")
+                #expect(
+                    ended.out.split(separator: "\n") == [
+                        "f/a matches 1.0.0; its upstream's newest tag is 1.1.0", "f/b matches 1.1.0, its upstream's newest tag",
+                        "f/c matches 1.0.0; it was compared with 1.2.0 already",
+                    ]
+                )
+                #expect(try stage.text("work/grew.txt") == "f/a 1.0.0 1.1.0 u/a\n")
+                #expect(try stage.text("output") == "before=1\ncount=1\n")
+            }
+
+            @Test
+            func `without marks each fork that grew is named, and the one asked for whatever it matches`() async throws {
+                let stage = try Self.stage()
+                _ = try await stage.run("fork", "grew", "--into", "out/all.txt", "--output", "new")
+                #expect(try stage.text("out/all.txt") == "f/a 1.0.0 1.1.0 u/a\nf/c 1.0.0 1.2.0 u/c\n")
+                #expect(try stage.text("new") == "count=2\n")
+                let ended = try await stage.run("fork", "grew", "--fork", "F/b", "--marks", "none")
+                #expect(ended.out == "f/b matches 1.1.0; its upstream's newest tag is 1.1.0; compared as asked\n")
+                #expect(try stage.text("work/grew.txt") == "f/b 1.1.0 1.1.0 u/b\n")
+            }
+
+            @Test
+            func `a placement that cannot be read ends with exit status 2`() async throws {
+                let stage = try Rule.Application.Stage()
+                let ended = try await stage.run("fork", "grew", exit: 2)
+                #expect(ended.err.hasPrefix("rule codes fork grew: "))
+            }
+
+            @Test
+            func `a mark is the tag in the file named for the fork, without its white space`() throws {
+                let stage = try Self.stage()
+                let marked = Rule.Application.Fork.Grew(marks: "\(stage.root)/marks")
+                func mark(_ repository: Swift.String) -> Swift.String? { marked.mark(of: .init(repository: repository, matches: "", latest: "")) }
+                #expect(mark("f/c") == "1.2.0")
+                #expect(mark("f/b") == nil)
+                #expect(Rule.Application.Fork.Grew().mark(of: .init(repository: "f/c", matches: "", latest: "")) == nil)
+            }
+
+            @Test
+            func `words are ordered by their letters, and a version without its last part is the older`() {
+                #expect(Rule.Application.Fork.Grew.newer("1.0.0-beta", than: "1.0.0-alpha"))
+                #expect(!Rule.Application.Fork.Grew.newer("1.0.0-alpha", than: "1.0.0-beta"))
+                #expect(!Rule.Application.Fork.Grew.newer("1.0", than: "1.0.1"))
+                #expect(Rule.Application.Fork.Grew.chunks("").isEmpty)
+                #expect(Rule.Application.Fork.Grew.chunks("v12.a") == ["v", "12", ".a"])
+                #expect(Rule.Application.Fork.Grew.rows(JSON.object([])).isEmpty)
+            }
+        }
+    #endif
+
     extension Rule.Application.Fork.Issues {
         @Suite struct Test {
             @Test

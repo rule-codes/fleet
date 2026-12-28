@@ -41,12 +41,7 @@
             git: Git.Client,
             fetch: @escaping @Sendable (Swift.String) async throws(Rule::Rule.Error) -> Swift.String
         ) async throws(Rule::Rule.Error) -> Self {
-            let root: File.Path
-            do throws(File.System.Canonical.Error) {
-                root = try File.System.Canonical.resolve(given)
-            } catch {
-                throw .filesystem("cannot resolve \(given): \(error)")
-            }
+            let root = try Rule.Application.Compose.canonical(given)
             let added = try added(at: root, git: git).filter { $0.declaration.words.count >= Rule::Rule.Compare.Candidates.words }
             guard !added.isEmpty else { return Self() }
             guard let resolved = text(of: "Package.resolved", in: root) else {
@@ -62,8 +57,10 @@
             var result = Self()
             var candidates: [Rule::Rule.Compare.Candidates] = []
             var passed: Swift.Set<Rule::Rule.Repository.Slug> = []
-            for (file, declaration) in added {
-                guard let answer = answers[Rule::Rule.Compare.Answer.location(of: declaration.words)] else { continue }
+            let answered = added.compactMap { file, declaration in
+                answers[Rule::Rule.Compare.Answer.location(of: declaration.words)].map { (file, declaration, $0) }
+            }
+            for (file, declaration, answer) in answered {
                 if answer.left > 0 {
                     result.said.append(
                         "\(subject): census cut \(answer.left) matches of \(declaration.words.joined(separator: " ")), "
@@ -144,12 +141,12 @@
             git: Git.Client
         ) throws(Rule::Rule.Error) -> [(file: Git.Path, declaration: Rule::Rule.Compare.Declaration)] {
             let comparison = try Rule.Application.Lint.Comparison(at: root, git: git)
-            let prefix: Swift.String
-            do throws(Git.Client.Error) {
-                prefix = Rule.Application.Lint.folder(of: "\(root)", in: try git.top(at: root))
-            } catch {
-                throw .unmeasured("cannot read the Git checkout at \(root): \(error)")
-            }
+            let prefix = Rule.Application.Lint.folder(
+                of: "\(root)",
+                in: try Rule::Rule.Error.naming("cannot read the Git checkout at \(root)", as: Rule::Rule.Error.unmeasured) { () throws(Git.Client.Error) in
+                    try git.top(at: root)
+                }
+            )
             var held: Swift.Set<Swift.String> = []
             let sources = (comparison.files + comparison.deleted).filter { $0.hasPrefix("Sources/") }
             let based = try Rule.Application.Lint.Comparison.contents(
@@ -195,12 +192,12 @@
             pins: Rule::Rule.Compare.Pins,
             in root: File.Path
         ) -> [Swift.String] {
-            let ranked = candidates.enumerated().sorted { first, second in
-                let ranks = (nearest(first.element), nearest(second.element))
-                return ranks.0 != ranks.1 ? ranks.0 < ranks.1 : first.offset < second.offset
+            let nearest = candidates.map { entry in entry.ordered.prefix(1).map(entry.rank) }
+            let ranked = Swift.Set(nearest.joined()).sorted().flatMap { rank in
+                zip(nearest, candidates).filter { $0.0 == [rank] }.map(\.1)
             }
             var notes: [Swift.String] = []
-            for (_, entry) in ranked {
+            for entry in ranked {
                 for candidate in entry.ordered {
                     guard notes.count < Rule::Rule.Compare.Candidates.push else { return notes }
                     let place = pins[candidate.repository].flatMap { place(of: candidate, in: $0, under: root) }
@@ -215,17 +212,13 @@
             return notes
         }
 
-        private static func nearest(_ entry: Rule::Rule.Compare.Candidates) -> Swift.Int {
-            entry.ordered.first.map(entry.rank) ?? Swift.Int.max
-        }
-
         private static func place(
             of candidate: Rule::Rule.Compare.Candidate,
             in pin: Rule::Rule.Compare.Pins.Pin,
             under root: File.Path
         ) -> Swift.String? {
             let folder = "Sources/\(candidate.module.replacing("_", with: " "))"
-            guard let base = candidate.path.last else { return nil }
+            let base = candidate.path.suffix(1).joined()
             let owner = candidate.path.dropLast()
             do {
                 let checkout = root / File.Path(".build/checkouts/\(pin.checkout)")

@@ -182,7 +182,13 @@
         package mutating func run() async throws(Rule::Rule.Error) {
             let code: Swift.Int32
             do throws(Rule::Rule.Error) {
-                code = try await outcome()
+                let git = Git.Client()
+                let stale = Self.stale(
+                    built: Rule.Application.Version.built,
+                    executable: try Rule::Rule.Source.Application.Executable.path(),
+                    git: git
+                )
+                code = try await outcome(stale: stale, git: git) { print($0) }
             } catch {
                 Console.Output.error("rule codes lint: \(error)\n")
                 code = 2
@@ -222,44 +228,27 @@
             )
         }
 
-        private func outcome() async throws(Rule::Rule.Error) -> Swift.Int32 {
-            do throws(Rule::Rule.Error) {
-                let executable = try Rule::Rule.Source.Application.Executable.path()
-                if let line = Self.stale(built: Rule.Application.Version.built, executable: executable, git: Git.Client()) { print(line) }
-            } catch {}
+        func outcome(
+            in directory: Swift.String = ".",
+            stale: Swift.String? = nil,
+            git: Git.Client = .init(),
+            by steps: Steps = .pinned,
+            saying say: (Swift.String) -> Swift.Void
+        ) async throws(Rule::Rule.Error) -> Swift.Int32 {
+            if let stale { say(stale) }
             try Self.refuse(library: self.class)
             let selected = try Self.selection(rules: rules, kind: kind, fix: fix, report: report)
             let named = try Self.named(rule, fix: fix, rules: rules)
-            let root: File.Path
-            do throws(File.System.Canonical.Error) {
-                root = try File.System.Canonical.resolve(".")
-            } catch {
-                throw .filesystem("cannot resolve the current directory: \(error)")
-            }
-            guard File.Directory(root)[file: File.Path.Component(unchecked: "Package.swift")].stat.isFile else {
-                throw .configuration("run it in a package directory; \(root) has no Package.swift")
-            }
-            let git = Git.Client()
-            let remote: Swift.String
-            let revision: Swift.String
-            let statusEntries: [Git.Status.Entry]
-            do throws(Git.Client.Error) {
-                remote = try git.remote("origin", at: root)
-                revision = try git.head(at: root).description
-                statusEntries = try git.status(at: root)
-            } catch {
-                throw .repository("cannot read the Git checkout at \(root): \(error)")
-            }
-            let uncommitted = !statusEntries.isEmpty
-            let origin = try Rule::Rule.Repository.origin(remote)
+            let root = try Self.root(at: directory)
+            let (origin, revision, before) = try Self.state(of: root, git: git)
             let messages = rules ? [] : Message.unpushed(at: root, git: git)
             var only: Swift.Set<Git.Path>?
             if changed {
                 let comparison = try Comparison(at: root, git: git)
                 if comparison.files.isEmpty {
                     let counted = comparison.removed ? await Counted.measure(at: root, git: git) : Counted()
-                    for line in counted.notes + messages + counted.failing { print(line) }
-                    print(
+                    for line in counted.notes + messages + counted.failing { say(line) }
+                    say(
                         comparison.empty(
                             subject: "\(origin)@\(revision.prefix(12))",
                             messages: messages.count,
@@ -270,162 +259,131 @@
                 }
                 only = Swift.Set(comparison.files.compactMap(Git.Path.init(rawValue:)))
             }
-            let held = try await Rule::Rule.Inventory.obtain(inventory)
             let setting = try Setting(
                 at: root,
                 origin: origin,
                 revision: revision,
-                inventory: held,
+                inventory: try await Rule::Rule.Inventory.obtain(inventory),
                 roles: try await Rule::Rule.Roles.obtain(roles),
                 stated: self.class,
                 git: git
             )
-            for note in setting.notes { print(note) }
-            let (repository, standing, bundle) = (setting.repository, setting.standing, setting.bundle)
-            let (application, linter, tools) = (setting.application, setting.linter, setting.tools)
+            for note in setting.notes { say(note) }
             if rules {
-                let listed = try await setting.rules(for: selected.map { [$0] } ?? [])
-                print(listed, terminator: listed.hasSuffix("\n") ? "" : "\n")
-                print("rule codes lint: \(repository): the rules above are what Quality · source lints with; nothing was linted")
+                let listed = try await steps.rules(setting)(selected.map { [$0] } ?? [], false)
+                say(listed.hasSuffix("\n") ? Swift.String(listed.dropLast()) : listed)
+                say("rule codes lint: \(setting.repository): the rules above are what Quality · source lints with; nothing was linted")
                 return 0
             }
-            var (subject, preparation) = try await setting.prepared()
+            var prepared = try await steps.prepare(setting)()
             var lines: [Swift.String] = []
             if fix {
-                let paths: [Swift.String]
-                do throws(Git.Client.Error) { paths = try git.paths(at: root) } catch {
-                    throw .repository("cannot list the files of the Git checkout at \(root): \(error)")
-                }
-                let mended = try await application.mend(
-                    subject: subject,
-                    bundle: bundle,
-                    paths: paths.compactMap(Git.Path.init(rawValue:)),
-                    only: only,
-                    rules: named,
-                    preparation: preparation
-                )
-                lines += Self.lines(mended)
-                only?.formUnion((mended.added + mended.moved.map(\.to)).compactMap(Git.Path.init(rawValue:)))
-                let gone = mended.deleted + mended.moved.map(\.from)
-                if !gone.isEmpty {
-                    try await application.unlist(gone.compactMap(Git.Path.init(rawValue:)), root: "\(root)", git: git.executable)
-                    lines.append(
-                        "rule codes lint: the repair moved or removed \(gone.count) files and took their old paths out "
-                            + "of Git's index; `git status` shows them"
-                    )
-                }
-                if mended.changed {
-                    (subject, preparation) = try await setting.prepared()
-                }
-                let repaired = try await application.repair(
-                    subject: subject,
-                    bundle: bundle,
-                    only: only,
-                    preparation: preparation
-                )
-                lines += Self.lines(repaired)
-                if repaired.changed {
-                    (subject, preparation) = try await setting.prepared()
-                }
-                if changed {
-                    do throws(Git.Client.Error) {
-                        lines += Comparison.pending(
-                            try git.status(at: root),
-                            before: statusEntries,
-                            package: Self.folder(of: "\(root)", in: try git.top(at: root))
-                        )
-                    } catch {
-                        throw .repository("cannot read the Git checkout at \(root) after the repair: \(error)")
-                    }
-                }
+                let fixed = try await self.fixed(prepared, in: setting, only: only, rules: named, before: before, git: git, by: steps)
+                (prepared, only) = (fixed.prepared, fixed.only)
+                lines += fixed.lines
             }
-            let measured = try await application.measure(
-                subject: subject,
-                bundle: bundle,
-                only: report.isEmpty ? only : nil,
-                preparation: preparation
-            )
+            let measured = try await steps.measure(setting)(prepared, report.isEmpty ? only : nil)
             let bytes = Swift.type(of: measured).serialize(measured).serialize(keys: true ? .sorted : .preserved)
-            let parsed: Rule::Rule.Source.Report
-            do throws(JSON.Error) {
-                parsed = try .deserialize(JSON.parse(bytes))
-            } catch {
-                throw .configuration("source report serialization did not parse: \(error)")
-            }
-            if !report.isEmpty {
-                let file: File
-                do throws(File.Path.Error) {
-                    file = File(try File.Path(report))
-                } catch {
-                    throw .configuration("--report \(report) is not a path: \(error)")
-                }
-                do throws(Either<Thread::Thread.Pool.Error, File.System.Write.Atomic.Error>) {
-                    try await file.write.atomic(bytes + "\n", on: .shared)
-                } catch {
-                    throw .filesystem("cannot write the report to \(report): \(error)")
-                }
-            }
-            var overruns: [Swift.String] = []
-            var unread = false
-            if !changed, Rule::Rule.Source.Report.Status(parsed, expected: parsed.commitment) != .unmeasured {
-                let measurer = Rule::Rule.Source.Application.measurer(of: preparation, bundle: bundle)
-                let counts = Rule::Rule.CI.Command.Source.Ratchet.counts(parsed)
-                if !uncommitted && !fix {
-                    Rule::Rule.CI.Command.Source.Record.keep(
-                        counts,
-                        of: repository,
-                        at: revision,
-                        measurer: measurer,
-                        in: tools
-                    )
-                }
-                let ratchet = await Self.ratchet { () async throws(Rule::Rule.Error) in
-                    try await Rule::Rule.CI.Command.Source.Baseline.overruns(
-                        repository: repository,
-                        revision: revision,
-                        head: "\(root)",
-                        counts: counts,
-                        bundle: bundle,
-                        measurer: measurer,
-                        xcodeApplication: nil,
-                        tools: tools,
-                        linter: linter,
-                        standing: standing
-                    )
-                }
-                overruns = ratchet.failing
-                lines += ratchet.notes
-                unread = ratchet.unread
+            let parsed = try Self.parsed(bytes)
+            if !report.isEmpty { try Rule.Application.Compose.write(bytes + "\n", at: report) }
+            let status = Rule::Rule.Source.Report.Status(parsed, expected: parsed.commitment)
+            var ratchet: (failing: [Swift.String], notes: [Swift.String], unread: Swift.Bool) = ([], [], false)
+            if !changed, status != .unmeasured {
+                let keeping = before.isEmpty && !fix
+                ratchet = await Self.ratchet { () async throws(Rule::Rule.Error) in try await steps.compare(setting)(parsed, prepared, keeping) }
             }
             let lower = await Lower.measure(at: root, git: git)
-            lines += lower.said
             let counted = changed ? await Counted.measure(at: root, git: git) : Counted()
-            lines += counted.notes
+            lines += ratchet.notes + lower.said + counted.notes
             let faults = messages + counted.failing
             let code = Self.code(
                 Rule::Rule.CI.Command.Source.Policy.strict.code(
-                    status: Rule::Rule.Source.Report.Status(parsed, expected: parsed.commitment),
-                    errors: Self.errors(in: parsed, root: "\(root)", only: only) || !overruns.isEmpty || !faults.isEmpty
+                    status: status,
+                    errors: Self.errors(in: parsed, root: "\(root)", only: only) || !ratchet.failing.isEmpty || !faults.isEmpty
                 ),
-                unread: unread
+                unread: ratchet.unread
             )
-            var outcome = Self.lines(
+            let subject = "\(setting.repository)@\(revision.prefix(12))"
+            let outcome = Self.lines(
                 parsed,
                 root: "\(root)",
                 only: only,
-                overruns: overruns,
+                overruns: ratchet.failing,
                 messages: faults,
                 compared: lower.notes,
-                subject: "\(repository)@\(revision.prefix(12))" + (uncommitted || fix ? ", working tree" : "")
-                    + (changed ? ", changed files" : ""),
+                subject: subject + (!before.isEmpty || fix ? ", working tree" : "") + (changed ? ", changed files" : ""),
                 exitCode: code
             )
-            if standing.fork {
-                outcome.insert(Self.own(of: "\(root)", subject: "\(repository)@\(revision.prefix(12))"), at: outcome.indices.last ?? outcome.endIndex)
-            }
-            lines += outcome
-            for line in lines { print(line) }
+            lines += outcome.dropLast()
+            if setting.standing.fork { lines.append(Self.own(of: "\(root)", subject: subject)) }
+            for line in lines + outcome.suffix(1) { say(line) }
             return code
+        }
+
+        static func root(at directory: Swift.String) throws(Rule::Rule.Error) -> File.Path {
+            let root = try Rule.Application.Compose.canonical(Rule.Application.Compose.path(directory))
+            guard File.Directory(root)[file: File.Path.Component(unchecked: "Package.swift")].stat.isFile else {
+                throw .configuration("run it in a package directory; \(root) has no Package.swift")
+            }
+            return root
+        }
+
+        static func state(
+            of root: File.Path,
+            git: Git.Client
+        ) throws(Rule::Rule.Error) -> (origin: Rule::Rule.Repository.Slug, revision: Swift.String, entries: [Git.Status.Entry]) {
+            let (remote, revision, entries) = try Self.read(root) { () throws(Git.Client.Error) in
+                (try git.remote("origin", at: root), try git.head(at: root).description, try git.status(at: root))
+            }
+            return (try Rule::Rule.Repository.origin(remote), revision, entries)
+        }
+
+        static func read<Value>(
+            _ root: File.Path,
+            _ body: () throws(Git.Client.Error) -> Value
+        ) throws(Rule::Rule.Error) -> Value {
+            try Rule::Rule.Error.naming("cannot read the Git checkout at \(root)", as: Rule::Rule.Error.repository, trying: body)
+        }
+
+        private func fixed(
+            _ given: Setting.Prepared,
+            in setting: Setting,
+            only: Swift.Set<Git.Path>?,
+            rules: Swift.Set<Swift.String>,
+            before: [Git.Status.Entry],
+            git: Git.Client,
+            by steps: Steps
+        ) async throws(Rule::Rule.Error) -> (prepared: Setting.Prepared, only: Swift.Set<Git.Path>?, lines: [Swift.String]) {
+            let root = setting.root
+            var (prepared, only) = (given, only)
+            let paths = try Self.read(root) { () throws(Git.Client.Error) in try git.paths(at: root) }
+            let mended = try await steps.mend(setting)(prepared, paths.compactMap(Git.Path.init(rawValue:)), only, rules)
+            var lines = Self.lines(mended)
+            only?.formUnion((mended.added + mended.moved.map(\.to)).compactMap(Git.Path.init(rawValue:)))
+            let gone = mended.deleted + mended.moved.map(\.from)
+            if !gone.isEmpty {
+                try await setting.application.unlist(gone.compactMap(Git.Path.init(rawValue:)), root: "\(root)", git: git.executable)
+                lines.append(
+                    "rule codes lint: the repair moved or removed \(gone.count) files and took their old paths out "
+                        + "of Git's index; `git status` shows them"
+                )
+            }
+            if mended.changed { prepared = try await steps.prepare(setting)() }
+            let repaired = try await steps.repair(setting)(prepared, only)
+            lines += Self.lines(repaired)
+            if repaired.changed { prepared = try await steps.prepare(setting)() }
+            if changed {
+                lines += try Self.read(root) { () throws(Git.Client.Error) in
+                    Comparison.pending(try git.status(at: root), before: before, package: Self.folder(of: "\(root)", in: try git.top(at: root)))
+                }
+            }
+            return (prepared, only, lines)
+        }
+
+        static func parsed(_ bytes: Swift.String) throws(Rule::Rule.Error) -> Rule::Rule.Source.Report {
+            try Rule::Rule.Error.naming("source report serialization did not parse", as: Rule::Rule.Error.configuration) { () throws(JSON.Error) in
+                try .deserialize(JSON.parse(bytes))
+            }
         }
 
         static func ratchet(

@@ -237,6 +237,7 @@
                 guard ["debug", "release"].contains(configuration) else {
                     throw .configuration("--configuration is debug or release, not \(configuration)")
                 }
+                if let timeout, timeout < 1 { throw .configuration("--test-timeout is 1 second or more, not \(timeout)") }
                 if let jobs, jobs < 1 { throw .configuration("--jobs is 1 or more, not \(jobs)") }
                 guard !(test && build) else { throw .configuration("--test and --build: --test builds already") }
                 guard !xcodebuild || build else { throw .configuration("--xcodebuild goes with --build") }
@@ -324,32 +325,36 @@
         func reading(under directory: File.Directory, leavesOut: Swift.Bool) async throws(Rule::Rule.Error) -> Reading {
             let repositories = repositories
             let checkouts = try await Self.checkouts(of: repositories, under: directory)
-            let read: [Swift.Result<Rule::Rule.Composition.Member, Rule::Rule.Error>] = await Async.Fanout().map(checkouts) {
-                checkout in
+            let read = await Self.each(checkouts) { checkout throws(Rule::Rule.Error) in try Self.member(at: checkout, under: directory) }
+            let members = try read.map { member throws(Rule::Rule.Error) in stated(try member.get()) }
+            return try await close(members, under: directory, leavesOut: leavesOut)
+        }
+
+        private static func member(at checkout: File.Directory, under directory: File.Directory) throws(Rule::Rule.Error) -> Rule::Rule.Composition.Member {
+            try .init(checkout: checkout, scratch: scratch(of: checkout, under: directory), cache: manifests(under: directory))
+        }
+
+        private func stated(_ member: Rule::Rule.Composition.Member) -> Rule::Rule.Composition.Member {
+            var member = member
+            member.tested = Rule::Rule.Composition.Member.tested(member.name, without: untested, with: tested)
+            member.traited = !untraited.contains("\(member.name)")
+            member.forked = Rule::Rule.Repository.forked(at: "\(member.checkout.path)")
+            member.launched = !unlaunched.contains("\(member.name)")
+            return member
+        }
+
+        static func each<Item: Sendable, Value: Sendable>(
+            _ items: [Item],
+            jobs: Cardinal? = nil,
+            _ work: @escaping @Sendable (Item) throws(Rule::Rule.Error) -> Value
+        ) async -> [Swift.Result<Value, Rule::Rule.Error>] {
+            await (jobs.map(Async.Fanout.init(jobs:)) ?? Async.Fanout()).map(items) { item in
                 do throws(Rule::Rule.Error) {
-                    return .success(
-                        try await Self.blocking { () throws(Rule::Rule.Error) in
-                            try Rule::Rule.Composition.Member(checkout: checkout, scratch: Self.scratch(of: checkout, under: directory), cache: Self.manifests(under: directory))
-                        }
-                    )
+                    return .success(try await blocking { () throws(Rule::Rule.Error) in try work(item) })
                 } catch {
                     return .failure(error)
                 }
             }
-            var members: [Rule::Rule.Composition.Member] = []
-            for result in read {
-                switch result {
-                case .success(var member):
-                    member.tested = Rule::Rule.Composition.Member.tested(member.name, without: untested, with: tested)
-                    member.traited = !untraited.contains("\(member.name)")
-                    member.forked = Rule::Rule.Repository.forked(at: "\(member.checkout.path)")
-                    member.launched = !unlaunched.contains("\(member.name)")
-                    members.append(member)
-
-                case .failure(let error): throw error
-                }
-            }
-            return try await close(members, under: directory, leavesOut: leavesOut)
         }
 
         private func close(
@@ -370,41 +375,27 @@
                         address: members.lazy.compactMap { $0.address(of: absence.name, in: Rule.organizations) }.first
                     )
                 }
-                let added: [Swift.Result<Rule::Rule.Composition.Member, Rule::Rule.Error>] = await Async.Fanout(jobs: Self.clones).map(wanted) { entry in
-                    do throws(Rule::Rule.Error) {
-                        return .success(
-                            try await Self.blocking { () throws(Rule::Rule.Error) in
-                                let checkout = try Self.checkout(of: entry.name, at: entry.address, under: directory)
-                                return try Rule::Rule.Composition.Member(checkout: checkout, scratch: Self.scratch(of: checkout, under: directory), cache: Self.manifests(under: directory))
-                            }
-                        )
-                    } catch {
-                        return .failure(.repository("cannot add \(entry.name), taken from its address by \(entry.users): \(error)"))
+                let added = await Self.each(wanted, jobs: Self.clones) { entry throws(Rule::Rule.Error) in
+                    try Rule::Rule.Error.naming("cannot add \(entry.name), taken from its address by \(entry.users)", as: Rule::Rule.Error.repository) {
+                        () throws(Rule::Rule.Error) in
+                        try Self.member(at: Self.checkout(of: entry.name, at: entry.address, under: directory), under: directory)
                     }
                 }
+                let needed = members.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion($1.dependencies) }
                 var missing: Swift.Set<Swift.String> = []
                 for (entry, result) in zip(wanted, added) {
-                    var member: Rule::Rule.Composition.Member
                     switch result {
-                    case .success(let read): member = read
+                    case .success(let member):
+                        members.append(stated(member))
+                        print("added: \(entry.name): the list does not name it; taken from its address by \(entry.users)")
 
                     case .failure(let error):
-                        guard leavesOut else { throw error }
+                        guard leavesOut, needed.contains(entry.name) else { throw error }
                         missing.insert(entry.name)
-                        continue
                     }
-                    member.tested = Rule::Rule.Composition.Member.tested(member.name, without: untested, with: tested)
-                    member.traited = !untraited.contains("\(member.name)")
-                    member.forked = Rule::Rule.Repository.forked(at: "\(member.checkout.path)")
-                    member.launched = !unlaunched.contains("\(member.name)")
-                    members.append(member)
-                    print("added: \(entry.name): the list does not name it; taken from its address by \(entry.users)")
                 }
                 guard !missing.isEmpty else { continue }
                 let left = Reading.leaving(missing, among: members)
-                guard !left.isEmpty else {
-                    throw .repository("cannot add \(Reading.unreadable), and no repository of the list is the one that needs it")
-                }
                 for entry in left { print("left out: \(entry.member.name): \(entry.detail)") }
                 unreadable += left
                 let leaving = Swift.Set(left.map { "\($0.member.name)" })
@@ -418,26 +409,16 @@
             of repositories: [Swift.String],
             under directory: File.Directory
         ) async throws(Rule::Rule.Error) -> [File.Directory] {
-            let read: [Swift.Result<File.Directory, Rule::Rule.Error>] = await Async.Fanout(jobs: clones).map(repositories) { repository in
-                do throws(Rule::Rule.Error) {
-                    return .success(try await blocking { () throws(Rule::Rule.Error) in try checkout(of: repository, under: directory) })
-                } catch {
-                    return .failure(error)
-                }
-            }
+            let read = await each(repositories, jobs: clones) { repository throws(Rule::Rule.Error) in try checkout(of: repository, under: directory) }
             var checkouts: [File.Directory] = []
             var stated: [Swift.String: Swift.String] = [:]
             for (repository, result) in zip(repositories, read) {
-                switch result {
-                case .success(let checkout):
-                    if let first = stated["\(checkout.path)"] {
-                        throw .configuration("\(repository) is given twice: as \(first) and as \(repository), both \(checkout.path)")
-                    }
-                    stated["\(checkout.path)"] = repository
-                    checkouts.append(checkout)
-
-                case .failure(let error): throw error
+                let checkout = try result.get()
+                if let first = stated["\(checkout.path)"] {
+                    throw .configuration("\(repository) is given twice: as \(first) and as \(repository), both \(checkout.path)")
                 }
+                stated["\(checkout.path)"] = repository
+                checkouts.append(checkout)
             }
             return checkouts
         }
@@ -459,25 +440,21 @@
             do throws(Either<Thread::Thread.Actor.Error, Rule::Rule.Error>) {
                 return try await Thread::Thread.Actor(executor: executor).run { _ throws(Rule::Rule.Error) in try work() }
             } catch {
-                switch error {
-                case .left(let error): throw .process("the thread did not run the work: \(error)")
-                case .right(let error): throw error
-                }
+                throw refusal(error)
+            }
+        }
+
+        static func refusal(_ error: Either<Thread::Thread.Actor.Error, Rule::Rule.Error>) -> Rule::Rule.Error {
+            switch error {
+            case .left(let error): .process("the thread did not run the work: \(error)")
+            case .right(let error): error
             }
         }
 
         static func directory(_ text: Swift.String) throws(Rule::Rule.Error) -> File.Directory {
             let stated = try path(text)
-            do throws(File.System.Create.Directory.Error) {
-                try File.Directory(stated).create.recursive()
-            } catch {
-                throw .filesystem("cannot create \(text): \(error)")
-            }
-            do throws(File.System.Canonical.Error) {
-                return File.Directory(try File.System.Canonical.resolve(stated))
-            } catch {
-                throw .filesystem("cannot resolve \(text): \(error)")
-            }
+            try make(text)
+            return File.Directory(try canonical(stated))
         }
 
         static func isOriginal(_ checkout: Swift.String, for address: Swift.String?) -> Swift.Bool {
@@ -525,20 +502,18 @@
             if isOriginal(name, for: address) { Rule.Application.Sweep.remove(name) }
             if File(clone).stat.isDirectory { return File.Directory(try Rule.Application.Rename.resolved(name)) }
             let address = address ?? "https://github.com/\(Rule.organization)/\(repository)"
-            do throws(Git.Client.Error) {
+            try Rule::Rule.Error.naming("cannot clone \(address)", as: Rule::Rule.Error.repository) { () throws(Git.Client.Error) in
                 try Git.Client().clone(address, depth: 1 as Cardinal, to: clone)
-            } catch {
-                throw .repository("cannot clone \(address): \(error)")
             }
             return File.Directory(try Rule.Application.Rename.resolved(name))
         }
 
         static func path(_ text: Swift.String) throws(Rule::Rule.Error) -> File.Path {
-            do throws(File.Path.Error) {
-                return try File.Path(text)
-            } catch {
-                throw .filesystem("\(text) is not a path: \(error)")
-            }
+            try Rule::Rule.Error.naming("\(text) is not a path") { () throws(File.Path.Error) in try File.Path(text) }
+        }
+
+        static func canonical(_ path: File.Path) throws(Rule::Rule.Error) -> File.Path {
+            try Rule::Rule.Error.naming("cannot resolve \(path)") { () throws(File.System.Canonical.Error) in try File.System.Canonical.resolve(path) }
         }
     }
 
@@ -548,47 +523,21 @@
             in inventory: Rule::Rule.Inventory
         ) async throws(Rule::Rule.Error) -> [Rule::Rule.Composition.Plan.Node] {
             let names = Swift.Set(members.map { "\($0.name)" })
-            let counted: [Swift.Result<Swift.Int, Rule::Rule.Error>] = await Async.Fanout().map(members) { member in
-                do throws(Rule::Rule.Error) {
-                    return .success(try await blocking { () throws(Rule::Rule.Error) in try files(in: member) })
-                } catch {
-                    return .failure(error)
-                }
+            let counted = await each(members) { member throws(Rule::Rule.Error) in
+                try Rule.Application.Sweep.Graph.swiftFiles(in: "\(member.checkout.path)")
             }
             var nodes: [Rule::Rule.Composition.Plan.Node] = []
-            for (member, count) in zip(members, counted) {
-                let files: Swift.Int
-                switch count {
-                case .success(let value): files = value
-                case .failure(let error): throw error
-                }
+            for (member, files) in zip(members, counted) {
                 nodes.append(
                     .init(
                         name: "\(member.name)",
                         kind: inventory["\(Rule.organization)/\(member.name)"]?.kind.flatMap(Rule::Rule.Kind.init(name:)),
-                        files: files,
+                        files: try files.get(),
                         dependencies: member.dependencies.filter(names.contains).sorted()
                     )
                 )
             }
             return nodes
-        }
-
-        private static func files(in member: Rule::Rule.Composition.Member) throws(Rule::Rule.Error) -> Swift.Int {
-            var count = 0
-            for directory in ["Sources", "Tests"] {
-                let root = try path("\(member.checkout.path)/\(directory)")
-                guard File(root).stat.isDirectory else { continue }
-                do throws(File.Directory.Walk.Error) {
-                    try File.Directory(root).walk.files { file in
-                        if "\(file.path)".hasSuffix(".swift") { count += 1 }
-                        return .continue
-                    }
-                } catch {
-                    throw .filesystem("cannot list \(root): \(error)")
-                }
-            }
-            return count
         }
     }
 
@@ -630,10 +579,7 @@
             for entry in unreadable { say(entry.member, .notrun, entry.detail) }
             let outcome = try await building(members, in: directory, logs: logs)
             let named = Dictionary(members.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-            for verdict in outcome.verdicts {
-                guard let member = named[verdict.member] else { continue }
-                say(member, verdict.state, verdict.detail)
-            }
+            for verdict in outcome.verdicts { named[verdict.member].map { say($0, verdict.state, verdict.detail) } }
             guard let composition = outcome.composition else { return ordered() }
             let seconds = timeout ?? 1800
             for member in composition.members where results["\(member.name)"] == nil {
@@ -687,7 +633,7 @@
                 )
             }
             if weighed, let composition = outcome.composition {
-                let weights = Swift.Dictionary(uniqueKeysWithValues: outcome.weights.map { ($0.module, $0) })
+                let weights = Swift.Dictionary(outcome.weights.map { ($0.module, $0) }, uniquingKeysWith: { first, _ in first })
                 let lines = composition.members.map { member in
                     let modules = composition.weights(of: member, among: weights).map { weight in
                         JSON.object([("module", .string(weight.module)), ("milliseconds", .number(weight.milliseconds))])
@@ -730,10 +676,8 @@
             let logs = "\(directory.path)/logs"
             let earlier = try path(logs)
             if File.System.Stat.exists(at: earlier) {
-                do throws(File.System.Delete.Error) {
-                    try File.System.Delete.delete(at: earlier, contents: true ? .deleted : .kept)
-                } catch {
-                    throw .filesystem("cannot remove the logs of an earlier run, \(logs): \(error)")
+                try Rule::Rule.Error.naming("cannot remove the logs of an earlier run, \(logs)") { () throws(File.System.Delete.Error) in
+                    try File.System.Delete.delete(at: earlier, contents: .deleted)
                 }
             }
             try make(logs)
@@ -769,13 +713,13 @@
                 try Self.write(xctest.text, at: log)
                 return xctest
             }
-            let left = Swift.max(1, seconds - Swift.Int((Swift.ContinuousClock.now - started).components.seconds))
+            let left = Swift.max(.seconds(1), .seconds(seconds) - (Swift.ContinuousClock.now - started))
             let testing = try await run(
                 [runner, "--testing-library", "swift-testing"],
                 shown: "\(runner) --testing-library swift-testing",
                 in: directory,
                 log: log,
-                timeout: .seconds(left)
+                timeout: left
             )
             let text = xctest.text + testing.text
             try Self.write(text, at: log)
@@ -871,18 +815,11 @@
             fetched directory: File.Directory,
             naming members: [Rule::Rule.Composition.Member]
         ) throws(Rule::Rule.Error) {
-            let root = try path("\(directory.path)/.build/checkouts")
-            guard File(root).stat.isDirectory else { return }
-            let listed: [File.Directory.Entry]
-            do throws(File.Directory.Contents.Error) {
-                listed = try File.Directory.Contents.list(at: File.Directory(root))
-            } catch {
-                throw .filesystem("cannot list \(root): \(error)")
-            }
+            let root = "\(directory.path)/.build/checkouts"
+            guard File(try path(root)).stat.isDirectory else { return }
             let names = Swift.Set(members.map { "\($0.name)" })
             var found: [Swift.String] = []
-            for entry in listed {
-                let name = Swift.String(lossy: entry.name)
+            for name in try Rule.Application.Sweep.Graph.entries(of: root) {
                 let manifest = try path("\(root)/\(name)/Package.swift")
                 guard File.System.Stat.exists(at: manifest) else { continue }
                 let named = Rule::Rule.Composition.repositories(
@@ -967,8 +904,8 @@
                     ?? ["-c", "exec \"$@\" >> \"$0\" 2>&1", log] + program
                 let limit = silence == nil ? timeout : timeout.map { $0 + .seconds(60) }
                 let status = try await Self.blocking { () throws(Rule::Rule.Error) -> Process.Status in
-                    do throws(Process.Error) {
-                        return try Process.Spawn.run(
+                    try Rule::Rule.Error.naming("cannot run \(shown)", as: Rule::Rule.Error.process) { () throws(Process.Error) in
+                        try Process.Spawn.run(
                             .init(
                                 executable: "/bin/sh",
                                 arguments: arguments,
@@ -978,8 +915,6 @@
                                 grace: .zero
                             )
                         ).status
-                    } catch {
-                        throw .process("cannot run \(shown): \(error)")
                     }
                 }
                 let written = try Rule::Rule.Composition.text(at: try Self.path(log))
@@ -1074,20 +1009,12 @@
 
         static func make(_ text: Swift.String) throws(Rule::Rule.Error) {
             let directory = File.Directory(try path(text))
-            do throws(File.System.Create.Directory.Error) {
-                try directory.create.recursive()
-            } catch {
-                throw .filesystem("cannot create \(text): \(error)")
-            }
+            try Rule::Rule.Error.naming("cannot create \(text)") { () throws(File.System.Create.Directory.Error) in try directory.create.recursive() }
         }
 
         static func write(_ text: Swift.String, at file: Swift.String) throws(Rule::Rule.Error) {
             let target = File(try path(file))
-            do throws(File.System.Write.Atomic.Error) {
-                try target.write.atomic(text)
-            } catch {
-                throw .filesystem("cannot write \(file): \(error)")
-            }
+            try Rule::Rule.Error.naming("cannot write \(file)") { () throws(File.System.Write.Atomic.Error) in try target.write.atomic(text) }
         }
     }
 #endif

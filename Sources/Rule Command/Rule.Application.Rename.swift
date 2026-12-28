@@ -96,15 +96,17 @@
                     sites["\(path)", default: []].append(site)
                 }
             }
-            let map = try map.map { name throws(Rule::Rule.Error) in
-                try Rule::Rule.Rename.Map(parsing: try Self.text(at: try Self.resolved(name)))
-            }
             var applied = 0
             var refused = 0
             var written = 0
-            for line in map?.refused ?? [] {
-                print("refused \(self.map ?? "--map"): \(line)")
-                refused += 1
+            var map: Rule::Rule.Rename.Map?
+            if let name = self.map {
+                let read = try Rule::Rule.Rename.Map(parsing: try Self.text(at: try Self.resolved(name)))
+                for line in read.refused {
+                    print("refused \(name): \(line)")
+                    refused += 1
+                }
+                map = read
             }
             for directory in directories {
                 guard let root = Self.directory(directory) else {
@@ -118,8 +120,9 @@
                     var owned: Swift.Set<Swift.String> = []
                     for relative in tracked where relative == "Package.swift" || relative.hasSuffix("/Package.swift") {
                         let manifest = "\(root)/\(relative)"
-                        for module in renames.owned(by: try Self.text(at: try Self.path(manifest))).subtracting(owned).sorted() {
-                            print("refused \(manifest): module: \(module) => \(renames.modules[module] ?? ""): the package declares \(module)")
+                        let declared = renames.owned(by: try Self.text(at: try Self.path(manifest))).subtracting(owned)
+                        for (module, name) in renames.modules.sorted(by: { $0.key < $1.key }) where declared.contains(module) {
+                            print("refused \(manifest): module: \(module) => \(name): the package declares \(module)")
                             refused += 1
                             owned.insert(module)
                         }
@@ -136,12 +139,14 @@
                     if let map {
                         after = relative == "Package.swift" || relative.hasSuffix("/Package.swift") ? map.manifest(after) : map.source(after)
                     }
-                    for site in outcome.applied { print("renamed \(path):\(site.line):\(site.column): \(site.old) -> \(site.new)") }
+                    for site in outcome.applied {
+                        print("renamed \(path):\(site.line):\(site.column): \(site.old) -> \(site.new)")
+                        applied += 1
+                    }
                     for refusal in outcome.refused {
                         print("refused \(path):\(refusal.site.line):\(refusal.site.column): \(refusal.site.old) -> \(refusal.site.new): \(refusal.reason)")
+                        refused += 1
                     }
-                    applied += outcome.applied.count
-                    refused += outcome.refused.count
                     guard after != before else { continue }
                     try Self.write(after, to: try Self.path(path))
                     written += 1

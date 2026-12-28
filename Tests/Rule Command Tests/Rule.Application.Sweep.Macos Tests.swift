@@ -1,13 +1,14 @@
 #if Command
     import File_System
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
 
     extension Rule.Application.Sweep.Macos {
         @Suite struct Test {
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `fork-surface compares the checkouts as cloned, then lints copies, and exits with the comparison`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-macos-tests", key: "", suffix: "")
                 let root = File.Directory(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-macos-tests-"))

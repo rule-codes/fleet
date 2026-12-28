@@ -1,8 +1,13 @@
 #if Command
+    import Compiler
+    import Compiler_Symbol_Graph
     import File_System
     import JSON
     import Rule
+    import Rule_Fork
+    import Standard_Library_Extensions_Test_Support
     import Testing
+    import Version
 
     @testable import Rule_Command
 
@@ -125,6 +130,318 @@
                     ]
                 )
             }
+
+            private static func symbol(_ name: Swift.String, spi: Swift.Bool = false) -> Swift.String {
+                """
+                {"kind": {"identifier": "swift.struct", "displayName": "Structure"}, "identifier": {"precise": "s:1M\(name.count)\(name)V", "interfaceLanguage": "swift"},
+                 "pathComponents": ["\(name)"], "names": {"title": "\(name)"}, "accessLevel": "public",\(spi ? " \"spi\": true," : "")
+                 "declarationFragments": [{"kind": "keyword", "spelling": "struct"}, {"kind": "text", "spelling": " "}, {"kind": "identifier", "spelling": "\(name)"}]}
+                """
+            }
+
+            private static func graph(_ symbols: [Swift.String]) -> Swift.String {
+                #"{"metadata": {"formatVersion": {"major": 0, "minor": 6, "patch": 0}, "generator": "swift"}, "module": {"name": "M", "platform": {}}, "symbols": ["#
+                    + symbols.joined(separator: ", ") + #"], "relationships": []}"#
+            }
+
+            @Test func `an original is compared as it is at the fork's version of macOS, which the fork's manifest states`() throws {
+                let anchor = try File.Path.Temporary.deterministic(prefix: "rule-fork-surface-tests", key: "", suffix: "")
+                let root = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-fork-surface-minimum-"))"
+                try Rule.Application.Compose.make(root)
+                defer { Rule.Application.Sweep.remove(root) }
+                try Rule.Application.Compose.write(
+                    "// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: \"m\", platforms: [.iOS(.v17), .macOS(.v15)])\n",
+                    at: "\(root)/Package.swift"
+                )
+                #expect(try Rule.Application.Fork.Surface.minimum(of: root, on: "linux") == nil)
+                let version = try #require(try Rule.Application.Fork.Surface.minimum(of: root, on: "macos"))
+                #expect(version == .init(major: 15, minor: 0))
+
+                let old = Self.symbol("Old").replacing(#""names""#, with: #""availability": [{"domain": "macOS", "obsoleted": {"major": 14}}], "names""#)
+                let theirs = [try Compiler.Symbol.Graph(parsing: Swift.Array(Self.graph([old, Self.symbol("Lost")]).utf8))]
+                let ours = [try Compiler.Symbol.Graph(parsing: Swift.Array(Self.graph([]).utf8))]
+                let side = try Rule.Application.Fork.Surface.side(of: root, roots: [root])
+                let at = Rule.Application.Fork.Surface.judged(theirs, beside: ours, on: (side, side), at: version)
+                #expect(at.gaps.map { "\($0.symbol)" } == ["Lost"])
+                #expect(at.line?.contains("Old") == true)
+                let without = Rule.Application.Fork.Surface.judged(theirs, beside: ours, on: (side, side), at: nil)
+                #expect(without.gaps.map { "\($0.symbol)" } == ["Lost", "Old"])
+                #expect(without.line == nil)
+            }
+
+            @Test func `the lines of two comparisons are said once each, in order`() {
+                #expect(
+                    Rule.Application.Fork.Surface.said(["b", nil, "a", "b"], of: "rule-forks/a-m")
+                        == "rule codes fork surface: rule-forks/a-m: a\nrule codes fork surface: rule-forks/a-m: b\n"
+                )
+                #expect(Rule.Application.Fork.Surface.said([nil], of: "rule-forks/a-m").isEmpty)
+            }
+
+            @Test func `the products of a build are its debug folders, wherever the build system puts them`() throws {
+                let anchor = try File.Path.Temporary.deterministic(prefix: "rule-fork-surface-tests", key: "", suffix: "")
+                let build = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-fork-surface-products-"))"
+                defer { Rule.Application.Sweep.remove(build) }
+                #expect(Rule.Application.Fork.Surface.products(in: build) == ["\(build)/debug/Modules", "\(build)/debug"])
+                for folder in ["Release", "Debug-linux", "Debug"] { try Rule.Application.Compose.make("\(build)/out/Products/\(folder)") }
+                #expect(Rule.Application.Fork.Surface.products(in: build) == ["\(build)/out/Products/Debug", "\(build)/out/Products/Debug-linux"])
+
+                let generated = "\(build)/out/Intermediates.noindex/GeneratedModuleMaps-linux"
+                try Rule.Application.Compose.make(generated)
+                for file in ["B.modulemap", "A.modulemap", "A.h"] { try Rule.Application.Compose.write("", at: "\(generated)/\(file)") }
+                #expect(
+                    Rule.Application.Fork.Surface.clang(of: "/none", build: build, targets: [:])
+                        == ["-Xcc", "-fmodule-map-file=\(generated)/A.modulemap", "-Xcc", "-fmodule-map-file=\(generated)/B.modulemap"]
+                )
+                #expect(Rule.Application.Fork.Surface.text("\(build)/none") == nil)
+                #expect(Rule.Application.Fork.Surface.entries(of: "\(build)/none").isEmpty)
+                #expect(Rule.Application.Fork.Surface.paths(described: "error: no manifest") == nil)
+            }
+
+            #if !os(Windows)
+                static let swift = """
+                    side=${PWD##*/}
+                    failed() { [ -e "$ANSWERS/$1" ] && { cat "$ANSWERS/$1"; return 0; }; return 1; }
+                    case "$*" in
+                      *dump-package*) cat "$ANSWERS/dump";;
+                      *dump-symbol-graph*)
+                        if [ -e Package.resolved ] && failed pinned; then exit 1; fi
+                        if failed "graphs-$side"; then exit 1; fi
+                        echo "Working copy of https://github.com/a/$side resolved at 1.0.0 (abc)"
+                        mkdir -p .build/debug; touch .build/debug/M.swiftmodule
+                        mkdir -p "$ANSWERS/out/$side"; cp "$ANSWERS/$side.json" "$ANSWERS/out/$side/M.symbols.json"
+                        [ -e "$ANSWERS/unsaid" ] || echo "Files written to $ANSWERS/out/$side";;
+                      *symbolgraph-extract*)
+                        if failed "spi-$side"; then exit 1; fi
+                        while [ "$1" != -output-dir ]; do shift; done
+                        file="$ANSWERS/$side-spi.json"; case "$2" in *-default-spi) file="$ANSWERS/$side-default.json";; esac
+                        if [ -e "$file" ]; then cp "$file" "$2/M.symbols.json"; fi;;
+                      *describe*) echo '{"targets": [{"path": "Sources/C"}]}';;
+                      build*) if failed "build-$side"; then exit 1; fi;;
+                    esac
+                    """
+
+                static let repository = """
+                    set -e; cd "$1"
+                    export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@example.com GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@example.com
+                    git init -q -b main .; git add -A -f .; git commit -q -m 1; git tag 1.0.0; git tag 1.1.0
+                    git remote add origin https://github.com/rule-forks/a-m
+                    """
+
+                private static func stage(
+                    upstream: [Swift.String] = ["Kept", "Lost"],
+                    fork: [Swift.String] = ["Kept"],
+                    readme: Swift.String = "",
+                    traits: Swift.Bool = false,
+                    files: [Swift.String: Swift.String] = [:]
+                ) async throws -> Rule.Application.Stage {
+                    let stage = try Rule.Application.Stage()
+                    try stage.tool("swift", Self.swift)
+                    try stage.tool("curl", "echo '404' >&2; exit 22")
+                    for side in ["upstream", "fork"] {
+                        try stage.write(
+                            "// swift-tools-version: 6.0\nlet package = Package(name: \"m\"\(traits ? ", traits: [.trait(name: \"New\")]" : ""))\n",
+                            to: "\(side)/Package.swift"
+                        )
+                        try stage.write("module C {}\n", to: "\(side)/Sources/C/include/module.modulemap")
+                    }
+                    for (file, text) in files { try stage.write(text, to: "upstream/\(file)") }
+                    try stage.write(readme, to: "fork/README.md")
+                    for side in ["upstream", "fork"] {
+                        let made = try await Rule.Application.Sweep.Lint.run(["sh", "-c", Self.repository, "sh", "\(stage.root)/\(side)"])
+                        #expect(made.code == 0, "\(made.err)")
+                    }
+                    try stage.write(Self.graph(upstream.map { Self.symbol($0) }), to: "answers/upstream.json")
+                    try stage.write(Self.graph(fork.map { Self.symbol($0) }), to: "answers/package.json")
+                    try stage.write(#"{"traits": [{"name": "default", "enabledTraits": []}, {"name": "New", "enabledTraits": []}], "targets": []}"#, to: "answers/dump")
+                    try stage.write(
+                        #"{"placement": [{"repository": "rule-forks/a-m", "class": "fork", "upstream": "\#(stage.root)/upstream", "matches": "1.0.0"}]}"#,
+                        to: "inventory.json"
+                    )
+                    return stage
+                }
+
+                @Test(.hang)
+                func `both packages are built without their programs, with the module maps of their own targets`() async throws {
+                    let manifest = "// swift-tools-version: 6.0\nlet package = Package(name: \"m\", targets: [.executableTarget(name: \"x\")])\n"
+                    let stage = try await Self.stage(files: ["Package.swift": manifest, "Sources/D/include/module.modulemap": "module D {}\n"])
+                    try stage.write(manifest, to: "fork/Package.swift")
+                    let ended = try await Self.run(stage, exit: 1)
+                    #expect(ended.out.contains("Working copy of https://github.com/a/upstream resolved at 1.0.0 (abc)\n"))
+                    let work = "work/rule-forks-a-m"
+                    for side in ["upstream", "package"] {
+                        let written = try stage.text("\(work)/\(side)/Package.swift")
+                        #expect(written.hasPrefix(manifest))
+                        #expect(written.contains("package.targets.removeAll"))
+                        #expect(try stage.exists("\(work)/\(side)/Sources/C/include/module.modulemap"))
+                    }
+                    #expect(try stage.text("fork/Package.swift") == manifest)
+                    let extracted = try #require(try stage.calls.first { $0.contains("symbolgraph-extract") && $0.contains("/upstream-spi ") })
+                    #expect(extracted.contains("-fmodule-map-file=\(stage.root)/\(work)/upstream/Sources/C/include/module.modulemap"))
+                    #expect(!extracted.contains("/Sources/D/"))
+                }
+
+                @Test(.hang)
+                func `on macOS each declaration that is obsolete there is named once, of either build`() async throws {
+                    let manifest = "// swift-tools-version: 6.2\nimport PackageDescription\nlet package = Package(name: \"m\", platforms: [.macOS(.v15)], traits: [.trait(name: \"New\")])\n"
+                    let stage = try await Self.stage(fork: ["Kept", "Lost"], files: ["Package.swift": manifest])
+                    try stage.write(manifest, to: "fork/Package.swift")
+                    try stage.tool("swift", Self.swift.replacing(#"cat "$ANSWERS/dump""#, with: #"PATH="${PATH#*:}" exec swift "$@""#))
+                    func old(_ name: Swift.String) -> Swift.String {
+                        Self.symbol(name).replacing(#""names""#, with: #""availability": [{"domain": "macOS", "obsoleted": {"major": 14}}], "names""#)
+                    }
+                    let kept = [Self.symbol("Kept"), Self.symbol("Lost")]
+                    try stage.write(Self.graph(kept + [old("First")]), to: "answers/upstream.json")
+                    try stage.write(Self.graph(kept + [old("Second")]), to: "answers/upstream-default.json")
+                    try stage.write(Self.graph(kept), to: "answers/package-default.json")
+                    let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = stage.root as Swift.String] in
+                        try Rule.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"], in: "\(root)/fork")
+                        let checked = try await Rule.Application.Fork.Surface(work: "\(root)/work", inventory: "\(root)/inventory.json").check(".", on: "macos")
+                        #expect(!checked.failed)
+                    }
+                    let out = Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self)
+                    for name in ["First", "Second"] { #expect(out.split(separator: "\n").count { $0.hasPrefix("rule codes fork surface: rule-forks/a-m: ") && $0.contains(name) } == 1) }
+                }
+
+                private static func run(
+                    _ stage: Rule.Application.Stage,
+                    _ options: Swift.String...,
+                    exit code: Swift.Int32
+                ) async throws -> Rule.Application.Stage.Ended {
+                    try await stage.run(
+                        ["fork", "surface", "--work", "\(stage.root)/work", "--inventory", "../inventory.json"] + options,
+                        exit: code,
+                        in: "fork",
+                        environment: ["ANSWERS": "\(stage.root)/answers"]
+                    )
+                }
+
+                @Test(.hang)
+                func `what the fork lacks is a gap that fails, until its README lists it`() async throws {
+                    let stage = try await Self.stage()
+                    let ended = try await Self.run(stage, exit: 1)
+                    #expect(ended.out.contains(" 1.0.0: 2 upstream symbols, 1 missing, 0 different, 0 relationships missing, 0 added, 0 SPI\n"))
+                    #expect(ended.out.contains("rule-forks/a-m: 1 gaps not listed in the README, 0 listed without a gap, 0 not read, 0 README differences not checked\n"))
+                    #expect(ended.out.hasSuffix("rule codes fork surface: the gaps are in \(stage.root)/work/rule-forks-a-m/surface.jsonl\n"))
+                    let gaps = try Rule.Application.Sweep.lines("\(stage.root)/work/rule-forks-a-m/surface.jsonl")
+                    #expect(gaps.map { Swift.String($0["symbol"]) } == ["Lost"])
+                    #expect(try !stage.exists("answers/out/upstream"))
+
+                    let listed = try await Self.stage(readme: "## What differs from a/m\n\n- missing `Lost`: nothing uses it\n")
+                    let passed = try await Self.run(listed, "--output", "\(listed.root)/gaps.jsonl", "--tag", "1.1.0", exit: 0)
+                    #expect(passed.out.contains("upstream 1.1.0: 2 upstream symbols, 1 missing, "))
+                    #expect(passed.out.hasSuffix("the gaps are in \(listed.root)/gaps.jsonl\n"))
+                    #expect(try listed.exists("gaps.jsonl"))
+                }
+
+                @Test(.hang)
+                func `an item of the README without a gap fails, and what only the fork has does not`() async throws {
+                    let stale = try await Self.stage(fork: ["Kept", "Lost"], readme: "## What differs from a/m\n\n- missing `Lost`: nothing uses it\n")
+                    let ended = try await Self.run(stale, exit: 1)
+                    #expect(ended.out.contains("rule-forks/a-m: 0 gaps not listed in the README, 1 listed without a gap, "))
+                    let added = try await Self.stage(fork: ["Kept", "Lost", "More"])
+                    let passed = try await Self.run(added, exit: 0)
+                    #expect(passed.out.contains(" 0 missing, 0 different, 0 relationships missing, 1 added, 0 SPI\n"))
+                }
+
+                @Test(.hang)
+                func `with a trait that is off by default the gaps of both builds count, each once`() async throws {
+                    let stage = try await Self.stage(traits: true)
+                    try stage.write(Self.graph([Self.symbol("Kept"), Self.symbol("Lost"), Self.symbol("Older")]), to: "answers/upstream-default.json")
+                    try stage.write(Self.graph([Self.symbol("Kept")]), to: "answers/package-default.json")
+                    let ended = try await Self.run(stage, exit: 1)
+                    #expect(ended.out.contains("(2 upstream symbols; off by default: New), and with the default traits alone (3 upstream symbols; on: none)\n"))
+                    #expect(ended.out.contains(" 2 missing, "))
+                    #expect(try stage.calls.contains("swift build --traits default"))
+                    try stage.write("\(stage.root)/work/rule-forks-a-m/upstream/Sources/M/M.swift:1:2: error: no such module 'N'\n", to: "answers/build-upstream")
+                    let alone = try await Self.run(stage, exit: 1)
+                    #expect(alone.out.contains("the original does not build with its default traits alone (Sources/M/M.swift:1:2: error: no such module 'N')\n"))
+                    #expect(alone.out.contains("(2 upstream symbols; off by default: New) alone\n"))
+                    try stage.write(#"{"traits": [{"name": "default", "enabledTraits": ["New"]}, {"name": "New", "enabledTraits": []}], "targets": []}"#, to: "answers/dump")
+                    let on = try await Self.run(stage, exit: 1)
+                    #expect(!on.out.contains("off by default"))
+                    Rule.Application.Sweep.remove("\(stage.root)/answers/build-upstream")
+                    try stage.write("// swift-tools-version: 6.0\nlet package = Package(name: \"m\")\n", to: "fork/Package.swift")
+                    try stage.write(
+                        #"{"traits": [{"name": "default", "enabledTraits": ["Old"]}, {"name": "New", "enabledTraits": []}, {"name": "Old", "enabledTraits": []}], "targets": []}"#,
+                        to: "answers/dump"
+                    )
+                    let some = try await Self.run(stage, exit: 1)
+                    #expect(some.out.contains("off by default: New), and with the default traits alone (3 upstream symbols; on: Old)\n"))
+                    #expect(try stage.calls.contains("swift build"))
+                }
+
+                @Test(.hang)
+                func `an original that does not build with its pins is built without them`() async throws {
+                    let stage = try await Self.stage(files: ["Package.resolved": "{}"])
+                    try stage.write("error: the pinned version is gone\n", to: "answers/pinned")
+                    let ended = try await Self.run(stage, exit: 1)
+                    #expect(ended.out.contains("so it is built once more without that file\n"))
+                    #expect(ended.out.contains(" 1 missing, "))
+                    #expect(try stage.exists("work/rule-forks-a-m/logs/unpinned/upstream.log"))
+                }
+
+                @Test(.hang)
+                func `an original that does not compile here is not compared, and that is no failure`() async throws {
+                    let stage = try await Self.stage()
+                    let error = "\(stage.root)/work/rule-forks-a-m/upstream/Sources/M/M.swift:1:2: error: no such module 'N'\n"
+                    for file in ["graphs-upstream", "build-upstream"] { try stage.write(error, to: "answers/\(file)") }
+                    let ended = try await Self.run(stage, exit: 0)
+                    #expect(ended.out.contains(": the original does not compile there (Sources/M/M.swift:1:2: error: no such module 'N')\n"))
+                    #expect(try stage.text("work/rule-forks-a-m/surface.jsonl").isEmpty)
+                }
+
+                @Test(.hang)
+                func `a fork that cannot be compared is named with the cause, and the next one still is compared`() async throws {
+                    let stage = try await Self.stage()
+                    try stage.write("error: it broke\n", to: "answers/graphs-package")
+                    let broken = try await Self.run(stage, "\(stage.root)/none", ".", exit: 2)
+                    #expect(broken.out.contains("rule codes fork surface: \(stage.root)/none: not compared: "))
+                    #expect(broken.out.contains("rule codes fork surface: .: not compared: "))
+                    #expect(broken.out.contains("the compiler wrote no symbol graphs of the fork (error: it broke); see "))
+                    #expect(!broken.out.contains("the gaps are in"))
+                    Rule.Application.Sweep.remove("\(stage.root)/answers/graphs-package")
+                    let next = try await Self.run(stage, "\(stage.root)/none", ".", exit: 2)
+                    #expect(next.out.contains(" 1 missing, "))
+                    #expect(next.out.contains("the gaps are in"))
+                }
+
+                @Test(.hang)
+                func `an SPI declaration that the fork lacks is a gap of its own kind`() async throws {
+                    let stage = try await Self.stage(fork: ["Kept", "Lost"], files: ["Sources/M/M.swift": "@_spi(Testing) public struct Inner {}\n"])
+                    let inner = Self.symbol("Inner", spi: true)
+                        .replacing(
+                            #""names""#,
+                            with: #""location": {"uri": "file://\#(stage.root)/work/rule-forks-a-m/upstream/Sources/M/M.swift", "position": {"line": 0, "character": 29}}, "names""#
+                        )
+                    try stage.write(Self.graph([inner]), to: "answers/upstream-spi.json")
+                    try stage.write("@_spi(Testing) public struct Own {}\n", to: "fork/Sources/M/M.swift")
+                    let own = Self.symbol("Own", spi: true)
+                        .replacing(#""names""#, with: #""location": {"uri": "file://\#(stage.root)/fork/Sources/M/M.swift", "position": {"line": 0, "character": 29}}, "names""#)
+                    try stage.write(Self.graph([own]), to: "answers/package-spi.json")
+                    let ended = try await Self.run(stage, exit: 1)
+                    #expect(ended.out.contains(" 0 missing, 0 different, 0 relationships missing, 1 added, 1 SPI\n"))
+                    let gap = try #require(try Rule.Application.Sweep.lines("\(stage.root)/work/rule-forks-a-m/surface.jsonl").first { Swift.String($0["kind"]) == "spi" })
+                    #expect(Swift.String(gap["group"]) == "Testing")
+                }
+
+                @Test(.hang)
+                func `a compiler that writes no graph, or one that cannot be read, is named with its log`() async throws {
+                    let stage = try await Self.stage(traits: true)
+                    let work = "\(stage.root)/work/rule-forks-a-m"
+                    try stage.write("error: no build\n", to: "answers/build-package")
+                    let unbuilt = try await Self.run(stage, exit: 2)
+                    #expect(unbuilt.out.contains("the fork-default does not build (error: no build); see \(work)/logs/fork-default.log"))
+                    try stage.write("error: no SPI\n", to: "answers/spi-package")
+                    let unspoken = try await Self.run(stage, exit: 2)
+                    #expect(unspoken.out.contains("the compiler wrote no SPI symbol graph of the fork's M (error: no SPI); see \(work)/logs/fork-spi-M.log"))
+                    try stage.write("{", to: "answers/package.json")
+                    let torn = try await Self.run(stage, exit: 2)
+                    #expect(torn.out.contains("cannot read the symbol graph \(stage.root)/answers/out/package/M.symbols.json: "))
+                    try stage.write("", to: "answers/unsaid")
+                    let unsaid = try await Self.run(stage, exit: 2)
+                    #expect(unsaid.out.contains("the output of the upstream's dump names no directory; see \(work)/logs/upstream.log"))
+                }
+            #endif
         }
     }
 #endif

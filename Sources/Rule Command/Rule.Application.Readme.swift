@@ -216,10 +216,10 @@
                 let record = try await Self.record(of: slug, at: self.interface)
                 interface = try record.map { text throws(Rule::Rule.Error) in try Rule::Rule.Readme.Interface(json: text) }
             }
-            let stale = local ? false : try Self.stale(interface)
-            if stale, !check {
+            let stale = local ? nil : try await Self.stale(interface)
+            if let stale, !check {
                 throw .configuration(
-                    "the interface record is of \(interface?.sha?.description ?? ""), and Sources or Package.swift changed since; wait for the next sweep"
+                    "the interface record is of \(stale), and Sources or Package.swift changed since; wait for the next sweep"
                 )
             }
             let laws = Rule::Rule.Laws(supports: try Rule.Application.Laws.sources(under: manifest.supports))
@@ -233,7 +233,10 @@
             let existing = File(path).stat.isFile ? try Rule.Application.Rename.text(at: path) : nil
             let stated = try Rule.Application.Compose.path(Rule::Rule.Standard.file)
             let standard = File(stated).stat.isFile ? try Rule::Rule.Standard(parsing: Rule.Application.Rename.text(at: stated)) : nil
-            let recovered = Rule::Rule.Readme.Kept.allCases.filter { ($0 != .leftOut || standard == nil) && $0.section(in: existing) == nil }.compactMap(Self.earlier)
+            var recovered: [Swift.String] = []
+            for kept in Rule::Rule.Readme.Kept.allCases where (kept != .leftOut || standard == nil) && kept.section(in: existing) == nil {
+                if let section = try await Self.earlier(kept) { recovered.append(section) }
+            }
             let earlier = recovered.isEmpty ? nil : recovered.joined(separator: "\n\n")
             let generated = Rule::Rule.Readme.render(
                 repository: slug,
@@ -262,7 +265,7 @@
                 print(generated, terminator: "")
                 return 0
             }
-            let findings = Rule::Rule.Readme.findings(existing: existing, generated: generated, earlier: earlier, stale: stale)
+            let findings = Rule::Rule.Readme.findings(existing: existing, generated: generated, earlier: earlier, stale: stale != nil)
             if json {
                 func count(_ code: Swift.String) -> JSON { .number(findings.count { $0.code == code }) }
                 let handwritten = findings.compactMap { finding in
@@ -315,41 +318,31 @@
             return takes
         }
 
-        private static func earlier(_ kept: Rule::Rule.Readme.Kept) -> Swift.String? {
-            guard let log = git(["log", "--format=%H", "-S", kept.rawValue, "--", "README.md"]) else { return nil }
-            guard let commit = log.split(separator: "\n").first else { return nil }
-            for revision in ["\(commit)", "\(commit)^"] {
-                let text = git(["show", "\(revision):README.md"])
-                if let section = kept.section(in: text) { return section }
-            }
-            return nil
+        private static func earlier(_ kept: Rule::Rule.Readme.Kept) async throws(Rule::Rule.Error) -> Swift.String? {
+            let log = try await git(["log", "--format=%H", "-S", kept.rawValue, "--", "README.md"])
+            guard let commit = log?.split(separator: "\n").first else { return nil }
+            let text = try await git(["show", "\(commit):README.md"])
+            return if let section = kept.section(in: text) { section } else { kept.section(in: try await git(["show", "\(commit)^:README.md"])) }
         }
 
-        static func stale(_ interface: Rule::Rule.Readme.Interface?, in folder: Swift.String = ".") throws(Rule::Rule.Error) -> Swift.Bool {
-            guard let sha = interface?.sha?.description else { return false }
+        static func stale(_ interface: Rule::Rule.Readme.Interface?, in folder: Swift.String = ".") async throws(Rule::Rule.Error) -> Swift.String? {
+            guard let sha = interface?.sha?.description else { return nil }
             let commit = "\(sha)^{commit}"
-            if git(["-C", folder, "cat-file", "-e", commit]) == nil {
-                _ = git(["-C", folder, "fetch", "--quiet", "origin", sha])
-                guard git(["-C", folder, "cat-file", "-e", commit]) != nil else {
+            if try await git(["-C", folder, "cat-file", "-e", commit]) == nil {
+                _ = try await git(["-C", folder, "fetch", "--quiet", "origin", sha])
+                guard try await git(["-C", folder, "cat-file", "-e", commit]) != nil else {
                     throw .process("the interface record is of \(sha), a commit this checkout and its origin do not have")
                 }
             }
-            guard let changed = git(["-C", folder, "diff", "--name-only", sha, "HEAD", "--", "Sources", "Package.swift"]) else {
+            guard let changed = try await git(["-C", folder, "diff", "--name-only", sha, "HEAD", "--", "Sources", "Package.swift"]) else {
                 throw .process("git cannot compare \(sha) with HEAD")
             }
-            return !changed.isEmpty
+            return changed.isEmpty ? nil : sha
         }
 
-        private static func git(_ arguments: [Swift.String]) -> Swift.String? {
-            do throws(Process.Error) {
-                let output = try Process.Spawn.run(
-                    .init(executable: "/usr/bin/env", arguments: ["git"] + arguments, stdout: .pipe, stderr: .pipe)
-                )
-                guard case .exited(0) = output.status else { return nil }
-                return Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self)
-            } catch {
-                return nil
-            }
+        private static func git(_ arguments: [Swift.String]) async throws(Rule::Rule.Error) -> Swift.String? {
+            let ran = try await Rule.Application.Sweep.Lint.run(["git"] + arguments)
+            return ran.code == 0 ? ran.out : nil
         }
 
         private static func metadata() throws(Rule::Rule.Error) -> Rule::Rule.Readme.Metadata {
@@ -361,12 +354,7 @@
         }
 
         private static func built(_ manifest: Rule::Rule.Counted.Manifest) async throws(Rule::Rule.Error) -> Rule::Rule.Readme.Interface {
-            let root: Swift.String
-            do throws(File.System.Canonical.Error) {
-                root = "\(try File.System.Canonical.resolve("."))"
-            } catch {
-                throw .filesystem("cannot resolve the current directory: \(error)")
-            }
+            let root = "\(try Rule.Application.Rename.resolved("."))"
             let graphs = try await Rule.Application.Unused.graphs(build: ".build")
             var modules: [Swift.String: [Rule::Rule.Readme.Interface.Symbol]] = [:]
             var seen: Swift.Set<Swift.String> = []
@@ -379,7 +367,7 @@
             }
             return Rule::Rule.Readme.Interface(
                 sha: nil,
-                modules: modules.keys.sorted().map { .init(name: $0, symbols: modules[$0] ?? []) }
+                modules: modules.sorted { $0.key < $1.key }.map { .init(name: $0.key, symbols: $0.value) }
             )
         }
 
@@ -403,11 +391,11 @@
                 } catch {
                     throw .process("cannot run curl to fetch \(what): \(error)")
                 }
-                let text = Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self)
+                let text = output.output
                 guard case .exited(0) = output.status, let newline = text.lastIndex(of: "\n") else {
                     throw .process("cannot fetch \(location): curl ended \(output.status)")
                 }
-                let status = text[text.index(after: newline)...]
+                let status = text[newline...].dropFirst()
                 if status == "404" { return nil }
                 guard status == "200" else { throw .process("cannot fetch \(location): HTTP \(status)") }
                 return Swift.String(text[..<newline])

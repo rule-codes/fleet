@@ -7,6 +7,7 @@
     import Process
     import Rule
     import Rule_Composition
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -107,7 +108,7 @@
                 #expect(scratch == "/composition/scratch/atom")
             }
 
-            @Test(.timeLimit(.minutes(1))) func `checkouts that exist are returned in the order stated, with the clones side by side`() async throws {
+            @Test(.hang) func `checkouts that exist are returned in the order stated, with the clones side by side`() async throws {
                 let root = "/tmp/rule-compose-checkouts-\(Swift.Int.random(in: 0..<1_000_000))"
                 var stated: [Swift.String] = []
                 for name in ["c", "a", "b"] {
@@ -119,7 +120,7 @@
                 #expect(Rule.Application.Compose.clones > 1)
             }
 
-            @Test(.timeLimit(.minutes(1))) func `a repository given as its folder and as its name is named as given twice`() async throws {
+            @Test(.hang) func `a repository given as its folder and as its name is named as given twice`() async throws {
                 let root = "/tmp/rule-compose-twice-\(Swift.Int.random(in: 0..<1_000_000))"
                 try Rule.Application.Allocations.create("\(root)/checkouts/atom")
                 let error = await #expect(throws: Rule.Error.self) {
@@ -187,7 +188,7 @@
                 #expect(Rule.Application.Compose.originals(among: [nio, user]).isEmpty)
             }
 
-            @Test(.timeLimit(.minutes(1))) func `a manifest is read while another build holds the build folder of the checkout`() async throws {
+            @Test(.hang) func `a manifest is read while another build holds the build folder of the checkout`() async throws {
                 let root = "/tmp/rule-compose-scratch-\(Swift.Int.random(in: 0..<1_000_000))"
                 let checkout = "\(root)/gate"
                 try Rule.Application.Allocations.create("\(checkout)/Sources/Gate")
@@ -211,7 +212,7 @@
                 #expect("\(member.manifest.name)" == "gate")
             }
 
-            @Test(.timeLimit(.minutes(1))) func `a manifest that did not change is read from the manifests folder of the composition`() throws {
+            @Test(.hang) func `a manifest that did not change is read from the manifests folder of the composition`() throws {
                 let root = "/tmp/rule-compose-cache-\(Swift.Int.random(in: 0..<1_000_000))"
                 let checkout = "\(root)/gate"
                 try Rule.Application.Allocations.create("\(checkout)/Sources/Gate")
@@ -325,7 +326,7 @@
         }
 
         #if !os(Windows)
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `the tests of a suite that extends the library's type are chosen with the package's own`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-compose-tests", key: "", suffix: "")
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-compose-"))"
@@ -395,7 +396,7 @@
                 }
             #endif
 
-            @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+            @Test(.hang, arguments: [true, false])
             func `the event files of each test process keep a quiet run going, and are gathered when it is ended`(goesOn: Swift.Bool) async throws {
                 let folder = "/tmp/rule-watchdog-\(Swift.Int.random(in: 0..<1_000_000_000))"
                 defer { Rule.Application.Sweep.remove(folder) }
@@ -416,7 +417,7 @@
                 #expect((Rule.CI.Command.text(atPath: "\(folder)/log.events")?.contains("one") ?? false) != goesOn)
             }
 
-            @Test(.timeLimit(.minutes(1)), arguments: [0, 1, 69])
+            @Test(.hang, arguments: [0, 1, 69])
             func `a repository's tests run by its own runner, with no filter by a module's name`(testing: Swift.Int) async throws {
                 let folder = "/tmp/rule-runner-\(Swift.Int.random(in: 0..<1_000_000_000))"
                 defer { Rule.Application.Sweep.remove(folder) }
@@ -425,7 +426,8 @@
                 let suite = Rule.Composition.Member.suite(of: "lens")
                 let runner = "\(products)/\(suite)-test-runner"
                 try Rule.Application.Compose.write("#!/bin/sh\necho \"ran:$*\"\n[ $# = 0 ] && exit 0\nexit \(testing)\n", at: "\(folder)/runner.sh")
-                _ = try await Rule.Application.Sweep.Lint.run(["sh", "-c", "cp \"$0\" \"$1\" && chmod +x \"$1\"", "\(folder)/runner.sh", runner])
+                let copied = try await Rule.Application.Sweep.Lint.run(["sh", "-c", "cp \"$1\" \"$2\" && chmod +x \"$2\"", "sh", "\(folder)/runner.sh", runner])
+                #expect(copied.code == 0, "\(copied.err)")
                 let run = try await Rule.Application.Compose().tests(
                     of: suite,
                     in: File.Directory(try Rule.Application.Compose.path(folder)),

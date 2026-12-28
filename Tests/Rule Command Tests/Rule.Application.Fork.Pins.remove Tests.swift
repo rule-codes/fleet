@@ -1,5 +1,6 @@
 #if Command && os(Linux)
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -7,7 +8,7 @@
     @Suite struct `Rule.Application.Fork.Pins.remove Tests` {
         typealias Pins = Rule.Application.Fork.Pins
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test(.hang)
         func `pins that do not build are taken away with what was built from them, and this is said`() async throws {
             let root = "/tmp/rule-fork-pins-removal-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
             defer { Rule.Application.Sweep.remove(root) }

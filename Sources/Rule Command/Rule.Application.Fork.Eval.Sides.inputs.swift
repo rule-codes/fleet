@@ -15,17 +15,15 @@
             }
             _ = try await Side.adapt(original, with: folder, until: counter.end)
             let (before, after) = (try await self.built(original, folder, "original", counter), try await self.built(fork, folder, "fork", counter))
-            let theirs = try await before.answers(from: 0, count: Self.inputs).get()
-            let ours = try await after.answers(from: 0, count: Self.inputs).get()
+            let theirs = try Self.taken(await before.answers(from: 0, count: Self.inputs))
+            let ours = try Self.taken(await after.answers(from: 0, count: Self.inputs))
             let differing = Swift.Set(theirs.differing(from: ours))
-            let alike = theirs.cases.keys.sorted().filter { number in
-                !differing.contains(number) && !(theirs.cases[number] ?? []).contains { $0.kind == .ends }
-            }
+            let alike = theirs.cases.filter { number, answers in !differing.contains(number) && !answers.contains { $0.kind == .ends } }.keys.sorted()
             guard !alike.isEmpty else { throw .process("the two sides answer no input alike") }
             let cases = ["--cases", alike.map(Swift.String.init).joined(separator: ",")]
             let floors = (
-                before: try await Self.measured("", of: before, "original", cases, nil, counter).get(),
-                after: try await Self.measured("", of: after, "fork", cases, nil, counter).get()
+                before: try Self.taken(await Self.measured("", of: before, "original", cases, nil, counter)),
+                after: try Self.taken(await Self.measured("", of: after, "fork", cases, nil, counter))
             )
             var outcomes: [(suite: Swift.String, before: Found.Outcome, after: Found.Outcome)] = []
             for operation in after.operations {
@@ -34,6 +32,13 @@
                 outcomes.append((operation, first, last))
             }
             return Found(outcomes)
+        }
+
+        static func taken<Value>(_ result: Swift.Result<Value, Rule::Rule.Error>) throws(Rule::Rule.Error) -> Value {
+            switch result {
+            case .success(let value): return value
+            case .failure(let error): throw error
+            }
         }
 
         private func built(_ package: Swift.String, _ folder: Swift.String, _ side: Swift.String, _ counter: Counter) async throws(Rule::Rule.Error) -> Side {

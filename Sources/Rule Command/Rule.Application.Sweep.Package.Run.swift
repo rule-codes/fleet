@@ -39,7 +39,7 @@
 
             init(_ command: Rule.Application.Sweep.Package) throws(Rule::Rule.Error) {
                 self.command = command
-                self.end = Swift.ContinuousClock.now.advanced(by: .seconds(command.left(now: Swift.Int(Time.Instant.realtime().seconds))))
+                self.end = Swift.ContinuousClock.now + .seconds(command.left(now: Swift.Int(Time.Instant.realtime().seconds)))
                 let work = try Rule.Application.Sweep.Part.absolute(command.work)
                 self.work = work
                 let folder = command.scratch.isEmpty ? "\(work)/scratch" : command.scratch
@@ -76,7 +76,7 @@
             let directory = File.Directory(try Rule.Application.Compose.path(root))
             let log = "\(logs)/\(name).resolve.log"
             var resolve = try await tool.swift(["package", "resolve", "--scratch-path", self.scratch], in: directory, log: log, timeout: limit(1200))
-            if Self.limited(resolve.status) || Self.crashed(resolve.status), Swift.ContinuousClock.now.advanced(by: .seconds(60)) < end {
+            if Self.limited(resolve.status) || Self.crashed(resolve.status), Swift.ContinuousClock.now + .seconds(60) < end {
                 print("the resolve of \(name) ended with \(resolve.status); once more on a clean scratch folder")
                 attempts.append(.init(kind: .machine, detail: "the resolve ended with \(resolve.status)"))
                 self.scratch = try Self.clean(folder)
@@ -122,16 +122,16 @@
                 }
                 let manifest = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(root)/Package.swift"))
                 guard manifest.contains("testTarget") else { return ("", .undeclared, nil) }
-                let xunit = "\(logs)/\(name).xunit.xml"
+                let xunit = "\(logs)/\(name).xunit"
                 let events = "\(logs)/\(name).events.jsonl"
                 Rule.Application.Sweep.remove(events)
                 let isFork = heads[name]?.owner == Rule::Rule.forks
-                let tested = isFork ? ["--xunit-output", xunit, "--event-stream-version", "0", "--event-stream-output-path", events] : traits
+                let tested = isFork ? ["--xunit-output", "\(xunit).xml", "--event-stream-version", "0", "--event-stream-output-path", events] : traits
                 let test = try await swiftpm(["test"] + tested + command.flags + scratch, in: directory, log: "\(logs)/\(name).test.log", seconds: 1500)
                 var reports: [Swift.String] = []
                 let stream = isFork ? Rule.CI.Command.text(atPath: events).flatMap(Rule::Rule.Sweep.XUnit.report) : nil
                 if let stream { reports.append(stream) }
-                for file in (stream == nil ? [xunit.replacing(".xml", with: "-swift-testing.xml")] : []) + [xunit] {
+                for file in (stream == nil ? ["\(xunit)-swift-testing.xml"] : []) + ["\(xunit).xml"] {
                     do { reports.append(try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path(file))) } catch {}
                 }
                 unpassed += Rule::Rule.Sweep.Unpassed.tests(log: test.text, reports: reports)
@@ -156,15 +156,14 @@
                     judge(name, step: "dump-package", run: dump, since: t0)
                     return nil
                 }
-                var json: JSON = .null
-                do { json = try JSON.parse(Swift.String(dump.text.drop { $0 != "{" })) } catch {}
+                let json = Rule.Application.Sweep.Start.parsed(Swift.String(dump.text.drop { $0 != "{" })) ?? .null
                 let programs = Rule::Rule.Sweep.Embedded.programs(of: json)
                 var targets: [Swift.String] = []
                 if let target = graph[name]?.target, !target.isEmpty {
                     targets = [target]
                 } else {
                     for target in Rule::Rule.Sweep.Embedded.targets(of: json) {
-                        let declared = (json["targets"].array ?? []).first { Swift.String($0["name"]) == target }
+                        let declared = json["targets"].array?.first { Swift.String($0["name"]) == target }
                         let path = declared.map { Swift.String($0["path"]) }.flatMap { $0.isEmpty ? nil : $0 } ?? "Sources/\(target)"
                         if try Self.imports(test: "\(root)/\(path)") { continue }
                         targets.append(target)
@@ -212,7 +211,7 @@
                         log: "\(logs)/\(name).test.log",
                         timeout: limit(600)
                     )
-                    seconds += Swift.Int((Swift.ContinuousClock.now - started).components.seconds)
+                    seconds &+= Swift.Int((Swift.ContinuousClock.now - started).components.seconds)
                     guard run.status == .exited(code: 0) else {
                         judge(name, step: "the Embedded test program \(program)", run: run, since: t0)
                         return nil
@@ -324,7 +323,7 @@
 
         var reachedLimit: Swift.Bool {
             guard let step else { return true }
-            return Swift.ContinuousClock.now - step.began + .seconds(2) >= step.allowed
+            return Swift.ContinuousClock.now + .seconds(2) >= step.began + step.allowed
         }
 
         static func limited(_ status: Process.Status) -> Swift.Bool {
@@ -353,7 +352,7 @@
                     "object",
                     .array(
                         repositories.flatMap { repository in
-                            let name = repository.split(separator: "/").last.map(Swift.String.init) ?? repository
+                            let name = repository.split(separator: "/").suffix(1).joined()
                             return ["", ".git"].map { suffix in
                                 JSON.object([
                                     ("original", .string("https://github.com/\(repository)\(suffix)")),
@@ -368,11 +367,7 @@
         }
 
         static func targetless(_ dump: Swift.String) -> Swift.Bool {
-            do throws(JSON.Error) {
-                return try JSON.parse(Swift.String(dump.drop { $0 != "{" }))["targets"].array?.isEmpty == true
-            } catch {
-                return false
-            }
+            Rule.Application.Sweep.Start.parsed(Swift.String(dump.drop { $0 != "{" }))?["targets"].array?.isEmpty == true
         }
 
         static func crashed(_ status: Process.Status) -> Swift.Bool {
@@ -398,7 +393,7 @@
         }
 
         mutating func judge(_ name: Swift.String, step: Swift.String, run: (status: Process.Status, text: Swift.String), since t0: Swift.ContinuousClock.Instant) {
-            if Swift.ContinuousClock.now.advanced(by: .seconds(1)) >= end {
+            if Swift.ContinuousClock.now + .seconds(1) >= end {
                 say(name, .notrun, "the group's deadline came during \(step)", since: t0)
                 return
             }
@@ -422,11 +417,11 @@
                 }
                 return
             }
-            if let owner = Self.owner(in: run.text), owner != name {
-                say(name, .notbuilt, "it depends on \(owner): \(Self.firstError(in: run.text) ?? "")", since: t0)
+            let error = Self.firstError(in: run.text)
+            if let owner = Self.owner(in: run.text), let error, owner != name {
+                say(name, .notbuilt, "it depends on \(owner): \(error)", since: t0)
                 return
             }
-            let error = Self.firstError(in: run.text)
             let detail = error ?? Self.ending(of: step, with: run.status, in: run.text)
             if let crash = Rule::Rule.Sweep.Outage.crash(in: run.text) {
                 say(name, .red, "the compiler crashed twice: \(detail == crash ? crash : "\(detail) \(crash)")", since: t0, kind: .crashed)
@@ -445,7 +440,7 @@
         }
 
         static func firstError(in text: Swift.String) -> Swift.String? {
-            let lines = Rule::Rule.Composition.Log.plain(text).replacing("\r", with: "").split(separator: "\n")
+            let lines = Rule::Rule.Composition.Log.plain(text).filter { $0 != "\r" }.split(separator: "\n")
             let signs = [": error: ", ": fatal error", "recorded an issue", "✘", "Fatal error", "Assertion failed", "Precondition failed", "exited with signal"]
             guard let line = lines.first(where: Rule::Rule.Sweep.Reason.compiler) ?? lines.first(where: { line in signs.contains { line.contains($0) } || line.hasPrefix("error: ") })
             else { return nil }
@@ -474,22 +469,9 @@
         }
 
         static func imports(test directory: Swift.String) throws(Rule::Rule.Error) -> Swift.Bool {
-            let path = try Rule.Application.Compose.path(directory)
-            guard File(path).stat.isDirectory else { return false }
-            var found = false
-            var files: [Swift.String] = []
-            do {
-                try File.Directory(path).walk.files { file in
-                    if "\(file.path)".hasSuffix(".swift") { files.append("\(file.path)") }
-                    return .continue
-                }
-            } catch {}
-            for file in files where !found {
-                var text = ""
-                do { text = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path(file)) } catch {}
-                found = Rule::Rule.Sweep.Embedded.imports(test: text)
+            try Rule.Application.Allocations.swiftFiles(under: directory).contains { file in
+                Rule.CI.Command.text(atPath: file).map(Rule::Rule.Sweep.Embedded.imports) == true
             }
-            return found
         }
     }
 
@@ -530,7 +512,7 @@
                 ).proved(by: proof).naming(unpassed)
                 results.append(result)
                 let shown = state == .red ? Rule::Rule.Sweep.Reason.limit : 200
-                print("\(result.state) \(name) \(devices.count > 1 ? "\(platform) " : "")\(result.detail.prefix(shown))")
+                print("\(result.state) \(name) \(devices.count > 1 ? "\(platform) " : "")\(result.detail.prefix(Swift.max(0, shown)))")
             }
         }
 
@@ -539,7 +521,6 @@
             let logs = "\(work)/logs"
             let fleet = "\(work)/fleet"
             try Rule.Application.Compose.make(logs)
-            try Rule.Application.Compose.make(fleet)
             let version = try await tool.swift(["--version"], in: File.Directory(try Rule.Application.Compose.path(work)), log: "\(logs)/swift.txt")
             let measuring = Rule.Application.Sweep.Measuring(graph: graph, version: version.text, machine: command.image)
             self.measuring = measuring
@@ -547,8 +528,7 @@
             for folder in try folders() { try Rule.Application.Compose.write(toolchain.json.serialize() + "\n", at: "\(folder.path)/toolchain-\(plan.id).json") }
             if command.platform == "embedded" {
                 let target = try await tool.swift(["-print-target-info"], in: File.Directory(try Rule.Application.Compose.path(work)), log: "\(logs)/target.json")
-                var info: JSON = .null
-                do { info = try JSON.parse(Swift.String(target.text.drop { $0 != "{" })) } catch {}
+                let info = Rule.Application.Sweep.Start.parsed(Swift.String(target.text.drop { $0 != "{" })) ?? .null
                 linking = Rule::Rule.Sweep.Embedded.linking(info: info) { path in
                     var found = false
                     do { found = File.System.Stat.exists(at: try Rule.Application.Compose.path(path)) } catch {}
@@ -556,7 +536,8 @@
                 }
             }
             let failed = await Rule.Application.Sweep.fetch(plan.members, heads: heads, into: fleet)
-            var unfetched = Swift.Dictionary(failed.map { ($0.name, $0.error) }, uniquingKeysWith: { first, _ in first })
+            var unfetched: [Swift.String: Swift.String] = [:]
+            for (name, error) in failed { unfetched[name] = error }
             let renames = Rule.Application.Sweep.renames(in: heads)
             for name in plan.members where unfetched[name] == nil {
                 do throws(Rule::Rule.Error) {
@@ -566,7 +547,7 @@
                 }
             }
             let fetched = plan.members.filter { unfetched[$0] == nil }
-            self.mirrors = Self.mirrors(fetched.map { "\(heads[$0]?.owner ?? Rule.organization)/\($0)" }, in: fleet).serialize()
+            self.mirrors = Self.mirrors(fetched.compactMap { name in heads[name].map { "\($0.owner)/\(name)" } }, in: fleet).serialize()
             try Rule.Application.Compose.write(mirrors + "\n", at: "\(work)/mirrors.json")
             tool.mirrors = try Rule.Application.Compose.path("\(work)/mirrors.json")
             do throws(Rule::Rule.Error) {
@@ -616,13 +597,13 @@
             say(name, .green, green.detail, since: t0, proof: green.proof, testSeconds: green.seconds)
         }
 
-        mutating func again(_ name: Swift.String) -> Swift.Bool {
+        mutating func again(_ name: Swift.String, at now: Swift.ContinuousClock.Instant = .now) -> Swift.Bool {
             guard let last = results.last, last.name == name, last.state == .notrun,
-                (1..<Rule::Rule.Sweep.Outage.most).contains(Rule::Rule.Sweep.Outage.trailing(attempts)),
-                Swift.ContinuousClock.now.advanced(by: .seconds(60)) < end
+                attempts.last?.kind.isOutside == true, Rule::Rule.Sweep.Outage.trailing(attempts) < Rule::Rule.Sweep.Outage.most,
+                now + .seconds(60) < end
             else { return false }
             print("\(name) failed by the machine or the network, not by the package; it runs again")
-            results.removeLast(platforms.count)
+            results = Swift.Array(results.dropLast(platforms.count))
             return true
         }
 
@@ -663,23 +644,21 @@
             Rule.Application.Sweep.remove(scratch)
             if let shard = try shard() {
                 for result in results where result.origin == nil {
-                    let platform = result.platform ?? command.platform
-                    try shard.keep(result, platform: platform, check: check(on: platform))
+                    if let platform = result.platform { try shard.keep(result, platform: platform, check: check(on: platform)) }
                 }
             }
             let seconds = Swift.Int((Swift.ContinuousClock.now - started).components.seconds)
             let timing = Sweep::Sweep.Timing(part: plan.id, seconds: Cardinal(UInt(clamping: seconds))).json.serialize() + "\n"
-            let measured = Swift.Dictionary(grouping: results) { $0.platform }
+            let measured = Swift.Dictionary(grouping: results, by: \.platform)
             for folder in try folders() {
-                let lines = (measured[folder.platform] ?? []).map { $0.json.serialize() + "\n" }.joined()
+                let lines = measured[folder.platform, default: []].map { $0.json.serialize() + "\n" }.joined()
                 for suffix in ["", "-\(plan.id)"] {
                     try Rule.Application.Compose.write(timing, at: "\(folder.path)/timing\(suffix).json")
                     try Rule.Application.Compose.write(lines, at: "\(folder.path)/results\(suffix).jsonl")
                 }
             }
-            var counts: [Swift.String: Swift.Int] = [:]
-            for result in results { counts[result.state.rawValue, default: 0] += 1 }
-            print("results: \(counts.keys.sorted().map { "\($0) \(counts[$0] ?? 0)" }.joined(separator: ", "))")
+            let counts = Swift.Dictionary(grouping: results) { $0.state.rawValue }.mapValues(\.count)
+            print("results: \(counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")
         }
     }
 #endif

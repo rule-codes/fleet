@@ -193,7 +193,7 @@
             await count()
         }
 
-        private static func code(of arguments: [Swift.String], in directory: Swift.String) async throws(Rule::Rule.Error) -> Swift.Int32 {
+        static func code(of arguments: [Swift.String], in directory: Swift.String) async throws(Rule::Rule.Error) -> Swift.Int32 {
             if arguments.first == "test" {
                 let run = try await Run.tests(arguments, in: directory)
                 for line in run.lines { Console.Output.error("rule codes test: \(line)\n") }
@@ -220,7 +220,7 @@
             var code: Swift.Int32 = 0
             do throws(Rule::Rule.Error) {
                 let limits = try Limits.here(json: json)
-                let package = limits.root.split(separator: "/").last.map(Swift.String.init) ?? limits.root
+                let package = limits.root.split(separator: "/").suffix(1).joined()
                 let measured = try await limits.measured(package: package, directories: directories)
                 limits.show(measured.findings)
                 code = measured.code
@@ -248,7 +248,7 @@
                     let output = try Process.Spawn.run(.init(executable: executable, arguments: words, directory: path))
                     switch output.status {
                     case .exited(let value): return value
-                    case .signaled(let signal), .stopped(let signal): return 128 + signal
+                    case .signaled(let signal), .stopped(let signal): return Swift.Int32(truncatingIfNeeded: 128 + Swift.Int(signal))
                     }
                 } catch {
                     throw .process("cannot run swift \(arguments.prefix(2).joined(separator: " ")): \(error)")

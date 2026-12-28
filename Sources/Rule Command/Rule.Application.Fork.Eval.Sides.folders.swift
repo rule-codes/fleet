@@ -16,7 +16,6 @@
             let folders = Self.folders(of: original)
             guard !folders.isEmpty else { return Found(absent: "the original has no benchmarks that this command can run") }
             for top in Swift.Set(folders.compactMap { $0.split(separator: "/").first.map(Swift.String.init) }) {
-                Rule.Application.Sweep.remove("\(fork)/\(top)")
                 try await Rule.Application.Conformances.copy("\(original)/\(top)", to: "\(fork)/\(top)", build: ".build")
             }
             for side in [original, fork] { try Self.raise(side) }
@@ -25,9 +24,9 @@
 
         func package(_ counter: Counter, reached: Reached) async throws(Rule::Rule.Error) -> Found {
             if Rule.CI.Command.text(atPath: "\(fork)/Benchmarks/Package.swift") == nil { return try await input(counter) }
-            guard Rule.CI.Command.text(atPath: "\(original)/Benchmarks/Package.swift") == nil,
-                Rule.CI.Command.text(atPath: "\(fork)/Benchmarks/Package.swift") != nil
-            else { return Found(absent: "the original has a package in Benchmarks too, and its benchmarks gave no measure") }
+            guard Rule.CI.Command.text(atPath: "\(original)/Benchmarks/Package.swift") == nil else {
+                return Found(absent: "the original has a package in Benchmarks too, and its benchmarks gave no measure")
+            }
             try await Rule.Application.Conformances.copy("\(fork)/Benchmarks", to: "\(original)/Benchmarks", build: ".build")
             return try await measured(["Benchmarks"], counter, reached: reached)
         }
@@ -59,9 +58,9 @@
 
         static func packages(of original: Swift.String) -> [Swift.String] {
             var folders = [""]
-            var next = Rule.Application.Fork.Surface.entries(of: original).filter { $0.lowercased().contains("benchmark") }
-            while !next.isEmpty {
-                let folder = next.removeFirst()
+            let named = Rule.Application.Fork.Surface.entries(of: original).filter { $0.lowercased().contains("benchmark") }
+            var next = named[...]
+            while let folder = next.popFirst() {
                 let path = "\(original)/\(folder)"
                 if Rule.CI.Command.text(atPath: "\(path)/Package.swift") != nil { folders.append(folder) }
                 guard folder.split(separator: "/").count < 3 else { continue }
@@ -73,8 +72,7 @@
         static func raise(_ side: Swift.String) throws(Rule::Rule.Error) {
             for folder in packages(of: side) where !folder.isEmpty {
                 let path = "\(side)/\(folder)/Package.swift"
-                guard let manifest = Rule.CI.Command.text(atPath: path) else { continue }
-                try Rule.Application.Compose.write(Harness.raised(manifest), at: path)
+                if let manifest = Rule.CI.Command.text(atPath: path) { try Rule.Application.Compose.write(Harness.raised(manifest), at: path) }
             }
         }
     }
@@ -84,8 +82,8 @@
             let before = try await Self.thresholds(of: original + below, into: "\(work)/thresholds-original", counter)
             let after = try await Self.thresholds(of: fork + below, into: "\(work)/thresholds-fork", counter)
             return Found(
-                before.keys.sorted().map { suite in
-                    (suite, .success(before[suite] ?? .init()), after[suite].map(Found.Outcome.success) ?? .failure(.process("the benchmark gave no measure")))
+                before.sorted { $0.key < $1.key }.map { suite, amounts in
+                    (suite, .success(amounts), after[suite].map(Found.Outcome.success) ?? .failure(.process("the benchmark gave no measure")))
                 }
             )
         }
@@ -156,9 +154,9 @@
 
         private static func instructions(_ task: Swift.String, _ program: Swift.String, _ counter: Counter) async -> Swift.Int? {
             guard let once = await counter.instructions(Self.pass(task, program, 1, into: "\(counter.records)/none")),
-                let more = await counter.instructions(Self.pass(task, program, 1 + Self.passes, into: "\(counter.records)/none"))
+                let more = await counter.instructions(Self.pass(task, program, 1 &+ Self.passes, into: "\(counter.records)/none"))
             else { return nil }
-            return Swift.max(0, more - once) / Self.passes
+            return Rule::Rule.Fork.Eval.Amounts([.instructions: more]).less(.init([.instructions: once]), over: Self.passes).values[.instructions]
         }
 
         private static func passed(
@@ -181,12 +179,12 @@
             _ counter: Counter
         ) async throws(Rule::Rule.Error) -> Rule::Rule.Fork.Eval.Amounts {
             let record = "\(counter.records)/\(Package::Package.Module(of: "\(side) \(task)").name)"
+            Rule.Application.Sweep.remove(record)
             let once = try await counter.count(Self.pass(task, program, 1, into: record), as: "\(side) once \(task)", instructions: false)
-            let more = try await counter.count(Self.pass(task, program, 1 + Self.passes, into: record), as: "\(side) more \(task)", instructions: false)
+            let more = try await counter.count(Self.pass(task, program, 1 &+ Self.passes, into: record), as: "\(side) more \(task)", instructions: false)
             var amounts = more.less(once, over: Self.passes)
             amounts.values[.cpu] = nil
             amounts.values[.wall] = Rule.CI.Command.text(atPath: record).flatMap(Rule::Rule.Fork.Eval.Amounts.nanoseconds)
-            Rule.Application.Sweep.remove(record)
             return amounts
         }
 

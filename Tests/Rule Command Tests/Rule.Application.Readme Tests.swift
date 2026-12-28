@@ -5,6 +5,7 @@
     import Rule
     import Rule_CI_Validation
     import Rule_Readme
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -19,23 +20,24 @@
                 #expect(help.contains("\n\(family): \(family.meaning). \(family.choice)"))
             }
 
-            @Test func `an interface record is stale when Sources or Package.swift changed since its commit`() throws {
+            @Test(.hang) func `an interface record is stale when Sources or Package.swift changed since its commit`() async throws {
                 typealias Fixture = Rule.Application.Lint.Comparison.Test.Fixture
                 let fixture = try Fixture()
                 let folder = "\(fixture.checkout)"
-                func stale() throws -> Swift.Bool {
-                    try Rule.Application.Readme.stale(.init(sha: fixture.base, modules: []), in: folder)
+                func stale() async throws -> Swift.Bool {
+                    try await Rule.Application.Readme.stale(.init(sha: fixture.base, modules: []), in: folder) != nil
                 }
-                #expect(try !stale())
+                #expect(try await !stale())
                 try Fixture.write("# kept\n", to: "README.md", in: fixture.checkout)
                 try Fixture.commit("readme", at: fixture.checkout)
-                #expect(try !stale())
+                #expect(try await !stale())
                 try Fixture.write("// a manifest\n", to: "Package.swift", in: fixture.checkout)
                 try Fixture.commit("manifest", at: fixture.checkout)
-                #expect(try stale())
-                #expect(try !Rule.Application.Readme.stale(nil, in: folder))
-                #expect(throws: Rule::Rule.Error.self) {
-                    try Rule.Application.Readme.stale(.init(sha: Git.Object.ID(rawValue: Swift.String(repeating: "1", count: 40)), modules: []), in: folder)
+                #expect(try await stale())
+                #expect(try await Rule.Application.Readme.stale(nil, in: folder) == nil)
+                #expect(try await Rule.Application.Readme.stale(.init(sha: nil, modules: []), in: folder) == nil)
+                await #expect(throws: Rule::Rule.Error.self) {
+                    try await Rule.Application.Readme.stale(.init(sha: Git.Object.ID(rawValue: Swift.String(repeating: "1", count: 40)), modules: []), in: folder)
                 }
             }
 
@@ -49,6 +51,322 @@
             @Test func `the families are the letters and the exemption that the inventory may state`() {
                 #expect(Rule.CI.Validation.Readme.Family.allCases.map(\.description) == ["A", "C", "E", "F", "G", "vendored-upstream"])
             }
+
+            @Test func `census's catalogue says what each package takes`() throws {
+                let text = #"{"entries": [{"repository": "rule-codes/a", "takes": ["rule-codes/b", 1]}, {"takes": []}, {"repository": "rule-codes/b"}]}"#
+                #expect(try Rule.Application.Readme.takes(text) == ["rule-codes/a": ["rule-codes/b"], "rule-codes/b": []])
+                #expect(throws: Rule::Rule.Error.self) { try Rule.Application.Readme.takes("no json") }
+                #expect(throws: Rule::Rule.Error.self) { try Rule.Application.Readme.takes("{}") }
+            }
+
+            #if !os(Windows)
+                @Test(.hang)
+                func `the commit of a record is fetched when the checkout lacks it, and a checkout without a commit cannot be compared`() async throws {
+                    let stage = try await Self.stage()
+                    let first = try #require(Git.Object.ID(rawValue: try await Self.commit(stage)))
+                    try stage.write("// another\n", to: "pair/Package.swift")
+                    _ = try await Self.commit(stage)
+                    let folder = "\(stage.root)/shallow"
+                    func git(_ arguments: Swift.String...) async throws {
+                        let ran = try await Rule.Application.Sweep.Lint.run(["git"] + arguments)
+                        #expect(ran.code == 0, "\(ran.err)")
+                    }
+                    try await git("clone", "-q", "--depth", "1", "file://\(stage.root)/pair", folder)
+                    #expect(try await Rule.Application.Readme.stale(.init(sha: first, modules: []), in: folder) == first.description)
+                    try await git("-C", folder, "checkout", "-q", "--orphan", "unborn")
+                    let error = await #expect(throws: Rule::Rule.Error.self) { try await Rule.Application.Readme.stale(.init(sha: first, modules: []), in: folder) }
+                    #expect(error.map { "\($0)".contains("git cannot compare \(first) with HEAD") } == true)
+                }
+
+                @Test(.hang) func `an address that no program can take is an error that names what was wanted`() async {
+                    let error = await #expect(throws: Rule::Rule.Error.self) { try await Rule.Application.Readme.fetched("a\0b", what: "the offer") }
+                    #expect(error.map { "\($0)".contains("cannot run curl to fetch the offer: ") } == true)
+                }
+
+                @Test(.hang)
+                func `outside a repository there is no earlier section, and a missing README is not the generated one`() async throws {
+                    let stage = try await Self.stage()
+                    try stage.write(#"{"modules": []}"#, to: "interface.json")
+                    try stage.write(Self.manifest, to: "plain/Package.swift")
+                    let ended = try await stage.run(["readme", "--repository", "rule-codes/pair", "--check", "--json"] + Self.files, exit: 1, in: "plain")
+                    #expect(ended.out.hasPrefix(#"{"package":"rule-codes/pair","state":"red","README-GENERATED":1,"#))
+                    #expect(ended.out.hasSuffix("\"law bullets\":0}\n"))
+                }
+
+                @Test(.hang)
+                func `what a package beneath clashes with is said, and what the standard's file leaves out is listed`() async throws {
+                    let stage = try await Self.stage()
+                    try stage.write(#"{"entries": [{"repository": "rule-codes/pair", "takes": ["rule-codes/either"]}]}"#, to: "catalogue.json")
+                    try stage.write(
+                        #"{"placement": [{"repository": "rule-codes/pair", "class": "atom"}, {"repository": "rule-codes/either", "class": "atom", "clash": "other/swift-either Either Others"}]}"#,
+                        to: "inventory.json"
+                    )
+                    try stage.write(
+                        #"{"document": "RFC 4180", "shown": [], "left out": [{"clauses": ["section 1"], "reason": "advice", "why": "it asks nothing"}]}"#,
+                        to: "pair/Tests/Fixtures/Standard.json"
+                    )
+                    let ended = try await stage.run(["readme", "--repository", "rule-codes/pair", "--catalogue", "../catalogue.json"] + Self.files, in: "pair")
+                    #expect(ended.out.contains("other/swift-either"))
+                    #expect(ended.out.contains("## Left out\n\n- "))
+                    #expect(ended.out.contains("it asks nothing"))
+                    let notice = "## Notice\n\nMIT, by another.\n"
+                    try stage.write(Self.generated + "\n" + notice, to: "pair/README.md")
+                    _ = try await Self.commit(stage)
+                    try stage.write(Self.generated, to: "pair/README.md")
+                    let kept = try await stage.run(["readme", "--repository", "rule-codes/pair"] + Self.files, in: "pair")
+                    #expect(kept.out.contains("it asks nothing"))
+                    #expect(kept.out.hasSuffix("\n" + notice))
+                }
+
+                static let manifest = """
+                    let package = Package(
+                        name: "pair",
+                        platforms: [.macOS(.v27)],
+                        products: [.library(name: "Pair", targets: ["Pair"])],
+                        targets: [.target(name: "Pair")]
+                    )
+
+                    """
+
+                static let git = """
+                    set -e; cd "$1"; shift
+                    export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@example.com GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@example.com
+                    [ -d .git ] || git init -q -b main .
+                    git add .; git commit -q --allow-empty -m change; git rev-parse HEAD
+                    """
+
+                private static func commit(_ stage: Rule.Application.Stage) async throws -> Swift.String {
+                    let made = try await Rule.Application.Sweep.Lint.run(["sh", "-c", Self.git, "sh", "\(stage.root)/pair"])
+                    #expect(made.code == 0, "\(made.err)")
+                    return made.out.filter { !$0.isWhitespace }
+                }
+
+                private static func stage() async throws -> Rule.Application.Stage {
+                    let stage = try Rule.Application.Stage()
+                    try stage.write(Self.manifest, to: "pair/Package.swift")
+                    try stage.write("public struct Pair {}\n", to: "pair/Sources/Pair/Pair.swift")
+                    let head = try await Self.commit(stage)
+                    try stage.write(
+                        #"{"placement": [{"repository": "rule-codes/pair", "class": "atom", "description": "Use this package for two values.", "visibility": "public"}]}"#,
+                        to: "inventory.json"
+                    )
+                    try stage.write(#"{"sha": "\#(head)", "modules": [{"module": "Pair", "symbols": [{"kind": "struct", "name": "Pair"}]}]}"#, to: "interface.json")
+                    try stage.write(#"{"currency": "EUR", "tiers": [{"yearly": 1000}]}"#, to: "offer.json")
+                    try stage.write(#"{"entries": [{"repository": "rule-codes/pair", "takes": []}]}"#, to: "catalogue.json")
+                    return stage
+                }
+
+                static let files = ["--inventory", "../inventory.json", "--interface", "../interface.json", "--offer", "../offer.json"]
+
+                private static func run(
+                    _ stage: Rule.Application.Stage,
+                    _ options: Swift.String...,
+                    exit code: Swift.Int32 = 0,
+                    sourceLocation: SourceLocation = #_sourceLocation
+                ) async throws -> Rule.Application.Stage.Ended {
+                    try await stage.run(["readme", "--repository", "rule-codes/pair"] + options, exit: code, in: "pair", sourceLocation: sourceLocation)
+                }
+
+                static let generated = """
+                    # pair
+
+                    Use this package for two values.
+
+                    Class: atom.
+
+                    Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence), from €1,000 a year.
+
+                    ## Install
+
+                    - `.package(url: "https://github.com/rule-codes/pair", branch: "main")`
+                    - `.product(name: "Pair", package: "pair")`
+
+                    ## Products
+
+                    - `Pair` (library)
+
+                    ## Platforms
+
+                    - macOS 27
+
+                    ## Interface
+
+                    ### Pair
+
+                    - `Pair` (struct)
+
+                    """
+
+                @Test(.hang)
+                func `the README is printed, written, and then found to be the generated one`() async throws {
+                    let stage = try await Self.stage()
+                    let printed = try await stage.run(["readme", "--repository", "rule-codes/pair", "--catalogue", "../catalogue.json"] + Self.files, in: "pair")
+                    #expect(printed.out == Self.generated)
+                    let written = try await stage.run(["readme", "--repository", "rule-codes/pair", "--write"] + Self.files, in: "pair")
+                    #expect(written.out.isEmpty)
+                    #expect(try stage.text("pair/README.md") == Self.generated)
+                    let checked = try await stage.run(["readme", "--repository", "rule-codes/pair", "--check"] + Self.files, in: "pair")
+                    #expect(checked.out.isEmpty)
+                }
+
+                @Test(.hang)
+                func `a README with text of its own is left as it is, and each finding is counted`() async throws {
+                    let stage = try await Self.stage()
+                    let own = Self.generated.replacing("## Install", with: "By hand.\n\n## Install")
+                    try stage.write(own, to: "pair/README.md")
+                    let refused = try await stage.run(["readme", "--repository", "rule-codes/pair", "--write"] + Self.files, exit: 2, in: "pair")
+                    #expect(refused.err.contains("README.md holds text the generator does not write"))
+                    #expect(try stage.text("pair/README.md") == own)
+                    let checked = try await stage.run(["readme", "--repository", "rule-codes/pair", "--check"] + Self.files, exit: 1, in: "pair")
+                    #expect(checked.out.hasPrefix("rule-codes/pair\tREADME-GENERATED\t"))
+                    #expect(checked.out.contains("\nrule-codes/pair\tREADME-HANDWRITTEN\t"))
+                    let counted = try await stage.run(["readme", "--repository", "rule-codes/pair", "--check", "--json"] + Self.files, exit: 1, in: "pair")
+                    #expect(
+                        counted.out
+                            == #"{"package":"rule-codes/pair","state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-LEFT-OUT":0,"README-HANDWRITTEN":1,"handwritten":"`By hand.`","law functions":0,"law bullets":0}"#
+                            + "\n"
+                    )
+                }
+
+                @Test(.hang)
+                func `a section that an earlier commit held comes back, and its loss is a finding`() async throws {
+                    let stage = try await Self.stage()
+                    let notice = "## Notice\n\nMIT, by another.\n"
+                    try stage.write(Self.generated + "\n" + notice, to: "pair/README.md")
+                    _ = try await Self.commit(stage)
+                    try stage.write(Self.generated, to: "pair/README.md")
+                    let kept = try await stage.run(["readme", "--repository", "rule-codes/pair"] + Self.files, in: "pair")
+                    #expect(kept.out == Self.generated + "\n" + notice)
+                    try stage.write(Self.generated, to: "pair/README.md")
+                    _ = try await Self.commit(stage)
+                    let printed = try await stage.run(["readme", "--repository", "rule-codes/pair"] + Self.files, in: "pair")
+                    #expect(printed.out == Self.generated + "\n" + notice)
+                    let checked = try await stage.run(["readme", "--repository", "rule-codes/pair", "--check"] + Self.files, exit: 1, in: "pair")
+                    #expect(checked.out.contains("rule-codes/pair\tREADME-NOTICE\t"))
+                    try stage.write(printed.out, to: "pair/README.md")
+                    let green = try await stage.run(["readme", "--repository", "rule-codes/pair", "--check", "--json"] + Self.files, in: "pair")
+                    #expect(green.out.hasPrefix(#"{"package":"rule-codes/pair","state":"green","README-GENERATED":0,"#))
+                    #expect(green.out.contains(#""handwritten":null"#))
+                }
+
+                @Test(.hang)
+                func `an interface record of other sources stops the generator, and is a finding of the check`() async throws {
+                    let stage = try await Self.stage()
+                    try stage.write("public struct Pair { public init() {} }\n", to: "pair/Sources/Pair/Pair.swift")
+                    _ = try await Self.commit(stage)
+                    let stopped = try await stage.run(["readme", "--repository", "rule-codes/pair"] + Self.files, exit: 2, in: "pair")
+                    #expect(stopped.err.contains("and Sources or Package.swift changed since; wait for the next sweep"))
+                    let checked = try await stage.run(["readme", "--repository", "rule-codes/pair", "--check"] + Self.files, exit: 1, in: "pair")
+                    #expect(checked.out.hasPrefix("rule-codes/pair\tREADME-INTERFACE-STALE\t"))
+                }
+
+                @Test(.hang)
+                func `the operations of a declared interface are listed`() async throws {
+                    let stage = try await Self.stage()
+                    try stage.write("@Interface\nstruct Orders: Orders.Interface {\n    protocol Interface {\n        func cancel(id: Int) async\n    }\n}\n", to: "pair/Sources/Pair/Orders.swift")
+                    let ended = try await stage.run(["readme", "--repository", "rule-codes/pair"] + Self.files, in: "pair")
+                    #expect(ended.out.contains("### `Orders`\n\n- `cancel"))
+                }
+
+                @Test(.hang)
+                func `a repository without a row is named, and a release names its version`() async throws {
+                    let stage = try await Self.stage()
+                    try stage.write(#"{"placement": [{"repository": "rule-codes/other", "class": "atom"}]}"#, to: "inventory.json")
+                    let ended = try await stage.run(["readme", "--repository", "rule-codes/pair", "--released", "0.1.0"] + Self.files, in: "pair")
+                    #expect(ended.err.contains("rule codes readme: the public inventory has no entry for rule-codes/pair, "))
+                    #expect(ended.out.contains(#"from: "0.1.0""#))
+                    #expect(!ended.out.contains("Class: "))
+                }
+
+                static let graph = """
+                    {"metadata": {"formatVersion": {"major": 0, "minor": 6, "patch": 0}, "generator": "swift"}, "module": {"name": "Pair", "platform": {}},
+                     "symbols": [{"kind": {"identifier": "swift.struct", "displayName": "Structure"}, "identifier": {"precise": "s:4PairAAV", "interfaceLanguage": "swift"},
+                       "pathComponents": ["Pair"], "names": {"title": "Pair"}, "accessLevel": "public",
+                       "location": {"uri": "file://%/pair/Sources/Pair/Pair.swift", "position": {"line": 0, "character": 0}}}],
+                     "relationships": []}
+                    """
+
+                @Test(.hang)
+                func `with --local all is read from the checkout, and nothing is fetched`() async throws {
+                    let stage = try await Self.stage()
+                    try stage.tool("curl", "exit 1")
+                    try stage.tool("swift", "echo 'Files written to \(stage.root)/graphs'")
+                    try stage.write(Self.graph.replacing("%", with: stage.root), to: "graphs/Pair.symbols.json")
+                    let extended = Self.graph.replacing("%", with: stage.root).replacing(#""module": {"name": "Pair""#, with: #""module": {"name": "Other""#).replacing("s:4PairAAV", with: "s:5OtherV")
+                    try stage.write(extended, to: "graphs/Other.symbols.json")
+                    try stage.write("description: Use this package for two values.\nclass: atom\nvisibility: public\n", to: "pair/.github/metadata.yaml")
+                    let ended = try await Self.run(stage, "--local")
+                    let both = Self.generated.replacing("## Interface\n", with: "## Interface\n\n### Other\n\n- `Pair` (struct)\n")
+                    #expect(ended.out == both.replacing(", from €1,000 a year", with: ""))
+                    let priced = try await Self.run(stage, "--local", "--offer", "../offer.json")
+                    #expect(priced.out == both)
+                    #expect(try !stage.calls.contains { $0.hasPrefix("curl") })
+                    Rule.Application.Sweep.remove("\(stage.root)/pair/.github")
+                    let bare = try await Self.run(stage, "--local", exit: 2)
+                    #expect(bare.err.contains("--local reads .github/metadata.yaml, and the checkout has none"))
+                }
+
+                @Test(.hang)
+                func `without copies everything is fetched from rule.codes, and a missing interface is left out`() async throws {
+                    let stage = try await Self.stage()
+                    try stage.tool(
+                        "curl",
+                        """
+                        for last; do :; done
+                        case "$last" in
+                          */licence.json) cat ../offer.json; printf '\\n200';;
+                          */interface.json) printf 'gone\\n404';;
+                          */placement.json) cat ../inventory.json;;
+                          *) cat ../catalogue.json;;
+                        esac
+                        """
+                    )
+                    let ended = try await Self.run(stage)
+                    #expect(ended.out.hasPrefix("# pair\n\n"))
+                    #expect(ended.out.contains(", from €1,000 a year."))
+                    #expect(!ended.out.contains("## Interface"))
+                    let script = try stage.text("bin/curl.sh")
+                    try stage.write(script.replacing("printf 'gone\\n404';;", with: "cat ../interface.json; printf '\\n200';;"), to: "bin/curl.sh")
+                    #expect(try await Self.run(stage).out.hasSuffix("## Interface\n\n### Pair\n\n- `Pair` (struct)\n"))
+                    try stage.tool("curl", "printf 'gone\\n404'")
+                    let unoffered = try await Self.run(stage, exit: 2)
+                    #expect(unoffered.err.contains("licence.json answers 404"))
+                }
+
+                @Test(.hang, arguments: [("printf 'x\\n500'", "HTTP 500"), ("exit 7", "curl ended "), ("printf 200", "curl ended ")])
+                func `an answer that does not come whole is no answer`(script: Swift.String, says: Swift.String) async throws {
+                    let stage = try await Self.stage()
+                    try stage.tool("curl", script)
+                    let ended = try await Self.run(stage, exit: 2)
+                    #expect(ended.err.contains("cannot fetch https://rule.codes/licence.json: \(says)"))
+                }
+
+                @Test(
+                    .hang,
+                    arguments: [
+                        (["--repository", "pair"], "give --repository owner/name"),
+                        (["--repository", "rule-codes/pair", "--write", "--check"], "give --write or --check, not both"),
+                        (["--repository", "rule-codes/pair", "--local", "--interface", "a"], "give --local or --inventory and --interface, not both"),
+                        (["--repository", "rule-codes/pair", "--local", "--inventory", "a"], "give --local or --inventory and --interface, not both"),
+                        (["--repository", "rule-forks/pair"], "a fork keeps a README of its own"),
+                    ]
+                )
+                func `options that do not go together are refused`(options: [Swift.String], says: Swift.String) async throws {
+                    let stage = try Rule.Application.Stage()
+                    let ended = try await stage.run(["readme"] + options, exit: 2)
+                    #expect(ended.err.contains("rule codes readme: "))
+                    #expect(ended.err.contains(says))
+                }
+
+                @Test(.hang)
+                func `the check of a fork has nothing to judge`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    let shown = try await stage.run("readme", "--repository", "rule-forks/pair", "--check")
+                    #expect(shown.out.hasPrefix("rule-forks/pair\ta fork keeps a README of its own"))
+                    let counted = try await stage.run("readme", "--repository", "rule-forks/pair", "--check", "--json")
+                    #expect(counted.out.hasPrefix(#"{"package":"rule-forks/pair","state":"empty","#))
+                }
+            #endif
         }
     }
 #endif

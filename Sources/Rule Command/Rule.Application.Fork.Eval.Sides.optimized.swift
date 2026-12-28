@@ -36,10 +36,11 @@
             guard !suites.isEmpty else { throw .process("the two sides share no test suite") }
             let floors = await Self.floors(of: suites, before, after, counter)
             let labels = Suite.labels(suites)
+            let labelled = suites.compactMap { suite in labels[suite].map { (label: $0, suite: suite) } }
             return Found(
-                await Async.Fanout().map(suites) { suite in
+                await Async.Fanout().map(labelled) { label, suite in
                     (
-                        labels[suite] ?? suite.name, await before.count(suite, less: floors["original \(suite.floor)"], counter),
+                        label, await before.count(suite, less: floors["original \(suite.floor)"], counter),
                         await after.count(suite, less: floors["fork \(suite.floor)"], counter)
                     )
                 }

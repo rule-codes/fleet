@@ -3,6 +3,7 @@
     import Rule
     import Rule_Conformance
     import Rule_Reason
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -130,7 +131,7 @@
                     try await stage.run(["conformances"] + options, exit: code, in: "kit", environment: ["ANSWERS": "\(stage.root)/answers"])
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a conformance that could be added and one the compiler infers are findings, and nothing is written`() async throws {
                     let stage = try Self.stage()
                     let ended = try await Self.run(stage, exit: 1)
@@ -151,7 +152,7 @@
                     #expect(try stage.text("kit/.build/conformances/probe/Package.swift").contains(#".product(name: "Kit", package: "kit"),"#))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `JSON holds one object for each question and the package last`() async throws {
                     let stage = try Self.stage()
                     let ended = try await Self.run(stage, "--json", exit: 1)
@@ -170,7 +171,7 @@
                     )
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `the build folder and the reasons are those given, and the probe takes the package's mirrors and versions`() async throws {
                     let stage = try Self.stage("public enum Color: Sendable { case red }\n", rules: [])
                     try stage.write("mirrors", to: "kit/.swiftpm/configuration/mirrors.json")
@@ -187,7 +188,7 @@
                     #expect(try !stage.exists("kit/.build"))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a package whose every conformance is declared is green, and one without a type is empty`() async throws {
                     let whole = try Self.stage("public struct Whole: Hashable, Sendable { let c: C }\n", rules: [Self.refuses("Sendable", "Whole", in: "probe-removed/")])
                     #expect(
@@ -201,7 +202,7 @@
                     #expect(try empty.calls.isEmpty)
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a conformance that does not build in the copy is no finding, and its line says why`() async throws {
                     let stage = try Self.stage(
                         "public struct Plain { let c: C }\n",
@@ -215,7 +216,7 @@
                     #expect(ended.out.contains(#""possible and missing":1,"#))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `what a build blames on no addition fails those of its file, or all of them`() async throws {
                     let refused = [Self.refuses("Equatable", "Plain"), Self.refuses("Hashable", "Plain")]
                     let filed = try Self.stage("public struct Plain { let c: C }\n", rules: refused + ["added/\tlet c\terror: C is gone"])
@@ -227,7 +228,7 @@
                     #expect(second.out.split(separator: "\n").count { $0.contains("the copy does not build: ") && $0.contains("Other.swift:1: it is broken") } == 2)
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a conformance that only the default traits refuse is no finding`() async throws {
                     let stage = try Self.stage(
                         "public struct Plain { let c: C }\n",
@@ -239,7 +240,7 @@
                     #expect(try stage.text("kit/.build/conformances/probe/Package.swift").contains(#"traits: ["Extra"]"#))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a Sendable that a warning refuses by the type's name is not added`() async throws {
                     let stage = try Self.stage(
                         "public struct Plain { let c: C }\n",
@@ -249,7 +250,7 @@
                     #expect(ended.out.contains(#""conformance":"Sendable","state":"missing","frozen":false,"generic":false,"message":"stored property 'c' of "#))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a question the compiler cannot answer makes the package red, unless a given type is at fault`() async throws {
                     let source = "public struct Pair<T: P> { let t: T }\n"
                     let blind = try Self.stage(source, rules: ["probe/\task(sendable: Kit::Pair\terror: cannot find type 'P'"])
@@ -264,7 +265,7 @@
                     #expect(try await Self.run(bound, exit: 1).out.contains("    not judged\tPair\tSendable\t"))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a type of another platform is absent, and one with a value generic on its path is not asked`() async throws {
                     let source = "#if os(macOS)\npublic struct Apple { let a: Int }\n#endif\npublic struct Fixed<let n: Int> { let a: Int }\n"
                     let stage = try Self.stage(source, rules: ["probe/\t#warning(\"absent\twarning: absent on this platform"])
@@ -276,7 +277,7 @@
                     #expect(json.out.contains(#""type":"Apple","conformance":"Sendable","state":"absent""#))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a type that holds a secret is left out, with the reason`() async throws {
                     let source = "public struct Key { let raw: Int; func use() { CPU.Secret.mark(raw) } }\n"
                     let stage = try Self.stage(source)
@@ -288,7 +289,7 @@
                     #expect(json.out.contains(#"{"target":"Kit","type":"Key","conformance":"Hashable","state":"left out","message":"\#(why)"}"#))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a type that stores a syntax node gets no equality, and the copy is as it was`() async throws {
                     let source = "import SwiftSyntax\npublic struct Call { let node: TokenSyntax }\npublic struct Around { let call: Call }\npublic struct Plain { let a: Int }\n"
                     let types = ["Call", "Around", "Plain"]
@@ -303,7 +304,7 @@
                     #expect(try await Self.run(stage, "--json", exit: 1).out.contains(#""type":"Call","conformance":"Equatable","state":"left out""#))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a stored type the compiler does not know is asked no more, and a copy that builds for no other reason is named`() async throws {
                     let source = "import SwiftSyntax\npublic struct Call { let node: Gone }\n"
                     let settled = try Self.stage(source, rules: [Self.refuses("Equatable", "Call"), "added/\tconformanceNode((Gone).self)\terror: cannot find 'Gone'"])
@@ -314,7 +315,7 @@
                     #expect(ended.err.contains("/Sources/Kit/Kit.swift:1: no such module"))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a declared Sendable stays when the package or the probe needs it`() async throws {
                     let source = "public enum Color: Sendable { case red }\n"
                     let needed = try Self.stage(source, rules: ["removed/kit\tpublic enum Shade {\terror: 'Color' must be Sendable"])
@@ -333,7 +334,7 @@
                     #expect(try await Self.run(other, exit: 0).out.contains("; 0 possible and missing, 0 declared and inferred, "))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a declared Sendable with a reason that names an open issue is no finding`() async throws {
                     let source = "public enum Color: Sendable { case red }\n"
                     let place = Rule::Rule.Conformance.Reading(source, file: "Sources/Kit/Kit.swift").resolved[0].place
@@ -352,7 +353,7 @@
                     #expect(red.out.contains(", 1 declared and inferred, "))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `with --write each finding that keeps the tests passing is written, and the other is named with its reason`() async throws {
                     let stage = try Self.stage()
                     try stage.write("extension Plain: Swift.Hashable\n", to: "answers/untested")
@@ -369,7 +370,7 @@
                     #expect(text == Self.kit.replacing("Color: Sendable", with: "Color") + "\nextension Plain: Swift.Equatable {}\n")
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `with --write and JSON a finding says whether it was written, and all written is green`() async throws {
                     let stage = try Self.stage()
                     let ended = try await Self.run(stage, "--write", "--json", exit: 0)
@@ -382,7 +383,7 @@
                     #expect(red.out.contains(#","written":false,"unwritten":"its tests do not pass: ""#))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `with --write nothing is written into a package that did not pass before`() async throws {
                     let stage = try Self.stage()
                     try stage.write("public struct\n", to: "answers/untested")
@@ -391,7 +392,7 @@
                     #expect(try stage.text("kit/Sources/Kit/Kit.swift") == Self.kit)
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a proof builds with the default traits, then tests, and builds where there is no test`() async throws {
                     let stage = try Self.stage(rules: ["default \tstruct Inner\terror: by default", "all \tstruct Held\terror: with every trait"])
                     try stage.write("struct\n", to: "answers/untested")
@@ -414,7 +415,7 @@
 
                 private static func types(_ count: Swift.Int) -> [Swift.String] { (1...count).map { "T\($0)" } }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `answers that come one at a time are waited for eight builds long, and the copy's twelve`() async throws {
                     let many = Self.types(9)
                     let source = many.map { "public struct \($0) { let c: C }\n" }.joined()
@@ -434,7 +435,7 @@
                     #expect(lines.count { $0.contains(#" is not "#) } == 12)
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `stored types that the compiler refuses one at a time are asked twelve builds long`() async throws {
                     let many = Self.types(13)
                     let source = "import SwiftSyntax\n" + many.map { "public struct \($0) { let c: C\($0) }\n" }.joined()
@@ -444,7 +445,7 @@
                     #expect(ended.err.contains("the copy that asks which stored types are syntax nodes did not settle in 12 builds"))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `declared conformances that are needed one at a time stay after eight builds`() async throws {
                     let many = Self.types(9)
                     let stage = try Self.stage("", rules: many.map { "removed/kit\tpublic enum \($0) {\terror: a value is not Sendable" })
@@ -455,7 +456,7 @@
                     #expect(try stage.calls.count { $0.contains("/probe-removed") && $0.hasPrefix("swift build ") } == 8)
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `an addition that fails leaves the file of another as it was added`() async throws {
                     let refused = ["Plain", "Other"].map { Self.refuses("Equatable", $0) }
                     let stage = try Self.stage("public struct Plain { let c: C }\n", rules: refused + ["added/\textension Plain: Swift.Equatable\terror: C is not Equatable"])
@@ -466,7 +467,7 @@
                     #expect(try stage.text("kit/.build/conformances/added/kit/Sources/Kit/Kit.swift") == "public struct Plain { let c: C }\n")
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a build that ends without an error line is told by its last lines`() async throws {
                     let plain = "public struct Plain { let c: C }\n"
                     let copied = try Self.stage(plain, rules: [Self.refuses("Equatable", "Plain"), "added/\tlet c\tfatal: the compiler stopped"])
@@ -477,7 +478,7 @@
                     #expect(ended.err.contains(":2:5: fatal: the compiler stopped"))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a parameter bound to the package's own protocol is given its type, which may be at fault`() async throws {
                     let source = "public protocol P {}\npublic struct Given: P { let a: Int }\npublic struct Box<T: P> { let t: T }\n"
                     let stage = try Self.stage(source, rules: ["probe/\task(sendable: Kit::Box<Kit::Given>.self)\terror: type 'Given' does not conform to protocol 'Q'"])
@@ -485,13 +486,13 @@
                     #expect(ended.out.contains("    unknown\tBox\tSendable\ttype 'Given' does not conform to protocol 'Q'\n"))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a warning at a question leaves its answer`() async throws {
                     let stage = try Self.stage("public struct Plain { let a: Int }\n", rules: ["probe/\task(sendable: \twarning: unused"])
                     #expect(try await Self.run(stage, exit: 0).out.contains("green: 1 types; "))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `changes that stand twice are refused once when the package did not pass before`() async throws {
                     let stage = try Self.stage()
                     try stage.write("public struct\n", to: "answers/untested")
@@ -504,7 +505,7 @@
                     }
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a package that cannot be asked is named, with the status 2`() async throws {
                     let stage = try Self.stage()
                     try stage.write("error: no such dependency\n", to: "answers/broken")
@@ -515,7 +516,7 @@
                     #expect(try await Self.run(stage, exit: 2).err.contains("Package.swift names no package"))
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a folder that cannot be read or copied is refused`() async throws {
                     let stage = try Rule.Application.Stage()
                     #expect(throws: Rule.Error.self) { try Rule.Application.Conformances.absolute("\(stage.root)/gone") }
@@ -524,7 +525,7 @@
                     }
                 }
 
-                @Test(.timeLimit(.minutes(1)))
+                @Test(.hang)
                 func `a copy leaves out the build folders and Git's, and follows links when asked`() async throws {
                     let stage = try Rule.Application.Stage()
                     for file in ["a.txt", ".build/b", ".git/c", "out/d"] { try stage.write("x", to: "it's/\(file)") }

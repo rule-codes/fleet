@@ -1,18 +1,10 @@
 #if Command && !os(Windows)
     import Command
-    import Environment
     import File_System
-    import Process
     import Process_Current
     import Rule
     import Rule_Composition
     import Testing
-
-    #if canImport(Glibc)
-        import Glibc
-    #else
-        import Darwin
-    #endif
 
     @testable import Rule_Command
 
@@ -91,14 +83,7 @@
                 observing: [\.standardOutputContent, \.standardErrorContent],
                 sourceLocation: sourceLocation
             ) { [root = root as Swift.String, directory = directory as Swift.String, stated = stated as [Swift.String: Swift.String], arguments = arguments as [Swift.String]] in
-                let bin = "\(root)/bin"
-                _ = try Process.Spawn.run(.init(executable: "/bin/sh", arguments: ["-c", Rule.Application.Stage.install], directory: Rule.Application.Compose.path(bin)))
-                for name in ["GITHUB_OUTPUT", "GITHUB_REPOSITORY", "GH_TOKEN"] { try Environment.write.unset(name) }
-                try Environment.write("PATH", to: "\(bin):\(Environment.read("PATH") ?? "/usr/bin:/bin")")
-                try Environment.write("TMPDIR", to: root)
-                for (name, value) in stated { try Environment.write(name, to: value) }
-                let isThere = unsafe chdir(directory) == 0
-                try #require(isThere)
+                try Rule.Application.Stage.enter(root, stated, in: directory)
                 await Command.main(Rule.Application.CLI.self, initial: .init(Rule.Application.Lint()), arguments: arguments)
             }
             let ended = try #require(result, sourceLocation: sourceLocation)

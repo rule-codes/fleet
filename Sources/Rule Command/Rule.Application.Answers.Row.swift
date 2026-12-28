@@ -24,8 +24,8 @@
     extension Rule.Application.Answers.Row {
         func line(at now: Swift.Int) -> Swift.String {
             if let fault { return "no answer\t\(name)\t\(fault)" }
-            guard let at else { return "answers\t\(name)" }
-            let minutes = Swift.max(now - at, 0) / 60
+            guard let at, at >= 0 else { return "answers\t\(name)" }
+            let minutes = at < now ? (now - at) / 60 : 0
             return "answers\t\(name)\t" + (minutes < 120 ? "\(minutes) minutes old" : "\(minutes / 60) hours old")
         }
     }

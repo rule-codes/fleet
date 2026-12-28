@@ -6,6 +6,7 @@
     import Process
     import Rule
     import Rule_Sweep
+    import Standard_Library_Extensions_Test_Support
     import Sweep
     import Testing
 
@@ -42,6 +43,11 @@
                 #expect(run.results.last?.state == .notrun)
                 #expect(run.attempts.map(\.kind) == [.memory])
 
+                run.attempts = []
+                _ = run.limit(1)
+                run.judge("slow", step: "build", run: (status: .signaled(signal: 9), text: "Compiling slow\n"), since: .now)
+                #expect(run.attempts.map(\.kind) == [.limit])
+
                 run.attempts = [.init(kind: .crashed, detail: "")]
                 run.judge("slow", step: "build", run: (status: .exited(code: 139), text: ""), since: .now)
                 #expect(run.results.last?.state == .red)
@@ -63,6 +69,16 @@
                     #expect(again == (count < 3))
                 }
                 #expect(run.results.last?.attempts?.map(\.kind) == [.network, .network, .network])
+
+                run.attempts = []
+                run.say("slow", .notrun, "the resolve needed the network and failed", kind: .network)
+                let count = run.results.count
+                let late = run.again("slow", at: run.end - .seconds(60))
+                #expect(!late)
+                #expect(run.results.count == count)
+                let early = run.again("slow", at: run.end - .seconds(61))
+                #expect(early)
+                #expect(run.results.count == count - 1)
             }
 
             @Test
@@ -122,7 +138,7 @@
                 #expect(!Run.crashed(.exited(code: code)))
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `a scratch folder that cannot be removed is not used again`() throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-package-tests", key: "", suffix: "")
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-package-scratch-"))"
@@ -337,6 +353,10 @@
                 #expect(Rule.Application.Sweep.Package(deadline: 4200).left(now: 5000) == 4200)
                 #expect(Rule.Application.Sweep.Package(deadline: 4200, started: 1000).left(now: 1600) == 3600)
                 #expect(Rule.Application.Sweep.Package(deadline: 4200, started: 1000).left(now: 900) == 4200)
+                #expect(Rule.Application.Sweep.Package(deadline: .min, started: 1).left(now: 2) == .min)
+                #expect(Rule.Application.Sweep.Package(deadline: .min, started: 1).left(now: 1) == .min)
+                #expect(Rule.Application.Sweep.Package(deadline: 1, started: 1).left(now: .min) == 1)
+                #expect(Rule.Application.Sweep.Package(deadline: .max, started: .max).left(now: 0) == .max)
             }
 
             static func git(_ arguments: [Swift.String], at directory: File.Path) throws {

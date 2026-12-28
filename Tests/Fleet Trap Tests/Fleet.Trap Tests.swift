@@ -1741,6 +1741,16 @@
                     }
                     return true
                 }
+                public func text(_ string: some StringProtocol) -> Int {
+                    let needle = string.utf8
+                    var n = needle.startIndex
+                    var total = 0
+                    while n < needle.endIndex, needle[n] != 0 {
+                        total ^= Int(needle[n])
+                        n = needle.index(after: n)
+                    }
+                    return total
+                }
                 extension Collection {
                     public func hidden(_ pattern: some Collection<Element>, _ same: (Element, Element) -> Bool) -> Bool {
                         var next = pattern.startIndex

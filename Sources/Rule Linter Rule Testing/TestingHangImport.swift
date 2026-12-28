@@ -1,5 +1,6 @@
 #if Command
     internal import Lint
+    internal import Package
     internal import Lint_Place
     internal import Lint_Rule_Scope
     internal import SwiftSyntax
@@ -13,7 +14,7 @@
     }
 
     extension TestingHangImport {
-        static let product: Swift::String = "Standard Library Extensions Test Support"
+        static let product: Package::Package.Product.Name = .init(_unchecked: "Standard Library Extensions Test Support")
         static let module: Swift::String = "Standard_Library_Extensions_Test_Support"
 
         func added(to tree: SourceFileSyntax) -> Swift::String? {

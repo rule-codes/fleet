@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import File_System
     package import Guidance
     internal import Rule
     import Rule_Checkout
@@ -7,16 +8,16 @@
 
     extension Rule.Delivery.Store {
         func answer(_ query: Swift.String, ask: ((Swift.String) -> Swift.String?)?, isMarking: Swift.Bool) -> Kept? {
-            let file = path("answers", Rule.Delivery.digest(query) + ".json")
+            let file = file("answers", Rule.Delivery.digest(query) + ".json")
             let kept = Rule.Shell.Disk.text(file).flatMap(Self.read)
             let age = age(file)
             if let kept, let age, age < .seconds(3_600) { return Kept(answer: kept, age: nil) }
-            if let ask, isOlder(path("silent"), than: .seconds(60)) {
+            if let ask, isOlder(self.file("silent"), than: .seconds(60)) {
                 if let text = ask(query), let answer = Self.read(text) {
                     write(text, file)
                     return Kept(answer: answer, age: nil)
                 }
-                if isMarking { write("", path("silent")) }
+                if isMarking { write("", self.file("silent")) }
             }
             return kept.map { Kept(answer: $0, age: age) }
         }
@@ -32,19 +33,23 @@
 
         package func current(_ part: Guidance.Fitting) -> Guidance.Fitting {
             let folder = path("texts", Rule.Delivery.digest(part.id))
-            let now = Rule.Shell.Disk.text(folder + "/now")
+            let now = Rule.Shell.Disk.text(File.Path(checking: folder + "/now"))
             if now != part.text {
-                if let now { write(now, folder + "/before") }
-                write(part.text, folder + "/now")
+                if let now { write(now, File.Path(checking: folder + "/before")) }
+                write(part.text, File.Path(checking: folder + "/now"))
             }
-            guard Rule.Shell.Disk.text(folder + "/refused") == part.version, let before = Rule.Shell.Disk.text(folder + "/before") else { return part }
+            guard Rule.Shell.Disk.text(File.Path(checking: folder + "/refused")) == part.version,
+                let before = Rule.Shell.Disk.text(File.Path(checking: folder + "/before"))
+            else { return part }
             return Guidance.Fitting(id: part.id, text: before, facts: part.facts)
         }
 
         package func back(_ id: Swift.String) -> Swift.String? {
             let folder = path("texts", Rule.Delivery.digest(id))
-            guard let now = Rule.Shell.Disk.text(folder + "/now"), let before = Rule.Shell.Disk.text(folder + "/before") else { return nil }
-            write(Guidance.Fitting(id: id, text: now, facts: []).version, folder + "/refused")
+            guard let now = Rule.Shell.Disk.text(File.Path(checking: folder + "/now")),
+                let before = Rule.Shell.Disk.text(File.Path(checking: folder + "/before"))
+            else { return nil }
+            write(Guidance.Fitting(id: id, text: now, facts: []).version, File.Path(checking: folder + "/refused"))
             return Guidance.Fitting(id: id, text: before, facts: []).version
         }
     }

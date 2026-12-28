@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import File_System
     import Rule
 
     extension Rule.Shell {
@@ -6,7 +7,7 @@
             let language: Language
             let text: Swift.String
             let arguments: [Swift.String]
-            let folder: Swift.String
+            let folder: File.Directory
             let home: Swift.String
         }
     }
@@ -31,7 +32,7 @@
             }
             if code == nil {
                 name = rest.popFirst() ?? "-"
-                code = name == "-" ? run.input : Rule.Shell.Disk.script(Rule.Shell(home: home, following: .stated).absolute(name, in: run.folder))
+                code = name == "-" ? run.input : Rule.Shell(home: home, following: .stated).script(name, in: run.folder)
             }
             guard let code else { return nil }
             let leading: [Swift.String] =

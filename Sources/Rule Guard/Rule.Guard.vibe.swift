@@ -1,11 +1,12 @@
 #if Command && !os(Windows)
+    import File_System
     import JSON
     import Rule
     import Rule_Hook
 
     extension Rule.Guard {
         func refusal(_ call: Rule.Hook.Call) -> Swift.String? {
-            if call.tool == "Bash", let command = call.text("command"), let denied = denied(command: command, in: call.folder ?? "/") {
+            if call.tool == "Bash", let command = call.text("command"), let denied = denied(command: command, in: call.folder ?? File.Directory("/")) {
                 return "refused, as Claude Code's permissions.deny refuses it: " + denied
             }
             return reason(call)

@@ -1,4 +1,5 @@
 #if Command
+    import NIST_FIPS_180
     import Console
     import File_System
     import JSON
@@ -27,7 +28,7 @@
             entries += try await packages(of: members, in: "\(root)/resolution")
             let list = try Rule::Rule.Sweep.List(entries)
             try Rule.Application.Compose.write(list.text, at: "\(root)/snapshot.json")
-            print("the snapshot's digest is \(list.digest), with \(list.versions.count) packages from outside")
+            print("the snapshot's digest is \(list.digest.hex), with \(list.versions.count) packages from outside")
             return list
         }
 
@@ -52,7 +53,7 @@
         static func packages(in resolved: Swift.String) throws(Rule::Rule.Error) -> [Rule::Rule.Sweep.List.Entry] {
             let pins = try Rule::Rule.Compare.Pins(json: resolved)
             return try pins.pins.sorted { "\($0.key)" < "\($1.key)" }.map { slug, pin throws(Rule::Rule.Error) in
-                guard let version = pin.version.flatMap(Version.Semantic.init(parsing:)) else { throw .configuration("\(slug) resolved to no version, so no list can hold it") }
+                guard let version = pin.version else { throw .configuration("\(slug) resolved to no version, so no list can hold it") }
                 return .init(name: "\(slug)", sha: pin.revision, role: .package, version: version)
             }
         }

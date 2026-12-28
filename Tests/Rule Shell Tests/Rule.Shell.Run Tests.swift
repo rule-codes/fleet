@@ -1,11 +1,12 @@
 #if Command && !os(Windows)
+    import File_System
     import Rule
     import Rule_Shell
     import Rule_Shell_Test_Support
     import Testing
 
     @Suite struct `Rule.Shell.Run Tests` {
-        static func written(_ command: Swift.String, in folder: Swift.String = "/") -> [Swift.String] {
+        static func written(_ command: Swift.String, in folder: File.Directory = .init("/")) -> [Swift.String] {
             let shell = Rule.Shell(home: "/home/me", following: .files)
             return shell.runs(command, in: folder).flatMap(shell.writes).map { "\($0.path) \($0.manner)" }
         }
@@ -63,7 +64,7 @@
         }
 
         @Test func `an escaped character is the one it stands for`() {
-            #expect(Self.written(Self.python("open('a\\tb\\nc\\'d.swift', 'w')"), in: "/work") == ["/work/a\tb\nc'd.swift changed"])
+            #expect(Self.written(Self.python("open('a\\tb\\nc\\'d.swift', 'w')"), in: .init("/work")) == ["/work/a\tb\nc'd.swift changed"])
         }
 
         @Test(arguments: [
@@ -132,7 +133,8 @@
                 ("patch --directory Sources <<'E'\n--- a/A.swift\n+++ b/A.swift\nE", ["/Sources/A.swift patched"]),
                 ("patch <<'E'\n--- A.swift\n+++ A.swift\nE", ["/A.swift patched"]), ("patch", []), ("patch -d", []),
                 ("patch none.patch <<'E'\n--- A.swift\n+++ A.swift\nE", ["/A.swift patched"]), ("git add -f A.swift", ["/A.swift forced"]), ("git stash", []),
-                ("git -C Sources rm A.swift", ["/Sources/A.swift removed"]), ("git apply --check", []),
+                ("git -C Sources rm A.swift", ["/Sources/A.swift removed"]), ("git -C Sources -C B/.. rm A.swift", ["/Sources/A.swift removed"]),
+                ("git -C Sources -C /other rm A.swift", ["/other/A.swift removed"]), ("git apply --check", []),
             ] as [(Swift.String, [Swift.String])]
         )
         func `a command writes each file in its own manner`(command: Swift.String, writes: [Swift.String]) {

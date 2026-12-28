@@ -1,6 +1,7 @@
 #if Command
     import Git
     import JSON
+    import NIST_FIPS_180
     import Rule
     import Rule_Composition
     import Rule_Sweep
@@ -40,7 +41,7 @@
             let list = try Self.list()
             #expect(try Rule.Sweep.List(json: list.text) == list)
             #expect(try Rule.Sweep.List(list.entries.reversed()).digest == list.digest)
-            #expect(try Rule.Sweep.List.file(list.digest) == "lists/\(list.digest).json")
+            #expect(Rule.Sweep.List.file(list.digest) == "lists/\(list.digest.hex).json")
             let sha = try #require(Git.Object.ID(rawValue: Self.commit("c")))
             #expect(try list.replacing("rule-forks/base", with: sha) == Self.list(base: Self.commit("c")))
             #expect(try list.replacing("rule-forks/base", with: sha).digest != list.digest)
@@ -69,7 +70,7 @@
 
         @Test func `a digest that is none is no file's name`() {
             for text in ["", "main", "../state/linux", Swift.String(repeating: "A", count: 64)] {
-                #expect(throws: Rule.Error.self) { try Rule.Sweep.List.file(text) }
+                #expect(throws: Rule.Error.self) { try Rule.Sweep.List.digest(text) }
             }
         }
 

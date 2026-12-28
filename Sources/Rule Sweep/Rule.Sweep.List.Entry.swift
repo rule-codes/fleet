@@ -47,6 +47,8 @@
             name.firstIndex(of: "/").map { Swift.String(name[..<$0]) } ?? Rule.organization
         }
 
+        // swift-linter:disable:next raw concept
+        // REASON: the name of the repository alone, without the owner, so it is no slug
         package var repository: Swift.String {
             name.firstIndex(of: "/").map { Swift.String(name[name.index(after: $0)...]) } ?? name
         }

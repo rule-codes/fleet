@@ -1,6 +1,7 @@
 #if Command
     internal import File_System
     internal import Path
+    package import Package
     package import Lint
     package import Lint_Place
     internal import Lint_Rule_Scope
@@ -40,10 +41,10 @@
             self.sources = Self.sources(of: target, in: graph, among: source.index.imports.keys.map(\.portable))
         }
 
-        package func takes(product: Swift::String, in source: borrowing Lint.Source.Parsed) -> Swift::Bool {
+        package func takes(product: Package::Package.Product.Name, in source: borrowing Lint.Source.Parsed) -> Swift::Bool {
             let graph = Lint.Rule.Scope.File.root(of: source).flatMap(ManifestPackageSources.graph(root:))
             return graph?.target(named: target)?.edges.contains { edge in
-                if case .product(let name, package: _) = edge.reference { name == product } else { false }
+                if case .product(let name, package: _) = edge.reference { name == product.underlying } else { false }
             } ?? false
         }
 

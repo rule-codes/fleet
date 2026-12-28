@@ -1,9 +1,10 @@
 #if Command && !os(Windows)
+    import File_System
     import Rule
     import Rule_Shell
 
     extension Rule.Guard {
-        func denied(command: Swift.String, in folder: Swift.String) -> Swift.String? {
+        func denied(command: Swift.String, in folder: File.Directory) -> Swift.String? {
             shell.runs(command, in: folder).lazy.compactMap(Self.denied).first
         }
 

@@ -1,4 +1,5 @@
 #if Command
+    import NIST_FIPS_180
     import JSON
     import Rule
     import Rule_Sweep
@@ -48,7 +49,7 @@
                 for file in try Rule.Application.Sweep.Graph.entries(of: "\(folder)/\(platform)").sorted() where file.hasSuffix("-\(id).json") {
                     let record = "\(folder)/\(platform)/\(file)"
                     let members = (try Rule.Application.Sweep.read(record).object ?? []).filter { $0.key != "list" }.map { ($0.key, $0.value) }
-                    try Rule.Application.Compose.write(JSON.object([("list", .string(list.digest))] + members).serialize() + "\n", at: record)
+                    try Rule.Application.Compose.write(JSON.object([("list", .string(list.digest.hex))] + members).serialize() + "\n", at: record)
                     named += 1
                 }
             }

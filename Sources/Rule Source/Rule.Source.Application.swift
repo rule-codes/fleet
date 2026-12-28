@@ -169,7 +169,7 @@
                 case .failure(let reason): throw .filesystem("cannot read \(path): \(reason.detail)")
                 }
             }
-            for path in proposed.keys where upstream?.kept.contains(path.description) == true || Self.isGenerated(path.description) {
+            for path in proposed.keys where upstream?.kept.contains(path.description) == true || Self.isGenerated(path) {
                 proposed[path] = nil
             }
             for (path, replacement) in proposed where originals[path] == replacement {
@@ -1169,7 +1169,7 @@
                     let relative = path.hasPrefix(root) ? Swift.String(path.dropFirst(root.count)) : path
                     if let upstream, upstream.kept.contains(relative) { return true }
                     let rule = measurement.engine.token == "swift-format" ? finding.diagnostic.identifier : finding.rule.token
-                    if rule == "inclusive_language", Self.isGenerated(relative) { return true }
+                    if rule == "inclusive_language", Git.Path(rawValue: relative).map(Self.isGenerated) == true { return true }
                     let repeated = rule == "duplicate_imports"
                     let sugared = rule == "syntactic_sugar"
                     let judged =

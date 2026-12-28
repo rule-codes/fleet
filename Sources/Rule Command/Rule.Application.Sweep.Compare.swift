@@ -100,7 +100,7 @@
         func comparisons() throws(Rule::Rule.Error) -> [Sweep::Sweep.Comparison] {
             guard !platforms.isEmpty else { throw .configuration("--platform names no platform") }
             func list(_ digest: Swift.String) throws(Rule::Rule.Error) -> Rule::Rule.Sweep.List {
-                try .init(json: try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(sweeps)/\(try Rule::Rule.Sweep.List.file(digest))")))
+                try .init(json: try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(sweeps)/\(Rule::Rule.Sweep.List.file(try Rule::Rule.Sweep.List.digest(digest)))")))
             }
             return try list(before).compared(with: try list(after), on: platforms, before: try results(of: before), after: try results(of: after))
         }

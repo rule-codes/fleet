@@ -2,6 +2,7 @@
     import Command
     import Git
     import JSON
+    import NIST_FIPS_180
     import Rule
     import Rule_Composition
     import Rule_Sweep
@@ -50,20 +51,20 @@
 
             let sweeps = "\(work)/sweeps"
             try Rule.Application.Compose.make("\(sweeps)/lists")
-            for list in [before, after] { try Rule.Application.Compose.write(list.text, at: "\(sweeps)/\(try Rule::Rule.Sweep.List.file(list.digest))") }
+            for list in [before, after] { try Rule.Application.Compose.write(list.text, at: "\(sweeps)/\(Rule::Rule.Sweep.List.file(list.digest))") }
             func record(_ list: Rule::Rule.Sweep.List, at time: Swift.String, app: Swift.String, core: Swift.String) throws {
                 try Rule.Application.Compose.make("\(sweeps)/records/linux-probe")
                 let results = [("app", app), ("core", core)].map {
                     #"{"name":"\#($0.0)","owner":"rule-codes","state":"\#($0.1)","detail":"d","part":"linux-1","tests":2,"passed":2}"#
                 }
                 try Rule.Application.Compose.write(
-                    #"{"list":"\#(list.digest)","results":[\#(results.joined(separator: ","))]}"#,
+                    #"{"list":"\#(list.digest.hex)","results":[\#(results.joined(separator: ","))]}"#,
                     at: "\(sweeps)/records/linux-probe/\(time)-1.json"
                 )
             }
             var command = Rule.Application.Sweep.Compare()
-            command.before = before.digest
-            command.after = after.digest
+            command.before = before.digest.hex
+            command.after = after.digest.hex
             command.platforms = ["linux"]
             command.sweeps = sweeps
             try record(before, at: "1", app: "green", core: "green")
@@ -95,10 +96,10 @@
             #expect(try before.changes(to: after).map(\.after.name) == ["core", "leaf"])
             let sweeps = "\(work)/sweeps"
             try Rule.Application.Compose.make("\(sweeps)/lists")
-            for list in [before, after] { try Rule.Application.Compose.write(list.text, at: "\(sweeps)/\(try Rule::Rule.Sweep.List.file(list.digest))") }
+            for list in [before, after] { try Rule.Application.Compose.write(list.text, at: "\(sweeps)/\(Rule::Rule.Sweep.List.file(list.digest))") }
             var command = Rule.Application.Sweep.Compare()
-            command.before = before.digest
-            command.after = after.digest
+            command.before = before.digest.hex
+            command.after = after.digest.hex
             command.platforms = ["linux"]
             command.sweeps = sweeps
             let comparisons = try command.comparisons()
@@ -167,7 +168,7 @@
             #expect(lines.dropFirst().prefix(2).map { $0.prefix { $0 != "=" } } == ["before", "after"])
             for (digest, sha) in zip(digests, [before, after]) {
                 let list = try Rule::Rule.Sweep.List(json: stage.text("work/sweeps/lists/\(digest).json"))
-                #expect(list.digest == digest)
+                #expect(list.digest.hex == digest)
                 #expect(list.entries.first { $0.name == "leaf" }?.sha.description == sha)
                 #expect(list.entries.first { $0.name == "rule-works/hidden" }?.role == .row)
                 #expect(list.entries.first { $0.name == "side" }?.role == .outside)

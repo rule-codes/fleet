@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import File_System
     import Rule
     @testable import Rule_Shell
     import Rule_Shell_Test_Support
@@ -34,7 +35,7 @@
                 let scratch = try Rule.Shell.Scratch()
                 #expect(scratch.writes(command) == [Self.order])
                 let shell = Rule.Shell(home: scratch.home, following: .stated)
-                #expect(shell.runs(command, in: scratch.package).flatMap(shell.writes).map(\.manner) == [.guessed])
+                #expect(shell.runs(command, in: scratch.shop).flatMap(shell.writes).map(\.manner) == [.guessed])
             }
 
             @Test(arguments: [

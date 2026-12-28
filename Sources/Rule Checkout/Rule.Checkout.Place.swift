@@ -8,6 +8,8 @@ extension Rule.Checkout {
 }
 
 extension Rule.Checkout.Place {
+    // swift-linter:disable:next raw concept
+    // REASON: a path as stated on the command line or written by a session, read by its components; it may be empty or name no file in a repository
     package init(_ path: Swift.String) {
         let parts = path.split(separator: "/")
         let name = parts.last ?? ""

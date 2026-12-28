@@ -35,8 +35,8 @@
             }
 
             @Test(.hang)
-            func `a step that outlives its time is stopped and is late`() async throws {
-                #expect(try await Self.step("exec sleep 600", left: .seconds(1)) == (124, "", "", true))
+            func `a step that outlives its time is stopped with every process it started, and is late`() async throws {
+                #expect(try await Self.step("sleep 600 & sleep 600; echo ended", left: .seconds(1)) == (124, "", "", true))
             }
 
             @Test

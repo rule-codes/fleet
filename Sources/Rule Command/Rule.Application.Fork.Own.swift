@@ -1,6 +1,7 @@
 #if Command
     package import Command
     import File_System
+    import Git
     import JSON
     import Process
     import Process_Current
@@ -40,7 +41,7 @@
                     Each directory is the checkout of a fork (default: the current directory). A fork's row in \
                     rule.codes' inventory, found by origin's address, names its upstream and the version it matches; \
                     the command clones the upstream at that version's tag into the work directory. Each Swift file \
-                    under `Sources` of both is parsed. A declaration is of the package's own unless it is a \
+                    of both that a target of its package's manifest builds, a test or a plugin apart, is parsed. A declaration is of the package's own unless it is a \
                     typealias, an import (a re-export included) or a one-call forwarder: a function, an initializer, \
                     a subscript or a property whose body is one call or one reference, with `return`, `try` and \
                     `await` around it, or a stored property whose value is one; a setter that assigns one reference \
@@ -118,10 +119,34 @@
             of checkout: Swift.String,
             under directory: Swift.String? = nil
         ) throws(Rule::Rule.Error) -> [(path: Swift.String, text: Swift.String)] {
-            var found: [Swift.String] = []
-            for folder in directory.map({ [$0] }) ?? Rule::Rule.Source.Surface.folders {
-                found += try paths(of: checkout, under: folder)
+            guard let directory else { return try sources(of: checkout, in: try layout(of: checkout)) }
+            return try texts(of: try paths(of: checkout, under: directory), in: checkout)
+        }
+
+        static func sources(
+            of checkout: Swift.String,
+            in layout: Rule::Rule.Fork.Layout?
+        ) throws(Rule::Rule.Error) -> [(path: Swift.String, text: Swift.String)] {
+            guard let layout else {
+                var found: [Swift.String] = []
+                for folder in Rule::Rule.Source.Surface.folders { found += try paths(of: checkout, under: folder) }
+                return try texts(of: found, in: checkout)
             }
+            var found: Swift.Set<Swift.String> = []
+            for folder in Swift.Set(layout.folders.keys) { found.formUnion(try paths(of: checkout, under: folder)) }
+            let read = found.sorted().filter { Git.Path(rawValue: $0).map(layout.reads) == true }
+            return try texts(of: read, in: checkout)
+        }
+
+        static func layout(of checkout: Swift.String) throws(Rule::Rule.Error) -> Rule::Rule.Fork.Layout? {
+            guard File(try Rule.Application.Compose.path("\(checkout)/Package.swift")).stat.isFile else { return nil }
+            return try .init(of: File.Directory(try Rule.Application.Compose.path(checkout)))
+        }
+
+        private static func texts(
+            of found: [Swift.String],
+            in checkout: Swift.String
+        ) throws(Rule::Rule.Error) -> [(path: Swift.String, text: Swift.String)] {
             var files: [(path: Swift.String, text: Swift.String)] = []
             for path in found {
                 let text = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(checkout)/\(path)"))

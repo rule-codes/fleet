@@ -265,9 +265,11 @@
                 let directory = try work("", tool: "baseline", for: row.repository.description)
                 try fetch(upstream, commit: baseline, to: directory)
                 defer { Rule.Application.Sweep.remove(directory) }
-                let files = try Rule.Application.Fork.Own.sources(of: directory)
+                let layout = try Rule.Application.Fork.Own.layout(of: directory)
+                let files = try Rule.Application.Fork.Own.sources(of: directory, in: layout)
                 let paths = try Rule.Application.Fork.Own.paths(of: directory, under: "")
-                var surface = Rule::Rule.Source.Surface.upstream(of: files, beside: paths)
+                var surface = Rule::Rule.Source.Surface.upstream(of: files, beside: paths, in: layout?.folders ?? [:])
+                surface.folders = try Rule.Application.Fork.Own.layout(of: root)?.folders ?? [:]
                 let kept = Rule::Rule.Source.Surface.Kept(readme: Rule.CI.Command.text(atPath: "\(root)/README.md") ?? "")
                 surface.kept = kept.files(of: files) { Rule.CI.Command.text(atPath: "\(root)/\($0)") }
                 return (standing.with(upstream: surface), nil)

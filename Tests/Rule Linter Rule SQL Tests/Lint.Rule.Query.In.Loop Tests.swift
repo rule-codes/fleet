@@ -28,6 +28,20 @@
             "func f() throws { for item in items { try item.insertion.execute(db) } }",
             "func load(_ id: Int) throws -> Item? { try Item.where { $0.id.eq(id) }.fetch.one(db) }\nfunc f() throws { for id in ids { _ = try load(id) } }",
             "func load(_ id: Int, kind: Kind = .a) throws -> Item? { try Item.where { $0.id.eq(id) }.fetch.one(db) }\nfunc f() throws { _ = try ids.map { try store.load($0) } }",
+            "func f() throws { repeat { try Item.next.execute(db) } while more }",
+            "func f() throws { for (_, id) in pairs { _ = try Item.of(id).fetch.one(db) } }",
+            "func f() throws { try ids.map({ try Item.of($0).fetch.one(db) }) }",
+            "func f() throws { try map { try Item.of($0).fetch.one(db) }; try .map { try Item.of($0).fetch.one(db) } }",
+            "func f() throws { for id in stream() { _ = try Item.of(id).fetch.one(db) } }",
+            "func f() throws { for id in stream { _ = try Item.of(id).fetch.one(db) } }",
+            "func f() throws { for id in (makers[0])() { _ = try Item.of(id).fetch.one(db) } }",
+            "func f() throws { for id in ids.lazy { _ = try Item.of(id).fetch.one(db) } }",
+            "func f() throws { for statement in statements { _ = try db.execute(other) } }",
+            "func f() throws { for statement in statements { _ = try db.execute([statement]) } }",
+            "func run(_ s: Statement) throws { try s.execute(db) }\nfunc f() throws { for s in all { try run(other) } }",
+            "func run(_ s: Statement) throws { try s.execute(db) }\nfunc f() throws { while more { try run(other) } }",
+            "func read(_ s: Statement) throws { try s.fetch.all(db) }\nfunc f() throws { for s in all { try read(s) } }",
+            "func f() throws { _ = try ids.map { try Item.of($0).fetch.all(db) } + [] }",
         ])
         func `FOUNDQuery.In.Loop`(source: Swift::String) {
             #expect(`Lint.Rule.Query.In.Loop Tests`.findings(source).count == 1)
@@ -44,6 +58,14 @@
             "func f() throws { for batch in Store.batches(records) { try Item.keeping(batch).execute(db) } }",
             "func f() throws { for kind in Kind.allCases { _ = try Item.of(kind).fetch.count(db) } }",
             "func f(_ ids: [Int]?) throws { _ = try ids.map { try Item.of($0).fetch.all(db) } ?? Item.all.fetch.all(db) }",
+            "func f() throws { for id in [1, 2] { _ = try Item.of(id).fetch.one(db) } }",
+            "func f() throws { for kind in Kind.allCases.lazy { _ = try Item.of(kind).fetch.count(db) } }",
+            "func f() throws { try [1, 2].forEach { try Item.of($0).delete().execute(db) } }",
+            "func f() throws { for statement in statements { try statement.execute(db) } }",
+            "func f() throws { for part in parts { _ = try db.execute(part.statement().text) } }",
+            "func run(_ s: Statement) throws { try s.execute(db) }\nfunc f() throws { for s in all { try run(s) } }",
+            "func f() throws { for id in batches() { _ = try Item.of(id).fetch.one(db) } }",
+            "func f() throws { for id in ids { func later() throws { _ = try Item.of(id).fetch.one(db) } } }",
         ])
         func `CLEANQuery.In.Loop`(source: Swift::String) {
             #expect(`Lint.Rule.Query.In.Loop Tests`.findings(source).isEmpty)

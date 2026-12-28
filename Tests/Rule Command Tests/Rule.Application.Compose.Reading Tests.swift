@@ -43,8 +43,7 @@
             `of three repositories one takes a repository that cannot be added, and the other two are built`()
             async throws
         {
-            let root = "/tmp/rule-compose-unreadable"
-            Rule.Application.Sweep.remove(root)
+            let root = "/tmp/rule-compose-unreadable-\(Swift.UInt64.random(in: .min ... .max))"
             try Self.write("first", under: root)
             try Self.write("second", under: root)
             try Self.write(

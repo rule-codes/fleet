@@ -145,5 +145,16 @@
             )
             #expect(findings.isEmpty)
         }
+
+        @Test(arguments: [
+            ("#if A\n@_exported import B\n#endif", "Sources/A/A.swift", 1), ("@testable import B", "Sources/A/A.swift", 0), ("@_exported import B", "A.swift", 0),
+            ("@_exported public import B", "Sources/A/exports.swift", 0), ("@_exported import B", "Sources/A/exports.swift", 1),
+            ("@_exported public import struct B.C", "Sources/A/exports.swift", 1), ("@_exported public import B", "Sources/A/B/exports.swift", 1),
+            ("@_exported public import B", "Sources/A/other.swift", 1), ("@_exported public import B", "x/Sources/A/exports.swift", 0),
+            ("#if A\n@_exported\n#else\n#endif\nimport B", "Sources/A/A.swift", 0),
+        ])
+        func `a re-export is found but for a public one in a target's exports file`(source: Swift::String, file: Swift::String, count: Swift::Int) {
+            #expect(Lint.Rule.`exported import`.observe(Lint.Source.parsed(from: source, file: Lint.Source.Name(file)), .warning).findings.count == count)
+        }
     }
 #endif

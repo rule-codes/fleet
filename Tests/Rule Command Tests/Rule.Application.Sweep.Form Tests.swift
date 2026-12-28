@@ -4,8 +4,11 @@
     import JSON
     import Rule
     import Rule_Composition
+    import Rule_Readme
     import Rule_Sweep
+    import Sweep
     import Testing
+    import Version
 
     @testable import Rule_Command
 
@@ -160,6 +163,96 @@
             let stated = Rule.Application.Sweep.Heads.text(heads.map { .init(name: $0.key, owner: $0.value.owner, sha: $0.value.sha) })
             try Rule.Application.Compose.write(Rule.Application.Sweep.Fetch.marking(try JSON.parse(stated), unreadable: takers).serialize(), at: file)
             #expect(try Rule.Application.Sweep.heads(file).filter(\.value.isUnreadable).keys.sorted() == ["app", "core"])
+        }
+
+        static func stage() async throws -> (stage: Rule.Application.Stage, root: Swift.String, sha: Git.Object.ID) {
+            let stage = try Rule.Application.Stage()
+            let sha = try await Self.package("app", taking: "core", in: stage.root)
+            return (stage, "\(stage.root)/app", try #require(Git.Object.ID(rawValue: sha)))
+        }
+
+        static func refusal(_ body: () throws(Rule.Error) -> Void) -> Swift.String {
+            do throws(Rule.Error) {
+                try body()
+                return ""
+            } catch {
+                return "\(error)"
+            }
+        }
+
+        @Test(.timeLimit(.minutes(5)), arguments: ["rule-codes", "rule-works"])
+        func `the install lines of a README name the release, whichever organization holds the package`(owner: Swift.String) async throws {
+            let (stage, root, _) = try await Self.stage()
+            let manifest = Rule::Rule.Readme.Manifest(try stage.text("app/Package.swift"))
+            func readme(_ version: Version.Semantic?) -> Swift.String {
+                let lines = Rule::Rule.Readme.install(repository: .init(owner: owner, name: "app"), package: "app", manifest: manifest, released: version)
+                return "# app\n\n\(Rule::Rule.Readme.Section.install.rawValue)\n\n\(lines.map { "- \($0)" }.joined(separator: "\n"))\n"
+            }
+            try stage.write(readme(nil), to: "app/README.md")
+            _ = try await `Rule.Application.Sweep.Pinned Tests`.commit(in: root)
+            for setting in [["commit.gpgsign", "true"], ["gpg.format", "openpgp"], ["gpg.openpgp.program", "false"]] { _ = try await Self.run(["git", "config"] + setting, in: root) }
+            try Rule.Application.Sweep.Form.apply(to: root)
+            #expect(try await Self.run(["git", "log", "-1", "--format=%an|%ae"], in: root) == "rule|rule@rule.codes")
+            #expect(try stage.text("app/README.md") == readme(.init(major: 0, minor: 1, patch: 0)))
+            #expect(try await Self.run(["git", "status", "--porcelain"], in: root).isEmpty)
+            let released = try await Self.run(["git", "rev-parse", "HEAD"], in: root)
+            #expect(try Rule.Application.Sweep.Form.apply(to: root).description == released)
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `a README without install lines stays as it is, and a package goes back to a commit with its branch`() async throws {
+            let (stage, root, sha) = try await Self.stage()
+            try stage.write("# app\n", to: "app/README.md")
+            let head = try #require(Git.Object.ID(rawValue: try await `Rule.Application.Sweep.Pinned Tests`.commit(in: root)))
+            #expect(try Rule.Application.Sweep.Form.apply(to: root) != head)
+            #expect(try stage.text("app/README.md") == "# app\n")
+            try Rule.Application.Sweep.Form.restore(root, to: sha)
+            #expect(try !stage.exists("app/README.md"))
+            #expect(try stage.text("app/Package.swift").contains("branch: \"main\""))
+            for reference in ["HEAD", "refs/heads/main"] { #expect(try await Self.run(["git", "rev-parse", reference], in: root) == sha.description) }
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `a package that names nothing of the fleet is its own release form`() async throws {
+            let stage = try Rule.Application.Stage()
+            _ = try await Self.package("leaf", taking: "", in: stage.root)
+            try stage.write("# leaf\n", to: "leaf/README.md")
+            let head = try await `Rule.Application.Sweep.Pinned Tests`.commit(in: "\(stage.root)/leaf")
+            #expect(try Rule.Application.Sweep.Form.apply(to: "\(stage.root)/leaf").description == head)
+        }
+
+        @Test
+        func `a former name is written anew in each manifest, that of the tests included`() throws {
+            let stage = try Rule.Application.Stage()
+            let taken = ".package(url: \"https://github.com/rule-codes/old\", branch: \"main\")"
+            for file in ["Package.swift", "Package@swift-6.0.swift", "Tests/Package.swift", "Other.swift"] { try stage.write(taken, to: file) }
+            #expect(try Rule.Application.Sweep.Form.manifests(in: stage.root) == ["Package.swift", "Package@swift-6.0.swift", "Tests/Package.swift"])
+            let renames = Rule.Application.Sweep.renames(in: ["core": .init(sha: "1", former: ["rule-codes/old"])])
+            try Rule.Application.Sweep.Form.rename(in: stage.root, by: renames)
+            #expect(try stage.text("Tests/Package.swift") == taken.replacing("old", with: "core"))
+            #expect(try stage.text("Package.swift") == taken.replacing("old", with: "core"))
+            #expect(try stage.text("Other.swift") == taken)
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `the content of a commit counts only the manifests it holds`() async throws {
+            let (stage, root, sha) = try await Self.stage()
+            let content = try Rule.Application.Sweep.Form.content(of: sha, in: root)
+            try stage.write("let package = 1", to: "app/Package@swift-6.0.swift")
+            #expect(try Rule.Application.Sweep.Form.content(of: sha, in: root) == content)
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `a folder without a commit has no release form, and says so`() async throws {
+            let (stage, root, sha) = try await Self.stage()
+            try stage.write("let package = 1", to: "bare/Package.swift")
+            let bare = "\(stage.root)/bare"
+            let lost = try #require(Git.Object.ID(rawValue: Swift.String(repeating: "0", count: 40)))
+            #expect(Self.refusal { () throws(Rule.Error) in _ = try Rule.Application.Sweep.Form.content(of: lost, in: root) }.hasPrefix("cannot read the content of \(root) at \(lost): "))
+            #expect(Self.refusal { () throws(Rule.Error) in try Rule.Application.Sweep.Form.apply(to: bare) }.hasPrefix("cannot derive the release form of \(bare): "))
+            #expect(Self.refusal { () throws(Rule.Error) in try Rule.Application.Sweep.Form.restore(bare, to: sha) }.hasPrefix("cannot put \(bare) back at \(sha): "))
+            let missing = Self.refusal { () throws(Rule.Error) in try Rule.Application.Sweep.Form.release(root) { _ throws(Sweep::Sweep.Release.Error) in throw .missing("o/n") } }
+            #expect(missing == "\(root) has no release form: o/n has no version: it is not in the release and was never released")
         }
     }
 

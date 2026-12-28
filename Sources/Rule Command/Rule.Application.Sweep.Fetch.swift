@@ -173,7 +173,7 @@
         static func answer(for repository: Swift.String) async -> Answer {
             let location = "https://github.com/\(repository)"
             do throws(Rule::Rule.Error) {
-                let page = try await Rule::Rule.Inventory.retrying("a repository", from: location, option: "", pause: .seconds(5)) { () async throws(Rule::Rule.Error) in
+                let page = try await Rule::Rule.Inventory.retrying("a repository", from: location, option: "") { () async throws(Rule::Rule.Error) in
                     try await Rule.Application.Compose.blocking { () throws(Rule::Rule.Error) in try Rule::Rule.Inventory.attempt(location, writing: trailer) }
                 }
                 return page.split(separator: "\n").last.map { .address(Swift.String($0)) } ?? .lost

@@ -19,7 +19,7 @@
         package static func measure(
             at root: File.Path,
             git: Git.Client,
-            fetch: @escaping @Sendable (Swift.String) async throws(Rule::Rule.Error) -> Swift.String = Self.read
+            fetch: @escaping @Sendable (Swift.String) async throws(Rule::Rule.Error) -> Swift.String
         ) async -> Self {
             do throws(Rule::Rule.Error) {
                 return try await compare(at: root, git: git, fetch: fetch)
@@ -41,12 +41,7 @@
             git: Git.Client,
             fetch: @escaping @Sendable (Swift.String) async throws(Rule::Rule.Error) -> Swift.String
         ) async throws(Rule::Rule.Error) -> Self {
-            let root: File.Path
-            do throws(File.System.Canonical.Error) {
-                root = try File.System.Canonical.resolve(given)
-            } catch {
-                throw .filesystem("cannot resolve \(given): \(error)")
-            }
+            let root = try Rule.Application.Compose.canonical(given)
             let added = try added(at: root, git: git).filter { $0.declaration.words.count >= Rule::Rule.Compare.Candidates.words }
             guard !added.isEmpty else { return Self() }
             guard let resolved = text(of: "Package.resolved", in: root) else {
@@ -62,8 +57,10 @@
             var result = Self()
             var candidates: [Rule::Rule.Compare.Candidates] = []
             var passed: Swift.Set<Rule::Rule.Repository.Slug> = []
-            for (file, declaration) in added {
-                guard let answer = answers[Rule::Rule.Compare.Answer.location(of: declaration.words)] else { continue }
+            let answered = added.compactMap { file, declaration in
+                answers[Rule::Rule.Compare.Answer.location(of: declaration.words)].map { (file, declaration, $0) }
+            }
+            for (file, declaration, answer) in answered {
                 if answer.left > 0 {
                     result.said.append(
                         "\(subject): census cut \(answer.left) matches of \(declaration.words.joined(separator: " ")), "
@@ -122,7 +119,7 @@
                 }
             }
             var answers: [Swift.String: Rule::Rule.Compare.Answer] = [:]
-            for (location, answer) in zip(locations, read) { answers[location] = try answer.get() }
+            for (location, answer) in zip(locations, read) { answers[location] = try Rule.Application.Compose.value(of: answer) }
             return answers
         }
 
@@ -144,12 +141,12 @@
             git: Git.Client
         ) throws(Rule::Rule.Error) -> [(file: Git.Path, declaration: Rule::Rule.Compare.Declaration)] {
             let comparison = try Rule.Application.Lint.Comparison(at: root, git: git)
-            let prefix: Swift.String
-            do throws(Git.Client.Error) {
-                prefix = Rule.Application.Lint.folder(of: "\(root)", in: try git.top(at: root))
-            } catch {
-                throw .unmeasured("cannot read the Git checkout at \(root): \(error)")
-            }
+            let prefix = Rule.Application.Lint.folder(
+                of: "\(root)",
+                in: try Rule::Rule.Error.naming("cannot read the Git checkout at \(root)", as: Rule::Rule.Error.unmeasured) { () throws(Git.Client.Error) in
+                    try git.top(at: root)
+                }
+            )
             var held: Swift.Set<Swift.String> = []
             let sources = (comparison.files + comparison.deleted).filter { $0.hasPrefix("Sources/") }
             let based = try Rule.Application.Lint.Comparison.contents(
@@ -164,9 +161,9 @@
                 held.formUnion(source.declarations.map(\.key))
             }
             var added: [(file: Git.Path, declaration: Rule::Rule.Compare.Declaration)] = []
-            for file in comparison.files where file.hasPrefix("Sources/") && !file.contains("/Generated/") {
-                guard let text = text(of: file, in: root), let path = Git.Path(rawValue: file) else { continue }
-                for declaration in Rule::Rule.Compare.Source(text).declarations
+            let written = comparison.files.filter { $0.hasPrefix("Sources/") && !$0.contains("/Generated/") }
+            for path in written.compactMap(Git.Path.init(rawValue:)) {
+                for declaration in [text(of: "\(path)", in: root)].compactMap(\.self).flatMap({ Rule::Rule.Compare.Source($0).declarations })
                 where declaration.length >= Rule::Rule.Compare.Declaration.body && !held.contains(declaration.key) {
                     added.append((path, declaration))
                 }
@@ -183,8 +180,7 @@
             guard let old, old != pin.revision else { return false }
             do {
                 let checkout = root / File.Path(".build/checkouts/\(pin.checkout)")
-                guard try git.contains(commit: old, at: checkout) else { return false }
-                return try git.ancestor(old, of: pin.revision, at: checkout)
+                return try git.contains(commit: old, at: checkout) && git.ancestor(old, of: pin.revision, at: checkout)
             } catch {
                 return false
             }
@@ -195,12 +191,12 @@
             pins: Rule::Rule.Compare.Pins,
             in root: File.Path
         ) -> [Swift.String] {
-            let ranked = candidates.enumerated().sorted { first, second in
-                let ranks = (nearest(first.element), nearest(second.element))
-                return ranks.0 != ranks.1 ? ranks.0 < ranks.1 : first.offset < second.offset
+            let nearest = candidates.map { entry in entry.ordered.prefix(1).map(entry.rank) }
+            let ranked = Swift.Set(nearest.joined()).sorted().flatMap { rank in
+                zip(nearest, candidates).filter { $0.0 == [rank] }.map(\.1)
             }
             var notes: [Swift.String] = []
-            for (_, entry) in ranked {
+            for entry in ranked {
                 for candidate in entry.ordered {
                     guard notes.count < Rule::Rule.Compare.Candidates.push else { return notes }
                     let place = pins[candidate.repository].flatMap { place(of: candidate, in: $0, under: root) }
@@ -215,17 +211,13 @@
             return notes
         }
 
-        private static func nearest(_ entry: Rule::Rule.Compare.Candidates) -> Swift.Int {
-            entry.ordered.first.map(entry.rank) ?? Swift.Int.max
-        }
-
         private static func place(
             of candidate: Rule::Rule.Compare.Candidate,
             in pin: Rule::Rule.Compare.Pins.Pin,
             under root: File.Path
         ) -> Swift.String? {
-            let folder = "Sources/\(candidate.module.replacing("_", with: " "))"
-            guard let base = candidate.path.last else { return nil }
+            let folder = "Sources/\(Swift.String(candidate.module.map { $0 == "_" ? " " : $0 }))"
+            let base = candidate.path.suffix(1).joined()
             let owner = candidate.path.dropLast()
             do {
                 let checkout = root / File.Path(".build/checkouts/\(pin.checkout)")
@@ -237,9 +229,7 @@
                 let prefix = "\(checkout)/"
                 for path in files.sorted() where path.hasSuffix(".swift") && path.hasPrefix(prefix) {
                     let name = Swift.String(path.dropFirst(prefix.count))
-                    guard let text = text(of: name, in: checkout),
-                        base == "init" || text.contains(base)
-                    else { continue }
+                    guard let text = text(of: name, in: checkout), text.contains(base) else { continue }
                     let declaration = Rule::Rule.Compare.Source(text).declarations.first { declaration in
                         declaration.name == base && declaration.owner.last == owner.last
                             && (declaration.kind == .property || declaration.labels == candidate.labels)

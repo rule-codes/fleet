@@ -22,5 +22,47 @@
             #expect(files.map(\.path) == ["\(folder)/Library/A.swift"])
             #expect(Rule.Source.Surface.upstream(of: files).imports == ["Library": ["Foundation"]])
         }
+
+        #if !os(Windows)
+            static func stage() async throws -> Rule.Application.Stage {
+                let stage = try Rule.Application.Stage()
+                try stage.write("public struct A {}\n", to: "origin/acme/m/Sources/M/M.swift")
+                _ = try await stage.repository("origin/acme/m", tags: ["1.0.0"])
+                try stage.write("public struct A {}\npublic struct B {\n    public var a: A\n}\n", to: "fork/Sources/M/M.swift")
+                try stage.write("public struct C {}\n", to: "fork/Sources/M/notes.txt")
+                try stage.write(#"{"placement":[{"repository":"rule-forks/m","class":"fork","upstream":"https://github.com/acme/m","matches":"1.0.0"}]}"#, to: "inventory.json")
+                return stage
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a fork's own declarations are counted beside those of the version it matches`() async throws {
+                let stage = try await Self.stage()
+                let head = try await stage.repository("fork", origin: "https://github.com/rule-forks/m")
+                let options = ["fork", "own", "--inventory", "\(stage.root)/inventory.json"]
+                let shown = try await stage.run(options, in: "fork", environment: stage.redirected)
+                #expect(
+                    shown.out.hasSuffix(
+                        "\nrule-forks/m@\(head.prefix(12)): 3 declarations of its own in 4 lines; https://github.com/acme/m 1.0.0: 1 declarations in 1 lines\n"
+                    ),
+                    "\(shown.out)"
+                )
+                #expect(try !stage.exists("rule-fork-own/rule-forks-m/upstream"))
+                let written = try await stage.run(options + ["--json", "--work", "\(stage.root)/w", "fork", "none"], exit: 2, environment: stage.redirected)
+                let lines = written.out.split(separator: "\n")
+                #expect(lines.first?.hasPrefix(#"{"repository":"rule-forks/m","revision":"\#(head)","upstream":"https://github.com/acme/m","matches":"1.0.0","declarations":3,"#) == true)
+                #expect(lines.last?.hasPrefix("rule codes fork own: none: not measured: ") == true)
+                #expect(try stage.exists("w/rule-forks-m"))
+            }
+
+            @Test
+            func `the files of a folder are named from the checkout, and a folder that is not there has none`() async throws {
+                let stage = try await Self.stage()
+                let root = "\(stage.root)/fork"
+                #expect(try Rule.Application.Fork.Own.paths(of: root, under: "Sources") == ["Sources/M/M.swift"])
+                #expect(try Rule.Application.Fork.Own.paths(of: root, under: "") == ["Sources/M/M.swift"])
+                #expect(try Rule.Application.Fork.Own.paths(of: root, under: "Source").isEmpty)
+                #expect(try Rule.Application.Fork.Own.sources(of: root, under: "Sources/M").map(\.path) == ["Sources/M/M.swift"])
+            }
+        #endif
     }
 #endif

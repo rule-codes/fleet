@@ -1,6 +1,7 @@
 #if Command
     import JSON
     import Rule
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Rule_Command
@@ -24,7 +25,25 @@
             @Test
             func `no heads give no probe`() throws {
                 #expect(Rule.Application.Sweep.Probe.work(heads: try JSON.parse("[]")) == nil)
+                #expect(Rule.Application.Sweep.Probe.work(heads: try JSON.parse("[1]")) == nil)
             }
+
+            #if !os(Windows)
+                @Test(.hang)
+                func `the command writes the heads, the plan and an empty graph, and refuses heads without a repository`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    try stage.write(#"[{"name":"a","owner":"o","sha":"1234"}]"#, to: "work/heads.json")
+                    let zeros = Swift.String(repeating: "0", count: 40)
+                    let ended = try await stage.run("sweep", "probe", "--into", "made/probe")
+                    #expect(ended.out == "probe: a at \(zeros)\n")
+                    #expect(try stage.text("made/probe/heads.json") == #"[{"name":"a","owner":"o","sha":"\#(zeros)"}]"#)
+                    #expect(try stage.text("made/probe/plan.json") == #"{"parts":[{"id":"probe","members":["a"],"tested":["a"]}]}"#)
+                    #expect(try stage.text("made/probe/graph.json") == "{}")
+                    try stage.write("[]", to: "none.json")
+                    let none = try await stage.run("sweep", "probe", "--heads", "none.json", exit: 2)
+                    #expect(none.err == "rule codes sweep probe: \(Rule.Error.configuration("none.json names no repository"))\n")
+                }
+            #endif
         }
     }
 #endif

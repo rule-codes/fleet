@@ -18,12 +18,7 @@
 
     extension Rule.Application.Lint.Comparison {
         package init(at given: File.Path, git: Git.Client) throws(Rule::Rule.Error) {
-            let root: File.Path
-            do throws(File.System.Canonical.Error) {
-                root = try File.System.Canonical.resolve(given)
-            } catch {
-                throw .filesystem("cannot resolve \(given): \(error)")
-            }
+            let root = try Rule.Application.Compose.canonical(given)
             let head: Git.Object.ID
             let upstream: Git.Object.ID
             do throws(Git.Client.Error) {
@@ -35,42 +30,25 @@
                         + "fetch it"
                 )
             }
-            let found: Git.Object.ID?
-            let shallow: Swift.Bool
-            do throws(Git.Client.Error) {
-                found = try git.base(of: head, and: upstream, at: root)
-                shallow = try git.shallow(at: root)
-            } catch {
-                throw .unmeasured("cannot find where the Git checkout at \(root) left origin/main: \(error)")
+            let left = "cannot find where the Git checkout at \(root) left origin/main"
+            let (found, shallow) = try Rule::Rule.Error.naming(left, as: Rule::Rule.Error.unmeasured) { () throws(Git.Client.Error) in
+                (try git.base(of: head, and: upstream, at: root), try git.shallow(at: root))
             }
             guard let base = found else {
                 let cause =
                     shallow
                     ? "the clone is shallow and does not reach that point; run `git fetch --unshallow origin`"
                     : "they share no history"
-                throw .unmeasured("cannot find where the Git checkout at \(root) left origin/main: \(cause)")
+                throw .unmeasured("\(left): \(cause)")
             }
-            let tracked: [Swift.String]
-            let untracked: [Swift.String]
-            let paths: [Swift.String]
-            let top: Swift.String
-            do throws(Git.Client.Error) {
-                tracked = try git.changes(since: base, at: root)
-                untracked = try git.status(at: root)
-                    .filter { $0.index == .untracked }
-                    .map { Swift.String(decoding: $0.path, as: Swift.UTF8.self) }
-                paths = try git.paths(at: root)
-                top = try git.top(at: root)
-            } catch {
-                throw .unmeasured("cannot compare the Git checkout at \(root) with origin/main: \(error)")
+            let compared = "cannot compare the Git checkout at \(root) with origin/main"
+            let (tracked, entries, paths, top) = try Rule::Rule.Error.naming(compared, as: Rule::Rule.Error.unmeasured) { () throws(Git.Client.Error) in
+                (try git.changes(since: base, at: root), try git.status(at: root), try git.paths(at: root), try git.top(at: root))
             }
+            let untracked = entries.filter { $0.index == .untracked }.map { Swift.String(decoding: $0.path, as: Swift.UTF8.self) }
             let package = Rule.Application.Lint.folder(of: "\(root)", in: top)
             func present(_ relative: Swift.String) -> Swift.Bool {
-                do throws(File.Path.Error) {
-                    return File(root / (try File.Path(relative))).stat.isFile
-                } catch {
-                    return false
-                }
+                File.Path(checking: "\(root)/\(relative)").map { File($0).stat.isFile } == true
             }
             self.base = base
             self.files = Rule.Application.Lint.changed(tracked + untracked, among: paths, package: package)
@@ -102,15 +80,11 @@
             in root: File.Path,
             git: Git.Client
         ) throws(Rule::Rule.Error) -> [Swift.String: [Swift.UInt8]] {
-            do throws(Git.Client.Error) {
-                let contents = try git.contents(of: files.compactMap { Git.Path(rawValue: prefix + $0) }, at: commit, in: root)
-                return Swift.Dictionary(
-                    contents.map { (Swift.String($0.key.description.dropFirst(prefix.count)), $0.value) },
-                    uniquingKeysWith: { first, _ in first }
-                )
-            } catch {
-                throw .unmeasured("cannot read the changed files as they were at \("\(commit)".prefix(12)): \(error)")
+            let what = "cannot read the changed files as they were at \("\(commit)".prefix(12))"
+            let contents = try Rule::Rule.Error.naming(what, as: Rule::Rule.Error.unmeasured) { () throws(Git.Client.Error) in
+                try git.contents(of: files.compactMap { Git.Path(rawValue: prefix + $0) }, at: commit, in: root)
             }
+            return contents.reduce(into: [:]) { $0[Swift.String($1.key.description.dropFirst(prefix.count))] = $1.value }
         }
 
         static func pending(

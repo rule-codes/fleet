@@ -27,6 +27,15 @@
             kinds: [Swift.String]
         ) throws(Rule::Rule.Error) {
             guard let listing = try Rule.Application.Sweep.Listing(in: work) else { return nil }
+            try self.init(of: listing, id: id, measuring: measuring, kinds: kinds)
+        }
+
+        init(
+            of listing: Rule.Application.Sweep.Listing,
+            id: Swift.String,
+            measuring: Rule.Application.Sweep.Measuring,
+            kinds: [Swift.String]
+        ) throws(Rule::Rule.Error) {
             var kept: [Swift.String: Rule::Rule.Sweep.List.Kept] = [:]
             for kind in kinds { kept[kind] = try listing.kept(kind) }
             self.init(listing: listing, id: id, measuring: measuring, kept: kept)

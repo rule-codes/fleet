@@ -175,26 +175,27 @@
                 stored = .init()
             }
             let check = try await check()
-            let graph = Swift.Dictionary(nodes.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+            let graph = Swift.Dictionary(grouping: nodes, by: \.name).compactMapValues(\.first)
             if let listing { return try results(of: names, heads: heads, graph: graph, on: listing, stored: stored, check: check) }
+            let measured = names.compactMap { name in heads[name].map { (name: name, head: $0) } }
             var outside: Swift.Set<Swift.String> = []
-            for name in names {
-                for result in stored.results["\(heads[name]?.owner ?? "")/\(name)"] ?? [] {
-                    outside.formUnion(Rule::Rule.Sweep.Stored.outside(result.measurement?.outside ?? "").keys)
+            for (name, head) in measured {
+                for measurement in (stored.results["\(head.owner)/\(name)"] ?? []).compactMap(\.measurement) {
+                    outside.formUnion(Rule::Rule.Sweep.Stored.outside(measurement.outside).keys)
                 }
             }
             var newest: [Swift.String: Swift.String] = [:]
             for each in outside.sorted() {
                 let listing = try await Rule.Application.Sweep.step(
                     ["git", "ls-remote", "--tags", "https://github.com/\(each)"],
-                    until: Swift.ContinuousClock.now.advanced(by: .seconds(120))
+                    until: Swift.ContinuousClock.now + .seconds(120)
                 )
                 if listing.code == 0, let tag = Rule::Rule.Sweep.Tag.latest(in: listing.out) { newest[each] = "\(tag.head)" }
             }
             let compiler = Rule.Application.Sweep.Measuring.compiler(in: self.compiler)
             var reused: [Sweep::Sweep.Result] = []
-            for name in names {
-                guard let head = heads[name],
+            for (name, head) in measured {
+                guard
                     var result = stored.result(of: name, owner: head.owner, in: graph, newest: newest, compiler: compiler, machine: machine, check: check)
                 else { continue }
                 result.reuse(at: try head.commit(of: name), in: "\(platform)-reused")
@@ -212,7 +213,7 @@
             check: Swift.String
         ) throws(Rule::Rule.Error) -> [Sweep::Sweep.Result] {
             let measuring = Rule.Application.Sweep.Measuring(graph: graph, version: compiler, machine: machine)
-            guard let shard = try Rule.Application.Sweep.Listing.Shard(in: listing.work, id: "reused", measuring: measuring, kinds: [platform]) else { return [] }
+            let shard = try Rule.Application.Sweep.Listing.Shard(of: listing, id: "reused", measuring: measuring, kinds: [platform])
             var reused: [Sweep::Sweep.Result] = []
             for name in names {
                 guard let head = heads[name],
@@ -247,7 +248,7 @@
                     untraited: Rule.Application.Sweep.Part.names(untraited)
                 )
             guard !commit.isEmpty, commit != Rule.Application.Version.built else { return Rule.Application.Sweep.Measuring.check(method, settings) }
-            let end = Swift.ContinuousClock.now.advanced(by: .seconds(600))
+            let end = Swift.ContinuousClock.now + .seconds(600)
             let bare = "\(work)/measuring.git"
             for arguments in [
                 ["init", "-q", "--bare", bare],

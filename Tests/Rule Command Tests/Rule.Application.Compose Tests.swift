@@ -334,8 +334,8 @@
                 let products = "\(work)/.build/out/Products/Debug-linux"
                 let runner = "\(products)/slug (package)-test-runner"
                 try Rule.Application.Compose.make(products)
-                try Rule.Application.Compose.write("#!/bin/sh\necho 'Slug.Slug/Test/`a slug folds`()'\necho 'Slug_Tests.Other/`b`()'\n", at: runner)
-                _ = try await Rule.Application.Sweep.step(["chmod", "+x", runner], until: Swift.ContinuousClock.now.advanced(by: .seconds(60)))
+                try Rule.Application.Compose.write("#!/bin/sh\necho 'Slug.Slug/Test/`a slug folds`()'\necho 'Slug_Tests.Other/`b`()'\n", at: "\(work)/runner.sh")
+                _ = try await Rule.Application.Sweep.Lint.run(["sh", "-c", "cp \"$0\" \"$1\" && chmod +x \"$1\"", "\(work)/runner.sh", runner])
 
                 let listed = try await Rule.Application.Compose().listed(
                     by: "\(Self.member("slug").suite)",
@@ -346,7 +346,7 @@
                 #expect(listed == ["Slug.Slug/Test/`a slug folds`()", "Slug_Tests.Other/`b`()"])
                 let modules = ["Slug_Tests"]
                 let keys = Rule.Application.Sweep.Part.Run.keys(modules, listed: listed, among: Swift.Set(modules))
-                let filter = try Regex(Rule.Application.Sweep.Part.Run.filter(keys))
+                let filter = try Regex(Rule.Application.Sweep.Part.Run.filters(keys, listed: listed, limit: 64_000).joined())
                 #expect(listed.allSatisfy { $0.firstMatch(of: filter) != nil })
                 #expect("Slugs.Slug/Test/`c`()".firstMatch(of: filter) == nil)
             }

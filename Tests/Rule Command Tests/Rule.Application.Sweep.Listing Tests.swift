@@ -129,6 +129,7 @@
 
             let checked = try names.filter { try again.lines(of: $0, owner: "rule-codes", checks: [("validate", "validate:1")]) != nil }
             #expect(checked.sorted() == ["leaf", "unrelated"])
+            #expect(try Rule.Application.Sweep.lines("\(work)/next/keyed-validate--1.jsonl").count == 2)
             let listing = try #require(try Listing(in: "\(work)/next"))
             let results = try reuse.results(of: names, heads: heads2, graph: graph, on: listing, stored: .init(), check: "tests")
             #expect(results.map(\.name).sorted() == ["leaf", "unrelated"])
@@ -154,16 +155,92 @@
             let listing = try #require(try Listing(in: work))
             for name in ["now-7", "now-17"] {
                 try Rule.Application.Compose.make("\(work)/records/linux-probe")
-                try Rule.Application.Compose.write(#"{"platform":"linux"}"#, at: "\(work)/records/linux-probe/\(name).json")
+                try Rule.Application.Compose.write(#"{"list":"old","platform":"linux"}"#, at: "\(work)/records/linux-probe/\(name).json")
             }
             #expect(try listing.name(records: "\(work)/records", of: "https://host/actions/runs/7") == 1)
-            #expect(Swift.String(try Rule.Application.Sweep.read("\(work)/records/linux-probe/now-7.json")["list"]) == list.digest.hex)
-            #expect(try Rule.Application.Sweep.read("\(work)/records/linux-probe/now-17.json")["list"].isNull)
+            #expect(try Rule.Application.Sweep.read("\(work)/records/linux-probe/now-7.json").serialize() == #"{"list":"\#(list.digest.hex)","platform":"linux"}"#)
+            #expect(try Rule.Application.Sweep.read("\(work)/records/linux-probe/now-17.json").serialize() == #"{"list":"old","platform":"linux"}"#)
 
             try Rule.Application.Compose.write(#"{"name":"app","sha":"\#(Swift.String(repeating: "b", count: 40))","state":"green","detail":""}"# + "\n", at: "\(work)/validate-1.jsonl")
             try listing.hold()
             #expect(Swift.String(try #require(try Rule.Application.Sweep.lines("\(work)/validate-1.jsonl").first)["state"]) == "notrun")
             #expect(throws: Rule::Rule.Error.self) { try Rule.Application.Sweep.Heads.verified(list.text, as: try #require(NIST.FIPS.`180`.Digest(hex: Swift.String(repeating: "0", count: 64)))) }
+        }
+
+        static func shard(in work: Swift.String, kinds: [Swift.String] = []) throws -> Listing.Shard {
+            let sha = Swift.String(repeating: "a", count: 40)
+            _ = try Self.start(try .init([.init(name: "app", sha: try #require(Git.Object.ID(rawValue: sha)))]), in: work)
+            let node = Rule::Rule.Composition.Plan.Node(name: "app", kind: nil, files: 1, dependencies: [], content: "c")
+            let measuring = Rule.Application.Sweep.Measuring(graph: ["app": node], version: "swift version 6.4.4", machine: "image")
+            return try #require(try Listing.Shard(in: work, id: "1", measuring: measuring, kinds: kinds))
+        }
+
+        @Test
+        func `only a check or a result that decides, of a package the list holds, is kept`() throws {
+            let work = try Self.folder()
+            defer { Rule.Application.Sweep.remove(work) }
+            let shard = try Self.shard(in: work)
+            func line(_ name: Swift.String, _ rest: Swift.String) throws -> JSON { try JSON.parse(#"{"name":"\#(name)",\#(rest)}"#) }
+            for (name, rest) in [("app", #""state":"notbuilt""#), ("app", #""state":"notrun""#), ("other", #""state":"green""#)] {
+                try shard.keep(try line(name, rest), as: "hops", of: name, owner: "rule-codes", check: "hops:1")
+            }
+            for (name, state) in [("app", "notrun"), ("app", "empty"), ("other", "red")] {
+                let result = try Sweep::Sweep.Result(json: line(name, #""owner":"rule-codes","state":"\#(state)","detail":"","part":"1""#))
+                try shard.keep(result, platform: "linux", check: "tests")
+            }
+            #expect(try Rule.Application.Sweep.Graph.entries(of: work).sorted() == ["heads.json", "list.json"])
+            for rest in [#""state":"empty""#, #""measured":true"#] {
+                try shard.keep(try line("app", rest), as: "hops", of: "app", owner: "rule-codes", check: "hops:1")
+            }
+            #expect(try Rule.Application.Sweep.lines("\(work)/keyed-hops--1.jsonl").count == 2)
+        }
+
+        @Test
+        func `a result of another commit than the list's is kept only when it was reused`() throws {
+            let work = try Self.folder()
+            defer { Rule.Application.Sweep.remove(work) }
+            let shard = try Self.shard(in: work)
+            var result = Rule.Application.Stage.result(.green, of: "app")
+            result.sha = Git.Object.ID(rawValue: Swift.String(repeating: "b", count: 40))
+            try shard.keep(result, platform: "linux", check: "tests")
+            #expect(try Rule.Application.Sweep.lines("\(work)/keyed-linux--1.jsonl").isEmpty)
+            result.origin = .init(run: "runs/1", at: "then")
+            try shard.keep(result, platform: "linux", check: "tests")
+            #expect(try Rule.Application.Sweep.lines("\(work)/keyed-linux--1.jsonl").count == 1)
+        }
+
+        @Test
+        func `a folder without a list has no shard, and a kept line that is no result is refused`() throws {
+            let work = try Self.folder()
+            defer { Rule.Application.Sweep.remove(work) }
+            try Rule.Application.Compose.make("\(work)/none")
+            let measuring = Rule.Application.Sweep.Measuring(graph: [:], version: "", machine: "")
+            #expect(try Listing.Shard(in: "\(work)/none", id: "1", measuring: measuring, kinds: []) == nil)
+            let first = try Self.shard(in: work)
+            try first.keep(try JSON.parse(#"{"name":"app","state":"green"}"#), as: "linux", of: "app", owner: "rule-codes", check: "tests")
+            try Rule.Application.Compose.write(try Rule::Rule.Composition.text(at: File.Path("\(work)/keyed-linux--1.jsonl")), at: "\(work)/listed-linux.jsonl")
+            let shard = try Self.shard(in: work, kinds: ["linux"])
+            let error = #expect(throws: Rule::Rule.Error.self) { try shard.result(of: "app", owner: "rule-codes", platform: "linux", check: "tests") }
+            #expect(error.map { "\($0)" }?.hasPrefix("a kept result of app cannot be read: ") == true)
+        }
+
+        @Test
+        func `a file is of the kind its name states between its marks`() {
+            #expect(Listing.Shard.kind(of: "keyed-linux--1.jsonl") == "linux")
+            for file in ["keyed-linux.jsonl", "linux--1.jsonl", "keyed-linux--1.json"] { #expect(Listing.Shard.kind(of: file) == nil) }
+        }
+
+        @Test
+        func `an address that names no run, and a record that is none, are refused`() throws {
+            let work = try Self.folder()
+            defer { Rule.Application.Sweep.remove(work) }
+            let listing = try Self.shard(in: work).listing
+            func refusal(_ run: Swift.String) -> Swift.String? { #expect(throws: Rule::Rule.Error.self) { try listing.name(records: "\(work)/records", of: run) }.map { "\($0)" } }
+            #expect(refusal("/") == "--run / names no run")
+            try Rule.Application.Compose.make("\(work)/records/linux")
+            try Rule.Application.Compose.make("\(work)/records/.git")
+            try Rule.Application.Compose.write("[]", at: "\(work)/records/linux/now-7.json")
+            #expect(refusal("runs/7") == "\(work)/records/linux/now-7.json is no record")
         }
     }
 #endif

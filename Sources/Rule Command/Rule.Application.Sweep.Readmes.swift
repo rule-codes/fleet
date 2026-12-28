@@ -67,12 +67,11 @@
         }
 
         private func commit() async throws(Rule::Rule.Error) {
-            let work = try Rule.Application.Sweep.Part.absolute(self.work)
+            let work = try Rule.Application.Conformances.absolute(self.work)
             let push = Rule.Application.Sweep.Push(work: work, site: site)
             await push.authorize()
             let checkouts = "\(work)/readmecheckouts"
             Rule.Application.Sweep.remove(checkouts)
-            try Rule.Application.Compose.make(checkouts)
             defer { Rule.Application.Sweep.remove(checkouts) }
             let message = Self.message(run: run)
             for entry in try Rule.Application.Sweep.Graph.entries(of: work).sorted() where entry.hasPrefix("readme-") && entry.hasSuffix(".jsonl") {

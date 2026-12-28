@@ -22,9 +22,20 @@
         }
 
         static func linked(in text: Swift.String) -> [Self] {
-            text.matches(of: /github\.com\/(?<owner>[A-Za-z0-9_.\-]+)\/(?<name>[A-Za-z0-9_.\-]+)\/issues\/(?<number>[0-9]+)/).map {
-                Self(repository: "\($0.owner)/\($0.name)", number: Swift.String($0.number))
+            var linked: [Self] = []
+            var rest = Swift.Substring(text)
+            while let host = rest.firstRange(of: "github.com/") {
+                rest = rest[host.upperBound...]
+                let parts = rest.split(separator: "/", maxSplits: 3, omittingEmptySubsequences: false)
+                guard parts.count == 4, parts[2] == "issues", parts.prefix(2).allSatisfy(isName) else { continue }
+                let number = parts[3].prefix { $0.isASCII && $0.isNumber }
+                if !number.isEmpty { linked.append(Self(repository: "\(parts[0])/\(parts[1])", number: Swift.String(number))) }
             }
+            return linked
+        }
+
+        private static func isName(_ text: Swift.Substring) -> Swift.Bool {
+            !text.isEmpty && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_.-".contains($0)) }
         }
 
         static func state(of issue: Self) async -> State {

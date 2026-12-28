@@ -44,19 +44,21 @@
             }
         }
 
-        package static func line(repositories: Swift.String, platforms: Swift.String) -> (line: Swift.String?, refused: Swift.String?) {
-            guard repositories.contains(where: { $0 != " " }) else { return (nil, "name at least one repository") }
+        package static func line(repositories: Swift.String, platforms: Swift.String) throws(Rule::Rule.Error) -> Swift.String {
+            guard repositories.contains(where: { $0 != " " }) else { throw .configuration("name at least one repository") }
             let joined = platforms.split(separator: " ").joined(separator: ",")
             guard !Rule::Rule.Sweep.Device.named(joined).isEmpty else {
-                return (nil, "\(platforms) is not some of ios, tvos, watchos and visionos, each once")
+                throw .configuration("\(platforms) is not some of ios, tvos, watchos and visionos, each once")
             }
-            return ("platforms=\(joined)\n", nil)
+            return "platforms=\(joined)\n"
         }
 
         package mutating func run() async throws(Rule::Rule.Error) {
-            let checked = Self.line(repositories: repositories, platforms: platforms)
-            guard let line = checked.line else {
-                Console.Output.error("::error::\(checked.refused ?? "")\n")
+            let line: Swift.String
+            do throws(Rule::Rule.Error) {
+                line = try Self.line(repositories: repositories, platforms: platforms)
+            } catch {
+                Console.Output.error("::error::\(error)\n")
                 Process.Exit.normal(1)
             }
             do throws(Rule::Rule.Error) {

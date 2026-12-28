@@ -61,33 +61,17 @@
             guard let home = Environment.read("HOME") else { throw .configuration("HOME is not set") }
             let name = "swift-\(Rule::Rule.Shader.release)-RELEASE"
             let installed = "\(home)/Library/Developer/Toolchains/\(name).xctoolchain/usr/bin"
-            if Self.isFile("\(installed)/swift") { return installed }
-            for directory in (Environment.read("PATH") ?? "").split(separator: ":") where Self.isFile("\(directory)/swift") {
-                do throws(File.System.Canonical.Error) {
-                    let resolved = try File.System.Canonical.resolve("\(directory)/swift")
-                    if let parent = resolved.parent { return "\(parent)" }
-                } catch {
-                    continue
-                }
+            if File(try Rule.Application.Compose.path("\(installed)/swift")).stat.isFile { return installed }
+            for directory in (Environment.read("PATH") ?? "").split(separator: ":") {
+                let swift = "\(directory)/swift"
+                guard File(try Rule.Application.Compose.path(swift)).stat.isFile else { continue }
+                return Rule.Application.Sweep.Heads.directory(of: "\(try Rule.Application.Rename.resolved(swift))")
             }
             throw .configuration("no toolchain of \(name): neither \(installed) nor a swift on the PATH")
         }
 
-        private static func isFile(_ path: Swift.String) -> Swift.Bool {
-            do throws(File.Path.Error) {
-                return File(try File.Path(path)).stat.isFile
-            } catch {
-                return false
-            }
-        }
-
         private func outcome() throws(Rule::Rule.Error) -> Swift.Int32 {
-            let root: File.Path
-            do throws(File.System.Canonical.Error) {
-                root = try File.System.Canonical.resolve(".")
-            } catch {
-                throw .filesystem("cannot resolve the current directory: \(error)")
-            }
+            let root = try Rule.Application.Rename.resolved(".")
             guard File.Directory(root)[file: File.Path.Component(unchecked: "Package.swift")].stat.isFile else {
                 throw .configuration("run it in a package directory; \(root) has no Package.swift")
             }

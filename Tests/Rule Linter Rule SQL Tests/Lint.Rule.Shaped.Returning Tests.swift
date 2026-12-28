@@ -69,6 +69,9 @@
             "let rows = try Item.fetch.all(db).sorted()",
             "let rows = try Item.update { $0.x = 1 }.returning(\\.id).fetch.all(db).map(\\.self)",
             "func f() throws { let rows = try Item.update { $0.x = 1 }.returning(\\.id).fetch.all(db); print(rows.count) }",
+            "func f() throws { let rows = try Item.update { $0.x = 1 }.returning(\\.id).fetch.all(db); let g = Dictionary(grouping: rows, by: \\.parent); _ = parents.map { g[$0.id] } }",
+            "func f() throws { let g = Dictionary(grouping: try Item.update { $0.x = 1 }.returning(\\.id).fetch.all(db), by: \\.parent); _ = parents.map { g[$0.id] } }",
+            "func f() throws { let rows = try Refusal.database(body: { () throws in try Item.update { $0.x = 1 }.returning(\\.id).fetch.all(db) }).filter { $0 > 1 } }",
         ])
         func `CLEANShaped.Returning`(source: Swift::String) {
             #expect(`Lint.Rule.Shaped.Returning Tests`.findings(source).isEmpty)

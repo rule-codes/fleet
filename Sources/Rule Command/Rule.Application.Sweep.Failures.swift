@@ -52,7 +52,7 @@
                 if let range = line.firstRange(of: start), line[range.upperBound...].contains(" failed") { return true }
             }
             guard let range = line.firstRange(of: " tests, with "), line.contains("Executed ") else { return false }
-            return line[range.upperBound...].first.map { ("1"..."9").contains($0) } ?? false
+            return line[range.upperBound...].prefix(1).contains { "123456789".contains($0) }
         }
 
         package static func lines(_ log: Swift.String) -> [Swift.String] {

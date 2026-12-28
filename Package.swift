@@ -1256,6 +1256,7 @@ let package = Package(
         .testTarget(
             name: "Rule Command Tests",
             dependencies: [
+                .product(name: "Either", package: "either", condition: .when(traits: ["Command"])),
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .product(
                     name: "Standard Library Extensions Test Support",
@@ -1301,6 +1302,8 @@ let package = Package(
                 .target(name: "Rule"),
                 .target(name: "Rule Repository Policy"),
                 .target(name: "Rule Source Policy"),
+                .target(name: "Rule Source Profile"),
+                .target(name: "Source Repair"),
                 .target(name: "Source Report"),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
@@ -1331,7 +1334,6 @@ let linterRuleTargets: [Target] = [
             .target(name: "Rule Definitions"),
             .target(name: "Rule Linter Rule Adapter"),
             .target(name: "Rule"),
-            .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
             .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
             .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
             .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
@@ -1928,6 +1930,7 @@ let linterRuleTargets: [Target] = [
     .target(
         name: "Rule Linter Rule SQL",
         dependencies: [
+            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
             .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
             .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
             .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),

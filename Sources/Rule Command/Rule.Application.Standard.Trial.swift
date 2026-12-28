@@ -123,7 +123,7 @@
                 let passed = Swift.Set(
                     stream.ended.map(\.test).filter { !stream.failed.contains($0) }.map { $0.id.prefix(upTo: $0.id.lastIndex(of: "/") ?? $0.id.endIndex) }
                 )
-                run.passed += own.filter { passed.contains($0[...]) }
+                run.passed += own.filter { passed.contains(Swift.Substring($0)) }
                 let export: JSON
                 do throws(JSON.Error) {
                     export = try JSON.parse(ended.out)

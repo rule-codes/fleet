@@ -48,28 +48,11 @@
         return false
     }
 
-    private func architectureTopLevelTypeOwnerPath(of type: TypeSyntax) -> [Swift::String]? {
-        var path: [Swift::String] = []
-        var current: TypeSyntax? = type
-        while let node = current {
-            if let member = node.as(MemberTypeSyntax.self) {
-                path.insert(member.name.text.filter { $0 != "`" }, at: 0)
-                current = member.baseType
-            } else if let identifier = node.as(IdentifierTypeSyntax.self) {
-                path.insert(identifier.name.text.filter { $0 != "`" }, at: 0)
-                current = nil
-            } else {
-                return nil
-            }
-        }
-        return path
-    }
-
     private func architectureTopLevelTypeOwnerReexportsOwnPath(
         _ type: TypeSyntax,
         package: Swift::String
     ) -> Swift::Bool {
-        guard let path = architectureTopLevelTypeOwnerPath(of: type) else { return false }
+        guard let path = `Standard Type Path`.path(of: type) else { return false }
         return Manifest.concepts(of: Package.Name(_unchecked: package)).contains(Package.Concept(type: path))
     }
 
@@ -77,7 +60,7 @@
         _ type: TypeSyntax,
         package: Swift::String
     ) -> Swift::Bool {
-        guard let path = architectureTopLevelTypeOwnerPath(of: type), path.count > 1, path.last == "Protocol" else {
+        guard let path = `Standard Type Path`.path(of: type), path.last == "Protocol" else {
             return false
         }
         return Manifest.concepts(of: Package.Name(_unchecked: package)).contains(Package.Concept(type: Swift::Array(path.dropLast())))

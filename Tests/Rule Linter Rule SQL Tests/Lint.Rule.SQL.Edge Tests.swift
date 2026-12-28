@@ -168,6 +168,9 @@
             "try Letter.Record.find(id).fetchOne(db)",
             "try Letter.Record.all.fetchAll(db)",
             "try Library.listed(query).fetchAll(db)",
+            "try make().fetchAll(db)",
+            "try rows[0].fetchAll(db)",
+            "try { all }().fetchAll(db)",
         ])
         func `a named statement at an edge is clean`(call: Swift::String) {
             let findings = `Lint.Rule.SQL.Edge Tests`.findings(
@@ -178,6 +181,37 @@
     }
 
     extension `Lint.Rule.SQL.Edge Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("database.read(body: { db in try Letter.all.fetchCount(db) })", 0),
+            ("database.write { _ in } then: { db in try Letter.all.fetchCount(db) }", 0),
+            ("queue.sync(body: { db in try Letter.all.fetchCount(db) })", 1),
+            ("queue.sync { _ in } then: { db in try Letter.all.fetchCount(db) }", 1),
+            ("read { db in try Letter.all.fetchCount(db) }", 1),
+        ])
+        func `a closure in any place of a read or write is an edge, and of no other call`(call: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule.SQL.Edge Tests`.findings("func f() throws { try \(call) }").count == count)
+            #expect(`Lint.Rule.SQL.Edge Tests`.findings("let body = { db in try Letter.all.fetchCount(db) }").count == 1)
+        }
+
+        @Test
+        func `a request is known by its protocol, its function and the number of its parameters`() {
+            for (declaration, count) in [
+                ("struct R: Other { func fetch(_ db: C)", 1), ("struct R { func fetch(_ db: C)", 1), ("struct R: Sendable, FetchKeyRequest { func fetch(_ db: C)", 0),
+                ("struct R: FetchKeyRequest { func fetch(_ db: C, more: Int)", 1), ("struct O: FetchKeyRequest { struct R { func fetch(_ db: C)", 1),
+            ] {
+                let closing = declaration.contains("struct O") ? " } }" : " }"
+                let source = "\(declaration) throws { try Letter.all.fetchCount(db) }\(closing)"
+                #expect(`Lint.Rule.SQL.Edge Tests`.findings(source).count == count, "\(source)")
+            }
+        }
+
+        @Test
+        func `a statement built in the target that holds the SQL is where it belongs`() {
+            let source = "func load(_ database: SQLite.Database) throws { try database.read { db in try Letter.where { $0.isPending }.fetchAll(db) } }"
+            #expect(`Lint.Rule.SQL.Edge Tests`.findings(source, file: "Sources/Noticeboard SQL/Load.swift").isEmpty)
+            #expect(`Lint.Rule.SQL.Edge Tests`.findings(source, file: "Sources/Noticeboard Store/Load.swift").count == 1)
+        }
+
         @Test
         func `a function declared inside a read closure is still at the edge`() {
             let findings = `Lint.Rule.SQL.Edge Tests`.findings(
@@ -227,6 +261,8 @@
             "executor.execute(job)",
             "self.executor.execute(job)",
             "queue.execute(job, priority: .high)",
+            "rows[0].execute(job)",
+            "execute(db)",
         ])
         func `an execute that runs no SQL does not fire`(call: Swift::String) {
             #expect(`Lint.Rule.SQL.Edge Tests`.findings("func f(_ db: SQLite.Connection) throws { try \(call) }").isEmpty)
@@ -238,6 +274,10 @@
             "try statement.execute(db)",
             "try deletion.execute(connection)",
             "try Item.fetchAll(db, sql: text)",
+            "try Page<Item>.pending.execute(db)",
+            "try Page<Item>.fetchAll(store)",
+            "try make()[0].execute(db)",
+            "try Item.open.fetchAll(store)",
         ])
         func `an execution of a statement or on a connection fires`(call: Swift::String) {
             #expect(`Lint.Rule.SQL.Edge Tests`.findings("func f(_ db: SQLite.Connection) throws { \(call) }").count == 1)

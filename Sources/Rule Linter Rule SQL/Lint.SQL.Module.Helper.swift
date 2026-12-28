@@ -20,17 +20,13 @@
     extension Lint.SQL.Module.Helper {
 
         func accepts(_ call: [Swift::String]) -> Swift::Bool {
-            var next = 0
+            let stated = Swift::Array(zip(labels, defaulted))
+            var parameters = stated[...]
             for label in call {
-                while next < labels.count, labels[next] != label, defaulted[next] { next += 1 }
-                guard next < labels.count, labels[next] == label else { return false }
-                next += 1
+                parameters = parameters.drop { $0.0 != label && $0.1 }
+                guard parameters.popFirst()?.0 == label else { return false }
             }
-            while next < labels.count {
-                if !defaulted[next] { return false }
-                next += 1
-            }
-            return true
+            return parameters.allSatisfy(\.1)
         }
     }
 #endif

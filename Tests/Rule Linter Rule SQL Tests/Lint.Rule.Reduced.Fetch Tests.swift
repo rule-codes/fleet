@@ -33,6 +33,11 @@
             "func f() throws { let rows = try Item.fetch.all(db); let g = Dictionary(grouping: rows, by: \\.kind); _ = g[.open] }",
             "func f() throws { let rows = try Item.fetch.all(db); let g = Dictionary(grouping: rows, by: \\.parent); _ = parents.map { g[$0.id] }; _ = g.count }",
             "func f() throws { let rows = try Item.fetch.all(db); let g = Dictionary(grouping: rows) { $0.parent }; _ = parents.map { g[$0.id] } }",
+            "let n = try Item.fetch.all(db).lazy.count",
+            "func f() throws { let rows = try Item.fetch.all(db); let g = Dictionary(grouping: rows, by: \\.parent); _ = g[key: a.id] }",
+            "func f() throws { let rows = try Item.fetch.all(db); let g = Dictionary(grouping: rows, by: \\.parent) }",
+            "func f() throws { let rows = try Item.fetch.all(db); print(rows.max()); print(rows) }",
+            "func f() throws { let rows = try Item.fetch.all(db); print(rows.first { $0.isOpen }); print(rows) }",
         ])
         func `FOUNDReduced.Fetch`(source: Swift::String) {
             #expect(`Lint.Rule.Reduced.Fetch Tests`.findings(source).count == 1)
@@ -49,9 +54,63 @@
             "func f() throws { let changed = try Item.update { $0.x = 1 }.returning(\\.id).fetch.all(db); print(changed.count) }",
             "func f() throws { let rows = try Item.fetch.all(db); let g = Swift.Dictionary(grouping: rows, by: \\.parent); _ = parents.map { Row($0, items: g[$0.id] ?? []) } }",
             "func f() throws { let rows = try Item.fetch.all(db); let g = Dictionary(grouping: rows, by: \\.parent); _ = parents.map { parent in g[parent.id, default: []] } }",
+            "func f() throws { let rows = try Item.fetch.all(db); _ = Other.Dictionary(grouping: rows, by: \\.kind); _ = make()(grouping: rows, by: \\.kind) }",
+            "func f() throws { let rows = try Item.fetch.all(db); _ = Swift.Set(grouping: rows, by: \\.kind); _ = Dictionary(uniqueKeysWithValues: rows) }",
+            "let rows = try .returning(db).fetch.all(db).map(Row.init)",
+            "let rows = try Item.fetch.all(db).lazy",
+            "let rows = [try Item.fetch.all(db)].count",
+            "let n = (try Item.fetch.all(db), 1).count",
+            "func all() throws -> [Item] { let rows = try Item.fetch.all(db); return rows }\nfunc f() throws { _ = try all().count }",
+            "func all() throws -> Int { return try Item.fetch.one(db) }\nfunc f() throws { _ = try all().filter { $0.isOpen } }",
+            "func all() throws { try Item.fetch.all(db); print(1) }\nfunc f() throws { _ = try all().filter { $0.isOpen } }",
+            "func all() -> [Item]\nfunc f() throws { _ = try all().filter { $0.isOpen } }",
+            "func all(_ a: Int) throws -> [Item] { try Item.fetch.all(db, maximum: 9) }\nfunc all(_ b: Kind) throws -> Int { 1 }\nfunc f() throws { _ = try all(1).filter { $0.isOpen } }",
+            "func f() throws { _ = try { try all() }().filter { $0.isOpen } }",
         ])
         func `CLEANReduced.Fetch`(source: Swift::String) {
             #expect(`Lint.Rule.Reduced.Fetch Tests`.findings(source).isEmpty)
+        }
+
+        @Test(arguments: [
+            ("all()", 1), ("all(limit: 1)", 1), ("all(limit: 1, kind: a)", 1), ("all(kind: a)", 1), ("all(other: a)", 0), ("all(kind: a, limit: 1)", 0),
+        ])
+        func `a helper is known by its labels, those with a default left out or not`(call: Swift::String, count: Swift::Int) {
+            let helper = "func all(limit: Int = 9, kind: Kind = .a) throws -> [Item] { try Item.fetch.all(db, maximum: limit) }"
+            #expect(`Lint.Rule.Reduced.Fetch Tests`.findings("\(helper)\nfunc f() throws { _ = try \(call).filter { $0.isOpen } }").count == count)
+        }
+
+        @Test
+        func `a helper that needs an argument is not called without it`() {
+            let helper = "func all(_ kind: Kind, limit: Int) throws -> [Item] { try Item.fetch.all(db, maximum: limit) }"
+            #expect(`Lint.Rule.Reduced.Fetch Tests`.findings("\(helper)\nfunc f() throws { _ = try all(a).filter { $0.isOpen } }").isEmpty)
+        }
+
+        @Test
+        func `a helper in another file of the target is known, and one in a migration or another target is not`() throws {
+            let caller = "func f() throws { _ = try rows().filter { $0.isOpen }; _ = try rows().count; _ = try moved().count; _ = try other().count }"
+            func helper(_ name: Swift::String) -> Swift::String { "func \(name)() throws -> [Item] { try Item.fetch.all(db, maximum: 9) }" }
+            let fixture = try Lint.Source.Fixture(files: [
+                "Sources/Controls Store/Store.swift": caller,
+                "Sources/Controls Store/Rows.swift": helper("rows"),
+                "Sources/Controls Store/Migration.swift": helper("moved"),
+                "Sources/Controls/Other.swift": helper("other"),
+            ])
+            for _ in 1...2 {
+                let findings = Lint.Rule.`reduced fetch`.observe(fixture.parsed("Sources/Controls Store/Store.swift"), .warning).findings
+                #expect(findings.count == 2)
+            }
+            #expect(Lint.SQL.Module.cached(directory: "").helpers.isEmpty)
+        }
+
+        @Test
+        func `a target's helpers are read from disk once`() throws {
+            let folder: Swift::String
+            do {
+                let fixture = try Lint.Source.Fixture(files: ["Sources/A/A.swift": "func rows() throws -> [Item] { try Item.fetch.all(db) }"])
+                folder = fixture.root + "/Sources/A"
+                #expect(Lint.SQL.Module.cached(directory: folder).helpers.keys.contains("rows"))
+            }
+            #expect(Lint.SQL.Module.cached(directory: folder).helpers.keys.contains("rows"))
         }
     }
 #endif

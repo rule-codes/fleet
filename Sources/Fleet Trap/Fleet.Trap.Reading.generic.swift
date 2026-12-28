@@ -102,7 +102,9 @@
                 facts.forget((receivers + arguments).filter { $0.kind == "inout_expr" }.reduce(into: []) { $0.formUnion(changed($1)) })
                 return known
             }
-            if Fleet.Trap.Standard.synchronized(usr, name) || Fleet.Trap.Standard.syntax(usr, name) || Fleet.Trap.Standard.data(usr, name, labels) {
+            if Fleet.Trap.Standard.synchronized(usr, name) || Fleet.Trap.Standard.syntax(usr, name) || Fleet.Trap.Standard.data(usr, name, labels)
+                || Fleet.Trap.Standard.outside(usr) || index.shims.contains(usr)
+            {
                 return Fleet.Trap.Interval.of(type: node.type)
             }
             guard Fleet.Trap.Standard.declares(usr) else {
@@ -170,6 +172,19 @@
             if let read = pointer(node, name, arguments, labels, values, receivers.first, facts) { return read ?? type }
             if name == "init" { return initialize(node, arguments, labels, values, &facts) }
             if name == "insert", labels == ["", "at"], arguments.last.flatMap(Self.literal) == .exactly(0) { return type }
+            if name == "remove", labels == ["at"], let collection = receivers.first.flatMap({ searched($0, facts) }),
+                within(arguments[0], values[0], collection, slice: receivers[0].type.hasPrefix("$ss10ArraySliceV"), facts)
+            {
+                return type
+            }
+            if let place = Fleet.Trap.Standard.counted(name, labels) {
+                if let count = values[place], count.low >= 0, count.high <= Fleet.Trap.Interval.bound || !name.hasPrefix("with") { return type }
+                let below = (values[place]?.low ?? -1) < 0
+                let reason = below ? "a count may be negative" : "the count may be more than memory holds"
+                add(.precondition, node, reason, shown: below ? negative(arguments[place], facts) : nil)
+                for argument in arguments { test(argument, &facts) }
+                return type
+            }
             if labels.contains("at") {
                 let position = arguments[labels.firstIndex(of: "at") ?? 0]
                 let shown = receivers.first.flatMap { base in writing(base) { $0.missing(base, position, facts) } }

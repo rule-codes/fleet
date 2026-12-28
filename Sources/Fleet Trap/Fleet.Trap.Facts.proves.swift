@@ -38,6 +38,12 @@
             return seen
         }
 
+        func beneath(_ key: Swift.String) -> Swift.Set<Swift.String> {
+            var keys = Swift.Set(below.keys).union(atMost.keys)
+            for high in above(key).union(keys) where high.hasSuffix(".endIndex") { keys.insert("\(high.dropLast(".endIndex".count)).startIndex") }
+            return keys.filter { $0 != key && !$0.hasPrefix("\(key).") && !$0.hasPrefix("\(key)+") && !$0.hasPrefix("\(key)-") && isAtMost($0, key) }
+        }
+
         mutating func take(_ relation: Fleet.Trap.Relation) {
             let whole = Fleet.Trap.Interval(.min, .max)
             switch relation {

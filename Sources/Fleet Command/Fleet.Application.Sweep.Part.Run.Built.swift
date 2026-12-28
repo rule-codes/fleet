@@ -32,6 +32,7 @@
             let log = "\(logs)/compose.log"
             var run: (status: Process.Status, text: Swift.String)
             var outages: [Sweep::Sweep.Attempt] = []
+            var traces: [Swift.String] = []
             for file in ["results", "crashes", "compile"] { Fleet.Application.Sweep.remove("\(composed)/\(file).jsonl") }
             if let listing {
                 try Fleet.Application.Compose.make(composed)
@@ -41,6 +42,7 @@
                 run = try await tool.run(
                     [rule, "codes", "compose"] + arguments
                         + ["--build", "--platform", platform, "--configuration", command.configuration, "--rounds", "\(command.rounds)", "--weigh", "--into", composed]
+                        + (command.traced ? ["--trace"] : [])
                         + (Self.jobs(after: outages).map { ["--jobs", "\($0)"] } ?? []),
                     shown: "rule codes compose --build (\(plan.members.count - removed.count) repositories)",
                     in: File.Directory(try Fleet.Application.Compose.path(work)),
@@ -49,6 +51,7 @@
                     silence: .seconds(command.silence),
                     watching: "\(composed)/logs"
                 )
+                if command.traced { traces += Self.keep(tracesOf: composed, attempt: outages.count + 1, in: logs) }
                 guard let outage = Self.outage(run, verdicts: try Fleet.Application.Sweep.lines("\(composed)/results.jsonl")) else { break }
                 outages.append(outage)
                 guard outages.count < Fleet::Fleet.Sweep.Outage.most, remaining > least else { break }
@@ -70,6 +73,7 @@
             }
             let rounds = Fleet.Application.Fork.Surface.entries(of: "\(composed)/logs").count { $0.hasPrefix("build-") && $0.hasSuffix(".log") }
             let seconds = Swift.Int((Swift.ContinuousClock.now - started).components.seconds)
+            if command.traced { Self.read(traces, in: logs) }
             let last = Swift.String(run.text.split(separator: "\n").suffix(1).joined().prefix(400))
             if case .signaled = run.status, Self.silent(run.text) {
                 let line = Self.lastBuildLine(in: "\(composed)/logs") ?? last

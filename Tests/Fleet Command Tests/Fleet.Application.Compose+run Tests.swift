@@ -94,6 +94,8 @@
                 (["--xcodebuild"], "--xcodebuild goes with --build"),
                 (["--weigh"], "--weigh goes with --build, without --xcodebuild"),
                 (["--weigh", "--build", "--xcodebuild"], "--weigh goes with --build, without --xcodebuild"),
+                (["--trace"], "--trace goes with --build, without --xcodebuild"),
+                (["--trace", "--build", "--xcodebuild"], "--trace goes with --build, without --xcodebuild"),
                 (["--with-tests", "gone"], "--with-tests names gone, which the list of repositories does not"),
             ])
             func `an option that does not fit is refused with exit status 2`(options: [Swift.String], said: Swift.String) async throws {
@@ -462,6 +464,9 @@
                 _ = try await fleet.stage.run("compose", "log", "--build", "--without-traits", "log")
                 _ = try await fleet.stage.run("compose", "log", "--build", "--default-traits")
                 #expect(try fleet.builds.filter { $0.contains("--enable-all-traits") }.count == 3)
+                try await fleet.swift("exit 0")
+                _ = try await fleet.stage.run("compose", "log", "--build", "--trace")
+                #expect(try fleet.builds.last?.hasSuffix(" -c debug --experimental-trace-events-file \(fleet.stage.root)/composition/traces/trace-4.events") == true)
             }
 
             @Test
@@ -506,6 +511,37 @@
                 #expect(try fleet.results.contains { $0.hasPrefix("alpha-more excepted: alpha also declares its target") })
                 #expect(try await written("--build", "--default-traits") == defaults)
                 #expect(try await written("--build", "--deprecations-as-warnings") == lenient)
+            }
+
+            @Test
+            func `--trace gives each swift build a file of its own`() async throws {
+                let fleet = try Repositories.made()
+                try fleet.package("alpha")
+                try fleet.package("beta")
+                try fleet.stage.write("old", to: "composition/traces/trace-9.events")
+                try await fleet.swift(
+                    """
+                    for word; do last=$word; done
+                    echo "$2" > "$last"
+                    [ -e again ] || { : > again; fails beta "Tests/Beta Tests/A.swift" torn; }
+                    """
+                )
+                _ = try await fleet.stage.run("compose", "alpha", "beta", "--build", "--trace", exit: 1)
+                let folder = "\(fleet.stage.root)/composition/traces"
+                #expect(try fleet.builds == (1...2).map { "swift build --build-tests -c debug --experimental-trace-events-file \(folder)/trace-\($0).events" })
+                #expect(try Fleet.Application.Sweep.Graph.entries(of: folder).sorted() == ["trace-1.events", "trace-2.events"])
+                #expect(try fleet.stage.text("composition/traces/trace-1.events") == "--build-tests\n")
+            }
+
+            @Test
+            func `a trace that cannot be written is left out, and the build goes on`() async throws {
+                let fleet = try Repositories.made()
+                try fleet.package("alpha")
+                try await fleet.swift(#"rm -rf traces; : > traces; [ -e again ] || { : > again; fails alpha "Tests/Alpha Tests/A.swift" torn; }"#)
+                let ended = try await fleet.stage.run("compose", "alpha", "--build", "--trace", exit: 1)
+                #expect(ended.out.contains("the trace of build 2 is left out: "))
+                #expect(try fleet.builds.last == "swift build --build-tests -c debug")
+                #expect(try fleet.results == ["alpha red: its tests do not compile: alpha/Tests/Alpha Tests/A.swift:1:1: error: torn"])
             }
 
             @Test

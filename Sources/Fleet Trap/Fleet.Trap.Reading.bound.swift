@@ -5,8 +5,11 @@
         mutating func block(_ node: Fleet.Trap.Node, _ facts: inout Fleet.Trap.Facts) {
             for element in node.all("elements") {
                 let changes = lasting(element)
+                let steps = assigned.count
                 value(element, &facts)
-                let assigns = element.kind == "assign_expr" || element.kind == "binary_expr" || element.kind == "pattern_binding_decl"
+                let walks = element.kind == "call_expr" && Self.callee(element)?.reference?.name == "formIndex" && assigned.count == steps + 1
+                let settled = ["assign_expr", "binary_expr", "pattern_binding_decl", "while_stmt", "repeat_while_stmt"]
+                let assigns = walks || settled.contains(element.kind)
                 if !assigns { keep(&facts, across: element, changes) }
                 if element.kind == "pattern_binding_decl" { facts.forget(changes) }
                 if element.kind == "binary_expr", let last = Self.arguments(element).last { facts.forget(changed(last)) }
@@ -214,26 +217,26 @@
             return all
         }
 
-        private mutating func invariants(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> [(name: Swift.String, bound: Swift.String)] {
+        private mutating func invariants(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> [(name: Swift.String, bound: Swift.String, above: Swift.Bool)] {
             let changes = changed(node)
-            var kept: [(name: Swift.String, bound: Swift.String)] = []
+            func steady(_ bound: Swift.String) -> Swift.Bool { !changes.contains { bound == $0 || ["\($0).", "\($0)+", "\($0)-"].contains(where: bound.hasPrefix) } }
+            var kept: [(name: Swift.String, bound: Swift.String, above: Swift.Bool)] = []
             for name in changes {
-                for bound in bounds(named: name, facts) where !changes.contains(where: { bound == $0 || bound.hasPrefix("\($0).") }) {
-                    kept.append((name, bound))
-                }
+                for bound in bounds(named: name, facts) where steady(bound) { kept.append((name, bound, true)) }
+                for bound in facts.beneath(name) where steady(bound) && !bound.contains("()") { kept.append((name, bound, false)) }
             }
+            let count = Self.writes(node)
             while !kept.isEmpty {
                 var trial = self
                 trial.assigned = []
                 var inside = facts
                 trial.keep(&inside, across: node, changes)
-                for fact in kept { inside.set(fact.name, atMost: fact.bound) }
+                Self.hold(kept, &inside)
                 trial.round(node, &inside)
                 let written = Swift.Dictionary(grouping: trial.assigned, by: \.name)
-                let count = Self.writes(node)
                 let holding = kept.filter { fact in
                     let assigned = written[fact.name] ?? []
-                    return assigned.count == count[fact.name] && assigned.allSatisfy { $0.atMost.contains(fact.bound) }
+                    return assigned.count == count[fact.name] && assigned.allSatisfy { (fact.above ? $0.atMost : $0.atLeast).contains(fact.bound) }
                 }
                 if holding.count == kept.count { return kept }
                 kept = holding
@@ -241,8 +244,14 @@
             return []
         }
 
+        private static func hold(_ kept: [(name: Swift.String, bound: Swift.String, above: Swift.Bool)], _ facts: inout Fleet.Trap.Facts) {
+            for fact in kept {
+                if fact.above { facts.set(fact.name, atMost: fact.bound) } else { facts.set(fact.bound, atMost: fact.name) }
+            }
+        }
+
         private func bounds(named name: Swift.String, _ facts: Fleet.Trap.Facts) -> Swift.Set<Swift.String> {
-            (facts.atMost[name] ?? []).union(facts.below[name] ?? []).filter { $0.hasSuffix(".endIndex") }
+            facts.above(name).filter { $0 != name && $0.hasSuffix(".endIndex") }
         }
 
         private static func writes(_ node: Fleet.Trap.Node) -> [Swift.String: Swift.Int] {
@@ -266,7 +275,7 @@
                 facts.atMost.filter { $0.key.hasSuffix(".startIndex") && $0.value.contains(name) }.map { (low: $0.key, name: name) }
             }
             keep(&facts, across: node, changed(node))
-            for fact in kept { facts.set(fact.name, atMost: fact.bound) }
+            Self.hold(kept, &facts)
             for fact in lows where facts.untouched(fact.low) { facts.set(fact.low, atMost: fact.name) }
             round(node, &facts)
         }
@@ -434,13 +443,16 @@
                     continue
                 }
                 let known = initial.map { bounds(of: $0, facts) }
-                let same = initial.flatMap { index.numeric($0.type) || Self.abstract($0.type) || Fleet.Trap.Interval.of(type: $0.type) != nil ? key($0, facts) : nil }
+                let start = initial.flatMap { preceding($0, facts)?.start }
+                let edge = initial.map(Self.bare).flatMap { $0.kind == "member_ref_expr" ? $0.reference?.name : nil }.map { $0 == "startIndex" || $0 == "endIndex" } ?? false
+                let same = initial.flatMap { edge || index.numeric($0.type) || Self.abstract($0.type) || Fleet.Trap.Interval.of(type: $0.type) != nil ? key($0, facts) : nil }
                 facts.forget([name], fresh: true)
                 facts.shadow([name])
                 if let initial, !changing.contains(name), Self.plain(initial), !Fleet.Trap.Facts.uses(initial, name) { facts.made[name] = initial }
                 if let values { facts.ranges[name] = values }
                 guard let initial else { continue }
                 if let known { take(known, for: name, &facts) }
+                if let start, !start.hasPrefix("\(name).") { facts.set(start, atMost: name) }
                 if let same, Swift.Int128(same) == nil, same != name, !same.hasPrefix("\(name)."), !same.contains("+"), !same.contains("-") {
                     facts.set(name, atMost: same)
                     facts.set(same, atMost: name)
@@ -463,6 +475,14 @@
                     facts.ranges[spelled] = facts.ranges[spelled] ?? .count
                 }
             }
+        }
+
+        private func risen(_ name: Swift.String, _ source: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Set<Swift.String> {
+            let bare = Self.bare(source)
+            guard Self.callee(bare)?.reference?.name == "index", Self.labels(bare) == ["after"], Fleet.Trap.Standard.declares(Self.callee(bare)?.reference?.usr ?? ""),
+                Self.arguments(bare).first.flatMap({ key($0, facts) }) == name
+            else { return [] }
+            return facts.beneath(name)
         }
 
         private func take(
@@ -490,9 +510,17 @@
             found = Swift.Array(found.prefix(before)) + found.dropFirst(before).filter { $0.kind != .unowned || $0.start != target.start }
             guard let name = key(target, facts) else { return }
             let known = bounds(of: source, facts)
-            facts.forget(changed(node))
+            let plain = Self.bare(source).kind == "declref_expr" ? key(source, facts) : nil
+            let start = preceding(source, facts)?.start
+            let lows = plain.map { facts.beneath($0).union([$0]) } ?? start.map { [$0] } ?? risen(name, source, facts)
+            let gone = changed(node)
+            facts.forget(gone)
             take(known, for: name, &facts)
-            if Self.bare(target).kind == "declref_expr" { assigned.append((name, known.atMost.union(known.below))) }
+            if Self.bare(target).kind == "declref_expr" {
+                let kept = lows.filter { low in Swift.Int128(low) == nil && !gone.contains { low == $0 || ["\($0).", "\($0)+", "\($0)-"].contains(where: low.hasPrefix) } }
+                for low in kept { facts.set(low, atMost: name) }
+                assigned.append((name, known.atMost.union(known.below), kept))
+            }
             if ["declref_expr", "member_ref_expr"].contains(Self.bare(target).kind), let values { facts.ranges[name] = values }
             kept(node, target, source, facts)
         }

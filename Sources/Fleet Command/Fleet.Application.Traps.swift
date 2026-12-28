@@ -209,7 +209,17 @@
             if !unread.isEmpty {
                 Console.Output.error("rule codes traps: not read, the compiler printed no tree: \(unread.joined(separator: ", "))\n")
             }
-            return (.init(name: invocation.module, package: Package(root: base).name, own: own, files: files), package, unread)
+            let shims = try Self.shims(below: base)
+            return (.init(name: invocation.module, package: Package(root: base).name, own: own, files: files, shims: shims), package, unread)
+        }
+
+        static func shims(below base: Swift.String) throws(Fleet::Fleet.Error) -> Swift.Set<Swift.String> {
+            var headers: [(name: Swift.String, text: Swift.String)] = []
+            for header in try Fleet.Application.Allocations.files(under: "\(base)/Sources", where: { $0.hasSuffix(".h") }) {
+                let name = header.split(separator: "/").last.map(Swift.String.init) ?? header
+                headers.append((name, try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(header))))
+            }
+            return Fleet::Fleet.Trap.Shim.total(in: headers)
         }
 
         static func relative(_ path: Swift.String, to root: Swift.String) -> Swift.String {

@@ -44,6 +44,7 @@
             package var loops: Swift.Bool = false
             package var inventory: Swift.String = ""
             package var weighed: Swift.Bool = false
+            package var traced: Swift.Bool = false
             package var mirrors: File.Path? = nil
         }
     }
@@ -222,6 +223,11 @@
                     name: .long(.literal("weigh")),
                     help: .init(abstract: "With --build, write compile.jsonl into the directory: the compiler's own CPU milliseconds for each module, by repository.")
                 )
+                Command::Command.Flag(
+                    \.traced,
+                    name: .long(.literal("trace")),
+                    help: .init(abstract: "With --build, write SwiftPM's timeline of each swift build to traces/trace-<number>.events in the directory, in Trace Event Format.")
+                )
                 Command::Command.Positional<Self, Swift.String>.Many(
                     \.repositories,
                     name: "repositories",
@@ -242,6 +248,7 @@
                 guard !(test && build) else { throw .configuration("--test and --build: --test builds already") }
                 guard !xcodebuild || build else { throw .configuration("--xcodebuild goes with --build") }
                 guard !weighed || (build && !xcodebuild) else { throw .configuration("--weigh goes with --build, without --xcodebuild") }
+                guard !traced || (build && !xcodebuild) else { throw .configuration("--trace goes with --build, without --xcodebuild") }
                 #if !os(macOS)
                     guard !xcodebuild else { throw .configuration("--xcodebuild needs macOS") }
                 #endif

@@ -29,6 +29,7 @@
             let rounds = Swift.max(self.rounds ?? 16, 1)
             var layered = false
             if weighed { _ = await weights(in: directory, into: &build) }
+            if traced { Fleet.Application.Sweep.remove(Self.traces(in: directory)) }
             for round in 1...rounds {
                 let kept = build.kept(members)
                 guard !kept.isEmpty else { return build }
@@ -134,7 +135,7 @@
                     guard case .library = product.kind else { continue }
                     let run = try await swift(
                         ["build", "--enable-all-traits", "--product", "\(product.name)", "--scratch-path", "\(directory.path)/every-trait/\(member.name)"]
-                            + configurationArguments + jobsArguments,
+                            + configurationArguments + jobsArguments + tracing(build.runs + 1, in: directory),
                         in: package,
                         log: "\(logs)/every-trait-\(member.name).log"
                     )
@@ -211,7 +212,11 @@
             let run =
                 try await xcodebuild
                 ? self.xcode(in: directory, log: log)
-                : swift(["build"] + part + configurationArguments + jobsArguments + weighing(in: directory), in: directory, log: log)
+                : swift(
+                    ["build"] + part + configurationArguments + jobsArguments + weighing(in: directory) + tracing(build.runs + 1, in: directory),
+                    in: directory,
+                    log: log
+                )
             build.runs += 1
             if weighed { build.weigh(await weights(in: directory, into: &build)) }
             return run
@@ -226,6 +231,21 @@
         }
 
         private static func statistics(in directory: File.Directory) -> Swift.String { "\(directory.path)/statistics" }
+
+        private static func traces(in directory: File.Directory) -> Swift.String { "\(directory.path)/traces" }
+
+        private func tracing(_ run: Swift.Int, in directory: File.Directory) -> [Swift.String] {
+            guard traced else { return [] }
+            let file = "\(Self.traces(in: directory))/trace-\(run).events"
+            do throws(Fleet::Fleet.Error) {
+                try Self.make(Self.traces(in: directory))
+                try Self.write("", at: file)
+                return ["--experimental-trace-events-file", file]
+            } catch {
+                print("the trace of build \(run) is left out: \(error)")
+                return []
+            }
+        }
 
         private func weights(in directory: File.Directory, into build: inout Build) async -> [Fleet::Fleet.Composition.Weight] {
             Self.measured(in: Self.statistics(in: directory), counted: &build.counted)

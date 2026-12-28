@@ -131,10 +131,10 @@
         }
 
         static func said(_ unmeasured: [Rule::Rule.Fork.Eval.Unmeasured]) -> Swift.String {
-            var said: Swift.Set<Swift.String> = []
+            var left = Swift.Dictionary(grouping: unmeasured, by: \.reason)
             return unmeasured.compactMap { one in
-                guard said.insert(one.reason).inserted else { return nil }
-                let more = unmeasured.filter { $0.reason == one.reason }.dropFirst().count
+                guard let same = left.removeValue(forKey: one.reason) else { return nil }
+                let more = same.dropFirst().count
                 return "\(one.suite)\(more > 0 ? " and \(more) more" : ""): \(one.reason)"
             }
             .joined(separator: "; ")

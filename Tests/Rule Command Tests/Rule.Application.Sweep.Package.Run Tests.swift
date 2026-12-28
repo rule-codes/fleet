@@ -103,7 +103,7 @@
                     }
                 }
 
-                @Test
+                @Test(.timeLimit(.minutes(5)))
                 func `a scratch folder whose removal fails is passed over`() throws {
                     let stage = try Rule.Application.Stage()
                     try Rule.Application.Compose.make("\(stage.root)/s")
@@ -242,7 +242,11 @@
                 func `a fork's tests are read from its event stream or its reports, and those that did not pass are named`() async throws {
                     var fleet = try Fleet()
                     let report = #"<testsuite><testcase classname="P.A" name="b()"><failure message="no"/></testcase></testsuite>"#
-                    try await fleet.add("reported", owner: "rule-forks", answers: ["test": "echo '\(report)' > \"${xunit%.xml}-swift-testing.xml\"; echo '✘ Test b() failed after 0.1 seconds with 1 issue.'; exit 1"])
+                    try await fleet.add(
+                        "reported",
+                        owner: "rule-forks",
+                        answers: ["test": "echo '\(report)' > \"${xunit%.xml}-swift-testing.xml\"; echo '✘ Test b() failed after 0.1 seconds with 1 issue.'; exit 1"]
+                    )
                     try await fleet.add("streamed", owner: "rule-forks", answers: ["test": "cat \"$TMPDIR/events\" > \"$events\"; \(Fleet.passed)"])
                     try await fleet.add(
                         "ended",
@@ -418,6 +422,13 @@
                     #expect(results["first"]?.state == .green)
                     for name in ["second", "third"] { #expect(results[name]?.detail.hasPrefix("the group stopped: ") == true) }
                     #expect(ended.err.hasPrefix("rule codes sweep package: "))
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a group without a package writes no result`() async throws {
+                    let fleet = try Fleet()
+                    #expect(try await fleet.sweep("windows").out == "results: \n")
+                    #expect(try fleet.stage.text("work/results-g.jsonl").isEmpty)
                 }
 
                 @Test(.timeLimit(.minutes(5)))

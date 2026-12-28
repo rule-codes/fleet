@@ -14,7 +14,7 @@
             #expect(Eval.name(of: "https://github.com/a/swift-m.git") == "swift-m")
             #expect(Eval.name(of: "https://github.com/a/m") == "m")
             #expect(Eval.name(of: "m") == "m")
-            #expect(Eval.name(of: "") == "")
+            #expect(Eval.name(of: "").isEmpty)
         }
 
         @Test
@@ -185,7 +185,7 @@
                 }
                 try stage.write(Measured.library, to: "Benchmarks/Package.swift")
                 let folders = Eval.Sides.packages(of: stage.root)
-                #expect(folders.first == "")
+                #expect(folders.first?.isEmpty == true)
                 #expect(Swift.Set(folders) == ["", "Benchmarks", "Benchmarks/a", "Benchmarks/a/b", "MyBenchmark"])
                 #expect(Swift.Set(Eval.Sides.folders(of: stage.root)) == ["", "Benchmarks/a", "Benchmarks/a/b", "MyBenchmark"])
             }

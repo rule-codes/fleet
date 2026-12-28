@@ -649,8 +649,9 @@
             }
             let seconds = Swift.Int((Swift.ContinuousClock.now - started).components.seconds)
             let timing = Sweep::Sweep.Timing(part: plan.id, seconds: Cardinal(UInt(clamping: seconds))).json.serialize() + "\n"
+            let measured = Swift.Dictionary(grouping: results, by: \.platform)
             for folder in try folders() {
-                let lines = results.filter { $0.platform == folder.platform }.map { $0.json.serialize() + "\n" }.joined()
+                let lines = measured[folder.platform, default: []].map { $0.json.serialize() + "\n" }.joined()
                 for suffix in ["", "-\(plan.id)"] {
                     try Rule.Application.Compose.write(timing, at: "\(folder.path)/timing\(suffix).json")
                     try Rule.Application.Compose.write(lines, at: "\(folder.path)/results\(suffix).jsonl")

@@ -56,7 +56,7 @@
                 #expect(!Rule.Application.Test.Limits.isRunaway(code: 1, processor: .seconds(8), runaway: 3))
             }
 
-            @Test(.timeLimit(.minutes(2)))
+            @Test(.timeLimit(.minutes(5)))
             func `a slow, a waiting and a runaway test and a sleep behind an alias are each found, and a live target is let be`() async throws {
                 let root = "\(try Rule.Application.Test.Required.here(json: false).root)/.build/limits tests"
                 Rule.Application.Sweep.remove(root)

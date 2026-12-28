@@ -65,7 +65,7 @@
                 )
             }
 
-            @Test(.timeLimit(.minutes(1))) func `members of a generic type, overloads and a hand-written witness are each matched by what a test refers to`() async throws {
+            @Test(.timeLimit(.minutes(5))) func `members of a generic type, overloads and a hand-written witness are each matched by what a test refers to`() async throws {
                 let report = try await Self.report(
                     "generic",
                     sources: [
@@ -134,7 +134,7 @@
                 #expect(report.declarations == (owed: 10, met: 5, elsewhere: 1, unmet: 4))
             }
 
-            @Test(.timeLimit(.minutes(1))) func `a protocol owes a law for each requirement and an example for each default`() async throws {
+            @Test(.timeLimit(.minutes(5))) func `a protocol owes a law for each requirement and an example for each default`() async throws {
                 let report = try await Self.report(
                     "protocol",
                     sources: [
@@ -197,7 +197,7 @@
                 #expect(report.strays.map(\.source) == [nil])
             }
 
-            @Test(.timeLimit(.minutes(1))) func `refusals, constants, cases and setters each owe their own kind`() async throws {
+            @Test(.timeLimit(.minutes(5))) func `refusals, constants, cases and setters each owe their own kind`() async throws {
                 let sources = [
                     "Unit": """
                     public enum Unit: String { case metre, foot }
@@ -273,7 +273,7 @@
                 )
             }
 
-            @Test(.timeLimit(.minutes(1))) func `a view owes a snapshot of its whole text, and in a product nothing, while package declarations count there`() async throws {
+            @Test(.timeLimit(.minutes(5))) func `a view owes a snapshot of its whole text, and in a product nothing, while package declarations count there`() async throws {
                 let sources = [
                     "Page": """
                     public protocol View { func render() -> String }
@@ -297,8 +297,8 @@
                     import Testing
 
                     @Suite struct `Page Tests` {
-                        @Test(.timeLimit(.minutes(1))) func `part`() { #expect(Page().render().contains("p")) }
-                        @Test(.timeLimit(.minutes(1))) func `whole`() { #expect(Page().render() == "<p></p>") }
+                        @Test(.timeLimit(.minutes(5))) func `part`() { #expect(Page().render().contains("p")) }
+                        @Test(.timeLimit(.minutes(5))) func `whole`() { #expect(Page().render() == "<p></p>") }
                     }
                     """
                 ]

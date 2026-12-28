@@ -41,9 +41,9 @@
             else { return false }
             let taken = line[line.index(after: open)..<close].split(separator: ",").map(words)
             guard words(line[..<open]).dropLast().last.map(numbers.contains) ?? false, !line[..<brace].contains("*"),
-                taken.allSatisfy({ ($0.count == 2 || $0.count == 3 && $0[0] == "long") && numbers.contains($0[$0.count - 2]) })
+                taken.allSatisfy({ ($0.count == 2 || $0.count == 3 && $0[0] == "long") && $0.dropLast().last.map(numbers.contains) ?? false })
             else { return false }
-            let given = taken.map { $0[$0.count - 1] }.joined(separator: ",")
+            let given = taken.compactMap(\.last).joined(separator: ",")
             return builtins.contains { builtin in
                 ["", "f", "l"].contains { written.hasSuffix("{return__builtin_\(builtin)\($0)(\(given));}") }
             }

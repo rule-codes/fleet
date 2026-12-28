@@ -20,8 +20,11 @@
             var clause: Swift.Int?
             var guards: [Swift.String] = []
 
-            init(file: Path::Path, viewMode: SyntaxTreeViewMode) {
+            let traits: Swift.Set<Swift.String>
+
+            init(file: Path::Path, traits: Swift.Set<Swift.String>, viewMode: SyntaxTreeViewMode) {
                 self.file = file
+                self.traits = traits
                 super.init(viewMode: viewMode)
             }
 
@@ -63,7 +66,7 @@
                         frozen: attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "frozen" },
                         parameters: parameters,
                         inhabited: kind == .struct || items.contains { $0.is(EnumCaseDeclSyntax.self) },
-                        condition: conditions.isEmpty ? nil : conditions.joined(separator: " && "),
+                        condition: Self.condition(conditions),
                         clause: self.clause,
                         nested: guards.isEmpty ? nil : guards.joined(separator: " && "),
                         holdsWeakly: Self.holdsWeakly(items),
@@ -184,9 +187,10 @@
                     }
                     if let written { refused.append("!(\(written))") }
                     let compact = written.map { $0.filter { !$0.isWhitespace } }
-                    let platform = written.flatMap { Fleet.Counted.Declaration.isPlatform($0) ? $0 : nil }
+                    let untraited = written.flatMap { Fleet.Counted.Declaration.isPlatform($0) ? $0 : nil }
+                    let platform = untraited ?? written.flatMap(enabled)
                     defer { if let platform { earlier.append("!(\(platform))") } }
-                    if let compact, platform == nil, !compact.contains("hasFeature(") { traited = true }
+                    if let compact, untraited == nil, !compact.contains("hasFeature(") { traited = true }
                     if compact == "hasFeature(Embedded)" { continue }
                     if !embeddedOnly {
                         let saved = conditions
@@ -197,6 +201,17 @@
                     if compact == "!hasFeature(Embedded)" { embeddedOnly = true }
                 }
                 return .skipChildren
+            }
+
+            private func enabled(_ condition: Swift.String) -> Swift.String? {
+                guard !traits.isEmpty else { return nil }
+                let rewritten = Fleet.Counted.Declaration.enabled(condition, by: traits)
+                return Fleet.Counted.Declaration.isPlatform(rewritten, literals: true) ? rewritten : nil
+            }
+
+            static func condition(_ terms: [Swift.String]) -> Swift.String? {
+                let joined = terms.joined(separator: " && ")
+                return terms.isEmpty || Fleet.Counted.Declaration.holds(joined) == true ? nil : joined
             }
 
             static func requirements(_ generics: GenericParameterClauseSyntax?, where clause: GenericWhereClauseSyntax?) -> [Swift.String] {

@@ -138,6 +138,12 @@
         }
     }
 
+    extension Fleet.Counted.Declaration {
+        package static func enabled(_ condition: Swift.String, by traits: Swift.Set<Swift.String>) -> Swift.String {
+            Enabled(traits).rewrite(Parser.parse(source: condition)).description
+        }
+    }
+
     private final class Enabled: SyntaxRewriter {
         let traits: Swift.Set<Swift.String>
 

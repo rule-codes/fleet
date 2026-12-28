@@ -51,8 +51,8 @@
     }
 
     extension Fleet.Conformance.Reading {
-        package init(_ text: Swift.String, file: Path::Path) {
-            let reader = Fleet.Conformance.Reader(file: file, viewMode: .sourceAccurate)
+        package init(_ text: Swift.String, file: Path::Path, traits: Swift.Set<Swift.String> = []) {
+            let reader = Fleet.Conformance.Reader(file: file, traits: traits, viewMode: .sourceAccurate)
             reader.walk(Parser.parse(source: text))
             self = reader.reading
         }

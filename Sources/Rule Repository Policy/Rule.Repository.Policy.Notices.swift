@@ -34,7 +34,7 @@
                 }
             }
             return evidence.keys.sorted().flatMap { root in
-                let notice = [root + file, file].lazy.filter { paths.contains($0) }.first.map { read($0, contents) } ?? ""
+                let notice = [root + file, file].first(where: paths.contains).map { read($0, contents) } ?? ""
                 return Rule.Repository.Policy.Body.all.compactMap { body -> Rule.Repository.Policy.Index.Finding? in
                     guard let found = evidence[root]?[body], !notice.contains(body.marker) else { return nil }
                     let text = body.notice == nil ? "whose text rule.codes has not read, at \(body.address)" : "read at \(body.address)"

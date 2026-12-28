@@ -18,7 +18,7 @@
             let quoted = Rule.Repository.Policy.Prose.paragraphs(of: text).flatMap { paragraph -> [Swift.Substring] in
                 if paragraph.hasPrefix(">") { return [paragraph[...]] }
                 let pieces: [Swift.Substring] = paragraph.split(separator: "\"", omittingEmptySubsequences: false)
-                let straight = Swift.stride(from: 1, to: pieces.count - 1, by: 2).map { pieces[$0] }
+                let straight = pieces.dropLast().enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element)
                 let opened: [Swift.Substring] = paragraph.split(separator: "“", omittingEmptySubsequences: false)
                 let curly = opened.dropFirst().compactMap { after -> Swift.Substring? in
                     after.firstIndex(of: "”").map { after[..<$0] }

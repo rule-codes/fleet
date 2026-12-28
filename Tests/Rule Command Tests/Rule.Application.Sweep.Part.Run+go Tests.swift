@@ -165,6 +165,57 @@
         }
 
         @Test
+        func `a part without the time for a build, or for its halves after one, says so`() async throws {
+            var none = try Tested()
+            try await none.add("a", ["A_Tests.S/a()"])
+            _ = try await none.go(deadline: 100, least: 200)
+            #expect(try none.said("a") == "notrun: the part's time ran out before its build could start")
+            #expect(try none.calls("rule").isEmpty)
+            var halves = try Tested()
+            for name in ["a", "b"] { try await halves.add(name) }
+            try halves.stage.write("/bin/sleep 6; for name in $names; do state $name notrun 'nothing'; done\n", to: "answers/compose")
+            _ = try await halves.go(deadline: 100, least: 94)
+            #expect(try halves.said("a") == "notrun: nothing" && halves.said("b") == "notrun: nothing")
+            #expect(try halves.calls("rule").count == 1)
+        }
+
+        @Test
+        func `a member that is only built is given no result, and one the heads do not name could not be fetched`() async throws {
+            var part = try Tested()
+            try await part.add("a", ["A_Tests.S/a()"], chunk: Self.passing)
+            try await part.add("built")
+            part.members.append("unnamed")
+            part.state("lost", sha: "")
+            _ = try await part.sweep(tested: ["a", "unnamed"])
+            #expect(try part.results().keys.sorted() == ["a", "unnamed"])
+            #expect(try part.said("unnamed") == "notrun: its checkout could not be fetched at the sweep's head")
+            #expect(try part.calls("rule", containing: "/fleet/built --without-tests built ").count == 1)
+        }
+
+        @Test
+        func `a compiler's crash and a platform of others have results of their own`() async throws {
+            var part = try Tested()
+            try await part.add("a")
+            try await part.add("b", node: #""platforms": "ios,macos""#)
+            try part.stage.write("state a red 'the compiler crashed on a/A.swift: x'; state b green\n", to: "answers/compose")
+            _ = try await part.sweep()
+            #expect(try part.results()["a"]?.attempts?.map(\.kind) == [.crashed])
+            #expect(try part.said("b") == "offplatform: its inventory row names platforms ios,macos, not linux")
+        }
+
+        @Test
+        func `a folder is moved where it is one, and one that cannot be moved is an error`() throws {
+            typealias Run = Rule.Application.Sweep.Part.Run
+            let stage = try Rule.Application.Stage()
+            try stage.write("x", to: "logs/a")
+            try Run.move("\(stage.root)/gone", to: "\(stage.root)/before")
+            #expect(try !stage.exists("before"))
+            #expect(throws: Rule.Error.self) { try Run.move("\(stage.root)/logs", to: "\(stage.root)/no/folder/before") }
+            try Run.move("\(stage.root)/logs", to: "\(stage.root)/before")
+            #expect(try stage.text("before/a") == "x" && !stage.exists("logs"))
+        }
+
+        @Test
         func `a part divided into halves adds up its times and measures, and builds each in a folder of its own`() async throws {
             var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"], chunk: Self.passing)

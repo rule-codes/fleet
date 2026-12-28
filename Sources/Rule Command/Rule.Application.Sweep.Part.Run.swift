@@ -846,7 +846,7 @@
                     remove(name, because: "its release form could not be derived")
                 }
             }
-            let fetched = plan.members.filter { !removed.contains($0) }.map { "\(heads[$0]?.owner ?? Rule.organization)/\($0)" }
+            let fetched = plan.members.filter { !removed.contains($0) }.compactMap { name in heads[name].map { "\($0.owner)/\(name)" } }
             let mirrors = Rule.Application.Sweep.Package.Run.mirrors(fetched, in: fleet).serialize() + "\n"
             try Rule.Application.Compose.write(mirrors, at: "\(work)/mirrors.json")
             tool.mirrors = try Rule.Application.Compose.path("\(work)/mirrors.json")
@@ -877,9 +877,8 @@
                 print("build \(builds) of the part: \(plan.tested.count) repositories tested, \(plan.members.count) members")
             }
             let division = Rule::Rule.Composition.Plan.Division(nodes: graph)
-            for name in plan.tested where offplatform.contains(name) {
-                let platforms = graph[name]?.platforms.joined(separator: ",") ?? ""
-                say(name, .offplatform, "its inventory row names platforms \(platforms), not \(platform.hasPrefix("linux") ? "linux" : "apple")")
+            for node in plan.tested.compactMap({ graph[$0] }) where offplatform.contains(node.name) {
+                say(node.name, .offplatform, "its inventory row names platforms \(node.platforms.joined(separator: ",")), not \(platform.hasPrefix("linux") ? "linux" : "apple")")
             }
             guard remaining > least else {
                 notrun("the part's time ran out before its build could start")
@@ -887,8 +886,7 @@
                 return []
             }
             let built = try await build(fleet: fleet, logs: logs)
-            guard built.lost == nil else {
-                let reason = built.lost ?? ""
+            if let reason = built.lost {
                 let halves = remaining > least ? division.halves(of: plan, without: done).sorted { $0.files < $1.files } : []
                 if halves.isEmpty { notrun(Self.verdictless(reason, among: plan.tested.count { !done.contains($0) })) } else { print("the part is divided: \(reason)") }
                 try measured()

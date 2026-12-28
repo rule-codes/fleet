@@ -74,6 +74,28 @@
                 #expect(line == nil)
             }
 
+            @Test func `the commits it is behind are counted, and a commit origin/main does not hold says nothing`() throws {
+                let fixture = try Fixture()
+                defer { try? fixture.root.delete.recursive() }
+                let upstream = File.Path("\(fixture.root.path)/upstream")
+                try Fixture.run(["commit", "--allow-empty", "--quiet", "--message", "newest"], at: upstream)
+                try Fixture.run(["fetch", "--quiet"], at: fixture.checkout)
+                func line(_ built: Swift.String, _ executable: File.Path) -> Swift.String? {
+                    Rule.Application.Lint.stale(built: built, executable: executable, git: Git.Client())
+                }
+                let old = line(fixture.older.rawValue, fixture.executable)
+                #expect(old?.contains(", 2 commits behind origin/main ") == true)
+                #expect(old?.hasSuffix(" of its checkout \(try Rule.Application.Compose.canonical(fixture.checkout)); rebuild it there") == true)
+                try Fixture.run(["checkout", "--quiet", "--orphan", "other"], at: fixture.checkout)
+                try Fixture.run(["commit", "--allow-empty", "--quiet", "--message", "other"], at: fixture.checkout)
+                #expect(line(try Git.Client().head(at: fixture.checkout).rawValue, fixture.executable) == nil)
+                #expect(line("0123456789abcdef0123456789abcdef01234567", fixture.executable) == nil)
+                #expect(line(fixture.older.rawValue, "rule") == nil)
+                #expect(line(fixture.older.rawValue, "/rule") == nil)
+                try Fixture.run(["update-ref", "-d", "refs/remotes/origin/main"], at: fixture.checkout)
+                #expect(line(fixture.older.rawValue, fixture.executable) == nil)
+            }
+
             @Test func `an executable outside a checkout says nothing`() throws {
                 let fixture = try Fixture()
                 defer { try? fixture.root.delete.recursive() }

@@ -46,6 +46,12 @@
             try write("#!/bin/sh\necho \"\(name) $(echo $*)\" >> '\(root)/calls'\n\(body)\n", to: "bin/\(name).sh")
         }
 
+        func program(_ text: Swift.String, at file: Swift.String) async throws {
+            try write(text, to: "\(file).sh")
+            let made = try await Rule.Application.Sweep.Lint.run(["sh", "-c", "cp \"$1.sh\" \"$1\" && chmod +x \"$1\"", "sh", "\(root)/\(file)"])
+            guard made.code == 0 else { throw Rule.Error.process(made.err) }
+        }
+
         var calls: [Swift.String] {
             get throws { try text("calls").split(separator: "\n").map(Swift.String.init) }
         }

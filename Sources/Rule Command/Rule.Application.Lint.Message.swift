@@ -17,7 +17,7 @@
             if subject.count > 72 {
                 faults.append("its first line is \(subject.count) characters, and at most 72 are allowed")
             }
-            let separated = lines.count < 2 || lines[1].allSatisfy(\.isWhitespace)
+            let separated = lines.dropFirst().prefix(1).allSatisfy { $0.allSatisfy(\.isWhitespace) }
             if !separated { faults.append("its second line is not empty") }
             let body = lines.dropFirst(separated ? 2 : 1).count
             if body > 5 { faults.append("its body is \(body) lines, and at most 5 are allowed") }

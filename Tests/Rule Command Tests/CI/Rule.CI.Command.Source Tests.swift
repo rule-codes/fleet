@@ -129,7 +129,7 @@
         #expect(strict.code(status: .unmeasured, errors: true) == 2)
     }
 
-    private enum PolicyReport {
+    enum `Policy Report` {
         static let digest = String(repeating: "0", count: 64)
         static let engine = Rule.Source.Engine.ID("swift-format")
         static let rule = Rule.Source.Check.ID(engine: engine, token: "AlwaysUseLowerCamelCase")
@@ -240,11 +240,11 @@
     func `CI source exit policy classifies complete real reports per evidence channel`() throws {
         typealias Policy = Rule.CI.Command.Source.Policy
         let cases: [(report: Rule.Source.Report, status: Rule.Source.Report.Status, strict: Int32)] = [
-            (PolicyReport.report(), .clean, 0),
-            (PolicyReport.report(findings: [PolicyReport.finding(.warning)]), .findings, 0),
-            (PolicyReport.report(findings: [PolicyReport.finding(.error)]), .findings, 1),
-            (PolicyReport.report(artifactFinding: true), .findings, 1),
-            (PolicyReport.report(controlFinding: true), .findings, 1),
+            (`Policy Report`.report(), .clean, 0),
+            (`Policy Report`.report(findings: [`Policy Report`.finding(.warning)]), .findings, 0),
+            (`Policy Report`.report(findings: [`Policy Report`.finding(.error)]), .findings, 1),
+            (`Policy Report`.report(artifactFinding: true), .findings, 1),
+            (`Policy Report`.report(controlFinding: true), .findings, 1),
         ]
 
         for (report, expected, strict) in cases {
@@ -262,7 +262,7 @@
     @Test
     func `CI source exit policy keeps an incomplete real report at two under both policies`() {
         typealias Policy = Rule.CI.Command.Source.Policy
-        let report = PolicyReport.report(findings: [PolicyReport.finding(.error)], transportsControl: false)
+        let report = `Policy Report`.report(findings: [`Policy Report`.finding(.error)], transportsControl: false)
         let status = Rule.Source.Report.Status(report, expected: report.commitment)
 
         #expect(throws: Rule.Source.Report.Complete.Error.self) {
@@ -276,24 +276,24 @@
 
     @Test
     func `CI source summary names a clean report in one line`() {
-        let lines = Rule.CI.Command.Source.summary(PolicyReport.report(), exitCode: 0)
+        let lines = Rule.CI.Command.Source.summary(`Policy Report`.report(), exitCode: 0)
 
         #expect(lines == ["rule codes ci source: clean (exit 0)"])
     }
 
     @Test
     func `CI source summary lists each finding by location, rule and message`() {
-        let report = PolicyReport.report(findings: [PolicyReport.finding(.error)])
+        let report = `Policy Report`.report(findings: [`Policy Report`.finding(.error)])
         let lines = Rule.CI.Command.Source.summary(report, exitCode: 1)
 
         #expect(lines.first == "rule codes ci source: findings (exit 1)")
         #expect(lines.count == 2)
-        #expect(lines[1] == PolicyReport.file + ":1:1: error: [swift-format AlwaysUseLowerCamelCase] fixture finding")
+        #expect(lines[1] == `Policy Report`.file + ":1:1: error: [swift-format AlwaysUseLowerCamelCase] fixture finding")
     }
 
     @Test
     func `CI source summary keeps an incomplete report unmeasured with its reason`() {
-        let report = PolicyReport.report(findings: [PolicyReport.finding(.error)], transportsControl: false)
+        let report = `Policy Report`.report(findings: [`Policy Report`.finding(.error)], transportsControl: false)
         let lines = Rule.CI.Command.Source.summary(report, exitCode: 2)
 
         #expect(lines.first == "rule codes ci source: UNMEASURED, the report is incomplete (exit 2)")
@@ -303,7 +303,7 @@
 
     @Test
     func `CI source summary names an unmeasured engine and its reason`() {
-        let report = PolicyReport.report(
+        let report = `Policy Report`.report(
             unmeasured: [Rule.Source.Reason(code: "malformed-output", detail: "Package.swift:83:23: expected value")]
         )
         let lines = Rule.CI.Command.Source.summary(report, exitCode: 2)
@@ -316,12 +316,12 @@
     @Test
     func `CI source summary names the file and rule of an unmeasured observation`() {
         let reason = Rule.Source.Reason(code: "unsupported-source-shape", detail: "unhandled target dependency '.money'")
-        let report = PolicyReport.report(unmeasured: [reason], unmeasuredObservation: reason)
+        let report = `Policy Report`.report(unmeasured: [reason], unmeasuredObservation: reason)
         let lines = Rule.CI.Command.Source.summary(report, exitCode: 2)
 
         #expect(
             lines.contains(
-                "unmeasured: \(PolicyReport.file): \(PolicyReport.rule.token): unsupported-source-shape: unhandled target dependency '.money'"
+                "unmeasured: \(`Policy Report`.file): \(`Policy Report`.rule.token): unsupported-source-shape: unhandled target dependency '.money'"
             )
         )
         #expect(!lines.contains { $0.hasPrefix("unmeasured: swift-format: unsupported-source-shape") })
@@ -329,10 +329,10 @@
 
     @Test
     func `CI source summary caps its findings and counts what it omitted`() {
-        let report = PolicyReport.report(findings: [
-            PolicyReport.finding(.error, line: 1),
-            PolicyReport.finding(.warning, line: 2),
-            PolicyReport.finding(.note, line: 3),
+        let report = `Policy Report`.report(findings: [
+            `Policy Report`.finding(.error, line: 1),
+            `Policy Report`.finding(.warning, line: 2),
+            `Policy Report`.finding(.note, line: 3),
         ])
         let lines = Rule.CI.Command.Source.summary(report, exitCode: 1, limit: 1)
 
@@ -361,8 +361,8 @@
     @Test
     func `a clean report is one line that says CI would pass`() {
         let lines = Rule.Application.Lint.lines(
-            PolicyReport.report(),
-            root: PolicyReport.root,
+            `Policy Report`.report(),
+            root: `Policy Report`.root,
             overruns: [],
             subject: "rule-codes/iso-639@aaaaaaaaaaaa",
             exitCode: 0
@@ -376,15 +376,15 @@
 
     @Test
     func `each finding is location, severity, rule and message, with errors last`() {
-        let report = PolicyReport.report(findings: [
-            PolicyReport.finding(.error, line: 1),
-            PolicyReport.finding(.warning, line: 2),
-            PolicyReport.finding(.note, line: 3),
-            PolicyReport.finding(.warning, line: 10),
+        let report = `Policy Report`.report(findings: [
+            `Policy Report`.finding(.error, line: 1),
+            `Policy Report`.finding(.warning, line: 2),
+            `Policy Report`.finding(.note, line: 3),
+            `Policy Report`.finding(.warning, line: 10),
         ])
         let lines = Rule.Application.Lint.lines(
             report,
-            root: PolicyReport.root,
+            root: `Policy Report`.root,
             overruns: [],
             subject: "rule-codes/iso-639@aaaaaaaaaaaa, working tree",
             exitCode: 1
@@ -405,8 +405,8 @@
     func `a rule over its limit is listed and fails, though every finding is a warning`() {
         let overrun = "ratchet: rule-codes/iso-639 has 1 `fixture` findings, limit 0. Fix them; a limit doesn't rise."
         let lines = Rule.Application.Lint.lines(
-            PolicyReport.report(findings: [PolicyReport.finding(.warning)]),
-            root: PolicyReport.root,
+            `Policy Report`.report(findings: [`Policy Report`.finding(.warning)]),
+            root: `Policy Report`.root,
             overruns: [overrun],
             subject: "rule-codes/iso-639@aaaaaaaaaaaa",
             exitCode: 1
@@ -419,8 +419,8 @@
     @Test
     func `artifact and control findings are errors of their own`() {
         let lines = Rule.Application.Lint.lines(
-            PolicyReport.report(artifactFinding: true, controlFinding: true),
-            root: PolicyReport.root,
+            `Policy Report`.report(artifactFinding: true, controlFinding: true),
+            root: `Policy Report`.root,
             overruns: [],
             subject: "rule-codes/iso-639@aaaaaaaaaaaa",
             exitCode: 1
@@ -433,12 +433,12 @@
 
     @Test
     func `an incomplete report says so, never that CI would pass`() {
-        let report = PolicyReport.report(
+        let report = `Policy Report`.report(
             unmeasured: [Rule.Source.Reason(code: "malformed-output", detail: "Package.swift:83:23: expected value")]
         )
         let lines = Rule.Application.Lint.lines(
             report,
-            root: PolicyReport.root,
+            root: `Policy Report`.root,
             overruns: [],
             subject: "rule-codes/iso-639@aaaaaaaaaaaa",
             exitCode: 2
@@ -454,9 +454,9 @@
     @Test
     func `--changed shows the findings of the changed files and no other, and every control`() {
         typealias Lint = Rule.Application.Lint
-        let root = PolicyReport.root
-        let report = PolicyReport.report(
-            findings: [PolicyReport.finding(.error, line: 1), PolicyReport.finding(.warning, line: 2)],
+        let root = `Policy Report`.root
+        let report = `Policy Report`.report(
+            findings: [`Policy Report`.finding(.error, line: 1), `Policy Report`.finding(.warning, line: 2)],
             artifactFinding: true
         )
 
@@ -467,13 +467,16 @@
                 == ["rule codes lint: s: clean; Quality · source would pass (exit 0)"]
         )
 
-        let same: Set<Git.Path> = [PolicyReport.path]
+        let same: Set<Git.Path> = [`Policy Report`.path]
         #expect(Lint.errors(in: report, root: root, only: same))
         let lines = Lint.lines(report, root: root, only: same, overruns: [], subject: "s", exitCode: 1)
         #expect(lines.count == 4)
         #expect(lines[3].contains("2 errors, 1 warnings, 0 notes"))
 
-        let control = PolicyReport.report(controlFinding: true)
+        let warned = `Policy Report`.report(findings: [`Policy Report`.finding(.warning)])
+        #expect(!Lint.errors(in: warned, root: root, only: same))
+
+        let control = `Policy Report`.report(controlFinding: true)
         #expect(Lint.errors(in: control, root: root, only: other))
         #expect(Lint.lines(control, root: root, only: other, overruns: [], subject: "s", exitCode: 1).count == 2)
     }
@@ -506,7 +509,7 @@
 
     @Test
     func `CI source summary says in words what an incomplete report lacks`() {
-        let report = PolicyReport.report(
+        let report = `Policy Report`.report(
             unmeasured: [Rule.Source.Reason(code: "malformed-output", detail: "fixture detail")]
         )
         let lines = Rule.CI.Command.Source.summary(report, exitCode: 2)

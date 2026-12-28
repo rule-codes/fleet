@@ -490,7 +490,7 @@
         }
 
         static func selection(of product: Swift.String?, filter: Swift.String) -> [Swift.String] {
-            (product.map { ["--test-product", $0] } ?? []) + ["--filter", filter]
+            (product.map { ["--test-product", $0] } ?? []) + ["--filter", filter] + Fleet.Application.Test.bound()
         }
 
         static func groups(

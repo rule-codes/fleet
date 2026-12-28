@@ -118,8 +118,8 @@
                 #expect(groups.map { $0.entries.map(\.name) } == [["gamma"], ["alpha"], ["beta"]])
                 #expect(groups.map(\.product) == [nil, "alpha (package)", "beta (package)"])
                 #expect(groups.map(\.listed) == [["Gamma_Tests.Suite/d()"], ["Alpha_Tests.Suite/a()", "Swift.Int/Test/b()"], ["Swift.Int/Test/Inner/c()"]])
-                #expect(Run.selection(of: "alpha (package)", filter: "^a") == ["--test-product", "alpha (package)", "--filter", "^a"])
-                #expect(Run.selection(of: nil, filter: "^a") == ["--filter", "^a"])
+                #expect(Run.selection(of: "alpha (package)", filter: "^a") == ["--test-product", "alpha (package)", "--filter", "^a"] + Fleet.Application.Test.bound())
+                #expect(Run.selection(of: nil, filter: "^a") == ["--filter", "^a"] + Fleet.Application.Test.bound())
             }
 
             @Test

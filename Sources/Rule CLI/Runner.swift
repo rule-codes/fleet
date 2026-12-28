@@ -39,7 +39,7 @@
                 guard let bundle = bundles[.init(request.bundle)] else {
                     throw .configuration("this runner does not bake bundle '\(request.bundle)'")
                 }
-                let catalog = Rule.Catalog(bundle, in: repository.map { .init($0, standing: standing) })
+                let catalog = Rule.Catalog(bundle, in: repository.map { .init($0, standing: standing) }, stated: Rule.Catalog.stated)
                 if request.brief {
                     for line in catalog.brief(of: request.bundle, for: request.kinds) { print(line) }
                     return

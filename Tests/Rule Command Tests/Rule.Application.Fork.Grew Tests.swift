@@ -44,7 +44,7 @@
                 return stage
             }
 
-            @Test
+            @Test(.timeLimit(.minutes(5)))
             func `a fork that grew is named, one compared already or that matches is not, and the count goes to the output`() async throws {
                 let stage = try Self.stage()
                 try stage.write("before=1\n", to: "output")
@@ -59,7 +59,7 @@
                 #expect(try stage.text("output") == "before=1\ncount=1\n")
             }
 
-            @Test
+            @Test(.timeLimit(.minutes(5)))
             func `without marks each fork that grew is named, and the one asked for whatever it matches`() async throws {
                 let stage = try Self.stage()
                 _ = try await stage.run("fork", "grew", "--into", "out/all.txt", "--output", "new")
@@ -70,7 +70,7 @@
                 #expect(try stage.text("work/grew.txt") == "f/b 1.1.0 1.1.0 u/b\n")
             }
 
-            @Test
+            @Test(.timeLimit(.minutes(5)))
             func `a placement that cannot be read ends with exit status 2`() async throws {
                 let stage = try Rule.Application.Stage()
                 let ended = try await stage.run("fork", "grew", exit: 2)

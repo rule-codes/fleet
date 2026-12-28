@@ -493,6 +493,19 @@
             )
         }
 
+        @Test func `a part whose first repository alone passes the budget tests no more than the bound`() {
+            typealias Plan = Rule.Composition.Plan
+            let small = (0..<25).map { "small-\($0)" }
+            let nodes: [Plan.Node] =
+                small.map { .init(name: $0, kind: nil, files: 1, dependencies: []) }
+                + [.init(name: "large", kind: nil, files: 100, dependencies: small)]
+            let plan = Plan(nodes: nodes, budget: 40, prefix: "p")
+            #expect(plan.parts.allSatisfy { $0.files <= 40 || $0.tested.count <= Plan.oversized })
+            #expect(plan.parts.first?.files == 255)
+            #expect(plan.parts.first?.tested.count == Plan.oversized)
+            #expect(plan.parts.flatMap(\.tested).sorted() == nodes.map(\.name).sorted())
+        }
+
         @Test func `two repositories that together pass the budget go in two parts`() {
             let nodes: [Rule.Composition.Plan.Node] = [
                 .init(name: "e", kind: .atom, files: 20, dependencies: []),

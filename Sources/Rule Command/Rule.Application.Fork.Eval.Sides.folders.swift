@@ -16,7 +16,6 @@
             let folders = Self.folders(of: original)
             guard !folders.isEmpty else { return Found(absent: "the original has no benchmarks that this command can run") }
             for top in Swift.Set(folders.compactMap { $0.split(separator: "/").first.map(Swift.String.init) }) {
-                Rule.Application.Sweep.remove("\(fork)/\(top)")
                 try await Rule.Application.Conformances.copy("\(original)/\(top)", to: "\(fork)/\(top)", build: ".build")
             }
             for side in [original, fork] { try Self.raise(side) }
@@ -154,7 +153,7 @@
 
         private static func instructions(_ task: Swift.String, _ program: Swift.String, _ counter: Counter) async -> Swift.Int? {
             guard let once = await counter.instructions(Self.pass(task, program, 1, into: "\(counter.records)/none")),
-                let more = await counter.instructions(Self.pass(task, program, 1 + Self.passes, into: "\(counter.records)/none"))
+                let more = await counter.instructions(Self.pass(task, program, 1 &+ Self.passes, into: "\(counter.records)/none"))
             else { return nil }
             return Rule::Rule.Fork.Eval.Amounts([.instructions: more]).less(.init([.instructions: once]), over: Self.passes).values[.instructions]
         }
@@ -179,12 +178,12 @@
             _ counter: Counter
         ) async throws(Rule::Rule.Error) -> Rule::Rule.Fork.Eval.Amounts {
             let record = "\(counter.records)/\(Package::Package.Module(of: "\(side) \(task)").name)"
+            Rule.Application.Sweep.remove(record)
             let once = try await counter.count(Self.pass(task, program, 1, into: record), as: "\(side) once \(task)", instructions: false)
-            let more = try await counter.count(Self.pass(task, program, 1 + Self.passes, into: record), as: "\(side) more \(task)", instructions: false)
+            let more = try await counter.count(Self.pass(task, program, 1 &+ Self.passes, into: record), as: "\(side) more \(task)", instructions: false)
             var amounts = more.less(once, over: Self.passes)
             amounts.values[.cpu] = nil
             amounts.values[.wall] = Rule.CI.Command.text(atPath: record).flatMap(Rule::Rule.Fork.Eval.Amounts.nanoseconds)
-            Rule.Application.Sweep.remove(record)
             return amounts
         }
 

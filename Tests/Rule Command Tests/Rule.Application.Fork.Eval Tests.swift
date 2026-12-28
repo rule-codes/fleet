@@ -34,6 +34,12 @@
         }
 
         @Test
+        func `a result gives its value, or its error`() throws {
+            #expect(try Eval.Sides.taken(.success(3)) == 3)
+            #expect(throws: Rule.Error.self) { try Eval.Sides.taken(Swift.Result<Swift.Int, Rule.Error>.failure(.process("no"))) }
+        }
+
+        @Test
         func `once the time is up no program is started`() async {
             let counter = Eval.Counter(library: "", records: "", valgrind: false, end: .now)
             do throws(Rule.Error) {
@@ -92,14 +98,22 @@
                     #"{"measures": [{"platform": "\#(Rule.Application.Compose.platformName)", "load": "benchmarks", "suite": "KitBenchmarks", "metric": "allocations", "reached": 1200}]}"#,
                     to: "comparison.json"
                 )
+                try measured.stage.tool("valgrind", #"case "$*" in */original/*) echo "==1== I   refs:      1,030" >&2 ;; */fork/*) echo "==1== I   refs:      1,050" >&2 ;; esac"#)
+                _ = try await measured.eval()
                 let lines = try await measured.eval().split(separator: "\n")
                 #expect(lines.contains("worse than reached (×1.20): KitBenchmarks: 6 allocations, 4 in the original (×1.50)"))
                 #expect(lines.contains("gap: KitBenchmarks: 6 allocations, 4 in the original (×1.50)"))
                 #expect(lines.contains { $0.hasPrefix("not measured: GoneBenchmarks: in the original: ") })
                 let last = lines.last ?? ""
+                #if os(Linux)
+                    let counts = 2
+                #else
+                    let counts = 1
+                #endif
                 #expect(last.hasPrefix("rule codes fork eval: rule-forks/a-m@"))
-                #expect(last.contains(", under the original's own benchmarks: 1 counts of 1 benchmarks, 1 gaps, 1 worse than reached, 1 not measured, in "))
-                #expect(try measured.measures() == ["KitBenchmarks allocations 4 6", "KitBenchmarks cpu 5 5", "KitBenchmarks wall 7 7"])
+                #expect(last.contains(", under the original's own benchmarks: \(counts) counts of 1 benchmarks, 1 gaps, 1 worse than reached, 1 not measured, in "))
+                #expect(try measured.measures().subtracting(["KitBenchmarks instructions 1030 1050"]) == ["KitBenchmarks allocations 4 6", "KitBenchmarks cpu 5 5", "KitBenchmarks wall 7 7"])
+                #expect(try measured.measures().count == counts + 2)
                 let json = try JSON.parse(measured.stage.text("out.json"))
                 #expect(Swift.String(json["baseline"]) == measured.baseline)
                 #expect(Swift.String(json["load"]) == "benchmarks")
@@ -129,6 +143,12 @@
                 let ran = try measured.stage.calls.filter { $0.contains(" benchmark ") }
                 #expect(ran.count == 2)
                 #expect(ran.allSatisfy { $0.contains("--metric mallocCountTotal --metric instructions --metric cpuTotal --metric wallClock") })
+                try measured.stage.write(
+                    "for word; do [ \"$last\" = --path ] && folder=$word; last=$word; done\necho '{\"mallocCountTotal\": 1}' > \"$folder/Kit.d.p90.json\"\n",
+                    to: "answers/benchmark"
+                )
+                #expect(try await !measured.eval().contains("not measured: "))
+                #expect(try measured.measures() == ["Kit.d allocations 1 1"])
             }
 
             @Test(.timeLimit(.minutes(5)))
@@ -208,6 +228,10 @@
                 #expect(said.contains("not measured: Box drop: in the fork: "))
                 #expect(said.contains("not measured: GoneBenchmarks: "))
                 #expect(!said.contains("standard add"))
+                let unrecorded = Self.tasks.replacing(#"[ "$record" = "${record%/none}" ]"#, with: "false")
+                try measured.stage.write(unrecorded, to: "programs/KitBenchmarks")
+                _ = try await measured.eval()
+                #expect(try measured.measures() == ["Box add allocations 4 6"])
             }
 
             @Test(.timeLimit(.minutes(5)))
@@ -312,16 +336,19 @@
                 let said = try await measured.eval()
                 #expect(said.contains(", under the original's tests, a weak load: "))
                 #expect(try measured.measures().contains("M_Tests.Kit allocations 4 6"))
+                #expect(try measured.measures().contains("M_Tests.Old allocations 4 6"))
                 #expect(said.contains("not measured: M_Tests.Broken: in the original: "))
             }
 
             @Test(.timeLimit(.minutes(5)))
             func `a test file that does not compile in the fork is set aside on both sides`() async throws {
-                let measured = try await Self.tests()
+                let files = ["Package.swift": Measured.tested.replacing("Tests/M Tests", with: "Tests"), "Tests/A.swift": "import Testing\n"]
+                let measured = try await Measured(original: files, fork: files, programs: ["M Tests-test-runner": Self.suite])
+                try measured.stage.write("echo 'M_Tests.Kit/a()'\n", to: "answers/list")
                 try measured.stage.write(
                     """
-                    file="$PWD/Tests/M Tests/A.swift"
-                    if [ "$side" = original ]; then [ -e "$file" ] && touch "$TMPDIR/kept"; rm -f "$TMPDIR/none"
+                    file="$PWD/Tests/A.swift"
+                    if [ "$side" = original ]; then if [ -e "$file" ]; then touch "$TMPDIR/kept"; fi
                     elif [ -e "$file" ]; then echo "$file:1:1: error: no such type"; exit 1; fi
 
                     """,
@@ -347,7 +374,15 @@
             func `an original that does not build with the versions it pins is built once more without them`() async throws {
                 let measured = try await Self.tests()
                 try measured.stage.write(
-                    "if [ \"$side\" = original ] && [ -e Package.resolved ]; then echo 'error: no such version'; exit 1; fi\n",
+                    """
+                    file="$PWD/Tests/M Tests/A.swift"
+                    if [ "$side" = original ]; then
+                        if [ -e Package.resolved ] && [ -e "$file" ]; then echo "$file:1:1: error: no such type"; exit 1; fi
+                        if [ -e Package.resolved ]; then echo 'error: no such version'; exit 1; fi
+                        if [ ! -e "$file" ]; then echo 'error: the test is gone'; exit 1; fi
+                    fi
+
+                    """,
                     to: "answers/tests"
                 )
                 let said = try await measured.eval()

@@ -164,15 +164,16 @@
             let functions = try await demangled(input.candidates)
             let named = functions.values.compactMap(Rule::Rule.Required.Suite.init(demangled:)).flatMap(\.constraints)
             let modules = input.modules.union(named.compactMap { $0.split(separator: ".").first.map(Swift.String.init) })
-            var read: Swift.Set<Swift.String> = []
+            var stores: [Swift.String: Swift.String] = [:]
             var refinements: [Swift.String: Swift.Set<Swift.String>] = [:]
             var requirements: [Swift.String: Swift.Set<Swift.String>] = [:]
             for (store, unit) in units where modules.contains(unit.module) {
-                for source in unit.records where read.insert(source.record).inserted {
-                    let occurrences = try occurrences(source.record, in: store)
-                    for (name, refined) in Rule::Rule.Required.Laws.refinements(in: occurrences) { refinements[name, default: []].formUnion(refined) }
-                    for (name, required) in Rule::Rule.Required.Laws.requirements(in: occurrences) { requirements[name, default: []].formUnion(required) }
-                }
+                for source in unit.records { stores[source.record] = store }
+            }
+            for (record, store) in stores {
+                let occurrences = try occurrences(record, in: store)
+                for (name, refined) in Rule::Rule.Required.Laws.refinements(in: occurrences) { refinements[name, default: []].formUnion(refined) }
+                for (name, required) in Rule::Rule.Required.Laws.requirements(in: occurrences) { requirements[name, default: []].formUnion(required) }
             }
             let names = try await demangled(Swift.Set(refinements.keys))
             return .init(demangled: functions, names: names, refinements: refinements, requirements: requirements)

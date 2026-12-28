@@ -23,7 +23,6 @@
             let folder = "\(temporary)/rule-test-\(generator.next())"
             defer { Rule.Application.Sweep.remove(folder) }
             try Rule.Application.Compose.make("\(folder)/events")
-            try Rule.Application.Compose.write("", at: "\(folder)/log")
             let given = "\(folder)/events/\(Self.asked)"
             let words = arguments + ["--event-stream-version", "0", "--event-stream-output-path", given]
             let status = try await Self.status(words, in: directory, folder: folder, limit: limit)
@@ -98,6 +97,7 @@
 
         static let script = """
             folder=$0; limit=$1; shift
+            : > "$folder/log"
             killed() { awk '$1 == "oom_kill" { print $2 }' /proc/vmstat 2> /dev/null || echo 0; }
             before=$(killed)
             mkfifo "$folder/out"

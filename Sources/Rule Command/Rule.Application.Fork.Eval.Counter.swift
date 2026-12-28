@@ -17,7 +17,6 @@
     extension Rule.Application.Fork.Eval.Counter {
         init(work: Swift.String, end: Swift.ContinuousClock.Instant) async throws(Rule::Rule.Error) {
             let records = "\(work)/counts"
-            Rule.Application.Sweep.remove(records)
             try Rule.Application.Compose.make(records)
             #if os(macOS)
                 let library = "\(records)/count.dylib"
@@ -59,7 +58,6 @@
                 guard let text = Rule.CI.Command.text(atPath: record), let amounts = Rule::Rule.Fork.Eval.Amounts(probe: text) else {
                     throw .process("the program left no counts: \(Self.tail(ran))")
                 }
-                Rule.Application.Sweep.remove(record)
                 return amounts
             }
             let first = try await counted(0)

@@ -70,7 +70,7 @@
             empty: Rule.Application.Break.Spent
         ) async throws(Rule::Rule.Error) -> Rule::Rule.Limits.Verdict? {
             var reruns: [Rule::Rule.Limits.Cost] = []
-            for _ in 0..<Rule::Rule.Limits.reruns {
+            while reruns.count < Rule::Rule.Limits.reruns {
                 let rerun = try await run(runner, in: directory, filter: test.filter)
                 guard let wall = rerun.stream.ended.first(where: { $0.test.id == test.id })?.wall else {
                     throw .unmeasured("the test \(test.id) did not run alone")

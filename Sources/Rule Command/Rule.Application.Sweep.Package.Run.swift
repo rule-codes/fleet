@@ -122,16 +122,16 @@
                 }
                 let manifest = try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path("\(root)/Package.swift"))
                 guard manifest.contains("testTarget") else { return ("", .undeclared, nil) }
-                let xunit = "\(logs)/\(name).xunit.xml"
+                let xunit = "\(logs)/\(name).xunit"
                 let events = "\(logs)/\(name).events.jsonl"
                 Rule.Application.Sweep.remove(events)
                 let isFork = heads[name]?.owner == Rule::Rule.forks
-                let tested = isFork ? ["--xunit-output", xunit, "--event-stream-version", "0", "--event-stream-output-path", events] : traits
+                let tested = isFork ? ["--xunit-output", "\(xunit).xml", "--event-stream-version", "0", "--event-stream-output-path", events] : traits
                 let test = try await swiftpm(["test"] + tested + command.flags + scratch, in: directory, log: "\(logs)/\(name).test.log", seconds: 1500)
                 var reports: [Swift.String] = []
                 let stream = isFork ? Rule.CI.Command.text(atPath: events).flatMap(Rule::Rule.Sweep.XUnit.report) : nil
                 if let stream { reports.append(stream) }
-                for file in (stream == nil ? [xunit.replacing(".xml", with: "-swift-testing.xml")] : []) + [xunit] {
+                for file in (stream == nil ? ["\(xunit)-swift-testing.xml"] : []) + ["\(xunit).xml"] {
                     do { reports.append(try Rule::Rule.Composition.text(at: try Rule.Application.Compose.path(file))) } catch {}
                 }
                 unpassed += Rule::Rule.Sweep.Unpassed.tests(log: test.text, reports: reports)
@@ -440,7 +440,7 @@
         }
 
         static func firstError(in text: Swift.String) -> Swift.String? {
-            let lines = Rule::Rule.Composition.Log.plain(text).replacing("\r", with: "").split(separator: "\n")
+            let lines = Rule::Rule.Composition.Log.plain(text).filter { $0 != "\r" }.split(separator: "\n")
             let signs = [": error: ", ": fatal error", "recorded an issue", "✘", "Fatal error", "Assertion failed", "Precondition failed", "exited with signal"]
             guard let line = lines.first(where: Rule::Rule.Sweep.Reason.compiler) ?? lines.first(where: { line in signs.contains { line.contains($0) } || line.hasPrefix("error: ") })
             else { return nil }
@@ -512,7 +512,7 @@
                 ).proved(by: proof).naming(unpassed)
                 results.append(result)
                 let shown = state == .red ? Rule::Rule.Sweep.Reason.limit : 200
-                print("\(result.state) \(name) \(devices.count > 1 ? "\(platform) " : "")\(result.detail.prefix(shown))")
+                print("\(result.state) \(name) \(devices.count > 1 ? "\(platform) " : "")\(result.detail.prefix(Swift.max(0, shown)))")
             }
         }
 
@@ -521,7 +521,6 @@
             let logs = "\(work)/logs"
             let fleet = "\(work)/fleet"
             try Rule.Application.Compose.make(logs)
-            try Rule.Application.Compose.make(fleet)
             let version = try await tool.swift(["--version"], in: File.Directory(try Rule.Application.Compose.path(work)), log: "\(logs)/swift.txt")
             let measuring = Rule.Application.Sweep.Measuring(graph: graph, version: version.text, machine: command.image)
             self.measuring = measuring
@@ -598,10 +597,10 @@
             say(name, .green, green.detail, since: t0, proof: green.proof, testSeconds: green.seconds)
         }
 
-        mutating func again(_ name: Swift.String) -> Swift.Bool {
+        mutating func again(_ name: Swift.String, at now: Swift.ContinuousClock.Instant = .now) -> Swift.Bool {
             guard let last = results.last, last.name == name, last.state == .notrun,
-                (1..<Rule::Rule.Sweep.Outage.most).contains(Rule::Rule.Sweep.Outage.trailing(attempts)),
-                Swift.ContinuousClock.now + .seconds(60) < end
+                attempts.last?.kind.isOutside == true, Rule::Rule.Sweep.Outage.trailing(attempts) < Rule::Rule.Sweep.Outage.most,
+                now + .seconds(60) < end
             else { return false }
             print("\(name) failed by the machine or the network, not by the package; it runs again")
             results = Swift.Array(results.dropLast(platforms.count))

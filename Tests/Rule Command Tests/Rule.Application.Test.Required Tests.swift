@@ -3,6 +3,7 @@
         import Compiler
         import Compiler_Symbol_Graph
         import JSON
+        import Path
         import Rule
         import Rule_Index
         import Rule_Required
@@ -390,6 +391,12 @@
                 }
                 try stage.write("public enum Extra {}\n", to: "Other/Extra.swift")
                 let release = ["swiftc", "-O", "-parse-as-library", "-index-store-path", "\(root)/b/release/index/store", "-I", "\(root)/b/debug", "-emit-library"]
+                try stage.write("public enum Stranger {}\n", to: "Other/Stranger.swift")
+                let stranger = try await Rule.Application.Sweep.Lint.run(shared + ["-module-name", "Stranger", "-emit-library", "-o", "\(root)/s.so", "\(root)/Other/Stranger.swift"])
+                try #require(stranger.code == 0, "\(stranger.err)")
+                let spoil = "find \"$1\" -name 'Stranger.swift-*' | while read -r file; do echo no > \"$file\"; done"
+                _ = try await Rule.Application.Sweep.Lint.run(["sh", "-c", spoil, "sh", "\(root)/b/out/v5/records"])
+                try stage.write("no graph", to: "b/required/graphs/Old.symbols.json")
                 let again = [
                     ["-package-name", "kit", "-module-name", "Kit", "-o", "\(root)/again.so", "\(root)/Sources/Kit/Box.swift", "\(root)/Other/Extra.swift"],
                     ["-module-name", "Kit_Tests", "-o", "\(root)/more.so", "\(root)/Tests/Kit Tests/Box Tests.swift"],
@@ -482,6 +489,26 @@
                 #expect(try required.texts(under: "Sources") == ["Sources/Kit/A.swift": "let a = 1\n"])
                 let said = await Self.refusal { () async throws(Rule.Error) in try await required.compared([], isProduct: false) }
                 #expect(said.contains("the build wrote no index: none of \(stage.root)/.build/out/v5, "))
+            }
+
+            @Test
+            func `a source is read from the debug build's index and a test from the release build's, in whichever order they come`() async {
+                func said(_ file: Swift.String, isTest: Swift.Bool, _ order: [Swift.Bool]) async -> Swift.String {
+                    let units = order.map { isDebug in
+                        let path = Path(checking: "/r/\(file)")
+                        return (store: isDebug ? "/none/debug" : "/none/release", unit: Rule.Index.Unit(module: "M", file: path, isDebug: isDebug, records: [.init(file: path, record: "a-1")]))
+                    }
+                    return await Self.refusal { () async throws(Rule.Error) in
+                        try Required(root: "/r", json: false).own(units, files: [file], tests: isTest ? [file] : [])
+                    }
+                }
+                for order in [[true, false], [false, true], [false, true, false], [true, false, true]] {
+                    let (source, test) = (await said("Sources/A.swift", isTest: false, order), await said("Tests/A.swift", isTest: true, order))
+                    #expect(source.contains("/none/debug/"))
+                    #expect(test.contains("/none/release/"))
+                }
+                let only = await said("Sources/A.swift", isTest: false, [false])
+                #expect(only.contains("/none/release/"))
             }
 
             @Test

@@ -182,6 +182,10 @@
                 try answer([Self.function("b()"), Self.event("testStarted", at: "1.0", of: "b()"), Self.event("testEnded", at: "1.5", of: "b()")])
                 let absent = await Self.refusal { () async throws(Rule.Error) in _ = try await limits.alone(test, runner, in: ".", empty: .zero) }
                 #expect(absent.contains("the test a() did not run alone"))
+                try answer([Self.function(), Self.event("testStarted", at: "1.0"), Self.event("testEnded", at: "1.5")])
+                _ = try await limits.run(runner, in: ".", filter: "x")
+                let silent = try await Self.runner("exit 0", named: "Silent Tests", in: stage)
+                #expect(try await limits.run(silent, in: ".", filter: "x").stream.ended.isEmpty)
             }
 
             @Test(.timeLimit(.minutes(5)))
@@ -258,9 +262,10 @@
                 let stage = try Rule.Application.Stage()
                 try stage.tool("swift", "echo '{\"targets\": []}'")
                 try stage.write("let package = Package(name: \"kit\", targets: [.testTarget(name: \"Kit Tests\")])\n", to: "Package.swift")
-                _ = try await Self.runner("for i in {1..400000}; do :; done; exit 5", in: stage)
+                _ = try await Self.runner("echo said; exit 5", in: stage)
                 let ended = try await stage.run("test", "--limits", exit: 5)
                 #expect(ended.err.contains("rule codes test --limits: 0 tests used "))
+                #expect((ended.out + ended.err).ranges(of: "said\n").count == 1)
             }
         }
     #endif

@@ -47,7 +47,7 @@
         init(original: [Swift.String: Swift.String], fork: [Swift.String: Swift.String], programs: [Swift.String: Swift.String] = [:]) async throws {
             stage = try .init()
             try stage.tool("swift", Self.swift)
-            try stage.tool("clang", "")
+            try stage.tool("clang", #"[ -s "$4" ]"#)
             try stage.tool("valgrind", #"[ "$1" = --version ] || exit 1"#)
             for (folder, files) in [("upstream/m", original), ("checkout", fork)] {
                 for (file, text) in ["Package.swift": Self.library, "Sources/M/M.swift": "public enum M {}\npublic struct Box {}\n"].merging(files, uniquingKeysWith: { $1 }) {

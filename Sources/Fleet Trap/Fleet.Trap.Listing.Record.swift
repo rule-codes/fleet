@@ -11,6 +11,9 @@
             private let ground: Ground
             private var lower: Gathering
             private var live: [Swift.Bool]
+            private let loops: Loops
+            private var looped: Gathering
+            private var awake: Swift.Set<Swift.Int> = []
             private(set) var reasons: [Fleet.Trap.Site: Fleet.Reason] = [:]
             private var settled: [Fleet.Trap.Site: Fleet.Reason.Place] = [:]
 
@@ -26,6 +29,9 @@
                 ground = Ground(gathering, texts: texts, near: near)
                 lower = gathering
                 live = gathering.trapping(passed: false, near: near)
+                loops = Loops(gathering, live: live, near: near)
+                looped = gathering
+                clear()
                 match(reasons)
             }
         }
@@ -78,8 +84,18 @@
         }
 
         private mutating func clear() {
-            lower = gathering.without(sites { $0.claim == .safe })
+            let safe = sites { $0.claim == .safe }
+            lower = gathering.without(safe)
             live = lower.trapping(passed: false, near: near)
+            looped = gathering.without(loops.without(safe))
+            awake = loops.numbers.reduce(into: []) { awake, one in
+                let body = looped.bodies[one.key]
+                guard
+                    body.found.contains(where: { $0.kind != .unseen || $0.filled })
+                        || body.calls.contains(where: { !looped.reached($0, in: one.key, near: near) { live[$0] && loops[$0] != one.value }.isEmpty })
+                else { return }
+                awake.insert(one.value)
+            }
         }
 
         func sites(_ holds: (Fleet.Reason) -> Swift.Bool) -> [Swift.Int: Swift.Set<Fleet.Trap.Spot>] {
@@ -111,17 +127,19 @@
 
         private func beneath(_ call: Fleet.Trap.Found, in number: Swift.Int) -> Swift.UInt64 {
             var seen: Swift.Set<Swift.Int> = []
+            let loop = loops[number]
+            func called(_ call: Fleet.Trap.Found, in number: Swift.Int) -> [Swift.Int] {
+                gathering.reached(call, in: number, near: near) { callee in
+                    if let loop, loops[callee] == loop { awake.contains(loop) } else { live[callee] }
+                }
+            }
             var waiting = called(call, in: number)
             while let next = waiting.popLast() {
                 guard seen.insert(next).inserted else { continue }
-                for call in lower.bodies[next].calls where call.needs != [] { waiting += called(call, in: next) }
+                let body = loop != nil && loops[next] == loop ? looped.bodies[next] : lower.bodies[next]
+                for call in body.calls { waiting += called(call, in: next) }
             }
             return Fleet.Trap.Listing.Ground.hash(seen.map { "\(ground.values($0))" }.sorted())
-        }
-
-        private func called(_ call: Fleet.Trap.Found, in number: Swift.Int) -> [Swift.Int] {
-            let reach = near[lower.bodies[number].module] ?? []
-            return call.callees.flatMap { lower.owners[$0] ?? [] }.filter { live[$0] && reach.contains(lower.bodies[$0].module) }
         }
     }
 #endif

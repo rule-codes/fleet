@@ -50,6 +50,19 @@
             }
 
             @Test
+            func `the release's WebAssembly SDK is installed where the toolchain does not list it`() async throws {
+                let stage = try await Self.stage()
+                let home = ["HOME": stage.root]
+                _ = try await stage.run("shader", in: "kit", environment: home)
+                let install = "swift sdk install \(Fleet::Fleet.Shader.download) --checksum \(Fleet::Fleet.Shader.checksum)\n"
+                #expect(try stage.text("calls").hasPrefix("swift sdk list\n\(install)swift build "))
+                try stage.write("", to: "calls")
+                try stage.tool("swift", "echo \(Fleet::Fleet.Shader.sdk); mkdir -p .build/wasm32-unknown-wasip1/release")
+                _ = try await stage.run("shader", "--check", in: "kit", environment: home)
+                #expect(try stage.text("calls").hasPrefix("swift sdk list\nswift build "))
+            }
+
+            @Test
             func `what a shader cannot be made without is named`() async throws {
                 let stage = try await Self.stage()
                 #expect(try await stage.run("shader", exit: 2, environment: ["HOME": "/none"]).err == "rule codes shader: run it in a package directory; \(stage.root) has no Package.swift\n")

@@ -346,6 +346,17 @@
             }
         }
 
+        func reached(
+            _ call: Fleet.Trap.Found,
+            in number: Swift.Int,
+            near: [Swift.String: Swift.Set<Swift.String>],
+            _ holds: (Swift.Int) -> Swift.Bool
+        ) -> [Swift.Int] {
+            guard call.needs != [] else { return [] }
+            let reach = near[bodies[number].module] ?? []
+            return call.callees.flatMap { owners[$0] ?? [] }.filter { holds($0) && reach.contains(bodies[$0].module) }
+        }
+
         func mapped(
             _ roots: Swift.Set<Swift.String>,
             _ call: Fleet.Trap.Found,

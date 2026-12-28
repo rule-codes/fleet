@@ -1248,6 +1248,51 @@
             }
         }
 
+        @Test func `the digest of a call in a loop does not rest on the other reasons in the loop, so all of them count together`() throws {
+            let source = """
+                public protocol Words { func at(_ i: Int) -> Int }
+                public struct Plain: Words { let a: [Int]; public func at(_ i: Int) -> Int { a[i] } }
+                public struct Over<Base: Words>: Words { let base: Base; public func at(_ i: Int) -> Int { base.at(i &+ 1) } }
+                public struct Late<Base: Words>: Words { let base: Base; public func at(_ i: Int) -> Int { base.at(i &+ 2) } }
+                """
+            let calls = try ["base.at(i &+ 1)", "base.at(i &+ 2)"].map { try Self.safe(source, $0) }
+            for some in [calls[0], calls[1], calls[0] + calls[1]] {
+                let listing = try Self.own(source, reasons: some)
+                #expect(Swift.Set(listing.harmless.map(\.place)) == Swift.Set(some.map(\.place)))
+                let listed = Swift.Set(listing.all.map(\.place))
+                #expect(calls.joined().allSatisfy { listed.contains($0.place) })
+            }
+            let changed = source.replacing("i &+ 2", with: "i &+ 3")
+            #expect(try Self.own(changed, reasons: calls[0]).harmless.isEmpty)
+        }
+
+        @Test func `a call of a subscript reaches only the witnesses with its labels`() throws {
+            let places = try Self.places(
+                """
+                public protocol Words { subscript(word i: Int) -> Int { get }; subscript(bit i: Int) -> Int { get } }
+                extension Words { public subscript(word i: Int) -> Int { i } }
+                public struct Plain: Words { let cells: [Int]; public subscript(bit i: Int) -> Int { cells[i] } }
+                public func word(_ w: some Words, _ i: Int) -> Int { w[word: i &+ 1] }
+                public func bit(_ w: some Words, _ i: Int) -> Int { w[bit: i &+ 1] }
+                public func plain(_ w: Plain, _ i: Int) -> Int { w[word: i &+ 1] }
+                """
+            )
+            #expect(places == ["index cells[i]", "call w[bit: i &+ 1]"])
+        }
+
+        @Test func `a clamped unsigned value is not negative, and a range up to the larger of its start and another does not cross`() throws {
+            let places = try Self.places(
+                """
+                func size(_ n: UInt) -> Int { Int(clamping: n) }
+                public func a(_ n: UInt) -> [Int] { Array(repeating: 0, count: size(n)) }
+                public func b(_ n: Int64) -> [Int] { Array(repeating: 0, count: Int(clamping: n)) }
+                public func c(_ low: Int, _ high: Int) -> Range<Int> { low..<max(low, high) }
+                public func d(_ low: Int, _ high: Int) -> Range<Int> { low..<max(1, high) }
+                """
+            )
+            #expect(places == ["precondition Array(repeating: 0, count: Int(clamping: n))", "range low..<max(1, high)"])
+        }
+
         @Test func `the digest of a call stays when only a harmless part below changed, and ends when a part that can trap did`() throws {
             func digest(_ low: Swift.String, _ reasons: [Fleet.Reason] = []) throws -> Fleet.Reason.Digest? {
                 try Self.stacked(low, Self.chain.user, reasons: ["low": reasons]).places.first?.place.digest

@@ -9,6 +9,7 @@
     package import Fleet
     import Fleet_Counted
     import Fleet_Coverage
+    import Fleet_Readme
 
     extension Fleet.Application {
         package struct Coverage: Sendable, Command::Command.`Protocol` {
@@ -28,11 +29,12 @@
                 name: "coverage",
                 abstract: "Say which functions of the package's library targets its tests executed.",
                 discussion: """
-                    Run it in a package directory. It runs `swift test --enable-code-coverage` in a debug build, and \
-                    again for the package of tests at Tests/Package.swift when it is there (a function ran when either \
-                    ran it), and \
-                    reads the export of llvm-cov that SwiftPM writes (rule-codes/Issues#134), with every trait of the \
-                    package enabled, so that code under a trait is measured. For each library target \
+                    Run it in a package directory. It runs `swift build --build-tests --enable-code-coverage` in a \
+                    debug build and then `swift test --skip-build`, and again for the package of tests at \
+                    Tests/Package.swift when it is there (a function ran when either ran it), and reads what llvm-cov \
+                    exports of the sources of the package's own libraries (rule-codes/Issues#134); the dependencies \
+                    are left out, since their export does not fit in the memory of a runner. Every trait of the \
+                    package is enabled, so that code under a trait is measured. For each library target \
                     it prints every function with a coverage record, its file and line, and how often the tests ran \
                     it; a function with no record is not shown (a protocol requirement, a stored property, code the \
                     compiler did not emit). A function in a file under a folder named Generated is printed with --json \
@@ -265,25 +267,93 @@
             var output = ""
             var processor = Fleet.Application.Break.Spent.zero
             let traits = forked ?? Fleet::Fleet.Repository.forked(at: root) ? [] : ["--enable-all-traits"]
+            let sources = try Self.sources(manifest: manifest, root: root)
             for suite in Self.suites(manifest: manifest, nested: nested, build: scratch) where only?.contains(suite.package) ?? true {
-                let test = ["env", "-C", root, "swift", "test"] + suite.arguments + traits
-                let located = try await Fleet.Application.Sweep.Lint.run(test + ["--show-codecov-path"])
-                let path = located.out.split(separator: "\n").last.map(Swift.String.init) ?? ""
+                let name = suite.package == "." ? "own" : "tests"
+                let raw = "\(scratch)/coverage/raw-\(name)"
+                let record = "\(scratch)/coverage/record-\(name).json"
                 if running {
-                    if !path.isEmpty { Fleet.Application.Sweep.remove(path) }
-                    let ended = try await Fleet.Application.Break.Timed.run(
-                        test + ["--enable-code-coverage"] + handler,
-                        times: "\(scratch)/coverage/times"
+                    Fleet.Application.Sweep.remove(record)
+                    Fleet.Application.Sweep.remove(raw)
+                    let build = ["env", "-C", root, "swift", "build"] + suite.arguments + traits
+                    let times = "\(scratch)/coverage/times"
+                    var ended = try await Fleet.Application.Break.Timed.run(
+                        build + ["--build-tests", "--enable-code-coverage"] + handler,
+                        times: times
                     )
                     processor += ended.processor
+                    let built = ended.code == 0
+                    if built {
+                        ended = try await Fleet.Application.Break.Timed.run(
+                            ["env", "-C", root, "LLVM_PROFILE_FILE=\(raw)/%m-%p.profraw", "swift", "test", "--skip-build"]
+                                + suite.arguments + traits,
+                            times: times
+                        )
+                        processor += ended.processor
+                    }
                     if failed == 0 { failed = ended.code }
                     if ended.code != 0 { output += ended.output + "\n" }
+                    if built {
+                        let located = try await Fleet.Application.Sweep.Lint.run(build + ["--show-bin-path"])
+                        let binaries = try Self.binaries(in: located.out.split(separator: "\n").last.map(Swift.String.init) ?? "")
+                        if !binaries.isEmpty {
+                            let exported = try await Fleet.Application.Sweep.Lint.run(
+                                ["env", "-C", root, "bash", "-c", Self.export, "bash", raw, record]
+                                    + binaries.flatMap { ["-object", $0] } + ["-sources"] + sources
+                            )
+                            if exported.code != 0 {
+                                Console.Output.error("llvm-cov gave no record: \(exported.err.suffix(2000))\n")
+                            }
+                        }
+                    }
                 }
-                if !path.isEmpty, File(try Fleet.Application.Compose.path(path)).stat.isFile {
-                    exports.append(try Self.parse(path))
+                if File(try Fleet.Application.Compose.path(record)).stat.isFile {
+                    exports.append(try Self.parse(record))
                 }
             }
             return (exports, failed, output, processor)
+        }
+
+        static let export = """
+            raw=$1; record=$2; shift 2
+            ls "$raw"/*.profraw > /dev/null 2>&1 || exit 0
+            tools=$(swift -print-target-info | sed -n 's/.*"runtimeResourcePath" *: *"\\(.*\\)".*/\\1/p')/../../bin
+            "$tools/llvm-profdata" merge -sparse "$raw"/*.profraw -o "$raw/merged.profdata" &&
+              "$tools/llvm-cov" export -instr-profile="$raw/merged.profdata" --skip-expansions --skip-branches "$@" > "$record" ||
+              { rm -f "$record"; exit 1; }
+            rm -rf "$raw"
+            """
+
+        static func sources(manifest: Swift.String, root: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String] {
+            let declared =
+                Fleet::Fleet.Counted.Manifest(manifest).libraries.map(\.path.description)
+                + Fleet::Fleet.Readme.Manifest(manifest).supports
+            var found: [Swift.String] = []
+            for directory in Swift.Set(declared).sorted() {
+                let path = "\(root)/\(directory)"
+                if File.System.Stat.exists(at: try Fleet.Application.Compose.path(path)) { found.append(path) }
+            }
+            return found.isEmpty ? ["\(root)/Sources"] : found
+        }
+
+        static func binaries(in directory: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String] {
+            guard !directory.isEmpty, File.System.Stat.exists(at: try Fleet.Application.Compose.path(directory)) else { return [] }
+            var found: [Swift.String] = []
+            for name in try Fleet.Application.Sweep.Graph.entries(of: directory).sorted() {
+                let binary: Swift.String
+                if name.hasSuffix("-test-runner") {
+                    binary = "\(directory)/\(name.dropLast("-test-runner".count)).so"
+                } else if name.hasSuffix(".xctest") {
+                    let bundle = "\(directory)/\(name)"
+                    binary =
+                        File(try Fleet.Application.Compose.path(bundle)).stat.isFile
+                        ? bundle : "\(bundle)/Contents/MacOS/\(name.dropLast(".xctest".count))"
+                } else {
+                    continue
+                }
+                if File(try Fleet.Application.Compose.path(binary)).stat.isFile { found.append(binary) }
+            }
+            return found
         }
 
         static func handler(in build: Swift.String) async throws(Fleet::Fleet.Error) -> [Swift.String] {

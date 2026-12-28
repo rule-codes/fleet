@@ -59,6 +59,16 @@
             }
 
             @Test
+            func `a part that tests one repository has the longer deadline, and so has one run of its tests`() {
+                let command = Fleet.Application.Sweep.Part(deadline: 3600)
+                let one = command.allowed(repositories: 1)
+                #expect([one.deadline, one.chunkTimeout, one.alone] == [6000, 3000, 3000])
+                let two = command.allowed(repositories: 2)
+                #expect([two.deadline, two.chunkTimeout, two.alone] == [3600, 2400, 1800])
+                #expect(Fleet.Application.Sweep.Part(deadline: 12600).allowed(repositories: 1).deadline == 12600)
+            }
+
+            @Test
             func `a part whose build is killed is divided, and each half has a result of its own`() async throws {
                 let results = try await Self.results(
                     of: #"""

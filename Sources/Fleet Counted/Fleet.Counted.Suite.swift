@@ -211,16 +211,23 @@
                 line("            return Self.calls(call, { scheduled = Driver.run(isDeep: isDeep, body) }, idle: { _ = Driver.run(isDeep: isDeep) {} }, besides: { scheduled })")
                 line("        }")
                 line("")
-                line("        /// Takes and gives back 64 KiB of the task's stack, which the task keeps for the calls after it.")
+                line("        /// Takes and gives back \(Self.room >> 20) MiB of the task's stack in one piece, which the task keeps for the")
+                line("        /// calls after it, far past the frames of any call. No byte of it is written, so no page of it is used.")
+                line("        /// The runtime's two functions are looked up by name, which Swift reserves for itself in a declaration,")
+                line("        /// and called as C functions, which pass one word and return one the same way.")
                 line("        @inline(never)")
-                line("        static func deepen() async {")
-                line("            var room = Swift.InlineArray<8192, Swift.UInt64>(repeating: 1)")
-                line("            await Self.touch(&room)")
-                line("            Benchmark.consume(room[8191])")
+                line("        static func deepen() {")
+                line("            let room = unsafe Self.stackAllocate(\(Self.room))")
+                line("            unsafe Self.stackDeallocate(room)")
                 line("        }")
                 line("")
-                line("        @inline(never)")
-                line("        private static func touch(_ room: inout Swift.InlineArray<8192, Swift.UInt64>) async { room[8191] &+= room[0] }")
+                line("        private static let stackAllocate = unsafe Self.runtime(\"swift_task_alloc\", as: (@convention(c) (Swift.Int) -> Swift.UnsafeMutableRawPointer).self)")
+                line("")
+                line("        private static let stackDeallocate = unsafe Self.runtime(\"swift_task_dealloc\", as: (@convention(c) (Swift.UnsafeMutableRawPointer) -> Swift.Void).self)")
+                line("")
+                line("        private static func runtime<Function>(_ name: Swift.String, as type: Function.Type) -> Function {")
+                line("            unsafe Swift.unsafeBitCast(dlsym(dlopen(nil, RTLD_NOW), name)!, to: type)")
+                line("        }")
                 line("")
                 line("        /// Prints the counts of `call` at `size` elements, for the command to read against those at its other sizes.")
                 line("        /// Under callgrind it closes the count of the instructions instead, under the name of the call and the size.")
@@ -279,7 +286,7 @@
                 line("                    nonisolated(unsafe) let operation = escapable")
                 line("                    let driver = Driver()")
                 line("                    Task.detached(executorPreference: driver) {")
-                line("                        if isDeep { await Allocations.deepen() }")
+                line("                        if isDeep { Allocations.deepen() }")
                 line("                        await operation()")
                 line("                        driver.locked { driver.done = true }")
                 line("                    }")
@@ -445,6 +452,8 @@
         package static let limit = 30
 
         package static let samples = 21
+
+        package static let room = 16 << 20
 
         package static let runs = 10
 

@@ -20,7 +20,8 @@
 
         static func optics(
             macOS: Swift.UInt = 26,
-            extra: [Package.Manifest.Target] = []
+            extra: [Package.Manifest.Target] = [],
+            traits: [Package.Manifest.Trait] = [.init(name: "default"), .init(name: "Macro")]
         ) -> Fleet.Composition.Member {
             .init(
                 name: "optics",
@@ -45,7 +46,7 @@
                         .init(name: "Tool Tests", kind: .test, dependencies: [.target(name: "lens-tool")]),
                     ] + extra,
                     platforms: [.init(platform: .macOS, version: .init(major: .init(macOS), minor: 0))],
-                    traits: [.init(name: "default"), .init(name: "Macro")]
+                    traits: traits
                 )
             )
         }
@@ -236,9 +237,20 @@
             )
             #expect(addition.contains("let renamed: Swift.Set<Swift.String> = [\"Shared Tests\"]"))
             #expect(addition.contains("renamed.contains(target.name) ? \"optics \" + target.name : target.name"))
-            #expect(addition.contains("traits: dependency.traits"))
+            #expect(addition.contains("traits: traits(of: dependency, on: name)"))
             #expect(addition.contains("// Everything above this line is the manifest of /checkouts/optics."))
         }
+
+        @Test func `a member's default traits are asked for by name`() throws {
+            let prisms = `Fleet.Composition Tests`.prisms()
+            let plain = `Fleet.Composition Tests`.optics()
+            #expect(try Fleet.Composition([plain, prisms]).addition(to: prisms).contains("let defaults: [Swift.String: [Swift.String]] = [\n        :\n    ]"))
+            let optics = `Fleet.Composition Tests`.optics(
+                traits: [.init(name: "default", enabledTraits: ["Macro", "Color"]), .init(name: "Color"), .init(name: "Macro")]
+            )
+            #expect(try Fleet.Composition([optics, prisms]).addition(to: prisms).contains("        \"optics\": [\"Color\", \"Macro\"],\n"))
+        }
+
         @Test func `a member's test modules are its test targets' modules, renamed where another member has the name`() throws {
             let optics = `Fleet.Composition Tests`.optics()
             let composition = try Fleet.Composition([optics, `Fleet.Composition Tests`.prisms()])
@@ -645,7 +657,7 @@
         @Test func `a manifest older than traits passes no traits on`() throws {
             let prisms = `Fleet.Composition Tests`.prisms(tools: .init(major: 6, minor: 0))
             let composition = try Fleet.Composition([prisms])
-            #expect(!composition.addition(to: prisms).contains("traits: dependency.traits"))
+            #expect(!composition.addition(to: prisms).contains("traits: "))
             #expect(composition.manifest(name: "fleet").hasPrefix("// swift-tools-version: 6.0\n"))
         }
 

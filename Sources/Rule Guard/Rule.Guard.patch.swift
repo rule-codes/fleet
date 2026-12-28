@@ -19,7 +19,7 @@
 
         // swift-linter:disable:next raw concept
         // REASON: the path a tool call names may be no valid path, and it is judged by name all the same
-        private func absolute(_ path: Swift.String, _ call: Rule.Hook.Call) -> Swift.String { shell.absolute(path, in: call.folder ?? File.Directory("/")) }
+        private func absolute(_ path: Swift.String, _ call: Rule.Hook.Call) -> Swift.String { shell.absolute(path, in: call.base) }
 
         private func creations(_ call: Rule.Hook.Call) -> [Swift.String] {
             let paths: [Swift.String] =

@@ -38,15 +38,14 @@
         }
 
         func works(_ call: Rule.Hook.Call) -> [Rule.Delivery.Work] {
-            let folder = call.folder ?? File.Directory("/")
             switch call.tool {
             case "Write", "Edit", "MultiEdit":
-                return Rule.Delivery.Work.written(call.text("file_path").map { [shell.absolute($0, in: folder)] } ?? [], origins: [])
+                return Rule.Delivery.Work.written(call.text("file_path").map { [shell.absolute($0, in: call.base)] } ?? [], origins: [])
 
             case "Bash":
                 guard let command = call.text("command"), ["swift", "apply", "patch", "python", "ruby", "node"].contains(where: command.contains)
                 else { return [] }
-                let runs = shell.runs(command, in: folder)
+                let runs = shell.runs(command, in: call.folder ?? File.Directory("/"))
                 let writes = runs.flatMap(shell.writes).filter { write in
                     switch write.manner {
                     case .changed, .placed, .patched, .guessed: true

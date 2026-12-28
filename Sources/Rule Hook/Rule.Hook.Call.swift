@@ -32,8 +32,13 @@
                 event: Swift.String(payload["hook_event_name"] as JSON?),
                 tool: Swift.String(payload["tool_name"] as JSON?) ?? "",
                 input: payload["tool_input"],
-                folder: Swift.String(payload["cwd"] as JSON?).map { File.Directory(File.Path(checking: $0) ?? "/") }
+                folder: Swift.String(payload["cwd"] as JSON?).map { File.Directory(File.Path(checking: $0) ?? ".") }
             )
+        }
+
+        package var base: File.Directory {
+            guard let folder, folder.path != "." else { return File.Directory("/") }
+            return folder
         }
 
         package func text(_ name: Swift.String) -> Swift.String? {

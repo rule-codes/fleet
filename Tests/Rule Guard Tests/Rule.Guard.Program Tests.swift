@@ -36,13 +36,14 @@
             }
 
             @Test(arguments: ["", "a\u{1}b"])
-            func `a folder no file system takes is read as the top, and a write under it is still judged`(folder: Swift.String) {
+            func `a folder no file system takes is read as none is stated, and a write under it is still judged`(folder: Swift.String) {
                 func call(_ tool: Swift.String, _ input: [(Swift.String, Swift.String)]) -> Swift.String {
                     JSON.object([
                         ("tool_name", .string(tool)), ("tool_input", .object(input.map { ($0.0, JSON.string($0.1)) })), ("cwd", .string(folder)),
                     ]).serialize()
                 }
-                #expect(Rule.Hook.Call(call("Write", []).utf8.map(Byte.init(bitPattern:)))?.folder == File.Directory("/"))
+                let read = Rule.Hook.Call(call("Write", []).utf8.map(Byte.init(bitPattern:)))
+                #expect(read?.folder == File.Directory(".") && read?.base == File.Directory("/"))
                 let manifest = #".package(url: "https://github.com/a/b", revision: "abc"),"#
                 for payload in [
                     call("Write", [("file_path", "Package.resolved"), ("content", "x")]),

@@ -9,7 +9,7 @@
         package struct Container: Sendable {
             package var image: Swift.String
             package var seccomp: Swift.String = ""
-            package var packages: [Swift.String] = ["libsqlite3-dev"]
+            package var packages: [Swift.String] = ["libsqlite3-dev", "curl"]
             package var naming: Swift.Bool = true
             package var environment: [Swift.String] = []
             package var network: Swift.Bool = true

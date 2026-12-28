@@ -56,7 +56,7 @@
                     notbuilt (the first error is in a package it depends on) and notrun (a fetch, a resolve that needs \
                     the network, a tool that crashed twice, a time limit, or the group's own deadline). No build or test \
                     step runs past the deadline: a step it stops is notrun. With --container, the group runs in that \
-                    Docker image (with libsqlite3-dev) at the same paths, with --image the image's digest unless given, and \
+                    Docker image (with libsqlite3-dev and curl) at the same paths, with --image the image's digest unless given, and \
                     what it writes belongs to the user that runs the command. The exit status \
                     is 0 when the results are written, 2 when the work directory could not be read.
                     """

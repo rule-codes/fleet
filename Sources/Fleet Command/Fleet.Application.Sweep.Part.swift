@@ -98,7 +98,7 @@
                     ends at --deadline seconds after its start. A build of more than one tested repository has two thirds of the time left, \
                     so that one that does not end is divided while there is time to build its halves. A build, listing or test run that writes no output for \
                     --silence seconds is stopped; a repository whose tests hang this way is red, and its detail names \
-                    the last test that started. With --container, the part runs in that Docker image (with libsqlite3-dev) at the same paths, with --image the image's \
+                    the last test that started. With --container, the part runs in that Docker image (with libsqlite3-dev and curl) at the same paths, with --image the image's \
                     digest unless given, with five sixths of the machine's memory and its swap, so that a build that needs more is killed and divided \
                     before the machine is lost, and what it writes belongs to the user that runs the command. The exit status is 0 when the \
                     results are written, 2 when the work directory could not be read.

@@ -113,6 +113,7 @@
         "DynamoDB": "aws.amazon.com/dynamodb, as AWS spells the service name — `Amazon.DynamoDB` (rule-interfaces/amazon-dynamodb)",
         "CloudWatch": "aws.amazon.com/cloudwatch, as AWS spells the service name (rule-interfaces/amazon-cloudwatch-logs)",
         "CommonMark": "spec.commonmark.org (CommonMark Spec) — the specification's own name",
+        "TikTok": "tiktok.com brand orthography — `TikTok` (tiktok-publications)",
         "DocC": "swiftlang/swift-docc (Swift-DocC) — the tool's own name",
         "XUnit": "xUnit, the test-report format of `swift test --xunit-output` — the format's own name",
     ]

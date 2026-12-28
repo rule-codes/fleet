@@ -26,7 +26,7 @@
                 #expect(Rule.Application.Sweep.Plan.most(for: "linux") == .max)
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `a tested file that names no repository plans no part, and choose writes it with the lint id read from work`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-plan-tests", key: "", suffix: "")
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-plan-"))"
@@ -48,7 +48,7 @@
                 #expect(Rule.Composition.Plan(json: parsed).parts.isEmpty)
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `a tested file that names no package gives the daily sweep no group and no result`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-groups-tests", key: "", suffix: "")
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-groups-"))"

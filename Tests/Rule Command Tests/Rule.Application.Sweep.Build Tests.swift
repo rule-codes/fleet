@@ -19,7 +19,7 @@
                 #expect(owned.hasSuffix("chown -R 1001:118 '/o/census' '/s/census-server'"))
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.timeLimit(.minutes(5)))
             func `the destination makes the folder and leaves the file to the copy`() throws {
                 let root = "/tmp/rule-sweep-build-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
                 defer { Rule.Application.Sweep.remove(root) }

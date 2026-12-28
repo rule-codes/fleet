@@ -138,6 +138,7 @@
                     #expect(plan["excepted"].array?.map { Swift.String($0["name"]) } == ["phone"])
                     #expect(try await stage.run("sweep", "groups", "--ids", "--budget", "1", "--most", "2").out == #"["windows-01","windows-02"]"# + "\n")
                     #expect(try await stage.run("sweep", "groups", "--ids", "--only", "phone").out == "[]\n")
+                    #expect(try await stage.run("sweep", "groups", "--ids", "--budget", "\(Swift.Int.max)").out == #"["windows-01"]"# + "\n")
                     try stage.write(#"[{"name": "app", "sha": "1", "owner": "rule-works"}]"#, to: "work/heads.json")
                     #expect(try await stage.run("sweep", "groups").out.contains("rule-works"))
                 }

@@ -40,7 +40,7 @@
                 }
                 let out = candidates.filter { !Self.applies($0.node, on: platform) }
                 let total = built.reduce(0) { $0 + $1.cost }
-                let count = Swift.min(Swift.max((total + budget - 1) / Swift.max(budget, 1), 1), Swift.max(most, 1))
+                let count = Swift.min((Swift.max(total, 1) - 1) / Swift.max(budget, 1) + 1, Swift.max(most, 1))
                 var groups = Swift.Array(repeating: (tested: [Swift.String](), members: Swift.Set<Swift.String>(), files: 0), count: count)
                 for package in built {
                     var lightest = 0

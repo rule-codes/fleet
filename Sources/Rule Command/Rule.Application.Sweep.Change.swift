@@ -18,6 +18,7 @@
             package var work: Swift.String = "work"
             package var fleet: Swift.String = "fleet"
             package var sweeps: Swift.String = "work/sweeps"
+            package var also: [Swift.String] = []
         }
     }
 
@@ -25,11 +26,14 @@
         package static var configuration: Command::Command.Configuration {
             .init(
                 name: "change",
-                abstract: "Make the two lists that measure every dependent of a repository before and after a change of it.",
+                abstract: "Make the two lists that measure every dependent of the changed repositories before and after a change.",
                 discussion: """
                     <repository> is a repository of <work>/heads.json. Each list holds, as rows, every package that takes \
                     it, itself or beneath another package or in its tests, by <work>/graph.json, and everything those \
                     take, at the commits of heads.json, with <repository> at --before in one and at --after in the other. \
+                    One change that stands in several repositories is judged as one set: name each further repository with \
+                    --also "<repository> <before> <after>". The rows are then the dependents of all of them, and each \
+                    changed repository is at its commit before in one list and after in the other. \
                     The packages from outside have one version in both. --fleet holds the checkouts that rule codes \
                     sweep fetch made. The lists are written to lists/ of --sweeps, a checkout of the branch sweeps; a \
                     sweep of each measures the dependents, and a result that is kept for the same inputs is not measured \
@@ -47,6 +51,12 @@
                 Command::Command.Option(\.work, name: .long(.literal("work")), placeholder: "directory", help: .init(abstract: "The sweep's work directory (default: work)."))
                 Command::Command.Option(\.fleet, name: .long(.literal("fleet")), placeholder: "directory", help: .init(abstract: "The directory of the checkouts (default: fleet)."))
                 Command::Command.Option(\.sweeps, name: .long(.literal("sweeps")), placeholder: "directory", help: .init(abstract: "A checkout of the branch sweeps (default: work/sweeps)."))
+                Command::Command.Option<Self, Swift.String>.Many(
+                    \.also,
+                    name: .long(.literal("also")),
+                    placeholder: "change",
+                    help: .init(abstract: "A further changed repository as \"<repository> <before> <after>\". Repeat it.")
+                )
                 Command::Command.Positional<Self, Swift.String>(\.repository, name: "repository", placeholder: "repository", help: .init(abstract: "The changed repository, name or owner/name."))
             }
         }
@@ -72,28 +82,55 @@
             }
         }
 
+        private func changes(
+            among heads: [Swift.String: Rule.Application.Sweep.Head]
+        ) throws(Rule::Rule.Error) -> [(name: Swift.String, owner: Swift.String, before: Swift.String, after: Swift.String)] {
+            var changes: [(name: Swift.String, owner: Swift.String, before: Swift.String, after: Swift.String)] = []
+            var stated = [(repository, before, after)]
+            for change in also {
+                let words = change.split(whereSeparator: \.isWhitespace).map(Swift.String.init)
+                guard words.count == 3 else { throw .configuration("--also \"\(change)\" is not \"<repository> <before> <after>\"") }
+                stated.append((words[0], words[1], words[2]))
+            }
+            for (repository, before, after) in stated {
+                let name = Swift.String(repository.split(separator: "/").last ?? "")
+                guard let head = heads[name], !repository.contains("/") || repository == "\(head.owner)/\(name)" else {
+                    throw .configuration("the heads hold no repository \(repository)")
+                }
+                guard before != after else { throw .configuration("--before and --after of \(name) are one commit") }
+                guard !changes.contains(where: { $0.name == name }) else { throw .configuration("\(name) is changed twice") }
+                changes.append((name, head.owner, before, after))
+            }
+            return changes
+        }
+
         func lists(site: Swift.String = "https://github.com") async throws(Rule::Rule.Error) -> (before: Rule::Rule.Sweep.List, after: Rule::Rule.Sweep.List)? {
             let heads = try Rule.Application.Sweep.heads("\(work)/heads.json")
             let nodes = try Rule.Application.Sweep.graph("\(work)/graph.json")
-            let name = Swift.String(repository.split(separator: "/").last ?? "")
-            guard let head = heads[name], !repository.contains("/") || repository == "\(head.owner)/\(name)" else {
-                throw .configuration("the heads hold no repository \(repository)")
-            }
-            guard before != after else { throw .configuration("--before and --after are one commit") }
-            let rows = Self.dependents(of: name, among: nodes)
+            let changes = try changes(among: heads)
+            let names = changes.map(\.name)
+            let rows = names.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion(Self.dependents(of: $1, among: nodes)) }
             guard !rows.isEmpty else { return nil }
-            var changed: [Rule::Rule.Composition.Member] = []
-            for commit in [before, after] {
-                changed += try await Rule.Application.Tag.members([name], at: [.init(sha: commit, owner: head.owner)], tested: [], in: "\(work)/change-\(commit)", site: site)
+            var sides: [[Rule::Rule.Composition.Member]] = []
+            for (commit, commits) in [(before, changes.map(\.before)), (after, changes.map(\.after))] {
+                sides.append(
+                    try await Rule.Application.Tag.members(
+                        names,
+                        at: zip(commits, changes).map { .init(sha: $0, owner: $1.owner) },
+                        tested: rows.intersection(names),
+                        in: "\(work)/change-\(commit)",
+                        site: site
+                    )
+                )
             }
-            let taken = changed.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion($1.dependencies) }
-            let needed = Self.needed(by: rows, and: nodes.map(\.name).filter { taken.contains($0.lowercased()) }, but: name, among: nodes)
+            let taken = sides.joined().reduce(into: Swift.Set<Swift.String>()) { $0.formUnion($1.dependencies) }
+            let needed = Self.needed(by: rows, and: nodes.map(\.name).filter { taken.contains($0.lowercased()) }, but: Swift.Set(names), among: nodes)
             let others = needed.compactMap { name in heads[name].map { (name: name, head: $0) } }
             let readable = others.filter { !$0.head.isUnreadable }
             let members = try await Rule.Application.Tag.members(readable.map(\.name), at: readable.map(\.head), tested: rows, in: fleet, site: site)
             var packages: [Swift.String: Rule::Rule.Sweep.List.Entry] = [:]
-            for (index, member) in changed.enumerated() {
-                for entry in try await Rule.Application.Tag.packages(of: members + [member], in: "\(work)/change-\(index)") where packages[entry.name] == nil {
+            for (index, side) in sides.enumerated() {
+                for entry in try await Rule.Application.Tag.packages(of: members + side, in: "\(work)/change-\(index)") where packages[entry.name] == nil {
                     packages[entry.name] = entry
                 }
             }
@@ -101,10 +138,14 @@
             for (name, head) in others {
                 entries.append(try Self.entry(name, at: head.sha, owner: head.owner, role: rows.contains(name) ? .row : .outside))
             }
-            return (
-                try .init(entries + [try Self.entry(name, at: before, owner: head.owner, role: .outside)]),
-                try .init(entries + [try Self.entry(name, at: after, owner: head.owner, role: .outside)])
-            )
+            var earlier = entries
+            var later = entries
+            for change in changes {
+                let role: Rule::Rule.Sweep.List.Role = rows.contains(change.name) ? .row : .outside
+                earlier.append(try Self.entry(change.name, at: change.before, owner: change.owner, role: role))
+                later.append(try Self.entry(change.name, at: change.after, owner: change.owner, role: role))
+            }
+            return (try .init(earlier), try .init(later))
         }
 
         private static func entry(
@@ -133,16 +174,17 @@
         static func needed(
             by rows: Swift.Set<Swift.String>,
             and taken: [Swift.String],
-            but name: Swift.String,
+            but names: Swift.Set<Swift.String>,
             among nodes: [Rule::Rule.Composition.Plan.Node]
         ) -> [Swift.String] {
             let graph = nodes.reduce(into: [Swift.String: [Swift.String]]()) { $0[$1.name] = $1.dependencies + $1.nested }
-            var reached: Swift.Set<Swift.String> = [name]
+            var reached = names
             var next = rows + taken
+            next += names.flatMap { graph[$0] ?? [] }
             while let each = next.popLast() {
                 if reached.insert(each).inserted { next += graph[each] ?? [] }
             }
-            return reached.subtracting([name]).sorted()
+            return reached.subtracting(names).sorted()
         }
     }
 #endif

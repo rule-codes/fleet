@@ -1,6 +1,12 @@
 #if Command
+    import File_System
+    import Git
+    import JSON
     import Process
     import Rule
+    import Rule_Composition
+    import Rule_Sweep
+    import Sweep
     import Testing
 
     @testable import Rule_Command
@@ -30,6 +36,425 @@
                 let ending = Rule.Application.Sweep.Package.Run.ending(of: "build", with: .exited(code: 1), in: Self.warning)
                 #expect(ending.hasSuffix(" and wrote nothing"))
             }
+
+            @Test
+            func `the first error is the compiler's, named from its checkout, and at most 400 characters of it`() {
+                typealias Run = Rule.Application.Sweep.Package.Run
+                #expect(Run.firstError(in: "error: x\n/w/fleet/a/Sources/A.swift:1:2: error: no\n") == "fleet/a/Sources/A.swift:1:2: error: no")
+                #expect(Run.firstError(in: "C:\\w\\checkouts\\a\\A.swift:1:2: error: no\r\n") == "checkouts/a\\A.swift:1:2: error: no")
+                #expect(Run.firstError(in: "note\nerror: \(Swift.String(repeating: "x", count: 500))")?.count == 400)
+                #expect(Run.firstError(in: "/w/fleet/\(Swift.String(repeating: "x", count: 500)): error: no")?.count == 400)
+                #expect(Run.firstError(in: "an error: here is none") == nil)
+            }
+
+            @Test
+            func `a compile error in a checkout is owned by that dependency, one of the package itself by nobody`() {
+                typealias Run = Rule.Application.Sweep.Package.Run
+                #expect(Run.owner(in: "/w/scratch/checkouts/dep/Sources/A.swift:1:2: error: no\n") == "dep")
+                #expect(Run.owner(in: "C:\\s\\checkouts\\dep\\A.swift:1:2: error: no\n") == "dep")
+                #expect(Run.owner(in: "/w/fleet/a/Sources/A.swift:1:2: error: no\n") == nil)
+                #expect(Run.owner(in: "/w/checkouts//A.swift:1:2: error: no\n") == nil)
+                #expect(Run.owner(in: "Building\n") == nil)
+            }
+
+            @Test
+            func `a crash is told by its signal, and a stopped program is none`() {
+                typealias Run = Rule.Application.Sweep.Package.Run
+                #expect(Run.crashed(.signaled(signal: 4)) && Run.crashed(.signaled(signal: 11)))
+                #expect(!Run.crashed(.signaled(signal: 9)) && !Run.crashed(.stopped(signal: 11)))
+                #expect(Run.limited(.exited(code: 137)))
+            }
+
+            @Test
+            func `a line is said without the package's own colour and at most 300 characters of the last`() {
+                typealias Run = Rule.Application.Sweep.Package.Run
+                #expect(Run.last(in: "").isEmpty)
+                #expect(Run.last(in: Swift.String(repeating: "x", count: 500)).count == 300)
+                let ending = Run.ending(of: "build", with: .exited(code: 2), in: (0..<12).map { "line \($0)" }.joined(separator: "\n"))
+                #expect(ending == "build ended with \(Process.Status.exited(code: 2)) and no error line; the last lines:\n" + (2..<12).map { "line \($0)" }.joined(separator: "\n"))
+            }
+
+            @Test
+            func `a folder imports a test framework when one Swift file in it does`() throws {
+                #if !os(Windows)
+                    typealias Run = Rule.Application.Sweep.Package.Run
+                    let stage = try Rule.Application.Stage()
+                    #expect(try !Run.imports(test: "\(stage.root)/gone"))
+                    try stage.write("import Foundation\n", to: "a/b/A.swift")
+                    try stage.write("import Testing\n", to: "a/notes.txt")
+                    #expect(try !Run.imports(test: "\(stage.root)/a"))
+                    try stage.write("import XCTest\n", to: "a/b/c/B.swift")
+                    #expect(try Run.imports(test: "\(stage.root)/a"))
+                #endif
+            }
+
+            #if !os(Windows)
+                typealias Fleet = Rule.Application.Stage.Fleet
+
+                @Test
+                func `where no scratch folder can be removed, that is said`() throws {
+                    let stage = try Rule.Application.Stage()
+                    for number in 0..<100 { try Rule.Application.Compose.make("\(stage.root)/\(number == 0 ? "s" : "s-\(number)")") }
+                    do throws(Rule.Error) {
+                        _ = try Rule.Application.Sweep.Package.Run.clean("\(stage.root)/s", delete: { _ in })
+                        Issue.record("a folder that is still there was used")
+                    } catch {
+                        #expect("\(error)".contains("no scratch folder at \(stage.root)/s could be removed"))
+                    }
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a scratch folder whose removal fails is passed over`() throws {
+                    let stage = try Rule.Application.Stage()
+                    try Rule.Application.Compose.make("\(stage.root)/s")
+                    let next = try Rule.Application.Sweep.Package.Run.clean("\(stage.root)/s") { path throws(File.System.Delete.Error) in
+                        try File.System.Delete.delete(at: "\(path)/gone", contents: .kept)
+                    }
+                    #expect(next == "\(stage.root)/s-1")
+                }
+
+                @Test
+                func `a run that has not read the compiler's version yet has no shard`() throws {
+                    let stage = try Rule.Application.Stage()
+                    try stage.write("[]", to: "heads.json")
+                    try stage.write("[]", to: "graph.json")
+                    try stage.write(#"{"parts": [{"id": "g", "tested": [], "members": [], "files": 0}]}"#, to: "plan.json")
+                    let run = try Rule.Application.Sweep.Package.Run(.init(platform: "ios", part: "g", work: stage.root))
+                    #expect(try run.shard() == nil)
+                }
+
+                @Test
+                func `a repository without an owner has a mirror under its own name`() {
+                    let mirrors = Rule.Application.Sweep.Package.Run.mirrors(["a/b/c", "d"], in: "/f")["object"].array ?? []
+                    #expect(mirrors.map { Swift.String($0["mirror"]) } == ["/f/c", "/f/c", "/f/d", "/f/d"])
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `on Windows and with default traits, each way a package can end has its own state and reason`() async throws {
+                    var fleet = try Fleet()
+                    try await fleet.add("passes", answers: ["test": Fleet.passed])
+                    try await fleet.add("untested", manifest: "let package = Package(name: \"p\")\n")
+                    try await fleet.add("silent", answers: ["test": "echo done"])
+                    try await fleet.add("targetless", answers: ["dump": "echo '{\"targets\": []}'"], files: [:])
+                    try await fleet.add("sourceless", answers: ["dump": "echo '{\"targets\": [{\"name\": \"P\"}]}'", "test": Fleet.passed], files: [:])
+                    try await fleet.add("undumped", answers: ["dump": "echo '/w/fleet/undumped/Package.swift:3:1: error: no such argument'; exit 1"], files: [:])
+                    try await fleet.add("closed", answers: ["resolve": "echo 'fatal: could not read Username for x'; exit 1"])
+                    try await fleet.add("invalid", answers: ["resolve": "echo \"error: 'p': Invalid manifest\"; exit 1"])
+                    try await fleet.add("unresolved", answers: ["resolve": "echo 'error: no version'; exit 1"])
+                    try await fleet.add("slow", answers: ["resolve-1": "echo Fetching; exit 124", "test": Fleet.passed])
+                    try await fleet.add("crashing", answers: ["resolve": "exit 139"])
+                    try await fleet.add("mismatched", answers: ["resolve": "mkdir -p \"$scratch/checkouts/passes\""])
+                    try await fleet.add("broken", answers: ["build": "echo '/w/fleet/broken/A.swift:1:2: error: no'; exit 1"])
+                    try await fleet.add("above", answers: ["build": "echo '/s/checkouts/dep/A.swift:1:2: error: no'; exit 1"])
+                    try await fleet.add("once", answers: ["build-1": "exit 139", "test": Fleet.passed])
+                    try await fleet.add("twice", answers: ["build": "echo 'Please submit a bug report'; exit 1"])
+                    try await fleet.add("both", answers: ["build": "echo '/w/fleet/both/A.swift:1:2: error: no'; echo 'Please submit a bug report'; exit 1"])
+                    try await fleet.add("failing", answers: ["test": "echo '✘ Test a() failed after 0.1 seconds with 1 issue.'; exit 1"])
+                    let wordy = Swift.String(repeating: "x", count: 300)
+                    try await fleet.add("wordy", answers: ["build": "echo 'error: \(wordy)'; exit 1"])
+                    try await fleet.add("unwordy", answers: ["resolve": "echo 'error: \(wordy)'; exit 1"])
+                    try await fleet.add("quiet", answers: ["build": "echo Compiling; exit 1"])
+                    try await fleet.add("crash", answers: ["build": "echo 'error: compile command failed due to signal 6'; exit 1"])
+                    try await fleet.add("endless", answers: ["resolve": "echo Fetching; exit 124"])
+                    try await fleet.add("offline", answers: ["resolve": "echo 'error: Failed to clone repository x'; exit 1"])
+                    try await fleet.add("hushed", answers: ["resolve": "echo 'Failed to clone repository x'; exit 1"])
+                    try await fleet.add("full", answers: ["resolve": "mkdir -p \"$scratch/build\"", "build": "echo 'error: No space left on device'; exit 1"])
+                    try stage(fleet, holds: "work/fleet/unborn/.git/empty")
+                    fleet.state("unborn", sha: Swift.String(repeating: "a", count: 40))
+
+                    let ended = try await fleet.sweep("windows", also: ["unnamed"])
+                    let results = try fleet.results()
+                    func said(_ name: Swift.String) -> Swift.String { results[name].map { "\($0.state.rawValue): \($0.detail)" } ?? "none" }
+                    #expect(results.count == 28)
+                    #expect(said("passes").hasPrefix("green: "))
+                    #expect(results["passes"]?.tests == 3 && results["passes"]?.passed == 3)
+                    #expect(said("untested") == "green: ")
+                    #expect(results["untested"]?.untested == "its manifest declares no test target")
+                    #expect(said("silent").hasPrefix("notrun: it builds, but no test is known to have run"))
+                    #expect(said("targetless") == "empty: it declares no target")
+                    #expect(said("sourceless").hasPrefix("green: "))
+                    #expect(said("undumped") == "red: fleet/undumped/Package.swift:3:1: error: no such argument")
+                    #expect(said("closed") == "notrun: its resolve needs a repository this runner cannot read")
+                    #expect(results["closed"]?.attempts?.map(\.kind) == [.failed])
+                    #expect(said("invalid") == "red: error: 'p': Invalid manifest")
+                    #expect(said("unresolved") == "notrun: resolve failed without a verdict on the package: error: no version")
+                    #expect(results["slow"]?.state == .green)
+                    #expect(results["slow"]?.attempts?.map(\.kind) == [.machine, .passed])
+                    #expect(results["slow"]?.attempts?.first?.detail == "the resolve ended with \(Process.Status.exited(code: 124))")
+                    #expect(said("crashing") == "notrun: SwiftPM crashed in resolve (\(Process.Status.exited(code: 139)))")
+                    #expect(said("mismatched").hasPrefix("notrun: a dependency did not resolve at the sweep's head: passes is at , not "))
+                    #expect(said("broken") == "red: fleet/broken/A.swift:1:2: error: no")
+                    #expect(said("above") == "notbuilt: it depends on dep: checkouts/dep/A.swift:1:2: error: no")
+                    #expect(results["once"]?.state == .green)
+                    #expect(results["once"]?.attempts?.map(\.kind) == [.crashed, .passed])
+                    #expect(said("twice").hasPrefix("red: the compiler crashed twice: "))
+                    #expect(said("wordy").hasSuffix(wordy) && said("unwordy").hasSuffix(wordy))
+                    #expect(ended.out.contains("red wordy error: \(wordy)\n") && !ended.out.contains("notrun unwordy resolve failed without a verdict on the package: error: \(wordy)"))
+                    #expect(ended.out.contains("the resolve of slow ended with \(Process.Status.exited(code: 124)); once more on a clean scratch folder\n"))
+                    #expect(ended.out.contains("Please submit a bug report; once more\n"))
+                    #expect(try fleet.calls(of: "twice", "build") == 2 && fleet.calls(of: "broken", "build") == 1)
+                    let mirrors = try fleet.stage.text("work/mirrors.json")
+                    #expect(mirrors.contains("https://github.com/rule-codes/passes") && !mirrors.contains("unborn"))
+                    #expect(try fleet.stage.text("work/fleet/passes/.swiftpm/configuration/mirrors.json") == mirrors)
+                    #expect(said("quiet") == "red: \(Rule.Application.Sweep.Package.Run.ending(of: "build", with: .exited(code: 1), in: "Compiling"))")
+                    #expect(said("crash") == "red: the compiler crashed twice: error: compile command failed due to signal 6")
+                    #expect(said("endless") == "notrun: resolve reached its time limit while the package ran alone, after: Fetching")
+                    #expect(said("offline") == "notrun: the resolve needed the network and failed: error: Failed to clone repository x")
+                    #expect(results["offline"]?.attempts?.map(\.kind) == [.network, .network, .network])
+                    #expect(said("hushed") == "notrun: the resolve needed the network and failed: ")
+                    #expect(said("both") == "red: the compiler crashed twice: fleet/both/A.swift:1:2: error: no Please submit a bug report")
+                    #expect(results["failing"]?.attempts?.last?.tests == ["a()"])
+                    #expect(said("full") == "notrun: build failed without a verdict on the package: error: No space left on device")
+                    #expect(said("unborn").hasPrefix("notrun: its checkout could not be fetched: "))
+                    #expect(said("unnamed") == "notrun: its checkout could not be fetched: the heads do not name it")
+                    #expect(results["unnamed"]?.attempts?.map(\.kind) == Swift.Array(repeating: .network, count: 4))
+                    #expect(try fleet.calls(of: "full", "resolve") == 3)
+                    #expect(try fleet.calls(of: "broken", "resolve") == 1)
+                    #expect(ended.out.contains("full failed by the machine or the network, not by the package; it runs again"))
+                    #expect(ended.out.hasSuffix("results: empty 1, green 5, notbuilt 1, notrun 12, red 9\n"))
+                    #expect(ended.out.contains("green passes "))
+                    #expect(try fleet.stage.calls.contains { $0.hasPrefix("swift build --enable-all-traits --scratch-path ") })
+                    #expect(try !fleet.stage.exists("work/scratch"))
+                    #expect(try fleet.stage.text("work/toolchain-g.json").contains("Swift version 6.4 (test)"))
+                    #expect(try fleet.stage.text("work/timing.json") == fleet.stage.text("work/timing-g.json"))
+                }
+
+                private func stage(_ fleet: Fleet, holds file: Swift.String) throws { try fleet.stage.write("", to: file) }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a package of tests beside the package is measured too, and its tests are added`() async throws {
+                    var fleet = try Fleet()
+                    let nested = ["Sources/P/P.swift": "", "Tests/Package.swift": Fleet.tested, "Tests/Sources/Q/Q.swift": ""]
+                    try await fleet.add("two", answers: ["test": Fleet.passed, "Tests/test": Fleet.passed], files: nested)
+                    try await fleet.add("half", answers: ["test": Fleet.passed, "Tests/build": "echo 'error: no'; exit 1"], files: nested)
+                    try await fleet.add("unproven", answers: ["test": Fleet.passed, "Tests/test": "echo done"], files: nested)
+                    _ = try await fleet.sweep("linux-default", "--flag=-v", "--scratch", "\(fleet.stage.root)/s")
+                    let results = try fleet.results()
+                    #expect(results["two"]?.state == .green)
+                    #expect(results["two"]?.tests == 6)
+                    #expect(results["half"]?.state == .red)
+                    #expect(results["unproven"]?.state == .notrun)
+                    #expect(try fleet.stage.calls.contains { $0 == "swift build -v --scratch-path \(fleet.stage.root)/s" })
+                    #expect(try fleet.stage.calls.contains { $0.hasPrefix("swift test -v --scratch-path ") })
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a fork's tests are read from its event stream or its reports, and those that did not pass are named`() async throws {
+                    var fleet = try Fleet()
+                    let report = #"<testsuite><testcase classname="P.A" name="b()"><failure message="no"/></testcase></testsuite>"#
+                    try await fleet.add(
+                        "reported",
+                        owner: "rule-forks",
+                        answers: ["test": "echo '\(report)' > \"${xunit%.xml}-swift-testing.xml\"; echo '✘ Test b() failed after 0.1 seconds with 1 issue.'; exit 1"]
+                    )
+                    try await fleet.add("streamed", owner: "rule-forks", answers: ["test": "cat \"$TMPDIR/events\" > \"$events\"; \(Fleet.passed)"])
+                    try await fleet.add(
+                        "ended",
+                        owner: "rule-forks",
+                        answers: ["test": "cat \"$TMPDIR/events\" > \"$events\"; echo 'Test run with 1 test in 1 suite failed after 0.1 seconds with 1 issue.'; exit 1"]
+                    )
+                    let unread = "\(Fleet.passed); echo 'error: Line 5: no such event'; exit 1"
+                    try await fleet.add("unread", owner: "rule-forks", answers: ["test": "cat \"$TMPDIR/events\" > \"$events\"; \(unread)"])
+                    try await fleet.add("stale", owner: "rule-forks", answers: ["test": Fleet.passed])
+                    try await fleet.add("reread", answers: ["test": unread])
+                    let test = #"{"kind": "test", "payload": {"kind": "function", "id": "P.A/b()/A.swift:1:2", "name": "b()"}}"#
+                    let events = ["testStarted", "issueRecorded", "testEnded", "runEnded"].map {
+                        #"{"kind": "event", "payload": {"kind": "\#($0)", "testID": "P.A/b()/A.swift:1:2", "instant": {"absolute": 1.0}}}"#
+                    }
+                    try fleet.stage.write(([test] + events).joined(separator: "\n") + "\n", to: "events")
+                    try fleet.stage.write(([test] + events).joined(separator: "\n") + "\n", to: "work/logs/stale.events.jsonl")
+                    _ = try await fleet.sweep("linux-default")
+                    let results = try fleet.results()
+                    #expect(results["reported"]?.state == .red)
+                    #expect(results["reported"]?.owner == "rule-forks")
+                    #expect(results["reported"]?.unpassed == [.init(test: "P.A/b()", outcome: .failed, reason: "no")])
+                    #expect(results["stale"]?.state == .green && results["stale"]?.unpassed?.isEmpty != false)
+                    #expect(results["streamed"]?.state == .green)
+                    #expect(results["ended"]?.unpassed?.isEmpty == false)
+                    #expect(results["ended"]?.state == .red)
+                    #expect(results["unread"]?.state == .green)
+                    #expect(results["reread"]?.state == .red)
+                    #expect(try fleet.stage.calls.contains { $0.contains("swift test --xunit-output ") && $0.contains(" --event-stream-version 0 --event-stream-output-path ") })
+                }
+
+                @Test(.timeLimit(.minutes(5)), arguments: ["", #"{"paths": {"runtimeResourcePath": "/a\u0000b"}, "target": {"triple": "t"}}"#])
+                func `a compiler that names no usable folder of libraries links none`(info: Swift.String) async throws {
+                    var fleet = try Fleet()
+                    try await fleet.add("library", answers: ["dump": Self.dump((name: "P", type: "regular"))])
+                    try fleet.stage.write(info, to: "info")
+                    try fleet.stage.write("cat \"$TMPDIR/info\"\n", to: "answers/./info")
+                    _ = try await fleet.sweep("embedded")
+                    #expect(try fleet.results()["library"]?.state == .green)
+                    #expect(try !fleet.stage.text("work/embedded-toolset.json").contains("-L"))
+                }
+
+                static func dump(_ targets: (name: Swift.String, type: Swift.String)...) -> Swift.String {
+                    let targets = targets.map { #"{"name": "\#($0.name)", "type": "\#($0.type)", "dependencies": []}"# }
+                    return "echo 'warning: x'; echo '{\"targets\": [\(targets.joined(separator: ", "))]}'"
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `for Embedded Swift each library target is built by itself and each Embedded test program is run`() async throws {
+                    var fleet = try Fleet()
+                    let library = Self.dump((name: "P", type: "regular"))
+                    let program = Self.dump((name: "P", type: "regular"), (name: "P Embedded Tests", type: "executable"))
+                    try await fleet.add("library", answers: ["dump": library])
+                    try await fleet.add("stated", node: #""target": "Stated""#, answers: ["dump": library])
+                    try await fleet.add("tests", answers: ["dump": library], files: ["Sources/P/P.swift": "import Testing\n"])
+                    try await fleet.add("undumped", answers: ["dump": "echo 'error: no'; exit 1"])
+                    try await fleet.add("unbuilt", answers: ["dump": library, "build": "echo 'error: no'; exit 1"])
+                    try await fleet.add("program", answers: ["dump": program])
+                    try await fleet.add("programs", answers: ["dump": Self.dump((name: "Embedded Tests", type: "executable"), (name: "P Embedded Tests", type: "executable"))])
+                    try await fleet.add("unlinked", answers: ["dump": program, "product": "echo 'error: no'; exit 1"])
+                    try await fleet.add("dies", answers: ["dump": program, "run": "exit 139"])
+                    try await fleet.add("garbled", answers: ["dump": "echo 'no JSON {'"])
+                    let elsewhere = #"echo '{"targets": [{"name": "P", "type": "regular", "path": "Other", "dependencies": []}]}'"#
+                    try await fleet.add("elsewhere", answers: ["dump": elsewhere], files: ["Other/P.swift": "import XCTest\n", "Sources/P/P.swift": ""])
+                    try await fleet.add("stops", answers: ["dump": program, "run": "echo 'Fatal error: no'; exit 3"])
+                    try fleet.stage.write("echo '{\"paths\": {\"runtimeResourcePath\": \"\(fleet.stage.root)/r\"}, \"target\": {\"triple\": \"t\"}}'\n", to: "answers/./info")
+                    try fleet.stage.write("", to: "r/embedded/t/libswiftEmbeddedPlatformPOSIX.a")
+                    _ = try await fleet.sweep("embedded")
+                    let results = try fleet.results()
+                    func said(_ name: Swift.String) -> Swift.String { results[name].map { "\($0.state.rawValue): \($0.detail)" } ?? "none" }
+                    #expect(said("library") == "green: ")
+                    #expect(results["library"]?.untested == "it declares no Embedded test program")
+                    #expect(said("stated") == "green: ")
+                    #expect(said("tests").hasPrefix("notrun: it has no library target Embedded Swift can build ("))
+                    #expect(said("undumped") == "red: error: no")
+                    #expect(said("unbuilt") == "red: error: no")
+                    #expect(said("program") == "green: its Embedded test program passes")
+                    #expect(results["program"]?.tests == 1 && results["program"]?.testing != nil)
+                    #expect(said("programs") == "green: its 2 Embedded test programs pass")
+                    #expect(results["programs"]?.tests == 2)
+                    #expect(said("unlinked") == "red: error: no")
+                    #expect(said("dies") == "red: the Embedded test program P Embedded Tests crashed while the package ran alone (\(Process.Status.exited(code: 139))): ")
+                    for name in ["garbled", "elsewhere"] { #expect(said(name).hasPrefix("notrun: it has no library target Embedded Swift can build ("), "\(name)") }
+                    #expect(said("stops") == "red: Fatal error: no")
+                    let calls = try fleet.stage.calls
+                    #expect(calls.contains { $0.contains(" --target Stated ") })
+                    #expect(calls.contains { $0.hasPrefix("swift run --build-system native --toolset ") && $0.hasSuffix(" P Embedded Tests") })
+                    let toolset = try fleet.stage.text("work/embedded-toolset.json")
+                    #expect(toolset.contains(#""-enable-experimental-feature","Embedded","-L","\#(fleet.stage.root)/r/embedded/t","-lswiftEmbeddedPlatformPOSIX""#))
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `for a device each package's scheme is built by Xcode, on every platform its row admits`() async throws {
+                    var fleet = try Fleet()
+                    let listed = #"echo '{"workspace": {"schemes": ["P", "p-Package"]}}'"#
+                    try await fleet.add("built", node: #""platforms": "ios""#, answers: ["list": listed])
+                    try await fleet.add("unstated", answers: ["list": listed])
+                    fleet.nodes.removeLast()
+                    try await fleet.add("unlisted", answers: ["list": "echo 'error: no'; exit 1"])
+                    try await fleet.add("schemeless", answers: ["list": #"echo '{"workspace": {"schemes": []}}'"#])
+                    try await fleet.add("half", answers: ["list": listed, "tvOS": "echo '/w/fleet/half/A.swift:1:2: error: no'; exit 1"])
+                    try await fleet.add("moved", answers: ["list": listed, "iOS": "mkdir -p \"${TMPDIR}/work/scratch/checkouts/built\"", "tvOS": "rm -rf \"${TMPDIR}/work/scratch/checkouts\""])
+                    try await fleet.add("again", answers: ["list": listed, "iOS-1": "echo 'error: No space left on device'; exit 1"])
+                    let ended = try await fleet.sweep("ios,tvos", "--flag=-quiet")
+                    let (ios, tvos) = (try fleet.results("ios/"), try fleet.results("tvos/"))
+                    #expect(ended.out.contains("built was resolved and listed in "))
+                    #expect(ios["built"]?.detail == "built for iOS with the scheme p-Package")
+                    #expect(ios["built"]?.untested == "a sweep of iOS builds and runs no test")
+                    #expect(tvos["built"]?.state == .offplatform)
+                    #expect(ios["unstated"]?.state == .green && tvos["unstated"]?.state == .green)
+                    #expect(ios["unlisted"]?.state == .red && tvos["unlisted"]?.state == .red)
+                    #expect(ios["schemeless"]?.detail == "Xcode lists no scheme that builds the whole package")
+                    #expect(ios["half"]?.state == .green && tvos["half"]?.detail == "fleet/half/A.swift:1:2: error: no")
+                    #expect(ios["moved"]?.detail.hasPrefix("Xcode built a dependency at another commit than the sweep's head: built is at ") == true)
+                    #expect(tvos["moved"]?.state == .green)
+                    #expect(ios["again"]?.attempts?.map(\.kind) == [.machine, .passed])
+                    #expect(tvos["again"]?.attempts?.map(\.kind) == [.passed])
+                    #expect(try !fleet.stage.exists("work/results-g.jsonl"))
+                    #expect(ended.out.contains("green built ios built for iOS with the scheme p-Package\n"))
+                    #expect(try fleet.stage.calls.contains { $0.hasPrefix("xcodebuild build -scheme p-Package -destination generic/platform=iOS ") && $0.hasSuffix(" CODE_SIGNING_ALLOWED=NO -quiet") })
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a list's result is kept, taken again for the same commit, and each build has the list's versions`() async throws {
+                    var fleet = try Fleet()
+                    try await fleet.add("built", answers: ["list": #"echo '{"project": {"schemes": ["P"]}}'"#])
+                    try await fleet.add("other", answers: ["list": "echo 'error: no'; exit 1"])
+                    let heads = try fleet.heads.map { try JSON.parse($0) }
+                    let list = try Rule::Rule.Sweep.List(
+                        heads.map { head in
+                            .init(name: "rule-codes/\(Swift.String(head["name"]))", sha: try #require(Git.Object.ID(rawValue: Swift.String(head["sha"]))), role: .row)
+                        }
+                    )
+                    try fleet.stage.write(list.text, to: "work/list.json")
+                    _ = try await fleet.sweep("ios")
+                    #expect(try fleet.stage.text("work/fleet/built/Package.resolved") == list.resolved)
+                    let kept = try fleet.stage.text("work/keyed-ios--g.jsonl")
+                    #expect(kept.split(separator: "\n").count == 2)
+                    #expect(try fleet.results()["built"]?.origin == nil)
+
+                    try fleet.stage.write(kept, to: "work/listed-ios.jsonl")
+                    let again = try await fleet.sweep("ios")
+                    #expect(again.out.contains("green built ios built for iOS with the scheme P (reused from "))
+                    #expect(try fleet.results()["built"]?.origin != nil)
+                    #expect(try fleet.calls(of: "built", "resolve") == 1)
+                    #expect(try fleet.stage.text("work/keyed-ios--g.jsonl").split(separator: "\n").count == 4)
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a repository this runner cannot read, and one the time did not reach, are not run`() async throws {
+                    var fleet = try Fleet()
+                    try await fleet.add("late")
+                    _ = try await fleet.sweep("windows", "--started", "1", "--image", "ubuntu-x")
+                    #expect(try fleet.results()["late"]?.detail == "the part's time ran out before this package")
+                    #expect(try fleet.stage.text("work/toolchain-g.json").contains("ubuntu-x"))
+                    let late = try await fleet.sweep("windows", "--deadline", "0")
+                    #expect(try fleet.results()["late"]?.detail == "the part's time ran out before this package")
+                    #expect(late.out.hasSuffix("results: notrun 1\n"))
+                    fleet.members.append("closed")
+                    fleet.heads.append(#"{"name": "closed", "sha": "", "unreadable": true}"#)
+                    _ = try await fleet.sweep("windows")
+                    #expect(try fleet.results()["closed"]?.detail == "it takes a repository this runner cannot read")
+                    #expect(try fleet.results()["closed"]?.attempts?.map(\.kind) == [.failed])
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a folder that cannot be written stops the group, and each package without a result says so`() async throws {
+                    var fleet = try Fleet()
+                    try await fleet.add("first", answers: ["test": Fleet.passed])
+                    try await fleet.add("second", files: ["Sources/P/P.swift": "", ".swiftpm": "a file"])
+                    try await fleet.add("third")
+                    let ended = try await fleet.sweep("windows", exit: 2)
+                    let results = try fleet.results()
+                    #expect(results["first"]?.state == .green)
+                    for name in ["second", "third"] { #expect(results[name]?.detail.hasPrefix("the group stopped: ") == true) }
+                    #expect(ended.err.hasPrefix("rule codes sweep package: "))
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a group without a package writes no result`() async throws {
+                    let fleet = try Fleet()
+                    #expect(try await fleet.sweep("windows").out == "results: \n")
+                    #expect(try fleet.stage.text("work/results-g.jsonl").isEmpty)
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a platform or a group that does not exist is refused before anything is written`() async throws {
+                    let fleet = try Fleet()
+                    let platform = try await fleet.sweep("ios,windows", exit: 2)
+                    #expect(platform.err.contains("<platform> is windows, linux-default, embedded, or ios, tvos, watchos and visionos, one or some joined by commas, not ios,windows"))
+                    let group = try await fleet.stage.run("sweep", "package", "windows", "h", "--work", "\(fleet.stage.root)/work", exit: 2)
+                    #expect(group.err.contains("plan.json has no group h"))
+                    #expect(try !fleet.stage.exists("work/logs"))
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `with --container the group runs in that image and ends with its code`() async throws {
+                    let stage = try Rule.Application.Stage()
+                    try stage.tool("docker", #"case "$1" in image) echo 'i@sha256:1' ;; run) exit 7 ;; esac"#)
+                    _ = try await stage.run("sweep", "package", "embedded", "g", "--container", "i", "--seccomp", "s.json", exit: 7)
+                    let ran = try stage.calls.last ?? ""
+                    #expect(ran.hasPrefix("docker run --rm --security-opt seccomp=s.json "))
+                    #expect(ran.hasSuffix(" --image i@sha256:1"))
+                    try stage.tool("docker", #"if [ "$1" = image ]; then rmdir "$PWD"; fi"#)
+                    let gone = try await stage.run(["sweep", "package", "embedded", "g", "--container", "i"], exit: 2, in: "empty")
+                    #expect(gone.err.hasPrefix("rule codes sweep package: "))
+                    #expect(gone.err.ranges(of: "rule codes sweep package: ").count == 1)
+                }
+            #endif
         }
     }
 #endif

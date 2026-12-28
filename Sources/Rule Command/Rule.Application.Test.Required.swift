@@ -44,10 +44,10 @@
             let manifest = Rule::Rule.Counted.Manifest(try Rule.Application.Rename.text(at: Rule.Application.Compose.path("\(root)/Package.swift")))
             let targets = manifest.libraries.map { Rule::Rule.Required.Target(name: $0.target, directory: $0.path) }
             var sources: [Swift.String: Swift.String] = [:]
-            for target in targets { sources.merge(try texts(under: target.directory.description)) { first, _ in first } }
+            for target in targets { for (file, text) in try texts(under: target.directory.description) { sources[file] = text } }
             var tests = try texts(under: "Tests")
             for directory in try Rule.Application.Sweep.Graph.entries(of: "\(root)/Sources") where directory.hasSuffix("Test Support") {
-                tests.merge(try texts(under: "Sources/\(directory)")) { first, _ in first }
+                for (file, text) in try texts(under: "Sources/\(directory)") { tests[file] = text }
             }
             let stores = Self.stores(root: root, build: build)
             let present = try stores.filter { store throws(Rule::Rule.Error) in File(try Rule.Application.Compose.path("\(store)/units")).stat.isDirectory }
@@ -76,7 +76,7 @@
             let text = try Rule.Application.Rename.text(at: Rule.Application.Compose.path("\(root)/Package.swift"))
             let scratch = build.hasPrefix("/") ? build : "\(root)/\(build)"
             let nested = File(try Rule.Application.Compose.path("\(root)/Tests/Package.swift")).stat.isFile
-            let compiled = Rule.Application.Coverage.suites(manifest: text, nested: nested, build: scratch).first?.arguments.last ?? scratch
+            let compiled = nested && !text.contains("testTarget") ? "\(scratch)/tests" : scratch
             let described = try await Rule.Application.Sweep.Lint.run(["swift", "package", "--package-path", root, "--scratch-path", compiled, "describe", "--type", "json"])
             guard described.code == 0 else { throw .unmeasured("swift package describe failed: \(described.err.suffix(400))") }
             let modules = try Self.modules(described: described.out)
@@ -164,15 +164,16 @@
             let functions = try await demangled(input.candidates)
             let named = functions.values.compactMap(Rule::Rule.Required.Suite.init(demangled:)).flatMap(\.constraints)
             let modules = input.modules.union(named.compactMap { $0.split(separator: ".").first.map(Swift.String.init) })
-            var read: Swift.Set<Swift.String> = []
+            var stores: [Swift.String: Swift.String] = [:]
             var refinements: [Swift.String: Swift.Set<Swift.String>] = [:]
             var requirements: [Swift.String: Swift.Set<Swift.String>] = [:]
             for (store, unit) in units where modules.contains(unit.module) {
-                for source in unit.records where read.insert(source.record).inserted {
-                    let occurrences = try occurrences(source.record, in: store)
-                    refinements.merge(Rule::Rule.Required.Laws.refinements(in: occurrences)) { $0.union($1) }
-                    requirements.merge(Rule::Rule.Required.Laws.requirements(in: occurrences)) { $0.union($1) }
-                }
+                for source in unit.records { stores[source.record] = store }
+            }
+            for (record, store) in stores {
+                let occurrences = try occurrences(record, in: store)
+                for (name, refined) in Rule::Rule.Required.Laws.refinements(in: occurrences) { refinements[name, default: []].formUnion(refined) }
+                for (name, required) in Rule::Rule.Required.Laws.requirements(in: occurrences) { requirements[name, default: []].formUnion(required) }
             }
             let names = try await demangled(Swift.Set(refinements.keys))
             return .init(demangled: functions, names: names, refinements: refinements, requirements: requirements)
@@ -180,9 +181,10 @@
 
         static func demangled(_ identifiers: Swift.Set<Swift.String>) async throws(Rule::Rule.Error) -> [Swift.String: Swift.String] {
             var names: [Swift.String: Swift.String] = [:]
-            let ordered = identifiers.sorted()
-            for start in stride(from: 0, to: ordered.count, by: 200) {
-                let chunk = Swift.Array(ordered[start..<Swift.min(start + 200, ordered.count)])
+            var rest = identifiers.sorted()[...]
+            while !rest.isEmpty {
+                let chunk = rest.prefix(200)
+                rest = rest.dropFirst(200)
                 let output = try await Rule.Application.Sweep.Lint.run(["swift", "demangle", "--compact"] + chunk.map { "$s\($0.dropFirst(2))" })
                 let lines = output.out.split(separator: "\n", omittingEmptySubsequences: false)
                 guard output.code == 0, lines.count >= chunk.count else {

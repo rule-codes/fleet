@@ -34,5 +34,10 @@
         static func + (first: Self, second: Self) -> Self {
             .init(whole: first.milliseconds &+ second.milliseconds)
         }
+
+        func less(_ other: Self) -> Self {
+            let (left, isLess) = milliseconds.subtractingReportingOverflow(other.milliseconds)
+            return .init(whole: isLess ? 0 : left)
+        }
     }
 #endif

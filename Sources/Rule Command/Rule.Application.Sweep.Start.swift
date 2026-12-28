@@ -131,10 +131,10 @@
         }
 
         static func normal(_ location: Swift.String) -> Swift.String {
-            var name = location.lowercased()
-            if name.hasPrefix("https://github.com/") { name.removeFirst("https://github.com/".count) }
-            if name.hasSuffix(".git") { name.removeLast(".git".count) }
-            return name
+            let site = "https://github.com/"
+            let address = location.lowercased()
+            let name = address.hasPrefix(site) ? address.dropFirst(site.count) : address[...]
+            return Swift.String(name.hasSuffix(".git") ? name.dropLast(4) : name)
         }
 
         static func hit(moved: [Swift.String], pins: [Swift.String]) -> [Swift.String] {

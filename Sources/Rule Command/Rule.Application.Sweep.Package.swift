@@ -104,7 +104,9 @@
         }
 
         package func left(now: Swift.Int) -> Swift.Int {
-            started > 0 ? deadline - Swift.max(0, now - started) : deadline
+            guard started > 0 else { return deadline }
+            let (left, isLess) = deadline.subtractingReportingOverflow(Swift.max(now, started) - started)
+            return isLess ? .min : left
         }
 
         package mutating func run() async throws(Rule::Rule.Error) {

@@ -31,6 +31,7 @@
                         type = "\(Self.alias)\(index)"
                     }
                     call.append("    ask(\(question.conformance.label): \(type).self)")
+                    if let generics = question.generics { call = Self.generic(call, in: generics, named: "\(Self.function)\(index)") }
                     func ask() {
                         for line in call {
                             text.append(line)
@@ -70,6 +71,18 @@
         package static let absent = "absent on this platform"
         package static let object = "ProbeObject"
         package static let alias = "ProbeAsked"
+        package static let function = "probeGeneric"
+
+        private static func generic(
+            _ body: [Swift.String],
+            in generics: Fleet.Conformance.Question.Generics,
+            named name: Swift.String
+        ) -> [Swift.String] {
+            let types = generics.parameters.map { "_: \($0.prefix { $0 != ":" }).Type" }
+            let clause = generics.constraints.isEmpty ? "" : " where " + generics.constraints.joined(separator: ", ")
+            let header = "    func \(name)<\(generics.parameters.joined(separator: ", "))>(\(types.joined(separator: ", ")))\(clause) {"
+            return [header] + body.map { "    " + $0 } + ["    }"]
+        }
 
         private static func isNamedProtocol(_ type: Swift.String) -> Swift.Bool {
             Fleet.Conformance.parts(Fleet.Conformance.unspecialized(type)).last?.filter { $0 != "`" } == "Protocol"

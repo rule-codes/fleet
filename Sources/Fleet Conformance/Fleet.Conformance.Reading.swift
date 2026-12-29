@@ -12,6 +12,7 @@
             package var shapes: [Swift.String: [Swift.String]?] = [:]
             package var extensions: [Extension] = []
             package var requirements: [Swift.String: [Swift.String]] = [:]
+            package var constraints: [Swift.String: [Swift.String]] = [:]
             package var classes: [Swift.String: Swift.String] = [:]
             package var stored: [Stored] = []
             package var marked: [Swift.String: Swift.Set<Swift.String>] = [:]
@@ -30,6 +31,7 @@
             for (key, shape) in whole.shapes where shapes[key] == nil && Fleet.Conformance.standard[key] == nil {
                 borrowed.updateValue(shape, forKey: key)
                 requirements[key] = whole.requirements[key]
+                constraints[key] = whole.constraints[key]
             }
             protocols = whole.protocols
             var found: [Fleet.Conformance.Conformer] = []
@@ -63,6 +65,7 @@
             shapes.merge(other.shapes) { first, _ in first }
             extensions += other.extensions
             requirements.merge(other.requirements) { first, _ in first }
+            constraints.merge(other.constraints) { first, _ in first }
             classes.merge(other.classes) { first, _ in first }
             stored += other.stored
             marked.merge(other.marked) { $0.union($1) }
@@ -95,13 +98,50 @@
         }
 
         package func expression(of subject: Fleet.Conformance.Subject, module: Swift.String) -> Swift.String? {
+            written(subject, module: module) { key, _ in
+                guard let shape = shapes[key] ?? borrowed[key] else { return nil }
+                return requirements[key]?.map(argument(meeting:)) ?? shape?.map { _ in "Swift.Int" }
+            }
+        }
+
+        package func generic(
+            _ question: Fleet.Conformance.Question,
+            module: Swift.String
+        ) -> Fleet.Conformance.Question? {
+            var parameters: [Swift.String] = []
+            var constraints: [Swift.String] = []
+            let type = written(question.subject, module: module) { key, _ in
+                guard case .some(.some(let shape)) = shapes[key] ?? borrowed[key] else { return nil }
+                for (index, name) in shape.enumerated() {
+                    let required = requirements[key].map { $0.dropFirst(index).prefix(1).joined() } ?? ""
+                    let met = required.split(separator: "&").map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+                    guard protocols.isDisjoint(with: met.map(Fleet.Conformance.key)) else { return nil }
+                    parameters.append("\(name): " + (met.filter { !$0.isEmpty } + ["Swift.Sendable", "Swift.Hashable"]).joined(separator: " & "))
+                }
+                constraints += self.constraints[key] ?? []
+                return shape
+            }
+            guard let type, !parameters.isEmpty else { return nil }
+            return .init(
+                subject: question.subject,
+                conformance: question.conformance,
+                type: type,
+                generics: .init(parameters: parameters, constraints: constraints)
+            )
+        }
+
+        private func written(
+            _ subject: Fleet.Conformance.Subject,
+            module: Swift.String,
+            given arguments: (_ key: Swift.String, _ part: Swift.String) -> [Swift.String]?
+        ) -> Swift.String? {
             let path = Fleet.Conformance.path(subject.name)
             var written: [Swift.String] = []
             for (part, key) in path {
                 let given: [Swift.String]
                 if let shape = shapes[key] ?? borrowed[key] {
-                    guard let shape else { return nil }
-                    given = requirements[key]?.map(argument(meeting:)) ?? shape.map { _ in "Swift.Int" }
+                    guard shape != nil, let found = arguments(key, part) else { return nil }
+                    given = found
                 } else if part.contains("<") {
                     given = []
                 } else {

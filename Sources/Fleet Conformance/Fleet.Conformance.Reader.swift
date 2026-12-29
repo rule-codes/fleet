@@ -48,6 +48,7 @@
                     } ?? []
                 reading.shapes[Fleet.Conformance.key(full)] = parameters
                 reading.requirements[Fleet.Conformance.key(full)] = Self.requirements(generics, where: clause)
+                reading.constraints[Fleet.Conformance.key(full)] = Self.constraints(generics, where: clause)
                 reading.stored.append(Self.stored(Fleet.Conformance.key(full), in: members))
                 let enclosing = scopes.last
                 let marked = Self.has(modifiers, ["public", "open"])
@@ -225,6 +226,18 @@
                         }
                     }
                     return required
+                }
+            }
+
+            static func constraints(_ generics: GenericParameterClauseSyntax?, where clause: GenericWhereClauseSyntax?) -> [Swift.String] {
+                let names = Swift.Set(generics?.parameters.map(\.name.text) ?? [])
+                return (clause?.requirements ?? []).compactMap { element in
+                    if case .conformanceRequirement(let conformance) = element.requirement,
+                        names.contains(conformance.leftType.trimmedDescription)
+                    {
+                        return nil
+                    }
+                    return element.requirement.trimmedDescription.split(whereSeparator: \.isWhitespace).joined(separator: " ")
                 }
             }
 

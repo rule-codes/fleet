@@ -502,6 +502,16 @@
                 }
 
                 @Test(.hang)
+                func `a parameter bound to a dependency's protocol is asked again without a stand-in type`() async throws {
+                    let source = "public struct Box<T: HTTP.Coder> { let t: Swift.Int }\n"
+                    let stage = try Self.stage(source, rules: ["probe/\task(sendable: Kit::Box<Swift.Int>.self)\terror: type 'Int' does not conform to protocol 'Coder'"])
+                    let ended = try await Self.run(stage, exit: 0)
+                    #expect(ended.out.contains("green: 1 types; "))
+                    #expect(!ended.out.contains("unknown"))
+                    #expect(ended.out.contains(", 0 not asked (0 not judged), "))
+                }
+
+                @Test(.hang)
                 func `a warning at a question leaves its answer`() async throws {
                     let stage = try Self.stage("public struct Plain { let a: Int }\n", rules: ["probe/\task(sendable: \twarning: unused"])
                     #expect(try await Self.run(stage, exit: 0).out.contains("green: 1 types; "))

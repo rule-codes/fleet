@@ -39,6 +39,47 @@
             #expect(probe.text.contains("ask(sendable: HTTP.Client.Whole.self)"))
         }
 
+        @Test func `a generic parameter bound to a protocol of a dependency is asked inside a function that has the same requirements`() throws {
+            let reading = Fleet.Conformance.Reading(
+                """
+                public import HTTP
+                extension HTTP {
+                    public struct Session<Coder: HTTP.Body.Coder.`Protocol`>: Sendable
+                    where Coder: Sendable, Coder.Output: Equatable & Sendable {}
+                }
+                """,
+                file: "HTTP.swift"
+            )
+            let subject = try #require(reading.resolved.first)
+            let type = try #require(reading.expression(of: subject, module: "Kit"))
+            #expect(type == "HTTP.Session<Swift.Int>")
+            let asked = Fleet.Conformance.Question(subject: subject, conformance: .sendable, type: type)
+            let question = try #require(reading.generic(asked, module: "Kit"))
+            #expect(question.type == "HTTP.Session<Coder>")
+            let probe = Fleet.Conformance.Probe(imports: ["Kit"], questions: [question])
+            #expect(
+                probe.text.hasSuffix(
+                    """
+                    func probe() {
+                        func probeGeneric0<Coder: HTTP.Body.Coder.`Protocol` & Sendable & Swift.Sendable & Swift.Hashable>(_: Coder.Type) where Coder.Output: Equatable & Sendable {
+                            ask(sendable: HTTP.Session<Coder>.self)
+                        }
+                    }
+
+                    """
+                )
+            )
+            let lines = probe.text.split(separator: "\n", omittingEmptySubsequences: false)
+            let first = try #require(lines.firstIndex { $0.contains("func probeGeneric0") }) + 1
+            #expect(probe.lines == [first: question, first + 1: question, first + 2: question])
+        }
+
+        @Test func `a type without a generic parameter is not asked again`() throws {
+            let reading = Fleet.Conformance.Reading("public struct A {}", file: "A.swift")
+            let subject = try #require(reading.resolved.first)
+            #expect(reading.generic(.init(subject: subject, conformance: .sendable, type: "A"), module: "Kit") == nil)
+        }
+
         @Test func `the probe is one file that asks every question of the compiler`() throws {
             let subjects = Fleet.Conformance.Reading("public struct A {}\n#if os(Linux)\npublic struct B {}\n#endif", file: "A.swift").resolved
             let (plain, hosted) = (try #require(subjects.first), try #require(subjects.last))

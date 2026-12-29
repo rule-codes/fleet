@@ -42,7 +42,7 @@
         }
 
         @Test
-        func `a dynamic product and a vended executable are each flagged`() {
+        func `a dynamic product and a vended executable without a trait are each flagged`() {
             let observation = `Lint.Rule Tests`.`target kind Tests`.observation(
                 """
                 let package = Package(
@@ -57,6 +57,68 @@
             )
             #expect(observation.findings.count == 2)
             #expect(observation.findings.map(\.location.line) == [4, 5])
+        }
+
+        static func command(
+            _ dependencies: Swift::String,
+            target: Swift::String = "Owner CLI",
+            library: Swift::String = ""
+        ) -> Lint.Rule.Observation {
+            `Lint.Rule Tests`.`target kind Tests`.observation(
+                """
+                let package = Package(
+                    name: "swift-owner",
+                    products: [
+                        .library(name: "Owner", targets: ["Owner"]),
+                        .executable(name: "owner", targets: ["\(target)"]),
+                    ],
+                    traits: ["Command"],
+                    targets: [
+                        .target(name: "Owner", dependencies: [\(library)]),
+                        .executableTarget(name: "\(target)", dependencies: [\(dependencies)]),
+                    ]
+                )
+                """
+            )
+        }
+
+        static let parser = #".product(name: "ArgumentParser", package: "swift-argument-parser")"#
+
+        static let gatedParser =
+            #".product(name: "ArgumentParser", package: "swift-argument-parser", condition: .when(traits: ["Command"]))"#
+
+        @Test
+        func `a command behind a trait is clean`() {
+            let observation = Self.command(#""Owner", "# + Self.gatedParser)
+            #expect(observation.findings.isEmpty)
+            #expect(observation.applicability == .applicable)
+        }
+
+        @Test
+        func `a dependency the library also uses needs no trait in the command`() {
+            let observation = Self.command(
+                Self.parser + #", .target(name: "Owner", condition: .when(traits: ["Command"]))"#,
+                library: Self.parser
+            )
+            #expect(observation.findings.isEmpty)
+        }
+
+        @Test
+        func `a command without a trait is flagged`() {
+            #expect(Self.command(#""Owner", "# + Self.parser).findings.map(\.location.line) == [5])
+            #expect(Self.command(#""Owner""#).findings.count == 1)
+        }
+
+        @Test
+        func `a command with one dependency outside the trait is flagged`() {
+            let ungated = #", .product(name: "Path", package: "path")"#
+            #expect(Self.command(Self.gatedParser + ungated).findings.count == 1)
+        }
+
+        @Test
+        func `a fixture that a product vends is flagged`() {
+            let observation = Self.command(Self.gatedParser, target: "Owner Fixture")
+            #expect(observation.findings.map(\.location.line) == [5])
         }
 
         @Test

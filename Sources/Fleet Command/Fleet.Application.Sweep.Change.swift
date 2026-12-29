@@ -9,6 +9,7 @@
     package import Fleet
     import Fleet_Composition
     import Fleet_Sweep
+    import Sweep
 
     extension Fleet.Application.Sweep {
         @Memberwise
@@ -40,7 +41,8 @@
                     sweep of each measures the dependents, and a result that is kept for the same inputs is not measured \
                     again. rule codes sweep compare then judges them. The last lines are before=<digest>, after=<digest> \
                     and dependents=<count>; the digests are empty when no \
-                    package takes the repository. The exit status is 0, or 2 when a list could not be made.
+                    package takes the repository, and the answer of rule codes sweep compare is then written at once, \
+                    with no dependent: to comparisons/ of --sweeps. The exit status is 0, or 2 when a list could not be made.
                     """
             )
         }
@@ -74,6 +76,7 @@
                     print("dependents: \(lists.before.rows.joined(separator: ", "))")
                     lines = ["before=\(lists.before.digest.hex)", "after=\(lists.after.digest.hex)", "dependents=\(lists.before.rows.count)"]
                 } else {
+                    _ = try Fleet.Application.Sweep.Compare.write(try answers(), to: sweeps)
                     print("no package takes \(repository)")
                 }
                 for line in lines { print(line) }
@@ -103,6 +106,26 @@
                 changes.append((name, head.owner, before, after))
             }
             return changes
+        }
+
+        func answers() throws(Fleet::Fleet.Error) -> [Sweep::Sweep.Comparison] {
+            func id(_ commit: Swift.String, of name: Swift.String) throws(Fleet::Fleet.Error) -> Git.Object.ID {
+                guard let sha = Git.Object.ID(rawValue: commit) else { throw .configuration("\"\(commit)\" is no commit of \(name)") }
+                return sha
+            }
+            var answers: [Sweep::Sweep.Comparison] = []
+            for change in try changes(among: try Fleet.Application.Sweep.heads("\(work)/heads.json")) {
+                answers.append(
+                    .init(
+                        name: change.name,
+                        owner: change.owner,
+                        before: try id(change.before, of: change.name),
+                        after: try id(change.after, of: change.name),
+                        dependents: []
+                    )
+                )
+            }
+            return answers
         }
 
         func lists(

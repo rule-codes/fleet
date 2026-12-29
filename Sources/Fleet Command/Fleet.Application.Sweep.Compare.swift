@@ -62,14 +62,7 @@
             let code: Swift.Int32
             do throws(Fleet::Fleet.Error) {
                 let comparisons = try comparisons()
-                try Fleet.Application.Compose.make("\(sweeps)/comparisons")
-                var files: [Swift.String] = []
-                for comparison in comparisons {
-                    let file = "comparisons/\(comparison.name)-\(comparison.before.description.prefix(12))-\(comparison.after.description.prefix(12)).json"
-                    let json = Self.json(comparison, together: comparisons.count > 1 ? comparisons : [])
-                    try Fleet.Application.Compose.write(json.serialize() + "\n", at: "\(sweeps)/\(file)")
-                    files.append(file)
-                }
+                let files = try Self.write(comparisons, to: sweeps)
                 let dependents = comparisons.prefix(1).flatMap(\.dependents)
                 for dependent in dependents {
                     print("\(dependent.owner)/\(dependent.name): \(dependent.outcome)\(dependent.reason.map { " (\($0))" } ?? "")")
@@ -82,6 +75,18 @@
                 code = 2
             }
             Process.Exit.normal(code)
+        }
+
+        static func write(_ comparisons: [Sweep::Sweep.Comparison], to sweeps: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String] {
+            try Fleet.Application.Compose.make("\(sweeps)/comparisons")
+            var files: [Swift.String] = []
+            for comparison in comparisons {
+                let file = "comparisons/\(comparison.name)-\(comparison.before.description.prefix(12))-\(comparison.after.description.prefix(12)).json"
+                let json = json(comparison, together: comparisons.count > 1 ? comparisons : [])
+                try Fleet.Application.Compose.write(json.serialize() + "\n", at: "\(sweeps)/\(file)")
+                files.append(file)
+            }
+            return files
         }
 
         static func json(_ comparison: Sweep::Sweep.Comparison, together: [Sweep::Sweep.Comparison] = []) -> JSON {

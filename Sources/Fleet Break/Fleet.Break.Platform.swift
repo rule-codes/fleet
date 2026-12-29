@@ -38,12 +38,14 @@
         package init(system: Swift.String, flags: [Swift.String: Swift.Bool] = [:]) { self.init(system: system, architecture: Self.machine, flags: flags) }
 
         private static let libraries = [
-            "Darwin": "macOS", "Glibc": "Linux", "Musl": "Linux", "Android": "Android", "Bionic": "Android", "WinSDK": "Windows", "ucrt": "Windows",
+            "Darwin": "macOS", "Glibc": "Linux", "Android": "Android", "Bionic": "Android", "WinSDK": "Windows", "ucrt": "Windows",
             "CRT": "Windows", "WASILibc": "WASI", "AppKit": "macOS", "AVFoundation": "macOS", "Cocoa": "macOS", "Combine": "macOS", "CoreData": "macOS",
             "CoreGraphics": "macOS", "CoreImage": "macOS", "CoreLocation": "macOS", "CoreText": "macOS", "CryptoKit": "macOS", "Metal": "macOS", "ObjectiveC": "macOS", "OSLog": "macOS",
             "Network": "macOS", "QuartzCore": "macOS", "Security": "macOS", "SwiftData": "macOS", "SwiftUI": "macOS", "UIKit": "macOS", "WatchKit": "macOS",
             "WebKit": "macOS", "os": "macOS",
         ]
+
+        private static let certain: Swift.Set<Swift.String> = ["Darwin", "Glibc", "Android", "WinSDK", "WASILibc"]
 
         private static let wide: Swift.Set<Swift.String> = ["arm64", "x86_64"]
 
@@ -134,7 +136,8 @@
             case "_runtime": return (given == "_ObjC") == Self.apple.contains(system)
             case "_endian": return Self.wide.contains(architecture) ? given == "little" : nil
             case "_pointerBitWidth": return Self.wide.contains(architecture) ? given == "_64" : nil
-            case "canImport": return Self.libraries[given].flatMap { $0 == system ? nil : false }
+            case "canImport": return given == "Musl" ? false : Self.libraries[given].flatMap { $0 != system ? false : Self.certain.contains(given) ? true : nil }
+            case "hasFeature": return given == "Embedded" ? false : nil
             default: return nil
             }
         }

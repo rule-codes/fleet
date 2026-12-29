@@ -1,6 +1,8 @@
 #if Command
     import Fleet
     import Fleet_Break
+    import Fleet_Coverage
+    import Git
     import Testing
 
     @Suite struct `Fleet.Break.Platform Tests` {
@@ -43,6 +45,26 @@
             }
             #expect(!Self.compiles("false"))
             #expect(!Self.compiles("targetEnvironment(macCatalyst)"))
+        }
+
+        static func broken(_ text: Swift.String) -> Swift.Set<Swift.Int> {
+            .init(Fleet.Break.Source(text, file: "Sources/Kit/Kit.swift", platform: .init(manifest: "")).breaks.filter { $0.kind != .body }.map(\.position.line))
+        }
+
+        @Test(arguments: [
+            ("#if canImport(Musl)", "#else"), ("#if canImport(Darwin) || canImport(Musl)", "#elseif canImport(Glibc)"), ("#if hasFeature(Embedded)", "#else"),
+            ("#if canImport(Musl) && canImport(Glibc)", "#elseif !hasFeature(Embedded)"),
+        ])
+        func `the first branch that this build never compiles is not broken, and the one beside it is`(_ first: Swift.String, _ second: Swift.String) {
+            #expect(Self.broken("func a(_ b: Int) -> Bool {\n\(first)\nreturn b > 1\n\(second)\nreturn b > 2\n#endif\n}") == [5])
+        }
+
+        @Test(arguments: [
+            ("#if canImport(Glibc)", "#elseif canImport(Musl)"), ("#if canImport(Glibc)", "#else"), ("#if canImport(Glibc) || canImport(Musl)", "#else"),
+            ("#if !hasFeature(Embedded)", "#else"), ("#if os(Linux)", "#elseif hasFeature(Embedded)"), ("#if !canImport(Musl)", "#else"),
+        ])
+        func `a branch after the one that this build compiles is not broken`(_ first: Swift.String, _ second: Swift.String) {
+            #expect(Self.broken("func a(_ b: Int) -> Bool {\n\(first)\nreturn b > 1\n\(second)\nreturn b > 2\n#endif\n}") == [3])
         }
 
         @Test func `a file without a statement compiles to nothing, and one with an empty branch too`() {

@@ -329,7 +329,7 @@
                 }
                 """
             let breaks = Fleet.Break.Source(text, file: "Side.swift", platform: .init(system: "Linux", architecture: "x86_64")).breaks
-            #expect(breaks.filter { $0.kind != .body }.map(\.change) == ["now", "musl", "fast", "linux", "intel"].map { "`\($0)()` deleted" })
+            #expect(breaks.filter { $0.kind != .body }.map(\.change) == ["now", "fast", "linux", "intel"].map { "`\($0)()` deleted" })
         }
 
         @Test func `a call in a helper only hash(into:) reaches is not deleted, and one in a helper anything else calls is`() {

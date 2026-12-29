@@ -20,6 +20,8 @@ extension Fleet.Repository {
         @Default(nil)
         public let title: Swift.String?
         @Default(nil)
+        public let publication: [Swift.String]?
+        @Default(nil)
         public let upstream: Upstream?
     }
 }
@@ -33,6 +35,7 @@ extension Fleet.Repository.Standing {
     internal static let namespacesVariable: Swift.String = "RULE_NAMESPACES"
     internal static let neighboursVariable: Swift.String = "RULE_NEIGHBOURS"
     internal static let titleVariable: Swift.String = "RULE_TITLE"
+    internal static let publicationVariable: Swift.String = "RULE_PUBLICATION"
     public static let kernelRole: Swift.String = "kernel"
 
     public var fork: Swift.Bool { kind == "fork" }
@@ -59,7 +62,8 @@ extension Fleet.Repository.Standing {
             layer: row.layer ?? (kernel == true ? .kernel : nil),
             namespaces: inventory.map { $0.namespaces(of: row.repository.name) },
             neighbours: row.kind == Fleet.Kind.standard.name ? inventory?.neighbours(of: row.repository.name) ?? [] : [],
-            title: row.repository.title
+            title: row.repository.title,
+            publication: row.repository.publication
         )
     }
 
@@ -76,7 +80,8 @@ extension Fleet.Repository.Standing {
                 Swift.Set(listed.split(separator: ",").map(Swift.String.init))
             },
             neighbours: Swift.Set((read(Self.neighboursVariable) ?? "").split(separator: ",").map(Swift.String.init)),
-            title: read(Self.titleVariable)
+            title: read(Self.titleVariable),
+            publication: read(Self.publicationVariable).map { $0.split(separator: ",").map(Swift.String.init) }
         )
     }
 
@@ -90,11 +95,12 @@ extension Fleet.Repository.Standing {
             namespaces: namespaces,
             neighbours: neighbours,
             title: title,
+            publication: publication,
             upstream: upstream
         )
     }
 
-    public func with(title: Swift.String?) -> Self {
+    public func with(title: Swift.String?, publication: [Swift.String]? = nil) -> Self {
         Self(
             kind: kind,
             published: published,
@@ -104,6 +110,7 @@ extension Fleet.Repository.Standing {
             namespaces: namespaces,
             neighbours: neighbours,
             title: title,
+            publication: publication,
             upstream: upstream
         )
     }
@@ -118,6 +125,7 @@ extension Fleet.Repository.Standing {
             namespaces: namespaces,
             neighbours: neighbours,
             title: title,
+            publication: publication,
             upstream: upstream
         )
     }
@@ -130,6 +138,7 @@ extension Fleet.Repository.Standing {
         if let namespaces { variables[Self.namespacesVariable] = namespaces.sorted().joined(separator: ",") }
         if !neighbours.isEmpty { variables[Self.neighboursVariable] = neighbours.sorted().joined(separator: ",") }
         if let title { variables[Self.titleVariable] = title }
+        if let publication { variables[Self.publicationVariable] = publication.joined(separator: ",") }
         return variables
     }
 }

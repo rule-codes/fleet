@@ -205,7 +205,7 @@
         ) -> (standing: Fleet::Fleet.Repository.Standing, line: Swift.String?) {
             let row = inventory[repository]
             let standing = Fleet::Fleet.Repository.Standing(row, stated: stated, roles: roles, in: inventory)
-                .with(title: Fleet::Fleet.Repository.Slug(repository)?.title)
+                .with(title: Fleet::Fleet.Repository.Slug(repository)?.title, publication: Fleet::Fleet.Repository.Slug(repository)?.publication)
             if let row {
                 guard row.kind == nil else { return (standing, nil) }
                 return (

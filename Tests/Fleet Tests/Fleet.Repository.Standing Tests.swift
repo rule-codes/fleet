@@ -60,6 +60,16 @@
                 #expect(Fleet.Repository.Standing(environment: { environment[$0] }) == all.with(upstream: nil))
             }
 
+            @Test func `a repository of the interfaces gives the words of its publication, which the runner reads`() {
+                let row = Fleet.Inventory.Row(repository: .init(owner: Fleet.interfaces, name: "amazon-selling-partner"), kind: "composition")
+                let standing = Fleet.Repository.Standing(row)
+                #expect(standing.publication == ["amazon", "selling", "partner"])
+                #expect(Fleet.Repository.Slug(owner: Fleet.interfaces, name: "stripe-api").publication == ["stripe"])
+                #expect(Fleet.Repository.Slug(owner: "rule-codes", name: "byte").publication == nil)
+                let environment = standing.environment
+                #expect(Fleet.Repository.Standing(environment: { environment[$0] }) == standing)
+            }
+
             @Test func `only a standard has neighbours, and a row without a class states none`() {
                 let rows: [Fleet.Inventory.Row] = ["iso-9945", "iso-8824"].map { .init(repository: .init(owner: "rule-codes", name: $0), kind: "standard") }
                 let inventory = Fleet.Inventory(rows: rows)

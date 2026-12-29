@@ -10,9 +10,10 @@
 
         public static func `path name grammar`(
             words known: Swift::Set<Swift::String>,
-            title: Swift::String? = nil
+            title: Swift::String? = nil,
+            publication: [Swift::String] = []
         ) -> Lint.Rule {
-            namingPathGrammarRule(words: .init(known: known, title: title), scope: .directoriesAndFiles)
+            namingPathGrammarRule(words: .init(known: known, title: title, publication: publication), scope: .directoriesAndFiles)
         }
 
         public static let `path name grammar of directories` = namingPathGrammarRule(words: [], scope: .directories)
@@ -30,13 +31,13 @@
         let definition = Guidance.Rule<Lint.Place>.`path name grammar`(files: scope == .directoriesAndFiles)
         return Lint.Rule(
             definition,
-            repair: { source in namingPathGrammarRepair(source, words: words, scope: scope) }
+            repair: { source in namingPathGrammarRepair(source, words: words.located(at: source.path.portable), scope: scope) }
         ) { source in
             namingPathGrammarSites(
                 path: source.address,
                 tree: source.tree,
                 files: source.index.imports.keys.map(\.portable),
-                words: words,
+                words: words.located(at: source.address.portable),
                 scope: scope
             )
         }

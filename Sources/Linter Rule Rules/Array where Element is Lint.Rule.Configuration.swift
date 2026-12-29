@@ -31,10 +31,11 @@
             if repository == nil || standing.fork {
                 located[Lint.Rule.`foreign package`.id] = .`foreign package outside the organization`
             }
-            if let title = standing.title {
-                located[Lint.Rule.`compound type name`.id] = .`compound type name`(words: [], title: title)
-                located[Lint.Rule.`manifest naming grammar`.id] = .`manifest naming grammar`(words: [], title: title)
-                located[Lint.Rule.`path name grammar`.id] = .`path name grammar`(words: [], title: title)
+            if standing.title != nil || standing.publication != nil {
+                let publication = standing.publication ?? []
+                located[Lint.Rule.`compound type name`.id] = .`compound type name`(words: [], title: standing.title, publication: publication)
+                located[Lint.Rule.`manifest naming grammar`.id] = .`manifest naming grammar`(words: [], title: standing.title)
+                located[Lint.Rule.`path name grammar`.id] = .`path name grammar`(words: [], title: standing.title, publication: publication)
             }
             if standing.fork {
                 located[Lint.Rule.`comment in source`.id] = .`comment in source in fork`

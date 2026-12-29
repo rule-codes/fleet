@@ -10,13 +10,15 @@
 
         public static func `compound type name`(
             words known: Swift::Set<Swift::String>,
-            title: Swift::String? = nil
+            title: Swift::String? = nil,
+            publication: [Swift::String] = []
         ) -> Lint.Rule {
-            let words = Naming.Words(known: known, title: title)
+            let unlocated = Naming.Words(known: known, title: title, publication: publication)
             return Lint.Rule(.`compound type name`) { source in
                 guard !Lint.Rule.Scope.File.isManifest(source.path) else { return [] }
+                let words = unlocated.located(at: source.path.portable)
                 return Lint.Syntax.collect(DeclSyntax.self, in: source.tree).compactMap { declaration in
-                    guard let name = NamingCompoundType.flaggedName(declaration, words: words) else { return nil }
+                    guard let name = NamingCompoundType.flaggedName(declaration, words: NamingCompoundType.isNamespace(declaration) ? words : unlocated) else { return nil }
                     guard NamingCompoundType.isTopLevel(Syntax(declaration)) else { return Lint.Rule.Site(name) }
                     return Lint.Rule.Site(name, case: "top level")
                 }
@@ -172,6 +174,11 @@
                 namingWordIsCompound(named.name.text, words: words)
             else { return nil }
             return named.name
+        }
+
+        static func isNamespace(_ declaration: DeclSyntax) -> Swift::Bool {
+            guard let enumeration = declaration.as(EnumDeclSyntax.self) else { return false }
+            return !enumeration.memberBlock.members.contains { $0.decl.is(EnumCaseDeclSyntax.self) }
         }
 
         private static func isLocal(_ syntax: Syntax) -> Swift::Bool {

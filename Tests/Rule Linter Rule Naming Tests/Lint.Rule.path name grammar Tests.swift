@@ -49,6 +49,34 @@
             #expect(Lint.Rule.`compound type name`.observe(parsed, .warning).findings.count == 2)
         }
 
+        @Test(arguments: [
+            ("Sources/Amazon Selling Partner Catalog Items Types/Amazon.SellingPartner.CatalogItems.swift", 0),
+            ("Sources/Amazon Selling Partner Catalog Items Types/Generated/Amazon.SellingPartner.CatalogItems.Types.001.swift", 0),
+            ("Sources/Amazon Selling Partner Catalog Items/Amazon.SellingPartner.CatalogItems.client.swift", 0),
+            ("Sources/Amazon Selling Partner Catalog Items Types/Amazon.SellingPartner.ProductFees.swift", 1),
+            ("Sources/Other Selling Partner Catalog Items Types/Amazon.SellingPartner.CatalogItems.swift", 1),
+        ])
+        func `the joined words of a file's own target, after the publication, are one word in its name`(file: Swift::String, findings: Swift::Int) {
+            let rule = Lint.Rule.`path name grammar`(words: [], title: "sellingpartner", publication: ["amazon", "selling", "partner"])
+            let parsed = Lint.Source.parsed(from: "extension Amazon { public enum Failure {} }", file: Lint.Source.Name(file))
+            #expect(rule.observe(parsed, .warning).findings.count == findings)
+        }
+
+        @Test
+        func `a namespace named by its own target is no compound type name, another compound and a type with cases are`() {
+            let rule = Lint.Rule.`compound type name`(words: [], publication: ["amazon", "selling", "partner"])
+            func count(_ source: Swift::String, in folder: Swift::String) -> Swift::Int {
+                rule.observe(Lint.Source.parsed(from: source, file: Lint.Source.Name("Sources/\(folder)/A.swift")), .warning).findings.count
+            }
+            let namespace = "public enum APlusContent {}"
+            #expect(count(namespace, in: "Amazon Selling Partner A Plus Content Types") == 0)
+            #expect(count(namespace, in: "Amazon Selling Partner A Plus Content") == 0)
+            #expect(count(namespace, in: "Amazon Selling Partner Catalog Items Types") == 1)
+            #expect(count("public enum ProductFees {}", in: "Amazon Selling Partner A Plus Content Types") == 1)
+            #expect(count("public enum APlusContent { case one }", in: "Amazon Selling Partner A Plus Content Types") == 1)
+            #expect(count("public struct APlusContent {}", in: "Amazon Selling Partner A Plus Content Types") == 1)
+        }
+
         @Test
         func `a target named for a publication's title is no concatenated name`() {
             let source = "let package = Package(name: \"amazon-secrets-manager\", targets: [.target(name: \"Amazon SecretsManager Types\")])"

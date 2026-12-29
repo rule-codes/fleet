@@ -30,6 +30,12 @@ extension Fleet.Repository.Slug {
         return words.count > 1 ? words.joined() : nil
     }
 
+    public var publication: [Swift.String]? {
+        guard owner == Fleet.interfaces else { return nil }
+        let words = name.lowercased().split(separator: "-").map(Swift.String.init)
+        return words.last == "api" ? Swift.Array(words.dropLast()) : words
+    }
+
     public var forks: [Self] { [fork, .init(owner: Fleet.forks, name: name)] }
 
     public func fork(licensed spdx: Swift.String?) -> Self {

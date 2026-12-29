@@ -6,10 +6,11 @@
 
     internal struct TestingUntimedTestVisitor {
         private var tests: [(node: FunctionDeclSyntax, context: [Swift::String])] = []
-        private var limited: Swift::Set<[Swift::String]> = []
+        private var limited: Swift::Set<[Swift::String]>
         private var functions: [Swift::String: [FunctionDeclSyntax]] = [:]
 
-        init(in tree: some SyntaxProtocol) {
+        init(in tree: some SyntaxProtocol, limited suites: Swift::Set<[Swift::String]> = []) {
+            limited = suites
             Lint.Syntax.walk(in: tree) { node in
                 if let function = node.as(FunctionDeclSyntax.self) {
                     if TestingUncheckedTestVisitor.attribute(function.attributes, named: "Test") != nil {

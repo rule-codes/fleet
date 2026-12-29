@@ -21,7 +21,8 @@
                 applies: .always,
                 check: .detector(
                     sees: "a `@Test` under `Tests/` that is `async` or reaches I/O or waiting, with no time limit of its own or of a suite in "
-                        + "the file; an upstream package, fixtures and a file that keeps the one-suite form are passed over",
+                        + "the file; an upstream package, fixtures, a file that keeps the one-suite form and a counted test in "
+                        + "`extension Allocations` under `Tests/Allocations`, whose generated suite has a limit, are passed over",
                     repair: .cheap
                 ),
                 examples: [
@@ -62,6 +63,12 @@
                         "in a file with one suite named like it",
                         at: "Tests/Fixture Tests/Echo Tests.swift",
                         "@Suite struct `Echo Tests` {\n    @Test func `writes`() async throws {\n"
+                            + "        try await Task { try await database.insert(row) }.value\n    }\n}"
+                    ),
+                    .passes(
+                        "counted test, whose generated suite has a limit",
+                        at: "Tests/Allocations/Fixture/Fixture Counted Tests.swift",
+                        "extension Allocations {\n    @Test func `writes`() async throws {\n"
                             + "        try await Task { try await database.insert(row) }.value\n    }\n}"
                     ),
                     .passes(

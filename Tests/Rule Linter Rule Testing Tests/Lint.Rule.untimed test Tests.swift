@@ -15,8 +15,8 @@
     }
 
     extension `Lint.Rule Tests`.`untimed test Tests` {
-        static func findings(_ source: Swift::String) -> [Diagnostic.Record] {
-            let parsed = Lint.Source.parsed(from: source, file: "Tests/Fixture Tests/Fixture Tests.swift")
+        static func findings(_ source: Swift::String, in file: Lint.Source.Name = "Tests/Fixture Tests/Fixture Tests.swift") -> [Diagnostic.Record] {
+            let parsed = Lint.Source.parsed(from: source, file: file)
             return Lint.Rule.`untimed test`.observe(parsed, .warning).findings
         }
     }
@@ -172,6 +172,19 @@
             let findings = `Lint.Rule Tests`.`untimed test Tests`.findings(source)
             #expect(findings.count == 1)
             #expect(findings.first?.message.contains("`read(…)`") == true)
+        }
+
+        @Test
+        func `a counted test has the limit of its generated suite, and no other test has it`() {
+            let test = "    @Test func `writes`() async {\n        await store.write()\n    }\n}"
+            let counted: Lint.Source.Name = "Tests/Allocations/Fixture/Fixture Counted Tests.swift"
+            func count(_ opening: Swift::String, in file: Lint.Source.Name) -> Swift::Int {
+                `Lint.Rule Tests`.`untimed test Tests`.findings("\(opening) {\n\(test)", in: file).count
+            }
+            #expect(count("extension Allocations", in: counted) == 0)
+            #expect(count("@Suite struct Store", in: counted) == 1)
+            #expect(count("extension Allocations", in: "Tests/Fixture Tests/Allocations Tests.swift") == 1)
+            #expect(count("extension Allocations", in: "Allocations/Tests/Fixture Tests.swift") == 1)
         }
 
         @Test

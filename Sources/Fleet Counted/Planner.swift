@@ -498,7 +498,7 @@
             }
             if !declaration.generics.isEmpty, let written = declaration.result, let result, result != "Void", result != "()", !Planner.isOpaque(result) {
                 let result = Fleet.Counted.qualified(rewrite(reachable(written, declaration: declaration, binding: binding)))
-                expression = declaration.throwing ? "((\(expression)) as \(result)?)" : "(\(expression) as \(result))"
+                expression = declaration.throwing || declaration.failable ? "((\(expression)) as \(result)?)" : "(\(expression) as \(result))"
             }
             var forwarded: Swift.String?
             if let sent = forwarding(declaration, as: opened.parameters, passing: arguments, rewrite: rewrite) {

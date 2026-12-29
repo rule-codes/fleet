@@ -132,6 +132,12 @@
         }
 
         @Test
+        func `a generic initializer that can fail is read as the optional it gives`() {
+            let plan = Self.plan("public struct Box { public init?<Value>(_ value: Value) { nil } }")
+            #expect(plan.calls.map(\.expression) == ["((Box(Self.value1)) as Box?)"])
+        }
+
+        @Test
         func `an async declaration is called with await, as a hand-written call counts it`() {
             let source = """
                 public struct Box: Sendable {

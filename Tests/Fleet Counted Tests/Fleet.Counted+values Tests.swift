@@ -120,6 +120,18 @@
         }
 
         @Test
+        func `an extension of a type alias leaves it the alias it is`() {
+            let source = """
+                public enum Kit { public static func read(at index: Index<Int>) -> Int { 0 } }
+                """
+            var more = Fleet.Counted.Types.known(in: "public typealias Index<Element> = Tagged<Element, Ordinal>", module: "Index")
+            more.merge(.known(in: "extension Index<Bit> { public var mask: Int { 0 } }", module: "Bit_Vector"))
+            let plan = Self.plan(source, knowing: more)
+            #expect(plan.refusals.isEmpty, "\(plan.refusals)")
+            #expect(plan.values.map(\.expression) == ["1"])
+        }
+
+        @Test
         func `an async declaration is called with await, as a hand-written call counts it`() {
             let source = """
                 public struct Box: Sendable {

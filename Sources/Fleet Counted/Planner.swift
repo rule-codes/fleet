@@ -58,7 +58,8 @@
             var given: [Swift.String: (type: Swift.String, expression: Swift.String)] = [:]
             for (type, expression) in types.values { given[Fleet.Counted.plain(type)] = (type, expression) }
             self.given = given
-            self.declared = Swift.Set((self.owners.union(self.known).union(types.shapes.keys)).map { Fleet.Counted.plain($0) })
+            let extended = self.owners.union(self.known).filter { types.aliases[Fleet.Counted.plain($0)] == nil }
+            self.declared = Swift.Set(extended.union(types.shapes.keys).map { Fleet.Counted.plain($0) })
             self.names = .init(declarations)
         }
     }

@@ -212,7 +212,7 @@
 
         static let standardNames: Swift.Set<Swift.String> = [
             "Int", "Int8", "Int16", "Int32", "Int64", "Int128", "UInt", "UInt8", "UInt16", "UInt32", "UInt64", "UInt128",
-            "Double", "Float", "Bool", "Void", "String", "Substring", "Character", "StaticString", "Unicode", "Array",
+            "Double", "Float", "Float16", "Float80", "Bool", "Void", "String", "Substring", "Character", "StaticString", "Unicode", "Array",
             "ContiguousArray", "ArraySlice", "Set", "Dictionary", "Optional", "Result", "Range", "ClosedRange", "Never",
             "Hasher", "SystemRandomNumberGenerator", "CancellationError", "Slice", "IndexingIterator", "Error",
         ]

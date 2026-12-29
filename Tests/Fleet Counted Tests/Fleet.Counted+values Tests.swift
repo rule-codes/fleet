@@ -51,6 +51,15 @@
         }
 
         @Test
+        func `a half and an extended float are given a value, spelled with its module`() {
+            let plan = Self.plan(
+                "public enum Kit {\n    public static func half(_ value: Float16) -> Int { 0 }\n    public static func long(_ value: Float80) -> Int { 0 }\n}"
+            )
+            #expect(plan.refusals.isEmpty)
+            #expect(plan.values.map { "\(Fleet.Counted.qualified($0.type)) = \($0.expression)" } == ["Swift.Float16 = 1.5", "Swift.Float80 = 1.5"])
+        }
+
+        @Test
         func `an async declaration is called with await, as a hand-written call counts it`() {
             let source = """
                 public struct Box: Sendable {

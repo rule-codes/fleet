@@ -142,7 +142,7 @@
         static let literals: [Swift.String: Swift.String] = [
             "Int": "1", "Int8": "1", "Int16": "1", "Int32": "1", "Int64": "1", "Int128": "1",
             "UInt": "1", "UInt8": "1", "UInt16": "1", "UInt32": "1", "UInt64": "1", "UInt128": "1",
-            "Double": "1.5", "Float": "1.5", "Bool": "true", "Void": "()", "()": "()",
+            "Double": "1.5", "Float": "1.5", "Float16": "1.5", "Float80": "1.5", "Bool": "true", "Void": "()", "()": "()",
             "String": "\"a\"", "Substring": "\"a\"", "Character": "\"a\"", "StaticString": "\"a\"", "Unicode.Scalar": "\"a\"", "UnicodeScalar": "\"a\"", "IntegerLiteralType": "1",
             "FloatLiteralType": "1.5", "CancellationError": "Swift.CancellationError()", "Hasher": "Swift.Hasher()",
             "ContinuousClock": "Swift.ContinuousClock()",

@@ -31,7 +31,7 @@
                 abstract: "Say which code no test runs, and which small breaks of the code no test notices.",
                 discussion: """
                     Run it in a package directory, on Linux (rule-codes/Issues#270, rules N1 and N2). It first runs the \
-                    tests as rule codes coverage does and prints as unrun each stretch of a library target between two \
+                    tests as rule codes coverage does and prints as unrun each stretch of a target between two \
                     branches that no test ran, with its text; a stretch inside another unrun one is counted and not \
                     printed. The right side of ??, && and || is a stretch of its own. The message of a trap, the body \
                     of a declaration that returns Never and what follows a while true or repeat while true without a break are left out. What an exit test ran has run, also where the process ends in a trap \
@@ -64,15 +64,20 @@
                     precondition whose next condition reads an array or a span one past its end and traps, and an underestimatedCount that would become 0, which is a right estimate of any \
                     sequence.
 
+                    Every target of the package is measured that is no test and no test support, a macro and one in no product too. \
+                    A macro's code runs where a test calls it, not where the compiler expands it. A target whose code the tests are built without, \
+                    or that holds no Swift file, is named on standard error as not measured, in the totals too; where that is all \
+                    the code there is, the package could not be measured.
+
                     Three ways narrow what is broken: --since breaks only on the lines that differ from where the checkout \
                     left the given commit (origin/main for what a push brings), --public only inside public and open \
-                    declarations, and --target only in the target it names, which need not be in a library product; repeat it for \
+                    declarations, and --target only in the target it names; repeat it for \
                     several. With --target the unrun code too is listed only there, and only a copy of the package is built that holds \
                     these targets, their tests and what those need, so a package that is too large to be measured whole can be \
                     measured target by target. The tests that run are those of the test target named for the target (Kit Tests \
                     for Kit), and where it has none, those of each test target that names it as a dependency. The tests of another \
                     target do not run, and may still notice a break or run a stretch that is listed so. With --since, standard output has one line for each unnoticed break, with its file, line and \
-                    change, and at the end their number; the rest goes to standard error, and --json is as without it. An unnoticed break is printed with a digest of the exact code of its declaration. A \
+                    change, and at the end their number, or that the changed lines under Sources held nothing to break; the rest goes to standard error, and --json is as without it. An unnoticed break is printed with a digest of the exact code of its declaration. A \
                     reason with the claim unnoticeable records why no test can or should notice it; the break is printed \
                     as reasoned once that reason counts. An unrun stretch has a place and a digest too, of the code of its \
                     declaration and where the stretch stands in it. A reason with the claim unreachable records why no \
@@ -142,18 +147,20 @@
         package mutating func run() async throws(Fleet::Fleet.Error) {
             do throws(Fleet::Fleet.Error) {
                 let root = try Fleet.Application.Test.Required.here(json: json).root
-                var trial = try Trial(root: root, build: build.hasPrefix("/") ? build : "\(root)/\(build)", bodies: bodies, exported: exported)
+                var trial = try await Trial(root: root, build: build.hasPrefix("/") ? build : "\(root)/\(build)", bodies: bodies, exported: exported)
                 if !targets.isEmpty { trial = try await trial.narrowed(to: targets) }
                 trial.reasons = try Fleet.Application.Reasons.read(reasons, in: root, claims: Fleet::Fleet.Reason.Claim.breaks).filter(trial.holds)
                 if !since.isEmpty { trial.changes = try await trial.changes(since: since) }
                 let regions = try await trial.regions()
                 let stretches = trial.unrun(regions)
-                trial.show(trial.narrowed(regions), stretches, json: json)
+                let unmeasured = try trial.unmeasured(regions)
+                trial.show(trial.narrowed(regions), stretches, unmeasured, json: json)
                 if unrun {
                     trial.show(stretches.judged, json: json)
                 } else {
                     var outcome = try await trial.tried(regions.all)
                     outcome.judged = outcome.judged.joined(stretches.judged)
+                    outcome.unmeasured = unmeasured.map(\.target)
                     trial.show(outcome, json: json)
                     if let failure = outcome.failure { throw failure }
                 }

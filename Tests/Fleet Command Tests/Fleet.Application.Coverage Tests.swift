@@ -49,6 +49,7 @@
                   *-print-target-info*) echo "  \\"runtimeResourcePath\\": \\"$COVERAGE/../lib/swift\\",";;
                   *--show-bin-path*) echo 'Building'; echo "$COVERAGE/bin-$name";;
                   build*) if [ -e "$COVERAGE/unbuilt" ]; then cat "$COVERAGE/log"; exit 1; fi;;
+                  *dump-package*) cat "$COVERAGE/dump";;
                   test*)
                     if [ -e "$COVERAGE/export-$name" ]; then mkdir -p "${LLVM_PROFILE_FILE%/*}"; : > "$LLVM_PROFILE_FILE"; fi
                     cat "$COVERAGE/log"; exit "$(cat "$COVERAGE/code")";;
@@ -91,6 +92,10 @@
                     to: "kit/Package.swift"
                 )
                 try stage.write(source, to: "kit/Sources/Kit/Kit.swift")
+                try stage.write(
+                    #"{"name": "kit", "toolsVersion": {"_version": "6.4.0"}, "dependencies": [], "products": [], "targets": [{"name": "Kit", "type": "regular", "dependencies": [], "exclude": [], "settings": []}]}"#,
+                    to: "answers/dump"
+                )
                 try stage.write("", to: "answers/log")
                 try stage.write("0", to: "answers/code")
                 if let functions { try stage.write(Self.export(functions, at: stage.root), to: "answers/export-own") }
@@ -112,6 +117,19 @@
                 exit code: Swift.Int32
             ) async throws -> Fleet.Application.Stage.Ended {
                 try await stage.run(["coverage"] + options, exit: code, in: "kit", environment: ["COVERAGE": "\(stage.root)/answers"])
+            }
+
+            @Test
+            func `a target that no library product holds is named as not measured`() async throws {
+                let stage = try Self.stage(functions: [("used", 1, 3), ("unused", 2, 1)])
+                let target = #""type": "macro", "dependencies": [], "exclude": [], "settings": []"#
+                try stage.write(
+                    #"{"name": "kit", "toolsVersion": {"_version": "6.4.0"}, "dependencies": [], "products": [], "targets": [{"name": "Kit Macro", \#(target)}, {"name": "Kit", \#(target)}]}"#,
+                    to: "answers/dump"
+                )
+                let ended = try await Self.run(stage, "--json", exit: 0)
+                #expect(ended.err == "rule codes coverage: Kit Macro is not measured: no library product that Package.swift writes out holds it\n")
+                #expect(ended.out.contains(#""targets not measured":["Kit Macro"]"#))
             }
 
             @Test
@@ -169,7 +187,7 @@
                         {"target":"Kit","function":"used()","file":"Sources/Kit/Kit.swift","line":1,"count":3,"state":"executed"}
                         {"target":"Kit","function":"stop()","file":"Sources/Kit/Kit.swift","line":2,"reason":"returns Never, or is written inside what does","state":"exception"}
                         {"target":"Kit","declaration":"apple()","state":"absent"}
-                        {"package":"kit","state":"green","functions":1,"executed":1,"never executed":0,"absent":1,"exceptions":1,"lines":2,"lines executed":1,"tests passed":true}
+                        {"package":"kit","state":"green","functions":1,"executed":1,"never executed":0,"absent":1,"exceptions":1,"lines":2,"lines executed":1,"tests passed":true,"targets not measured":[]}
 
                         """
                 )
@@ -226,7 +244,7 @@
                 let counted = try await Self.run(stage, "--json", exit: 1)
                 #expect(
                     counted.out
-                        == #"{"package":"kit","state":"red","functions":0,"executed":0,"never executed":0,"absent":0,"exceptions":0,"lines":0,"lines executed":0,"tests passed":false}"#
+                        == #"{"package":"kit","state":"red","functions":0,"executed":0,"never executed":0,"absent":0,"exceptions":0,"lines":0,"lines executed":0,"tests passed":false,"targets not measured":[]}"#
                         + "\n"
                 )
                 #expect(!red.err.contains("line 5\n"))

@@ -7,7 +7,8 @@
         import Fleet_Limits
         import Fleet_Reason
         import Process
-        import Testing
+        import Standard_Library_Extensions_Test_Support
+    import Testing
 
         @testable import Fleet_Command
 
@@ -112,7 +113,7 @@
                 try Fleet.Application.Compose.write("int shapes(void) { return 1; }\n", at: "\(root)/Sources/CShapes/shapes.c")
                 try Fleet.Application.Compose.write(Self.tests, at: "\(root)/Tests/Shapes Tests/Side Tests.swift")
 
-                var trial = try Fleet.Application.Break.Trial(root: root, build: "\(root)/.build", bodies: false)
+                var trial = try await Fleet.Application.Break.Trial(root: root, build: "\(root)/.build", bodies: false)
                 let regions = try await trial.regions()
                 #expect(regions.unrun.map(\.start.line).reduce(into: []) { if $0.last != $1 { $0.append($1) } } == [7, 18, 19, 35])
 
@@ -142,6 +143,38 @@
                 #expect(outcome.debug.noticed == 1)
                 #expect(outcome.debug.builds == 1)
                 #expect(outcome.unsteady.map { "\($0.0.name) \($0.1)" } == ["unsteady() release", "unsteady() debug"])
+            }
+
+            @Test(.hang)
+            func `the code of a macro target that a test calls is broken, also where the package has no other target`() async throws {
+                let root = "\(try Fleet.Application.Test.Required.here(json: false).root)/.build/break tests/rules"
+                Fleet.Application.Sweep.remove(root)
+                for directory in ["Sources/Rules Macro", "Tests/Rules Tests"] { try Fleet.Application.Compose.make("\(root)/\(directory)") }
+                let manifest = """
+                    // swift-tools-version: 6.2
+                    import CompilerPluginSupport
+                    import PackageDescription
+                    let package = Package(name: "rules", targets: [.macro(name: "Rules Macro"), .testTarget(name: "Rules Tests", dependencies: ["Rules Macro"])])
+                    """
+                let source = """
+                    enum Rules {
+                        static func isLong(_ length: Int) -> Bool { length > 10 }
+                        static func size() -> Int { 7 }
+                    }
+                    @main struct Plugin { static func main() {} }
+                    """
+                let tests = "import Testing\n@testable import Rules_Macro\n@Test func isLong() { #expect(Rules.isLong(20)) }\n"
+                try Fleet.Application.Compose.write(manifest, at: "\(root)/Package.swift")
+                try Fleet.Application.Compose.write(source, at: "\(root)/Sources/Rules Macro/Rules.swift")
+                try Fleet.Application.Compose.write(tests, at: "\(root)/Tests/Rules Tests/Rules Tests.swift")
+
+                let trial = try await Fleet.Application.Break.Trial(root: root, build: "\(root)/.build", bodies: false)
+                let regions = try await trial.regions()
+                #expect(try trial.unmeasured(regions).isEmpty)
+                #expect(regions.unrun.map(\.start.line) == [3, 5])
+                let outcome = try await trial.tried(regions.all)
+                #expect(outcome.tried == 1)
+                #expect(outcome.noticed + outcome.unnoticed.count == 1)
             }
 
             @Test func `a name of another module does not count as a use, and one in the tests does`() {

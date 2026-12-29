@@ -15,6 +15,7 @@
             var switched: [(Fleet::Fleet.Limits.Test, Fleet.Application.Test.Limits.Configuration)] = []
             var refused: [Fleet::Fleet.Break] = []
             var beside: [Fleet::Fleet.Break] = []
+            var unmeasured: [Swift.String] = []
             var breaks = 0
             var tried = 0
             var noticed = 0

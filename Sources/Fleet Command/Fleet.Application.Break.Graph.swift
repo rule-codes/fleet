@@ -17,6 +17,14 @@
             )
         }
 
+        var code: [Package.Manifest.Target] {
+            targets.filter { Self.isCode($0.value) && !$0.key.hasSuffix("Test Support") }.sorted { $0.key < $1.key }.map(\.value)
+        }
+
+        static func isCode(_ target: Package.Manifest.Target) -> Swift.Bool { [.regular, .executable, .macro].contains(target.kind) }
+
+        static func path(of target: Package.Manifest.Target) -> Swift.String { target.path.map { "\($0)" } ?? "Sources/\(target.name)" }
+
         func reached(from names: some Swift.Sequence<Swift.String>) -> Swift.Set<Swift.String> {
             var reached: Swift.Set<Swift.String> = []
             var waiting = Swift.Array(names)

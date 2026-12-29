@@ -6,6 +6,7 @@
     import Fleet_Break
     import Fleet_Limits
     import Fleet_Reason
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -30,6 +31,11 @@
             try Fleet.Application.Sweep.Graph.entries(of: copy).filter { $0.hasPrefix("times") || $0.hasPrefix("events") }
         }
 
+        static func dump(_ targets: [(name: Swift.String, type: Swift.String)]) -> Swift.String {
+            let written = targets.map { #"{"name": "\#($0.name)", "type": "\#($0.type)", "dependencies": [], "exclude": [], "settings": []}"# }
+            return #"echo '{"name": "kit", "toolsVersion": {"_version": "6.4.0"}, "dependencies": [], "products": [], "targets": [\#(written.joined(separator: ", "))]}'"#
+        }
+
         static func scene(runner: Swift.String, _ scripts: [Swift.String: Swift.String] = [:]) async throws -> Scene {
             let scene = try await Scene([
                 "Package.swift": Self.manifest, "Sources/Kit/Kit.swift": Self.source, "Sources/Kit/Generated/Made.swift": "public func made(_ a: Int) -> Bool { a > 1 }\n",
@@ -47,6 +53,7 @@
             try await scene.stand(in: "llvm-cov", "#!/bin/sh\ncat \"\(scene.root)/coverage.json\"\n")
             try scene.answer(
                 [
+                    "dump-package": Self.dump([("Kit", "regular"), ("Kit Tests", "test")]),
                     "test": """
                     cp "$root/record.json" "$root/coverage.json"
                     mkdir -p "${LLVM_PROFILE_FILE%/*}"; : > "$LLVM_PROFILE_FILE"
@@ -120,6 +127,59 @@
                 lines.contains { $0.hasPrefix(#"{"state":"unnoticed","kind":""#) && $0.contains(#""line":2,"change":"`length > 10` returned false""#) && $0.hasSuffix(#""recorded":"no reason"}"#) }
             )
             #expect(lines.last?.hasPrefix(#"{"breaks":2,"refused":0,"tried":2,"noticed":1,"stopped":0,"unnoticed":1,"reasoned":0,"builds":1,"#) == true)
+        }
+
+        @Test(arguments: [false, true])
+        func `a target in no product is broken as well, and one that the tests are built without or that is not Swift is named`(json: Swift.Bool) async throws {
+            let targets = [("Kit", "regular"), ("Inner", "regular"), ("Kit Macro", "macro"), ("CKit", "regular"), ("Names", "regular"), ("Kit Test Support", "regular"), ("Kit Tests", "test")]
+            let scene = try await Self.scene(runner: "exit 0", ["dump-package": Self.dump(targets)])
+            defer { scene.remove() }
+            try scene.write([
+                "Sources/Inner/Inner.swift": "func isHigh(_ height: Int) -> Bool { height > 30 }\nfunc depth() -> Int { 8 }\n", "Sources/Kit Macro/Macro.swift": "func expanded() -> Int { 1 }\n",
+                "Sources/CKit/kit.c": "int kit(void) { return 1; }\n", "Sources/Names/Names.swift": "enum Names {}\n", "Sources/Kit Test Support/Support.swift": "func help() -> Int { 1 }\n",
+            ])
+            let inner = [(1, 36, 51, 2), (2, 21, 26, 0)].map { line, start, end, count in
+                #"{"name": "$s5Inner\#(line)", "count": \#(count), "filenames": ["\#(scene.checkout)/Sources/Inner/Inner.swift"], "regions": [[\#(line), \#(start), \#(line), \#(end), \#(count), 0, 0, 0]]}"#
+            }
+            let record = try #require(Fleet.CI.Command.text(atPath: "\(scene.root)/record.json"))
+            try Fleet.Application.Compose.write(record.replacing(#""functions": ["#, with: #""functions": [\#(inner.joined(separator: ", ")), "#), at: "\(scene.root)/record.json")
+            let (lines, said) = try await Self.run(.init(json: json), in: scene, exits: 0)
+            #expect(said.contains("rule codes break: CKit is not measured: Sources/CKit holds no Swift file\nrule codes break: Kit Macro is not measured: the tests are built without its code\n"))
+            #expect(!said.contains("Names") && !said.contains("Support"))
+            if json {
+                #expect(lines.contains { $0.contains(#""state":"unnoticed""#) && $0.contains(#""file":"Sources/Inner/Inner.swift","line":1"#) }, "\(lines)")
+                #expect(lines.contains { $0.contains(#""state":"unrun""#) && $0.contains(#""file":"Sources/Inner/Inner.swift","line":2"#) })
+                #expect(lines.count { $0.contains(#""targets not measured":["CKit","Kit Macro"]"#) } == 2)
+            } else {
+                #expect(lines.contains { $0.hasPrefix("unnoticed\tSources/Inner/Inner.swift:1\t") }, "\(lines)")
+                #expect(lines.contains { $0.hasPrefix("unrun\tSources/Inner/Inner.swift:2:21-2:26\t") })
+                #expect(lines.contains("not measured, and in none of these numbers: CKit, Kit Macro"))
+                #expect(lines.contains { $0.hasPrefix("unnoticed\tSources/Kit/Kit.swift:2\t") } && lines.contains { $0.hasPrefix("unrun\tSources/Kit/Kit.swift:4:") })
+            }
+        }
+
+        @Test
+        func `a package of which no code could be measured says so, and gives no numbers`() async throws {
+            let scene = try await Self.scene(runner: "exit 0", ["dump-package": Self.dump([("Kit Macro", "macro"), ("Kit Tests", "test")])])
+            defer { scene.remove() }
+            try scene.write(["Sources/Kit Macro/Macro.swift": "func expanded() -> Int { 1 }\n"])
+            let (lines, said) = try await Self.run(.init(json: true), in: scene, exits: 2)
+            #expect(said == "rule codes break: UNMEASURED: no code of the package was measured: Kit Macro (the tests are built without its code)\n")
+            #expect(lines == [#"{"state":"unmeasured","reason":"UNMEASURED: no code of the package was measured: Kit Macro (the tests are built without its code)"}"#])
+        }
+
+        @Test(arguments: [false, true])
+        func `changed lines that hold nothing to break are said to`(json: Swift.Bool) async throws {
+            let scene = try await Self.scene(runner: "exit 0")
+            defer { scene.remove() }
+            try await scene.commit()
+            try scene.write(["Sources/Kit/Plain.swift": "public struct Plain { var size: Int }\n"])
+            let (lines, _) = try await Self.run(.init(json: json, since: "HEAD"), in: scene, exits: 0)
+            if json {
+                #expect(lines.last?.contains(#""changed with nothing to break":["Sources/Kit/Plain.swift"]"#) == true, "\(lines)")
+            } else {
+                #expect(lines == ["nothing was broken, since the changed lines of Sources/Kit/Plain.swift hold nothing to break that a test runs"])
+            }
         }
 
         @Test
@@ -298,7 +358,7 @@
             let scene = try await Self.scene(runner: "exit 0")
             defer { scene.remove() }
             try scene.write(["Tests/.build/checkouts/B.swift": "import Other\n"])
-            #expect(try Trial(root: scene.checkout, build: "", bodies: false).tests == ["import Kit\n"])
+            #expect(try await Trial(root: scene.checkout, build: "", bodies: false).tests == ["import Kit\n"])
         }
 
         @Test
@@ -383,10 +443,11 @@
             let scene = try await Scene()
             defer { scene.remove() }
             try await scene.stand(in: "runner", "#!/bin/bash\n")
+            try scene.answer(["dump-package": Self.dump([("Kit", "regular")])])
             let ended = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [scene = scene as Scene] in
                 try scene.enter()
                 try Fleet.Application.Compose.make("\(scene.checkout)/.build")
-                let trial = try Trial(root: scene.checkout, build: "\(scene.checkout)/.build", bodies: false)
+                let trial = try await Trial(root: scene.checkout, build: "\(scene.checkout)/.build", bodies: false)
                 let limited = try await trial.limited([("\(scene.root)/bin/runner", scene.checkout, [], 900, false)], in: "\(scene.checkout)/.build", .release)
                 let steady = try await trial.steady(limited, in: "\(scene.checkout)/.build", .release).runners
                 #expect(steady.map(\.seconds) == [900] && steady[0].skipped.isEmpty && steady[0].capped)
@@ -436,7 +497,7 @@
             #expect(error.map { "\($0)" }?.contains("cannot read \(times): ") == true)
         }
 
-        @Test(.timeLimit(.minutes(1)), arguments: ["kept", ".build-break", ".", "deep/kept"])
+        @Test(.hang, arguments: ["kept", ".build-break", ".", "deep/kept"])
         func `the copy leaves out the build directory, wherever it lies in the package`(build: Swift.String) async throws {
             let scene = try await Self.scene(runner: "exit 0")
             defer { scene.remove() }
@@ -497,7 +558,7 @@
                 (true, #"{"state":"unsteady test","test":"Kit_Tests.maybe()/A.swift:1:1","build":"debug"}"#),
             ] {
                 let ended = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [json = json as Swift.Bool, root = scene.checkout as Swift.String] in
-                    let trial = try Trial(root: root, build: "\(root)/.build", bodies: false)
+                    let trial = try await Trial(root: root, build: "\(root)/.build", bodies: false)
                     var outcome = Fleet.Application.Break.Outcome()
                     outcome.unsteady = [(.init(id: "Kit_Tests.maybe()/A.swift:1:1", name: "maybe()", place: nil), .debug)]
                     trial.show(outcome, json: json)
@@ -521,7 +582,7 @@
             defer { scene.remove() }
             try await scene.commit()
             try scene.write(["Sources/Kit/New.swift": "public let a = 1\n"])
-            let trial = try Trial(root: scene.checkout, build: "\(scene.checkout)/.build", bodies: false)
+            let trial = try await Trial(root: scene.checkout, build: "\(scene.checkout)/.build", bodies: false)
             let changes = try await trial.changes(since: "HEAD")
             #expect(changes.holds("Sources/Kit/New.swift", 1, through: 1))
             #expect(!changes.holds("Sources/Kit/Kit.swift", 1, through: 5))

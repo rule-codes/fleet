@@ -4,6 +4,7 @@
     import File_System
     import Git
     import JSON
+    import Package_Manager_Model
     import Process
     import Process_Current
     package import Fleet
@@ -56,7 +57,8 @@
                     function with a record ran, red when one never ran, when a library target that declares functions \
                     has none measured (its code is under a condition the build did not enable), or when the tests gave \
                     no record while the libraries declare package functions, notbuilt when the tests gave no record \
-                    because a package it depends on does not compile, and empty when they declare none. --json prints instead one \
+                    because a package it depends on does not compile, and empty when they declare none. A target that is no test and no test support and that no library product \
+                    written out in Package.swift holds, such as a macro, is not measured, and named on standard error and in the totals of --json. --json prints instead one \
                     JSON object per function (target, function, file, line, count, state executed or never executed), \
                     one per exception (target, function, file, line, reason, state exception), one per declaration \
                     absent on this platform (target, declaration, state absent), and last the \
@@ -99,6 +101,9 @@
             let manifest = Fleet::Fleet.Counted.Manifest(text)
             guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
             let libraries = manifest.libraries
+            let held = Swift.Set(libraries.map(\.target))
+            let outside = try await Fleet.Application.Break.Trial.graph(of: root).code.map { "\($0.name)" }.filter { !held.contains($0) }
+            for target in outside { Console.Output.error("rule codes coverage: \(target) is not measured: no library product that Package.swift writes out holds it\n") }
             let traits = Swift.Set(manifest.traits)
             var declarations: [Swift.String: [Fleet::Fleet.Counted.Declaration]] = [:]
             var unrecordable: [Swift.String: Fleet::Fleet.Coverage.Unrecordable] = [:]
@@ -220,6 +225,7 @@
                         ("executed", .number(judged?.count { $0.count > 0 } ?? 0)), ("never executed", .number(never)), ("absent", .number(excused)),
                         ("exceptions", .number(exceptions)),
                         ("lines", .number(count)), ("lines executed", .number(covered)), ("tests passed", .bool(failed == 0)),
+                        ("targets not measured", .array(outside.map { .string($0) })),
                     ]).serialize()
                 )
             } else {
@@ -273,7 +279,8 @@
             build: Swift.String,
             running: Swift.Bool = true,
             forked: Swift.Bool? = nil,
-            only: Swift.Set<Swift.String>? = nil
+            only: Swift.Set<Swift.String>? = nil,
+            holding: [Swift.String] = []
         ) async throws(Fleet::Fleet.Error) -> (exports: [JSON], failed: Swift.Int, output: Swift.String, processor: Fleet.Application.Break.Spent) {
             let nested = File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(root)/Tests/Package.swift"))
             let scratch = build.hasPrefix("/") ? build : "\(root)/\(build)"
@@ -283,7 +290,7 @@
             var output = ""
             var processor = Fleet.Application.Break.Spent.zero
             let traits = forked ?? Fleet::Fleet.Repository.forked(at: root) ? [] : ["--enable-all-traits"]
-            let sources = try Self.sources(manifest: manifest, root: root)
+            let sources = try Self.sources(manifest: manifest, root: root, holding: holding)
             for suite in Self.suites(manifest: manifest, nested: nested, build: scratch) where only?.contains(suite.package) ?? true {
                 let name = suite.package == "." ? "own" : "tests"
                 let raw = "\(scratch)/coverage/raw-\(name)"
@@ -340,10 +347,10 @@
             rm -rf "$raw"
             """
 
-        static func sources(manifest: Swift.String, root: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String] {
+        static func sources(manifest: Swift.String, root: Swift.String, holding: [Swift.String] = []) throws(Fleet::Fleet.Error) -> [Swift.String] {
             let declared =
                 Fleet::Fleet.Counted.Manifest(manifest).libraries.map(\.path.description)
-                + Fleet::Fleet.Readme.Manifest(manifest).supports
+                + Fleet::Fleet.Readme.Manifest(manifest).supports + holding
             var found: [Swift.String] = []
             for directory in Swift.Set(declared).sorted() {
                 let path = "\(root)/\(directory)"

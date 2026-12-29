@@ -19,11 +19,11 @@
             var outer: Swift.Set<Swift.String> = []
             var targets: [(target: Swift.String, path: Swift.String)] = []
             for name in wanted where !targets.contains(where: { $0.target == name }) {
-                guard let target = root.targets[name], Self.isBroken(target) else {
-                    let known = root.targets.values.filter(Self.isBroken).map { "\($0.name)" }.sorted()
+                guard let target = root.targets[name], Graph.isCode(target) else {
+                    let known = root.targets.values.filter(Graph.isCode).map { "\($0.name)" }.sorted()
                     throw .configuration("the package has no target \(name) whose code can be broken; it has \(known.joined(separator: ", "))")
                 }
-                targets.append((name, target.path.map { "\($0)" } ?? "Sources/\(name)"))
+                targets.append((name, Graph.path(of: target)))
                 var inner = root.tests(of: name)
                 var further = nested?.tests(of: name, below: root) ?? []
                 let named = "\(name) Tests"
@@ -48,8 +48,6 @@
                 cuts: cuts
             )
         }
-
-        private static func isBroken(_ target: Package.Manifest.Target) -> Swift.Bool { target.kind == .regular || target.kind == .executable }
 
         private static func cut(_ graph: Graph, to kept: Swift.Set<Swift.String>) -> Swift.String {
             func list(_ names: some Swift.Sequence<Swift.String>) -> Swift.String {

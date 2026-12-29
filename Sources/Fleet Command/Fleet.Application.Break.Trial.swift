@@ -22,6 +22,7 @@
             let sources: [Swift.String: Swift.String]
             let tests: [Swift.String]
             let libraries: [Fleet::Fleet.Coverage.Export.Library]
+            var unread: [Unmeasured] = []
             var exported: Swift.Bool = false
             var changes: Fleet::Fleet.Break.Changes? = nil
             var reasons: [Fleet::Fleet.Reason] = []
@@ -31,12 +32,14 @@
 
     extension Fleet.Application.Break.Trial {
         typealias Regions = (all: [Fleet::Fleet.Coverage.Region], unrun: [Fleet::Fleet.Coverage.Region], processor: Fleet.Application.Break.Spent)
+        typealias Unmeasured = (target: Swift.String, reason: Swift.String)
         typealias Unrun = (found: [Fleet::Fleet.Break.Unrun], judged: Fleet::Fleet.Reason.Judged)
         typealias Runner = (path: Swift.String, place: Swift.String, skipped: [Fleet::Fleet.Limits.Test], seconds: Swift.Int, capped: Swift.Bool)
 
-        init(root: Swift.String, build: Swift.String, bodies: Swift.Bool, exported: Swift.Bool = false) throws(Fleet::Fleet.Error) {
+        init(root: Swift.String, build: Swift.String, bodies: Swift.Bool, exported: Swift.Bool = false) async throws(Fleet::Fleet.Error) {
             let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(root)/Package.swift"))
-            let (targets, sources) = try Self.read(Fleet::Fleet.Counted.Manifest(text).libraries.map { ($0.target, "\($0.path)") }, in: root)
+            let graph = try await Self.graph(of: root)
+            let read = try Self.read(graph.code.map { ("\($0.name)", Fleet.Application.Break.Graph.path(of: $0)) }, in: root)
             var tests: [Swift.String] = []
             for file in try Fleet.Application.Allocations.swiftFiles(under: "\(root)/Tests") where !file.contains("/.build/") {
                 tests.append(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)))
@@ -46,9 +49,10 @@
                 build: build,
                 bodies: bodies,
                 manifest: text,
-                sources: sources,
+                sources: read.sources,
                 tests: tests,
-                libraries: targets
+                libraries: read.libraries,
+                unread: read.unread
             )
             self.exported = exported
         }
@@ -56,19 +60,24 @@
         private static func read(
             _ targets: [(target: Swift.String, path: Swift.String)],
             in root: Swift.String
-        ) throws(Fleet::Fleet.Error) -> (libraries: [Fleet::Fleet.Coverage.Export.Library], sources: [Swift.String: Swift.String]) {
+        ) throws(Fleet::Fleet.Error) -> (libraries: [Fleet::Fleet.Coverage.Export.Library], sources: [Swift.String: Swift.String], unread: [Unmeasured]) {
             var libraries: [Fleet::Fleet.Coverage.Export.Library] = []
             var sources: [Swift.String: Swift.String] = [:]
+            var unread: [Unmeasured] = []
             for target in targets {
                 let files = try Fleet.Application.Allocations.swiftFiles(under: "\(root)/\(target.path)")
-                if !files.isEmpty { libraries.append((target.target, "\(root)/\(target.path)")) }
+                if files.isEmpty {
+                    unread.append((target.target, "\(target.path) holds no Swift file"))
+                } else {
+                    libraries.append((target.target, "\(root)/\(target.path)"))
+                }
                 for file in files {
                     let relative = Swift.String(file.dropFirst(root.count + 1))
                     guard let path = Git::Git.Path(rawValue: relative), !Fleet::Fleet.Coverage.Function.generated(path) else { continue }
                     sources[relative] = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
                 }
             }
-            return (libraries, sources)
+            return (libraries, sources, unread)
         }
 
         func narrowed(to wanted: [Swift.String]) async throws(Fleet::Fleet.Error) -> Self {
@@ -78,7 +87,7 @@
                 root: try await Self.graph(of: root),
                 nested: nested ? try await Self.graph(of: "\(root)/Tests") : nil
             )
-            let (libraries, sources) = try Self.read(part.targets, in: root)
+            let (libraries, sources, unread) = try Self.read(part.targets, in: root)
             guard !sources.isEmpty else { throw .unmeasured("\(wanted.joined(separator: ", ")) has no Swift file") }
             Console.Output.error("rule codes break: only \(part.targets.map(\.target).joined(separator: ", ")), with the tests of \(part.tests.joined(separator: ", "))\n")
             return .init(
@@ -89,6 +98,7 @@
                 sources: sources,
                 tests: tests,
                 libraries: libraries,
+                unread: unread,
                 exported: exported,
                 changes: changes,
                 reasons: reasons,
@@ -96,7 +106,7 @@
             )
         }
 
-        private static func graph(of package: Swift.String) async throws(Fleet::Fleet.Error) -> Fleet.Application.Break.Graph {
+        static func graph(of package: Swift.String) async throws(Fleet::Fleet.Error) -> Fleet.Application.Break.Graph {
             .init(
                 try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in
                     let directory = File.Directory(try Fleet.Application.Compose.path(package))
@@ -147,7 +157,8 @@
                 root: place,
                 build: part == nil ? build : "\(copy)/.build/coverage",
                 forked: Fleet::Fleet.Repository.forked(at: root),
-                only: part?.suites
+                only: part?.suites,
+                holding: libraries.map { Swift.String($0.directory.dropFirst(root.count + 1)) }
             )
             guard failed == 0 else {
                 let ending = Fleet.Application.Break.Ending(code: failed, output: output)
@@ -164,6 +175,19 @@
                 unrecordable[region.file.description].map { $0.exception(line: region.start.line, column: region.start.column) == nil } ?? false
             }
             return (judged, judged.filter { $0.count == 0 }, processor)
+        }
+
+        func unmeasured(_ regions: Regions) throws(Fleet::Fleet.Error) -> [Unmeasured] {
+            let measured = Swift.Set(regions.all.map { module(of: $0.file.description) })
+            let platform = Fleet::Fleet.Break.Platform(manifest: manifest)
+            let silent = Swift.Dictionary(grouping: sources) { module(of: $0.key) }.filter { target, files in
+                !measured.contains(target) && files.contains { platform.runs($0.value) }
+            }
+            let unmeasured = (unread + silent.keys.map { ($0, "the tests are built without its code") }).sorted { $0.target < $1.target }
+            guard !regions.all.isEmpty || unmeasured.isEmpty else {
+                throw .unmeasured("no code of the package was measured: \(unmeasured.map { "\($0.target) (\($0.reason))" }.joined(separator: ", "))")
+            }
+            return unmeasured
         }
 
         func read() -> [(file: Git::Git.Path, source: Fleet::Fleet.Break.Source)] {
@@ -431,7 +455,12 @@
             if changes == nil { print(line) } else { Console.Output.error("\(line)\n") }
         }
 
-        func show(_ regions: Regions, _ unrun: Unrun, json: Swift.Bool) {
+        static func untouched(_ files: [Swift.String]) -> Swift.String {
+            "nothing was broken, since the changed lines of \(files.joined(separator: ", ")) hold nothing to break that a test runs"
+        }
+
+        func show(_ regions: Regions, _ unrun: Unrun, _ unmeasured: [Unmeasured], json: Swift.Bool) {
+            for (target, reason) in unmeasured { Console.Output.error("rule codes break: \(target) is not measured: \(reason)\n") }
             for stretch in unrun.found {
                 let region = stretch.region
                 let reason = unrun.judged.reason(at: stretch.place)
@@ -456,13 +485,14 @@
                     JSON.object([
                         ("stretches", .number(regions.all.count)), ("unrun", .number(regions.unrun.count)), ("outermost", .number(unrun.found.count)),
                         ("unrun with a reason", .number(reasoned)),
-                        ("coverage processor", .number(regions.processor.milliseconds)),
+                        ("coverage processor", .number(regions.processor.milliseconds)), ("targets not measured", .array(unmeasured.map { .string($0.target) })),
                     ]).serialize()
                 )
             } else {
                 tell(
                     "\(regions.unrun.count) of \(regions.all.count) stretches never ran, \(unrun.found.count) of them not inside another, \(reasoned) of those with a reason that counts; the build and run with coverage used \(regions.processor.spelled) of processor time"
                 )
+                if !unmeasured.isEmpty { tell("not measured, and in none of these numbers: \(unmeasured.map(\.target).joined(separator: ", "))") }
             }
         }
 
@@ -521,6 +551,7 @@
                 }
             }
             show(outcome.judged, json: json)
+            let untouched = outcome.breaks == 0 ? changes?.sources ?? [] : []
             if json {
                 print(
                     JSON.object([
@@ -532,6 +563,7 @@
                         ("noticed in debug", .number(outcome.debug.noticed)), ("debug builds", .number(outcome.debug.builds)),
                         ("debug build processor", .number(outcome.debug.building.milliseconds)),
                         ("debug run processor", .number(outcome.debug.running.milliseconds)),
+                        ("targets not measured", .array(outcome.unmeasured.map { .string($0) })), ("changed with nothing to break", .array(untouched.map { .string($0) })),
                         ("not tried in debug", .number(outcome.untried.count)), ("not measured", .number(outcome.beside.count)),
                     ]).serialize()
                 )
@@ -543,7 +575,11 @@
                 if !outcome.untried.isEmpty {
                     tell("\(outcome.untried.count) more were noticed by no test in the release build and not tried in a debug build")
                 }
-                if changes != nil, outcome.failure == nil { for line in Self.pushed(outcome.unnoticed) { print(line) } }
+                if !untouched.isEmpty {
+                    print(Self.untouched(untouched))
+                } else if changes != nil, outcome.failure == nil {
+                    for line in Self.pushed(outcome.unnoticed) { print(line) }
+                }
             }
         }
     }

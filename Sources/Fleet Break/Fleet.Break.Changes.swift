@@ -27,6 +27,8 @@
             self.init(lines: lines, whole: Swift.Set(untracked))
         }
 
+        package var sources: [Swift.String] { whole.union(lines.keys).filter { $0.hasPrefix("Sources/") && $0.hasSuffix(".swift") }.sorted() }
+
         package func holds(_ file: Git::Git.Path, _ first: Swift.Int, through last: Swift.Int) -> Swift.Bool {
             if whole.contains(file.description) { return true }
             guard let changed = lines[file.description], first <= last else { return false }

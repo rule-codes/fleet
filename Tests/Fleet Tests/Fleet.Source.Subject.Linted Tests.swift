@@ -17,7 +17,7 @@
         )
     }
 
-    @Test
+    @Test(.tested)
     func `the generated files of a subject are read from its checkout`() throws {
         let root = Fixture.temporaryPath(Fixture.uniqueName())
         defer { try? Fixture.remove(root) }

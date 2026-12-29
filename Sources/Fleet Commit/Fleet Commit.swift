@@ -6,20 +6,29 @@ struct `Fleet Commit`: BuildToolPlugin {
 }
 
 extension `Fleet Commit` {
+    static let engine = "Fleet Command"
+
     func createBuildCommands(context: PluginContext, target: any Target) throws(Failure) -> [Command] {
         let git = Self.directory(of: context.package.directoryURL)
         let read = git.map(Self.commit(in:)) ?? (commit: "", inputs: [])
         let resolved = context.package.directoryURL.appending(path: "Package.resolved")
         let pinned = Self.text(at: resolved) == nil ? [] : [resolved]
-        let output = context.pluginWorkDirectoryURL.appending(path: "Fleet.Application.Version+built.swift")
+        let output = context.pluginWorkDirectoryURL.appending(path: "Fleet.Identity+built.swift")
         let tool: PluginContext.Tool
         do { tool = try context.tool(named: "Fleet Commit Writer") } catch { throw .tool(error) }
+        var arguments = [read.commit, Self.path(of: context.package.directoryURL), Self.path(of: output)]
+        var inputs = read.inputs + pinned
+        if let lower = context.package.dependencies.first(where: { $0.package.products.contains { $0.name == Self.engine } }) {
+            let read = Self.directory(of: lower.package.directoryURL).map(Self.commit(in:)) ?? (commit: "", inputs: [])
+            arguments += [lower.package.id.lowercased(), read.commit, Self.path(of: lower.package.directoryURL)]
+            inputs += read.inputs
+        }
         return [
             .buildCommand(
                 displayName: "Record the commit \(target.name) is built from",
                 executable: tool.url,
-                arguments: [read.commit, Self.path(of: context.package.directoryURL), Self.path(of: output)],
-                inputFiles: read.inputs + pinned,
+                arguments: arguments,
+                inputFiles: inputs,
                 outputFiles: [output]
             )
         ]

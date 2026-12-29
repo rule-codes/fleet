@@ -5,6 +5,7 @@
     import Git
     import JSON
     import Fleet
+    import Fleet_Policy
     import Fleet_Fork
     import Fleet_Source
     import Standard_Library_Extensions_Test_Support
@@ -335,9 +336,11 @@
                     #expect(surface.folders == ["Kit/Code": "Kit"])
                     #expect(surface.imports == ["Kit": ["Foundation"]])
                     let page = Fleet::Fleet.Source.Surface.Page(path: "Kit/Code/K.swift", text: changed)
-                    #expect(page.passes(rule: "foundation import", line: 1, column: 1, in: surface))
-                    #expect(page.passes(rule: "raw concept", line: 3, column: 9, in: surface))
-                    #expect(!page.passes(rule: "raw concept", line: 4, column: 9, in: surface))
+                    Fleet::Fleet.Policy.$current.withValue(.tested) {
+                        #expect(page.passes(rule: "foundation import", line: 1, column: 1, in: surface))
+                        #expect(page.passes(rule: "raw concept", line: 3, column: 9, in: surface))
+                        #expect(!page.passes(rule: "raw concept", line: 4, column: 9, in: surface))
+                    }
                     #expect(try Fleet.Application.Fork.Own.sources(of: "\(root)/fork").map(\.path) == ["Kit/Code/K.swift"])
                 }
             }

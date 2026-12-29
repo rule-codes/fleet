@@ -1,14 +1,14 @@
 #if Manifest
-    package import SwiftSyntax
+    public import SwiftSyntax
 
     extension Manifest {
 
-        package struct Reader {
+        public struct Reader {
             private let constants: [Swift::String: ExprSyntax]
             private let suffixes: [Swift::String: ExprSyntax]
             private let dependencies: [Swift::String: ExprSyntax]
 
-            package init(of file: SourceFileSyntax) {
+            public init(of file: SourceFileSyntax) {
                 let strings: Swift::Set<Swift::String> = ["String", "Swift.String"]
                 self.constants = manifestAccessorBodies(in: file, extendedTypes: strings, static: true)
                 self.suffixes = manifestAccessorBodies(in: file, extendedTypes: strings, static: false)
@@ -21,7 +21,7 @@
 
         private static let dependency: Swift::Set<Swift::String> = ["Target.Dependency", "PackageDescription.Target.Dependency"]
 
-        package static func isDependency(_ node: FunctionCallExprSyntax) -> Swift::Bool {
+        public static func isDependency(_ node: FunctionCallExprSyntax) -> Swift::Bool {
             var current = node.parent
             while let candidate = current {
                 if candidate.as(LabeledExprSyntax.self)?.label?.text == "dependencies" { return true }
@@ -37,7 +37,7 @@
             return false
         }
 
-        package func text(_ expression: ExprSyntax) -> Swift::String? {
+        public func text(_ expression: ExprSyntax) -> Swift::String? {
             var ignored: Swift::String?
             return manifestResolvedString(
                 expression,
@@ -47,7 +47,7 @@
             )
         }
 
-        package func dependency(_ expression: ExprSyntax) -> ExprSyntax {
+        public func dependency(_ expression: ExprSyntax) -> ExprSyntax {
             var visited: Swift::Set<Swift::String> = []
             var current = expression
             while let member = current.as(MemberAccessExprSyntax.self), member.base == nil,

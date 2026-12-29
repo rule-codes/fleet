@@ -4,26 +4,35 @@ import Process
 import Process_Current
 
 let arguments = [Swift.String](Swift.CommandLine.arguments.dropFirst())
-guard arguments.count == 3 else {
-    print("usage: Fleet Commit Writer <commit> <package> <output>")
+guard arguments.count == 3 || arguments.count == 6 else {
+    print("usage: Fleet Commit Writer <commit> <package> <output> [<engine identity> <engine commit> <engine package>]")
     Process.Exit.normal(2)
 }
-var listing = ""
-if !arguments[0].isEmpty {
+
+func files(of commit: Swift.String, at package: Swift.String) -> Swift.String {
+    guard !commit.isEmpty else { return "" }
     do throws(Process.Error) {
         let read = try Process.Spawn.run(
             .init(
                 executable: "git",
-                arguments: ["-c", "safe.directory=*", "-C", arguments[1], "ls-tree", "-r", arguments[0], "--", "Sources", "Package.swift"],
+                arguments: ["-c", "safe.directory=*", "-C", package, "ls-tree", "-r", commit, "--", "Sources", "Package.swift"],
                 stdin: .null,
                 stdout: .pipe,
                 stderr: .pipe
             )
         )
-        if case .exited(0) = read.status { listing = Swift.String(decoding: read.stdout ?? [], as: Swift.UTF8.self) }
+        if case .exited(0) = read.status { return Swift.String(decoding: read.stdout ?? [], as: Swift.UTF8.self) }
     } catch {
         print("Fleet Commit Writer: cannot run git: \(error)")
     }
+    return ""
+}
+
+let engine = arguments.count == 6 ? arguments[3] : ""
+var listing = files(of: arguments[0], at: arguments[1])
+if arguments.count == 6 {
+    let lower = files(of: arguments[4], at: arguments[5])
+    listing = listing.isEmpty || lower.isEmpty ? "" : listing + lower
 }
 var resolved = ""
 do throws(Path::Path.Error) {
@@ -42,20 +51,17 @@ do throws(Path::Path.Error) {
     print("Fleet Commit Writer: \(arguments[1]) is not a path: \(error)")
 }
 let text = """
-    #if Command
-        import Fleet
+    import Fleet
 
-        extension Fleet.Application.Version {
-            /// The commit of rule-codes/rule this rule was built from; empty when the build found no commit.
-            static let built: Swift.String = "\(arguments[0])"
-
-            /// The files of rule at that commit, as `git ls-tree -r` lists them; empty when git could not read them.
-            static let listing: Swift.String = \(Swift.String(reflecting: listing))
-
-            /// The Package.resolved of the build, which states the revision of each package; empty when there was none.
-            static let resolved: Swift.String = \(Swift.String(reflecting: resolved))
-        }
-    #endif
+    extension Fleet.Identity {
+        /// What this binary was built from; a part is empty when the build could not read it.
+        static let built = Fleet.Identity(
+            commit: "\(arguments[0])",
+            listing: \(Swift.String(reflecting: listing)),
+            resolved: \(Swift.String(reflecting: resolved)),
+            engine: "\(engine)"
+        )
+    }
 
     """
 let output: File.Path

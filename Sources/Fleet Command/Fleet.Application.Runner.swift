@@ -1,35 +1,33 @@
 #if Command
     import Console
     import Environment
+    import Lint
     import Lint_Engine
-    import Linter_Product_Rules
-    import Linter_Rule_Rules
     import Process
     import Process_Current
     import Fleet
     import Fleet_Linter_Catalog
+    import Fleet_Policy
     import Fleet_Source
 
-    enum Runner {
+    extension Fleet.Application {
+        enum Runner {}
     }
 
-    extension Runner {
-        static var invoked: Swift.Bool {
-            guard let first = Swift.CommandLine.arguments.first else { return false }
+    extension Fleet.Application.Runner {
+        static func isInvoked(as arguments: [Swift.String]) -> Swift.Bool {
+            guard let first = arguments.first else { return false }
             let name = first.split(separator: "/").last.map(Swift.String.init) ?? first
             return name.hasPrefix(Fleet.Source.Application.Executable.runner)
         }
 
-        static func main() {
+        static func main(_ arguments: [Swift.String]) {
             let standing = Fleet.Repository.Standing(environment: { Environment.read($0) })
             let repository = Environment.read(Fleet.Repository.Coordinate.variable)
                 .flatMap { Fleet.Repository.Slug($0) }
                 .flatMap { Fleet.Repository.Coordinate($0, kind: Fleet.Kind(name: standing.kind)) }
-            let bundles: [Lint.Rule.Bundle.Baked: [Lint.Rule.Configuration]] = [
-                "rule": Lint.Rule.Bundle.rule.located(in: repository, standing: standing),
-                "product": Lint.Rule.Bundle.product.located(in: repository, standing: standing),
-            ]
-            let arguments = [Swift.String](Swift.CommandLine.arguments.dropFirst())
+            let bundles = Fleet::Fleet.Policy.current.bundles { Environment.read($0) }
+            let arguments = [Swift.String](arguments.dropFirst())
             guard arguments.first == Fleet.Catalog.option else {
                 Lint.run(bundles: bundles)
                 return

@@ -2,6 +2,7 @@
     public import Lint
     public import Lint_Place
     internal import Lint_Rule_Scope
+    internal import Fleet_Manifest
     internal import Rule_Definitions
     internal import SwiftParser
     internal import SwiftSyntax
@@ -30,32 +31,6 @@
         return visitor.defaults.filter { upstream == nil || $0.traits != upstream }.map { declared in
             guard let traits else { return Lint.Rule.Site(at: declared.position) }
             return Lint.Rule.Site(at: declared.position, case: "fork", ["traits": traits])
-        }
-    }
-
-    internal struct ManifestDefaultTraitVisitor {
-        let defaults: [(position: AbsolutePosition, traits: Swift::Set<Swift::String>?)]
-
-        init(tree: some SyntaxProtocol) {
-            defaults = Lint.Syntax.collect(FunctionCallExprSyntax.self, in: tree).compactMap { node in
-                guard let member = node.calledExpression.as(MemberAccessExprSyntax.self),
-                    member.declName.baseName.text == "default",
-                    let enabled = node.arguments.first(where: { $0.label?.text == "enabledTraits" })
-                else { return nil }
-                return (node.positionAfterSkippingLeadingTrivia, Self.literals(enabled.expression))
-            }
-        }
-    }
-
-    extension ManifestDefaultTraitVisitor {
-
-        private static func literals(_ expression: ExprSyntax) -> Swift::Set<Swift::String>? {
-            guard let array = expression.as(ArrayExprSyntax.self) else { return nil }
-            let texts = array.elements.compactMap {
-                $0.expression.as(StringLiteralExprSyntax.self).flatMap(\.content)
-            }
-            guard texts.count == array.elements.count else { return nil }
-            return Swift::Set(texts)
         }
     }
 #endif

@@ -5,19 +5,19 @@
 
     extension Manifest {
         @Memberwise
-        package struct Traits: Sendable, Equatable {
-            package var dependencies: [Dependency]
+        public struct Traits: Sendable, Equatable {
+            public var dependencies: [Dependency]
         }
     }
 
     extension Manifest.Traits {
-        package func dependency(_ identity: Swift::String) -> Dependency? {
+        public func dependency(_ identity: Swift::String) -> Dependency? {
             dependencies.first { $0.identity == identity.lowercased() }
         }
     }
 
     extension Manifest.Traits {
-        package func written(into source: Swift::String) -> (text: Swift::String, changes: [Change]) {
+        public func written(into source: Swift::String) -> (text: Swift::String, changes: [Change]) {
             let tree = Parser.parse(source: source)
             let visitor = Manifest.Traits.Visitor(tree: tree)
             var edits: [(start: Swift::Int, end: Swift::Int, text: Swift::String)] = []

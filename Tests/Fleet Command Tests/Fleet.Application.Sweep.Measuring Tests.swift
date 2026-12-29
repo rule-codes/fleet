@@ -8,8 +8,8 @@
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Sweep.Measuring Tests` {
-        @Test func `every prefix of a check names files of the rule that was built`() {
+    @Suite(.tested) struct `Fleet.Application.Sweep.Measuring Tests` {
+        @Test(.tested) func `every prefix of a check names files of the rule that was built`() {
             let listing = Fleet.Application.Version.listing
             guard !listing.isEmpty else { return }
             for method in Fleet.Sweep.Method.allCases {
@@ -17,7 +17,7 @@
             }
         }
 
-        @Test func `a nested test package and the packages from outside are read, and resolved to their revisions`() async throws {
+        @Test(.tested) func `a nested test package and the packages from outside are read, and resolved to their revisions`() async throws {
             let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-measuring-tests", key: "", suffix: "")
             let fleet = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-measuring-"))"
             defer { Fleet.Application.Sweep.remove(fleet) }
@@ -52,7 +52,7 @@
 
         typealias Measuring = Fleet.Application.Sweep.Measuring
 
-        @Test func `a check names its settings, and the commit of rule where its files are not listed`() {
+        @Test(.tested) func `a check names its settings, and the commit of rule where its files are not listed`() {
             #expect(Measuring.settings(platform: "linux", configuration: "debug", defaults: false, untraited: []) == ["linux", "debug"])
             #expect(Measuring.settings(platform: "linux", configuration: "release", defaults: true, untraited: ["b", "a"]) == ["linux", "release", "default-traits", "without-traits:a,b"])
             #expect(Measuring.check(.tests, ["linux"], listing: "") == "linux tests:commit \(Fleet.Application.Version.built)")
@@ -61,7 +61,7 @@
             #expect(Measuring.compiler(in: "none").isEmpty)
         }
 
-        @Test func `a package is measured with what its roots resolved from outside, and one the graph lacks is not`() throws {
+        @Test(.tested) func `a package is measured with what its roots resolved from outside, and one the graph lacks is not`() throws {
             let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-measuring-tests", key: "", suffix: "")
             let root = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-measuring-"))"
             defer { Fleet.Application.Sweep.remove(root) }

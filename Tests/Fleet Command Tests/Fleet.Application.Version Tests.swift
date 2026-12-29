@@ -4,12 +4,13 @@
     import File_System
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Policy
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Version {
-        @Suite struct Test {
+        @Suite(.tested) struct Test {
             static let newest = Swift.String(repeating: "c", count: 40)
             static let middle = Swift.String(repeating: "b", count: 40)
             static let oldest = Swift.String(repeating: "a", count: 40)
@@ -72,17 +73,19 @@
             #if (os(Linux) && arch(x86_64)) || (os(macOS) && arch(arm64))
                 @Test(.hang) func `a rule does not follow from a .build folder, from no path, in CI or without a commit`() async {
                     await #expect(processExitsWith: .success) {
-                        try Environment.write.unset("CI")
-                        typealias Version = Fleet.Application.Version
-                        #expect(Version.held(at: "/usr/local/bin/rule", built: Test.newest) == nil)
-                        for path in ["/checkout/.build/release/rule", ".build/release/rule"] {
-                            #expect(Version.held(at: path, built: Test.newest) == "it runs from a .build folder")
+                        try Fleet.Policy.$current.withValue(.tested) {
+                            try Environment.write.unset("CI")
+                            typealias Version = Fleet.Application.Version
+                            #expect(Version.held(at: "/usr/local/bin/rule", built: Test.newest) == nil)
+                            for path in ["/checkout/.build/release/rule", ".build/release/rule"] {
+                                #expect(Version.held(at: path, built: Test.newest) == "it runs from a .build folder")
+                            }
+                            #expect(Version.held(at: "/usr/local/bin/rule", built: Test.newest, asset: nil) == "the release holds no build for this platform")
+                            #expect(Version.held(at: nil, built: Test.newest) == "the path it was started by is not known")
+                            #expect(Version.held(at: "/usr/local/bin/rule", built: "") == "it was built without a commit")
+                            try Environment.write("CI", to: "true")
+                            #expect(Version.held(at: "/usr/local/bin/rule", built: Test.newest) == "it runs in CI (CI=true)")
                         }
-                        #expect(Version.held(at: "/usr/local/bin/rule", built: Test.newest, asset: nil) == "the release holds no build for this platform")
-                        #expect(Version.held(at: nil, built: Test.newest) == "the path it was started by is not known")
-                        #expect(Version.held(at: "/usr/local/bin/rule", built: "") == "it was built without a commit")
-                        try Environment.write("CI", to: "true")
-                        #expect(Version.held(at: "/usr/local/bin/rule", built: Test.newest) == "it runs in CI (CI=true)")
                     }
                 }
 
@@ -115,17 +118,19 @@
                 func `the release build's commits and main's head are what the network answers`() async throws {
                     let stage = try Self.stage()
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, Test.environment(root))
-                        typealias Release = Fleet.Application.Version.Release
-                        #expect(Release.commits(of: "asset") == [Test.newest, Test.middle, Test.oldest])
-                        #expect(Release.head() == Test.newest)
-                        try Fleet.Application.Compose.write("nothing\n", at: "\(root)/answers/commits")
-                        #expect(Release.commits(of: "asset") == nil)
-                        try Fleet.Application.Compose.write("", at: "\(root)/answers/offline")
-                        #expect(Release.commits(of: "asset") == nil)
-                        try Environment.write("PATH", to: "\(root)/none")
-                        #expect(Release.commits(of: "asset") == nil)
-                        #expect(Release.head() == nil)
+                        try Fleet.Policy.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, Test.environment(root))
+                            typealias Release = Fleet.Application.Version.Release
+                            #expect(Release.commits(of: "asset") == [Test.newest, Test.middle, Test.oldest])
+                            #expect(Release.head() == Test.newest)
+                            try Fleet.Application.Compose.write("nothing\n", at: "\(root)/answers/commits")
+                            #expect(Release.commits(of: "asset") == nil)
+                            try Fleet.Application.Compose.write("", at: "\(root)/answers/offline")
+                            #expect(Release.commits(of: "asset") == nil)
+                            try Environment.write("PATH", to: "\(root)/none")
+                            #expect(Release.commits(of: "asset") == nil)
+                            #expect(Release.head() == nil)
+                        }
                     }
                     #expect(try stage.calls.first?.hasSuffix("https://github.com/rule-codes/rule/releases/download/build/asset.commits") == true)
                     #expect(try stage.calls.contains("git ls-remote https://github.com/rule-codes/rule refs/heads/main"))
@@ -135,8 +140,10 @@
                 func `the command prints its commit, main's head, the release build and whether it follows`() async throws {
                     let stage = try Self.stage()
                     let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, Test.environment(root).merging(["CI": "true"]) { first, _ in first })
-                        await Command.main(Fleet.Application.Program.self, initial: .version(.init()), arguments: ["version"])
+                        try await Fleet.Policy.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, Test.environment(root).merging(["CI": "true"]) { first, _ in first })
+                            await Command.main(Fleet.Application.Program.self, initial: .version(.init()), arguments: ["version"])
+                        }
                     }
                     let lines = Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self).split(separator: "\n").map(Swift.String.init)
                     let built = Fleet.Application.Version.built
@@ -155,8 +162,10 @@
                     let stage = try Self.stage()
                     try stage.tool("git", "echo refs/heads/main")
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root)
-                        #expect(Fleet.Application.Version.Release.head() == nil)
+                        try Fleet.Policy.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root)
+                            #expect(Fleet.Application.Version.Release.head() == nil)
+                        }
                     }
                 }
 
@@ -164,10 +173,12 @@
                 func `an installed build replaces the file, can be run and leaves nothing beside it`() async throws {
                     let stage = try Self.stage()
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, Test.environment(root))
-                        try Fleet.Application.Version.Release.install("asset", at: "\(root)/home/rule")
-                        let ran = try await Fleet.Application.Sweep.Lint.run(["\(root)/home/rule", "a"])
-                        #expect(ran.out == "new rule a\n")
+                        try await Fleet.Policy.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, Test.environment(root))
+                            try Fleet.Application.Version.Release.install("asset", at: "\(root)/home/rule")
+                            let ran = try await Fleet.Application.Sweep.Lint.run(["\(root)/home/rule", "a"])
+                            #expect(ran.out == "new rule a\n")
+                        }
                     }
                     let left = try await Fleet.Application.Sweep.Lint.run(["ls", "-A", "\(stage.root)/home"])
                     #expect(left.out == "rule\n")
@@ -177,22 +188,24 @@
                 func `a build that cannot be downloaded, expanded or put in place is refused, and the old file stays`() async throws {
                     let stage = try Self.stage()
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, Test.environment(root))
-                        func refusal(at path: Swift.String) -> Swift.String {
-                            do throws(Fleet.Error) {
-                                try Fleet.Application.Version.Release.install("asset", at: path)
-                                return ""
-                            } catch {
-                                return "\(error)"
+                        try Fleet.Policy.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, Test.environment(root))
+                            func refusal(at path: Swift.String) -> Swift.String {
+                                do throws(Fleet.Error) {
+                                    try Fleet.Application.Version.Release.install("asset", at: path)
+                                    return ""
+                                } catch {
+                                    return "\(error)"
+                                }
                             }
+                            #expect(refusal(at: "\(root)/home\0/rule").contains(" is not a path"))
+                            try Fleet.Application.Compose.make("\(root)/taken/rule/full")
+                            #expect(refusal(at: "\(root)/taken/rule").contains("cannot replace \(root)/taken/rule: "))
+                            try Fleet.Application.Compose.write("", at: "\(root)/answers/asset")
+                            #expect(refusal(at: "\(root)/home/rule").contains("cannot expand \(root)/home/rule-"))
+                            try Fleet.Application.Compose.write("", at: "\(root)/answers/offline")
+                            #expect(refusal(at: "\(root)/home/rule").contains("cannot download https://github.com/rule-codes/rule/releases/download/build/asset."))
                         }
-                        #expect(refusal(at: "\(root)/home\0/rule").contains(" is not a path"))
-                        try Fleet.Application.Compose.make("\(root)/taken/rule/full")
-                        #expect(refusal(at: "\(root)/taken/rule").contains("cannot replace \(root)/taken/rule: "))
-                        try Fleet.Application.Compose.write("", at: "\(root)/answers/asset")
-                        #expect(refusal(at: "\(root)/home/rule").contains("cannot expand \(root)/home/rule-"))
-                        try Fleet.Application.Compose.write("", at: "\(root)/answers/offline")
-                        #expect(refusal(at: "\(root)/home/rule").contains("cannot download https://github.com/rule-codes/rule/releases/download/build/asset."))
                     }
                     #expect(try stage.text("home/rule") == "old")
                     let left = try await Fleet.Application.Sweep.Lint.run(["ls", "-A", "\(stage.root)/home"])
@@ -204,9 +217,11 @@
                     let stage = try Self.stage()
                     for tool in ["xz", "gzip"] { try stage.tool(tool, "exit 0") }
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, Test.environment(root))
-                        let refused = #expect(throws: Fleet.Error.self) { try Fleet.Application.Version.Release.install("asset", at: "\(root)/home/rule") }
-                        #expect(refused.map { "\($0)".contains("cannot make \(root)/home/rule-") } == true)
+                        try Fleet.Policy.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, Test.environment(root))
+                            let refused = #expect(throws: Fleet.Error.self) { try Fleet.Application.Version.Release.install("asset", at: "\(root)/home/rule") }
+                            #expect(refused.map { "\($0)".contains("cannot make \(root)/home/rule-") } == true)
+                        }
                     }
                     #expect(try stage.text("home/rule") == "old")
                 }
@@ -216,8 +231,10 @@
                     let stage = try Self.stage(asset: "exit 3")
                     let result = await #expect(processExitsWith: .exitCode(3), observing: [\.standardErrorContent, \.standardOutputContent]) {
                         [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, Test.environment(root))
-                        Fleet.Application.Version.follow(built: Test.oldest, arguments: ["\(root)/home/rule", "codes", "lint"])
+                        try Fleet.Policy.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, Test.environment(root))
+                            Fleet.Application.Version.follow(built: Test.oldest, arguments: ["\(root)/home/rule", "codes", "lint"])
+                        }
                     }
                     let ended = try #require(result)
                     #expect(Swift.String(decoding: ended.standardOutputContent, as: Swift.UTF8.self) == "new rule codes lint\n")
@@ -231,8 +248,10 @@
                 func `a new rule that a signal ends gives the shell's status for it`() async throws {
                     let stage = try Self.stage(asset: "kill -KILL $$")
                     await #expect(processExitsWith: .exitCode(137)) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, Test.environment(root))
-                        Fleet.Application.Version.follow(built: Test.middle, arguments: ["\(root)/home/rule"])
+                        try Fleet.Policy.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, Test.environment(root))
+                            Fleet.Application.Version.follow(built: Test.middle, arguments: ["\(root)/home/rule"])
+                        }
                     }
                 }
 
@@ -241,8 +260,10 @@
                     let stage = try Self.stage()
                     try stage.write("#!/no/such/interpreter\n", to: "answers/asset")
                     let result = await #expect(processExitsWith: .exitCode(1), observing: [\.standardErrorContent]) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, Test.environment(root))
-                        Fleet.Application.Version.follow(built: Test.oldest, arguments: ["\(root)/home/rule"])
+                        try Fleet.Policy.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, Test.environment(root))
+                            Fleet.Application.Version.follow(built: Test.oldest, arguments: ["\(root)/home/rule"])
+                        }
                     }
                     let said = Swift.String(decoding: try #require(result).standardErrorContent, as: Swift.UTF8.self)
                     #expect(said.contains("rule: cannot run \(stage.root)/home/rule again: "))
@@ -252,17 +273,19 @@
                 func `a rule at the release build, one it does not list and one asked before ten minutes passed stay as they are`() async throws {
                     let stage = try Self.stage()
                     let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, Test.environment(root))
-                        let arguments = ["\(root)/home/rule"]
-                        for built in [Test.newest, Swift.String(repeating: "d", count: 40)] {
-                            Fleet.Application.Version.follow(built: built, arguments: arguments)
+                        try Fleet.Policy.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, Test.environment(root))
+                            let arguments = ["\(root)/home/rule"]
+                            for built in [Test.newest, Swift.String(repeating: "d", count: 40)] {
+                                Fleet.Application.Version.follow(built: built, arguments: arguments)
+                                Fleet.Application.Sweep.remove("\(root)/cache")
+                            }
+                            #expect(Fleet.Application.Version.due())
+                            Fleet.Application.Version.follow(built: Test.oldest, arguments: arguments)
+                            try Fleet.Application.Compose.write("", at: "\(root)/answers/offline")
                             Fleet.Application.Sweep.remove("\(root)/cache")
+                            Fleet.Application.Version.follow(built: Test.oldest, arguments: arguments)
                         }
-                        #expect(Fleet.Application.Version.due())
-                        Fleet.Application.Version.follow(built: Test.oldest, arguments: arguments)
-                        try Fleet.Application.Compose.write("", at: "\(root)/answers/offline")
-                        Fleet.Application.Sweep.remove("\(root)/cache")
-                        Fleet.Application.Version.follow(built: Test.oldest, arguments: arguments)
                     }
                     #expect(try stage.text("home/rule") == "old")
                     #expect(try stage.calls.count { $0.hasPrefix("curl ") } == 3)
@@ -274,8 +297,10 @@
                     let stage = try Self.stage()
                     try stage.write("", to: "answers/asset")
                     let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, Test.environment(root))
-                        Fleet.Application.Version.follow(built: Test.oldest, arguments: ["\(root)/home/rule"])
+                        try Fleet.Policy.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, Test.environment(root))
+                            Fleet.Application.Version.follow(built: Test.oldest, arguments: ["\(root)/home/rule"])
+                        }
                     }
                     let said = Swift.String(decoding: try #require(result).standardErrorContent, as: Swift.UTF8.self)
                     #expect(said.hasPrefix("rule: built from aaaaaaaaaaaa, behind main's release build cccccccccccc, and cannot take it: "))
@@ -290,14 +315,16 @@
                     try stage.write("", to: "second/rule")
                     try stage.write("", to: "third/rule")
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                        try Environment.write("PATH", to: "\(root)/first::\(root)/second:\(root)/third")
-                        #expect(Fleet.Application.Version.installed(as: "rule") == "\(root)/second/rule")
-                        #expect(Fleet.Application.Version.installed(as: "./rule") == "./rule")
-                        #expect(Fleet.Application.Version.installed(as: "other") == nil)
-                        #expect(Fleet.Application.Version.installed(as: "") == nil)
-                        #expect(Fleet.Application.Version.installed(as: nil) == nil)
-                        try Environment.write.unset("PATH")
-                        #expect(Fleet.Application.Version.installed(as: "rule") == nil)
+                        try Fleet.Policy.$current.withValue(.tested) {
+                            try Environment.write("PATH", to: "\(root)/first::\(root)/second:\(root)/third")
+                            #expect(Fleet.Application.Version.installed(as: "rule") == "\(root)/second/rule")
+                            #expect(Fleet.Application.Version.installed(as: "./rule") == "./rule")
+                            #expect(Fleet.Application.Version.installed(as: "other") == nil)
+                            #expect(Fleet.Application.Version.installed(as: "") == nil)
+                            #expect(Fleet.Application.Version.installed(as: nil) == nil)
+                            try Environment.write.unset("PATH")
+                            #expect(Fleet.Application.Version.installed(as: "rule") == nil)
+                        }
                     }
                 }
 
@@ -305,25 +332,27 @@
                 func `a rule is due once in ten minutes, by the stamp in the cache folder`() async throws {
                     let stage = try Fleet.Application.Stage()
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                        typealias Version = Fleet.Application.Version
-                        try Environment.write("XDG_CACHE_HOME", to: "relative")
-                        try Environment.write("HOME", to: root)
-                        #expect(Version.due())
-                        #expect(!Version.due())
-                        let stamp = try Fleet.Application.Compose.path("\(root)/.cache/rule/followed")
-                        #expect(File.System.Stat.exists(at: stamp))
-                        for (age, isDue) in [("-10 minutes", true), ("-9 minutes", false), ("+1 hour", true)] {
-                            let set = try await Fleet.Application.Sweep.Lint.run(["touch", "-d", age, "\(stamp)"])
-                            #expect(set.code == 0)
-                            #expect(Version.due() == isDue, "\(age)")
+                        try await Fleet.Policy.$current.withValue(.tested) {
+                            typealias Version = Fleet.Application.Version
+                            try Environment.write("XDG_CACHE_HOME", to: "relative")
+                            try Environment.write("HOME", to: root)
+                            #expect(Version.due())
+                            #expect(!Version.due())
+                            let stamp = try Fleet.Application.Compose.path("\(root)/.cache/rule/followed")
+                            #expect(File.System.Stat.exists(at: stamp))
+                            for (age, isDue) in [("-10 minutes", true), ("-9 minutes", false), ("+1 hour", true)] {
+                                let set = try await Fleet.Application.Sweep.Lint.run(["touch", "-d", age, "\(stamp)"])
+                                #expect(set.code == 0)
+                                #expect(Version.due() == isDue, "\(age)")
+                            }
+                            try Environment.write("XDG_CACHE_HOME", to: "\(root)/calls")
+                            #expect(Version.due())
+                            #expect(Version.due())
+                            try Environment.write.unset("XDG_CACHE_HOME")
+                            try Environment.write.unset("HOME")
+                            #expect(Version.due())
+                            #expect(Version.due())
                         }
-                        try Environment.write("XDG_CACHE_HOME", to: "\(root)/calls")
-                        #expect(Version.due())
-                        #expect(Version.due())
-                        try Environment.write.unset("XDG_CACHE_HOME")
-                        try Environment.write.unset("HOME")
-                        #expect(Version.due())
-                        #expect(Version.due())
                     }
                 }
             #endif

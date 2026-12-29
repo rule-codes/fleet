@@ -2,6 +2,7 @@
     internal import File_System
     package import Git
     package import Fleet
+    internal import Fleet_Policy
     internal import SwiftParser
     internal import SwiftSyntax
 
@@ -29,17 +30,8 @@
     }
 
     extension Fleet.Source.Surface.Page {
-        static let importing: Swift.Set<Swift.String> = ["foundation import", "platform framework import"]
-        static let filing: Swift.Set<Swift.String> = [
-            "bare file name", "extension file naming", "file name nested path", "test file suffix",
-        ]
-        static let witnessing: Swift.Set<Swift.String> = ["existential parameter"]
-        static let naming: Swift.Set<Swift.String> = ["raw concept"]
-        static let locking: Swift.Set<Swift.String> = ["legacy lock", "nonstandard lock"]
-        static let yielding: Swift.Set<Swift.String> = ["task sleep"]
         static let conforming: Swift.Set<Swift.String> = ["AvoidRetroactiveConformances"]
         static let overriding: Swift.Set<Swift.String> = ["unneeded_override"]
-        static let mapping: Swift.Set<Swift.String> = ["architecture foundation type"]
         static let spelling: Swift.Set<Swift.String> = [
             "NoVoidReturnOnFunctionSignature", "ReturnVoidInsteadOfEmptyTuple", "redundant_void_return", "syntactic_sugar", "void_return",
         ]
@@ -50,26 +42,28 @@
             column: Swift.Int,
             in upstream: Fleet.Repository.Standing.Upstream
         ) -> Swift.Bool {
-            if Self.filing.contains(rule) { return upstream.files.contains(converter.location(for: tree.position).file) }
+            let policy = Fleet::Fleet.Policy.current
+            if policy.tokens(on: .file).contains(rule) { return upstream.files.contains(converter.location(for: tree.position).file) }
             guard line > 0, column > 0 else { return false }
             let target = Fleet.Source.Surface.target(of: path, in: upstream.folders)
-            if rule == "empty target" { return target.map(upstream.targets.contains) == true }
+            if policy.tokens(on: .emptiness).contains(rule) { return target.map(upstream.targets.contains) == true }
             let position = converter.position(ofLine: line, column: column)
-            if Self.locking.contains(rule), let owner = locks.site(at: position) {
+            let isMutex = policy.tokens(on: .mutex).contains(rule)
+            if isMutex || policy.tokens(on: .lock).contains(rule), let owner = locks.site(at: position) {
                 return owner.map(upstream.locks.contains) == true
             }
-            if rule == "nonstandard lock" { return boxes(at: position, in: upstream) || stores(at: position, in: upstream) }
+            if isMutex { return boxes(at: position, in: upstream) || stores(at: position, in: upstream) }
             if Self.overriding.contains(rule) { return overrides(at: position, in: upstream) }
             if Self.conforming.contains(rule) { return conforms(at: position, in: upstream) }
-            guard Self.importing.contains(rule) else {
+            guard policy.tokens(on: .foundation).contains(rule) || policy.tokens(on: .framework).contains(rule) else {
                 if walker.declarations.contains(where: { $0.passes(at: position, in: upstream) }) { return true }
-                if Self.mapping.contains(rule) { return Fleet.Source.Surface.Unchanged.passes(at: position, in: tree, upstream: upstream.unchanged) }
-                if Self.yielding.contains(rule) { return yields(at: position, in: upstream) }
-                if Self.naming.contains(rule) {
+                if policy.tokens(on: .type).contains(rule) { return Fleet.Source.Surface.Unchanged.passes(at: position, in: tree, upstream: upstream.unchanged) }
+                if policy.tokens(on: .sleep).contains(rule) { return yields(at: position, in: upstream) }
+                if policy.tokens(on: .raw).contains(rule) {
                     return names(at: position, among: walker.declarations, in: upstream) || unexposed(at: position, in: upstream)
                         || local(at: position, in: upstream)
                 }
-                return Self.witnessing.contains(rule) && (declares(at: position, in: upstream) || witnesses(at: position, in: upstream))
+                return policy.tokens(on: .existential).contains(rule) && (declares(at: position, in: upstream) || witnesses(at: position, in: upstream))
             }
             let imported = walker.imports.first { Fleet.Source.Surface.Declaration.holds($0.node, position) }
             guard let imported, let target else { return false }

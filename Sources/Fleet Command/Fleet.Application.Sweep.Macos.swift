@@ -8,6 +8,7 @@
     import Process_Current
     import Product_Macro
     package import Fleet
+    import Fleet_Policy
     import Fleet_Composition
 
     extension Fleet.Application.Sweep {
@@ -301,7 +302,7 @@
         private func perform(_ log: inout Log, found: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.Int32 {
             let rule = "\(try Fleet.Source.Application.Executable.path())"
             if task == "rule-source" || task == "fork-surface" {
-                try Fleet.Application.Compose.write("rule-codes/rule \(built.prefix(7))\n", at: "\(found)/rule.txt")
+                try Fleet.Application.Compose.write("\(Fleet::Fleet.Policy.current.binary.repository) \(built.prefix(7))\n", at: "\(found)/rule.txt")
             }
             switch task {
             case "probe":

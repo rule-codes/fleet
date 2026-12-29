@@ -12,12 +12,13 @@
     import Source_Repair
     import Source_Report
     import Synchronization
+    import Fleet_Policy
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Lint {
-        @Suite(.timeLimit(.minutes(5))) struct `Outcome Test` {
+        @Suite(.tested, .timeLimit(.minutes(5))) struct `Outcome Test` {
             typealias Lint = Fleet.Application.Lint
             typealias Stage = Fleet.Application.Stage
 
@@ -340,39 +341,41 @@
                 let stage = try Stage()
                 let root = stage.root
                 await #expect(processExitsWith: .success) { [root = root as Swift.String] in
-                    try Stage.enter(root, ["XDG_CACHE_HOME": "\(root)/cache"])
-                    let bench = try await Bench.made()
-                    let origin = try Bench()
-                    try origin.stage.write("", to: "rule-codes/lens.git/a")
-                    let head = try await origin.stage.repository("rule-codes/lens.git")
-                    let redirect = ["COUNT": "1", "KEY_0": "url.file://\(origin.stage.root)/.insteadOf", "VALUE_0": "https://github.com/"]
-                    for (name, value) in redirect { try Environment.write("GIT_CONFIG_\(name)", to: value) }
-                    let setting = try Lint.Setting(
-                        at: Fleet.Application.Compose.path(bench.root),
-                        origin: .init(owner: "rule-codes", name: "lens"),
-                        revision: head,
-                        inventory: .init(rows: []),
-                        roles: .init(),
-                        git: Git.Client()
-                    )
-                    let prepared = try bench.prepared(setting)
-                    let steps = Lint.Steps.pinned
-                    func refused(_ step: () async throws(Fleet.Error) -> Swift.Void) async -> Swift.Bool {
-                        do throws(Fleet.Error) { try await step() } catch { return "\(error)".contains("source preparation is for another subject") }
-                        return false
+                    try await Fleet.Policy.$current.withValue(.tested) {
+                        try Stage.enter(root, ["XDG_CACHE_HOME": "\(root)/cache"])
+                        let bench = try await Bench.made()
+                        let origin = try Bench()
+                        try origin.stage.write("", to: "rule-codes/lens.git/a")
+                        let head = try await origin.stage.repository("rule-codes/lens.git")
+                        let redirect = ["COUNT": "1", "KEY_0": "url.file://\(origin.stage.root)/.insteadOf", "VALUE_0": "https://github.com/"]
+                        for (name, value) in redirect { try Environment.write("GIT_CONFIG_\(name)", to: value) }
+                        let setting = try Lint.Setting(
+                            at: Fleet.Application.Compose.path(bench.root),
+                            origin: .init(owner: "rule-codes", name: "lens"),
+                            revision: head,
+                            inventory: .init(rows: []),
+                            roles: .init(),
+                            git: Git.Client()
+                        )
+                        let prepared = try bench.prepared(setting)
+                        let steps = Lint.Steps.pinned
+                        func refused(_ step: () async throws(Fleet.Error) -> Swift.Void) async -> Swift.Bool {
+                            do throws(Fleet.Error) { try await step() } catch { return "\(error)".contains("source preparation is for another subject") }
+                            return false
+                        }
+                        #expect(await refused { () async throws(Fleet.Error) in _ = try await steps.mend(setting)(prepared, [], nil, []) })
+                        #expect(await refused { () async throws(Fleet.Error) in _ = try await steps.repair(setting)(prepared, nil) })
+                        let report = try await steps.measure(setting)(prepared, nil)
+                        #expect(Fleet.Source.Report.Status(report, expected: report.commitment) == .unmeasured)
+                        let told = ["ratchet: rule-codes/lens has no earlier commit to compare with"]
+                        #expect(try await steps.compare(setting)(report, prepared, false).notes == told)
+                        #expect(!File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(root)/cache")))
+                        #expect(try await steps.compare(setting)(report, prepared, true).notes == told)
+                        #expect(try Fleet.Application.Sweep.Graph.entries(of: "\(root)/cache/rule/source-tools/counts").count == 1)
+                        try Environment.write("PATH", to: "/no")
+                        await #expect(throws: Fleet.Error.self) { _ = try await steps.prepare(setting)() }
+                        await #expect(throws: Fleet.Error.self) { _ = try await steps.rules(setting)([], false) }
                     }
-                    #expect(await refused { () async throws(Fleet.Error) in _ = try await steps.mend(setting)(prepared, [], nil, []) })
-                    #expect(await refused { () async throws(Fleet.Error) in _ = try await steps.repair(setting)(prepared, nil) })
-                    let report = try await steps.measure(setting)(prepared, nil)
-                    #expect(Fleet.Source.Report.Status(report, expected: report.commitment) == .unmeasured)
-                    let told = ["ratchet: rule-codes/lens has no earlier commit to compare with"]
-                    #expect(try await steps.compare(setting)(report, prepared, false).notes == told)
-                    #expect(!File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(root)/cache")))
-                    #expect(try await steps.compare(setting)(report, prepared, true).notes == told)
-                    #expect(try Fleet.Application.Sweep.Graph.entries(of: "\(root)/cache/rule/source-tools/counts").count == 1)
-                    try Environment.write("PATH", to: "/no")
-                    await #expect(throws: Fleet.Error.self) { _ = try await steps.prepare(setting)() }
-                    await #expect(throws: Fleet.Error.self) { _ = try await steps.rules(setting)([], false) }
                 }
             }
 
@@ -432,13 +435,15 @@
                 let root = stage.root
                 try stage.tool("curl", "echo 'curl: (22) 404' >&2; exit 22")
                 await #expect(processExitsWith: .success) { [root = root as Swift.String] in
-                    try Stage.enter(root)
-                    let bench = try await Bench.made()
-                    let resolved = Fleet.Application.Lint.Lower.Test.resolved
-                    try bench.stage.write(resolved, to: "lens/Package.resolved")
-                    try bench.stage.write(Fleet.Application.Lint.Lower.Test.added, to: "lens/Sources/Lens/Added.swift")
-                    #expect(try await bench.lint() == 0)
-                    #expect(bench.lines.contains { $0.hasPrefix("rule codes lint: compare with lower packages: nothing was compared: UNMEASURED: census did not answer: ") })
+                    try await Fleet.Policy.$current.withValue(.tested) {
+                        try Stage.enter(root)
+                        let bench = try await Bench.made()
+                        let resolved = Fleet.Application.Lint.Lower.Test.resolved
+                        try bench.stage.write(resolved, to: "lens/Package.resolved")
+                        try bench.stage.write(Fleet.Application.Lint.Lower.Test.added, to: "lens/Sources/Lens/Added.swift")
+                        #expect(try await bench.lint() == 0)
+                        #expect(bench.lines.contains { $0.hasPrefix("rule codes lint: compare with lower packages: nothing was compared: UNMEASURED: census did not answer: ") })
+                    }
                 }
             }
 

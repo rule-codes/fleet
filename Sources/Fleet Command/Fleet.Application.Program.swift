@@ -2,6 +2,7 @@
     package import Command
     internal import Version
     package import Fleet
+    import Fleet_Policy
 
     extension Fleet.Application {
         package enum Program: Sendable, Command::Command.`Protocol` {
@@ -13,7 +14,7 @@
     extension Fleet.Application.Program {
         package static var configuration: Command::Command.Configuration {
             .init(
-                name: "rule",
+                name: Fleet::Fleet.Policy.current.binary.product.underlying,
                 abstract: "Operate rule.codes and its code fleet.",
                 version: Self.version(built: Fleet.Application.Version.built)
             )

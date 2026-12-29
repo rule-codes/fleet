@@ -1,14 +1,10 @@
 #if Command
-    import Command
     import Fleet
     import Fleet_Command
+    import Fleet_Policy
+    import Rule_Policy
 
-    if Runner.invoked {
-        Runner.main()
-    } else {
-        Fleet.Application.Version.follow()
-        await Command.main(Fleet.Application.Program.self, initial: .codes(.init(Fleet.Application.Lint())))
-    }
+    await Fleet.Application.run(under: .rule(identity: .built))
 #else
     fatalError("rule was built without its command: build it with --traits Command")
 #endif

@@ -8,6 +8,7 @@
     import Process_Current
     package import Fleet
     import Fleet_Composition
+    import Fleet_Policy
     import Fleet_Sweep
     import Sweep
 
@@ -249,17 +250,18 @@
                 )
             guard !commit.isEmpty, commit != Fleet.Application.Version.built else { return Fleet.Application.Sweep.Measuring.check(method, settings) }
             let end = Swift.ContinuousClock.now + .seconds(600)
+            let policy = Fleet::Fleet.Policy.current
             let bare = "\(work)/measuring.git"
+            let filter = policy.identity.engine.isEmpty ? ["--filter=blob:none"] : []
             for arguments in [
                 ["init", "-q", "--bare", bare],
-                ["-C", bare, "fetch", "-q", "--depth", "1", "--filter=blob:none", "https://github.com/\(Fleet.organization)/rule", commit],
+                ["-C", bare, "fetch", "-q", "--depth", "1"] + filter + [policy.binary.address, commit],
             ] {
                 let ran = try await Fleet.Application.Sweep.step(["git"] + arguments, until: end)
                 guard ran.code == 0 else { throw .process("rule at \(commit) could not be fetched: \(ran.err)") }
             }
-            let tree = try await Fleet.Application.Sweep.step(["git", "-C", bare, "ls-tree", "-r", commit, "--", "Sources", "Package.swift"], until: end)
-            guard tree.code == 0 else { throw .process("rule's tree could not be read: \(tree.err)") }
-            return (settings + [method.version(listing: tree.out, revisions: Fleet.Application.Version.revisions)]).joined(separator: " ")
+            let listing = try await Fleet.Application.Version.listing(at: commit, in: bare, engine: policy.identity.engine, until: end)
+            return (settings + [method.version(listing: listing, revisions: Fleet.Application.Version.revisions)]).joined(separator: " ")
         }
     }
 #endif

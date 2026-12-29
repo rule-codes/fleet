@@ -5,6 +5,7 @@
     import Process_Current
     package import Fleet
     import Fleet_Composition
+    import Fleet_Policy
     import Fleet_Sweep
 
     extension Fleet.Application.Sweep {
@@ -46,7 +47,7 @@
         package mutating func run() async throws(Fleet::Fleet.Error) {
             do throws(Fleet::Fleet.Error) {
                 let listing = try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(tree))
-                print(Fleet::Fleet.Sweep.Lint.Identity.id(listing: listing, revisions: Fleet.Application.Version.revisions))
+                print(Fleet::Fleet.Sweep.Lint.Identity.id(listing: listing, revisions: Fleet.Application.Version.revisions, rules: Fleet::Fleet.Policy.current.rules))
             } catch {
                 Console.Output.error("rule codes sweep lint-id: \(error)\n")
                 Process.Exit.normal(2)

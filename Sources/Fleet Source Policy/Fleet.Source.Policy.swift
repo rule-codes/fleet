@@ -2,6 +2,7 @@
     import Git
     package import Path
     package import Fleet
+    internal import Fleet_Policy
     package import Source_Profile
     package import Version
 
@@ -212,9 +213,9 @@
             "force_try",
         ]
 
-        package static let followedRules: [Swift.String: Swift.String] = [
-            "no_xctest_import": "xctest import"
-        ]
+        package static var followedRules: [Swift.String: Swift.Set<Swift.String>] {
+            ["no_xctest_import": Fleet::Fleet.Policy.current.tokens(on: .xctest)]
+        }
 
         package func reports(
             warning identifier: Swift.String,
@@ -235,33 +236,23 @@
             bundle: Fleet.Source.Bundle,
             rules: [Fleet::Fleet.Source.Check.ID]
         ) -> Document {
-            let compoundIdentifier = Fleet::Fleet.Source.Check.ID(
-                engine: .init("swift-linter"),
-                token: "compound identifier"
-            )
-            let applicability: JSON =
-                if rules.contains(compoundIdentifier) {
-                    .array([
-                        .object([
-                            ("rule", JSON(stringLiteral: compoundIdentifier.token)),
-                            (
-                                "excludedTargets",
-                                .array(
-                                    externallyStandardizedTargets.sorted {
-                                        $0.identity < $1.identity
-                                    }.map { target in
-                                        .object([
-                                            ("identity", JSON(stringLiteral: target.identity)),
-                                            ("sourceRoot", JSON(stringLiteral: target.sourceRoot)),
-                                        ])
-                                    }
-                                )
-                            ),
-                        ])
+            let compound = Fleet::Fleet.Policy.current.tokens(on: .compound).sorted().filter { token in
+                rules.contains(.init(engine: .init("swift-linter"), token: token))
+            }
+            let excluded = externallyStandardizedTargets.sorted { $0.identity < $1.identity }.map { target in
+                JSON.object([
+                    ("identity", JSON(stringLiteral: target.identity)),
+                    ("sourceRoot", JSON(stringLiteral: target.sourceRoot)),
+                ])
+            }
+            let applicability = JSON.array(
+                compound.map { token in
+                    .object([
+                        ("rule", JSON(stringLiteral: token)),
+                        ("excludedTargets", .array(excluded)),
                     ])
-                } else {
-                    .array([])
                 }
+            )
             let document = JSON.object([
                 ("schema", 2),
                 ("revision", JSON(stringLiteral: revision.value)),

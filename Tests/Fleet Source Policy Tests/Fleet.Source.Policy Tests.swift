@@ -8,7 +8,7 @@
     import Version
 
     extension Fleet.Source.Policy {
-        @Suite
+        @Suite(.tested)
         struct Test {
             @Test
             func `transitional policy requires all three source engines`() {

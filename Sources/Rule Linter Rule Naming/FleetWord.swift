@@ -1,6 +1,7 @@
 #if Command
     public import Lint
     public import Lint_Place
+    internal import Fleet_Policy
     internal import Lint_Rule_Scope
     internal import Rule_Definitions
     internal import SwiftSyntax

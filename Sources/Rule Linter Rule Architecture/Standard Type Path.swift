@@ -3,6 +3,7 @@
     public import Lint_Place
     internal import Rule_Definitions
     internal import SwiftSyntax
+    internal import Fleet_Policy
 
     extension Lint.Rule {
         public static let `standard type path` = Lint.Rule(.`standard type path`) { source in

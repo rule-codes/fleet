@@ -1,9 +1,10 @@
 #if Command
     import Fleet
     import Fleet_Compare
+    import Fleet_Policy
 
     extension Fleet.Application.Version {
-        static let revisions = revisions(in: resolved)
+        static var revisions: [Swift.String: Swift.String] { revisions(in: Fleet::Fleet.Policy.current.identity.resolved) }
 
         static func revisions(in resolved: Swift.String) -> [Swift.String: Swift.String] {
             let pins: Fleet::Fleet.Compare.Pins

@@ -1,12 +1,12 @@
 #if Manifest
-    package import SwiftSyntax
+    public import SwiftSyntax
 
     extension Manifest.Graph {
-        package struct Product: Sendable {
-            package let name: Swift::String
-            package let targets: [Swift::String]
-            package let position: AbsolutePosition
-            package var dynamic: Swift::Bool = false
+        public struct Product: Sendable {
+            public let name: Swift::String
+            public let targets: [Swift::String]
+            public let position: AbsolutePosition
+            public var dynamic: Swift::Bool = false
         }
     }
 #endif

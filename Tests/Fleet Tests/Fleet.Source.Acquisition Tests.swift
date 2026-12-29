@@ -44,7 +44,7 @@
         )
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `the pinned toolchain tool is taken where it is, through its links, when its digest matches`() async throws {
         let toolchain = Toolchain(tool: "swift-format", contents: "pinned")
         let tool = Fixture.join(toolchain.bin, "swift-format")
@@ -62,7 +62,7 @@
         toolchain.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `a toolchain tool with another digest is refused, naming what is pinned`() async throws {
         let toolchain = Toolchain(tool: "swift-format", contents: "another build")
         let actual = try Fleet.Source.Application.digest(
@@ -84,7 +84,7 @@
         toolchain.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `the first tool on the search path decides, as it would for the shell`() async throws {
         let first = Toolchain(tool: "swift-format", contents: "first on the path")
         let second = Toolchain(tool: "swift-format", contents: "pinned")
@@ -107,7 +107,7 @@
         second.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `a search path without the tool is refused`() async throws {
         let toolchain = Toolchain(tool: "swift-build", contents: "not the tool")
         let tools = try File.Directory(validating: Fixture.join(toolchain.root, "tools"))
@@ -125,7 +125,7 @@
         toolchain.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `an Xcode application is refused for a toolchain tool`() async throws {
         let toolchain = Toolchain(tool: "swift-format", contents: "pinned")
         let digest = try Fleet.Source.Application.digest(
@@ -145,7 +145,7 @@
         toolchain.remove()
     }
 
-    @Test
+    @Test(.tested)
     func `the Linux linter runner is given the runtime of the toolchain swift-format is in`() {
         typealias Application = Fleet.Source.Application
         #expect(
@@ -162,7 +162,7 @@
         #expect(Application.runtime(swiftFormat: "/opt/swift/usr/bin/swift-format", on: nil).isEmpty)
     }
 
-    @Test
+    @Test(.tested)
     func `an archive member is extracted by the platform's own tool`() {
         let command = Fleet.Source.Acquisition.unarchive(
             "/work/archive.zip",
@@ -178,7 +178,7 @@
         #endif
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `without a named Xcode, a missing pinned path falls to the installed Xcode whose tool has the pinned digest`() async throws {
         let root = Fixture.resolvedTemporaryPath("applications-\(Fixture.uniqueName())")
         for (name, contents) in [("Xcode-a.app", "another build"), ("Xcode-b.app", "pinned"), ("Other.app", "pinned")] {

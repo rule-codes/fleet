@@ -9,6 +9,7 @@
     internal import Rule_Linter_Rule_Naming
     internal import Rule_Linter_Rule_Platform
     internal import Rule_Linter_Rule_Structure
+    internal import Fleet_Policy
 
     extension Array where Element == Lint.Rule.Configuration {
         public func located(

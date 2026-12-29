@@ -7,9 +7,9 @@
     import Testing
 
     extension Fleet.Source.Bundle {
-        @Suite
+        @Suite(.tested)
         struct Test {
-            @Test
+            @Test(.tested)
             func `the rules of each bundle keep their published count and profile`() {
                 let policy = Fleet.Source.Policy.current
                 let expected: [(Fleet.Source.Bundle, Swift.Int, Swift.String)] = [

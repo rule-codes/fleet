@@ -7,9 +7,10 @@
     import Testing
 
     @testable import Fleet_Command
+    import Fleet_Policy
 
-    @Suite struct `Fleet.Application.Words Tests` {
-        @Test
+    @Suite(.tested) struct `Fleet.Application.Words Tests` {
+        @Test(.tested)
         func `a word is printed with the members, labels, cases and types it replaces, or alone`() {
             let words: [Lint.Word] = [
                 .init(meaning: "Do it", word: "`run()`", members: ["go", "exec"], labels: ["doing"], cases: ["done"], types: ["Doer"]),
@@ -19,7 +20,7 @@
         }
 
         #if !os(Windows)
-            @Test(.hang)
+            @Test(.tested, .hang)
             func `rule codes words prints the fleet's words`() async throws {
                 let printed = try await Fleet.Application.Stage().run("words").out
                 #expect(printed == Fleet.Application.Words.lines(of: Lint.Word.fleet).map { "\($0)\n" }.joined())

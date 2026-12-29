@@ -75,8 +75,8 @@
             let nested = File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(root)/Tests/Package.swift"))
             let part = try Fleet.Application.Break.Narrowed(
                 to: wanted,
-                root: try await Self.graph(of: root),
-                nested: nested ? try await Self.graph(of: "\(root)/Tests") : nil
+                root: try await Fleet.Application.Break.Graph.of(root),
+                nested: nested ? try await Fleet.Application.Break.Graph.of("\(root)/Tests") : nil
             )
             let (libraries, sources) = try Self.read(part.targets, in: root)
             guard !sources.isEmpty else { throw .unmeasured("\(wanted.joined(separator: ", ")) has no Swift file") }
@@ -93,19 +93,6 @@
                 changes: changes,
                 reasons: reasons,
                 part: part
-            )
-        }
-
-        private static func graph(of package: Swift.String) async throws(Fleet::Fleet.Error) -> Fleet.Application.Break.Graph {
-            .init(
-                try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in
-                    let directory = File.Directory(try Fleet.Application.Compose.path(package))
-                    do throws(Package.Manager.Error) {
-                        return try Package.Manager().evaluation(at: directory)
-                    } catch {
-                        throw .unmeasured("SwiftPM cannot read the manifest of \(package): \(error)")
-                    }
-                }
             )
         }
 

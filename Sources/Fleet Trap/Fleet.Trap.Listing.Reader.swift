@@ -18,8 +18,8 @@
             for file in module.files { texts[.init(package: module.package, path: file.path)] = .init(file.text) }
         }
 
-        package func listing(reasons: [Swift.String: [Fleet.Reason]] = [:]) -> Fleet.Trap.Listing {
-            .init(gathering, texts: texts, reasons: reasons)
+        package func listing(reasons: [Swift.String: [Fleet.Reason]] = [:], exposed: Swift.Set<Swift.String> = []) -> Fleet.Trap.Listing {
+            .init(gathering, texts: texts, reasons: reasons, exposed: exposed)
         }
     }
 #endif

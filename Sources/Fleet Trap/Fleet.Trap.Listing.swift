@@ -24,11 +24,15 @@
         package static var most: Swift.Int { 16 }
 
         package var all: [Fleet.Trap] { places + undecided + stated + harmless }
+
+        package func filtered(_ holds: (Fleet.Trap) -> Swift.Bool) -> Fleet.Trap.Listing {
+            .init(places: places.filter(holds), undecided: undecided.filter(holds), stated: stated.filter(holds), harmless: harmless.filter(holds), faults: faults, below: below)
+        }
     }
 
     extension Fleet.Trap.Listing {
-        init(_ gathering: Gathering, texts: [Fleet.Trap.File: Fleet.Trap.Text], reasons: [Swift.String: [Fleet.Reason]]) {
-            let record = Record(gathering, texts: texts, reasons: reasons)
+        init(_ gathering: Gathering, texts: [Fleet.Trap.File: Fleet.Trap.Text], reasons: [Swift.String: [Fleet.Reason]], exposed: Swift.Set<Swift.String> = []) {
+            let record = Record(gathering, texts: texts, reasons: reasons, exposed: exposed)
             let safe = record.sites { $0.claim == .safe }
             let written = record.reasons.filter { gathering.bodies[$0.key.body].own }
             var needless: Swift.Set<Fleet.Trap.Site> = []
@@ -58,7 +62,8 @@
                             code: code,
                             reason: place.reason,
                             place: record.place(place, in: number),
-                            causes: one.causes.compactMap { gathering.cause($0, record) }
+                            causes: one.causes.compactMap { gathering.cause($0, record) },
+                            partial: record.partial(place, in: number)
                         )
                         let list: List =
                             switch record.reasons[site]?.claim {

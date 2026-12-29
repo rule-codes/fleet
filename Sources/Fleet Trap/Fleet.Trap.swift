@@ -15,6 +15,7 @@
             package let reason: Swift.String
             package let place: Fleet.Reason.Place
             package let causes: [Cause]
+            package let partial: Swift.Bool
         }
     }
 #endif

@@ -7,6 +7,7 @@
             let module: Swift.String
             let start: Swift.Int
             let wrappers: [Swift.String]
+            let shared: Swift.Bool
         }
     }
 #endif

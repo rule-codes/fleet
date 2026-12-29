@@ -14,6 +14,7 @@
             package var build: Swift.String
             package var reasons: Swift.String
             package var json: Swift.Bool
+            package var targets: [Swift.String] = []
 
             package init(build: Swift.String = ".build", reasons: Swift.String = Fleet::Fleet.Reason.file, json: Swift.Bool = false) {
                 self.build = build
@@ -62,6 +63,14 @@
                     --json. The build and the trees are kept under the build directory. A later run builds what changed and \
                     reads again only the modules that the build compiled again, for their sources, their arguments or a \
                     module they use changed; the answer is that of a run from nothing. Delete the folder traps to start from nothing.
+
+                    --target lists only the places of the target it names, and builds and reads only that target and what \
+                    it uses, so its time follows them and not the package; repeat it for several. Another target of the \
+                    package can be a caller or a writer of a declaration with access package, and is then not read. \
+                    A place that rests on such a declaration is marked: a whole run may give it another digest, and \
+                    may list an undecided one as a finding. A reason counts for it by the first part of its digest. \
+                    Every other place has the verdict, the reason and the digest of a whole run. A target that no other \
+                    target uses has no marked place.
 
                     A package is done when two lists are empty: finding and undecided. Two kinds \
                     of place are done, and the last line counts them: stated, a place whose reason counts with the claim \
@@ -128,6 +137,12 @@
                     placeholder: "file",
                     help: .init(abstract: "The recorded reasons (default: \(Fleet::Fleet.Reason.file), when it is there).")
                 )
+                Command::Command.Option<Self, Swift.String>.Many(
+                    \.targets,
+                    name: .long(.literal("target")),
+                    placeholder: "target",
+                    help: .init(abstract: "List only the places of this target; only it and what it uses are built. Repeat it.")
+                )
                 Command::Command.Flag(
                     \.again,
                     name: .long(.literal("again")),
@@ -155,8 +170,9 @@
             let root = try Fleet.Application.Test.Required.here(json: json).root
             let directory = "\(build.hasPrefix("/") ? build : "\(root)/\(build)")/traps"
             let kept = Kept(directory: directory)
-            if !again { try await kept.build(root) }
-            let invocations = try kept.invocations()
+            let part = targets.isEmpty ? nil : try await Part(root: root, targets: targets)
+            if !again { try await kept.build(root, targets: part?.targets ?? []) }
+            let invocations = try kept.invocations(of: part?.targets ?? [])
             try await kept.dump(invocations)
             var reader = Fleet::Fleet.Trap.Listing.Reader()
             var lines = 0
@@ -167,7 +183,9 @@
                 unread += missing.map { Self.relative($0, to: root) }
                 if let package, package.root != root { packages[package.name] = package.root }
                 if module.own {
-                    for file in module.files { lines &+= file.text.split(separator: "\n", omittingEmptySubsequences: false).count }
+                    for file in module.files where part?.holds(file.path.description) ?? true {
+                        lines &+= file.text.split(separator: "\n", omittingEmptySubsequences: false).count
+                    }
                 }
                 reader.add(module)
             }
@@ -175,8 +193,10 @@
             let recorded = try Fleet.Application.Reasons.read(reasons, in: root, claims: Fleet::Fleet.Reason.Claim.traps)
             var written = packages.compactMapValues(Self.below)
             written[Package(root: root).name] = recorded
-            let listing = reader.listing(reasons: written)
-            let judged = Fleet::Fleet.Reason.Judged(recorded, at: Swift.Set((listing.stated + listing.harmless).map(\.place)), faults: listing.faults)
+            var listing = reader.listing(reasons: written, exposed: part?.exposed ?? [])
+            if let part { listing = listing.filtered { part.holds($0.file.description) } }
+            let held = recorded.filter { part?.holds($0.place.name) ?? true }
+            let judged = Fleet::Fleet.Reason.Judged(held, at: Swift.Set((listing.stated + listing.harmless).map(\.place)), faults: listing.faults)
             show(listing, judged, unread: unread, lines: lines, duration: Swift.ContinuousClock.now - start)
         }
 
@@ -251,21 +271,25 @@
                 + listing.stated.map { ("stated", $0) } + listing.harmless.map { ("harmless", $0) }
             for (list, place) in listed { print(line(list, place, judged)) }
             for line in Fleet.Application.Reasons.lines(judged, json: json) { print(line) }
+            let partial = listed.count { $0.1.partial }
             let thousandths = lines > 0 ? listing.places.count &* 1000 / lines : 0
             if json {
                 print(
-                    JSON.object([
-                        ("findings", .number(listing.places.count)), ("undecided", .number(listing.undecided.count)),
-                        ("stated", .number(listing.stated.count)), ("harmless", .number(listing.harmless.count)),
-                        ("reasons that count in the packages below", .number(listing.below)), ("lines", .number(lines)),
-                        ("findings per 1000 lines", .number(thousandths)), ("milliseconds", .number(duration.milliseconds)),
-                        ("unread", .array(unread.map { .string($0) })),
-                    ]).serialize()
+                    JSON.object(
+                        [
+                            ("findings", .number(listing.places.count)), ("undecided", .number(listing.undecided.count)),
+                            ("stated", .number(listing.stated.count)), ("harmless", .number(listing.harmless.count)),
+                            ("reasons that count in the packages below", .number(listing.below)), ("lines", .number(lines)),
+                            ("findings per 1000 lines", .number(thousandths)), ("milliseconds", .number(duration.milliseconds)),
+                            ("unread", .array(unread.map { .string($0) })),
+                        ] + (partial == 0 ? [] : [("only a whole run gives", .number(partial))])
+                    ).serialize()
                 )
             } else {
                 let left = unread.isEmpty ? "" : "; \(unread.count) files not read"
+                let marked = partial == 0 ? "" : "; \(partial) places only a whole run decides"
                 print(
-                    "\(listing.places.count) findings in \(lines) lines, \(thousandths) per 1,000; \(listing.undecided.count) undecided; done: \(listing.stated.count) stated, \(listing.harmless.count) harmless; \(listing.below) reasons that count in the packages below\(left); \(duration.components.seconds) s"
+                    "\(listing.places.count) findings in \(lines) lines, \(thousandths) per 1,000; \(listing.undecided.count) undecided; done: \(listing.stated.count) stated, \(listing.harmless.count) harmless; \(listing.below) reasons that count in the packages below\(left)\(marked); \(duration.components.seconds) s"
                 )
             }
         }
@@ -275,8 +299,9 @@
                 let code = place.code.prefix { $0 != "\n" }
                 let rest = place.causes.count > 1 ? " and \(place.causes.dropFirst().count) more" : ""
                 let cause = place.causes.first.map { "\tbelow: \($0.package) \($0.file):\($0.line):\($0.column) (\($0.place.name))\(rest)" } ?? ""
+                let marked = place.partial ? "\tonly a whole run decides its digest" : ""
                 return
-                    "\(list)\t\(place.kind.rawValue)\t\(place.file):\(place.line):\(place.column)\t\(code.prefix(80))\t\(place.reason)\t\(place.place.name)\t\(place.place.digest)\t\(judged.said(at: place.place))\(cause)"
+                    "\(list)\t\(place.kind.rawValue)\t\(place.file):\(place.line):\(place.column)\t\(code.prefix(80))\t\(place.reason)\t\(place.place.name)\t\(place.place.digest)\t\(judged.said(at: place.place))\(cause)\(marked)"
             }
             let below = place.causes.map { cause in
                 JSON.object([
@@ -284,12 +309,14 @@
                     ("place", .string(cause.place.name)), ("digest", .string(cause.place.digest.description)),
                 ])
             }
-            return JSON.object([
-                ("list", .string(list)), ("kind", .string(place.kind.rawValue)), ("file", .string(place.file.description)), ("line", .number(place.line)),
-                ("column", .number(place.column)), ("code", .string(place.code)), ("reason", .string(place.reason)),
-                ("place", .string(place.place.name)), ("digest", .string(place.place.digest.description)), ("recorded", .string(judged.said(at: place.place))),
-                ("below", .array(below)),
-            ]).serialize()
+            return JSON.object(
+                [
+                    ("list", .string(list)), ("kind", .string(place.kind.rawValue)), ("file", .string(place.file.description)), ("line", .number(place.line)),
+                    ("column", .number(place.column)), ("code", .string(place.code)), ("reason", .string(place.reason)),
+                    ("place", .string(place.place.name)), ("digest", .string(place.place.digest.description)), ("recorded", .string(judged.said(at: place.place))),
+                    ("below", .array(below)),
+                ] + (place.partial ? [("only a whole run decides its digest", JSON.bool(true))] : [])
+            ).serialize()
         }
     }
 #endif

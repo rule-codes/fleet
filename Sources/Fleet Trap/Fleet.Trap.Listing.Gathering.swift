@@ -116,7 +116,8 @@
                             file: .init(package: module.package, path: file),
                             module: module.name,
                             start: start,
-                            wrappers: node.all("attrs").filter { $0.kind == "custom_attr" && $0.type.hasPrefix("$s") }.map { "s:\(Fleet.Trap.Index.nominal($0.type))" }
+                            wrappers: node.all("attrs").filter { $0.kind == "custom_attr" && $0.type.hasPrefix("$s") }.map { "s:\(Fleet.Trap.Index.nominal($0.type))" },
+                            shared: Self.shared(node) || node.all("accessors").contains { $0.flags.contains("set") && Self.shared($0) }
                         )
                     }
                     gather(
@@ -197,6 +198,10 @@
             ["public", "open"].contains(node.texts["access"] ?? "")
         }
 
+        private static func shared(_ node: Fleet.Trap.Node) -> Swift.Bool {
+            node.texts["access"] == "package"
+        }
+
         private static func entered(_ node: Fleet.Trap.Node, settable: Swift.Bool) -> Swift.Bool {
             switch node.kind {
             case "func_decl", "constructor_decl": visible(node)
@@ -245,6 +250,7 @@
             made.calls = calls
             made.parameters = Self.parameters(node) + given
             made.open = open && made.visible
+            made.shared = Self.shared(node)
             made.demands = node.demands
             let owner = reading.making ? nil : index.owner(of: made.usr)
             made.source = .init(

@@ -13,20 +13,22 @@
 
         static func name(
             repository: Fleet::Fleet.Repository.Slug,
+            folder: Swift.String,
             revision: Swift.String,
             measurer: Swift.String
         ) -> Swift.String {
-            let text = ["\(repository)", revision, measurer].joined(separator: "\u{0}")
+            let text = (["\(repository)", revision, measurer] + (folder.isEmpty ? [] : [folder])).joined(separator: "\u{0}")
             return NIST.FIPS.`180`.SHA256.digest(Swift.Array(text.utf8).map(Byte.init(_:))).hex
         }
 
         static func counts(
             of repository: Fleet::Fleet.Repository.Slug,
+            under folder: Swift.String = "",
             at revision: Swift.String,
             measurer: Swift.String,
             in tools: File.Directory?
         ) -> [Swift.String: Swift.Int]? {
-            guard let file = Self.file(repository: repository, revision: revision, measurer: measurer, in: tools)
+            guard let file = Self.file(repository: repository, folder: folder, revision: revision, measurer: measurer, in: tools)
             else { return nil }
             let text: Swift.String
             do throws(Either<File.System.Read.Full.Error, Never>) {
@@ -45,12 +47,13 @@
         static func keep(
             _ counts: [Swift.String: Swift.Int],
             of repository: Fleet::Fleet.Repository.Slug,
+            under folder: Swift.String = "",
             at revision: Swift.String,
             measurer: Swift.String,
             in tools: File.Directory?
         ) {
             guard let tools,
-                let file = Self.file(repository: repository, revision: revision, measurer: measurer, in: tools)
+                let file = Self.file(repository: repository, folder: folder, revision: revision, measurer: measurer, in: tools)
             else { return }
             let directory = tools[directory: File.Path.Component(unchecked: Self.directory)]
             do throws(File.System.Create.Directory.Error) {
@@ -89,12 +92,13 @@
 
         private static func file(
             repository: Fleet::Fleet.Repository.Slug,
+            folder: Swift.String,
             revision: Swift.String,
             measurer: Swift.String,
             in tools: File.Directory?
         ) -> File? {
             guard let tools else { return nil }
-            let name = Self.name(repository: repository, revision: revision, measurer: measurer)
+            let name = Self.name(repository: repository, folder: folder, revision: revision, measurer: measurer)
             return tools[directory: File.Path.Component(unchecked: Self.directory)][file: File.Path.Component(unchecked: name)]
         }
     }

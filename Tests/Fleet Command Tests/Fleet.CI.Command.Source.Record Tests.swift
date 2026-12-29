@@ -44,6 +44,7 @@
                 #expect(Record.counts(of: Self.repository, at: Self.revision, measurer: other, in: tools) == nil)
                 let parent = "1123456789abcdef0123456789abcdef01234567"
                 #expect(Record.counts(of: Self.repository, at: parent, measurer: Self.measurer, in: tools) == nil)
+                #expect(Record.counts(of: Self.repository, under: "leaf", at: Self.revision, measurer: Self.measurer, in: tools) == nil)
                 let sibling = Fleet.Repository.Slug(owner: "rule-codes", name: "other")
                 #expect(Record.counts(of: sibling, at: Self.revision, measurer: Self.measurer, in: tools) == nil)
             }

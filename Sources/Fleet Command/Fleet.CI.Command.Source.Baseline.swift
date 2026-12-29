@@ -110,50 +110,57 @@
             return try await Fleet.Application.Compose.blocking { () throws(Fleet.Error) in try body(root) }
         }
 
+        typealias Measuring = @Sendable (_ package: Swift.String, _ commit: Git.Object.ID) async throws(Fleet.Error) -> [Swift.String: Swift.Int]?
+
         static func counts(
             of repository: Fleet::Fleet.Repository.Slug,
+            under folder: Swift.String,
             at baseline: Swift.String,
             head: Swift.String,
-            bundle: Fleet.Source.Bundle,
             measurer: Swift.String,
+            tools: File.Directory?,
+            from address: Swift.String,
+            measuring: Measuring
+        ) async throws(Fleet.Error) -> [Swift.String: Swift.Int]? {
+            if let kept = Fleet.CI.Command.Source.Record.counts(of: repository, under: folder, at: baseline, measurer: measurer, in: tools) {
+                return kept
+            }
+            guard let measured = try await Self.measure(repository, under: folder, at: baseline, head: head, from: address, by: measuring) else { return nil }
+            Fleet.CI.Command.Source.Record.keep(measured, of: repository, under: folder, at: baseline, measurer: measurer, in: tools)
+            return measured
+        }
+
+        static func measuring(
+            _ repository: Fleet::Fleet.Repository.Slug,
+            bundle: Fleet.Source.Bundle,
             xcodeApplication: Swift.String?,
             tools: File.Directory?,
             linter: Fleet.Source.Application.Executable,
             standing: Fleet.Repository.Standing?
-        ) async throws(Fleet.Error) -> [Swift.String: Swift.Int]? {
-            if let kept = Fleet.CI.Command.Source.Record.counts(
-                of: repository,
-                at: baseline,
-                measurer: measurer,
-                in: tools
-            ) {
-                return kept
+        ) -> Measuring {
+            { package, commit throws(Fleet.Error) in
+                let subject = try Fleet.Source.Workspace.subject(repository: repository, revision: commit, root: package)
+                let application = Fleet.Source.Application(standing: standing)
+                let preparation = try await application.prepare(subject: subject, xcodeApplication: xcodeApplication, tools: tools, linter: linter)
+                let measured = try await application.measure(subject: subject, bundle: bundle, preparation: preparation)
+                let report: Fleet::Fleet.Source.Report
+                do throws(JSON.Error) {
+                    report = try .deserialize(JSON.parse(Swift.type(of: measured).serialize(measured).serialize(keys: .sorted)))
+                } catch {
+                    throw .configuration("baseline report serialization did not parse: \(error)")
+                }
+                if case .unmeasured = Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) { return nil }
+                return Fleet.CI.Command.Source.Ratchet.counts(report)
             }
-            guard
-                let measured = try await Self.measure(
-                    repository,
-                    at: baseline,
-                    head: head,
-                    bundle: bundle,
-                    xcodeApplication: xcodeApplication,
-                    tools: tools,
-                    linter: linter,
-                    standing: standing
-                )
-            else { return nil }
-            Fleet.CI.Command.Source.Record.keep(measured, of: repository, at: baseline, measurer: measurer, in: tools)
-            return measured
         }
 
         private static func measure(
             _ repository: Fleet::Fleet.Repository.Slug,
+            under folder: Swift.String,
             at baseline: Swift.String,
             head: Swift.String,
-            bundle: Fleet.Source.Bundle,
-            xcodeApplication: Swift.String?,
-            tools: File.Directory?,
-            linter: Fleet.Source.Application.Executable,
-            standing: Fleet.Repository.Standing?
+            from address: Swift.String,
+            by measuring: Measuring
         ) async throws(Fleet.Error) -> [Swift.String: Swift.Int]? {
             let anchor: File.Path
             do throws(File.Path.Error) {
@@ -175,34 +182,20 @@
             let root = "\(directory.path)"
             try await Self.again(pause: .seconds(5)) { () async throws(Fleet.Error) in
                 try await Fleet.Application.Compose.blocking { () throws(Fleet.Error) in
-                    try Self.checkout(baseline, of: repository, at: root)
+                    try Self.checkout(baseline, of: repository, from: address, at: root)
                 }
             }
-            try Self.link(dependenciesOf: head, into: root)
-            let report: Fleet::Fleet.Source.Report
+            let package = folder.isEmpty ? root : "\(root)/\(folder)"
+            guard File(try Fleet.Application.Compose.path("\(package)/Package.swift")).stat.isFile else { return nil }
+            try Self.link(dependenciesOf: head, into: package)
             do throws(Fleet.Error) {
                 guard let commit = Git.Object.ID(rawValue: baseline) else {
                     throw .configuration("the baseline \(baseline) is not a commit")
                 }
-                let subject = try Fleet.Source.Workspace.subject(repository: repository, revision: commit, root: root)
-                let application = Fleet.Source.Application(standing: standing)
-                let preparation = try await application.prepare(
-                    subject: subject,
-                    xcodeApplication: xcodeApplication,
-                    tools: tools,
-                    linter: linter
-                )
-                let measured = try await application.measure(subject: subject, bundle: bundle, preparation: preparation)
-                do throws(JSON.Error) {
-                    report = try .deserialize(JSON.parse(Swift.type(of: measured).serialize(measured).serialize(keys: true ? .sorted : .preserved)))
-                } catch {
-                    throw .configuration("baseline report serialization did not parse: \(error)")
-                }
+                return try await measuring(package, commit)
             } catch {
                 return nil
             }
-            if case .unmeasured = Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) { return nil }
-            return Fleet.CI.Command.Source.Ratchet.counts(report)
         }
 
         static func link(dependenciesOf head: Swift.String, into root: Swift.String) throws(Fleet.Error) {
@@ -245,11 +238,12 @@
         private static func checkout(
             _ baseline: Swift.String,
             of repository: Fleet::Fleet.Repository.Slug,
+            from address: Swift.String,
             at root: Swift.String
         ) throws(Fleet.Error) {
             for arguments in [
                 ["init", "--quiet", root],
-                ["-C", root, "fetch", "--quiet", "--depth", "1", Self.address(of: repository), baseline],
+                ["-C", root, "fetch", "--quiet", "--depth", "1", address, baseline],
                 ["-C", root, "checkout", "--quiet", "--detach", baseline],
             ] {
                 _ = try Self.git(arguments, for: "baseline \(baseline) of \(repository)")
@@ -258,36 +252,36 @@
 
         static func overruns(
             repository: Fleet::Fleet.Repository.Slug,
+            folder: Swift.String,
             revision: Swift.String,
             head: Swift.String,
             counts: [Swift.String: Swift.Int],
-            bundle: Fleet.Source.Bundle,
             measurer: Swift.String,
-            xcodeApplication: Swift.String?,
             tools: File.Directory?,
-            linter: Fleet.Source.Application.Executable,
-            standing: Fleet.Repository.Standing?
+            from address: Swift.String? = nil,
+            measuring: Measuring
         ) async throws(Fleet.Error) -> (failing: [Swift.String], notes: [Swift.String]) {
-            guard let baseline = try await Self.revision(for: revision, of: repository) else {
-                return ([], ["ratchet: \(repository) has no earlier commit to compare with"])
+            let named = folder.isEmpty ? "\(repository)" : "\(repository)/\(folder)"
+            let address = address ?? Self.address(of: repository)
+            guard let baseline = try await Self.revision(for: revision, of: repository, from: address) else {
+                return ([], ["ratchet: \(named) has no earlier commit to compare with"])
             }
             guard
                 let before = try await Self.counts(
                     of: repository,
+                    under: folder,
                     at: baseline,
                     head: head,
-                    bundle: bundle,
                     measurer: measurer,
-                    xcodeApplication: xcodeApplication,
                     tools: tools,
-                    linter: linter,
-                    standing: standing
+                    from: address,
+                    measuring: measuring
                 )
             else {
-                return ([], ["ratchet: baseline \(baseline.prefix(7)) of \(repository) could not be measured; nothing was compared"])
+                return ([], ["ratchet: baseline \(baseline.prefix(7)) of \(named) could not be measured; nothing was compared"])
             }
             let failing = Fleet.CI.Command.Source.Ratchet.overruns(
-                repository: "\(repository)",
+                repository: named,
                 counts: counts,
                 baseline: before,
                 at: baseline

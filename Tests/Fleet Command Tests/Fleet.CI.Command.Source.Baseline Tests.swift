@@ -2,6 +2,7 @@
     import File_System
     import Process
     import Fleet
+    import Fleet_Composition
     import Standard_Library_Extensions_Test_Support
     import Synchronization
     import Testing
@@ -117,6 +118,50 @@
                     pause: .zero
                 )
                 #expect(baseline == nil)
+            }
+
+            @Test(.hang, arguments: [(root: 8, leaf: 50), (root: 8, leaf: 2)])
+            func `a nested package is held to its own count at the first parent, and the root to the root's`(root: Swift.Int, leaf: Swift.Int) async throws {
+                let directory = try Self.temporary()
+                defer { try? directory.delete.recursive() }
+                let remote = "\(directory.path)/remote"
+                try Fleet.Application.Compose.make("\(remote)/server/leaf")
+                for (folder, count) in ["": root, "/server/leaf": leaf] {
+                    try Fleet.Application.Compose.write("// a manifest\n", at: "\(remote)\(folder)/Package.swift")
+                    try Fleet.Application.Compose.write("\(count)", at: "\(remote)\(folder)/count")
+                }
+                _ = try Self.git(["init", "--quiet", remote])
+                _ = try Self.git(["-C", remote, "add", "."])
+                _ = try Self.git(["-C", remote, "commit", "--quiet", "-m", "first"])
+                let first = try Self.git(["-C", remote, "rev-parse", "HEAD"])
+                _ = try Self.git(["-C", remote, "commit", "--quiet", "--allow-empty", "-m", "second"])
+                let second = try Self.git(["-C", remote, "rev-parse", "HEAD"])
+
+                func compared(_ folder: Swift.String, _ count: Swift.Int) async throws -> (failing: [Swift.String], notes: [Swift.String]) {
+                    try await Baseline.overruns(
+                        repository: .init(owner: "rule-codes", name: "example"),
+                        folder: folder,
+                        revision: second,
+                        head: "",
+                        counts: ["raw concept": count],
+                        measurer: "m",
+                        tools: File.Directory(try Fleet.Application.Compose.path("\(directory.path)/tools")),
+                        from: remote,
+                        measuring: { package, _ throws(Fleet.Error) in
+                            ["raw concept": Swift.Int(try Fleet.Composition.text(at: Fleet.Application.Compose.path("\(package)/count"))) ?? -1]
+                        }
+                    )
+                }
+                for _ in 0..<2 {
+                    for (folder, limit) in [("", root), ("server/leaf", leaf)] {
+                        let name = folder.isEmpty ? "rule-codes/example" : "rule-codes/example/server/leaf"
+                        #expect(try await compared(folder, limit).failing.isEmpty)
+                        let over = try await compared(folder, limit + 1).failing
+                        #expect(over == ["ratchet: \(name) has \(limit + 1) `raw concept` findings, \(limit) at \(first.prefix(7)). A rule's count doesn't rise."])
+                    }
+                }
+                let absent = try await compared("elsewhere", 1)
+                #expect(absent.failing.isEmpty && absent.notes.first?.contains("rule-codes/example/elsewhere could not be measured") == true)
             }
 
             @Test func `an unreachable remote is told from one that answered`() {

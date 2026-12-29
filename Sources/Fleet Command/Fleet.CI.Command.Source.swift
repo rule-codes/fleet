@@ -4,6 +4,7 @@
     import Environment
     import File_System
     import Git
+    import Git_Client
     import JSON
     import Process
     import Process_Current
@@ -335,18 +336,26 @@
             if status != .unmeasured {
                 let measurer = Fleet.Source.Application.measurer(of: preparation, bundle: bundle)
                 let counts = Ratchet.counts(report)
-                Record.keep(counts, of: slug, at: revision, measurer: measurer, in: tools)
+                let place = try Fleet.Application.Compose.canonical(Fleet.Application.Compose.path(root))
+                let top = try Fleet.Application.Lint.read(place) { () throws(Git.Client.Error) in try Git.Client().top(at: place) }
+                let folder = Swift.String(Fleet.Application.Lint.folder(of: "\(place)", in: top).dropLast())
+                Record.keep(counts, of: slug, under: folder, at: revision, measurer: measurer, in: tools)
                 ratchet = try await Baseline.overruns(
                     repository: slug,
+                    folder: folder,
                     revision: revision,
                     head: root,
                     counts: counts,
-                    bundle: bundle,
                     measurer: measurer,
-                    xcodeApplication: xcodeApplication.isEmpty ? nil : xcodeApplication,
                     tools: tools,
-                    linter: linter,
-                    standing: standing
+                    measuring: Baseline.measuring(
+                        slug,
+                        bundle: bundle,
+                        xcodeApplication: xcodeApplication.isEmpty ? nil : xcodeApplication,
+                        tools: tools,
+                        linter: linter,
+                        standing: standing
+                    )
                 )
             }
             let code = (Policy(rawValue: exitPolicy) ?? .strict).code(

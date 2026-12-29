@@ -145,6 +145,61 @@
                 #expect(checkout.bare.leaf == nil)
                 #expect(!checkout.bare.query.contains("leaf="))
             }
+
+            @Test func `a leaf that takes the film packages is a film, and one that takes neither is another leaf`() throws {
+                let stand = try Stand([:], folders: ["a", "b", "c"])
+                for (folder, package) in [("a", "film"), ("b", "motion"), ("c", "byte")] {
+                    let text = """
+                        let package = Package(name: "leaf", dependencies: [.package(path: "../none")], targets: [
+                            .target(name: "Leaf", dependencies: [.product(name: "Leaf", package: "\(package)"), .product(name: "None", package: "none")])
+                        ])
+                        """
+                    try File(stand.top / File.Path(stringLiteral: folder) / "Package.swift").write.atomic(text)
+                    let checkout = stand.checkout(["Leaf"], folder: folder)
+                    #expect(checkout.leaf == (package == "byte" ? .other : .film))
+                    #expect(!checkout.inferred)
+                    #expect(checkout.facts.first?.reach == [package, "none"])
+                }
+            }
+
+            @Test func `a target reaches what its sibling takes, and what a package beside it takes, found by its name`() throws {
+                let stand = try Stand([:], folders: ["low", "other"])
+                let manifests = [
+                    "": """
+                    let package = Package(name: "top", dependencies: [.package(path: "other"), .package(name: "Lower", path: "low")], targets: [
+                        .target(name: "Top", dependencies: ["Sibling"]),
+                        .target(name: "Sibling", dependencies: [.product(name: "Low", package: "low"), .product(name: "Named", package: "lower")]),
+                    ])
+                    """,
+                    "low/": """
+                    let package = Package(name: "low", products: [.library(name: "Low", targets: ["Low"]), .library(name: "Named", targets: ["Named"])], targets: [
+                        .target(name: "Low", dependencies: [.product(name: "Deep", package: "deep")]),
+                        .target(name: "Named", dependencies: [.product(name: "Deeper", package: "deeper")]),
+                    ])
+                    """,
+                    "other/": "let package = Package(name: \"other\")",
+                ]
+                for (folder, text) in manifests { try File(stand.top / File.Path(stringLiteral: "\(folder)Package.swift")).write.atomic(text) }
+                #expect(stand.checkout(["Top"]).facts.first?.reach == ["deep", "deeper", "low", "lower"])
+            }
+
+            @Test func `a target the manifest does not name has no facts, and a folder that is not there no leaf`() throws {
+                let stand = try Self.noticeboard()
+                #expect(stand.checkout(["Absent"]).facts.isEmpty)
+                #expect(stand.checkout(["Absent"], folder: "gone").leaf == nil)
+            }
+
+            @Test func `a test target tests the target it is named for, where that one is no test`() throws {
+                let stand = try Stand([:])
+                let text = """
+                    let package = Package(name: "x", targets: [
+                        .testTarget(name: "A Tests"), .testTarget(name: "A Tests Tests"), .target(name: "B"), .target(name: "B Tests"), .testTarget(name: "B Checks"),
+                    ])
+                    """
+                try File(stand.top / "Package.swift").write.atomic(text)
+                let checkout = stand.checkout(["A Tests", "A Tests Tests", "B Tests", "B Checks"])
+                #expect(checkout.facts.map(\.tested) == [nil, nil, nil, nil])
+            }
         }
     }
 #endif

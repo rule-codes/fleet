@@ -10,7 +10,7 @@
             public let path: Path::Path?
             public let position: AbsolutePosition
             public var edges: [Edge]
-            public var c: Swift::Bool = false
+            public var c: Swift::Bool
         }
     }
 

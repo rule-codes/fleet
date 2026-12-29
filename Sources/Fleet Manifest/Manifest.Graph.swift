@@ -26,11 +26,15 @@
             self = visitor.graph
             self.unhandledSourceShape = visitor.unhandledSourceShape
             let names = Swift::Set(targets.map(\.name))
-            for index in targets.indices {
-                for edge in targets[index].edges.indices {
-                    guard case .target(let name) = targets[index].edges[edge].reference, !names.contains(name) else { continue }
-                    targets[index].edges[edge].reference = .product(name, package: name)
+            targets = targets.map { target in
+                var target = target
+                target.edges = target.edges.map { edge in
+                    guard case .target(let name) = edge.reference, !names.contains(name) else { return edge }
+                    var edge = edge
+                    edge.reference = .product(name, package: name)
+                    return edge
                 }
+                return target
             }
         }
 

@@ -34,7 +34,7 @@
     private func manifestStatements(_ list: CodeBlockItemListSyntax) -> [CodeBlockItemSyntax] {
         list.flatMap { item -> [CodeBlockItemSyntax] in
             guard case .decl(let declaration) = item.item, let condition = declaration.as(IfConfigDeclSyntax.self) else { return [item] }
-            return condition.clauses.flatMap { $0.elements?.as(CodeBlockItemListSyntax.self).map(manifestStatements) ?? [] }
+            return condition.clauses.compactMap { $0.elements?.as(CodeBlockItemListSyntax.self) }.flatMap(manifestStatements)
         }
     }
 

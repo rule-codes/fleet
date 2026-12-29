@@ -25,7 +25,7 @@
                 var identity = Swift::String(
                     (address.label?.text == "id" ? text.split(separator: ".").last : text.split(separator: "/").last) ?? ""
                 )
-                if identity.hasSuffix(".git") { identity.removeLast(4) }
+                if identity.hasSuffix(".git") { identity = Swift::String(identity.dropLast(4)) }
                 var list: List?
                 if let array = node.arguments.first(where: { $0.label?.text == "traits" })?.expression.as(ArrayExprSyntax.self) {
                     let elements = array.elements.compactMap { element -> Element? in

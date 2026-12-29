@@ -314,6 +314,10 @@ let package = Package(
                 .target(name: "Fleet"),
                 .target(name: "Fleet Checkout"),
                 .target(name: "Fleet Manifest"),
+                .product(name: "Path", package: "path"),
+                .product(name: "SwiftParser", package: "swift-syntax"),
+                .product(name: "SwiftSyntax", package: "swift-syntax"),
+                .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
             ],
             exclude: ["Fixtures"]
         ),

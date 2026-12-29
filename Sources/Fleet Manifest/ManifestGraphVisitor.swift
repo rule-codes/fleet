@@ -126,7 +126,7 @@
             guard let address, let text = quietlyResolved(address.expression) else { return }
             var last = Swift::String(text.split(separator: "/").last ?? "")
             if address.label?.text == "id" { last = Swift::String(text.split(separator: ".").last ?? "") }
-            if last.hasSuffix(".git") { last.removeLast(4) }
+            if last.hasSuffix(".git") { last = Swift::String(last.dropLast(4)) }
             graph.dependencies.append(
                 .init(
                     identity: last.lowercased(),

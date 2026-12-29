@@ -6,7 +6,7 @@
             public let name: Swift::String
             public let targets: [Swift::String]
             public let position: AbsolutePosition
-            public var dynamic: Swift::Bool = false
+            public var dynamic: Swift::Bool
         }
     }
 #endif

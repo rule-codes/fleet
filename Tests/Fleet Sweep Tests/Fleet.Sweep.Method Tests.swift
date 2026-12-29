@@ -22,7 +22,7 @@
             func listing(_ changed: Swift.String?) -> Swift.String {
                 files.map { "100644 blob \($0 == changed ? "b" : "a")\t\($0)\n" }.joined()
             }
-            return Fleet.Sweep.Method.allCases.filter { $0.version(listing: listing(nil)) != $0.version(listing: listing(file)) }
+            return Fleet.Sweep.Method.allCases.filter { $0.version(listing: listing(nil), revisions: [:]) != $0.version(listing: listing(file), revisions: [:]) }
         }
 
         @Test(
@@ -41,7 +41,7 @@
         @Test func `a check's version holds its own revision and no other check's`() {
             for method in [Fleet.Sweep.Method.tests, .package, .standard] {
                 let title = "rule \(method.rawValue) \(method.revision)"
-                #expect(method.version(listing: "") == "\(method.rawValue):\(Fleet.Sweep.Lint.Identity.digest(listing: "", title: title) { _ in true })")
+                #expect(method.version(listing: "", revisions: [:]) == "\(method.rawValue):\(Fleet.Sweep.Lint.Identity.digest(listing: "", title: title) { _ in true })")
             }
         }
 

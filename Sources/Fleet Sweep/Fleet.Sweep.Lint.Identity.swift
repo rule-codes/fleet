@@ -10,8 +10,18 @@
     extension Fleet.Sweep.Lint.Identity {
         package static let prefixes = ["Sources/Rule Linter", "Sources/Fleet Linter", "Sources/Linter", "Sources/Fleet Source", "Sources/Source ", "Package.swift"]
 
-        package static func id(listing: Swift.String) -> Swift.String {
-            "lint:" + digest(listing: listing, title: "rule lint rules 1") { path in prefixes.contains { path.hasPrefix($0) } }
+        package static let packages = ["lint", "package", "package-graph", "package-manager", "source", "swift-syntax"]
+
+        package static func id(listing: Swift.String, revisions: [Swift.String: Swift.String]) -> Swift.String {
+            let title = title("rule lint rules 1", of: packages, at: revisions)
+            return "lint:" + digest(listing: listing, title: title) { path in prefixes.contains { path.hasPrefix($0) } }
+        }
+
+        static func title(_ name: Swift.String, of packages: [Swift.String], at revisions: [Swift.String: Swift.String]) -> Swift.String {
+            Swift.Set(packages).sorted().reduce(into: name) { title, package in
+                guard let revision = revisions[package] else { return }
+                title += "\n\(package)\t\(revision)"
+            }
         }
 
         static func digest(listing: Swift.String, title: Swift.String, holds: (Swift.String) -> Swift.Bool) -> Swift.String {

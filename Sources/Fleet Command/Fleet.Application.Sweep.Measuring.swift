@@ -28,9 +28,13 @@
         static func check(
             _ method: Fleet::Fleet.Sweep.Method,
             _ settings: [Swift.String],
-            listing: Swift.String = Fleet.Application.Version.listing
+            listing: Swift.String = Fleet.Application.Version.listing,
+            revisions: [Swift.String: Swift.String] = Fleet.Application.Version.revisions
         ) -> Swift.String {
-            let version = listing.isEmpty ? "\(method.rawValue):commit \(Fleet.Application.Version.built)" : method.version(listing: listing)
+            let version =
+                listing.isEmpty
+                ? "\(method.rawValue):commit \(Fleet.Application.Version.built)"
+                : method.version(listing: listing, revisions: revisions)
             return (settings + [version]).joined(separator: " ")
         }
 

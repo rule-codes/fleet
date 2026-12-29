@@ -77,9 +77,26 @@
             return keying + deciding
         }
 
-        package func version(listing: Swift.String) -> Swift.String {
+        package var packages: [Swift.String] {
+            let counting = ["benchmark", "dwarf", "kernel", "object-code", "package", "package-manager", "source", "swift-syntax"]
+            let testing = counting + ["llvm-bitcode-file-format", "test"]
+            let reading = ["compiler", "compiler-symbol", "compiler-symbol-graph", "package-manager"]
+            return switch self {
+            case .tests, .package, .standard: []
+            case .allocations, .hops: counting
+            case .validate: ["package", "package-manager"]
+            case .hidden, .coverage: testing
+            case .interface: reading
+            case .readme: testing + reading + ["markdown"]
+            case .conformances: counting
+            case .laws: testing + reading + ["markdown"]
+            }
+        }
+
+        package func version(listing: Swift.String, revisions: [Swift.String: Swift.String]) -> Swift.String {
             let prefixes = prefixes
-            let digest = Fleet.Sweep.Lint.Identity.digest(listing: listing, title: "rule \(rawValue) \(revision)") { path in
+            let title = Fleet.Sweep.Lint.Identity.title("rule \(rawValue) \(revision)", of: packages, at: revisions)
+            let digest = Fleet.Sweep.Lint.Identity.digest(listing: listing, title: title) { path in
                 prefixes.contains { path.hasPrefix($0) }
             }
             return "\(rawValue):\(digest)"

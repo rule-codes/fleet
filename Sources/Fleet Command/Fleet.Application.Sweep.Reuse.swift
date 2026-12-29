@@ -259,7 +259,7 @@
             }
             let tree = try await Fleet.Application.Sweep.step(["git", "-C", bare, "ls-tree", "-r", commit, "--", "Sources", "Package.swift"], until: end)
             guard tree.code == 0 else { throw .process("rule's tree could not be read: \(tree.err)") }
-            return (settings + [method.version(listing: tree.out)]).joined(separator: " ")
+            return (settings + [method.version(listing: tree.out, revisions: Fleet.Application.Version.revisions)]).joined(separator: " ")
         }
     }
 #endif

@@ -285,8 +285,8 @@
 
             @Test
             func `the lint is named by its rules, and by the commit where they are not known`() {
-                #expect(Fleet.Application.Sweep.Lint.rules(listing: "", built: "abc") == "lint:commit abc")
-                #expect(Fleet.Application.Sweep.Lint.rules(listing: "a b", built: "abc") == Fleet::Fleet.Sweep.Lint.Identity.id(listing: "a b"))
+                #expect(Fleet.Application.Sweep.Lint.rules(listing: "", built: "abc", revisions: [:]) == "lint:commit abc")
+                #expect(Fleet.Application.Sweep.Lint.rules(listing: "a b", built: "abc", revisions: [:]) == Fleet::Fleet.Sweep.Lint.Identity.id(listing: "a b", revisions: [:]))
             }
 
             @Test

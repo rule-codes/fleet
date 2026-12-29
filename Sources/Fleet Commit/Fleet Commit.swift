@@ -9,6 +9,8 @@ extension `Fleet Commit` {
     func createBuildCommands(context: PluginContext, target: any Target) throws(Failure) -> [Command] {
         let git = Self.directory(of: context.package.directoryURL)
         let read = git.map(Self.commit(in:)) ?? (commit: "", inputs: [])
+        let resolved = context.package.directoryURL.appending(path: "Package.resolved")
+        let pinned = Self.text(at: resolved) == nil ? [] : [resolved]
         let output = context.pluginWorkDirectoryURL.appending(path: "Fleet.Application.Version+built.swift")
         let tool: PluginContext.Tool
         do { tool = try context.tool(named: "Fleet Commit Writer") } catch { throw .tool(error) }
@@ -17,7 +19,7 @@ extension `Fleet Commit` {
                 displayName: "Record the commit \(target.name) is built from",
                 executable: tool.url,
                 arguments: [read.commit, Self.path(of: context.package.directoryURL), Self.path(of: output)],
-                inputFiles: read.inputs,
+                inputFiles: read.inputs + pinned,
                 outputFiles: [output]
             )
         ]

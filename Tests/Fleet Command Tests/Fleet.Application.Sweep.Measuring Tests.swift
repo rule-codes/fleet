@@ -56,7 +56,7 @@
             #expect(Measuring.settings(platform: "linux", configuration: "debug", defaults: false, untraited: []) == ["linux", "debug"])
             #expect(Measuring.settings(platform: "linux", configuration: "release", defaults: true, untraited: ["b", "a"]) == ["linux", "release", "default-traits", "without-traits:a,b"])
             #expect(Measuring.check(.tests, ["linux"], listing: "") == "linux tests:commit \(Fleet.Application.Version.built)")
-            #expect(Measuring.check(.tests, ["linux"], listing: "x") == "linux \(Fleet.Sweep.Method.tests.version(listing: "x"))")
+            #expect(Measuring.check(.tests, ["linux"], listing: "x") == "linux \(Fleet.Sweep.Method.tests.version(listing: "x", revisions: [:]))")
             #expect(Measuring.compiler(in: "a\nApple Swift version 6.4.4\nTarget: x") == "Apple Swift version 6.4.4")
             #expect(Measuring.compiler(in: "none").isEmpty)
         }

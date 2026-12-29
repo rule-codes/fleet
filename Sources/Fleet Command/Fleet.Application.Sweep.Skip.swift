@@ -253,7 +253,7 @@
             }
             let tree = try await Fleet.Application.Sweep.step(["git", "-C", bare, "ls-tree", "-r", "HEAD"], until: end)
             guard tree.code == 0 else { throw .process("rule's tree could not be read: \(tree.err)") }
-            return Fleet::Fleet.Sweep.Lint.Identity.id(listing: tree.out)
+            return Fleet::Fleet.Sweep.Lint.Identity.id(listing: tree.out, revisions: Fleet.Application.Version.revisions)
         }
     }
 #endif

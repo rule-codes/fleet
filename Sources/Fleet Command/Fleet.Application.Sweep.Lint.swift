@@ -101,7 +101,11 @@
             )
             let listed = try Fleet.Application.Sweep.Listing.Shard(in: work, id: "lint-\(shard)", measuring: measuring, kinds: ["lint"])
             let pinned = Fleet.Application.Sweep.Pinned(heads: heads, graph: measuring.graph, directory: "\(work)/lintpinned", versions: listed?.listing.list.resolved)
-            let rules = Self.rules(listing: Fleet.Application.Version.listing, built: Fleet.Application.Version.built)
+            let rules = Self.rules(
+                listing: Fleet.Application.Version.listing,
+                built: Fleet.Application.Version.built,
+                revisions: Fleet.Application.Version.revisions
+            )
             for name in names {
                 let head = heads[name] ?? .init(sha: "")
                 let sha = head.sha
@@ -212,8 +216,8 @@
             print("shard \(shard): \(names.count - left) of \(names.count) repositories in \((Swift.ContinuousClock.now - started).components.seconds) s")
         }
 
-        static func rules(listing: Swift.String, built: Swift.String) -> Swift.String {
-            listing.isEmpty ? "lint:commit \(built)" : Fleet::Fleet.Sweep.Lint.Identity.id(listing: listing)
+        static func rules(listing: Swift.String, built: Swift.String, revisions: [Swift.String: Swift.String]) -> Swift.String {
+            listing.isEmpty ? "lint:commit \(built)" : Fleet::Fleet.Sweep.Lint.Identity.id(listing: listing, revisions: revisions)
         }
 
         static func program(_ stated: Swift.String) throws(Fleet::Fleet.Error) -> Swift.String {

@@ -25,6 +25,22 @@ if !arguments[0].isEmpty {
         print("Fleet Commit Writer: cannot run git: \(error)")
     }
 }
+var resolved = ""
+do throws(Path::Path.Error) {
+    let named = "\(arguments[1])/Package.resolved"
+    let path = try File.Path(named)
+    if File(path).stat.isFile {
+        do {
+            resolved = try File(path).read.full { view in
+                Swift.String(decoding: view.indices.map { Swift.UInt8(bitPattern: view[$0]) }, as: Swift.UTF8.self)
+            }
+        } catch {
+            print("Fleet Commit Writer: cannot read \(path): \(error)")
+        }
+    }
+} catch {
+    print("Fleet Commit Writer: \(arguments[1]) is not a path: \(error)")
+}
 let text = """
     #if Command
         import Fleet
@@ -35,6 +51,9 @@ let text = """
 
             /// The files of rule at that commit, as `git ls-tree -r` lists them; empty when git could not read them.
             static let listing: Swift.String = \(Swift.String(reflecting: listing))
+
+            /// The Package.resolved of the build, which states the revision of each package; empty when there was none.
+            static let resolved: Swift.String = \(Swift.String(reflecting: resolved))
         }
     #endif
 

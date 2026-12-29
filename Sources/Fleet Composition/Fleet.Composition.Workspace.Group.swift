@@ -56,19 +56,17 @@
         }
 
         private static func name(of location: Swift.String) -> Swift.String {
-            location.split(separator: "/").last?.lowercased() ?? ""
+            folder(of: location).lowercased()
         }
+
+        static func folder(of location: Swift.String) -> Swift.String { Swift.String(location.reversed().prefix { $0 != "/" }.reversed()) }
 
         private static func exists(below root: Swift.String, _ relative: Swift.String) throws(Fleet.Error) -> Swift.Bool {
             File.System.Stat.exists(at: try Fleet.Composition.path("\(root)/\(relative)"))
         }
 
         private static func entries(of directory: File.Directory) throws(Fleet.Error) -> [(name: Swift.String, isFolder: Swift.Bool)] {
-            do throws(File.Directory.Contents.Error) {
-                return try File.Directory.Contents.list(at: directory).map { (Swift.String(lossy: $0.name), $0.type == .directory) }
-            } catch {
-                throw .filesystem("cannot list \(directory.path): \(error)")
-            }
+            try Fleet.Composition.entries(of: directory).map { (Swift.String(lossy: $0.name), $0.type == .directory) }
         }
     }
 #endif

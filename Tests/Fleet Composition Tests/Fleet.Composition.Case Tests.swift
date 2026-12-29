@@ -130,6 +130,11 @@
             #expect(forwarded.map(\.module) == ["A_Tests", "A_Tests", "B_Tests"])
         }
 
+        @Test func `a condition without code adds nothing`() {
+            let cases = Fleet.Composition.Case.cases(in: ["#if A\n#endif\nclass T: \(`Fleet.Composition.Case Tests`.root) {\n#if B\n#endif\nfunc testA() {}\n}"])
+            #expect(cases == [.init(name: "T", tests: [.init(name: "testA")])])
+        }
+
         @Test func `a class that inherits from itself through another is no case`() {
             let cases = Fleet.Composition.Case.cases(in: ["class A: B { func testA() {} }\nclass B: A { func testB() {} }"])
             #expect(cases.isEmpty)
@@ -153,6 +158,20 @@
             )
             let found = try Fleet.Composition([prisms]).cases(of: prisms)
             #expect(found.flatMap(\.cases).map(\.name) == ["PrismTests"])
+        }
+
+        @Test func `the cases stand under the module of each test target, in order, renamed as the target is, and a target without files has none`() throws {
+            let test = "final class T: \(`Fleet.Composition.Case Tests`.root) { func testA() {} }\n"
+            try Fixture.folder(["a/Tests/Shared Tests/T.swift": test, "a/Tests/Shared Tests/T.txt": test, "a/Checks/T.swift": test, "a/Tests/None Tests": ""]) { root in
+                let targets: [Package.Manifest.Target] = [
+                    .init(name: "Shared Tests", kind: .test), .init(name: "Alpha Tests", kind: .test, path: "Checks"), .init(name: "None Tests", kind: .test),
+                ]
+                let a = try Fixture.member("a", at: "\(root)/a", .init(name: "a", toolsVersion: Fixture.tools, targets: targets))
+                let b = try Fixture.member("b", at: "\(root)/b", .init(name: "b", toolsVersion: Fixture.tools, targets: [targets[0]]))
+                let found = try Fleet.Composition([a, b]).cases(of: a)
+                #expect(found.map(\.module) == ["Alpha_Tests", "a_Shared_Tests"])
+                #expect(found.map { $0.cases.map(\.name) } == [["T"], ["T"]])
+            }
         }
 
         @Test func `the composition's test target for a member runs the XCTest cases of its test target's files`() throws {

@@ -17,7 +17,7 @@
             var demands: [Self] = []
             for member in members {
                 let name = "\(member.name)"
-                enabling[name] = Dictionary(member.manifest.traits.map { ($0.name, $0.enabledTraits) }) { $1 }
+                enabling[name] = member.manifest.traits.reduce(into: [:]) { $0[$1.name] = $1.enabledTraits }
                 for dependency in member.manifest.dependencies {
                     demands += dependency.traits.map { trait in
                         .init(member: name, package: "\(dependency.identity)".lowercased(), trait: trait.name, condition: trait.condition?.traits ?? [])
@@ -34,7 +34,7 @@
             var isChanged = true
             while isChanged {
                 isChanged = false
-                for demand in demands where demand.condition.isEmpty || !demand.condition.isDisjoint(with: on[demand.member] ?? []) {
+                for demand in demands where demand.condition.isEmpty || on[demand.member]?.isDisjoint(with: demand.condition) == false {
                     isChanged = turn(demand.package, demand.trait) || isChanged
                 }
             }

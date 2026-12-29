@@ -15,15 +15,8 @@
         func isShut(_ folder: File.Directory) throws(Fleet.Error) -> Swift.Bool {
             let path = folder.path
             guard !declared.isSubset(of: on), File(path).stat.isDirectory else { return false }
-            let entries: [File.Directory.Entry]
-            do throws(File.Directory.Walk.Error) {
-                entries = try folder.walk()
-            } catch {
-                throw .filesystem("cannot list \(path): \(error)")
-            }
             let visitor = Visitor(gate: self)
-            for entry in entries where entry.type == .file && Swift.String(lossy: entry.name).hasSuffix(".swift") {
-                guard let file = entry.validPath else { continue }
+            for file in try Fleet.Composition.swiftFiles(in: folder) {
                 visitor.walk(Parser.parse(source: try Fleet.Composition.text(at: file)))
             }
             return visitor.shut > 0 && visitor.open == 0

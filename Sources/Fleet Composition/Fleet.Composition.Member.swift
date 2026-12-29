@@ -38,12 +38,7 @@
             guard let location = Package.Manifest.Dependency.Location(root) else {
                 throw .configuration("\(root) has no name to give the package")
             }
-            let listed: [File.Directory.Entry]
-            do throws(File.Directory.Contents.Error) {
-                listed = try File.Directory.Contents.list(at: checkout)
-            } catch {
-                throw .filesystem("cannot list \(root): \(error)")
-            }
+            let listed = try Fleet.Composition.entries(of: checkout)
             let manifest: Package.Manifest.Evaluation
             do throws(Package.Manager.Error) {
                 manifest = try manager.evaluation(at: checkout, scratch: scratch, cache: cache)

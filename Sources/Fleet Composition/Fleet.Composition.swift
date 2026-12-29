@@ -207,16 +207,8 @@
                 let directory = File.Directory(try Self.path("\(member.checkout.path)/\(test.path?.string ?? "Tests/\(test.name)")"))
                 guard File(directory.path).stat.isDirectory else { continue }
                 var texts: [Swift.String] = []
-                let files: [File.Directory.Entry]
-                do throws(File.Directory.Walk.Error) {
-                    files = try directory.walk()
-                } catch {
-                    throw .filesystem("cannot list \(directory.path): \(error)")
-                }
-                for entry in files where entry.type == .file && Swift.String(lossy: entry.name).hasSuffix(".swift") {
-                    guard let path = entry.validPath else { continue }
-                    guard Self.built(path, of: test, at: directory) else { continue }
-                    texts.append(try Self.text(at: path))
+                for file in try Self.swiftFiles(in: directory) where Self.built(file, of: test, at: directory) {
+                    texts.append(try Self.text(at: file))
                 }
                 found.append((module, Case.cases(in: texts)))
             }
@@ -438,15 +430,10 @@
                     throw .configuration("\(manifest) was not written by this command; it is not written over")
                 }
             }
-            try Self.make(directory.path)
             for stale in [Self.packages, "Sources", "Tests"] {
                 let path = try Self.path("\(root)/\(stale)")
                 guard File.System.Stat.exists(at: path) else { continue }
-                do throws(File.System.Delete.Error) {
-                    try File.System.Delete.delete(at: path, contents: true ? .deleted : .kept)
-                } catch {
-                    throw .filesystem("cannot remove \(path): \(error)")
-                }
+                try Self.attempt("remove \(path)") { () throws(File.System.Delete.Error) in try File.System.Delete.delete(at: path, contents: .deleted) }
             }
             for member in members {
                 let package = "\(root)/\(Self.packages)/\(member.name)"
@@ -517,33 +504,34 @@
             }
         }
 
-        static func make(_ path: File.Path) throws(Fleet.Error) {
-            do throws(File.System.Create.Directory.Error) {
-                try File.Directory(path).create.recursive()
+        static func attempt<Value, Failure: Swift.Error>(
+            _ act: Swift.String,
+            _ body: () throws(Failure) -> Value
+        ) throws(Fleet.Error) -> Value {
+            do throws(Failure) {
+                return try body()
             } catch {
-                throw .filesystem("cannot create \(path): \(error)")
+                throw .filesystem("cannot \(act): \(error)")
             }
         }
 
+        static func make(_ path: File.Path) throws(Fleet.Error) {
+            try attempt("create \(path)") { () throws(File.System.Create.Directory.Error) in try File.Directory(path).create.recursive() }
+        }
+
         package static func link(at link: File.Path, to target: File.Path) throws(Fleet.Error) {
-            do throws(File.System.Link.Symbolic.Error) {
+            try attempt("link \(link) to \(target)") { () throws(File.System.Link.Symbolic.Error) in
                 try File.System.Link.Symbolic.create(at: link, pointingTo: target)
-            } catch {
-                throw .filesystem("cannot link \(link) to \(target): \(error)")
             }
         }
 
         static func write(_ text: Swift.String, at file: File.Path) throws(Fleet.Error) {
-            do throws(File.System.Write.Atomic.Error) {
-                try File(file).write.atomic(text)
-            } catch {
-                throw .filesystem("cannot write \(file): \(error)")
-            }
+            try attempt("write \(file)") { () throws(File.System.Write.Atomic.Error) in try File(file).write.atomic(text) }
         }
 
         package static func text(at path: File.Path) throws(Fleet.Error) -> Swift.String {
-            do throws(Either<File.System.Read.Full.Error, Never>) {
-                return try File(path).read.full { bytes in
+            try attempt("read \(path)") { () throws(Either<File.System.Read.Full.Error, Never>) in
+                try File(path).read.full { bytes in
                     var storage = [Byte]()
                     storage.reserveCapacity(bytes.count)
                     for index in bytes.indices {
@@ -551,9 +539,17 @@
                     }
                     return Swift.String(decoding: storage, as: Swift.UTF8.self)
                 }
-            } catch {
-                throw .filesystem("cannot read \(path): \(error)")
             }
+        }
+
+        static func swiftFiles(in directory: File.Directory) throws(Fleet.Error) -> [File.Path] {
+            try attempt("list \(directory.path)") { () throws(File.Directory.Walk.Error) in try directory.walk() }
+                .filter { $0.type == .file && Swift.String(lossy: $0.name).hasSuffix(".swift") }
+                .compactMap(\.validPath)
+        }
+
+        static func entries(of directory: File.Directory) throws(Fleet.Error) -> [File.Directory.Entry] {
+            try attempt("list \(directory.path)") { () throws(File.Directory.Contents.Error) in try File.Directory.Contents.list(at: directory) }
         }
     }
 
@@ -584,8 +580,7 @@
             if b.hasPrefix(a + "-") { return later }
             if a.hasPrefix(b + "-") { return earlier }
             let slug = "\(target)".lowercased().split(separator: " ").joined(separator: "-")
-            let begins = [earlier, later].filter { slug == root(of: $0) || slug.hasPrefix("\(root(of: $0))-") }
-            return begins.max { "\($0)".count < "\($1)".count } ?? later
+            return [earlier, later].first { slug == root(of: $0) || slug.hasPrefix("\(root(of: $0))-") } ?? later
         }
     }
 
@@ -681,7 +676,7 @@
         package static func forwarded(_ cases: [(module: Swift.String, cases: [Case])]) -> [(name: Swift.String, module: Swift.String, found: Case)] {
             let named = Dictionary(grouping: cases.flatMap(\.cases), by: \.name)
             return cases.flatMap { module, cases in
-                cases.map { found in ((named[found.name] ?? []).count > 1 ? "\(module)_\(found.name)" : found.name, module, found) }
+                cases.map { found in (named[found.name].map { $0.count > 1 } == true ? "\(module)_\(found.name)" : found.name, module, found) }
             }
         }
 

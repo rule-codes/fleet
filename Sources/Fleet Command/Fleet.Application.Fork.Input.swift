@@ -67,9 +67,11 @@
                     rest of the inputs still runs.
 
                     Before any cause is tried, each input that differs runs again as it is on both sides. One that then agrees gets no \
-                    cause: its difference did not come back, which a race in the fork can do, so it stays a gap of its own. Its message \
-                    shows what both sides gave in the first pass, whose full texts the command keeps in the work directory, and says how \
-                    many of these inputs lie next to another of them.
+                    cause: its difference did not come back. Where the fork's own answer changed between the two passes, which a race in \
+                    the fork can do, it stays a gap of its own. Its message shows what both sides gave in the first pass, whose full texts \
+                    the command keeps in the work directory, and says how many of these inputs lie next to another of them. Where the \
+                    fork answered the same both times and only the original's answer changed, it is no gap of the fork: the command says \
+                    how many such inputs there were.
 
                     An accepted difference is known by its cause, never by its place. A cause has a name and a function that takes it \
                     out of an input and leaves the rest. The command runs each input that differs again without a cause: only when \
@@ -187,7 +189,7 @@
             async let second = Self.built("\(work)/fork", seed: seed, until: end)
             let sides = (original: try Fleet.Application.given(await first), fork: try Fleet.Application.given(await second))
             let ready = Swift.ContinuousClock.now
-            let found = try await Self.gaps(sides, over: numbers)
+            let (found, unsteady) = try await Self.gaps(sides, over: numbers)
             let accepted = Fleet.Application.Fork.accepted(of: checkout)
             var review = accepted.review(found)
             if count < Fleet::Fleet.Fork.Input.checked { review.stale = [] }
@@ -195,6 +197,9 @@
                 print("input\(review.accepted.contains(gap) ? " (listed in the README)" : ""): \(gap.message)")
             }
             for difference in review.stale { print(difference.message) }
+            if !unsteady.isEmpty {
+                print("rule codes fork input: \(unsteady.count) inputs differed only until the original answered again, so they are no gap of the fork")
+            }
             let lines = found.map { $0.json(of: subject, listed: review.accepted.contains($0)).serialize() + "\n" } + review.stale.map { $0.json(of: subject).serialize() + "\n" }
             if !output.isEmpty { try Fleet.Application.Compose.write(lines.joined(), at: output) }
             let differing = Swift.Set(found.flatMap(\.numbers)).count
@@ -234,13 +239,18 @@
             )
         }
 
-        static func gaps(_ sides: (original: Side, fork: Side), over numbers: Swift.Range<Swift.Int>) async throws(Fleet::Fleet.Error) -> [Gap] {
+        static func gaps(
+            _ sides: (original: Side, fork: Side),
+            over numbers: Swift.Range<Swift.Int>
+        ) async throws(Fleet::Fleet.Error) -> (gaps: [Gap], unsteady: [Swift.Int]) {
             let theirs = try Fleet.Application.given(await sides.original.answers(over: numbers))
             let ours = try Fleet.Application.given(await sides.fork.answers(over: numbers))
             var differing = theirs.differing(from: ours)
             let again = try await both(sides, differing.map { ($0, []) })
-            let gone = differing.filter { again.original.cases[$0] == again.fork.cases[$0] }
-            differing.removeAll(where: Swift.Set(gone).contains)
+            let agreeing = differing.filter { again.original.cases[$0] == again.fork.cases[$0] }
+            differing.removeAll(where: Swift.Set(agreeing).contains)
+            let gone = agreeing.filter { ours.cases[$0] != again.fork.cases[$0] }
+            let unsteady = agreeing.filter { ours.cases[$0] == again.fork.cases[$0] }
             let kept: Kept = { asked in
                 let original = sides.original.texts(of: asked, over: numbers)
                 let fork = sides.fork.texts(of: asked, over: numbers)
@@ -260,11 +270,12 @@
                 let known = Swift.Set(several.map(\.number))
                 left.removeAll(where: known.contains)
             }
-            return causes.sorted { $0.key < $1.key }.map { cause, numbers in
+            let explained = causes.sorted { $0.key < $1.key }.map { cause, numbers in
                 let numbers = numbers.sorted()
                 let named = numbers.prefix(3).map(Swift.String.init).joined(separator: ", ")
                 return Gap(cause: cause, numbers: numbers, message: "\(cause): \(numbers.count) inputs, such as \(named)")
-            } + (try await Self.vanished(sides, gone, kept)) + (try await Self.unexplained(sides, left, kept))
+            }
+            return (explained + (try await Self.vanished(sides, gone, kept)) + (try await Self.unexplained(sides, left, kept)), unsteady)
         }
 
         private typealias Kept = (Swift.Set<Swift.Int>) -> (Swift.Int) -> (original: [Answer], fork: [Answer])

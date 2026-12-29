@@ -53,6 +53,26 @@
                 Record.keep(["forwarder": 1], of: Self.repository, at: Self.revision, measurer: Self.measurer, in: nil)
                 #expect(Record.counts(of: Self.repository, at: Self.revision, measurer: Self.measurer, in: nil) == nil)
             }
+
+            @Test func `a rule whose name would break the record is left out of it`() {
+                #expect(Record.text(["b": 2, "a": 1, "c\td": 3, "e\nf": 4]) == "counts\na\t1\nb\t2\n")
+            }
+
+            @Test func `a line of a record has a rule and a count, and no more`() {
+                #expect(Record.parse("counts\na\t1\t2\n") == nil)
+                #expect(Record.parse("counts\n\t1\n") == nil)
+                #expect(Record.parse("counts\na\n") == nil)
+                #expect(Record.parse("counts\na\t0\n") == ["a": 0])
+            }
+
+            @Test func `counts that cannot be kept are not, and a record that is no text of counts is not read`() throws {
+                let tools = try Self.temporary()
+                defer { try? tools.delete.recursive() }
+                try Fleet.Application.Compose.make("\(tools)")
+                try Fleet.Application.Compose.write("", at: "\(tools)/counts")
+                Record.keep(["forwarder": 1], of: Self.repository, at: Self.revision, measurer: Self.measurer, in: tools)
+                #expect(Record.counts(of: Self.repository, at: Self.revision, measurer: Self.measurer, in: tools) == nil)
+            }
         }
     }
 #endif

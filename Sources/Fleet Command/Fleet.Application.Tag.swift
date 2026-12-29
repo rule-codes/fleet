@@ -195,12 +195,7 @@
 
         static func root(_ text: Swift.String) throws(Fleet::Fleet.Error) -> Swift.String {
             try Fleet.Application.Compose.make(text)
-            let stated = try Fleet.Application.Compose.path(text)
-            do throws(File.System.Canonical.Error) {
-                return "\(try File.System.Canonical.resolve(stated))"
-            } catch {
-                throw .filesystem("cannot resolve \(text): \(error)")
-            }
+            return "\(try Fleet.Application.Compose.canonical(try Fleet.Application.Compose.path(text)))"
         }
 
         static func members(
@@ -218,7 +213,7 @@
             site: Swift.String = "https://github.com",
             renames: Fleet::Fleet.Sweep.Renames = .init()
         ) async throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Composition.Member] {
-            let heads = Swift.Dictionary(zip(names, commits), uniquingKeysWith: { first, _ in first })
+            let heads: [Swift.String: Fleet.Application.Sweep.Head] = zip(names, commits).reduce(into: [:]) { $0[$1.0] = $1.1 }
             let failed = await Fleet.Application.Sweep.fetch(names, heads: heads, into: fleet, site: site)
             if let failure = failed.first { throw .repository("\(failure.name): \(failure.error)") }
             let read: [Swift.Result<Fleet::Fleet.Composition.Member, Fleet::Fleet.Error>] = await Async.Fanout().map(names) { name in

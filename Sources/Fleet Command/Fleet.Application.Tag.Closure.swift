@@ -11,7 +11,7 @@
     extension Fleet.Application.Tag.Closure {
         init(snapshot: [Fleet.Application.Tag.Pin], takes: [Swift.String: Swift.Set<Swift.String>]) {
             self.init(
-                roles: Swift.Dictionary(snapshot.map { ($0.name, $0.role) }, uniquingKeysWith: { first, _ in first }),
+                roles: snapshot.reduce(into: [:]) { $0[$1.name] = $1.role },
                 takes: takes
             )
         }

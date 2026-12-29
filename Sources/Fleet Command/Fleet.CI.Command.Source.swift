@@ -71,7 +71,7 @@
         static func summary(
             _ report: Fleet::Fleet.Source.Report,
             exitCode: Swift::Int32,
-            limit: Swift::Int = 50
+            limit: Swift::UInt = 50
         ) -> [Swift::String] {
             var lines: [Swift::String] = []
             switch Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) {
@@ -144,13 +144,9 @@
                 }
             }
 
-            lines.append(contentsOf: findings.prefix(limit))
-            if findings.count > limit {
-                lines.append(
-                    "\(findings.count - limit) more findings omitted; the JSON report on standard output has all \(findings.count)"
-                )
-            }
-            return lines
+            guard limit < Swift::UInt(findings.count) else { return lines + findings }
+            let (shown, omitted) = (findings.prefix(Swift::Int(limit)), findings.dropFirst(Swift::Int(limit)))
+            return lines + shown + ["\(omitted.count) more findings omitted; the JSON report on standard output has all \(findings.count)"]
         }
     }
 
@@ -275,6 +271,12 @@
         }
 
         package mutating func run() async throws(Fleet.Error) {
+            Process.Exit.normal(try await measured())
+        }
+
+        func measured(
+            preparing: @escaping Fleet.Application.Lint.Setting.Preparing = Fleet.Source.Application.prepare(subject:xcodeApplication:tools:swiftLint:linter:)
+        ) async throws(Fleet.Error) -> Swift.Int32 {
             guard let slug = Fleet::Fleet.Repository.Slug(self.repository) else {
                 throw .configuration("--repository must be owner/name")
             }
@@ -312,19 +314,15 @@
                     cache: Environment.read("XDG_CACHE_HOME"),
                     home: Environment.read("HOME")
                 ) ?? local
-            let preparation = try await application.prepare(
-                subject: subject,
-                xcodeApplication: xcodeApplication.isEmpty ? nil : xcodeApplication,
-                tools: tools,
-                linter: linter
-            )
+            let xcode = xcodeApplication.isEmpty ? nil : xcodeApplication
+            let preparation = try await preparing(application)(subject, xcode, tools, .published, linter)
             let measured = try await application.measure(
                 subject: subject,
                 bundle: bundle,
                 jobs: jobs,
                 preparation: preparation
             )
-            let bytes = Swift.type(of: measured).serialize(measured).serialize(keys: true ? .sorted : .preserved)
+            let bytes = Swift.type(of: measured).serialize(measured).serialize(keys: .sorted)
             let report: Fleet::Fleet.Source.Report
             do throws(JSON.Error) {
                 report = try .deserialize(JSON.parse(bytes))
@@ -351,10 +349,11 @@
                     measuring: Baseline.measuring(
                         slug,
                         bundle: bundle,
-                        xcodeApplication: xcodeApplication.isEmpty ? nil : xcodeApplication,
+                        xcodeApplication: xcode,
                         tools: tools,
                         linter: linter,
-                        standing: standing
+                        standing: standing,
+                        preparing: preparing
                     )
                 )
             }
@@ -366,7 +365,7 @@
             for line in Self.summary(report, exitCode: code) + ratchet.failing + ratchet.notes {
                 Console.Output.error(line + "\n")
             }
-            Process.Exit.normal(code)
+            return code
         }
     }
 #endif

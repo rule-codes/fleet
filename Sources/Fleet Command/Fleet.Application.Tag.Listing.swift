@@ -14,10 +14,13 @@
 
     extension Fleet.Application.Tag.Listing {
         init?(_ text: Swift.String) {
-            let main = text.split(separator: "\n").lazy.map { $0.split(separator: "\t") }.first { $0.count == 2 && $0[1] == "refs/heads/main" }
+            let main = text.split(separator: "\n").lazy.compactMap { line -> Swift.Substring? in
+                let fields = line.split(separator: "\t")
+                return fields.count == 2 && fields[1] == "refs/heads/main" ? fields[0] : nil
+            }.first
             guard let main else { return nil }
             self.init(
-                main: Swift.String(main[0]),
+                main: Swift.String(main),
                 tags: Fleet::Fleet.Sweep.Tag.tags(in: text),
                 newest: Fleet::Fleet.Sweep.Tag.latest(in: text)
             )

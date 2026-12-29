@@ -19,6 +19,7 @@
             package var work: Swift.String = ""
             package var into: Swift.String = ""
             package var built: Swift.String = ""
+            package var rule: Swift.String = ""
         }
     }
 
@@ -51,6 +52,7 @@
                 Command::Command.Option(\.work, name: .long(.literal("work")), placeholder: "directory", help: .init(abstract: "A directory for clones and logs (default: RUNNER_TEMP/w)."))
                 Command::Command.Option(\.into, name: .long(.literal("into")), placeholder: "directory", help: .init(abstract: "The directory for what the task found."))
                 Command::Command.Option(\.built, name: .long(.literal("built")), placeholder: "commit", help: .init(abstract: "The commit of rule this command was built from, named in rule.txt."))
+                Command::Command.Option(\.rule, name: .long(.literal("rule")), placeholder: "file", help: .init(abstract: "The rule program the tasks run as (default: this program)."))
             }
         }
 
@@ -71,11 +73,13 @@
 
         package static func test(_ only: Swift.String) -> (value: Swift.String, arguments: [Swift.String], runs: Swift.Int) {
             let words = only.split(separator: " ").map(Swift.String.init)
-            var given = Swift.Array(words.dropFirst())
+            var given = words.dropFirst()
             var runs = 1
-            if let flag = given.firstIndex(of: "--repeat"), flag + 1 < given.count, let count = Swift.Int(given[flag + 1]), count > 0 {
+            let before = given.prefix { $0 != "--repeat" }
+            let after = given.dropFirst(before.count + 1)
+            if let count = after.first.flatMap({ Swift.Int($0) }), count > 0 {
                 runs = count
-                given.removeSubrange(flag...(flag + 1))
+                given = before + after.dropFirst()
             }
             let forked = words.first?.hasPrefix("\(Fleet::Fleet.forks)/") ?? false
             let traits = forked || given.contains { $0.contains("trait") } ? [] : ["--enable-all-traits"]
@@ -89,26 +93,30 @@
         package static func failed(of plain: Swift.String) -> Swift.Set<Swift.String> {
             var names: Swift.Set<Swift.String> = []
             for line in plain.split(separator: "\n") {
-                if let start = line.firstRange(of: "Test Case '"), let end = line[start.upperBound...].firstRange(of: "' failed") {
-                    names.insert(Swift.String(line[start.upperBound..<end.lowerBound]))
-                } else if line.contains("✘") || line.contains("􀢄"), let start = line.firstRange(of: " Test ") {
-                    let rest = line[start.upperBound...]
+                if let rest = Self.text(after: "Test Case '", in: line), let name = Self.text(before: "' failed", in: rest) {
+                    names.insert(Swift.String(name))
+                } else if line.contains("✘") || line.contains("􀢄"), let rest = Self.text(after: " Test ", in: line) {
                     guard !rest.hasPrefix("run with ") else { continue }
-                    if let end = rest.firstRange(of: " failed after ") ?? rest.firstRange(of: " recorded an issue") {
-                        names.insert(Swift.String(rest[..<end.lowerBound]))
+                    if let name = Self.text(before: " failed after ", in: rest) ?? Self.text(before: " recorded an issue", in: rest) {
+                        names.insert(Swift.String(name))
                     }
                 }
             }
             return names
         }
 
+        private static func text(after mark: Swift.String, in line: Swift.Substring) -> Swift.Substring? {
+            guard let found = line.firstRange(of: mark) else { return nil }
+            return line[found.upperBound...]
+        }
+
+        private static func text(before mark: Swift.String, in line: Swift.Substring) -> Swift.Substring? {
+            guard let found = line.firstRange(of: mark) else { return nil }
+            return line[..<found.lowerBound]
+        }
+
         package static func tally(_ runs: [(code: Swift.Int32, output: Swift.String)]) -> [Swift.String] {
-            var counts: [Swift.String: Swift.Int] = [:]
-            for run in runs {
-                for name in Self.failed(of: run.output) {
-                    counts[name, default: 0] += 1
-                }
-            }
+            let counts = Swift.Dictionary(grouping: runs.flatMap { Self.failed(of: $0.output) }) { $0 }.mapValues(\.count)
             let failures = runs.count { $0.code != 0 }
             return ["repeat: \(failures) of \(runs.count) runs failed"]
                 + counts.sorted { $0.key < $1.key }.map { "repeat: failed in \($0.value) of \(runs.count) runs: \($0.key)" }
@@ -131,7 +139,7 @@
             let shown = Swift.Set(lines.filter(Self.marks)).sorted().prefix(30)
             var issues: [Swift.String] = []
             for (index, line) in lines.enumerated() where line.contains("recorded an issue") {
-                issues += lines[index..<Swift.min(index + 5, lines.count)].map { Swift.String($0.prefix(400)) }
+                issues += lines.dropFirst(index).prefix(5).map { Swift.String($0.prefix(400)) }
             }
             let errors = Swift.Set(lines.filter(Self.error).map { Swift.String($0.prefix(300)) }).sorted().suffix(15)
             return (Swift.Array(shown) + ["----- failed expectations -----"] + issues.prefix(60) + ["----- error lines -----"] + Swift.Array(errors))
@@ -140,27 +148,18 @@
 
         static func marks(_ line: Swift.String) -> Swift.Bool {
             if line.hasPrefix("repeat: ") { return true }
-            if let range = line.firstRange(of: "error: "), ["not found", "could not", "failed to"].contains(where: { line[range.upperBound...].contains($0) }) { return true }
+            if let said = Self.text(after: "error: ", in: line[...]), ["not found", "could not", "failed to"].contains(where: { said.contains($0) }) { return true }
             if line.contains("Test run with") || line.hasPrefix("lint --fix on ") || line.hasPrefix("clone failed: ") || line.hasPrefix("  fatal: ") { return true }
             if line.hasPrefix("rule codes ci source exit") || line.hasPrefix("rule codes fork surface exit") { return true }
-            if let range = line.firstRange(of: "Executed "), line[range.upperBound...].prefix(while: \.isNumber).count > 0,
-                line[range.upperBound...].drop(while: \.isNumber).hasPrefix(" tests")
-            {
-                return true
-            }
+            if let said = Self.text(after: "Executed ", in: line[...]), said.first?.isNumber == true, said.drop(while: \.isNumber).hasPrefix(" tests") { return true }
             let words = line.split(separator: " ", omittingEmptySubsequences: false)
             if words.count == 2, Self.named(Swift.String(words[0])), !words[1].isEmpty, words[1].allSatisfy({ $0.isHexDigit && !$0.isUppercase }) { return true }
             return (line.contains("✘") || line.contains("􀢄")) && line.contains(" Test ") && (line.hasSuffix("failed") || line.contains(" failed") || line.contains(" issue"))
         }
 
         static func error(_ line: Swift.String) -> Swift.Bool {
-            if line.hasPrefix("error: ") { return true }
-            var rest = Swift.Substring(line)
-            while let range = rest.firstRange(of: "error: ") {
-                if range.lowerBound > line.startIndex, let before = line[..<range.lowerBound].last, !before.isLowercase || !before.isLetter { return true }
-                rest = rest[range.upperBound...]
-            }
-            return false
+            let parts = line.split(separator: "error: ", omittingEmptySubsequences: false)
+            return parts.dropLast().contains { $0.last.map { !$0.isLowercase } ?? true }
         }
 
         package static func errors(of plain: Swift.String, under folder: Swift.String) -> [Swift.String] {
@@ -178,9 +177,9 @@
             var tests: [Swift.String] = []
             for line in lines {
                 for marker in ["Test run with ", "Executed "] {
-                    guard let range = line.firstRange(of: marker) else { continue }
-                    let number = line[range.upperBound...].prefix(while: \.isNumber)
-                    guard !number.isEmpty, line[range.upperBound...].dropFirst(number.count).hasPrefix(" tests") else { continue }
+                    guard let said = Self.text(after: marker, in: line[...]) else { continue }
+                    let number = said.prefix(while: \.isNumber)
+                    guard !number.isEmpty, said.dropFirst(number.count).hasPrefix(" tests") else { continue }
                     tests.append("\(marker)\(number) tests")
                 }
             }
@@ -300,7 +299,7 @@
         }
 
         private func perform(_ log: inout Log, found: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.Int32 {
-            let rule = "\(try Fleet.Source.Application.Executable.path())"
+            let rule = try Fleet.Application.Sweep.Lint.program(self.rule)
             if task == "rule-source" || task == "fork-surface" {
                 try Fleet.Application.Compose.write("\(Fleet::Fleet.Policy.current.binary.repository) \(built.prefix(7))\n", at: "\(found)/rule.txt")
             }
@@ -330,12 +329,13 @@
                 let first = try await log.run(program + test.arguments, in: folder)
                 let started = Fleet::Fleet.Composition.Log.plain(log.text)
                 if let inputs, Self.ran(started) { try Fleet.Application.Compose.write(inputs, at: "\(found)/inputs.txt") }
-                guard test.runs > 1, Self.ran(started) else { return first }
+                let count = test.runs
+                guard count > 1, Self.ran(started) else { return first }
                 var runs = [(code: first, output: started)]
-                for index in 2...test.runs {
+                for index in 2...count {
                     let next = try await log.output(of: program + ["--skip-build"] + test.arguments, in: folder)
                     let output = Fleet::Fleet.Composition.Log.plain(next.text)
-                    log.say("repeat: run \(index) of \(test.runs), exit \(next.code)")
+                    log.say("repeat: run \(index) of \(count), exit \(next.code)")
                     if next.code != 0 { log.say(output) }
                     runs.append((next.code, output))
                 }
@@ -475,16 +475,17 @@
         }
 
         static func spawn(_ program: [Swift.String], in directory: Swift.String? = nil) async -> (code: Swift.Int32, out: Swift.String, err: Swift.String) {
+            guard let executable = program.first else { return (-1, "", "no program is named") }
             do throws(Fleet::Fleet.Error) {
                 let path = try directory.map { (text: Swift.String) throws(Fleet::Fleet.Error) in try Fleet.Application.Compose.path(text) }
                 return try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in
                     let output: Process.Output
                     do throws(Process.Error) {
                         output = try Process.Spawn.run(
-                            .init(executable: program[0], arguments: Swift.Array(program.dropFirst()), stdout: .pipe, stderr: .pipe, directory: path)
+                            .init(executable: executable, arguments: Swift.Array(program.dropFirst()), stdout: .pipe, stderr: .pipe, directory: path)
                         )
                     } catch {
-                        throw .process("cannot run \(program[0]): \(error)")
+                        throw .process("cannot run \(executable): \(error)")
                     }
                     let code: Swift.Int32 = if case .exited(let value) = output.status { Swift.Int32(value) } else { -1 }
                     return (code, Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self), Swift.String(decoding: output.stderr ?? [], as: Swift.UTF8.self))

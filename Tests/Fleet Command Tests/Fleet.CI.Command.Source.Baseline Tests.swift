@@ -65,7 +65,7 @@
                 for _ in 0..<workers { await occupied.next() }
 
                 let baseline = try await withTaskCancellationHandler {
-                    try await Baseline.revision(for: first, of: .init(owner: "rule-codes", name: "example"), from: remote, pause: .zero)
+                    try await Baseline.revision(for: first, of: .init(owner: "rule-codes", name: "example"), from: remote, waits: [0, 0, 0])
                 } onCancel: {
                     hold.released.store(true, ordering: .releasing)
                 }
@@ -94,7 +94,7 @@
                         for: "0123456789abcdef0123456789abcdef01234567",
                         of: .init(owner: "rule-codes", name: "example"),
                         from: "http://127.0.0.1:9/example.git",
-                        pause: .zero
+                        waits: [0, 0, 0]
                     )
                 }
                 guard case .unmeasured = error else {
@@ -115,7 +115,7 @@
                     for: first,
                     of: .init(owner: "rule-codes", name: "example"),
                     from: remote,
-                    pause: .zero
+                    waits: [0, 0, 0]
                 )
                 #expect(baseline == nil)
             }
@@ -194,6 +194,121 @@
                 #expect(Swift.Set(try Fleet.Application.Sweep.Graph.entries(of: checkouts)) == ["resolved", "sibling"])
                 try Baseline.link(dependenciesOf: "", into: "\(base)/none")
                 #expect(throws: Fleet.Error.self) { _ = try Fleet.Application.Sweep.Graph.entries(of: "\(base)/none/.build/checkouts") }
+            }
+
+            final class Skipping: Swift.Clock {
+                let now = Swift.ContinuousClock.now
+                let slept = Mutex<[Swift.Duration]>([])
+
+                var minimumResolution: Swift.Duration { .zero }
+
+                func sleep(until deadline: Swift.ContinuousClock.Instant, tolerance: Swift.Duration?) async throws {
+                    slept.withLock { $0.append(now.duration(to: deadline)) }
+                }
+            }
+
+            @Test(.hang) func `an unmeasured attempt is made again after a longer pause each time, and another error is not`() async throws {
+                let clock = Skipping()
+                var left = 3
+                let value = try await Baseline.again(waits: [5, 10], clock: clock) { () async throws(Fleet.Error) in
+                    left -= 1
+                    guard left == 0 else { throw .unmeasured("no answer") }
+                    return "read"
+                }
+                #expect(value == "read")
+                #expect(clock.slept.withLock { $0 } == [.seconds(5), .seconds(10)])
+                var tried = 0
+                await #expect(throws: Fleet.Error.self) {
+                    try await Baseline.again(waits: [5, 10], clock: clock) { () async throws(Fleet.Error) in
+                        tried += 1
+                        throw .filesystem("no room")
+                    }
+                }
+                #expect(tried == 1)
+            }
+
+            static func remote(in directory: File.Directory, manifest: Swift.Bool = true) throws -> (address: Swift.String, first: Swift.String, second: Swift.String) {
+                let remote = "\(directory.path)/remote"
+                try Fleet.Application.Compose.make(remote)
+                if manifest { try Fleet.Application.Compose.write("// a manifest\n", at: "\(remote)/Package.swift") }
+                _ = try Self.git(["init", "--quiet", remote])
+                _ = try Self.git(["-C", remote, "add", "."])
+                _ = try Self.git(["-C", remote, "commit", "--quiet", "--allow-empty", "-m", "first"])
+                let first = try Self.git(["-C", remote, "rev-parse", "HEAD"])
+                _ = try Self.git(["-C", remote, "commit", "--quiet", "--allow-empty", "-m", "second"])
+                return (remote, first, try Self.git(["-C", remote, "rev-parse", "HEAD"]))
+            }
+
+            static func compared(
+                _ revision: Swift.String,
+                from remote: Swift.String,
+                measuring: @escaping Baseline.Measuring
+            ) async throws -> (failing: [Swift.String], notes: [Swift.String]) {
+                try await Baseline.overruns(
+                    repository: .init(owner: "rule-codes", name: "example"),
+                    folder: "",
+                    revision: revision,
+                    head: "",
+                    counts: ["forwarder": 1],
+                    measurer: "m",
+                    tools: nil,
+                    from: remote,
+                    measuring: measuring
+                )
+            }
+
+            @Test(.hang) func `a first commit has nothing to compare with, and a baseline that cannot be measured compares nothing`() async throws {
+                let directory = try Self.temporary()
+                defer { try? directory.delete.recursive() }
+                let (remote, first, second) = try Self.remote(in: directory)
+                let none = try await Self.compared(first, from: remote) { _, _ throws(Fleet.Error) in [:] }
+                #expect(none.failing.isEmpty && none.notes == ["ratchet: rule-codes/example has no earlier commit to compare with"])
+                let unmeasured = "ratchet: baseline \(first.prefix(7)) of rule-codes/example could not be measured; nothing was compared"
+                #expect(try await Self.compared(second, from: remote) { _, _ throws(Fleet.Error) in nil }.notes == [unmeasured])
+                let failed = try await Self.compared(second, from: remote) { _, _ throws(Fleet.Error) in throw .configuration("no tools") }
+                #expect(failed.failing.isEmpty && failed.notes == [unmeasured])
+                let same = try await Self.compared(second, from: remote) { _, commit throws(Fleet.Error) in "\(commit)" == first ? ["forwarder": 1] : [:] }
+                #expect(same.failing.isEmpty && same.notes == ["ratchet: no rule has more findings than at \(first.prefix(7))"])
+                let more = try await Self.compared(second, from: remote) { _, _ throws(Fleet.Error) in [:] }
+                #expect(more.failing.count == 1 && more.notes.isEmpty)
+            }
+
+            @Test(.hang) func `a baseline without a manifest is not measured`() async throws {
+                let directory = try Self.temporary()
+                defer { try? directory.delete.recursive() }
+                let (remote, _, second) = try Self.remote(in: directory, manifest: false)
+                #expect(try await Self.compared(second, from: remote) { _, _ throws(Fleet.Error) in [:] }.notes.first?.contains("could not be measured") == true)
+            }
+
+            @Test(.hang) func `a commit the remote does not hold is named with what git said`() async throws {
+                let directory = try Self.temporary()
+                defer { try? directory.delete.recursive() }
+                let (remote, _, _) = try Self.remote(in: directory)
+                let absent = Swift.String(repeating: "0", count: 40)
+                await #expect {
+                    try await Baseline.revision(for: absent, of: .init(owner: "rule-codes", name: "example"), from: remote, waits: [0, 0, 0])
+                } throws: { "\($0)".contains("git did not give the parents of \(absent): ") }
+            }
+
+            @Test(.hang) func `a dependency that cannot be linked is named`() throws {
+                let directory = try Self.temporary()
+                defer { try? directory.delete.recursive() }
+                let base = "\(directory.path)"
+                try Fleet.Application.Compose.make("\(base)/head/.build/checkouts/a")
+                try Fleet.Application.Compose.make("\(base)/head/.build/checkouts/.hidden")
+                for name in ["a", ".hidden"] { try Fleet.Application.Compose.write("", at: "\(base)/head/.build/checkouts/\(name)/Package.swift") }
+                try Fleet.Application.Compose.write("", at: "\(base)/file")
+                #expect { try Baseline.link(dependenciesOf: "\(base)/head", into: "\(base)/file") } throws: { "\($0)".contains("cannot link the dependencies of \(base)/head: ") }
+                try Baseline.link(dependenciesOf: "\(base)/head", into: "\(base)/made")
+                #expect(try Fleet.Application.Sweep.Graph.entries(of: "\(base)/made/.build/checkouts") == ["a"])
+                try Baseline.link(dependenciesOf: "\(base)/made/.build", into: "\(base)/bare")
+                #expect(!File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(base)/bare/.build")))
+            }
+
+            @Test func `a remote is unreachable by any word git has for it`() {
+                for said in ["Could not resolve host", "timed out", "RPC failed", "early EOF", "Connection reset", "Connection refused"] {
+                    #expect(Baseline.unreachable("fatal: \(said) by x"), "\(said)")
+                }
             }
         }
     }

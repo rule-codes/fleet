@@ -19,11 +19,7 @@
         }
 
         static func counts(_ findings: [Fleet::Fleet.Source.Finding]) -> [Swift.String: Swift.Int] {
-            var counts: [Swift.String: Swift.Int] = [:]
-            for finding in findings where finding.diagnostic.severity != .note {
-                counts[finding.rule.token, default: 0] += 1
-            }
-            return counts
+            Swift.Dictionary(grouping: findings.filter { $0.diagnostic.severity != .note }, by: \.rule.token).mapValues(\.count)
         }
 
         static func overruns(

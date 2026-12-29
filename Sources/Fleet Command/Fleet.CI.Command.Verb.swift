@@ -13,7 +13,7 @@
             do throws(Error) {
                 try await run(arguments)
             } catch {
-                Console.Output.error("rule codes ci: \(error.message)")
+                Console.Output.error("rule codes ci: \(error.message)\n")
                 terminate(2)
             }
         }
@@ -54,7 +54,7 @@
         }
 
         static func refuse(_ message: Swift.String, status: Swift.Int32 = 1) -> Never {
-            Console.Output.error("rule codes ci: \(message)")
+            Console.Output.error("rule codes ci: \(message)\n")
             terminate(status)
         }
 

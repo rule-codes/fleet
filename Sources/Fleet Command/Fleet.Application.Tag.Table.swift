@@ -38,7 +38,7 @@
             manifests: [Swift.String: [Swift.String]]
         ) -> [Swift.String: [Swift.String]] {
             var reasons: [Swift.String: [Swift.String]] = [:]
-            let named = Dictionary(results.map { ("\($0.name)", $0) }, uniquingKeysWith: { first, _ in first })
+            let named: [Swift.String: Fleet::Fleet.Composition.Result] = results.reduce(into: [:]) { $0["\($1.name)"] = $1 }
             for pin in snapshot {
                 var found: [Swift.String] = []
                 if let result = named[pin.name] {

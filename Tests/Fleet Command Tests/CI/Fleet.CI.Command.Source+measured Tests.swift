@@ -1,0 +1,166 @@
+#if Command && !os(Windows)
+    import Byte
+    import Environment
+    import File_System
+    import Fleet
+    import Fleet_Composition
+    import Fleet_Policy
+    import Fleet_Source_Policy
+    import Fleet_Source_Profile
+    import NIST_FIPS_180
+    import Source_Repair
+    import Source_Report
+    import Standard_Library_Extensions_Test_Support
+    import Testing
+
+    @testable import Fleet_Command
+    @testable import Fleet_Source
+
+    @Suite(.tested, .hang) struct `Fleet.CI.Command.Source+measured Tests` {
+        typealias Stage = Fleet.Application.Stage
+
+        static let lens = "origin/rule-codes/lens.git"
+
+        static func stage(swiftlint: Swift.String = "echo '[]'") async throws -> Stage {
+            let stage = try Stage()
+            for (name, body) in [("swift-format", "exit 0"), ("swiftlint", swiftlint), ("linter", "exit 0")] {
+                try await stage.program("#!/bin/sh\n\(body)\n", at: "tools/\(name)")
+            }
+            let policy = Fleet.Source.Policy.current
+            for document in [policy.format.document, policy.format.repair, policy.lint.document] { try stage.write(document.contents, to: "tools/\(document.path)") }
+            for bundle in policy.bundles {
+                let document = policy.linter(bundle: bundle, rules: bundle.rules)
+                try stage.write(document.contents, to: "tools/\(bundle.token)-\(document.path)")
+            }
+            try stage.write("// swift-tools-version: 6.4\n", to: "\(Self.lens)/Package.swift")
+            try stage.write("public enum Lens {}\n", to: "\(Self.lens)/Sources/Lens/Lens.swift")
+            try stage.write(".build/\n", to: "\(Self.lens)/.gitignore")
+            _ = try await stage.repository(Self.lens)
+            try stage.write(#"{"placement": [{"repository": "rule-codes/lens", "class": "atom", "visibility": "public"}]}"#, to: "inventory.json")
+            try stage.write(#"{"roles": []}"#, to: "roles.json")
+            return stage
+        }
+
+        static func preparing(in root: Swift.String) throws -> Fleet.Application.Lint.Setting.Preparing {
+            let folder = "\(root)/tools"
+            func tool(_ name: Swift.String) throws -> Fleet.Source.Preparation.Tool {
+                let text = try Fleet.Composition.text(at: Fleet.Application.Compose.path("\(folder)/\(name)"))
+                return .init(origin: .local, digest: .init(NIST.FIPS.`180`.SHA256.digest(text.utf8.map(Byte.init(_:))).hex))
+            }
+            let (format, lint, linter) = (try tool("swift-format"), try tool("swiftlint"), try tool("linter"))
+            let policy = Fleet.Source.Policy.current
+            return { application in
+                { subject, _, _, _, _ throws(Fleet.Error) in
+                    func place(_ name: Swift.String) throws(Fleet.Error) -> File.Path { try Fleet.Application.Compose.path("\(folder)/\(name)") }
+                    var profiles: [Swift.String: Fleet.Source.Profile.Digest] = [:]
+                    for bundle in policy.bundles {
+                        profiles[bundle.token] =
+                            policy.profile(
+                                format: (executable: "\(folder)/swift-format", tool: format.digest, configuration: try place("\(policy.format.document.path)")),
+                                lint: (executable: "\(folder)/swiftlint", tool: lint.digest, configuration: try place("\(policy.lint.document.path)")),
+                                linter: (
+                                    executable: "\(folder)/linter", tool: linter.digest,
+                                    configuration: try place("\(bundle.token)-\(policy.linter(bundle: bundle, rules: bundle.rules).path)")
+                                ),
+                                bundle: bundle,
+                                linterRules: bundle.rules,
+                                repository: subject.repository.flatMap { Fleet.Repository.Coordinate($0) },
+                                linterEnvironment: application.linterEnvironment(swiftFormat: "\(folder)/swift-format")
+                            ).digest
+                    }
+                    return .init(
+                        policyRevision: policy.revision,
+                        binding: .package(subject.binding),
+                        format: .init(executable: "\(folder)/swift-format", tool: format.digest),
+                        lint: .init(executable: "\(folder)/swiftlint", tool: lint),
+                        linter: .init(executable: "\(folder)/linter", tool: linter),
+                        directory: File.Directory(try Fleet.Application.Compose.path(folder)),
+                        profiles: profiles,
+                        verifiedProfiles: policy.bundles.map(\.token)
+                    )
+                }
+            }
+        }
+
+        static func measured(_ stage: Stage, revision: Swift.String, policy: Swift.String = "strict", exits code: Swift.Int32) async throws -> Stage.Ended {
+            let ended = await #expect(processExitsWith: .exitCode(code), observing: [\.standardOutputContent, \.standardErrorContent]) {
+                [root = stage.root as Swift.String, revision = revision as Swift.String, policy = policy as Swift.String, stated = stage.redirected as [Swift.String: Swift.String]] in
+                try await Fleet.Policy.$current.withValue(.tested) {
+                    try Stage.enter(root, stated.merging(["XDG_CACHE_HOME": "\(root)/cache"]) { $1 })
+                    let command = Fleet.CI.Command.Source(
+                        repository: "rule-codes/lens",
+                        revision: revision,
+                        root: "\(root)/\(Self.lens)",
+                        exitPolicy: policy,
+                        inventory: "\(root)/inventory.json",
+                        roles: "\(root)/roles.json"
+                    )
+                    Fleet.CI.Command.terminate(try await command.measured(preparing: try Self.preparing(in: root)))
+                }
+            }
+            let result = try #require(ended)
+            return (Swift.String(decoding: result.standardOutputContent, as: Swift.UTF8.self), Swift.String(decoding: result.standardErrorContent, as: Swift.UTF8.self))
+        }
+
+        static func head(_ stage: Stage) async throws -> Swift.String {
+            try await Fleet.Application.Sweep.Lint.run(["git", "-C", "\(stage.root)/\(Self.lens)", "rev-parse", "HEAD"]).out.filter { !$0.isWhitespace }
+        }
+
+        static func changed(_ stage: Stage) async throws -> Swift.String {
+            try stage.write("// a comment\npublic enum Lens {}\n", to: "\(Self.lens)/Sources/Lens/Lens.swift")
+            let identity = ["-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
+            let ran = try await Fleet.Application.Sweep.Lint.run(["git", "-C", "\(stage.root)/\(Self.lens)"] + identity + ["commit", "-q", "-a", "-m", "2"])
+            #expect(ran.code == 0, "\(ran.err)")
+            return try await Self.head(stage)
+        }
+
+        @Test
+        func `a package is measured at its commit, and its report is JSON on standard output and a summary on standard error`() async throws {
+            let stage = try await Self.stage()
+            let first = try await Self.head(stage)
+            let strict = try await Self.measured(stage, revision: first, exits: 1)
+            #expect(strict.out.hasPrefix("{\"artifactEvidence\":") && strict.out.hasSuffix("}\n"))
+            #expect(strict.err.hasPrefix("rule codes ci source: findings (exit 1)\n"), "\(strict.err)")
+            #expect(strict.err.contains("lens.git/Package.swift:1:1: error: [swift-linter "))
+            #expect(strict.err.hasSuffix("\nratchet: rule-codes/lens has no earlier commit to compare with\n"))
+            #expect(try Fleet.Application.Sweep.Graph.entries(of: "\(stage.root)/cache/rule/source-tools/counts").count == 1)
+            let advisory = try await Self.measured(stage, revision: first, policy: "advisory", exits: 0)
+            #expect(advisory.err.hasPrefix("rule codes ci source: findings (exit 0)\n"))
+        }
+
+        @Test
+        func `a rule that finds more than at the first parent fails, and the counts of both commits are kept`() async throws {
+            let stage = try await Self.stage()
+            let first = try await Self.head(stage)
+            let ended = try await Self.measured(stage, revision: try await Self.changed(stage), exits: 1)
+            #expect(ended.err.contains("\nratchet: rule-codes/lens has 1 `comment in source` findings, 0 at \(first.prefix(7)). A rule's count doesn't rise.\n"), "\(ended.err)")
+            #expect(try Fleet.Application.Sweep.Graph.entries(of: "\(stage.root)/cache/rule/source-tools/counts").count == 2)
+        }
+
+        @Test
+        func `a report that is incomplete is held to nothing, and a baseline that is incomplete compares nothing`() async throws {
+            let broken = try await Self.stage(swiftlint: "echo broken")
+            let unmeasured = try await Self.measured(broken, revision: try await Self.changed(broken), exits: 2)
+            #expect(unmeasured.err.hasPrefix("rule codes ci source: UNMEASURED, the report is incomplete (exit 2)\n") && !unmeasured.err.contains("ratchet: "), "\(unmeasured.err)")
+            let stage = try await Self.stage(swiftlint: "case \"$*$PWD\" in *rule-source-baseline*) echo broken ;; *) echo '[]' ;; esac")
+            let first = try await Self.head(stage)
+            let ended = try await Self.measured(stage, revision: try await Self.changed(stage), exits: 1)
+            #expect(ended.err.hasSuffix("\nratchet: baseline \(first.prefix(7)) of rule-codes/lens could not be measured; nothing was compared\n"), "\(ended.err)")
+        }
+
+        @Test
+        func `a repository or a revision that names none is refused`() async throws {
+            let stage = try await Self.stage()
+            for (repository, revision, said) in [("lens", "a", "--repository must be owner/name"), ("rule-codes/lens", "main", "source package revision main is not a commit")] {
+                let command = Fleet.CI.Command.Source(
+                    repository: repository,
+                    revision: revision,
+                    root: "\(stage.root)/\(Self.lens)",
+                    inventory: "\(stage.root)/inventory.json",
+                    roles: "\(stage.root)/roles.json"
+                )
+                await #expect { try await command.measured() } throws: { "\($0)".contains(said) }
+            }
+        }
+    }
+#endif

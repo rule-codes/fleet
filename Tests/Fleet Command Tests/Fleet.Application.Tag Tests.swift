@@ -371,6 +371,110 @@
                 #expect(refusal.contains("push"), "\(refusal)")
                 #expect(refusal.lowercased().contains("unknown"), "\(refusal)")
             }
+
+            @Test
+            func `census's readiness names what a commit lacks, and one it never read`() throws {
+                let ready = try Fleet.Application.Tag.Readiness(
+                    #"{"ready": [{"repository": "rule-codes/Pair", "head": "a", "ready": false, "missing": []}, {"repository": "rule-codes/json", "head": "b", "ready": true},"#
+                        + #"{"head": "c", "missing": ["x"]}, {"repository": "rule-codes/either", "head": "d", "ready": true, "missing": []}]}"#
+                )
+                #expect(ready.missing("pair", at: "a") == ["census: not ready"])
+                #expect(ready.missing("json", at: "b") == ["census: not ready"])
+                #expect(ready.missing("either", at: "d").isEmpty)
+                #expect(ready.missing("testing", at: "e") == ["census: no reading of rule-codes/testing"])
+                #expect(ready.heads.count == 3)
+            }
+
+            @Test
+            func `an answer of census that is not JSON, or lacks its array, is refused by its name`() {
+                for (text, said) in [("no JSON", "census's readiness is not JSON: "), ("{}", "census's readiness holds no ready array")] {
+                    #expect { try Fleet.Application.Tag.Readiness(text) } throws: { "\($0)".contains(said) }
+                }
+                for (text, said) in [("no JSON", "census's checks are not JSON: "), ("{}", "census's checks hold no checks array")] {
+                    #expect { try Fleet.Application.Tag.Swept(text) } throws: { "\($0)".contains(said) }
+                }
+                for (text, said) in [("no JSON", "census's catalogue is not JSON: "), ("{}", "census's catalogue holds no entries array")] {
+                    #expect { try Fleet.Application.Tag.Takers(text) } throws: { "\($0)".contains(said) }
+                }
+            }
+
+            @Test
+            func `a check that lacks a part is left out, and a sweep that is red is a reason`() throws {
+                let swept = try Fleet.Application.Tag.Swept(
+                    #"{"checks": [{"repository": "rule-codes/pair", "kind": "linux", "head": "a"}, {"repository": "rule-codes/json", "kind": "linux", "head": "b", "state": "red"},"#
+                        + #"{"repository": "rule-codes/json", "kind": "allocations", "head": "b", "state": "excepted"}]}"#
+                )
+                #expect(swept.head(of: "pair") == nil)
+                #expect(swept.reasons("json", at: "b") == ["the linux sweep: red: "])
+                let takers = try Fleet.Application.Tag.Takers(#"{"entries": [{"repository": "a/b"}, {"taken": ["x"]}, {"repository": "A/C", "taken": ["X/Y", 1]}]}"#)
+                #expect(takers.taken == ["a/c": ["x/y"]])
+            }
+
+            @Test
+            func `a pin is an entry of the list in its role, and one that is no commit is refused`() throws {
+                for (role, listed) in [(Fleet.Application.Tag.Pin.Role.row, Fleet.Sweep.List.Role.row), (.released, .released), (.outside, .outside)] {
+                    let entry = try Fleet.Application.Tag.Pin(name: "pair", sha: Self.pair, role: role, version: Self.first).entry
+                    #expect(entry.role == listed && entry.name == "pair" && "\(entry.sha)" == Self.pair && entry.version == Self.first)
+                }
+                #expect { try Fleet.Application.Tag.Pin(name: "pair", sha: "main").entry } throws: { "\($0)".contains("main is not the commit of pair") }
+            }
+
+            static func resolved(_ location: Swift.String, _ state: Swift.String) -> Swift.String {
+                #"{"identity": "x", "kind": "remoteSourceControl", "location": "\#(location)", "state": {"revision": "\#(either)"\#(state)}}"#
+            }
+
+            @Test
+            func `the packages from outside are listed by name, and one that no version holds is refused`() throws {
+                func packages(_ pins: Swift.String...) throws -> [Fleet.Sweep.List.Entry] {
+                    try Fleet.Application.Tag.packages(in: #"{"pins": [\#(pins.joined(separator: ", "))], "version": 3}"#)
+                }
+                let entries = try packages(Self.resolved("https://github.com/b/b", #", "version": "0.1.0""#), Self.resolved("https://github.com/a/a", ""))
+                #expect(entries.map(\.name) == ["a/a", "b/b"])
+                #expect(entries.map(\.version) == [nil, Self.first])
+                #expect(entries.allSatisfy { $0.role == .package })
+                #expect { try packages(Self.resolved("https://github.com/rule-codes/a", "")) } throws: {
+                    "\($0)".contains("rule-codes/a resolved to no version, so no list can hold it: it is a repository of the fleet")
+                }
+                #expect { try packages(Self.resolved("https://github.com/a/a", #", "branch": "main""#)) } throws: {
+                    "\($0)".contains("a/a resolved to no version, so no list can hold it: it is held by a branch")
+                }
+            }
+
+            @Test
+            func `a listing without main, and one of many lines, are told apart`() {
+                #expect(Fleet.Application.Tag.Listing("") == nil)
+                #expect(Fleet.Application.Tag.Listing("\(Self.either)\trefs/heads/main\tmore") == nil)
+                #expect(Fleet.Application.Tag.Listing("\(Self.pair)\trefs/heads/next\n\(Self.either)\trefs/heads/main")?.main == Self.either)
+            }
+
+            @Test
+            func `a set takes no name that is empty or hidden, and a folder that cannot be made ends it`() {
+                for name in ["", ".hidden"] { #expect(throws: Fleet.Error.self) { try Fleet.Application.Tag.names([name]) } }
+                #expect(throws: Fleet.Error.self) { try Fleet.Application.Tag.root("/dev/null/tag") }
+            }
+
+            @Test
+            func `a repository whose dependencies are not known takes none, and one without a result says so`() {
+                let snapshot = [Fleet.Application.Tag.Pin(name: "either", sha: Self.either, version: Self.first)]
+                let closure = Fleet.Application.Tag.Closure(snapshot: snapshot, takes: [:])
+                #expect(closure.closed == ["either"])
+                #expect(closure.reach(of: "either").isEmpty)
+                let reasons = Fleet.Application.Tag.Table.reasons(of: snapshot, results: [], readiness: .init(), manifests: [:])
+                #expect(reasons == ["either": ["the composition gave it no result", "census: no reading of rule-codes/either"]])
+            }
+
+            @Test
+            func `a package never released is pinned at main where no sweep built it`() throws {
+                let release = try Fleet.Application.Tag.Release(["pair"], version: "0.1.0")
+                #expect(try release.pin("testing", in: Self.listing(Self.testing), beneath: .row) == .init(name: "testing", sha: Self.testing, version: Self.first))
+            }
+
+            @Test
+            func `a breaking version that nothing elsewhere takes, or that the catalogue does not know, has no note`() throws {
+                let snapshot = ["either", "pair"].map { Fleet.Application.Tag.Pin(name: $0, sha: Self.either, version: .init(major: 0, minor: 2, patch: 0), earlier: Self.first) }
+                let takers = try Fleet.Application.Tag.Takers(#"{"entries": [{"repository": "rule-codes/either", "taken": ["rule-codes/json"]}]}"#)
+                #expect(takers.notes(on: snapshot).isEmpty)
+            }
         }
     }
 #endif

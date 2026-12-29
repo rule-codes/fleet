@@ -25,13 +25,13 @@
             var names: [Swift.String] = []
             var versions: [Swift.String: Version.Semantic] = [:]
             for argument in arguments {
-                let parts = argument.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).map(Swift.String.init)
-                let version = parts.count == 2 ? try Self.version(parts[1]) : stated
+                let name = Swift.String(argument.prefix { $0 != "@" })
+                let version = name == argument ? stated : try Self.version(Swift.String(argument.dropFirst(name.count + 1)))
                 guard let version else {
                     throw .configuration("\(argument) has no version: write \(argument)@0.1.1, or give --version for every repository that states none")
                 }
-                names.append(parts[0])
-                versions[parts[0]] = version
+                names.append(name)
+                versions[name] = version
             }
             self.init(names: try Fleet.Application.Tag.names(names), versions: versions, stated: stated)
         }
@@ -67,10 +67,7 @@
 
         static func form(of snapshot: [Fleet.Application.Tag.Pin]) -> Sweep::Sweep.Release {
             func versions(_ role: Fleet.Application.Tag.Pin.Role) -> [Swift.String: Version.Semantic] {
-                Swift.Dictionary(
-                    snapshot.compactMap { pin in pin.role == role ? pin.version.map { (pin.name, $0) } : nil },
-                    uniquingKeysWith: { first, _ in first }
-                )
+                snapshot.filter { $0.role == role }.reduce(into: [:]) { $0[$1.name] = $1.version }
             }
             return .init(organization: Fleet.organization, releasing: versions(.row), released: versions(.released))
         }

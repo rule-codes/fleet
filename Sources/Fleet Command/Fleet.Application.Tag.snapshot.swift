@@ -14,10 +14,8 @@
                 try await Fleet.Inventory.text(checks, from: Swept.location, as: "census's checks", option: "--checks")
             )
             let read = try await read(release, beneath: .row, built: built, in: try Self.root(into))
-            var reasons: [Swift.String: [Swift.String]] = [:]
-            for pin in read.snapshot where pin.role == .row {
-                reasons[pin.name] = built.reasons(pin.name, at: pin.sha) + (read.reasons[pin.name] ?? [])
-            }
+            let judged: [Swift.String: [Swift.String]] = read.snapshot.filter { $0.role == .row }.reduce(into: [:]) { $0[$1.name] = built.reasons($1.name, at: $1.sha) }
+            let reasons = judged.merging(read.reasons) { $0 + $1 }
             let table = Table(snapshot: read.snapshot, takes: read.takes, reasons: reasons)
             for line in table.lines { print(line) }
             print("dry run: no tag was made")
@@ -40,10 +38,7 @@
             return .init(
                 snapshot: snapshot,
                 members: members,
-                takes: Swift.Dictionary(
-                    members.map { ("\($0.name)", $0.remotes(in: Fleet.organization)) },
-                    uniquingKeysWith: { first, _ in first }
-                ),
+                takes: members.reduce(into: [:]) { $0["\($1.name)"] = $1.remotes(in: Fleet.organization) },
                 reasons: manifests.merging(try await breaks(snapshot)) { $0 + $1 }
             )
         }

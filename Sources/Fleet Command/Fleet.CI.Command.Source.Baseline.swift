@@ -18,10 +18,10 @@
             for revision: Swift.String,
             of repository: Fleet::Fleet.Repository.Slug,
             from address: Swift.String? = nil,
-            pause: Swift.Duration = .seconds(5)
+            waits: [Swift.UInt8] = [5, 10, 15]
         ) async throws(Fleet.Error) -> Swift.String? {
             let address = address ?? Self.address(of: repository)
-            let parents = try await Self.again(pause: pause) { () async throws(Fleet.Error) in
+            let parents = try await Self.again(waits: waits) { () async throws(Fleet.Error) in
                 try await Self.scratch(for: "the parents of \(revision) of \(repository)") { root throws(Fleet.Error) in
                     try Self.parents(of: revision, from: address, at: root)
                 }
@@ -68,20 +68,19 @@
         }
 
         static func again<Value: Swift.Sendable>(
-            pause: Swift.Duration,
+            waits: [Swift.UInt8] = [5, 10, 15],
             clock: some Swift.Clock<Swift.Duration> = Swift.ContinuousClock(),
             _ body: () async throws(Fleet.Error) -> Value
         ) async throws(Fleet.Error) -> Value {
-            var tried = 0
+            var left = waits[...]
             while true {
-                tried += 1
                 do throws(Fleet.Error) {
                     return try await body()
                 } catch {
                     guard case .unmeasured(let message) = error else { throw error }
-                    guard tried < Fleet.Inventory.attempts else { throw .unmeasured("\(message) (\(tried) attempts)") }
+                    guard let wait = left.popFirst() else { throw .unmeasured("\(message) (\(waits.count + 1) attempts)") }
+                    do { try await clock.sleep(for: .seconds(wait)) } catch {}
                 }
-                do { try await clock.sleep(for: pause * tried) } catch {}
             }
         }
 
@@ -136,12 +135,13 @@
             xcodeApplication: Swift.String?,
             tools: File.Directory?,
             linter: Fleet.Source.Application.Executable,
-            standing: Fleet.Repository.Standing?
+            standing: Fleet.Repository.Standing?,
+            preparing: @escaping Fleet.Application.Lint.Setting.Preparing = Fleet.Source.Application.prepare(subject:xcodeApplication:tools:swiftLint:linter:)
         ) -> Measuring {
             { package, commit throws(Fleet.Error) in
                 let subject = try Fleet.Source.Workspace.subject(repository: repository, revision: commit, root: package)
                 let application = Fleet.Source.Application(standing: standing)
-                let preparation = try await application.prepare(subject: subject, xcodeApplication: xcodeApplication, tools: tools, linter: linter)
+                let preparation = try await preparing(application)(subject, xcodeApplication, tools, .published, linter)
                 let measured = try await application.measure(subject: subject, bundle: bundle, preparation: preparation)
                 let report: Fleet::Fleet.Source.Report
                 do throws(JSON.Error) {
@@ -180,7 +180,7 @@
                 } catch {}
             }
             let root = "\(directory.path)"
-            try await Self.again(pause: .seconds(5)) { () async throws(Fleet.Error) in
+            try await Self.again { () async throws(Fleet.Error) in
                 try await Fleet.Application.Compose.blocking { () throws(Fleet.Error) in
                     try Self.checkout(baseline, of: repository, from: address, at: root)
                 }

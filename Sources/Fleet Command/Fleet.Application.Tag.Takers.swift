@@ -29,40 +29,36 @@
             self.init(taken: taken)
         }
 
-        static func breaking(in snapshot: [Fleet.Application.Tag.Pin]) -> [Fleet.Application.Tag.Pin] {
-            snapshot.filter { pin in
-                guard pin.role == .row, let version = pin.version, let earlier = pin.earlier else { return false }
-                return Sweep::Sweep.Release.breaks(earlier, in: version)
+        static func breaking(in snapshot: [Fleet.Application.Tag.Pin]) -> [(pin: Fleet.Application.Tag.Pin, change: Swift.String)] {
+            snapshot.compactMap { pin in
+                guard pin.role == .row, let version = pin.version, let earlier = pin.earlier, Sweep::Sweep.Release.breaks(earlier, in: version) else { return nil }
+                return (pin, "\(version) breaks \(earlier)")
             }
         }
 
         func reasons(of snapshot: [Fleet.Application.Tag.Pin]) -> [Swift.String: [Swift.String]] {
             var reasons: [Swift.String: [Swift.String]] = [:]
-            for pin in Self.breaking(in: snapshot) {
+            for (pin, change) in Self.breaking(in: snapshot) {
                 guard let takers = left(by: pin, in: snapshot) else {
-                    reasons[pin.name] = ["\(Self.change(of: pin)), and census's catalogue does not say what takes it"]
+                    reasons[pin.name] = ["\(change), and census's catalogue does not say what takes it"]
                     continue
                 }
                 let own = takers.filter { $0.hasPrefix(Self.owner) }.map { Swift.String($0.dropFirst(Self.owner.count)) }
                 guard !own.isEmpty else { continue }
-                reasons[pin.name] = ["\(Self.change(of: pin)), and these take it and are not in the release: \(own.joined(separator: ", "))"]
+                reasons[pin.name] = ["\(change), and these take it and are not in the release: \(own.joined(separator: ", "))"]
             }
             return reasons
         }
 
         func notes(on snapshot: [Fleet.Application.Tag.Pin]) -> [Swift.String] {
-            Self.breaking(in: snapshot).compactMap { pin in
+            Self.breaking(in: snapshot).compactMap { pin, change in
                 let others = (left(by: pin, in: snapshot) ?? []).filter { !$0.hasPrefix(Self.owner) }
                 guard !others.isEmpty else { return nil }
-                return "\(pin.name): \(Self.change(of: pin)); outside \(Fleet.organization), these take it: \(others.joined(separator: ", "))"
+                return "\(pin.name): \(change); outside \(Fleet.organization), these take it: \(others.joined(separator: ", "))"
             }
         }
 
         private static var owner: Swift.String { "\(Fleet.organization)/".lowercased() }
-
-        private static func change(of pin: Fleet.Application.Tag.Pin) -> Swift.String {
-            "\(pin.version?.description ?? "") breaks \(pin.earlier?.description ?? "")"
-        }
 
         private func left(by pin: Fleet.Application.Tag.Pin, in snapshot: [Fleet.Application.Tag.Pin]) -> [Swift.String]? {
             let released = Swift.Set(snapshot.filter { $0.role == .row }.map { Self.owner + $0.name.lowercased() })

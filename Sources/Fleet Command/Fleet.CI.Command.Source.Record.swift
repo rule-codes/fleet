@@ -75,12 +75,10 @@
         }
 
         static func parse(_ text: Swift.String) -> [Swift.String: Swift.Int]? {
-            var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+            let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
             guard lines.first == "counts", lines.last?.isEmpty == true else { return nil }
-            lines.removeFirst()
-            lines.removeLast()
             var counts: [Swift.String: Swift.Int] = [:]
-            for line in lines {
+            for line in lines.dropFirst().dropLast() {
                 let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
                 guard fields.count == 2, !fields[0].isEmpty, let count = Swift.Int(fields[1]), count >= 0,
                     counts[Swift.String(fields[0])] == nil

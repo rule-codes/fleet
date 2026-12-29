@@ -69,6 +69,14 @@
                 let counts = Ratchet.counts([Self.finding("field copies", .note)])
                 #expect(Self.overruns(counts, baseline: [:]).isEmpty)
             }
+
+            @Test func `the overruns come in the order of the rules' names`() {
+                #expect(Self.overruns(["b": 1, "a": 2], baseline: ["a": 1]).map { $0.split(separator: "`")[1] } == ["a", "b"])
+            }
+
+            @Test func `only the findings of rule's own linter are held to the ratchet`() {
+                #expect(Ratchet.counts(`Policy Report`.report(findings: [`Policy Report`.finding(.error)])).isEmpty)
+            }
         }
     }
 #endif

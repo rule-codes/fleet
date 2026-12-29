@@ -14,7 +14,7 @@
 
             init(work: Swift.String, limit: Swift.Duration? = nil) {
                 self.work = work
-                if let limit { deadline = Swift.ContinuousClock.now.advanced(by: limit) }
+                if let limit { deadline = .now + limit }
             }
         }
     }

@@ -111,7 +111,7 @@
                     in: stage
                 )
                 #expect(try stage.text("core/.build/hand-counts/base/Package.resolved") == "{}")
-                #expect(try stage.calls.contains("swift build --package-path \(stage.root)/core/.build/hand-counts/base --target Core"))
+                #expect(try stage.calls.contains("swift build --package-path \(stage.root)/core/.build/hand-counts/base --target Core --enable-all-traits"))
                 await Self.expect(
                     .init(
                         failing: ["Core.swift:1:2: error: [hand count] this change breaks a hand-written allocation count: new"],

@@ -22,7 +22,9 @@
                 shim ? "public import Core_Shims\n" + source : source
             }
 
-            init(hand call: Swift.String, shim: Swift.Bool = false) throws {
+            static let gated = "#if Extra\n    extension Core {\n        public static func two() -> Int { 2 }\n    }\n#endif\n"
+
+            init(hand call: Swift.String, shim: Swift.Bool = false, trait: Swift.Bool = false) throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-hand-counts-tests", key: "", suffix: "")
                 root = File.Directory(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-hand-counts-tests-"))
                 let upstream = File.Path("\(root.path)/upstream")
@@ -39,12 +41,14 @@
                 }
                 let dependency = shim ? "dependencies: [\"Core Shims\"], " : ""
                 let shimmed = shim ? ", .target(name: \"Core Shims\", path: \"Sources/Core Shims\")" : ""
+                let traits = trait ? "traits: [.trait(name: \"Extra\")], " : ""
                 let manifest = """
                     // swift-tools-version: 6.2
                     import PackageDescription
                     let package = Package(
                         name: "core",
                         products: [.library(name: "Core", targets: ["Core"])],
+                        \(traits)
                         targets: [.target(name: "Core", \(dependency)swiftSettings: [.enableUpcomingFeature("ExistentialAny")])\(shimmed)]
                     )
 
@@ -65,7 +69,7 @@
                     """
                 try Files.write(manifest, to: "Package.swift", in: upstream)
                 try Files.write(".build/\n", to: ".gitignore", in: upstream)
-                try Files.write(Self.source(shim: shim), to: "Sources/Core/Core.swift", in: upstream)
+                try Files.write(Self.source(shim: shim) + (trait ? Self.gated : ""), to: "Sources/Core/Core.swift", in: upstream)
                 try Files.write(hand, to: "\(Self.folder)/Core Allocations Tests.swift", in: upstream)
                 try Files.commit("start", at: upstream)
                 try Files.run(["clone", "--quiet", "\(upstream)", "\(checkout)"], at: File.Path("\(root.path)"))
@@ -118,6 +122,14 @@
             #expect(broken.notes.isEmpty)
             #expect(broken.failing.count == 1)
             #expect(broken.failing.first?.contains("has no member 'one'") == true)
+        }
+
+        @Test func `a count of what a trait adds compiles though the build left the trait off`() async throws {
+            let fixture = try Fixture(hand: "Core.two()", trait: true)
+            defer { try? fixture.root.delete.recursive() }
+            try Files.write(Fixture.source + Fixture.gated + "public enum More {}\n", to: "Sources/Core/Core.swift", in: fixture.checkout)
+            try fixture.build()
+            #expect(await fixture.measure() == .init())
         }
 
         @Test func `a change to a package whose count was broken before is a note`() async throws {

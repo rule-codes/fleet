@@ -26,10 +26,18 @@
             }
         }
 
-        private func targets() throws(Fleet::Fleet.Error) -> [Target] {
-            let manifest = Fleet::Fleet.Counted.Manifest(
+        private func manifest() throws(Fleet::Fleet.Error) -> Fleet::Fleet.Counted.Manifest {
+            Fleet::Fleet.Counted.Manifest(
                 try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(root)/Package.swift"))
             )
+        }
+
+        func declaresTraits() throws(Fleet::Fleet.Error) -> Swift.Bool {
+            try !manifest().traits.isEmpty
+        }
+
+        private func targets() throws(Fleet::Fleet.Error) -> [Target] {
+            let manifest = try manifest()
             let libraries = manifest.libraries
             let own =
                 libraries.map { (target: $0.target, folder: $0.path.description) }
@@ -205,7 +213,7 @@
         func compiled(_ target: Target) async throws(Fleet::Fleet.Error) -> [Error] {
             guard let before = try targets().first(where: { $0.name == target.name }) else { return [] }
             for use in before.uses {
-                let build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", root, "--target", use.target])
+                let build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", root, "--target", use.target, "--enable-all-traits"])
                 guard build.code == 0 else { throw .process("\(use.target) does not build there: \((build.err + build.out).suffix(400))") }
             }
             return try await errors(of: before, in: try await built())

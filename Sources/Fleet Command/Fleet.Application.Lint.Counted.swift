@@ -43,7 +43,8 @@
                     )
                     continue
                 }
-                let errors = try await checkout.errors(of: target, in: built)
+                var errors = try await checkout.errors(of: target, in: built)
+                if !errors.isEmpty, try checkout.declaresTraits() { errors = try await checkout.compiled(target) }
                 guard !errors.isEmpty else { continue }
                 if let missing = errors.first(where: { $0.message.hasPrefix("no such module ") }) {
                     result.notes.append("\(subject): those of \(target.name) were not compiled: \(missing.message)")

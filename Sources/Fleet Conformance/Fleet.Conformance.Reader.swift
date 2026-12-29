@@ -42,13 +42,7 @@
                 written: Swift.String
             ) {
                 let full = (scopes.isEmpty ? "" : nesting + ".") + name
-                let parameters: [Swift.String]? =
-                    generics.map { clause in
-                        clause.parameters.contains { $0.specifier != nil } ? nil : clause.parameters.map(\.name.text)
-                    } ?? []
-                reading.shapes[Fleet.Conformance.key(full)] = parameters
-                reading.requirements[Fleet.Conformance.key(full)] = Self.requirements(generics, where: clause)
-                reading.constraints[Fleet.Conformance.key(full)] = Self.constraints(generics, where: clause)
+                let parameters = remember(full, generics: generics, where: clause)
                 reading.stored.append(Self.stored(Fleet.Conformance.key(full), in: members))
                 let enclosing = scopes.last
                 let marked = Self.has(modifiers, ["public", "open"])
@@ -77,6 +71,21 @@
                         written: sendable ? [written] : []
                     )
                 )
+            }
+
+            func remember(
+                _ full: Swift.String,
+                generics: GenericParameterClauseSyntax?,
+                where clause: GenericWhereClauseSyntax?
+            ) -> [Swift.String]? {
+                let parameters: [Swift.String]? =
+                    generics.map { clause in
+                        clause.parameters.contains { $0.specifier != nil } ? nil : clause.parameters.map(\.name.text)
+                    } ?? []
+                reading.shapes[Fleet.Conformance.key(full)] = parameters
+                reading.requirements[Fleet.Conformance.key(full)] = Self.requirements(generics, where: clause)
+                reading.constraints[Fleet.Conformance.key(full)] = Self.constraints(generics, where: clause)
+                return parameters
             }
 
             override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
@@ -113,12 +122,16 @@
 
             override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
                 let full = (scopes.isEmpty ? "" : nesting + ".") + node.name.text
-                reading.shapes[Fleet.Conformance.key(full)] = node.genericParameterClause.map { $0.parameters.map(\.name.text) } ?? []
+                _ = remember(full, generics: node.genericParameterClause, where: node.genericWhereClause)
                 if node.genericParameterClause == nil { reading.classes[Fleet.Conformance.key(full)] = full }
                 return .skipChildren
             }
 
-            override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+            override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind {
+                let full = (scopes.isEmpty ? "" : nesting + ".") + node.name.text
+                _ = remember(full, generics: node.genericParameterClause, where: node.genericWhereClause)
+                return .skipChildren
+            }
             override func visit(_ node: ProtocolDeclSyntax) -> SyntaxVisitorContinueKind {
                 reading.protocols.insert(Fleet.Conformance.key((scopes.isEmpty ? "" : nesting + ".") + node.name.text))
                 return .skipChildren

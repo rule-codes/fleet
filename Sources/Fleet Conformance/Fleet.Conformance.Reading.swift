@@ -115,7 +115,8 @@
                 for (index, name) in shape.enumerated() {
                     let required = requirements[key].map { $0.dropFirst(index).prefix(1).joined() } ?? ""
                     let met = required.split(separator: "&").map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
-                    guard protocols.isDisjoint(with: met.map(Fleet.Conformance.key)) else { return nil }
+                    let own = Swift.Set(met.map(Fleet.Conformance.key)).intersection(protocols)
+                    guard own.isEmpty || !conformers.contains(where: { own.isSubset(of: $0.protocols) }) else { return nil }
                     parameters.append("\(name): " + (met.filter { !$0.isEmpty } + ["Swift.Sendable", "Swift.Hashable"]).joined(separator: " & "))
                 }
                 constraints += self.constraints[key] ?? []

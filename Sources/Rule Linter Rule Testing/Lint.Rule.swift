@@ -29,7 +29,8 @@
                 !components.contains(where: { $0.hasPrefix(".") })
             else { return [] }
             if let test = Manifest.Test(source), `Testing Outline`(of: source.tree).keepsForm(named: test.stem) { return [] }
-            return TestingUntimedTestVisitor(in: source.tree).untimed()
+            let isCounted = zip(components, components.dropFirst()).contains { $0 == "Tests" && $1 == "Allocations" }
+            return TestingUntimedTestVisitor(in: source.tree, limited: isCounted ? [["Allocations"]] : []).untimed()
         }
     }
 #endif

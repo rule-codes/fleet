@@ -76,7 +76,7 @@
             first.merge(second)
             #expect(first.subjects.map(\.name) == ["A", "H"])
             #expect(first.shapes == ["A": ["B"], "F": [], "H": [], "P": [], "R": []])
-            #expect(first.requirements == ["A": ["Hashable"], "H": []])
+            #expect(first.requirements == ["A": ["Hashable"], "F": [], "H": [], "P": [], "R": []])
             #expect(first.classes == ["F": "F", "P": "P", "R": "R"])
             #expect(first.stored.map(\.owner) == ["A", "H", "A"])
             #expect(first.marked == ["A": ["c", "m"]])

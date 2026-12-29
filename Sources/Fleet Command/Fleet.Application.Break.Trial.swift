@@ -315,6 +315,7 @@
             in copy: Swift.String,
             _ configuration: Fleet.Application.Test.Limits.Configuration
         ) async throws(Fleet::Fleet.Error) -> Judged {
+            let kept = try await Fleet.Application.Break.Kept(copy)
             let runners = try await steady(try runners(in: copy, configuration), in: copy, configuration)
             let start = Swift.ContinuousClock.now
             let longest = runners.map(\.seconds).reduce(Fleet::Fleet.Limits.runaway, Swift.max)
@@ -340,6 +341,19 @@
                 }
                 processor += run.processor
                 verdicts[entry.key] = run.verdict
+            }
+            guard try await !kept.isWhole() else { return (verdicts, processor, runners.flatMap(\.skipped)) }
+            let damaged = try await Self.run(nil, runners, seconds: longest, clock: Self.clock(beside: longest), times: "\(copy)/times")
+            processor += damaged.processor
+            try await kept.restore()
+            if damaged.verdict != .unnoticed {
+                Console.Output.error("rule codes break: a break made a test change the files of the \(configuration.rawValue) copy; each noticed break is tried again, one at a time, in a whole copy\n")
+                for entry in ordered where verdicts[entry.key] != .unnoticed {
+                    let run = try await Self.run(entry.key, runners, seconds: seconds, clock: clock, times: "\(copy)/times-\(entry.key)")
+                    processor += run.processor
+                    verdicts[entry.key] = run.verdict
+                    if try await !kept.isWhole() { try await kept.restore() }
+                }
             }
             return (verdicts, processor, runners.flatMap(\.skipped))
         }

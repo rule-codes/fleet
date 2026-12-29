@@ -402,6 +402,23 @@
         }
 
         @Test
+        func `a break that makes a test change the files of the copy decides nothing about another`() async throws {
+            let scene = try await Self.scene(
+                runner: """
+                    file="Tests/Kit Tests/A.swift"
+                    [ "$RULE_BREAK" != 0 ] || { echo damaged > "$file"; exit 1; }
+                    [ "$RULE_BREAK" != 1 ] || for round in {1..30}; do ! grep -q damaged "$file" || break; sleep 0.1; done
+                    ! grep -q damaged "$file"
+                    """
+            )
+            defer { scene.remove() }
+            let (lines, said) = try await Self.run(.init(), in: scene, exits: 0)
+            #expect(lines.last?.hasPrefix("2 breaks: 0 refused by the compiler, 1 noticed, 0 stopped by a limit, 1 unnoticed, ") == true, "\(lines)")
+            #expect(said.contains("a break made a test change the files of the release copy"))
+            #expect(Fleet.CI.Command.text(atPath: "\(scene.checkout)/.build/break/kit/Tests/Kit Tests/A.swift") == "import Kit\n")
+        }
+
+        @Test
         func `a package that cannot be copied is said to be`() async throws {
             let scene = try await Self.scene(runner: "exit 0")
             defer { scene.remove() }

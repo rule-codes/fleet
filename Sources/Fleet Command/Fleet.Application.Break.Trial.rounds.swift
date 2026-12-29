@@ -55,6 +55,16 @@
                 + "\(rounds.count) runs with nothing broken and one for each change follow, four at a time"
         }
 
+        func limited(
+            _ runners: [Runner],
+            in copy: Swift.String,
+            _ configuration: Fleet.Application.Test.Limits.Configuration
+        ) async throws(Fleet::Fleet.Error) -> [Runner] {
+            var limited: [Runner] = []
+            for runner in runners { limited.append(try await Self.measured(runner, in: copy, configuration)) }
+            return limited
+        }
+
         func steady(
             _ runners: [Runner],
             in copy: Swift.String,
@@ -62,9 +72,8 @@
         ) async throws(Fleet::Fleet.Error) -> [Runner] {
             var steady: [Runner] = []
             for runner in runners {
-                var measured = try await Self.measured(runner, in: copy, configuration)
+                var measured = runner
                 if let notice = Self.notice(measured, configuration) { Console.Output.error("\(notice)\n") }
-                let runner = measured
                 let root = root
                 let runs: [Swift.Result<Swift.Set<Fleet::Fleet.Limits.Test>, Fleet::Fleet.Error>] = await Async.Fanout(jobs: 4)
                     .map(Swift.Array(Self.rounds)) { round in

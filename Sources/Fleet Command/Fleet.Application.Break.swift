@@ -1,6 +1,7 @@
 #if Command
     package import Command
     import Console
+    import JSON
     import Process
     import Process_Current
     import Product_Macro
@@ -51,7 +52,9 @@
                     \(Trial.longest) seconds, one after another, is not measured. Each run has a fifth of the memory of the machine, unless the tests need more with nothing broken. What a run started \
                     and left behind is ended with it: each process of its session or with its mark in the environment. A break that no test noticed is tried again in a debug build, \
                     where the tests under #if DEBUG and the asserts of the code exist; only what no test notices there either \
-                    counts as unnoticed. Each break that no test notices is printed as unnoticed, \
+                    counts as unnoticed. The debug build is made, and its tests run once with nothing broken, before the first break is tried, \
+                    so a package that is too slow there is refused at once. Where the debug build fails later, the breaks that no test noticed in the \
+                    release build are printed as not tried in debug. Each break that no test notices is printed as unnoticed, \
                     with its file, line and change. Not broken are default arguments, macros, code inside a closure's \
                     return, a value whose type has no plain default, assert (a release build has none), reserveCapacity with the values that only feed it, a condition that decides nothing else and a \
                     reserve function of the package that does nothing else (they change only the speed), a value that is read only for the debugDescription of an error, also through a private function that puts it there, the text an error writes in \
@@ -80,7 +83,7 @@
 
                     --bodies breaks whole bodies instead: each function that ran returns a default, or at once. --unrun \
                     stops after the unrun code. --json prints one JSON object per line, processor time in milliseconds. The findings do not change the exit status: it is 0, or 2 \
-                    when the package could not be measured.
+                    when the package could not be measured; the last object of --json then has the state unmeasured and the reason.
                     """
             )
         }
@@ -150,8 +153,10 @@
                     var outcome = try await trial.tried(regions.all)
                     outcome.judged = outcome.judged.joined(stretches.judged)
                     trial.show(outcome, json: json)
+                    if let failure = outcome.failure { throw failure }
                 }
             } catch {
+                if json { print(JSON.object([("state", .string("unmeasured")), ("reason", .string("\(error)"))]).serialize()) }
                 Console.Output.error("rule codes break: \(error)\n")
                 Process.Exit.normal(2)
             }

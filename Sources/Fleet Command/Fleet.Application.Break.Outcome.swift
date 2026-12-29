@@ -7,6 +7,8 @@
     extension Fleet.Application.Break {
         struct Outcome {
             var unnoticed: [Fleet::Fleet.Break] = []
+            var untried: [Fleet::Fleet.Break] = []
+            var failure: Fleet::Fleet.Error? = nil
             var reasoned: [(Fleet::Fleet.Break, Swift.String)] = []
             var judged = Fleet::Fleet.Reason.Judged([], at: [])
             var unsteady: [(Fleet::Fleet.Limits.Test, Fleet.Application.Test.Limits.Configuration)] = []

@@ -195,20 +195,26 @@
             outcome.building = release.processor
             outcome.refused = release.refused.sorted().compactMap { left.removeValue(forKey: $0) }
             outcome.tried = left.count
-            let first = try await judged(left, in: copy, .release)
+            guard !left.isEmpty else { return outcome }
+            let debug = try await built(left, read, in: copy, .debug)
+            outcome.debug.builds = debug.builds
+            outcome.debug.building = debug.processor
+            let ready = try await limited(try runners(in: copy, .debug), in: copy, .debug)
+            let first = try await judged(left, try await limited(try runners(in: copy, .release), in: copy, .release), in: copy, .release)
             outcome.running = first.processor
             outcome.unsteady = first.unsteady.map { ($0, .release) }
             let missed = left.filter { first.verdicts[$0.key] == .unnoticed }
             var verdicts = first.verdicts
             if !missed.isEmpty {
-                let debug = try await built(missed, read, in: copy, .debug)
-                outcome.debug.builds = debug.builds
-                outcome.debug.building = debug.processor
-                let second = try await judged(missed.filter { !debug.refused.contains($0.key) }, in: copy, .debug)
-                outcome.debug.running = second.processor
-                outcome.unsteady += second.unsteady.map { ($0, .debug) }
-                outcome.debug.noticed = second.verdicts.count { $0.value != .unnoticed }
-                verdicts.merge(second.verdicts) { $1 }
+                do throws(Fleet::Fleet.Error) {
+                    let second = try await judged(missed.filter { !debug.refused.contains($0.key) }, ready, in: copy, .debug)
+                    outcome.debug.running = second.processor
+                    outcome.unsteady += second.unsteady.map { ($0, .debug) }
+                    outcome.debug.noticed = second.verdicts.count { $0.value != .unnoticed }
+                    verdicts.merge(second.verdicts) { $1 }
+                } catch {
+                    outcome.failure = error
+                }
             }
             for (number, candidate) in left.sorted(by: { $0.key < $1.key }) {
                 switch verdicts[number] {
@@ -218,6 +224,8 @@
                 case .unnoticed, nil:
                     if let reason = outcome.judged.reason(at: candidate.place) {
                         outcome.reasoned.append((candidate, reason.text))
+                    } else if outcome.failure != nil {
+                        outcome.untried.append(candidate)
                     } else {
                         outcome.unnoticed.append(candidate)
                     }
@@ -312,11 +320,12 @@
 
         private func judged(
             _ breaks: [Swift.Int: Fleet::Fleet.Break],
+            _ limited: [Runner],
             in copy: Swift.String,
             _ configuration: Fleet.Application.Test.Limits.Configuration
         ) async throws(Fleet::Fleet.Error) -> Judged {
             let kept = try await Fleet.Application.Break.Kept(copy)
-            let runners = try await steady(try runners(in: copy, configuration), in: copy, configuration)
+            let runners = try await steady(limited, in: copy, configuration)
             let start = Swift.ContinuousClock.now
             let longest = runners.map(\.seconds).reduce(Fleet::Fleet.Limits.runaway, Swift.max)
             let whole = try await Self.run(nil, runners, seconds: longest, clock: Self.clock(beside: longest), times: "\(copy)/times")
@@ -452,7 +461,7 @@
         }
 
         func show(_ outcome: Fleet.Application.Break.Outcome, json: Swift.Bool) {
-            for (state, breaks) in [("unnoticed", outcome.unnoticed), ("refused", json ? outcome.refused : [])] {
+            for (state, breaks) in [("unnoticed", outcome.unnoticed), ("not tried in debug", outcome.untried), ("refused", json ? outcome.refused : [])] {
                 for found in breaks {
                     if json {
                         print(
@@ -502,13 +511,17 @@
                         ("noticed in debug", .number(outcome.debug.noticed)), ("debug builds", .number(outcome.debug.builds)),
                         ("debug build processor", .number(outcome.debug.building.milliseconds)),
                         ("debug run processor", .number(outcome.debug.running.milliseconds)),
+                        ("not tried in debug", .number(outcome.untried.count)),
                     ]).serialize()
                 )
             } else {
                 tell(
                     "\(outcome.breaks) breaks: \(outcome.refused.count) refused by the compiler, \(outcome.noticed) noticed, \(outcome.stopped) stopped by a limit, \(outcome.unnoticed.count) unnoticed, \(outcome.reasoned.count) with a reason that counts; \(outcome.builds) builds used \(outcome.building.spelled) of processor time, the runs \(outcome.running.spelled); \(outcome.debug.noticed) were noticed only in a debug build, which used \((outcome.debug.building + outcome.debug.running).spelled)"
                 )
-                if changes != nil { for line in Self.pushed(outcome.unnoticed) { print(line) } }
+                if !outcome.untried.isEmpty {
+                    tell("\(outcome.untried.count) more were noticed by no test in the release build and not tried in a debug build")
+                }
+                if changes != nil, outcome.failure == nil { for line in Self.pushed(outcome.unnoticed) { print(line) } }
             }
         }
     }

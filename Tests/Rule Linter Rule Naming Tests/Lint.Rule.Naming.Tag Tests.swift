@@ -85,6 +85,13 @@
         }
 
         @Test
+        func `empty struct with an attribute that adds no member is flagged`() {
+            let source = "@available(*, deprecated) struct CardinalTag {}"
+            let findings = `Lint.Rule Tests`.`tag suffix Tests`.findings(in: source)
+            #expect(findings.count == 1)
+        }
+
+        @Test
         func `nested phantom tag inside type is flagged`() {
             let source = """
                 enum Outer {
@@ -134,6 +141,37 @@
             let source = """
                 struct Cardinal {}
                 struct Millimeter {}
+                """
+            let findings = `Lint.Rule Tests`.`tag suffix Tests`.findings(in: source)
+            #expect(findings.isEmpty)
+        }
+
+        @Test
+        func `struct carrying the Interface macro is NOT flagged`() {
+            let source = """
+                @Interface(.concrete)
+                public struct ContextualTag: Sendable {}
+                """
+            let findings = `Lint.Rule Tests`.`tag suffix Tests`.findings(in: source)
+            #expect(findings.isEmpty)
+        }
+
+        @Test
+        func `struct carrying the qualified Interface macro is NOT flagged`() {
+            let source = "@Interfaces.Interface struct ContextualTag {}"
+            let findings = `Lint.Rule Tests`.`tag suffix Tests`.findings(in: source)
+            #expect(findings.isEmpty)
+        }
+
+        @Test
+        func `struct or enum declaring a nested protocol is NOT flagged`() {
+            let source = """
+                struct ContextualTag {
+                    protocol Interface {}
+                }
+                enum PriceTag {
+                    protocol Interface {}
+                }
                 """
             let findings = `Lint.Rule Tests`.`tag suffix Tests`.findings(in: source)
             #expect(findings.isEmpty)

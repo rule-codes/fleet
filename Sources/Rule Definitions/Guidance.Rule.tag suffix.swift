@@ -13,7 +13,7 @@
                 applies: .always,
                 check: .detector(
                     sees: "a struct without stored instance properties, or an enum without cases, whose name ends in `Tag`; a type named "
-                        + "`Tag` is passed over",
+                        + "`Tag`, one that carries `@Interface` and one that declares a nested protocol are passed over",
                     repair: .cheap
                 ),
                 examples: [

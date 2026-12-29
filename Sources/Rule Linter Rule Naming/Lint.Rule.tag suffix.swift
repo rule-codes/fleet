@@ -15,9 +15,13 @@
         var matches: [Lint.Rule.Site] = []
         Lint.Syntax.walk(in: tree) { node in
             let name: TokenSyntax? =
-                if let decl = node.as(StructDeclSyntax.self), !namingHasStoredInstanceProperty(decl.memberBlock) {
+                if let decl = node.as(StructDeclSyntax.self), !namingHasStoredInstanceProperty(decl.memberBlock),
+                    namingCanBePhantomTag(decl.attributes, decl.memberBlock)
+                {
                     decl.name
-                } else if let decl = node.as(EnumDeclSyntax.self), !namingHasEnumCase(decl.memberBlock) {
+                } else if let decl = node.as(EnumDeclSyntax.self), !namingHasEnumCase(decl.memberBlock),
+                    namingCanBePhantomTag(decl.attributes, decl.memberBlock)
+                {
                     decl.name
                 } else {
                     nil
@@ -28,5 +32,10 @@
             return .visitChildren
         }
         return matches
+    }
+
+    private func namingCanBePhantomTag(_ attributes: AttributeListSyntax, _ block: MemberBlockSyntax) -> Swift::Bool {
+        !Naming.hasAttribute(attributes, named: "Interface")
+            && !block.members.contains { $0.decl.is(ProtocolDeclSyntax.self) }
     }
 #endif

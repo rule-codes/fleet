@@ -50,7 +50,8 @@
                     line("        @Testing::Test", owner: call.test)
                     line("        func `\(call.test)`() {", owner: call.test)
                     for setup in call.setup { line("            \(written(setup))", owner: call.test) }
-                    let bound = call.forwarded.map { "within: { Benchmark.consume(\(written($0))) }" } ?? "expected: \(call.expected)"
+                    let more = call.allowed == 0 ? "" : ", allowing: \(call.allowed)"
+                    let bound = call.forwarded.map { "within: { Benchmark.consume(\(written($0))) }\(more)" } ?? "expected: \(call.expected)"
                     line("            Self.record(\"\(call.test)\", \(bound)) { Benchmark.consume(\(written(call.expression))) }", owner: call.test)
                     line("        }", owner: call.test)
                 }
@@ -267,11 +268,15 @@
                         Self.report(call, expected: expected, count: Self.awaited(call, body))
                     }
 
+                    /// Answers what `make` makes, from a function the optimizer does not inline into the count.
+                    @inline(never)
+                    static func apart<Value>(_ make: () -> Value) -> Value { make() }
+
                     /// Counts an async `body` that forwards to `forwarded`, and expects no more than that call makes, counted
-                    /// the same way just before it. Both start on a task whose stack was made deep first: a call that starts
+                    /// the same way just before it, and `allowing` more. Both start on a task whose stack was made deep first: a call that starts
                     /// deeper on a task's stack can need one more piece of it, which is no allocation of the call.
-                    static func record(_ call: Swift.String, within forwarded: () async -> Swift.Void, _ body: () async -> Swift.Void) {
-                        let expected = Self.awaited(call, forwarded, isDeep: true)
+                    static func record(_ call: Swift.String, within forwarded: () async -> Swift.Void, allowing: Swift.UInt = 0, _ body: () async -> Swift.Void) {
+                        let expected = Self.awaited(call, forwarded, isDeep: true) + allowing
                         let count = Self.awaited(call, body, isDeep: true)
                         Self.report(call, expected: expected, count: count)
                     }

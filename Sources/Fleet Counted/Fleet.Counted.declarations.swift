@@ -199,7 +199,7 @@
                 [.instanceFunction, .instanceProperty, .instanceSubscript].contains(declaration.kind)
                 && scopes.last?.isNonisolated != true
                 && node.asProtocol((any WithModifiersSyntax).self).map { !Self.has($0.modifiers, "nonisolated") } == true
-            if declaration.kind == .instanceFunction, declaration.isAsync {
+            if declaration.kind == .instanceFunction {
                 declaration.forward = node.as(FunctionDeclSyntax.self).flatMap(Fleet.Counted.Forward.Reader.forward(of:))
             }
             found.append(declaration)

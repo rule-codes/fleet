@@ -248,6 +248,7 @@
                 }
                 return type
             }
+            if name == "sleep", awaits(arguments, labels, facts) { return type }
             guard Fleet.Trap.Standard.total.contains(name) else {
                 if !node.implicit { add(.unseen, node, "the standard library records no precondition") }
                 return type

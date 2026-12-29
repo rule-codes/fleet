@@ -135,6 +135,7 @@
             if let key = key(node, facts), let known = facts.ranges[key] {
                 return Fleet.Trap.Interval.of(type: node.type).map { known.clipped($0) } ?? known
             }
+            if node.kind == "member_ref_expr", reference.usr.hasPrefix("s:s8DurationV10components"), let base = node["base"] { components(node, base, &facts) }
             if node.kind == "member_ref_expr", let property = property(node, reference.name, reference.usr) { return property }
             return interval(node, facts)
         }

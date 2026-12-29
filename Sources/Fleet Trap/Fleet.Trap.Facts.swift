@@ -11,6 +11,7 @@
             var fresh: Swift.Set<Swift.String> = []
             var open: [Swift.String: Swift.String] = [:]
             var made: [Swift.String: Fleet.Trap.Node] = [:]
+            var near: Swift.Set<Swift.String> = []
             var limits: [Swift.String: Fleet.Trap.Limit] = [:]
             var reaches: [Swift.String: Fleet.Trap.Reach] = [:]
             var path: Swift.Set<Swift.String>? = []
@@ -59,6 +60,7 @@
 
         mutating func shadow(_ names: Swift.Set<Swift.String>) {
             touched.formUnion(names)
+            near.subtract(names)
             for name in names {
                 open[name] = nil
                 reaches[name] = nil

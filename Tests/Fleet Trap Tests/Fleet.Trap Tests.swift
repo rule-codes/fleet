@@ -993,6 +993,54 @@
             #expect(Fleet.Trap.Source.own(try Fleet.Trap.Node.read(deep)) == "x")
         }
 
+        @Test func `the seconds of a duration are a place unless they are seen to fit`() throws {
+            let split = try Self.split(
+                """
+                public func f(_ d: Duration) -> Int64 { d.components.seconds }
+                public func g(_ n: Int32) -> Int64 { Duration.seconds(n).components.seconds }
+                public func h(_ d: Duration) -> Int64 { d < .seconds(5) && d > .zero ? d.components.seconds : 0 }
+                public func k(_ d: Duration) -> Double { d / Duration.zero }
+                public func m(_ a: [Duration]) -> Int64 { a.reduce(.zero) { Swift.max($0, $1) }.components.seconds }
+                """
+            )
+            #expect(split.findings == ["conversion d.components"])
+            #expect(split.undecided == ["conversion a.reduce(.zero) { Swift.max($0, $1) }.components"])
+        }
+
+        @Test func `a wait for a time seen to be short is no place, and for any other it is`() throws {
+            let places = try Self.places(
+                """
+                public func f(_ c: ContinuousClock, _ s: SuspendingClock, _ d: Duration) async throws {
+                    for n in 1...5 { try await c.sleep(for: .seconds(n * 2)) }
+                    try await s.sleep(for: .milliseconds(20), tolerance: .milliseconds(1))
+                    try await c.sleep(until: c.now + .seconds(3), tolerance: nil)
+                    let end = s.now.advanced(by: .seconds(3))
+                    try await s.sleep(until: end, tolerance: nil)
+                    try await Task.sleep(for: .seconds(1))
+                    try await Task.sleep(until: .now + .seconds(1), clock: .continuous)
+                    try await c.sleep(for: d)
+                    try await s.sleep(for: .seconds(1), tolerance: d)
+                    try await c.sleep(until: c.now + d, tolerance: nil)
+                    try await s.sleep(until: s.now.advanced(by: d), tolerance: nil)
+                    try await Task.sleep(for: d)
+                    try await Task.sleep(until: .now + d, clock: .continuous)
+                    try await Task.sleep(for: .seconds(1 << 40))
+                }
+                public func g(_ c: some Clock<Duration>, _ d: Duration) async throws {
+                    try await c.sleep(for: .seconds(2))
+                    try await c.sleep(for: d)
+                }
+                """
+            )
+            #expect(
+                places.filter { $0.contains("sleep") } == [
+                    "unseen c.sleep(for: d)", "unseen s.sleep(for: .seconds(1), tolerance: d)", "unseen c.sleep(until: c.now + d, tolerance: nil)",
+                    "unseen s.sleep(until: s.now.advanced(by: d), tolerance: nil)", "unseen Task.sleep(for: d)",
+                    "unseen Task.sleep(until: .now + d, clock: .continuous)", "unseen Task.sleep(for: .seconds(1 << 40))", "unseen c.sleep(for: d)",
+                ]
+            )
+        }
+
         @Test func `a default argument is a value of the callee's own, and a call that names it is judged by what it names`() throws {
             let split = try Self.across(
                 """

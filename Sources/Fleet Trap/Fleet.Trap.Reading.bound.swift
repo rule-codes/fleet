@@ -445,12 +445,14 @@
                 let known = initial.map { bounds(of: $0, facts) }
                 let start = initial.flatMap { preceding($0, facts)?.start }
                 let edge = initial.map(Self.bare).flatMap { $0.kind == "member_ref_expr" ? $0.reference?.name : nil }.map { $0 == "startIndex" || $0 == "endIndex" } ?? false
+                let soon = initial.map { self.soon($0, facts) } ?? false
                 let same = initial.flatMap { edge || index.numeric($0.type) || Self.abstract($0.type) || Fleet.Trap.Interval.of(type: $0.type) != nil ? key($0, facts) : nil }
                 facts.forget([name], fresh: true)
                 facts.shadow([name])
                 if let initial, !changing.contains(name), Self.plain(initial), !Fleet.Trap.Facts.uses(initial, name) { facts.made[name] = initial }
                 if let values { facts.ranges[name] = values }
                 guard let initial else { continue }
+                if soon, !changing.contains(name) { facts.near.insert(name) }
                 if let known { take(known, for: name, &facts) }
                 if let start, !start.hasPrefix("\(name).") { facts.set(start, atMost: name) }
                 if let same, Swift.Int128(same) == nil, same != name, !same.hasPrefix("\(name)."), !same.contains("+"), !same.contains("-") {

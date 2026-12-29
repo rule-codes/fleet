@@ -65,12 +65,14 @@
             return limited
         }
 
+        typealias Steady = (runners: [Runner], switched: [Fleet::Fleet.Limits.Test])
+
         func steady(
             _ runners: [Runner],
             in copy: Swift.String,
             _ configuration: Fleet.Application.Test.Limits.Configuration
-        ) async throws(Fleet::Fleet.Error) -> [Runner] {
-            var steady: [Runner] = []
+        ) async throws(Fleet::Fleet.Error) -> Steady {
+            var steady: Steady = ([], [])
             for runner in runners {
                 var measured = runner
                 if let notice = Self.notice(measured, configuration) { Console.Output.error("\(notice)\n") }
@@ -91,13 +93,39 @@
                     }
                 }
                 let counts = Swift.Dictionary(grouping: failures) { $0 }.mapValues(\.count)
-                if let broken = counts.first(where: { $0.value == Self.rounds.count })?.key {
-                    throw .unmeasured("the test \(broken.name) fails in the \(configuration.rawValue) copy with every break switched off")
+                let always = Swift.Set(counts.filter { $0.value == Self.rounds.count }.keys)
+                if !always.isEmpty {
+                    let broken = try await failing(always, of: runner, configuration)
+                    if let test = broken.min(by: { $0.id < $1.id }) {
+                        throw .unmeasured("the test \(test.name) fails in the \(configuration.rawValue) copy with every break switched off, and in a build without the switches")
+                    }
+                    steady.switched += always.sorted { $0.id < $1.id }
                 }
                 measured.skipped = counts.keys.sorted { $0.id < $1.id }
-                steady.append(measured)
+                steady.runners.append(measured)
             }
             return steady
+        }
+
+        private func failing(
+            _ tests: Swift.Set<Fleet::Fleet.Limits.Test>,
+            of runner: Runner,
+            _ configuration: Fleet.Application.Test.Limits.Configuration
+        ) async throws(Fleet::Fleet.Error) -> Swift.Set<Fleet::Fleet.Limits.Test> {
+            let plain = "\(copy).plain"
+            try await prepare(plain, isSwitched: false)
+            let compiled = try await compile(plain, configuration)
+            guard compiled.code == 0 else { throw .unmeasured("the package without the breaks does not build in \(configuration.rawValue):\n\(Self.tail(compiled.output))") }
+            let name = Fleet.Application.Allocations.basename(runner.path)
+            guard var same = try runners(in: plain, configuration).first(where: { Fleet.Application.Allocations.basename($0.path) == name }) else {
+                throw .unmeasured("the build without the breaks wrote no test runner \(name)")
+            }
+            (same.seconds, same.capped) = (runner.seconds, runner.capped)
+            var failing = tests
+            for round in 0..<3 where !failing.isEmpty {
+                failing.formIntersection(try await Self.failed(same, root: root, events: "\(plain)/events-\(round)"))
+            }
+            return failing
         }
 
         private static func failed(

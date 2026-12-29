@@ -309,6 +309,24 @@
             #expect(said.contains("the test broken() fails in the release copy with every break switched off"), "\(said)")
         }
 
+        @Test(arguments: [false, true])
+        func `a test that fails only with the switches of the breaks is named and left out, and the breaks are tried`(json: Swift.Bool) async throws {
+            let scene = try await Self.scene(
+                runner: Self.failing(["fast()"], where: "[[ $0 != *kit.plain* ]]") + "\ncase \"$*\" in *fast*) [ \"$RULE_BREAK\" != 0 ] ;; *) [[ $0 == *kit.plain* ]] ;; esac"
+            )
+            defer { scene.remove() }
+            let lines = try await Self.run(.init(json: json), in: scene, exits: 0).lines
+            let line =
+                json
+                ? #"{"state":"test of the plain build","test":"Kit_Tests.fast()/A.swift:1:1","build":"release"}"#
+                : "test of the plain build\tfast()\tpasses in the release build of the package and fails with the switches of the breaks in it; it was left out"
+            #expect(lines.contains(line), "\(lines)")
+            #expect(lines.last?.hasPrefix(json ? #"{"breaks":2,"refused":0,"tried":2,"noticed":1,"# : "2 breaks: 0 refused by the compiler, 1 noticed, ") == true, "\(lines)")
+            let plain = "\(scene.checkout)/.build/break/kit.plain"
+            #expect(Fleet.CI.Command.text(atPath: "\(plain)/Sources/Kit/Kit.swift") == Self.source)
+            #expect(Fleet.CI.Command.text(atPath: "\(plain)/Sources/Kit/\(Fleet::Fleet.Break.Switch.file)") == nil)
+        }
+
         @Test
         func `in JSON a reason stands beside the gap it covers`() async throws {
             let scene = try await Self.scene(runner: "exit 0")
@@ -370,7 +388,7 @@
                 try Fleet.Application.Compose.make("\(scene.checkout)/.build")
                 let trial = try Trial(root: scene.checkout, build: "\(scene.checkout)/.build", bodies: false)
                 let limited = try await trial.limited([("\(scene.root)/bin/runner", scene.checkout, [], 900, false)], in: "\(scene.checkout)/.build", .release)
-                let steady = try await trial.steady(limited, in: "\(scene.checkout)/.build", .release)
+                let steady = try await trial.steady(limited, in: "\(scene.checkout)/.build", .release).runners
                 #expect(steady.map(\.seconds) == [900] && steady[0].skipped.isEmpty && steady[0].capped)
             }
             let said = Swift.String(decoding: try #require(ended).standardErrorContent, as: Swift.UTF8.self)

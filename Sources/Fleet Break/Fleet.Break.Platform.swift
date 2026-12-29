@@ -9,11 +9,13 @@
             let system: Swift.String
             let architecture: Swift.String
             let flags: [Swift.String: Swift.Bool]
+            let named: Swift.Set<Swift.String>?
 
-            package init(system: Swift.String, architecture: Swift.String, flags: [Swift.String: Swift.Bool] = [:]) {
+            package init(system: Swift.String, architecture: Swift.String, flags: [Swift.String: Swift.Bool] = [:], named: Swift.Set<Swift.String>? = nil) {
                 self.system = system
                 self.architecture = architecture
                 self.flags = flags
+                self.named = named
             }
         }
     }
@@ -26,6 +28,12 @@
         #endif
 
         package init() { self.init(system: "Linux") }
+
+        package init(manifest: Swift.String) {
+            let words = manifest.split { !$0.isLetter && !$0.isNumber && $0 != "_" }.map(Swift.String.init)
+            let flags = words.filter { $0.hasPrefix("D") }.map { Swift.String($0.dropFirst()) }
+            self.init(system: "Linux", architecture: Self.machine, flags: ["SWIFT_PACKAGE": true], named: Swift.Set(words + flags + ["DEBUG"]))
+        }
 
         package init(system: Swift.String, flags: [Swift.String: Swift.Bool] = [:]) { self.init(system: system, architecture: Self.machine, flags: flags) }
 
@@ -114,7 +122,10 @@
                 if sides.contains(deciding) { return deciding }
                 return sides.contains(nil) ? nil : !deciding
             }
-            if let flag = condition.as(DeclReferenceExprSyntax.self) { return flags[flag.baseName.text] }
+            if let flag = condition.as(DeclReferenceExprSyntax.self) {
+                let name = flag.baseName.text
+                return flags[name] ?? named.flatMap { $0.contains(name) ? nil : false }
+            }
             guard let call = condition.as(FunctionCallExprSyntax.self), let given = call.arguments.first?.expression.trimmedDescription else { return nil }
             switch call.calledExpression.trimmedDescription {
             case "os": return given == system

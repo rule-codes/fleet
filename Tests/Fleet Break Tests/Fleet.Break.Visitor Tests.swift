@@ -89,7 +89,12 @@
                 }
                 """
             let deleted = Self.small(text).filter { $0.hasSuffix(" deleted") }
-            #expect(deleted == ["`log($0)` deleted", "`work { start(); Swift.print(\"a\"); stop() }` deleted", "`start()` deleted", "`Swift.print(\"a\")` deleted", "`stop()` deleted", "`list.items().sort()` deleted"])
+            #expect(
+                deleted == [
+                    "`log($0)` deleted", "`work { start(); Swift.print(\"a\"); stop() }` deleted", "`start()` deleted", "`Swift.print(\"a\")` deleted", "`stop()` deleted",
+                    "`list.items().sort()` deleted",
+                ]
+            )
         }
 
         @Test func `what an attribute or a macro holds is left alone`() {

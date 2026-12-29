@@ -113,7 +113,7 @@
             part?.targets.contains { reason.place.name.hasPrefix("\($0.path)/") } ?? true
         }
 
-        private var copy: Swift.String { "\(build)/break/\(Fleet.Application.Allocations.basename(root))" }
+        var copy: Swift.String { "\(build)/break/\(Fleet.Application.Allocations.basename(root))" }
 
         func changes(since commit: Swift.String) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Break.Changes {
             func git(_ arguments: [Swift.String]) async throws(Fleet::Fleet.Error) -> Swift.String {
@@ -169,8 +169,9 @@
         func read() -> [(file: Git::Git.Path, source: Fleet::Fleet.Break.Source)] {
             let modules = Swift.Dictionary(grouping: sources) { module(of: $0.key) }
             let uses = modules.mapValues { Fleet::Fleet.Break.Uses($0.map(\.value) + tests) }
+            let platform = Fleet::Fleet.Break.Platform(manifest: manifest)
             return sources.sorted { $0.key < $1.key }.compactMap { entry in
-                Git::Git.Path(rawValue: entry.key).map { (file: $0, source: Fleet::Fleet.Break.Source(entry.value, file: $0, uses: uses[module(of: entry.key)])) }
+                Git::Git.Path(rawValue: entry.key).map { (file: $0, source: Fleet::Fleet.Break.Source(entry.value, file: $0, uses: uses[module(of: entry.key)], platform: platform)) }
             }
         }
 
@@ -204,6 +205,7 @@
             let first = try await judged(left, try await limited(try runners(in: copy, .release), in: copy, .release), in: copy, .release)
             outcome.running = first.processor
             outcome.unsteady = first.unsteady.map { ($0, .release) }
+            outcome.switched = first.switched.map { ($0, .release) }
             let missed = left.filter { first.verdicts[$0.key] == .unnoticed }
             var verdicts = first.verdicts
             if !missed.isEmpty {
@@ -211,6 +213,7 @@
                     let second = try await judged(missed.filter { !debug.refused.named.contains($0.key) && !debug.refused.beside.contains($0.key) }, ready, in: copy, .debug)
                     outcome.debug.running = second.processor
                     outcome.unsteady += second.unsteady.map { ($0, .debug) }
+                    outcome.switched += second.switched.map { ($0, .debug) }
                     outcome.debug.noticed = second.verdicts.count { $0.value != .unnoticed }
                     verdicts.merge(second.verdicts) { $1 }
                 } catch {
@@ -265,7 +268,7 @@
             }
         }
 
-        private func prepare(_ copy: Swift.String) async throws(Fleet::Fleet.Error) {
+        func prepare(_ copy: Swift.String, isSwitched: Swift.Bool = true) async throws(Fleet::Fleet.Error) {
             try Fleet.Application.Compose.make(copy)
             let script = """
                 built=$(realpath -m --relative-to="$1" "$3") || exit 1
@@ -280,7 +283,7 @@
                 let tests = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(root)/Tests/Package.swift"))
                 try Fleet.Application.Compose.write(tests + cut, at: "\(copy)/Tests/Package.swift")
             }
-            for library in libraries {
+            for library in libraries where isSwitched {
                 let directory = library.directory.dropFirst(root.count)
                 try Fleet.Application.Compose.write(Fleet::Fleet.Break.Switch.source, at: "\(copy)\(directory)/\(Fleet::Fleet.Break.Switch.file)")
             }
@@ -293,7 +296,7 @@
             }
         }
 
-        private func compile(
+        func compile(
             _ copy: Swift.String,
             _ configuration: Fleet.Application.Test.Limits.Configuration
         ) async throws(Fleet::Fleet.Error) -> (code: Swift.Int, output: Swift.String, processor: Fleet.Application.Break.Spent) {
@@ -307,7 +310,7 @@
             return (0, "", processor)
         }
 
-        private func runners(
+        func runners(
             in copy: Swift.String,
             _ configuration: Fleet.Application.Test.Limits.Configuration
         ) throws(Fleet::Fleet.Error) -> [Runner] {
@@ -327,7 +330,8 @@
             _ configuration: Fleet.Application.Test.Limits.Configuration
         ) async throws(Fleet::Fleet.Error) -> Judged {
             let kept = try await Fleet.Application.Break.Kept(copy)
-            let runners = try await steady(limited, in: copy, configuration)
+            let (runners, switched) = try await steady(limited, in: copy, configuration)
+            let unsteady = runners.flatMap(\.skipped).filter { !switched.contains($0) }
             let start = Swift.ContinuousClock.now
             let longest = runners.map(\.seconds).reduce(Fleet::Fleet.Limits.runaway, Swift.max)
             let whole = try await Self.run(nil, runners, seconds: longest, clock: Self.clock(beside: longest), times: "\(copy)/times")
@@ -353,12 +357,14 @@
                 processor += run.processor
                 verdicts[entry.key] = run.verdict
             }
-            guard try await !kept.isWhole() else { return (verdicts, processor, runners.flatMap(\.skipped)) }
+            guard try await !kept.isWhole() else { return (verdicts, processor, unsteady, switched) }
             let damaged = try await Self.run(nil, runners, seconds: longest, clock: Self.clock(beside: longest), times: "\(copy)/times")
             processor += damaged.processor
             try await kept.restore()
             if damaged.verdict != .unnoticed {
-                Console.Output.error("rule codes break: a break made a test change the files of the \(configuration.rawValue) copy; each noticed break is tried again, one at a time, in a whole copy\n")
+                Console.Output.error(
+                    "rule codes break: a break made a test change the files of the \(configuration.rawValue) copy; each noticed break is tried again, one at a time, in a whole copy\n"
+                )
                 for entry in ordered where verdicts[entry.key] != .unnoticed {
                     let run = try await Self.run(entry.key, runners, seconds: seconds, clock: clock, times: "\(copy)/times-\(entry.key)")
                     processor += run.processor
@@ -366,10 +372,12 @@
                     if try await !kept.isWhole() { try await kept.restore() }
                 }
             }
-            return (verdicts, processor, runners.flatMap(\.skipped))
+            return (verdicts, processor, unsteady, switched)
         }
 
-        typealias Judged = (verdicts: [Swift.Int: Fleet.Application.Break.Verdict], processor: Fleet.Application.Break.Spent, unsteady: [Fleet::Fleet.Limits.Test])
+        typealias Judged = (
+            verdicts: [Swift.Int: Fleet.Application.Break.Verdict], processor: Fleet.Application.Break.Spent, unsteady: [Fleet::Fleet.Limits.Test], switched: [Fleet::Fleet.Limits.Test]
+        )
 
         typealias Run = (verdict: Fleet.Application.Break.Verdict, processor: Fleet.Application.Break.Spent)
 
@@ -499,6 +507,17 @@
                     )
                 } else {
                     tell("unsteady test\t\(test.name)\tfails now and then in the \(configuration.rawValue) build with nothing broken; it was left out")
+                }
+            }
+            for (test, configuration) in outcome.switched {
+                if json {
+                    print(
+                        JSON.object([
+                            ("state", .string("test of the plain build")), ("test", .string(test.id)), ("build", .string(configuration.rawValue)),
+                        ]).serialize()
+                    )
+                } else {
+                    tell("test of the plain build\t\(test.name)\tpasses in the \(configuration.rawValue) build of the package and fails with the switches of the breaks in it; it was left out")
                 }
             }
             show(outcome.judged, json: json)

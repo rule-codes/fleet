@@ -12,6 +12,7 @@
             var reasoned: [(Fleet::Fleet.Break, Swift.String)] = []
             var judged = Fleet::Fleet.Reason.Judged([], at: [])
             var unsteady: [(Fleet::Fleet.Limits.Test, Fleet.Application.Test.Limits.Configuration)] = []
+            var switched: [(Fleet::Fleet.Limits.Test, Fleet.Application.Test.Limits.Configuration)] = []
             var refused: [Fleet::Fleet.Break] = []
             var beside: [Fleet::Fleet.Break] = []
             var breaks = 0

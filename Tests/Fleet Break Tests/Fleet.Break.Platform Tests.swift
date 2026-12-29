@@ -18,6 +18,16 @@
             #expect(Self.compiles("!Other", on: given))
         }
 
+        @Test func `a name that the manifest does not mention is set by no build of the tests`() {
+            let known = Fleet.Break.Platform(manifest: #"traits: [.trait(name: "Finite")], swiftSettings: [.define("FAST", .when(traits: ["Finite"])), .unsafeFlags(["-DSLOW"])]"#)
+            #expect(!Self.compiles("SHADER", on: known))
+            #expect(Self.compiles("!SHADER", on: known))
+            for condition in ["Finite", "!Finite", "FAST", "!FAST", "SLOW", "!SLOW", "SWIFT_PACKAGE", "DEBUG", "!DEBUG", "compiler(>=6.4)"] {
+                #expect(Self.compiles(condition, on: known), "\(condition)")
+            }
+            #expect(!Self.compiles("!SWIFT_PACKAGE", on: known))
+        }
+
         @Test func `a machine of another width or byte order leaves the condition open`() {
             let other = Fleet.Break.Platform(system: "WASI", architecture: "wasm32")
             for condition in ["_endian(big)", "_endian(little)", "_pointerBitWidth(_32)", "_pointerBitWidth(_64)", "arch(wasm32)", "os(WASI)"] {

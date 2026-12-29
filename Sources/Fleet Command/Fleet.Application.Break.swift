@@ -44,11 +44,12 @@
                     becomes !=), a condition negated, a default returned in place of the value, a call deleted; at most \
                     one break per line, and no call deleted inside hash(into:) or in a helper that takes its hasher and that only \
                     hash(into:) reaches, in the package and in its tests. Code under an #if that this platform does not \
-                    compile is not broken; under a condition that the platform alone does not decide it is. All breaks are in one release build, each \
+                    compile is not broken, nor is code under a name that the manifest does not mention, which no build of the tests sets; under any other condition that the platform alone does not decide it is. All breaks are in one release build, each \
                     behind a number that the tests read from \(Fleet::Fleet.Break.Switch.variable). A break that the compiler refuses is dropped and the \
                     build goes on. Where the compiler names no break but a declaration that holds some, or gives up on a long expression there, all breaks of that \
                     declaration are dropped and printed as not measured. No call is deleted that is an element of a result builder. The tests first run \(Trial.rounds.count) times with nothing broken, and a test that fails now and then \
-                    is printed as unsteady and left out, since its failure says nothing about a break. The tests then run once per break, stopped by a limit on processor time and by the \
+                    is printed as unsteady and left out, since its failure says nothing about a break. A test that fails each time is run in a build without the numbers: where it passes, \
+                    it tests what the numbers change, such as an optimization, and is printed and left out; where it fails, nothing is measured. The tests then run once per break, stopped by a limit on processor time and by the \
                     clock; a stopped run has noticed the break. The limits follow from one run with nothing broken; a package whose tests take more than \
                     \(Trial.longest) seconds, one after another, is not measured. Each run has a fifth of the memory of the machine, unless the tests need more with nothing broken. What a run started \
                     and left behind is ended with it: each process of its session or with its mark in the environment. A break that no test noticed is tried again in a debug build, \

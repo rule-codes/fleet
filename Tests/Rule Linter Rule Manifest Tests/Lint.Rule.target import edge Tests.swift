@@ -311,6 +311,29 @@
                         internal import Musl
                     #elseif canImport(Bionic)
                         internal import Bionic
+                    #elseif canImport(WASILibc)
+                        internal import WASILibc
+                    #endif
+                    """
+                ]
+            )
+            defer { fixture.tearDown() }
+            #expect(try fixture.findings().isEmpty)
+        }
+
+        @Test
+        func `modules of Apple's C headers are exempt`() throws {
+            let fixture = try `Lint.Rule Tests`.`target import edge Tests`.Fixture(
+                manifest: `Lint.Rule Tests`.`target import edge Tests`.manifest(
+                    targets: """
+                        .target(name: "A"),
+                        """
+                ),
+                files: [
+                    "Sources/A/File.swift": """
+                    #if canImport(Darwin)
+                        import MachO
+                        import notify
                     #endif
                     """
                 ]

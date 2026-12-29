@@ -20,19 +20,14 @@
             root: Swift.String,
             using git: Git.Client = .init()
         ) throws(Fleet::Fleet.Error) -> Fleet::Fleet.Source.Subject {
-            let directory: File.Path
-            do throws(File.Path.Error) {
-                directory = try File.Path(root)
-            } catch {
-                throw .filesystem("cannot bind source package (repository): \(error)")
-            }
+            let directory = try path(root)
             let head: Git.Object.ID
             let dirty: Swift.Bool
             do throws(Git.Client.Error) {
                 head = try git.head(at: directory)
                 dirty = try !git.status(at: directory).isEmpty
             } catch {
-                throw .filesystem("cannot bind source package (repository): \(error)")
+                throw .filesystem("cannot bind source package \(repository): \(error)")
             }
             guard head == revision else {
                 throw .configuration("source package HEAD is \(head), expected \(revision)")
@@ -48,21 +43,14 @@
             root: Swift.String,
             using git: Git.Client = .init()
         ) throws(Fleet::Fleet.Error) -> Fleet::Fleet.Source.Subject {
-            let directory: File.Path
-            do throws(File.Path.Error) {
-                directory = try File.Path(root)
-            } catch {
-                throw .filesystem("cannot enumerate Git paths for \(identity): \(error)")
-            }
+            let directory = try path(root)
             let paths: [Swift.String]
             do throws(Git.Client.Error) { paths = try git.paths(at: directory) } catch {
                 throw .filesystem("cannot enumerate Git paths for \(identity): \(error)")
             }
             let present = paths.filter { path in
-                let parsed: File.Path
-                do throws(File.Path.Error) { parsed = try File.Path(path) } catch { return true }
-                let stat = File(directory / parsed).stat
-                return stat.isFile || stat.isSymlink
+                let stat = File.Path(checking: path).map { File(directory / $0).stat }
+                return stat?.isFile != false || stat?.isSymlink != false
             }
             return try subject(identity: identity, root: File.Directory(directory), paths: present)
         }
@@ -76,10 +64,7 @@
             guard root[file: File.Path.Component(unchecked: "Package.swift")].stat.isFile else {
                 throw .configuration("source member manifest is missing at \(rootPath)")
             }
-            let rootCanonical: File.Path
-            do throws(File.System.Canonical.Error) {
-                rootCanonical = try File.System.Canonical.resolve(root.path)
-            } catch { throw .filesystem("cannot canonicalize source root \(rootPath): \(error)") }
+            let rootComponents = Array(try canonical(root.path).components)
 
             var sources: [Git.Path] = []
             for path in paths where path.hasSuffix(".swift") {
@@ -90,7 +75,7 @@
             }
             var packages: [Nested] = []
             for path in sources where path.description.hasSuffix("/Package.swift") {
-                let manifest = try bytes(of: path, under: root)
+                let manifest = try bytes(of: File(root.path / (try Self.path(path.description))))
                 guard Package.Manifest.recognizes(manifest),
                     let folder = Git.Path(rawValue: path.components.dropLast().joined(separator: "/"))
                 else { continue }
@@ -112,20 +97,12 @@
             var canonicalFiles: Swift.Set<Swift.String> = []
             var artifacts: [Fleet::Fleet.Source.Artifact] = []
             for path in candidates.sorted() {
-                let parsed: File.Path
-                do throws(File.Path.Error) { parsed = try .init(path.description) } catch {
-                    throw .configuration("invalid source artifact path \(path)")
-                }
-                let file = File(root.path / parsed)
+                let file = File(root.path / (try Self.path(path.description)))
                 if upstream, file.stat.isSymlink { continue }
                 guard file.stat.isFile, !file.stat.isSymlink else {
                     throw .filesystem("source artifact is missing or not a regular file: \(path)")
                 }
-                let canonical: File.Path
-                do throws(File.System.Canonical.Error) {
-                    canonical = try File.System.Canonical.resolve(file.path)
-                } catch { throw .filesystem("cannot canonicalize source artifact \(path): \(error)") }
-                let rootComponents = Array(rootCanonical.components)
+                let canonical = try canonical(file.path)
                 let fileComponents = Array(canonical.components)
                 guard fileComponents.count > rootComponents.count,
                     fileComponents.prefix(rootComponents.count).elementsEqual(rootComponents)
@@ -147,7 +124,7 @@
                             )
                         } ?? .governedSource,
                         provenance: .authored,
-                        digest: try digest(file)
+                        digest: .init(NIST.FIPS.`180`.SHA256.digest(try bytes(of: file)).hex)
                     )
                 )
             }
@@ -158,15 +135,23 @@
             Fleet::Fleet.Repository.Slug(identity.prefix { $0 != "@" })
         }
 
-        private static func bytes(
-            of path: Git.Path,
-            under root: File.Directory
-        ) throws(Fleet::Fleet.Error) -> [Byte] {
-            let parsed: File.Path
-            do throws(File.Path.Error) { parsed = try .init(path.description) } catch {
-                throw .configuration("invalid source artifact path \(path)")
+        static func path(_ text: Swift.String) throws(Fleet::Fleet.Error) -> File.Path {
+            do throws(File.Path.Error) {
+                return try File.Path(text)
+            } catch {
+                throw .filesystem("\(text) is not a path: \(error)")
             }
-            let file = File(root.path / parsed)
+        }
+
+        static func canonical(_ path: File.Path) throws(Fleet::Fleet.Error) -> File.Path {
+            do throws(File.System.Canonical.Error) {
+                return try File.System.Canonical.resolve(path)
+            } catch {
+                throw .filesystem("cannot canonicalize \(path): \(error)")
+            }
+        }
+
+        static func bytes(of file: File) throws(Fleet::Fleet.Error) -> [Byte] {
             do throws(Either<File.System.Read.Full.Error, Never>) {
                 return try file.read.full { span in
                     var result: [Byte] = []
@@ -174,20 +159,9 @@
                     for index in span.indices { result.append(span[index]) }
                     return result
                 }
-            } catch { throw .filesystem("cannot read source artifact \(file): \(error)") }
-        }
-
-        private static func digest(_ file: File) throws(Fleet::Fleet.Error) -> Fleet::Fleet.Source.Artifact.Digest {
-            let bytes: [Byte]
-            do throws(Either<File.System.Read.Full.Error, Never>) {
-                bytes = try file.read.full { span in
-                    var result: [Byte] = []
-                    result.reserveCapacity(span.count)
-                    for index in span.indices { result.append(span[index]) }
-                    return result
-                }
-            } catch { throw .filesystem("cannot read source artifact \(file): \(error)") }
-            return .init(NIST.FIPS.`180`.SHA256.digest(bytes).hex)
+            } catch {
+                throw .filesystem("cannot read source artifact \(file): \(error)")
+            }
         }
     }
 #endif

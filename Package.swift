@@ -508,6 +508,33 @@ let package = Package(
             ]
         ),
         .testTarget(
+            name: "Fleet Source Workspace Tests",
+            dependencies: [
+                .target(name: "Fleet"),
+                .target(name: "Fleet Source Workspace"),
+                .target(name: "Source Measurement"),
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
+                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
+                .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
+            ]
+        ),
+        .testTarget(
+            name: "Fleet Source Profile Tests",
+            dependencies: [
+                .target(name: "Fleet"),
+                .target(name: "Fleet Policy"),
+                .target(name: "Fleet Policy Test Support"),
+                .target(name: "Rule Policy"),
+                .target(name: "Fleet Source Policy"),
+                .target(name: "Fleet Source Profile"),
+                .target(name: "Source Measurement"),
+                .target(name: "Source Profile"),
+                .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
+            ]
+        ),
+        .testTarget(
             name: "Fleet Tests",
             dependencies: [
                 .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
@@ -1170,6 +1197,12 @@ let package = Package(
                 .product(name: "File System", package: "file-system"),
                 .product(name: "Process", package: "process"),
                 .product(name: "Process Current", package: "process"),
+            ]
+        ),
+        .testTarget(
+            name: "Fleet Commit Writer Tests",
+            dependencies: [
+                .target(name: "Fleet Commit Writer")
             ]
         ),
         .plugin(

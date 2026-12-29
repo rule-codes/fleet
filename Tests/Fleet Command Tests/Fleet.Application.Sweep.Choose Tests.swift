@@ -84,6 +84,15 @@
                 #expect(all.out.contains("owed=3\n"))
             }
 
+            @Test(arguments: [(900, 90), (3000, 256)])
+            func `the checks are dealt into shards small enough to end within their time`(repositories: Int, shards: Int) async throws {
+                let stage = try Self.stage(graph: false)
+                let heads = (0..<repositories).map { #"{"name": "n\#($0)", "sha": "a1"}"# }.joined(separator: ", ")
+                try stage.write("[\(heads)]", to: "work/heads.json")
+                let ended = try await stage.run("sweep", "choose", "--without-lint", "--checks")
+                #expect(ended.out.hasSuffix("checks=\(Fleet.Application.Sweep.Choose.numbers(shards))\n"))
+            }
+
             @Test func `shards are counted from 1`() {
                 #expect(Fleet.Application.Sweep.Choose.numbers(0) == "[]")
                 #expect(Fleet.Application.Sweep.Choose.numbers(1) == "[1]")

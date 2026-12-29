@@ -35,8 +35,12 @@
 
     extension Fleet.Sweep.Choice {
 
-        package static func shards(_ names: [Swift.String]) -> [[Swift.String]] {
-            let count = Swift.min((names.count + 24) / 25, 24)
+        package static func checks(_ names: [Swift.String]) -> [[Swift.String]] {
+            shards(names, of: 10, at: 256)
+        }
+
+        package static func shards(_ names: [Swift.String], of size: Swift.Int = 25, at most: Swift.Int = 24) -> [[Swift.String]] {
+            let count = Swift.min((names.count + size - 1) / size, most)
             guard count > 0 else { return [] }
             var shards: [[Swift.String]] = Swift.Array(repeating: [], count: count)
             for (offset, name) in names.enumerated() { shards[offset % count].append(name) }

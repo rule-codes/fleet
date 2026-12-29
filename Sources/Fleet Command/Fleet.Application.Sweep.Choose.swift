@@ -40,7 +40,7 @@
                     repository, --only those it names (repeat it), --without-lint none. It writes <work>/lint.json ({"shards": [[names]]}) and prints five lines for a workflow's \
                     outputs: moved=true|false, owed=<count>, started=<when the last sweep started>, record=<its record> and \
                     shards=[1, …]. With --checks it also writes <work>/checks.json, the shards of the two checks \
-                    (allocations and validate) of every repository or of those --only names, and prints checks=[1, …]. \
+                    (allocations and validate) of every repository or of those --only names, in shards of at most 10 so that each ends within its time (at most 256, a workflow's matrix), and prints checks=[1, …]. \
                     With --hidden it also writes <work>/hidden.json, the shards of the hidden-dependency counts owed and the key of each \
                     ({"shards": [[names]], "keys": {name: key}}), and prints hidden=[1, …]: a count is owed for a \
                     repository whose head, a dependency's head or --toolchain is not what its last count read, which \
@@ -118,7 +118,7 @@
                     lines.append("tested=\((tested ?? []).joined(separator: " "))")
                 }
                 if checks {
-                    let shards = Fleet::Fleet.Sweep.Choice.shards(names.filter { (only.isEmpty || only.contains($0)) && (tested?.contains($0) ?? true) })
+                    let shards = Fleet::Fleet.Sweep.Choice.checks(names.filter { (only.isEmpty || only.contains($0)) && (tested?.contains($0) ?? true) })
                     let json = JSON.object([("shards", .array(shards.map { .array($0.map(JSON.string)) }))])
                     try Fleet.Application.Compose.write(json.serialize() + "\n", at: "\(work)/checks.json")
                     lines.append("checks=\(Self.numbers(shards.count))")

@@ -185,6 +185,12 @@
             }
 
             #expect(try await run("app", "--before", before, "--after", after).out == "no package takes app\nbefore=\nafter=\ndependents=0\n")
+            let answer = try JSON.parse(stage.text("work/sweeps/comparisons/app-\(before.prefix(12))-\(after.prefix(12)).json"))
+            #expect(answer["dependents"].array?.isEmpty == true)
+            #expect(Swift.String(answer["name"]) == "app")
+            #expect(Swift.String(answer["before"]) == before)
+            #expect(Swift.String(answer["after"]) == after)
+            #expect(Swift.Bool(answer["passed"]) == true)
             #expect(try await run("leaf", "--before", before, "--after", before, exit: 2).err.contains("--before and --after of leaf are one commit"))
             for (also, reason) in [("core \(before)", "--also \"core \(before)\" is not"), ("rule-codes/leaf \(after) \(before)", "leaf is changed twice"), ("core 1 1", "of core are one commit")] {
                 #expect(try await run("leaf", "--before", before, "--after", after, "--also", also, exit: 2).err.contains(reason))

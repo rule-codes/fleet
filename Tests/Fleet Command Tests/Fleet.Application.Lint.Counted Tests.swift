@@ -105,12 +105,19 @@
             #expect(broken.failing.first?.contains("has no member 'one'") == true)
         }
 
-        @Test func `a count over a package with a C target compiles`() async throws {
+        @Test func `a count over a package with a C target compiles, and a broken one is an error`() async throws {
             let fixture = try Fixture(hand: "Core.one()", shim: true)
             defer { try? fixture.root.delete.recursive() }
             try Files.write(Fixture.source(shim: true) + "public enum More {}\n", to: "Sources/Core/Core.swift", in: fixture.checkout)
             try fixture.build()
             #expect(await fixture.measure() == .init())
+
+            try Files.write(Fixture.source(shim: true).replacing("one()", with: "first()"), to: "Sources/Core/Core.swift", in: fixture.checkout)
+            try fixture.build()
+            let broken = await fixture.measure()
+            #expect(broken.notes.isEmpty)
+            #expect(broken.failing.count == 1)
+            #expect(broken.failing.first?.contains("has no member 'one'") == true)
         }
 
         @Test func `a change to a package whose count was broken before is a note`() async throws {

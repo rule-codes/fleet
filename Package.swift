@@ -270,8 +270,14 @@ let package = Package(
             dependencies: [
                 .product(name: "Product Macro", package: "product"),
                 .product(name: "Cardinal", package: "cardinal"),
-                .product(name: "Async Fanout", package: "async"),
                 .product(name: "JSON", package: "json"),
+            ]
+        ),
+        .target(
+            name: "Fleet Fanout",
+            dependencies: [
+                .product(name: "Async Fanout", package: "async"),
+                .product(name: "Cardinal", package: "cardinal"),
                 .product(name: "Kernel System", package: "kernel"),
             ]
         ),
@@ -663,6 +669,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Composition Tests",
             dependencies: [
+                .target(name: "Fleet Fanout"),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Async Fanout", package: "async", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Composition"),
@@ -1077,6 +1084,7 @@ let package = Package(
         .target(
             name: "Fleet Command",
             dependencies: [
+                .target(name: "Fleet Fanout"),
                 .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
                 .product(name: "Either", package: "either", condition: .when(traits: ["Command"])),

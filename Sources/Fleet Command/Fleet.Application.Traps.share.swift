@@ -2,6 +2,7 @@
     import Async_Fanout
     import Cardinal
     import Fleet
+    import Fleet_Fanout
 
     extension Fleet.Application.Traps {
         static let share: Swift.UInt = 1_500_000

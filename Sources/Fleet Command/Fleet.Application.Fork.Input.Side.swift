@@ -4,6 +4,7 @@
     import Package_Manager_Model
     import Process
     import Fleet
+    import Fleet_Fanout
     import Fleet_Composition
     import Fleet_Fork
 

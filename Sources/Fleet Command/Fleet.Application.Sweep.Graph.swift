@@ -1,4 +1,5 @@
 #if Command
+    import Fleet_Fanout
     import Async_Fanout
     package import Command
     import Console

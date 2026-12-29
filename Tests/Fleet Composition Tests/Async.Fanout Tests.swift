@@ -1,6 +1,7 @@
 #if Command
     import Async_Fanout
     import Fleet
+    import Fleet_Fanout
     import Testing
 
     enum `Async.Fanout Tests` {}

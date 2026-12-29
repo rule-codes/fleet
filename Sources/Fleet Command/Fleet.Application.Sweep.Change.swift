@@ -36,7 +36,9 @@
                     One change that stands in several repositories is judged as one set: name each further repository with \
                     --also "<repository> <before> <after>". The rows are then the dependents of all of them, and each \
                     changed repository is at its commit before in one list and after in the other. \
-                    The packages from outside have one version in both. --fleet holds the checkouts that rule codes \
+                    The packages from outside have one version in both. A dependent that asks a trait which a changed \
+                    repository does not declare at one of the commits stays a row of both lists: only the versions \
+                    from outside are then resolved without it on that side, and its sweep finds it red there. --fleet holds the checkouts that rule codes \
                     sweep fetch made. The lists are written to lists/ of --sweeps, a checkout of the branch sweeps; a \
                     sweep of each measures the dependents, and a result that is kept for the same inputs is not measured \
                     again. rule codes sweep compare then judges them. The last lines are before=<digest>, after=<digest> \
@@ -153,11 +155,11 @@
             let readable = others.filter { !$0.head.isUnreadable }
             let members = try await Fleet.Application.Tag.members(readable.map(\.name), at: readable.map(\.head), tested: rows, in: fleet, site: site, renames: renames)
             var packages: [Swift.String: Fleet::Fleet.Sweep.List.Entry] = [:]
+            var resolved: [(whole: Swift.Bool, packages: [Fleet::Fleet.Sweep.List.Entry])] = []
             for (index, side) in sides.enumerated() {
-                for entry in try await Fleet.Application.Tag.packages(of: members + side, in: "\(work)/change-\(index)") where packages[entry.name] == nil {
-                    packages[entry.name] = entry
-                }
+                resolved.append(try await Self.packages(of: members + side, keeping: Swift.Set(names), in: "\(work)/change-\(index)"))
             }
+            for entry in (resolved.filter(\.whole) + resolved.filter { !$0.whole }).flatMap(\.packages) where packages[entry.name] == nil { packages[entry.name] = entry }
             var entries = Swift.Array(packages.values)
             for (name, head) in others {
                 entries.append(try Self.entry(name, at: head.sha, owner: head.owner, role: rows.contains(name) ? .row : .outside))
@@ -206,6 +208,39 @@
     }
 
     extension Fleet.Application.Sweep.Change {
+        static func packages(
+            of members: [Fleet::Fleet.Composition.Member],
+            keeping names: Swift.Set<Swift.String>,
+            in folder: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> (whole: Swift.Bool, packages: [Fleet::Fleet.Sweep.List.Entry]) {
+            var kept = members
+            while true {
+                switch try await Fleet.Application.Tag.resolution(of: kept, in: folder) {
+                case .success(let packages): return (kept.count == members.count, packages)
+
+                case .failure(let refusal):
+                    guard let fitting = fitting(kept, after: refusal.text, keeping: names) else {
+                        throw .process("the packages do not resolve together: \(refusal.text)")
+                    }
+                    kept = fitting
+                }
+            }
+        }
+
+        static func fitting(
+            _ members: [Fleet::Fleet.Composition.Member],
+            after text: Swift.String,
+            keeping names: Swift.Set<Swift.String>
+        ) -> [Fleet::Fleet.Composition.Member]? {
+            let undeclared = Fleet::Fleet.Composition.Log.undeclared(in: text)
+            let asking = members.map(\.name).filter { name in undeclared.contains { $0.package == "\(name)".lowercased() } }
+            guard !asking.isEmpty else { return nil }
+            let leaving = Swift.Set((asking + Fleet::Fleet.Composition.dependents(of: Swift.Set(asking), among: members)).map { "\($0)" })
+            guard leaving.isDisjoint(with: names) else { return nil }
+            print("resolved without \(leaving.sorted().joined(separator: ", ")): \(undeclared.map(\.reason).first ?? "")")
+            return members.filter { !leaving.contains("\($0.name)") }
+        }
+
         static func strangers(
             among members: [Fleet::Fleet.Composition.Member],
             at heads: [Swift.String: Fleet.Application.Sweep.Head],

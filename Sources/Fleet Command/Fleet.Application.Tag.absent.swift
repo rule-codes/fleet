@@ -37,6 +37,17 @@
             in folder: Swift.String,
             cache: Swift.String? = nil
         ) async throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Sweep.List.Entry] {
+            switch try await resolution(of: members, in: folder, cache: cache) {
+            case .success(let packages): return packages
+            case .failure(let refusal): throw .process("the packages do not resolve together: \(refusal.text)")
+            }
+        }
+
+        static func resolution(
+            of members: [Fleet::Fleet.Composition.Member],
+            in folder: Swift.String,
+            cache: Swift.String? = nil
+        ) async throws(Fleet::Fleet.Error) -> Swift.Result<[Fleet::Fleet.Sweep.List.Entry], Refusal> {
             Fleet.Application.Sweep.remove(folder)
             try Fleet.Application.Compose.make(folder)
             let directory = File.Directory(try Fleet.Application.Compose.path(folder))
@@ -45,9 +56,9 @@
             let resolved = try await Fleet.Application.Sweep.Lint.run(
                 ["swift", "package", "resolve", "--package-path", folder] + (cache.map { ["--cache-path", $0] } ?? [])
             )
-            guard resolved.code == 0 else { throw .process("the packages do not resolve together: \(resolved.err)") }
+            guard resolved.code == 0 else { return .failure(.init(text: resolved.err)) }
             let file = try Fleet.Application.Compose.path("\(folder)/Package.resolved")
-            return File(file).stat.isFile ? try packages(in: try Fleet::Fleet.Composition.text(at: file)) : []
+            return File(file).stat.isFile ? .success(try packages(in: try Fleet::Fleet.Composition.text(at: file))) : .success([])
         }
 
         static func packages(in resolved: Swift.String) throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Sweep.List.Entry] {

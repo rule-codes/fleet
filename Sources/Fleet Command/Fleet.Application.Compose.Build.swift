@@ -52,6 +52,7 @@
                     log: "\(logs)/resolve-\(round).log"
                 )
                 guard resolution.status == .exited(code: 0) else {
+                    if build.undeclare(in: resolution.text, among: composition.members) { continue }
                     if try await own(["package", "resolve"], failing: resolution.text, of: composition, into: &build, in: directory, logs: logs) { continue }
                     if build.refuse(in: resolution.text, among: composition.members) { continue }
                     if build.part(in: resolution.text, among: composition.members) { continue }
@@ -424,6 +425,17 @@
                 refused = true
             }
             return refused
+        }
+
+        mutating func undeclare(in text: Swift.String, among members: [Fleet::Fleet.Composition.Member]) -> Swift.Bool {
+            var left = false
+            for (package, reason) in Fleet::Fleet.Composition.Log.undeclared(in: text) {
+                guard let member = members.first(where: { "\($0.name)".lowercased() == package }), !removed.contains("\(member.name)") else { continue }
+                say(member.name, .red, "it asks for a trait that is not there: \(reason)")
+                remove(member.name, among: members, because: "it depends on \(member.name), which asks for a trait that is not there")
+                left = true
+            }
+            return left
         }
 
         mutating func part(in text: Swift.String, among members: [Fleet::Fleet.Composition.Member]) -> Swift.Bool {

@@ -8,6 +8,8 @@
             package let subject: Subject
             package let conformance: Name
             package let type: Swift.String
+            @Default(nil)
+            package let generics: Generics?
         }
     }
 #endif

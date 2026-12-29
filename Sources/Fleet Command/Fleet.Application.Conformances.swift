@@ -192,8 +192,35 @@
             let modules = targets.map(\.module)
             let shared = "\(scratch)/probe/.build"
             let versions = "\(scratch)/probe/\(Fleet.Application.Sweep.Pinned.resolved)"
-            let outside = targets.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion($1.reading.outside) }
+            var outside = targets.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion($1.reading.outside) }
             answers = try await Self.ask(questions, dependency: root, products: products, modules: modules, outside: outside, probe: "\(scratch)/probe", scratch: shared)
+
+            let generic = questions.compactMap { question -> (Fleet::Fleet.Conformance.Question, Fleet::Fleet.Conformance.Question)? in
+                guard case .unknown = answers[question], let owner = owners[question],
+                    let again = owner.reading.generic(question, module: owner.module)
+                else { return nil }
+                return (question, again)
+            }
+            if !generic.isEmpty {
+                for (question, _) in generic { outside.formUnion(owners[question]?.reading.modules[question.subject.file] ?? []) }
+                let again = try await Self.asked(
+                    generic.map(\.1),
+                    dependency: root,
+                    products: products,
+                    modules: modules,
+                    outside: outside,
+                    probe: "\(scratch)/probe",
+                    scratch: shared
+                )
+                for (question, replacement) in generic {
+                    guard let answer = again.answers[replacement], answer.spelled != "unknown",
+                        let index = questions.firstIndex(of: question)
+                    else { continue }
+                    questions[index] = replacement
+                    answers[replacement] = answer
+                    owners[replacement] = owners[question]
+                }
+            }
 
             let traited = !traits.isEmpty
             var left: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]

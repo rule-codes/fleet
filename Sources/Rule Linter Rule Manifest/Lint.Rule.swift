@@ -671,7 +671,7 @@
                 )
             )
         }
-        for product in graph.executables {
+        for product in graph.executables where !manifestIsOwnCommand(product, in: graph) {
             sites.append(
                 Lint.Rule.Site(
                     at: product.position,
@@ -681,6 +681,45 @@
             )
         }
         return sites
+    }
+
+    internal func manifestIsOwnCommand(_ product: Manifest.Graph.Product, in graph: Manifest.Graph) -> Swift::Bool {
+        let targets = product.targets.compactMap { graph.target(named: $0) }
+        guard !targets.isEmpty, targets.count == product.targets.count,
+            targets.allSatisfy({ target in
+                target.kind == .executable && !manifestIsFixture(target.name) && target.edges.contains(where: \.gated)
+            })
+        else { return false }
+        let library = manifestReached(from: graph.products.flatMap(\.targets), in: graph)
+        let shared = Swift::Set(
+            library.flatMap { graph.target(named: $0)?.edges ?? [] }.compactMap(manifestPackage)
+        )
+        return manifestReached(from: product.targets, in: graph).subtracting(library).allSatisfy { name in
+            (graph.target(named: name)?.edges ?? []).allSatisfy { edge in
+                edge.gated || manifestPackage(edge).map(shared.contains) ?? true
+            }
+        }
+    }
+
+    internal func manifestIsFixture(_ name: Swift::String) -> Swift::Bool {
+        ["Fixture", "Fixtures"].contains { name == $0 || name.hasSuffix(" " + $0) }
+    }
+
+    private func manifestPackage(_ edge: Manifest.Graph.Edge) -> Swift::String? {
+        guard case .product(_, let package) = edge.reference else { return nil }
+        return package.lowercased()
+    }
+
+    private func manifestReached(from targets: [Swift::String], in graph: Manifest.Graph) -> Swift::Set<Swift::String> {
+        var seen: Swift::Set<Swift::String> = []
+        var stack = targets
+        while let name = stack.popLast() {
+            guard seen.insert(name).inserted else { continue }
+            for edge in graph.target(named: name)?.edges ?? [] {
+                if case .target(let next) = edge.reference { stack.append(next) }
+            }
+        }
+        return seen
     }
 
     extension Lint.Rule {

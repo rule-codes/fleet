@@ -4,9 +4,10 @@
     extension Guidance.Rule<Lint.Place> {
         public static var `target kind`: Self {
             let statement =
-                "a library package holds library targets and their tests, plus only a C target named `… Shims` with no logic, "
-                + "a dynamic library product where the mechanism needs one, and an executable target as a test fixture that no "
-                + "product vends."
+                "A library package holds library targets and their tests, plus only: a C target named `… Shims` with no logic; "
+                + "a dynamic library product where the mechanism needs one; an executable target as a test fixture that no "
+                + "product vends; and the package's own command over its types, as an executable target with its product, behind "
+                + "a trait that carries every dependency only the command uses."
             return Self(
                 "target kind",
                 statement: statement,
@@ -21,8 +22,9 @@
                     ),
                     .init(
                         "executable product",
-                        "\(statement) The product `‹name›` vends an executable; a tool people run is its own package. Keep a fixture "
-                            + "executable without a product."
+                        "\(statement) The product `‹name›` vends an executable that is not such a command. Put a command behind a "
+                            + "trait: give every dependency only it uses, and at least one of its target's dependencies, "
+                            + "`condition: .when(traits: […])`. Keep a fixture executable without a product."
                     ),
                 ],
                 applies: .manifest,
@@ -54,6 +56,35 @@
                             + ".library(name: \"Owner\", targets: [\"Owner\"]), "
                             + ".executable(name: \"owner\", targets: [\"Owner Tool\"])], targets: ["
                             + ".target(name: \"Owner\"), .executableTarget(name: \"Owner Tool\", dependencies: [\"Owner\"])])"
+                    ),
+                    .breach(
+                        "command dependency outside the trait",
+                        at: "Package.swift",
+                        "let package = Package(name: \"swift-owner\", products: ["
+                            + ".library(name: \"Owner\", targets: [\"Owner\"]), "
+                            + ".executable(name: \"owner\", targets: [\"Owner CLI\"])], traits: [\"Command\"], targets: ["
+                            + ".target(name: \"Owner\"), .executableTarget(name: \"Owner CLI\", dependencies: ["
+                            + ".target(name: \"Owner\", condition: .when(traits: [\"Command\"])), "
+                            + ".product(name: \"ArgumentParser\", package: \"swift-argument-parser\")])])"
+                    ),
+                    .breach(
+                        "vended fixture",
+                        at: "Package.swift",
+                        "let package = Package(name: \"swift-owner\", products: ["
+                            + ".library(name: \"Owner\", targets: [\"Owner\"]), "
+                            + ".executable(name: \"fixture\", targets: [\"Owner Fixture\"])], traits: [\"Command\"], targets: ["
+                            + ".target(name: \"Owner\"), .executableTarget(name: \"Owner Fixture\", dependencies: ["
+                            + ".target(name: \"Owner\", condition: .when(traits: [\"Command\"]))])])"
+                    ),
+                    .passes(
+                        "command behind a trait",
+                        at: "Package.swift",
+                        "let package = Package(name: \"swift-owner\", products: ["
+                            + ".library(name: \"Owner\", targets: [\"Owner\"]), "
+                            + ".executable(name: \"owner\", targets: [\"Owner CLI\"])], traits: [\"Command\"], targets: ["
+                            + ".target(name: \"Owner\"), .executableTarget(name: \"Owner CLI\", dependencies: [\"Owner\", "
+                            + ".product(name: \"ArgumentParser\", package: \"swift-argument-parser\", "
+                            + "condition: .when(traits: [\"Command\"]))])])"
                     ),
                     .passes(
                         "shims and a fixture executable",

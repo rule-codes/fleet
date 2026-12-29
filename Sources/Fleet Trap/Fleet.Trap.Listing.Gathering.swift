@@ -245,6 +245,7 @@
             made.calls = calls
             made.parameters = Self.parameters(node) + given
             made.open = open && made.visible
+            made.demands = node.demands
             let owner = reading.making ? nil : index.owner(of: made.usr)
             made.source = .init(
                 tree: body,
@@ -418,6 +419,12 @@
                 }
                 near[module] = seen
             }
+        }
+
+        func named() -> Self {
+            var gathering = self
+            for number in bodies.indices { gathering.bodies[number].calls.removeAll(where: \.vague) }
+            return gathering
         }
 
         func without(_ sites: [Swift.Int: Swift.Set<Fleet.Trap.Spot>]) -> Self {

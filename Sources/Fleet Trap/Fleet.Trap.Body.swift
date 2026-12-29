@@ -22,6 +22,8 @@
             var source: Source?
             var open = true
             var uses: Swift.Set<Swift.String> = []
+            var subjects: [Swift.String: Swift.Set<Swift.String>] = [:]
+            var demands: [Swift.String: Swift.Set<Swift.String>] = [:]
             var writes: Swift.Set<Swift.String> = []
             var outside: [Swift.String: Swift.String] = [:]
             var lent: Swift.Set<Swift.String> = []
@@ -54,6 +56,7 @@
 
             func visit(_ node: Fleet.Trap.Node) {
                 if node.kind == "decl_ref", let usr = node.texts["decl_usr"], !usr.isEmpty {
+                    subjects[usr, default: []].insert(node.texts["self"] ?? "")
                     if index.declarations[usr] != nil {
                         uses.insert(usr)
                     } else if let name = node.texts["base_name"], name == "init" || Fleet.Trap.Standard.answered.contains(name) {

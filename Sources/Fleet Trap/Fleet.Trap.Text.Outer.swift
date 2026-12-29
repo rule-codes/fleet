@@ -5,6 +5,7 @@
     extension Fleet.Trap.Text {
         struct Outer {
             let range: Swift.Range<Swift.Int>
+            let name: Swift.String?
             let header: Swift.String
             let text: Swift.String
             let words: Swift.Set<Swift.String>
@@ -24,11 +25,17 @@
             let start = node.positionAfterSkippingLeadingTrivia.utf8Offset
             self.init(
                 range: start..<Swift.max(start, node.endPositionBeforeTrailingTrivia.utf8Offset),
+                name: Self.name(of: node),
                 header: header.map(\.trimmedDescription).joined(separator: " "),
                 text: node.trimmedDescription,
                 words: Fleet.Trap.Text.Shape.words(header),
                 shape: Fleet.Trap.Text.Shape(node)
             )
+        }
+
+        private static func name(of node: Syntax) -> Swift.String? {
+            if let extended = node.as(ExtensionDeclSyntax.self)?.extendedType { return Fleet.Trap.Text.Shape.names(of: extended).first }
+            return node.asProtocol((any NamedDeclSyntax).self)?.name.text.filter { $0 != "`" }
         }
 
         private static func header(of node: Syntax) -> [Syntax?]? {

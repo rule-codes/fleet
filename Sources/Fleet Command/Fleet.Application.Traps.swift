@@ -77,13 +77,17 @@
                     The digest of a place is made of its code and of every declaration of its package that its \
                     declaration reaches, at any depth: the functions, the stored values, constants and computed \
                     properties, and the types, with their inheritance lists, cases and typealiases; for a call also \
-                    of the declarations below it that can trap. A second part, behind a hyphen, holds what else can \
+                    of the declarations below it that can trap. A type inside another type is reached only where the code \
+                    names that other type or stands in it or in a type below it, so a trait that brings another type \
+                    of the same name leaves the digest as it is. A second part, behind a hyphen, holds what else can \
                     change such a value, and all that those declarations reach: the code that writes a stored value, \
                     a key path to it included, with every caller of a writer that code outside the package cannot \
                     call; what answers a protocol requirement or overrides a method; the conformances of a type and \
-                    the members they give to the standard library; the types that conform to a protocol; and, for a \
+                    the members they give to the standard library; the types that conform to a protocol, and for a call of a \
+                    requirement on a generic value their code that can trap; and, for a \
                     declaration that code outside the package cannot call, every caller up to the public ones. A \
-                    change in any of these ends the reason. The second part needs the whole package, so it is \
+                    change in any of these ends the reason, but not a change in a target of the package that the target of \
+                    the place does not use, unless a caller or a writer named here is in it or uses it. The second part needs the whole package, so it is \
                     compared in the package that holds the place, and there the ended reason is listed; a package \
                     above compares the first part. A place that names only constants rests on those alone: \
                     its reason may not rest on a caller or on a condition before the place. What the tool does \

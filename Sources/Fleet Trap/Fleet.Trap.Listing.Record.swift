@@ -9,12 +9,10 @@
             let texts: [Fleet.Trap.File: Fleet.Trap.Text]
             let near: [Swift.String: Swift.Set<Swift.String>]
             private let ground: Ground
-            private var lower: Gathering
-            private var live: [Swift.Bool]
-            private let loops: Loops
-            private var looped: Gathering
-            private var awake: Swift.Set<Swift.Int> = []
+            private var named: Under
+            private var answered: Under
             private(set) var reasons: [Fleet.Trap.Site: Fleet.Reason] = [:]
+            private(set) var shares: Swift.Set<Fleet.Reason.Place> = []
             private var settled: [Fleet.Trap.Site: Fleet.Reason.Place] = [:]
 
             init(
@@ -27,11 +25,8 @@
                 let near = gathering.near()
                 self.near = near
                 ground = Ground(gathering, texts: texts, near: near)
-                lower = gathering
-                live = gathering.trapping(passed: false, near: near)
-                loops = Loops(gathering, live: live, near: near)
-                looped = gathering
-                clear()
+                named = Under(gathering.named(), near: near)
+                answered = Under(gathering, near: near)
                 match(reasons)
             }
         }
@@ -49,6 +44,7 @@
                 }
             }
             guard !candidates.isEmpty else { return }
+            let owned = Swift.Set(gathering.bodies.filter(\.own).map(\.package))
             typealias Named = [Fleet.Reason.Place: Fleet.Trap.Site]
             var rounds: [(reasons: [Fleet.Trap.Site: Fleet.Reason], places: [Fleet.Trap.Site: Fleet.Reason.Place])] = []
             while true {
@@ -68,6 +64,7 @@
                     let same = candidate.reasons.filter { $0.place.name == place.name && (body.own ? $0.place.digest : ground.base($0.place.digest)) == place.digest }
                     if let reason = same.first { (next[candidate.site], settling[candidate.site]) = (reason, place) }
                 }
+                shares = shared.filter { owned.contains($0.key) }.values.reduce(into: []) { $0.formUnion($1) }
                 if next == reasons { return }
                 if let first = rounds.firstIndex(where: { $0.reasons == next }) {
                     for round in rounds[first...] {
@@ -85,22 +82,19 @@
 
         private mutating func clear() {
             let safe = sites { $0.claim == .safe }
-            lower = gathering.without(safe)
-            live = lower.trapping(passed: false, near: near)
-            looped = gathering.without(loops.without(safe))
-            awake = loops.numbers.reduce(into: []) { awake, one in
-                let body = looped.bodies[one.key]
-                guard
-                    body.found.contains(where: { $0.kind != .unseen || $0.filled })
-                        || body.calls.contains(where: { !looped.reached($0, in: one.key, near: near) { live[$0] && loops[$0] != one.value }.isEmpty })
-                else { return }
-                awake.insert(one.value)
-            }
+            named.clear(safe)
+            answered.clear(safe)
         }
 
         func sites(_ holds: (Fleet.Reason) -> Swift.Bool) -> [Swift.Int: Swift.Set<Fleet.Trap.Spot>] {
             reasons.reduce(into: [:]) { sites, one in
                 if holds(one.value) { sites[one.key.body, default: []].insert(one.key.spot) }
+            }
+        }
+
+        func apart(from left: Swift.Set<Fleet.Trap.Site>, _ sites: [Swift.Int: Swift.Set<Fleet.Trap.Spot>]) -> [Swift.Int: Swift.Set<Fleet.Trap.Spot>] {
+            answered.apart(sites).reduce(into: [:]) { apart, one in
+                apart[one.key] = one.value.filter { !left.contains(.init(body: one.key, spot: $0)) }
             }
         }
 
@@ -114,32 +108,22 @@
             let text = texts[.init(package: body.package, path: body.file)]
             let kind = found.kind.rawValue
             let beside = ground.beside(number, constant: found.constant)
+            let below = found.vague ? [] : named.bodies(found, in: number)
             let place = Fleet.Reason.Place(
                 [body.file.description, body.name, kind],
                 code: [
                     kind, text?.quoted(found.start, found.end) ?? "", "\(found.start - body.start)", text?.quoted(body.start, body.end) ?? "",
-                    "\(found.callees.isEmpty ? 0 : beneath(found, in: number))", "\(beside.below)",
+                    "\(found.callees.isEmpty ? 0 : hash(below))", "\(beside.below)",
                 ]
             )
-            guard let above = beside.all else { return place }
-            return .init(name: place.name, digest: ground.joined(place.digest, above))
+            guard body.own else { return place }
+            let answers = answered.bodies(found, in: number).subtracting(below)
+            let above = answers.isEmpty ? beside.all : Fleet.Trap.Listing.Ground.hash(["\(beside.all ?? 0)", "\(hash(answers))"])
+            return above.map { .init(name: place.name, digest: ground.joined(place.digest, $0)) } ?? place
         }
 
-        private func beneath(_ call: Fleet.Trap.Found, in number: Swift.Int) -> Swift.UInt64 {
-            var seen: Swift.Set<Swift.Int> = []
-            let loop = loops[number]
-            func called(_ call: Fleet.Trap.Found, in number: Swift.Int) -> [Swift.Int] {
-                gathering.reached(call, in: number, near: near) { callee in
-                    if let loop, loops[callee] == loop { awake.contains(loop) } else { live[callee] }
-                }
-            }
-            var waiting = called(call, in: number)
-            while let next = waiting.popLast() {
-                guard seen.insert(next).inserted else { continue }
-                let body = loop != nil && loops[next] == loop ? looped.bodies[next] : lower.bodies[next]
-                for call in body.calls { waiting += called(call, in: next) }
-            }
-            return Fleet.Trap.Listing.Ground.hash(seen.map { "\(ground.values($0))" }.sorted())
+        private func hash(_ bodies: Swift.Set<Swift.Int>) -> Swift.UInt64 {
+            Fleet.Trap.Listing.Ground.hash(bodies.map { "\(ground.values($0))" }.sorted())
         }
     }
 #endif

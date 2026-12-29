@@ -1333,6 +1333,90 @@
             #expect(listing.below == 2)
         }
 
+        static func below(_ source: Swift.String, reasons: [Fleet.Reason]) throws -> Swift.Int {
+            let low = try Self.module(source, named: "low")
+            let user = try Self.module("import low\npublic func user() {}", over: source)
+            return Fleet.Trap.Listing.of([.init(name: "low", package: "low", own: false, files: low.files), user], reasons: ["low": reasons]).below
+        }
+
+        @Test func `the digest of a place is the same without a type of the same name inside a type it does not name, as a trait turned off leaves it`() throws {
+            let source = "public func at(_ all: [Int], _ i: Int) -> Int { typealias Key = Int; return all[Key(i)] }"
+            let beside = "\npublic struct Box<Base> {}\nextension Box { public typealias Key = Base }"
+            let reasons = try Self.safe(source + beside, "all[Key(i)]")
+            #expect(try Self.safe(source, "all[Key(i)]").map(\.place) == reasons.map(\.place))
+            #expect(try Self.below(source, reasons: reasons) == 1)
+            #expect(try Self.below(source.replacing("all[Key(i)]", with: "all[Key(i) &+ 1]"), reasons: reasons) == 0)
+        }
+
+        @Test func `a reason ends when a type inside a protocol or a class above the one it names changes`() throws {
+            let use = "public func at(_ key: Key) -> Int { Cells.wide[Int(key)] }"
+            let one = "\(Self.cells)public protocol Keyed {}\nextension Keyed { public typealias Key = UInt8 }\npublic struct Box: Keyed {}\nextension Box { \(use) }"
+            #expect(try !Self.stands(one, "Cells.wide[Int(key)]", "Key = UInt8", "Key = UInt16"))
+            let two = "\(Self.cells)open class Low { public typealias Key = UInt8 }\npublic class Mid: Low {}\npublic final class Box: Mid { \(use) }"
+            #expect(try !Self.stands(two, "Cells.wide[Int(key)]", "Key = UInt8", "Key = UInt16"))
+        }
+
+        @Test func `the type a conformance names for a generic place is part of what its reason rests on`() throws {
+            let source = """
+                public protocol Few { associatedtype Key: FixedWidthInteger; var key: Key { get } }
+                public struct Low: Few { public typealias Key = UInt8; public var key: Key { 1 } }
+                \(Self.cells)public func at<K: Few>(_ few: K) -> Int { Cells.wide[Int(few.key)] }
+                """
+            #expect(try !Self.stands(source, "Cells.wide[Int(few.key)]", "Key = UInt8", "Key = UInt16"))
+        }
+
+        @Test func `a conformance a trait leaves out changes no first part, and ends the reason in the package itself`() throws {
+            let low =
+                "public protocol Row { func at(_ i: Int) -> Int }\npublic func first(_ r: some Row, _ i: Int) -> Int { r.at(i &+ 1) }\npublic struct Low: Row { let a: [Int]; public func at(_ i: Int) -> Int { a[i] } }"
+            let more = "\npublic struct Loud: Row { let a: [Int]; public func at(_ i: Int) -> Int { a[i &+ 1] } }"
+            let reasons = try Self.safe(low + more, "r.at(i &+ 1)")
+            #expect(try Self.below(low + more, reasons: reasons) == 1)
+            #expect(try Self.below(low, reasons: reasons) == 1)
+            #expect(try Self.own(low + more, reasons: reasons).harmless.map(\.code) == ["r.at(i &+ 1)"])
+            #expect(try Self.own(low + more.replacing("i &+ 1] ", with: "i &+ 2] "), reasons: reasons).harmless.isEmpty)
+        }
+
+        @Test func `a member asked of a generic value rests on the types that can stand there, and one asked of a named type on that type alone`() throws {
+            let types =
+                "public protocol Sized { static var limit: Int { get } }\npublic protocol Few: Sized {}\npublic struct Small: Few { public static var limit: Int { 3 } }\npublic struct Large: Sized { public static var limit: Int { 9 } }\n"
+            let source = "\(Self.cells)\(types)public func at<S: Few>(_ s: S.Type) -> Int { Cells.wide[S.limit] }"
+            #expect(try Self.stands(source, "Cells.wide[S.limit]", "{ 9 }", "{ 8 }"))
+            #expect(try !Self.stands(source, "Cells.wide[S.limit]", "{ 3 }", "{ 2 }"))
+            let literal =
+                "\(Self.cells)public struct Slot: ExpressibleByIntegerLiteral { let raw: Int; public init(integerLiteral value: Int) { raw = value } }\npublic func at<N: BinaryInteger>(_ n: N) -> Int { Cells.wide[Int(n % 9)] }"
+            #expect(try Self.stands(literal, "Cells.wide[Int(n % 9)]", "raw = value", "raw = value &+ 1"))
+        }
+
+        static func targets(_ low: Swift.String, _ others: [Swift.String: Swift.String], reasons: [Fleet.Reason] = []) throws -> Fleet.Trap.Listing {
+            let sources = [("low", low, "")] + others.sorted { $0.key < $1.key }.map { ($0.key, $0.value, low) }
+            let modules = try sources.map { name, source, lower in
+                let files = try Self.module(source, over: lower, named: name).files
+                return Fleet.Trap.Module(
+                    name: name,
+                    package: "t",
+                    own: true,
+                    files: files.map { (path: name == "low" ? "low.swift" : name == "user" ? "user.swift" : "beside.swift", tree: $0.tree, text: $0.text) }
+                )
+            }
+            return Fleet.Trap.Listing.of(modules, reasons: ["t": reasons])
+        }
+
+        @Test func `a reason stays when a target its own neither uses nor is called from changes, and ends when one it uses or a caller does`() throws {
+            let low = "public protocol Row { var limit: Int { get } }\npublic struct Cells { public init() {}; public var most: Int { 3 } }"
+            let place = "all[Cells().most &+ row.limit]"
+            let user = "import low\npackage func at(_ all: [Int], _ row: some Row) -> Int { \(place) }"
+            let beside = "import low\npublic struct Loud: Row { public init() {}; public var limit: Int { 7 } }"
+            let listing = try Self.targets(low, ["user": user, "beside": beside])
+            let reasons = try Self.agreed(try #require((listing.places + listing.undecided).first { $0.code == place }?.place), .safe)
+            func stands(_ low: Swift.String, _ user: Swift.String, _ beside: Swift.String) throws -> Swift.Bool {
+                try Self.targets(low, ["user": user, "beside": beside], reasons: reasons).harmless.map(\.code) == [place]
+            }
+            #expect(try stands(low, user, beside))
+            #expect(try stands(low, user, beside.replacing("{ 7 }", with: "{ 8 }")))
+            #expect(try !stands(low.replacing("{ 3 }", with: "{ 4 }"), user, beside))
+            #expect(try !stands(low, user + "\npublic func f(_ all: [Int], _ row: some Row) -> Int { at(all, row) }", beside))
+        }
+
         static func own(_ source: Swift.String, reasons: [Fleet.Reason] = []) throws -> Fleet.Trap.Listing {
             try Fleet.Trap.Listing.of([module(source)], reasons: ["t": reasons])
         }

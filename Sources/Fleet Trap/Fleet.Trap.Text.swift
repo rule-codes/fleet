@@ -47,9 +47,9 @@
             return around.dropLast().map(\.header) + [around.last?.text ?? ""]
         }
 
-        func shape(at offset: Swift.Int) -> (text: Swift.String, words: Swift.Set<Swift.String>)? {
-            outer.last { $0.range.contains(offset) && $0.shape != nil }.flatMap { one in one.shape.map { ($0.text, $0.words) } }
-        }
+        func shape(at offset: Swift.Int) -> Shape? { outer.last { $0.range.contains(offset) && $0.shape != nil }?.shape }
+
+        func name(at offset: Swift.Int) -> Swift.String? { outer.last { $0.range.contains(offset) && $0.shape != nil }?.name }
 
         func words(_ start: Swift.Int, _ end: Swift.Int) -> Swift.Set<Swift.String> {
             var low = 0

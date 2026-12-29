@@ -9,6 +9,8 @@
         package struct Offer: Sendable, Hashable {
             package let currency: ISO.`4217`.Code
             package let yearly: [Swift.Int]
+            @Default(false)
+            package let isSelling: Swift.Bool
         }
     }
 
@@ -31,7 +33,7 @@
             } catch {
                 throw .configuration("the published offer names no currency: \(error)")
             }
-            self.init(currency: code, yearly: tiers.compactMap { Swift.Int($0["yearly"]) })
+            self.init(currency: code, yearly: tiers.compactMap { Swift.Int($0["yearly"]) }, isSelling: Swift.Bool(document["selling"]) ?? false)
         }
 
         package var least: Swift.Int? { yearly.min() }

@@ -32,7 +32,7 @@ Thumbs.db
 # A product ships something built (product class only): its release
 # script, its deployment surface, the fonts it draws with beside their
 # licences, and its leaves. A leaf is a nested
-# package named for the repository plus -app, -server, -film or -cli;
+# package named for the repository plus -app, -server, -film, -cli or -web;
 # it carries this same document as its own .gitignore, so it is held to
 # the same whitelist, and like the root it tracks its Package.resolved.
 !/release.sh
@@ -46,6 +46,7 @@ Thumbs.db
 !/*-server/
 !/*-film/
 !/*-cli/
+!/*-web/
 
 # The release of a leaf that has a package of its own, so that starting it
 # resolves only rule-codes/release. It keeps no resolution in git.

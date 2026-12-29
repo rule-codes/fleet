@@ -52,6 +52,8 @@
                     Heads.entries(entries, at: "issues@9 json other@3")
                         == [.init(name: "Issues", owner: "rule-codes", sha: "9", description: "d"), .init(name: "json", owner: "rule-codes", sha: "2")]
                 )
+                let fork = Heads.entries([.init(name: "a", owner: "rule-forks", sha: "1")], at: "a@9")
+                #expect(Heads.text(fork) == #"[{"name":"a","owner":"rule-forks","sha":"9","main":"1"}]"# + "\n")
             }
 
             @Test

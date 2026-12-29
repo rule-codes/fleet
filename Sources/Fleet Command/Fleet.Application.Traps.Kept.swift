@@ -28,13 +28,19 @@
             return try Fleet.Application.Rename.text(at: path)
         }
 
-        func invocations() throws(Fleet::Fleet.Error) -> [Invocation] {
-            let invocations = Log(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(log))).invocations
+        func invocations(of targets: [Swift.String] = []) throws(Fleet::Fleet.Error) -> [Invocation] {
+            var kept = Log(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(log)))
+            if !targets.isEmpty {
+                let missing = targets.filter { kept.targets(named: $0).isEmpty }
+                guard missing.isEmpty else { throw .unmeasured("no build here holds \(missing.joined(separator: ", ")); run without --again") }
+                kept = kept.reached(from: targets)
+            }
+            let invocations = kept.invocations
             guard !invocations.isEmpty else { throw .unmeasured("the build printed no call of the compiler") }
             return invocations
         }
 
-        func build(_ root: Swift.String) async throws(Fleet::Fleet.Error) {
+        func build(_ root: Swift.String, targets: [Swift.String] = []) async throws(Fleet::Fleet.Error) {
             let version = try await Fleet.Application.Sweep.Lint.run(["swift", "--version"]).out
             var kept = Log()
             if try Self.text(toolchain) == version, let text = try Self.text(log) { kept = Log(text) }
@@ -43,20 +49,28 @@
                 for folder in ["out", "debug", "trees"] { Fleet.Application.Sweep.remove("\(directory)/\(folder)") }
             }
             Fleet.Application.Sweep.remove(toolchain)
-            let built = try await Fleet.Application.Sweep.Lint.run([
-                "swift", "build", "--package-path", root, "--scratch-path", directory, "--enable-all-traits", "-v",
-            ])
-            let ending = Fleet.Application.Break.Ending(code: built.code, output: built.out + built.err)
-            if ending.isKilled { throw .unmeasured("\(ending.said):\n\(Fleet.Application.Break.Trial.tail(built.out + built.err))") }
-            try keep(Log(built.out + "\n" + built.err), onto: kept, of: version)
-            guard built.code == 0 else {
-                throw .unmeasured("the package does not build:\n\(Fleet.Application.Break.Trial.tail(built.out + built.err))")
+            var output = ""
+            var failed: Swift.String?
+            for target in targets.isEmpty ? [nil] : targets.map(Swift.Optional.some) {
+                let built = try await Fleet.Application.Sweep.Lint.run(
+                    ["swift", "build", "--package-path", root, "--scratch-path", directory, "--enable-all-traits", "-v"]
+                        + (target.map { ["--target", $0] } ?? [])
+                )
+                let ending = Fleet.Application.Break.Ending(code: built.code, output: built.out + built.err)
+                if ending.isKilled { throw .unmeasured("\(ending.said):\n\(Fleet.Application.Break.Trial.tail(built.out + built.err))") }
+                output += built.out + "\n" + built.err + "\n"
+                if built.code != 0 {
+                    failed = built.out + built.err
+                    break
+                }
             }
+            try keep(Log(output), onto: kept, of: version, partly: !targets.isEmpty)
+            if let failed { throw .unmeasured("the package does not build:\n\(Fleet.Application.Break.Trial.tail(failed))") }
         }
 
-        private func keep(_ new: Log, onto kept: Log, of version: Swift.String) throws(Fleet::Fleet.Error) {
+        private func keep(_ new: Log, onto kept: Log, of version: Swift.String, partly: Swift.Bool) throws(Fleet::Fleet.Error) {
             try Fleet.Application.Compose.make("\(directory)/trees")
-            let merged = new.merged(onto: kept)
+            let merged = new.merged(onto: kept, partly: partly)
             for call in new.calls { Fleet.Application.Sweep.remove(self.call(call.invocation.module)) }
             let left = Swift.Set(merged.calls.map(\.invocation.module))
             for module in Swift.Set(kept.calls.map(\.invocation.module)).subtracting(left) {

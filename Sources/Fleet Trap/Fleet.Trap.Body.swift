@@ -21,6 +21,7 @@
             var symbols: [Swift.String] = []
             var source: Source?
             var open = true
+            var shared = false
             var uses: Swift.Set<Swift.String> = []
             var subjects: [Swift.String: Swift.Set<Swift.String>] = [:]
             var demands: [Swift.String: Swift.Set<Swift.String>] = [:]

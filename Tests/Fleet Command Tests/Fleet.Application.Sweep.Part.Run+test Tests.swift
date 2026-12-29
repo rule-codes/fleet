@@ -89,6 +89,65 @@
         }
 
         @Test
+        func `a failed test in a nested suite is named, in a run with others and among the tests that run apart`() async throws {
+            let tests = ["Nest_Tests.S/Inner/a()", "Nest_Tests.S/Inner/b()"]
+            var part = try Tested()
+            try await part.add("nest", tests, head: Self.fork, chunk: "exit 1", alone: "fail 'Nest_Tests.S/Inner/a()'; pass 'Nest_Tests.S/Inner/b()'; close; exit 1")
+            let trapping = "echo 'Swift/Array.swift:1: Fatal error: Index out of range'; exit 1"
+            try await part.add(
+                "deep",
+                ["Deep_Tests.S/Inner/a()", "Deep_Tests.S/Inner/b()"],
+                head: Self.fork,
+                chunk: trapping,
+                alone: "case \"$filter\" in *Inner*a*) fail 'Deep_Tests.S/Inner/a()'; close; exit 1 ;; *) \(trapping) ;; esac"
+            )
+            _ = try await part.sweep("--chunk", "1")
+            #expect(try part.results()["nest"]?.unpassed?.map(\.test) == ["Nest_Tests.S.Inner/a()"])
+            #expect(try part.results()["deep"]?.unpassed?.map(\.test) == ["Deep_Tests.S.Inner/a()", "Deep_Tests.S/Inner/b()"])
+        }
+
+        @Test
+        func `a test file of the original that does not compile gives way to the fork's, and then is left out`() async throws {
+            var part = try Tested()
+            let main = Swift.String(repeating: "b", count: 40)
+            let tests = "Tests/P Tests"
+            try await part.add(
+                "sharing",
+                ["Sharing_Tests.S/a()"],
+                files: ["\(tests)/A.swift": "import Combine\n", "\(tests)/B.swift": "import Combine\n"],
+                head: "\(Self.fork), \"main\": \"\(main)\"",
+                chunk: "fail 'Sharing_Tests.S/a()'; close; exit 1",
+                alone: "fail 'Sharing_Tests.S/a()'; close; exit 1"
+            )
+            try part.stage.write("ref: refs/heads/main\n", to: "work/forks/sharing/.git/HEAD")
+            for file in ["A", "B"] { try part.stage.write("// the fork's \(file)\n", to: "work/forks/sharing/\(tests)/\(file).swift") }
+            func round(_ files: Swift.String...) -> Swift.String {
+                let errors = files.map { "echo \"$into/packages/sharing/\(tests)/\($0).swift:1:8: error: no such module 'Combine'\" >> \"$into/logs/build-1.log\"" }
+                return (errors + ["state sharing red \"its tests do not compile: sharing/\(tests)/\(files[0]).swift:1:8: error: no such module 'Combine'\""]).joined(separator: "\n")
+            }
+            try part.stage.write(round("A", "B") + "\n", to: "answers/compose-1")
+            try part.stage.write(round("B") + "\n", to: "answers/compose-2")
+            _ = try await part.sweep()
+            #expect(try part.stage.text("work/fleet/sharing/\(tests)/A.swift") == "// the fork's A\n")
+            #expect(try part.stage.text("work/fleet/sharing/\(tests)/B.swift").hasPrefix("// rule codes sweep part: "))
+            let result = try part.results()["sharing"]
+            #expect(result?.unpassed?.map(\.test) == ["Sharing_Tests.S/a()"])
+            #expect(result?.detail.hasPrefix("a test fails: failed (1): a()") == true)
+            #expect(result?.detail.hasSuffix("where the original's do not compile here: \(tests)/A.swift, \(tests)/B.swift)") == true)
+            #expect(try part.stage.exists("work/logs/original-2/build-1.log"))
+        }
+
+        @Test
+        func `a fork at its own main keeps the error of a test file that does not compile`() async throws {
+            var part = try Tested()
+            try await part.add("sharing", ["Sharing_Tests.S/a()"], files: ["Tests/P Tests/A.swift": "import Combine\n"], head: Self.fork)
+            let error = "sharing/Tests/P Tests/A.swift:1:8: error: no such module 'Combine'"
+            try part.stage.write("echo \"$into/packages/\(error)\" > \"$into/logs/build-1.log\"\nstate sharing red \"its tests do not compile: \(error)\"\n", to: "answers/compose")
+            _ = try await part.sweep()
+            #expect(try part.said("sharing") == "red: its tests do not compile: \(error)")
+        }
+
+        @Test
         func `a repository whose tests are not found has the reason its files give`() async throws {
             var part = try Tested()
             try await part.add("bare", manifest: Tested.untested)

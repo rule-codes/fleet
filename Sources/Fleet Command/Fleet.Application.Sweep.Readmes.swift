@@ -33,7 +33,8 @@
                     head. In both cases the line becomes notrun: a README is judged only after the generator had its turn, \
                     so a change of the generator makes no repository red. A README that could not be pushed stays red, with \
                     the reason, and so does one that holds a person's text the generator does not write. PUSH_TOKEN_<ORGANIZATION> \
-                    is the token that pushes to an organization, as for `rule codes sweep push`. The exit status is 0 when the \
+                    is the token that pushes to an organization, as for `rule codes sweep push`; where it is not set, the lines of that \
+                    organization become notrun, since no repository is at fault. The exit status is 0 when the \
                     lines are written, 2 when the work directory could not be read.
                     """
             )
@@ -85,15 +86,19 @@
                     }
                     let file = "\(work)/readmes/\(line.check.name).md"
                     if line.check.state == .red, File(try Fleet.Application.Compose.path(file)).stat.isFile {
-                        let outcome = await push.push(
-                            line.check.name,
-                            owner: line.check.owner,
-                            proven: line.check.sha.description,
-                            change: .readme(file),
-                            message: message,
-                            into: checkouts
-                        )
-                        line = Fleet::Fleet.Sweep.Reports.readme(line, after: outcome)
+                        if push.isAuthorized(for: line.check.owner) {
+                            let outcome = await push.push(
+                                line.check.name,
+                                owner: line.check.owner,
+                                proven: line.check.sha.description,
+                                change: .readme(file),
+                                message: message,
+                                into: checkouts
+                            )
+                            line = Fleet::Fleet.Sweep.Reports.readme(line, after: outcome)
+                        } else {
+                            line = Fleet::Fleet.Sweep.Reports.readme(line, without: Fleet.Application.Sweep.Push.variable(line.check.owner))
+                        }
                         print("\(line.check.owner)/\(line.check.name)\t\(line.check.state)\t\(line.check.detail)")
                     }
                     lines += line.json.serialize() + "\n"

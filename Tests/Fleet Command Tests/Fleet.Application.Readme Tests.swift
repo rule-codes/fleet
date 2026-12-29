@@ -360,7 +360,8 @@
                         (["--repository", "rule-codes/pair", "--write", "--check"], "give --write or --check, not both"),
                         (["--repository", "rule-codes/pair", "--local", "--interface", "a"], "give --local or --inventory and --interface, not both"),
                         (["--repository", "rule-codes/pair", "--local", "--inventory", "a"], "give --local or --inventory and --interface, not both"),
-                        (["--repository", "rule-forks/pair"], "a fork keeps a README of its own"),
+                        (["--repository", "rule-forks/pair", "--local"], "give neither --local nor --released"),
+                        (["--repository", "rule-forks/pair", "--released", "0.1.0"], "give neither --local nor --released"),
                     ]
                 )
                 func `options that do not go together are refused`(options: [Swift.String], says: Swift.String) async throws {
@@ -370,13 +371,73 @@
                     #expect(ended.err.contains(says))
                 }
 
+                private static func forked() async throws -> Fleet.Application.Stage {
+                    let stage = try await Self.stage()
+                    try stage.write(
+                        #"{"placement": [{"repository": "rule-forks/pair", "class": "fork", "upstream": "https://github.com/other/pair", "matches": "1.2.3"}, {"repository": "rule-forks/bare", "class": "fork"}]}"#,
+                        to: "inventory.json"
+                    )
+                    try stage.write("GNU Affero General Public License\n", to: "pair/LICENSE")
+                    try stage.write("Apache License, Version 2.0\n", to: "pair/LICENSE-APACHE")
+                    try stage.write("a notice\n", to: "pair/NOTICE")
+                    try stage.write(#"{"full_name": "other/pair", "license": {"spdx_id": "Apache-2.0"}}"#, to: "original.json")
+                    return stage
+                }
+
+                static let copies = ["--inventory", "../inventory.json", "--offer", "../offer.json"]
+
                 @Test(.hang)
-                func `the check of a fork has nothing to judge`() async throws {
-                    let stage = try Fleet.Application.Stage()
-                    let shown = try await stage.run("readme", "--repository", "rule-forks/pair", "--check")
-                    #expect(shown.out.hasPrefix("rule-forks/pair\ta fork keeps a README of its own"))
-                    let counted = try await stage.run("readme", "--repository", "rule-forks/pair", "--check", "--json")
-                    #expect(counted.out.hasPrefix(#"{"package":"rule-forks/pair","state":"empty","#))
+                func `the README of a fork is written, keeps a person's text and is then found to be the generated one`() async throws {
+                    let stage = try await Self.forked()
+                    try stage.write("By hand.\n", to: "pair/README.md")
+                    let options = ["readme", "--repository", "rule-forks/pair", "--original", "../original.json"] + Self.copies
+                    let checked = try await stage.run(options + ["--check", "--json"], exit: 1, in: "pair")
+                    #expect(checked.out.hasPrefix(#"{"package":"rule-forks/pair","state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"#))
+                    #expect(checked.out.contains(#""README-HANDWRITTEN":0,"handwritten":null"#))
+                    let written = try await stage.run(options + ["--write"], in: "pair")
+                    #expect(written.out.isEmpty)
+                    let text = try stage.text("pair/README.md")
+                    #expect(text.hasPrefix("# pair\n\nA fork of [other/pair](https://github.com/other/pair) 1.2.3: its API over rule.codes' packages. Not affiliated with other.\n\n"))
+                    #expect(text.contains("(`LICENSE-APACHE` and `NOTICE`)"))
+                    #expect(text.contains("which is not on sale yet.\n\nBy hand.\n\n## Use it in place of the original\n"))
+                    #expect(try await stage.run(options, in: "pair").out == text)
+                    let green = try await stage.run(options + ["--check", "--json"], in: "pair")
+                    #expect(green.out.hasPrefix(#"{"package":"rule-forks/pair","state":"green","README-GENERATED":0,"#))
+                    let edited = text.replacing("// This fork\n", with: "// This fork\nmine\n")
+                    try stage.write(edited, to: "pair/README.md")
+                    let refused = try await stage.run(options + ["--write"], exit: 2, in: "pair")
+                    #expect(refused.err.contains("README.md holds text in a part that the generator writes, so --write leaves the file as it is: `mine`"))
+                    #expect(try stage.text("pair/README.md") == edited)
+                    let named = try await stage.run(options + ["--check", "--json"], exit: 1, in: "pair")
+                    #expect(named.out.contains(#""README-HANDWRITTEN":1,"handwritten":"`mine`""#))
+                }
+
+                @Test(.hang)
+                func `GitHub is asked for the original, through gh and else without it`() async throws {
+                    let stage = try await Self.forked()
+                    let options = ["readme", "--repository", "rule-forks/pair"] + Self.copies
+                    try stage.tool("gh", "cat ../original.json")
+                    #expect(try await stage.run(options, in: "pair").out.contains("under the Apache 2.0 licence, and"))
+                    #expect(try stage.calls.contains("gh api repos/other/pair"))
+                    try stage.tool("gh", "exit 1")
+                    try stage.tool("curl", "printf '%s\\n200' '{\"full_name\": \"rule-forks/pair\"}'")
+                    #expect(try await stage.run(options, in: "pair").out.contains("\npair 1.2.3 by other, maintained in rule-forks: "))
+                    #expect(try stage.calls.contains { $0.hasPrefix("curl ") && $0.hasSuffix(" https://api.github.com/repos/other/pair") })
+                    try stage.tool("curl", "printf 'gone\\n404'")
+                    let gone = try await stage.run(options, exit: 2, in: "pair")
+                    #expect(gone.err.contains("GitHub has no repository other/pair, which the inventory names as the original"))
+                }
+
+                @Test(.hang)
+                func `a repository of rule-forks without an original has nothing to judge, and none is written`() async throws {
+                    let stage = try await Self.forked()
+                    let options = ["readme", "--repository", "rule-forks/bare"] + Self.copies
+                    let shown = try await stage.run(options + ["--check"], in: "pair")
+                    #expect(shown.out.hasPrefix("rule-forks/bare\trule.codes' inventory names no original of this repository"))
+                    let counted = try await stage.run(options + ["--check", "--json"], in: "pair")
+                    #expect(counted.out.hasPrefix(#"{"package":"rule-forks/bare","state":"empty","#))
+                    let refused = try await stage.run(options + ["--write"], exit: 2, in: "pair")
+                    #expect(refused.err.contains("inventory names no original"))
                 }
             #endif
         }

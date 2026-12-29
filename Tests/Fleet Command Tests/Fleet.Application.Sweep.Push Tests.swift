@@ -144,7 +144,7 @@
                 func `git gets the token of each organization that has one, and the others are named`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.write("[]", to: "work/heads.json")
-                    let tokens = ["HOME": stage.root, "PUSH_TOKEN_RULE_CODES": "secret", "PUSH_TOKEN_RULE_INTERFACES": "", "PUSH_TOKEN_RULE_WORKS": "other"]
+                    let tokens = ["HOME": stage.root, "PUSH_TOKEN_RULE_CODES": "secret", "PUSH_TOKEN_RULE_FORKS": "third", "PUSH_TOKEN_RULE_INTERFACES": "", "PUSH_TOKEN_RULE_WORKS": "other"]
                     let ended = try await stage.run("sweep", "push", environment: tokens)
                     #expect(
                         ended.out == "::warning::PUSH_TOKEN_RULE_INTERFACES is not set: no kept change in rule-interfaces can be pushed\nkept changes: 0; pushed: 0\n"

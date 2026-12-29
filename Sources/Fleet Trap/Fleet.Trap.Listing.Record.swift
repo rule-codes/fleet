@@ -18,13 +18,14 @@
             init(
                 _ gathering: Gathering,
                 texts: [Fleet.Trap.File: Fleet.Trap.Text],
-                reasons: [Swift.String: [Fleet.Reason]]
+                reasons: [Swift.String: [Fleet.Reason]],
+                exposed: Swift.Set<Swift.String> = []
             ) {
                 self.gathering = gathering
                 self.texts = texts
                 let near = gathering.near()
                 self.near = near
-                ground = Ground(gathering, texts: texts, near: near)
+                ground = Ground(gathering, texts: texts, near: near, exposed: exposed)
                 named = Under(gathering.named(), near: near)
                 answered = Under(gathering, near: near)
                 match(reasons)
@@ -62,7 +63,13 @@
                     let body = gathering.bodies[candidate.site.body]
                     guard !(shared[body.package]?.contains(place) ?? false) else { continue }
                     let same = candidate.reasons.filter { $0.place.name == place.name && (body.own ? $0.place.digest : ground.base($0.place.digest)) == place.digest }
-                    if let reason = same.first { (next[candidate.site], settling[candidate.site]) = (reason, place) }
+                    if let reason = same.first {
+                        (next[candidate.site], settling[candidate.site]) = (reason, place)
+                    } else if body.own, partial(candidate.found, in: candidate.site.body),
+                        let reason = candidate.reasons.first(where: { $0.place.name == place.name && ground.base($0.place.digest) == ground.base(place.digest) })
+                    {
+                        (next[candidate.site], settling[candidate.site]) = (reason, reason.place)
+                    }
                 }
                 shares = shared.filter { owned.contains($0.key) }.values.reduce(into: []) { $0.formUnion($1) }
                 if next == reasons { return }
@@ -120,6 +127,11 @@
             let answers = answered.bodies(found, in: number).subtracting(below)
             let above = answers.isEmpty ? beside.all : Fleet.Trap.Listing.Ground.hash(["\(beside.all ?? 0)", "\(hash(answers))"])
             return above.map { .init(name: place.name, digest: ground.joined(place.digest, $0)) } ?? place
+        }
+
+        func partial(_ found: Fleet.Trap.Found, in number: Swift.Int) -> Swift.Bool {
+            guard gathering.bodies[number].own else { return false }
+            return ground.beside(number, constant: found.constant).partial || ground.exposed(number)
         }
 
         private func hash(_ bodies: Swift.Set<Swift.Int>) -> Swift.UInt64 {

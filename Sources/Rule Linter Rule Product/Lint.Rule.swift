@@ -501,11 +501,11 @@
             findings.append((position, definition.message(case: "nothing heavy", ["package": graph.name ?? folder ?? ""])))
         }
         let name = graph.name ?? ""
-        let suffix = ["-app", "-server", "-film", "-cli"].first { name.hasSuffix($0) }
+        let suffix = ["-app", "-server", "-film", "-cli", "-web"].first { name.hasSuffix($0) }
         let repository = graph.dependencies.first { $0.path == ".." }?.name
         var wanted: [Swift::String] = []
         if let repository {
-            wanted = ["-app", "-server", "-film", "-cli"].map { Swift::String(repository.map { $0 == "." ? "-" : $0 }) + $0 }
+            wanted = ["-app", "-server", "-film", "-cli", "-web"].map { Swift::String(repository.map { $0 == "." ? "-" : $0 }) + $0 }
         }
         if (folder.map { name != $0 } ?? false) || suffix == nil || (!wanted.isEmpty && !wanted.contains(name)) {
             let holder = folder == nil ? "leaf" : "folder"

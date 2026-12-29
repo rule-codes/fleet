@@ -35,7 +35,7 @@
             )
         }
 
-        private static func joined(_ words: [Swift.String]) -> Swift.String {
+        static func joined(_ words: [Swift.String]) -> Swift.String {
             guard let last = words.last, words.count > 1 else { return words.first ?? "" }
             return "\(words.dropLast().joined(separator: ", ")) and \(last)"
         }

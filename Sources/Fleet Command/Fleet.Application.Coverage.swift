@@ -102,7 +102,7 @@
             guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
             let libraries = manifest.libraries
             let held = Swift.Set(libraries.map(\.target))
-            let outside = try await Fleet.Application.Break.Trial.graph(of: root).code.map { "\($0.name)" }.filter { !held.contains($0) }
+            let outside = try await Fleet.Application.Break.Graph.of(root).code.map { "\($0.name)" }.filter { !held.contains($0) }
             for target in outside { Console.Output.error("rule codes coverage: \(target) is not measured: no library product that Package.swift writes out holds it\n") }
             let traits = Swift.Set(manifest.traits)
             var declarations: [Swift.String: [Fleet::Fleet.Counted.Declaration]] = [:]

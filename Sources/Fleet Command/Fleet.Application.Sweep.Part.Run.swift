@@ -36,6 +36,7 @@
             let listing: Fleet.Application.Sweep.Listing?
             var attempts: [Swift.String: [Sweep::Sweep.Attempt]] = [:]
             var unpassed: [Swift.String: [Sweep::Sweep.Unpassed]] = [:]
+            var replaced: [Swift.String: [Swift.String]] = [:]
             var builds = 0
             var least = 300
             var now: @Sendable () -> Swift.ContinuousClock.Instant = { .now }
@@ -345,7 +346,10 @@
             of listing: Fleet::Fleet.Fork.Oracle.Listing
         ) -> [Sweep::Sweep.Unpassed] {
             let missing = Swift.Set(listing.missing(in: reports).tests)
-            return unpassed(in: log, reports: reports, of: listing.tests).filter { !missing.contains($0.test) }
+            let measured = Fleet::Fleet.Fork.Oracle.Listing(tests: listing.tests.filter { !missing.contains($0) })
+            let found = unpassed(in: log, reports: reports, of: listing.tests)
+            let known = measured.known(among: found.map(\.test))
+            return found.filter { known.contains($0.test) }
         }
 
         static func unpassed(
@@ -354,8 +358,9 @@
             of listed: [Swift.String],
             forwarded: [Swift.String: Swift.String] = [:]
         ) -> [Sweep::Sweep.Unpassed] {
-            let known = Swift.Set(listed)
-            return named(Fleet::Fleet.Sweep.Unpassed.tests(log: log, reports: reports, listed: listed).filter { known.contains($0.test) }, forwarded: forwarded)
+            let found = Fleet::Fleet.Sweep.Unpassed.tests(log: log, reports: reports, listed: listed)
+            let known = Fleet::Fleet.Fork.Oracle.Listing(tests: listed).known(among: found.map(\.test))
+            return named(found.filter { known.contains($0.test) }, forwarded: forwarded)
         }
 
         static func named(_ tests: [Sweep::Sweep.Unpassed], forwarded: [Swift.String: Swift.String]) -> [Sweep::Sweep.Unpassed] {
@@ -803,6 +808,7 @@
         ) {
             guard !done.contains(name), whole.contains(name) else { return }
             done.insert(name)
+            let detail = detail + Self.note(replaced: replaced[name] ?? [])
             if attempts[name]?.last.map({ $0.kind == .crashed || $0.kind.isOutside }) != false {
                 if state == .green {
                     attempts[name, default: []].append(.init(kind: .passed, detail: "", seconds: seconds.map { Cardinal(UInt(clamping: $0)) }))

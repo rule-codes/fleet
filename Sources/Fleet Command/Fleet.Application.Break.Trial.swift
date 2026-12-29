@@ -4,11 +4,9 @@
     import File_System
     import Git
     import JSON
-    import Package_Manager
     import Package_Manager_Model
     import Fleet
     import Fleet_Break
-    import Fleet_Counted
     import Fleet_Coverage
     import Fleet_Limits
     import Fleet_Reason
@@ -38,7 +36,7 @@
 
         init(root: Swift.String, build: Swift.String, bodies: Swift.Bool, exported: Swift.Bool = false) async throws(Fleet::Fleet.Error) {
             let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(root)/Package.swift"))
-            let graph = try await Self.graph(of: root)
+            let graph = try await Fleet.Application.Break.Graph.of(root)
             let read = try Self.read(graph.code.map { ("\($0.name)", Fleet.Application.Break.Graph.path(of: $0)) }, in: root)
             var tests: [Swift.String] = []
             for file in try Fleet.Application.Allocations.swiftFiles(under: "\(root)/Tests") where !file.contains("/.build/") {
@@ -84,8 +82,8 @@
             let nested = File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(root)/Tests/Package.swift"))
             let part = try Fleet.Application.Break.Narrowed(
                 to: wanted,
-                root: try await Self.graph(of: root),
-                nested: nested ? try await Self.graph(of: "\(root)/Tests") : nil
+                root: try await Fleet.Application.Break.Graph.of(root),
+                nested: nested ? try await Fleet.Application.Break.Graph.of("\(root)/Tests") : nil
             )
             let (libraries, sources, unread) = try Self.read(part.targets, in: root)
             guard !sources.isEmpty else { throw .unmeasured("\(wanted.joined(separator: ", ")) has no Swift file") }
@@ -103,19 +101,6 @@
                 changes: changes,
                 reasons: reasons,
                 part: part
-            )
-        }
-
-        static func graph(of package: Swift.String) async throws(Fleet::Fleet.Error) -> Fleet.Application.Break.Graph {
-            .init(
-                try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in
-                    let directory = File.Directory(try Fleet.Application.Compose.path(package))
-                    do throws(Package.Manager.Error) {
-                        return try Package.Manager().evaluation(at: directory)
-                    } catch {
-                        throw .unmeasured("SwiftPM cannot read the manifest of \(package): \(error)")
-                    }
-                }
             )
         }
 

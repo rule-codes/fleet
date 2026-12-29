@@ -55,7 +55,8 @@
                     sha: Swift.String(head["sha"]),
                     owner: owner.isEmpty ? Fleet.organization : owner,
                     former: (head["former"].array ?? []).map { Swift.String($0) },
-                    isUnreadable: Swift.Bool(head["unreadable"]) == true
+                    isUnreadable: Swift.Bool(head["unreadable"]) == true,
+                    main: Swift.String(head["main"] as JSON?)
                 )
             }
             return heads

@@ -1,4 +1,6 @@
 #if Command
+    import File_System
+    import Package_Manager
     import Package_Manager_Model
     import Fleet
 
@@ -24,6 +26,19 @@
         static func isCode(_ target: Package.Manifest.Target) -> Swift.Bool { [.regular, .executable, .macro].contains(target.kind) }
 
         static func path(of target: Package.Manifest.Target) -> Swift.String { target.path.map { "\($0)" } ?? "Sources/\(target.name)" }
+
+        static func of(_ package: Swift.String) async throws(Fleet::Fleet.Error) -> Fleet.Application.Break.Graph {
+            .init(
+                try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in
+                    let directory = File.Directory(try Fleet.Application.Compose.path(package))
+                    do throws(Package.Manager.Error) {
+                        return try Package.Manager().evaluation(at: directory)
+                    } catch {
+                        throw .unmeasured("SwiftPM cannot read the manifest of \(package): \(error)")
+                    }
+                }
+            )
+        }
 
         func reached(from names: some Swift.Sequence<Swift.String>) -> Swift.Set<Swift.String> {
             var reached: Swift.Set<Swift.String> = []

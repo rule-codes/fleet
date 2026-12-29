@@ -1417,6 +1417,20 @@
             #expect(try !stands(low, user + "\npublic func f(_ all: [Int], _ row: some Row) -> Int { at(all, row) }", beside))
         }
 
+        @Test func `a reason that takes its place off the list is never called ended, also where the reasons of a loop hold each other up`() throws {
+            let source = """
+                public protocol Row { func at(_ i: Int) -> Int }
+                public protocol Hop { func go(_ i: Int) -> Int }
+                public struct Cells<Next: Hop>: Row { let a: [Int]; let next: Next; public func at(_ i: Int) -> Int { a[i] &+ next.go(i &+ 1) } }
+                public struct Over<Base: Row>: Hop { let base: Base; public func go(_ i: Int) -> Int { base.at(i &+ 2) } }
+                """
+            let codes = ["next.go(i &+ 1)", "base.at(i &+ 2)"]
+            let reasons = try codes.flatMap { try Self.safe(source, $0) }
+            let listing = try Self.own(source, reasons: reasons)
+            #expect(Swift.Set(listing.harmless.map(\.code)) == Swift.Set(codes))
+            #expect(listing.faults.isEmpty)
+        }
+
         static func own(_ source: Swift.String, reasons: [Fleet.Reason] = []) throws -> Fleet.Trap.Listing {
             try Fleet.Trap.Listing.of([module(source)], reasons: ["t": reasons])
         }

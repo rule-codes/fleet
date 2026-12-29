@@ -26,6 +26,12 @@
             #expect(judged.summary == "reasons that count: 0; that do not: 1 (1: its code changed or is gone)")
         }
 
+        @Test func `a reason that does not count for another cause than a change names that cause`() throws {
+            let judged = Fleet.Reason.Judged([try Self.reason()], at: [], faults: [Self.place: .shared])
+            #expect(judged.fault(at: Self.place) == .shared)
+            #expect(judged.summary == "reasons that count: 0; that do not: 1 (1: another place has the same digest)")
+        }
+
         @Test func `a reason speaks of its own place only`() throws {
             let elsewhere = Fleet.Reason.Place(["B.swift", "f"], code: ["a + 1"])
             let twin = Fleet.Reason.Place(["A.swift", "f"], code: ["b + 1"])

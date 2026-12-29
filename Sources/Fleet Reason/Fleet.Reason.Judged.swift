@@ -9,11 +9,11 @@
     }
 
     extension Fleet.Reason.Judged {
-        package init(_ reasons: [Fleet.Reason], at places: Swift.Set<Fleet.Reason.Place>) {
+        package init(_ reasons: [Fleet.Reason], at places: Swift.Set<Fleet.Reason.Place>, faults: [Fleet.Reason.Place: Fleet.Reason.Fault] = [:]) {
             var counted: [Fleet.Reason] = []
             var refused: [(reason: Fleet.Reason, fault: Fleet.Reason.Fault)] = []
             for reason in reasons {
-                if let fault = reason.fault(at: places) { refused.append((reason, fault)) } else { counted.append(reason) }
+                if let fault = reason.fault(at: places) { refused.append((reason, faults[reason.place] ?? fault)) } else { counted.append(reason) }
             }
             self.init(counted: counted, refused: refused)
         }

@@ -129,6 +129,17 @@
             return entries
         }
 
+        static func masked(_ type: Swift.String) -> Swift.String {
+            guard type.utf8.contains(Swift.UInt8(ascii: "`")) else { return type }
+            var isQuoted = false
+            return Swift.String(
+                type.map { character -> Swift.Character in
+                    if character == "`" { isQuoted.toggle() }
+                    return isQuoted && character != "`" && !character.isLetter && !character.isNumber ? "_" : character
+                }
+            )
+        }
+
         static func plain(_ type: Swift.String) -> Swift.String {
             let unqualified = unqualified(type)
             guard unqualified.utf8.contains(Swift.UInt8(ascii: "`")) else { return unqualified }

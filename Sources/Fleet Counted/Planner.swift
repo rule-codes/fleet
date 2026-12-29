@@ -250,17 +250,18 @@
 
         package static func qualified(_ type: Swift.String) -> Swift.String {
             let characters = Swift.Array(type)
+            let masked = Swift.Array(Fleet.Counted.masked(type))
             var result = ""
             var index = 0
             while index < characters.count {
-                let character = characters[index]
+                let character = masked[index]
                 guard character.isLetter || character == "_" else {
-                    result.append(character)
+                    result.append(characters[index])
                     index += 1
                     continue
                 }
                 let start = index
-                while index < characters.count, characters[index].isLetter || characters[index].isNumber || characters[index] == "_" { index += 1 }
+                while index < characters.count, masked[index].isLetter || masked[index].isNumber || masked[index] == "_" { index += 1 }
                 let word = Swift.String(characters[start..<index])
                 let before = start > 0 ? characters[start - 1] : nil
                 let selector = index + 1 < characters.count && characters[index] == ":" && characters[index + 1] == ":"
@@ -777,10 +778,11 @@
 
         static func applications(in type: Swift.String) -> [(Swift.String, [Swift.String])] {
             let characters = Swift.Array(type)
+            let masked = Swift.Array(Fleet.Counted.masked(type))
             var found: [(Swift.String, [Swift.String])] = []
             for open in characters.indices where characters[open] == "<" {
                 var start = open
-                while start > 0, characters[start - 1].isLetter || characters[start - 1].isNumber || "_.`:".contains(characters[start - 1]) { start -= 1 }
+                while start > 0, masked[start - 1].isLetter || masked[start - 1].isNumber || "_.`:".contains(masked[start - 1]) { start -= 1 }
                 guard start < open, characters[start] != "." else { continue }
                 var depth = 0
                 for close in open..<characters.count {
@@ -1357,7 +1359,7 @@
 
         func enclosed(_ target: Swift.String, under enclosing: [Swift.String]) -> Swift.String? {
             let written = enclosing.joined(separator: ".")
-            let first = target.prefix { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "`" }
+            let first = target.prefix(Fleet.Counted.masked(target).prefix { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "`" }.count)
             guard written.contains("<") else { return nil }
             var given: [Swift.String: Swift.String] = [:]
             var path = ""
@@ -1489,7 +1491,7 @@
             return !parts.isEmpty
                 && parts.allSatisfy { part in
                     let name = Planner.stripped(part).0
-                    guard name.allSatisfy({ $0.isLetter || $0.isNumber || "_.`:".contains($0) }) else { return false }
+                    guard Fleet.Counted.masked(name).allSatisfy({ $0.isLetter || $0.isNumber || "_.`:".contains($0) }) else { return false }
                     if resolve(protocol: name, from: nil) != nil { return true }
                     let normalized = Fleet.Counted.normalized(name)
                     return Fleet.Counted.Standard.protocols.contains(normalized) && !types.names(normalized) && own(normalized) == nil
@@ -1993,14 +1995,15 @@
 
         static func substitute(_ type: Swift.String, bases: Swift.Bool = false, _ replace: (Swift.String) -> Swift.String?) -> Swift.String {
             let characters = Swift.Array(type) + [" "]
+            let masked = Swift.Array(Fleet.Counted.masked(type)) + [" "]
             var result = ""
             var path = ""
             var index = 0
             while index < characters.count {
-                let character = characters[index]
+                let character = masked[index]
                 let selector = character == ":" && index + 1 < characters.count && characters[index + 1] == ":" && !path.isEmpty
                 if character.isLetter || character.isNumber || character == "_" || character == "`" || character == "." || selector {
-                    path += selector ? "::" : Swift.String(character)
+                    path += selector ? "::" : Swift.String(characters[index])
                     index += selector ? 2 : 1
                     continue
                 }
@@ -2008,7 +2011,7 @@
                     result += character == "<" && !bases ? path : replace(path) ?? path
                     path = ""
                 }
-                result.append(character)
+                result.append(characters[index])
                 index += 1
             }
             return Swift.String(result.dropLast())

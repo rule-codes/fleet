@@ -16,6 +16,30 @@
         }
 
         @Test
+        func `a namespace written in backticks is not read as a type named by its first word`() {
+            let source = """
+                public enum `Run Kit` {
+                    public struct Body: Sendable {
+                        public init() {}
+                    }
+                }
+                public enum Other {
+                    public struct Run: Sendable {}
+                }
+                public enum API {}
+                extension API {
+                    public struct Run: Sendable {}
+                    public struct Batch: Sendable {
+                        public init(items: [`Run Kit`.Body]) {}
+                    }
+                }
+                """
+            let plan = Self.plan(source)
+            #expect(plan.refusals.isEmpty)
+            #expect(plan.values.contains { $0.expression == "`Run Kit`.Body()" })
+        }
+
+        @Test
         func `a member typealias of a UTF-8 view is given one, also where the function takes it inout`() {
             let source = """
                 public enum Grammar {

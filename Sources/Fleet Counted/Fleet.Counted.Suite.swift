@@ -411,8 +411,11 @@
         }
 
         static func paths(in expression: Swift.String) -> [Swift.String] {
-            expression.ranges(of: ".`Type`").compactMap { range in
-                let path = expression[..<range.lowerBound].reversed().prefix { $0.isLetter || $0.isNumber || "_.`:".contains($0) }.reversed()
+            let masked = Fleet.Counted.masked(expression)
+            return masked.ranges(of: ".`Type`").compactMap { range in
+                let end = masked.distance(from: masked.startIndex, to: range.lowerBound)
+                let length = masked[..<range.lowerBound].reversed().prefix { $0.isLetter || $0.isNumber || "_.`:".contains($0) }.count
+                let path = expression.dropFirst(end - length).prefix(length)
                 let first = path.first
                 guard let first, first.isLetter || first == "_" || first == "`" else { return nil }
                 return Swift.String(path) + ".`Type`"

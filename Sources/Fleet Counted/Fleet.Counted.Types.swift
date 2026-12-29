@@ -49,7 +49,7 @@
                 let path = components.prefix(count).joined(separator: ".")
                 guard shapes[path] == nil, let alias = aliases[Fleet.Counted.plain(path)] else { continue }
                 let target = Fleet.Counted.unqualified(alias.type)
-                guard target.allSatisfy({ $0.isLetter || $0.isNumber || "_.`".contains($0) }) else { continue }
+                guard Fleet.Counted.masked(target).allSatisfy({ $0.isLetter || $0.isNumber || "_.`".contains($0) }) else { continue }
                 let plain = Fleet.Counted.plain(target)
                 let own = Fleet.Counted.plain(path)
                 guard plain != own, !plain.hasSuffix(".\(own)"), !plain.hasPrefix("\(own).") else { continue }

@@ -4,6 +4,7 @@
     extension Fleet.Readme {
         package enum Finding: Sendable, Hashable {
             case differs
+            case foreign([Swift.String])
             case handwritten([Swift.String])
             case interfaceStale
             case lost(Fleet.Readme.Kept)
@@ -14,7 +15,7 @@
         package var code: Swift.String {
             switch self {
             case .differs: "README-GENERATED"
-            case .handwritten: "README-HANDWRITTEN"
+            case .foreign, .handwritten: "README-HANDWRITTEN"
             case .interfaceStale: "README-INTERFACE-STALE"
             case .lost(.leftOut): "README-LEFT-OUT"
             case .lost(.notice): "README-NOTICE"
@@ -25,6 +26,10 @@
             switch self {
             case .differs:
                 "README.md is not the README `rule codes readme` writes; write it with the generator."
+
+            case .foreign(let lines):
+                "README.md holds text in a part that the generator writes, so --write leaves the file as it is: "
+                    + "\(Self.shown(lines)). Move what must stay to a section of its own, and delete the rest; then the generator writes the README again."
 
             case .handwritten(let lines):
                 "README.md holds text the generator does not write, so --write leaves the file as it is: "

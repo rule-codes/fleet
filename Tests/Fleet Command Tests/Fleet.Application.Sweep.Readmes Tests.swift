@@ -81,9 +81,23 @@
             func `on GitHub the command says for each organization that no token was given`() async throws {
                 let stage = try Fleet.Application.Stage()
                 try stage.write("", to: "work/readme-1.jsonl")
-                let tokens = ["PUSH_TOKEN_RULE_CODES": "", "PUSH_TOKEN_RULE_INTERFACES": "", "PUSH_TOKEN_RULE_WORKS": "", "HOME": stage.root]
+                let tokens = ["PUSH_TOKEN_RULE_CODES": "", "PUSH_TOKEN_RULE_FORKS": "", "PUSH_TOKEN_RULE_INTERFACES": "", "PUSH_TOKEN_RULE_WORKS": "", "HOME": stage.root]
                 let ended = try await stage.run("sweep", "readmes", environment: tokens)
-                #expect(ended.out.split(separator: "\n").count { $0.hasPrefix("::warning::PUSH_TOKEN_RULE_") } == 3)
+                #expect(ended.out.split(separator: "\n").count { $0.hasPrefix("::warning::PUSH_TOKEN_RULE_") } == 4)
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `without a token for its organization a README is owed and no repository is red`() async throws {
+                let stage = try Fleet.Application.Stage()
+                try stage.write("# pair\n", to: "work/readmes/pair.md")
+                let sha = Swift.String(repeating: "1", count: 40)
+                try stage.write(
+                    #"{"name":"pair","owner":"rule-forks","sha":"\#(sha)","state":"red","detail":"README-GENERATED 1","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0}"# + "\n",
+                    to: "work/readme-1.jsonl"
+                )
+                let ended = try await stage.run("sweep", "readmes", environment: ["PUSH_TOKEN_RULE_FORKS": "", "HOME": stage.root])
+                #expect(ended.out.contains("rule-forks/pair\tnotrun\tthe README is owed: PUSH_TOKEN_RULE_FORKS is not set, so nothing pushes to rule-forks\n"))
+                #expect(try stage.text("work/readme-1.jsonl").contains(#""state":"notrun""#))
             }
 
             @Test(.timeLimit(.minutes(5)))

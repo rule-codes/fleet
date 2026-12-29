@@ -24,6 +24,7 @@
             package var inventory: Swift.String = ""
             package var interface: Swift.String = ""
             package var offer: Swift.String = ""
+            package var original: Swift.String = ""
             package var catalogue: Swift.String = ""
             package var released: Swift.String = ""
             package var local: Swift.Bool = false
@@ -52,9 +53,17 @@
                     which it reads first; a shell redirect to README.md empties the file before it can be read, \
                     so its `## Left out` and `## Notice` sections would be lost. A README.md that holds other text the \
                     generator does not write (a section, a paragraph or a remark on an item) is left as it is: --write \
-                    stops and names that text, and --check names it as README-HANDWRITTEN beside README-GENERATED. A \
-                    repository of rule-forks keeps a README of its own, by the judgement text rule-codes-forks: --check \
-                    has nothing to judge there (state empty), and the generator writes none. Those two sections of README.md \
+                    stops and names that text, and --check names it as README-HANDWRITTEN beside README-GENERATED. The README \
+                    of a repository of rule-forks is made otherwise, of the title, an opening that says whose work the original is, \
+                    which version the fork matches and which licence covers what, and the section `\(Fleet::Fleet.Readme.Fork.Page.licence)`. \
+                    These come from the inventory, from what GitHub records of the original, from the licence files at the root of the \
+                    checkout and from the published offer. All else in it is a person's and stays word for word in its order; what a \
+                    person wrote in the licence section moves to `## Notice`. Where no line of it gives the fork's address to a manifest, \
+                    the generator adds `\(Fleet::Fleet.Readme.Fork.Page.swap)`. A fork whose licence files hold no AGPL text has only the \
+                    original's code: the opening says that it is not finished, and the README it had follows whole under \
+                    `\(Fleet::Fleet.Readme.Fork.Page.original)`. An original whose address leads to the fork was transferred, and is \
+                    named as maintained there. A repository of rule-forks without an original in the inventory has nothing to judge \
+                    (state empty). In every other README `## Left out` and `## Notice` \
                     stay word for word at the end of the generated README, `## Left out` first: it lists what the \
                     package leaves out of what it implements, with the reason (written from \(Fleet::Fleet.Standard.file) where the package has \
                     that file, in place of by hand), and `## Notice` holds the licence \
@@ -139,6 +148,12 @@
                     help: .init(abstract: "A local copy of the published offer (default: fetched from rule.codes).")
                 )
                 Command::Command.Option(
+                    \.original,
+                    name: .long(.literal("original")),
+                    placeholder: "path",
+                    help: .init(abstract: "For a fork: a local copy of what GitHub's API records of the original (default: asked of GitHub).")
+                )
+                Command::Command.Option(
                     \.released,
                     name: .long(.literal("released")),
                     placeholder: "version",
@@ -184,23 +199,14 @@
             guard let slug = Fleet.Repository.Slug(repository) else { throw .configuration("give --repository owner/name") }
             if write, check { throw .configuration("give --write or --check, not both") }
             if local, !inventory.isEmpty || !self.interface.isEmpty { throw .configuration("give --local or --inventory and --interface, not both") }
-            if slug.owner.description == Fleet.forks { return try fork(slug) }
+            if slug.owner.description == Fleet.forks { return try await fork(slug) }
             let package = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("Package.swift"))
             let manifest = Fleet::Fleet.Readme.Manifest(package)
             let version = released.isEmpty ? nil : try Fleet.Application.Tag.Release.version(released)
             let row: Fleet::Fleet.Inventory.Row?
             let interface: Fleet::Fleet.Readme.Interface?
             var carried: [Fleet::Fleet.Readme.Clash] = []
-            let published: Swift.String? =
-                if !offer.isEmpty {
-                    try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(offer))
-                } else if local {
-                    nil
-                } else {
-                    try await Self.fetched(Fleet::Fleet.Readme.Offer.location, what: "the published offer")
-                }
-            if !local, published == nil { throw .process("\(Fleet::Fleet.Readme.Offer.location) answers 404") }
-            let terms = try published.map { text throws(Fleet::Fleet.Error) in try Fleet::Fleet.Readme.Offer(json: text) }
+            let terms = try await terms()
             if local {
                 row = try Self.metadata().row(repository: slug, manifest: manifest)
                 interface = try await Self.built()
@@ -267,10 +273,17 @@
                 return 0
             }
             let findings = Fleet::Fleet.Readme.findings(existing: existing, generated: generated, earlier: earlier, stale: stale != nil)
+            return report(findings, laws: laws.names.count, bullets: Fleet::Fleet.Readme.bullets(in: existing ?? "").count)
+        }
+
+        func report(_ findings: [Fleet::Fleet.Readme.Finding], laws: Swift.Int = 0, bullets: Swift.Int = 0) -> Swift.Int32 {
             if json {
                 func count(_ code: Swift.String) -> JSON { .number(findings.count { $0.code == code }) }
-                let handwritten = findings.compactMap { finding in
-                    if case .handwritten(let lines) = finding { Fleet::Fleet.Readme.Finding.shown(lines) } else { nil }
+                let handwritten = findings.compactMap { finding -> Swift.String? in
+                    switch finding {
+                    case .foreign(let lines), .handwritten(let lines): Fleet::Fleet.Readme.Finding.shown(lines)
+                    case .differs, .interfaceStale, .lost: nil
+                    }
                 }
                 print(
                     JSON.object([
@@ -282,8 +295,8 @@
                         ("README-LEFT-OUT", count("README-LEFT-OUT")),
                         ("README-HANDWRITTEN", count("README-HANDWRITTEN")),
                         ("handwritten", handwritten.first.map(JSON.string) ?? .null),
-                        ("law functions", .number(laws.names.count)),
-                        ("law bullets", .number(Fleet::Fleet.Readme.bullets(in: existing ?? "").count)),
+                        ("law functions", .number(laws)),
+                        ("law bullets", .number(bullets)),
                     ]).serialize()
                 )
             } else {
@@ -297,10 +310,17 @@
                 + "--inventory gives the inventory to read instead"
         }
 
-        private func fork(_ slug: Fleet::Fleet.Repository.Slug) throws(Fleet::Fleet.Error) -> Swift.Int32 {
-            guard check else { throw .configuration(Fleet::Fleet.Readme.fork) }
-            print(json ? Fleet::Fleet.Readme.fork(slug).serialize() : "\(repository)\t\(Fleet::Fleet.Readme.fork)")
-            return 0
+        func terms() async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Readme.Offer? {
+            let published: Swift.String? =
+                if !offer.isEmpty {
+                    try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(offer))
+                } else if local {
+                    nil
+                } else {
+                    try await Self.fetched(Fleet::Fleet.Readme.Offer.location, what: "the published offer")
+                }
+            if !local, published == nil { throw .process("\(Fleet::Fleet.Readme.Offer.location) answers 404") }
+            return try published.map { text throws(Fleet::Fleet.Error) in try Fleet::Fleet.Readme.Offer(json: text) }
         }
 
         static func takes(_ text: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String: [Swift.String]] {

@@ -109,10 +109,14 @@
             return try Fleet.Application.Sweep.heads(file)
         }
 
-        static let organizations = ["rule-codes", "rule-interfaces", "rule-works"]
+        static let organizations = ["rule-codes", "rule-forks", "rule-interfaces", "rule-works"]
 
         package static func variable(_ organization: Swift.String) -> Swift.String {
             "PUSH_TOKEN_" + Swift.String(organization.uppercased().map { $0 == "-" ? "_" : $0 })
+        }
+
+        func isAuthorized(for organization: Swift.String) -> Swift.Bool {
+            site != "https://github.com" || !(Environment.read(Self.variable(organization)) ?? "").isEmpty
         }
 
         func authorize() async {

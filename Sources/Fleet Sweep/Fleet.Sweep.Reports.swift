@@ -34,12 +34,20 @@
         }
 
         package static func readme(_ readme: Sweep::Sweep.Readme, read interface: Sweep::Sweep.State) -> Sweep::Sweep.Readme {
-            guard readme.check.state == .red, interface != .green else { return readme }
+            guard readme.check.state == .red, readme.check.owner != Fleet.forks, interface != .green else { return readme }
             var unread = readme
             unread.check.state = .notrun
             unread.check.detail = Fleet.Sweep.Checks.unread
             unread.findings = nil
             return unread
+        }
+
+        package static func readme(_ readme: Sweep::Sweep.Readme, without token: Swift.String) -> Sweep::Sweep.Readme {
+            var held = readme
+            held.check.state = .notrun
+            held.check.detail = "the README is owed: \(token) is not set, so nothing pushes to \(readme.check.owner)"
+            held.findings = nil
+            return held
         }
 
         package static func readme(_ readme: Sweep::Sweep.Readme, after outcome: Fleet.Sweep.Harness.Push.Outcome) -> Sweep::Sweep.Readme {

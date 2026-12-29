@@ -908,6 +908,7 @@ let package = Package(
                 .product(name: "Markdown", package: "markdown", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
+                .target(name: "Fleet Fork"),
                 .target(name: "Fleet Laws"),
                 .target(name: "Fleet Standard"),
                 .product(name: "Sweep", package: "sweep", condition: .when(traits: ["Command"])),

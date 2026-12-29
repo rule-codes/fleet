@@ -28,16 +28,15 @@
         package init(parsing text: Swift.String) throws(Fleet.Error) {
             self.init()
             for (index, raw) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-                let line = raw.trimmingPrefix(while: \.isWhitespace)
+                let line = raw.drop(while: \.isWhitespace)
                 if line.isEmpty || line.hasPrefix("#") { continue }
-                guard let colon = line.firstIndex(of: ":"), let arrow = line.range(of: "=>") else {
+                guard let kind = Fleet.Rename.Halves(line, around: ":"), let names = Fleet.Rename.Halves(kind.after, around: "=>") else {
                     throw .configuration("line \(index + 1) is not `<kind>: <old> => <new>`: \(line)")
                 }
-                let kind = line[..<colon]
-                let old = Swift.String(line[line.index(after: colon)..<arrow.lowerBound]).trimmed
-                let new = Swift.String(line[arrow.upperBound...]).trimmed
+                let old = Swift.String(names.before).trimmed
+                let new = Swift.String(names.after).trimmed
                 guard !old.isEmpty, !new.isEmpty else { throw .configuration("line \(index + 1) names no old or no new name") }
-                switch kind {
+                switch kind.before {
                 case "product": products[old] = new
 
                 case "module":
@@ -54,7 +53,7 @@
                     }
                     traits[words[0], default: [:]][words[1].trimmed] = new
 
-                default: refused.append("line \(index + 1): the kind is `product`, `module` or `trait`, not `\(kind)`")
+                default: refused.append("line \(index + 1): the kind is `product`, `module` or `trait`, not `\(kind.before)`")
                 }
             }
         }
@@ -161,6 +160,7 @@
             let tree = Parser.parse(source: text)
             var kept: [Swift.String: CodeBlockItemSyntax] = [:]
             var edits: [Fleet.Rename.Edit] = []
+            let bytes = [Swift.UInt8](text.utf8)
             for item in tree.statements {
                 guard let declaration = item.item.as(ImportDeclSyntax.self), declaration.importKindSpecifier == nil else { continue }
                 let module = declaration.path.trimmedDescription
@@ -176,7 +176,7 @@
                 let first = removed.position.utf8Offset == 0
                 let start = first ? removed.positionAfterSkippingLeadingTrivia : removed.position
                 var end = removed.endPosition.utf8Offset
-                if first, text.utf8.dropFirst(end).first == Swift.UInt8(ascii: "\n") { end += 1 }
+                if first, bytes.indices.contains(end), bytes[end] == Swift.UInt8(ascii: "\n") { end &+= 1 }
                 edits.append(.init(start: start.utf8Offset, end: end, text: ""))
             }
             return Fleet.Rename.Edit.applied(edits, to: text)
@@ -208,7 +208,7 @@
 
     extension Swift.String {
         fileprivate var trimmed: Swift.String {
-            Swift.String(trimmingPrefix(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
+            Swift.String(drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
         }
     }
 #endif

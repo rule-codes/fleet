@@ -173,4 +173,17 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`callback result over throws thunk Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("let a: (Result<Int, E>?) -> Void", 1),
+            ("let a: (Result<Int, E>!) -> Void", 1),
+            ("let a: (@escaping Result<Int, E>) -> Void", 1),
+            ("let a: ((Int, Result<Int, E>)) -> Void", 1),
+            ("let a: ((Int, Int)) -> Void", 0),
+        ])
+        func `a Result is found under the type that wraps it`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`callback result over throws thunk Tests`.findings(in: source).count == count)
+        }
+    }
 #endif

@@ -354,4 +354,19 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`closure typed throws annotation Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("func g() throws(E) { xs.map({ try f($0) }) }", 1),
+            ("func g() throws(E) { make()({ try f() }) }", 0),
+            ("func g() throws(E) { #expect(ok, throws: E.self) { try f() } }", 0),
+            ("func g() throws(E) { #expect(ok) { try f() } }", 1),
+            ("func g() throws(E) { xs.map { do { try f($0) } catch where ok { 1 } } }", 1),
+            ("func run(_ body: () throws(E) -> Void) {}\nfunc g() throws(E) { run { try f() } }", 1),
+            ("func other(_ body: () throws(E) -> Void) {}\nfunc g() throws(E) { run { try f() } }", 0),
+        ])
+        func `a closure is judged by what takes it`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`closure typed throws annotation Tests`.findings(in: source).count == count)
+        }
+    }
 #endif

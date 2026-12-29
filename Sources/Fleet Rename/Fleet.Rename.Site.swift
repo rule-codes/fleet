@@ -45,40 +45,33 @@
 
         private init?(line: Swift.String) {
             for (severity, renamed) in Self.markers {
-                guard let head = line.range(of: severity) else { continue }
-                let rest = line[head.upperBound...]
-                guard let middle = rest.range(of: renamed) else { continue }
-                let old = Swift.String(rest[..<middle.lowerBound])
-                let tail = rest[middle.upperBound...]
-                guard let close = tail.firstIndex(of: "'") else { continue }
-                let new = Swift.String(tail[..<close])
-                guard !new.isEmpty else { continue }
-                let place = line[..<head.lowerBound].split(separator: ":", omittingEmptySubsequences: false)
-                guard place.count >= 3, let (path, number, column) = Self.place(place) else { continue }
-                self.init(path: path, line: number, column: column, old: old, new: new)
+                guard let head = Fleet.Rename.Halves(line[...], around: severity),
+                    let names = Fleet.Rename.Halves(head.after, around: renamed),
+                    let new = Fleet.Rename.Halves(names.after, around: "'")?.before, !new.isEmpty,
+                    let (path, number, column) = Self.place(head.before)
+                else { continue }
+                self.init(path: path, line: number, column: column, old: Swift.String(names.before), new: Swift.String(new))
                 return
             }
             let marker = "' is deprecated: rewrite: "
-            guard let head = Self.severities.lazy.compactMap({ line.range(of: $0) }).first,
-                let middle = line[head.upperBound...].range(of: marker)
+            guard let head = Self.severities.lazy.compactMap({ Fleet.Rename.Halves(line[...], around: $0) }).first,
+                let names = Fleet.Rename.Halves(head.after, around: marker)
             else { return nil }
-            let old = Swift.String(line[head.upperBound..<middle.lowerBound])
-            var text = line[middle.upperBound...]
-            if let group = text.range(of: " [#") { text = text[..<group.lowerBound] }
-            let place = line[..<head.lowerBound].split(separator: ":", omittingEmptySubsequences: false)
-            guard place.count >= 3, !text.isEmpty, let (path, number, column) = Self.place(place) else { return nil }
-            self.init(path: path, line: number, column: column, old: old, new: Swift.String(text), rewrite: true)
+            let text = Fleet.Rename.Halves(names.after, around: " [#")?.before ?? names.after
+            guard !text.isEmpty, let (path, number, column) = Self.place(head.before) else { return nil }
+            self.init(path: path, line: number, column: column, old: Swift.String(names.before), new: Swift.String(text), rewrite: true)
         }
 
         private static func place(
-            _ place: [Swift.Substring]
+            _ head: Swift.Substring
         ) -> (File.Path, Text.Line.Number, Text.Line.Column)? {
-            guard let column = place.last.flatMap({ Swift.UInt($0) }),
+            let place = head.split(separator: ":", omittingEmptySubsequences: false)
+            guard place.count >= 3, let column = place.last.flatMap({ Swift.UInt($0) }),
                 let number = place.dropLast().last.flatMap({ Swift.UInt($0) })
             else { return nil }
             let path: File.Path
             do throws(File.Path.Error) {
-                path = try File.Path(place[..<(place.count - 2)].joined(separator: ":"))
+                path = try File.Path(place.dropLast(2).joined(separator: ":"))
             } catch {
                 return nil
             }

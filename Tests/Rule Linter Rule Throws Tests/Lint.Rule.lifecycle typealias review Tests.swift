@@ -110,4 +110,16 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`lifecycle typealias review Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("typealias Error = Int", 0),
+            ("typealias Error = Foo.Error", 0),
+            ("typealias Error = Async.Lifecycle.Failure", 0),
+            ("typealias Error = [Int].Error", 0),
+        ])
+        func `an Error that is no lifecycle error is not listed`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`lifecycle typealias review Tests`.findings(in: source).count == count)
+        }
+    }
 #endif

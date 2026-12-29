@@ -455,6 +455,7 @@
             let manifest = #"let t = [Target.target(name: "HTML Rendering Core")]"#
             #expect(map.owned(by: manifest) == ["HTML_Rendering_Core"])
             #expect(map.owned(by: #"let t = [Target.target(name: "Other")]"#).isEmpty)
+            #expect(map.owned(by: #"let p = [.package(name: "HTML Rendering Core", path: "a")]"#).isEmpty)
         }
 
         @Test func `a map line of an unknown kind is refused and the rest is read`() throws {
@@ -465,6 +466,19 @@
 
         @Test func `a map line that is not a rename is an error`() {
             #expect(throws: Fleet.Error.self) { try Fleet.Rename.Map(parsing: "product Pair => Pair\n") }
+        }
+
+        @Test func `a map line whose arrow stands before its colon is an error`() {
+            #expect(throws: Fleet.Error.self) { try Fleet.Rename.Map(parsing: "Pair => Pair: Other\n") }
+        }
+
+        @Test func `a place on a line past the largest number is refused`() {
+            let output = "/w/q/Q.swift:9223372036854775808:1: warning: 'a' is deprecated: renamed to 'b'\n"
+            let sites = Fleet.Rename.Site.all(in: output)
+            #expect(sites.count == 1)
+            let outcome = Fleet.Rename.apply(sites, to: "a\n")
+            #expect(outcome.text == "a\n")
+            #expect(outcome.refused.map(\.reason) == ["no token begins at 9223372036854775808:1"])
         }
 
         @Test func `an import the map does not name stays, also when its module is imported twice`() throws {
@@ -537,6 +551,189 @@
             let text = "extension Ring: Sendable {\n    @available(*, deprecated, renamed: \"pop(from:)\")\n    func popBack() {}\n}\n"
             let retirement = Fleet.Rename.retire(text, keeping: [])
             #expect(retirement.text == "extension Ring: Sendable {\n}\n")
+        }
+    }
+
+    extension `Fleet.Rename Tests`.Test.`Edge Case` {
+        struct Use: Sendable {
+            let text: Swift.String
+            let at: Swift.String
+            let old: Swift.String
+            let new: Swift.String
+            var rewrite = false
+            let result: Swift.String
+
+            var site: Fleet.Rename.Site {
+                rewrite ? `Fleet.Rename Tests`.rewrite(at, in: text, old: old, new: new) : `Fleet.Rename Tests`.site(at, in: text, old: old, new: new)
+            }
+        }
+
+        @Test(arguments: [
+            Use(text: "ring.pop()", at: "pop", old: "popBack()", new: "pop(from: .back)", rewrite: true, result: "the token there is `pop`, not `popBack`"),
+            Use(text: "let a: Package::Target = x", at: "Package", old: "Other", new: "New", result: "the token there is `Package`, not `Other`"),
+            Use(text: "a", at: "a", old: "", new: "b", result: "the token there is `a`, not ``"),
+            Use(text: "let a = (1, 2)", at: "(", old: "callAsFunction(_:)", new: "apply(_:)", result: "the `(` at 1:9 opens no call"),
+            Use(text: "z(n)", at: "(", old: "callAsFunction(_:)", new: "apply($0, $1)", rewrite: true, result: "the rewrite names $1 and the call writes 1 arguments"),
+            Use(text: "z(n)", at: "(", old: "callAsFunction(_:)", new: "take.apply(_:)", result: "a call of the value cannot be renamed to the path take.apply"),
+            Use(text: "z(1, 2)", at: "(", old: "callAsFunction(_:)", new: "callAsFunction(count:)", result: "the call writes 2 arguments and the new name has 1 labels"),
+            Use(text: "let a: Node<Int>", at: "Node", old: "Node", new: "Buffer<$0>.Node<$1>", rewrite: true, result: "the rewrite names $1 and the type writes 1 generic arguments"),
+            Use(text: "let f = ring.popBack", at: "popBack", old: "popBack(_:)", new: "pop($0)", rewrite: true, result: "the rewrite takes arguments and no call is written there"),
+            Use(text: "make(1) { 2 }", at: "make", old: "make(_:b:_:)", new: "build($0, $1, $2)", rewrite: true, result: "the call leaves out defaulted arguments and has a trailing closure"),
+            Use(text: "make(z: 1)", at: "make", old: "make(a:b:)", new: "build($0, $1)", rewrite: true, result: "the call's labels do not match make(a:b:)"),
+            Use(text: "let f = Ring.init", at: "init", old: "init(_:)", new: "Ring.make($0)", rewrite: true, result: "the rewrite is of an initializer and no call is written there"),
+            Use(text: "let a = z(1)", at: "(", old: "init(_:)", new: "Z.make($0)", rewrite: true, result: "the rewrite is of an initializer and no call is written there"),
+            Use(text: "let a: Ring.Node = x", at: "Ring", old: "init(_:)", new: "Ring.make($0)", rewrite: true, result: "the rewrite is of an initializer and no call is written there"),
+            Use(text: "let a: Ring.Node = x", at: "Node", old: "init(_:)", new: "Node.make($0)", rewrite: true, result: "the rewrite is of an initializer and no call is written there"),
+            Use(text: "let f = ring.popBack", at: "popBack", old: "popBack(_:)", new: "pop(from:)", result: "the new name has labels and no call is written there"),
+            Use(text: "ring.popBack(1, 2)", at: "popBack", old: "popBack(_:)", new: "pop(from:)", result: "the call writes 2 arguments and the new name has 1 labels"),
+            Use(text: "let a: Package::Name", at: "Name", old: "Name", new: "Census.Name", result: "the module selector there cannot be kept before Census.Name"),
+        ])
+        func `a use that cannot be renamed keeps its text, and the refusal says why`(use: Use) {
+            let outcome = Fleet.Rename.apply([use.site], to: use.text)
+            #expect(outcome.text == use.text)
+            #expect(outcome.applied.isEmpty)
+            #expect(outcome.refused == [.init(site: use.site, reason: use.result)])
+        }
+
+        @Test(arguments: [
+            Use(text: "z(n)", at: "(", old: "callAsFunction(_:)", new: "apply(_:)", result: "z.apply(n)"),
+            Use(text: "let a = Kit::make(1)", at: "Kit", old: "make(_:)", new: "build(_:)", result: "let a = Kit::build(1)"),
+            Use(text: "a.run { 1 } done: { 2 }", at: "run", old: "run(_:done:)", new: "start($0, then: $1)", rewrite: true, result: "a.start({ 1 }, then: { 2 })"),
+            Use(text: "a.run { 1 } done: { 2 }", at: "run", old: "run(_:done:)", new: "start(_:done:)", result: "a.start { 1 } done: { 2 }"),
+            Use(text: "make(a: 1)", at: "make", old: "make(a:b:)", new: "f($0, $1) + g(2)", rewrite: true, result: "f(1) + g(2)"),
+            Use(text: "make(b: 1)", at: "make", old: "make(a:b:)", new: "f(  $0, $1)", rewrite: true, result: "f(  1)"),
+            Use(text: "make(b: 1)", at: "make", old: "make(a:b:)", new: "build(from:to:)", result: "build(to: 1)"),
+            Use(text: "make(1)", at: "make", old: "make(_:b:)", new: "build(at:b:)", result: "build(at: 1)"),
+            Use(text: "log(1)", at: "log", old: "log(_:)", new: "write($tag, $0)", rewrite: true, result: "write($tag, 1)"),
+            Use(text: "let a = Ring.init(1)", at: "init", old: "init(_:)", new: "Ring.make($0)", rewrite: true, result: "let a = Ring.make(1)"),
+            Use(text: "let a: Lower.Node<Int, 2>", at: "Node", old: "Node", new: "Buffer<$0>.Node<$1>", rewrite: true, result: "let a: Buffer<Int>.Node<2>"),
+            Use(text: "func old() {}", at: "old", old: "old", new: "fresh", rewrite: true, result: "func fresh() {}"),
+            Use(text: "let a: Entry", at: "Entry", old: "Entry", new: "__DictionaryEntry", result: "let a: __DictionaryEntry"),
+            Use(text: "let a: Field", at: "Field", old: "Field", new: "Algebra.Shape.Field", result: "let a: Algebra.Shape.Field"),
+            Use(text: "let a: Package::Name", at: "Name", old: "Name", new: "Name.Entry", result: "let a: Package::Name.Entry"),
+            Use(text: "let a = mode.enable", at: "enable", old: "enable", new: "ECMA.enter", rewrite: true, result: "let a = mode.ECMA.enter"),
+            Use(text: "let a = Mode.enable", at: "enable", old: "enable", new: "`48`.enter", rewrite: true, result: "let a = `48`.enter"),
+            Use(text: "let a = b.mode.enable", at: "enable", old: "enable", new: "ECMA.enter", rewrite: true, result: "let a = b.mode.ECMA.enter"),
+            Use(text: "let a: Mode = .Screen.enable", at: "enable", old: "enable", new: "ECMA.enter", rewrite: true, result: "let a: Mode = .Screen.ECMA.enter"),
+        ])
+        func `a use is written under its new name`(use: Use) {
+            let outcome = Fleet.Rename.apply([use.site], to: use.text)
+            #expect(outcome.text == use.result)
+            #expect(outcome.applied == [use.site])
+            #expect(outcome.refused.isEmpty)
+        }
+
+        @Test(arguments: [
+            "a.swift:1:1: warning: 'a' is deprecated: renamed to 'b",
+            "a.swift:1:1: warning: 'a' is deprecated: renamed to ''",
+            "a.swift: warning: 'a' is deprecated: renamed to 'b'",
+            "a.swift:x:1: warning: 'a' is deprecated: renamed to 'b'",
+            "a.swift:1:x: warning: 'a' is deprecated: renamed to 'b'",
+            ":1:1: warning: 'a' is deprecated: renamed to 'b'",
+            "a.swift: warning: 'a' is deprecated: rewrite: b",
+            "a.swift:1:1: warning: 'a' is deprecated: rewrite: ",
+        ])
+        func `a build line without a place or a new name is no site`(line: Swift.String) {
+            #expect(Fleet.Rename.Site.all(in: line) == [])
+        }
+
+        @Test(arguments: ["product: => Pair", "product: Pair =>", "trait: Shared => Sharing"])
+        func `a map line that leaves a name out is an error`(line: Swift.String) {
+            #expect(throws: Fleet.Error.self) { try Fleet.Rename.Map(parsing: line) }
+        }
+
+        @Test func `a line in colours is read as the same line without them`() {
+            let line = "\u{1B}[1ma.swift:3:75: \u{1B}[0m\u{1B}[0;1;35mwarning: \u{1B}[0m\u{1B}[1m'a' is deprecated: renamed to 'b' [#DeprecatedDeclaration]\u{1B}[0m"
+            #expect(Fleet.Rename.Site.all(in: line) == [.init(path: "a.swift", line: 3, column: 75, old: "a", new: "b")])
+        }
+
+        @Test(arguments: [
+            ("a=>b=>c", "a", "b=>c"), ("=>b", "", "b"), ("a=>", "a", ""), ("=>", "", ""),
+        ])
+        func `a text is halved at the first separator, also at either end`(text: Swift.String, before: Swift.String, after: Swift.String) {
+            let halves = Fleet.Rename.Halves(text[...], around: "=>")
+            #expect(halves?.before == before[...])
+            #expect(halves?.after == after[...])
+            #expect(Fleet.Rename.Halves("a = b", around: "=>")?.before == nil)
+        }
+
+        @Test func `of three imports of one module the one with its access stated stays`() throws {
+            let map = try Fleet.Rename.Map(parsing: "module: B => C\n")
+            #expect(map.source("import C\npublic import C\npublic import B\n") == "public import C\n")
+        }
+
+        @Test func `a module is not renamed to a path`() throws {
+            let map = try Fleet.Rename.Map(parsing: "module: Ring => Buffer.Ring\n")
+            #expect(map.modules.isEmpty)
+            #expect(map.refused == ["line 1: `Buffer.Ring` is no module name: module: Ring => Buffer.Ring"])
+        }
+
+        @Test func `a manifest and a source that hold no name of the map stay as they are`() throws {
+            let text = "let package = Package(name: \"a\", targets: [.target(name: \"A\", dependencies: [.product(name: \"B\", package: \"b\")])])\n"
+            #expect(try Fleet.Rename.Map(parsing: "module: Ring => Loop").manifest(text) == text)
+            #expect(try Fleet.Rename.Map(parsing: "product: Ring => Loop").manifest(text) == text)
+            #expect(try Fleet.Rename.Map(parsing: "product: Ring => Loop").source("import Ring\n") == "import Ring\n")
+        }
+
+        @Test func `a trait is renamed for a package named by its folder, and only where it is a trait`() throws {
+            let map = try Fleet.Rename.Map(parsing: "trait: buffer Shared => Sharing\n")
+            let manifest = #"let d = [.package(path: "../Buffer", traits: [.other(name: "Shared"), "Shared"]), .package(path: "", traits: ["Shared"])]"#
+            #expect(
+                map.manifest(manifest)
+                    == #"let d = [.package(path: "../Buffer", traits: [.other(name: "Shared"), "Sharing"]), .package(path: "", traits: ["Shared"])]"#
+            )
+        }
+
+        @Test func `every kind of declaration is retired by its own name`() {
+            let text = """
+                @available(*, deprecated, renamed: "Loop")
+                public struct `Ring` {}
+                extension Loop {
+                    @available(*, deprecated, renamed: "init(of:)")
+                    public init(_ size: Int) {}
+                    @available(*, deprecated, renamed: "subscript(at:)")
+                    public subscript(_ place: Int) -> Int { place }
+                    public var size: Int { 0 }
+                }
+                enum End {
+                    @available(*, deprecated, renamed: "front")
+                    case `first`
+                    case front
+                }
+
+                """
+            let retirement = Fleet.Rename.retire(text, keeping: [])
+            #expect(retirement.deleted.map(\.name) == ["Ring", "init", "subscript", "first"])
+            #expect(retirement.text == "\nextension Loop {\n    public var size: Int { 0 }\n}\nenum End {\n    case front\n}\n")
+        }
+
+        @Test func `a declaration whose attribute names no new name for every platform is no forwarder`() {
+            let text = """
+                @inlinable func a() {}
+                @available(macOS 26, *) func b() {}
+                @available(*, unavailable, renamed: "a") func e() {}
+                @available(macOS, introduced: 10.0, deprecated: 11.0, renamed: "d") func c() {}
+
+                """
+            let retirement = Fleet.Rename.retire(text, keeping: [])
+            #expect(retirement.text == text)
+            #expect(retirement.deleted.isEmpty && retirement.kept.isEmpty && !retirement.empty)
+        }
+
+        @Test func `an extension that was empty before stays`() {
+            let text = "extension Ring {}\n@available(*, deprecated, renamed: \"\")\ntypealias Cyclic = Ring\n"
+            let retirement = Fleet.Rename.retire(text, keeping: [])
+            #expect(retirement.text == "extension Ring {}\n")
+            #expect(retirement.deleted.map(\.target) == [""])
+        }
+
+        @Test func `a file whose forwarders are all in use stays as it is`() {
+            let text = "@available(*, deprecated, renamed: \"Ring\")\npublic typealias Cyclic = Ring\n"
+            let site = `Fleet.Rename Tests`.site("Cyclic", in: text, old: "Cyclic", new: "Ring")
+            let retirement = Fleet.Rename.retire(text, keeping: [.init(site)])
+            #expect(retirement.text == text)
+            #expect(retirement.kept.map(\.name) == ["Cyclic"])
+            #expect(retirement.deleted.isEmpty)
         }
     }
 #endif

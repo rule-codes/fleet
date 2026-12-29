@@ -87,9 +87,11 @@
             var enclosingSelector: Swift::String? = nil
             var enclosingSignature: FunctionSignatureSyntax? = nil
             var inheritedTypeSuffixes: Swift::Set<Swift::String> = []
+            var isInSignature = false
             var cursor: Syntax? = node.parent
             while let current = cursor {
                 if enclosingSelector == nil {
+                    if current.is(FunctionSignatureSyntax.self) { isInSignature = true }
                     if let function = current.as(FunctionDeclSyntax.self) {
                         enclosingSelector = function.name.text
                         enclosingSignature = function.signature
@@ -100,18 +102,12 @@
                 }
                 if let clause = throwsInheritanceClause(of: current) {
                     for inherited in clause.inheritedTypes {
-                        inheritedTypeSuffixes.insert(throwsLastNameComponent(inherited.type))
+                        if let name = throwsLastNameComponent(inherited.type) { inheritedTypeSuffixes.insert(name) }
                     }
                 }
                 cursor = current.parent
             }
-            guard let selector = enclosingSelector, let signature = enclosingSignature else {
-                return false
-            }
-            guard
-                node.position >= signature.position,
-                node.endPosition <= signature.endPosition
-            else {
+            guard isInSignature, let selector = enclosingSelector, let signature = enclosingSignature else {
                 return false
             }
             for entry in throwsConformanceForcedAllowlist where entry.method == selector {

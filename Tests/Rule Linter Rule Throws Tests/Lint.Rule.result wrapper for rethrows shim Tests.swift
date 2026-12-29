@@ -186,4 +186,23 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`result wrapper for rethrows shim Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("init() throws(E) { xs.map { try f($0) } }", 1),
+            ("init() throws { xs.map { try f($0) } }", 0),
+            ("var a: Int { get throws(E) { xs.map { try f($0) } } }", 1),
+            ("var a: Int { get throws { xs.map { try f($0) } } }", 0),
+            ("let c = { () throws(E) in xs.map { try f($0) } }", 1),
+            ("let c = { () throws in xs.map { try f($0) } }", 0),
+            ("xs.map { try f($0) }", 0),
+            ("func g() throws(E) { xs.first { $0 } other: { try f($0) } }", 1),
+            ("func g() throws(E) { xs.map({ try f($0) }) }", 1),
+            ("func g() throws(E) { xs.map(f) }", 0),
+            ("func g() throws(E) { xs.map { (x) throws(E) in try f(x) } }", 0),
+        ])
+        func `a try in a closure is judged by the typed context around it`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`result wrapper for rethrows shim Tests`.findings(in: source).count == count)
+        }
+    }
 #endif

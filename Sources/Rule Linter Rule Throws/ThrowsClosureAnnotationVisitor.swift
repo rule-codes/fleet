@@ -17,15 +17,8 @@
     }
 
     internal func throwsClosureIsInsideExpectThrows(_ node: ClosureExprSyntax) -> Swift::Bool {
-        guard let parent = node.parent else { return false }
-        guard let macro = parent.as(MacroExpansionExprSyntax.self) else { return false }
-        guard macro.macroName.text == "expect" else { return false }
-        for argument in macro.arguments {
-            if argument.label?.text == "throws" {
-                return true
-            }
-        }
-        return false
+        guard let macro = node.parent?.as(MacroExpansionExprSyntax.self), macro.macroName.text == "expect" else { return false }
+        return macro.arguments.contains { $0.label?.text == "throws" }
     }
 
     internal func throwsClosureTryIsInsideMaterializingDoCatch(_ node: Syntax) -> Swift::Bool {
@@ -39,7 +32,7 @@
                     return true
                 }
             }
-            if candidate.is(ClosureExprSyntax.self) { return false }
+            if candidate.is(ClosureExprSyntax.self) { break }
             current = candidate.parent
         }
         return false

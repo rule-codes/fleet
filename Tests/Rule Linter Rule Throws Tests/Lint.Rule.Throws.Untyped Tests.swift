@@ -404,4 +404,24 @@
             #expect(`Lint.Rule Tests`.`untyped throws Tests`.findings(in: source, file: "Sources/X Test Support/Support.swift").count == 2)
         }
     }
+
+    extension `Lint.Rule Tests`.`untyped throws Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("func encode(_ a: Int) throws {}", 1),
+            ("struct S: Encodable { func encode(_ a: Int) throws {} }", 0),
+            ("struct S: Encodable { func encode(_ a: () throws -> Void) {} }", 0),
+            ("struct S: Encodable { func encode(_ a: Int) { let c: () throws -> Void } }", 1),
+            ("struct S: ~Copyable { func f() throws {} }", 1),
+            ("func f() throws(any (Error & Sendable)) {}", 0),
+            ("@objc func f() throws {}", 1),
+            ("@Testing.Test func f() throws {}", 0),
+            ("#if A\n@objc\n#endif\nfunc f() throws {}", 1),
+            ("@objc\n#if A\n@inlinable\n#endif\nfunc f() throws {}", 1),
+            ("struct A { @Suite struct B {} }\nextension A.B { func f() throws {} }", 0),
+            ("struct A { struct B {} }\nextension A.B { func f() throws {} }", 1),
+        ])
+        func `an untyped throws is excused by a conformance or a test alone`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`untyped throws Tests`.findings(in: source).count == count)
+        }
+    }
 #endif

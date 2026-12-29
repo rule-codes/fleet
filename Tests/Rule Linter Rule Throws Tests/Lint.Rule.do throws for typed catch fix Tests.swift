@@ -204,4 +204,40 @@
             )
         }
     }
+
+    extension `Lint.Rule Tests`.`do throws for typed catch fix Tests` {
+        @Test(arguments: [
+            "func f() throws(E) {}\nfunc g() { do { try await f() } catch { print(error) } }",
+            "func f() throws(E) {}\nfunc g() { do { try unsafe f() } catch { print(error) } }",
+            "func f() throws(E) {}\nfunc g() { do { let c = { 1 }; try f() } catch { print(error) } }",
+            "func f() throws(E) {}\nfunc g() { do { func h() {}; try f() } catch { print(error) } }",
+        ])
+        func `the error type is written on a do whose one call has a known type`(source: Swift::String) {
+            #expect(Self.fixed(source) == source.replacing("{ do {", with: "{ do throws(E) {"))
+        }
+
+        @Test func `a function of an extension is found from a do in the same extension`() {
+            let source = "extension S { func f() throws(E) {}\nfunc g() { do { try f() } catch { print(error) } } }"
+            #expect(Self.fixed(source) == source.replacing("{ do {", with: "{ do throws(E) {"))
+        }
+
+        @Test(arguments: [
+            "func f() throws(E) {}\nfunc g() { do /* a */ { try f() } catch { print(error) } }",
+            "func f() throws(E) {}\nfunc g() { do // a\n{ try f() } catch { print(error) } }",
+            "func f() throws(E) {}\nfunc g() { do { try f { 1 } } catch { print(error) } }",
+            "func f() throws(E) {}\nfunc g() { do { try s.f() } catch { print(error) } }",
+            "func f() throws(E) {}\nfunc g() { do { let c = { try f() }; try f() } catch { print(error) } }",
+        ])
+        func `a do whose error type is not certain, or that carries a comment, is left alone`(source: Swift::String) {
+            Self.declines(source)
+        }
+
+        @Test func `a function of another extension is not taken for the one that is called`() {
+            Self.declines("extension A { func f() throws(E) {} }\nextension B { func g() { do { try f() } catch { print(error) } } }")
+        }
+
+        @Test func `a file that does not parse is left alone`() {
+            #expect(Self.fixed("func f() throws(E) {}\nfunc g() { do { try f() } catch { print(error) }") == nil)
+        }
+    }
 #endif

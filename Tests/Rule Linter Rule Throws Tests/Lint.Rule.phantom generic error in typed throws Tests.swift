@@ -439,4 +439,24 @@
             )
         }
     }
+
+    extension `Lint.Rule Tests`.`phantom generic error in typed throws Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("struct Box<T> { func f() throws(Box<T>.Error) }", 1),
+            ("struct Box<T> { func f() throws(Box<T>.Inner.Error) }", 1),
+            ("struct Box<T> { func f() throws(Kit.Box<T>.Error) }", 1),
+            ("struct Box<T> { func f() throws(Box<Int>.Error) }", 0),
+            ("struct Box<T> { func f() throws(Box.Error) }", 0),
+            ("struct Box<T> { func f() throws([T].Error) }", 0),
+            ("struct Box<T> { func f() throws(Error) }", 0),
+            ("struct Box<T> { typealias Failure = Box<T>.Error? }", 0),
+            ("struct Box<T> { func f() throws(Box<T>.Error) }\nstruct Bag<T> { func f() throws(Bag<T>.Error) }", 2),
+            ("struct Box<T> { func f() throws(Box<T>.Error); func g() throws(Box<T>.Failure) }", 1),
+            ("func f<T>() throws(Box<T>.Error) {}", 1),
+            ("struct Box<T> {}\nextension Kit.Box { func f() throws(Box<T>.Error) {} }", 1),
+        ])
+        func `a use of an error is judged by the type arguments of its owner`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`phantom generic error in typed throws Tests`.findings(in: source).count == count)
+        }
+    }
 #endif

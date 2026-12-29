@@ -53,13 +53,7 @@
 
         override func visit(_ node: MemberBlockItemListSyntax) -> MemberBlockItemListSyntax {
             var items: [MemberBlockItemSyntax] = []
-            for item in node {
-                let before = deleted.count
-                if retires(item.decl) { continue }
-                let visited = super.visit(item)
-                if emptied(visited.decl, before: before) { continue }
-                items.append(visited)
-            }
+            for item in node where !retires(item.decl) { items.append(super.visit(item)) }
             return MemberBlockItemListSyntax(items)
         }
 

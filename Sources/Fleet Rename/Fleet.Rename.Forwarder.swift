@@ -48,20 +48,20 @@
         }
 
         static func name(of declaration: DeclSyntax) -> Swift.String? {
-            if let d = declaration.as(FunctionDeclSyntax.self) { return d.name.text.replacing("`", with: "") }
+            if let d = declaration.as(FunctionDeclSyntax.self) { return d.name.text.unquoted }
             if declaration.is(InitializerDeclSyntax.self) { return "init" }
             if declaration.is(SubscriptDeclSyntax.self) { return "subscript" }
             if let d = declaration.as(VariableDeclSyntax.self), d.bindings.count == 1,
                 let pattern = d.bindings.first?.pattern.as(IdentifierPatternSyntax.self)
             {
-                return pattern.identifier.text.replacing("`", with: "")
+                return pattern.identifier.text.unquoted
             }
-            if let d = declaration.as(TypeAliasDeclSyntax.self) { return d.name.text.replacing("`", with: "") }
+            if let d = declaration.as(TypeAliasDeclSyntax.self) { return d.name.text.unquoted }
             if let d = declaration.asProtocol((any DeclGroupSyntax).self) as? any NamedDeclSyntax {
-                return d.name.text.replacing("`", with: "")
+                return d.name.text.unquoted
             }
             if let d = declaration.as(EnumCaseDeclSyntax.self), d.elements.count == 1 {
-                return d.elements.first?.name.text.replacing("`", with: "")
+                return d.elements.first?.name.text.unquoted
             }
             return nil
         }

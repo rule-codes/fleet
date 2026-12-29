@@ -312,4 +312,24 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`do throws for typed catch Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("init() throws(E) {}\nfunc g() throws(E) { do { try S.init() } catch { throw error } }", 1),
+            ("init() throws {}\nfunc g() throws(E) { do { try S.init() } catch { throw error } }", 0),
+            ("init() throws(E) { do { try S.init() } catch { throw error } }", 0),
+            ("func f() throws(E) {}\nfunc g() throws(E) { do { try self.f() } catch { throw error } }", 1),
+            ("func f() throws(E) { do { try S.f() } catch { throw error } }", 0),
+            ("func f() throws(E) {}\nvar a: Int { get throws(E) { do { try S.f() } catch { throw error } } }", 1),
+            ("var a: Int { get throws(E) { do { try S.f() } catch { throw error } } }", 0),
+            ("func f() throws(E) {}\nlet c = { () throws(E) in do { try S.f() } catch { throw error } }", 1),
+            ("let c = { () throws(E) in do { try S.f() } catch { throw error } }", 0),
+            ("do { try f() } catch { throw error }", 1),
+            ("func f() throws(E) {}\ndo throws(any Error) { try S.f() } catch {}", 1),
+            ("do throws(any Error) { try S.f() } catch {}", 0),
+        ])
+        func `a do that only throws on is reported where it calls a typed function other than its own`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`do throws for typed catch Tests`.findings(in: source).count == count)
+        }
+    }
 #endif

@@ -12,5 +12,19 @@
     "claim": "safe",
     "reason": "clock.sleep(for:) takes every duration, and a cancelled wait throws, which push catches. push hands over only the six literals of its own list, 60 to 1920 seconds. Its one caller is made(clock:), and run() calls that with its default, a ContinuousClock.",
     "writer": 9972
+  },
+  {
+    "place": "Sources/Fleet Rename/Fleet.Rename.Edit.swift applied unseen",
+    "digest": "f0486d993ab8b9ce-ff04cc7dac4ea8d4",
+    "claim": "safe",
+    "reason": "replaceSubrange needs a range inside the array. The where of this loop lets an edit through only with 0 <= start, start <= end and end <= floor. floor starts at bytes.count and then takes the start of the edit before, and each edit changes only bytes at or after its own start, so the array always holds at least floor bytes.",
+    "writer": 9977
+  },
+  {
+    "place": "Sources/Fleet Rename/Fleet.Rename.Halves.swift init index",
+    "digest": "935b7fd654e9e911-a01b524bcf405564",
+    "claim": "safe",
+    "reason": "The guard of this initializer holds found.lowerBound at or after text.startIndex and found.upperBound at or before text.endIndex, and the lower bound of a Range is never past its upper bound, so lowerBound is an index of text or its end.",
+    "writer": 9977
   }
 ]

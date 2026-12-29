@@ -34,13 +34,13 @@
             let old = Name(site.old)
             let new = Name(site.new)
             let position = converter.position(
-                ofLine: Swift.Int(site.line.underlying),
+                ofLine: Swift.Int(clamping: site.line.underlying),
                 column: Swift.Int(clamping: site.column)
             )
             guard let token = tree.token(at: position), token.positionAfterSkippingLeadingTrivia == position else {
                 return .failure(.init(site: site, reason: "no token begins at \(site.line):\(site.column)"))
             }
-            let written = token.text.replacing("`", with: "")
+            let written = token.text.unquoted
             if token.tokenKind == .leftParen, old.last == "callAsFunction" {
                 return Self.callable(at: token, site: site, new: new)
             }
@@ -59,7 +59,7 @@
                 let selector = token.nextToken(viewMode: .sourceAccurate), selector.tokenKind == .colonColon,
                 let name = selector.nextToken(viewMode: .sourceAccurate)
             {
-                if name.text.replacing("`", with: "") == old.last, new.labels == nil || new.labels == old.labels {
+                if name.text.unquoted == old.last, new.labels == nil || new.labels == old.labels {
                     return .success([
                         .init(
                             start: name.positionAfterSkippingLeadingTrivia.utf8Offset,
@@ -185,12 +185,12 @@
             var node: ExprSyntax? = base
             while let current = node {
                 if let name = current.as(DeclReferenceExprSyntax.self) {
-                    guard let letter = name.baseName.text.replacing("`", with: "").first, letter.isUppercase || letter.isNumber
+                    guard let letter = name.baseName.text.unquoted.first, letter.isUppercase || letter.isNumber
                     else { return nil }
                     return Syntax(member)
                 }
                 guard let access = current.as(MemberAccessExprSyntax.self),
-                    let letter = access.declName.baseName.text.replacing("`", with: "").first,
+                    let letter = access.declName.baseName.text.unquoted.first,
                     letter.isUppercase || letter.isNumber
                 else { return nil }
                 node = access.base
@@ -204,12 +204,10 @@
             old: Name,
             site: Fleet.Rename.Site
         ) -> Swift.Result<Swift.String, Fleet.Rename.Refusal> {
-            let written = call.arguments.map { (label: $0.label?.text ?? "_", text: $0.expression.trimmedDescription) }
-            var closures: [Swift.String] = []
-            if let closure = call.trailingClosure { closures.append(closure.trimmedDescription) }
-            closures.append(contentsOf: call.additionalTrailingClosures.map { $0.closure.trimmedDescription })
+            let written = call.arguments.map { (label: $0.label?.text ?? "_", value: $0.expression.trimmedDescription) }
+            let closures = Self.closures(of: call).map(\.trimmedDescription)
             let count = written.count + closures.count
-            var arguments: [Swift.String?] = written.map(\.text) + closures
+            var arguments: [Swift.String?] = written.map(\.value) + closures
             var text = template
             if let labels = old.labels, labels.count > count {
                 guard closures.isEmpty else {
@@ -217,12 +215,11 @@
                         .init(site: site, reason: "the call leaves out defaulted arguments and has a trailing closure")
                     )
                 }
-                guard let positions = Self.positions(of: written.map(\.label), in: labels) else {
+                guard let placed = Self.placed(written, under: labels) else {
                     return .failure(.init(site: site, reason: "the call's labels do not match \(site.old)"))
                 }
-                arguments = labels.map { _ in nil }
-                for (argument, position) in zip(written, positions) { arguments[position] = argument.text }
-                let missing = Swift.Set(arguments.indices.filter { arguments[$0] == nil })
+                arguments = placed
+                let missing = Swift.Set(placed.enumerated().filter { $0.element == nil }.map(\.offset))
                 text = Self.dropping(missing, from: template)
             }
             switch Self.substituted(text, arguments) {
@@ -233,59 +230,39 @@
             }
         }
 
-        static func positions(of written: [Swift.String], in labels: [Swift.String]) -> [Swift.Int]? {
-            var positions: [Swift.Int] = []
-            var next = 0
-            for label in written {
-                while next < labels.count, labels[next] != label { next += 1 }
-                guard next < labels.count else { return nil }
-                positions.append(next)
-                next += 1
+        static func placed<Value>(_ written: [(label: Swift.String, value: Value)], under labels: [Swift.String]) -> [Value?]? {
+            var rest = written[...]
+            let values = labels.map { label -> Value? in
+                guard let next = rest.first, next.label == label else { return nil }
+                rest = rest.dropFirst()
+                return next.value
             }
-            return positions
+            return rest.isEmpty ? values : nil
+        }
+
+        private static func closures(of call: FunctionCallExprSyntax) -> [ClosureExprSyntax] {
+            var closures = call.additionalTrailingClosures.map(\.closure)
+            if let first = call.trailingClosure { closures.insert(first, at: 0) }
+            return closures
         }
 
         private static func dropping(_ indices: Swift.Set<Swift.Int>, from template: Swift.String) -> Swift.String {
-            guard !indices.isEmpty else { return template }
-            final class Dropper: SyntaxRewriter {
-                let names: Swift.Set<Swift.String>
-                var done = false
-                init(_ names: Swift.Set<Swift.String>) {
-                    self.names = names
-                    super.init(viewMode: .sourceAccurate)
-                }
-                override func visit(_ node: FunctionCallExprSyntax) -> ExprSyntax {
-                    guard !done else { return ExprSyntax(node) }
-                    done = true
-                    var kept = node.arguments.filter { !names.contains($0.expression.trimmedDescription) }
-                    guard kept.count != node.arguments.count else { return ExprSyntax(node) }
-                    if let last = kept.indices.last { kept[last] = kept[last].with(\.trailingComma, nil) }
-                    if let first = kept.first, let original = node.arguments.first, first.id != original.id {
-                        kept[kept.startIndex] = first.with(\.leadingTrivia, original.leadingTrivia)
-                    }
-                    return ExprSyntax(node.with(\.arguments, kept))
-                }
-            }
             let tree = Parser.parse(source: template)
             return Dropper(Swift.Set(indices.map { "$\($0)" })).rewrite(Syntax(tree)).description
         }
 
         static func substituted(_ template: Swift.String, _ arguments: [Swift.String?]) -> Swift.Result<Swift.String, Missing> {
-            var result = ""
-            var rest = Swift.Substring(template)
-            while let dollar = rest.firstIndex(of: "$") {
-                result += rest[..<dollar]
-                let digits = rest[rest.index(after: dollar)...].prefix { $0.isASCII && $0.isNumber }
+            let parts = template.split(separator: "$", omittingEmptySubsequences: false)
+            var result = parts.prefix(1).joined()
+            for part in parts.dropFirst() {
+                let digits = part.prefix { $0.isASCII && $0.isNumber }
                 guard let index = Swift.Int(digits) else {
-                    result.append("$")
-                    rest = rest[rest.index(after: dollar)...]
+                    result += "$" + part
                     continue
                 }
-                guard index < arguments.count, let argument = arguments[index] else { return .failure(.init(index: index)) }
-                result += argument
-                rest = rest[digits.endIndex...]
+                guard arguments.indices.contains(index), let argument = arguments[index] else { return .failure(.init(index: index)) }
+                result += argument + part.dropFirst(digits.count)
             }
-            result += rest
             return .success(result)
         }
 
@@ -371,8 +348,8 @@
             }
             if root == nil, token.previousToken(viewMode: .sourceAccurate)?.tokenKind == .colonColon { root = token }
             if let root {
-                let first = text.split(separator: ".").first.map { Swift.String($0).replacing("`", with: "") }
-                guard !text.contains(".") || first == root.text.replacing("`", with: "") else {
+                let first = text.split(separator: ".").first.map { Swift.String($0).unquoted }
+                guard !text.contains(".") || first == root.text.unquoted else {
                     return .failure(.init(site: site, reason: "the module selector there cannot be kept before \(text)"))
                 }
                 start = root.positionAfterSkippingLeadingTrivia
@@ -406,8 +383,9 @@
             to labels: [Swift.String],
             site: Fleet.Rename.Site
         ) -> Swift.Result<[Fleet.Rename.Edit], Fleet.Rename.Refusal> {
-            let closures = (call.trailingClosure == nil ? 0 : 1) + call.additionalTrailingClosures.count
+            let closures = Self.closures(of: call)
             let arguments = Swift.Array(call.arguments)
+            let count = arguments.count + closures.count
             let old = Name(site.old).labels
             if let old, old.count == labels.count {
                 for (place, label) in labels.enumerated() where label != "_" && old[place] != label {
@@ -418,17 +396,17 @@
                 }
             }
             var targets: [Swift.String]
-            if arguments.count + closures == labels.count {
+            if count == labels.count {
                 targets = Swift.Array(labels.prefix(arguments.count))
-            } else if closures == 0, let old, old.count == labels.count, arguments.count < labels.count,
-                let positions = Self.positions(of: arguments.map { $0.label?.text ?? "_" }, in: old)
+            } else if closures.isEmpty, let old, old.count == labels.count, arguments.count < labels.count,
+                let placed = Self.placed(arguments.map { (label: $0.label?.text ?? "_", value: $0) }, under: old)
             {
-                targets = positions.map { labels[$0] }
+                targets = zip(labels, placed).compactMap { $1 == nil ? nil : $0 }
             } else {
                 return .failure(
                     .init(
                         site: site,
-                        reason: "the call writes \(arguments.count + closures) arguments and the new name has \(labels.count) labels"
+                        reason: "the call writes \(count) arguments and the new name has \(labels.count) labels"
                     )
                 )
             }
@@ -461,13 +439,8 @@
                     return call.calledExpression.id == node.id ? call : nil
                 }
                 if let member = parent.as(MemberAccessExprSyntax.self), member.declName.id != node.id { return nil }
-                if let member = parent.as(MemberTypeSyntax.self), member.name.id != node.id { return nil }
-                guard
-                    parent.is(DeclReferenceExprSyntax.self) || parent.is(MemberAccessExprSyntax.self)
-                        || parent.is(GenericSpecializationExprSyntax.self) || parent.is(GenericArgumentClauseSyntax.self)
-                        || parent.is(IdentifierTypeSyntax.self) || parent.is(MemberTypeSyntax.self)
-                        || parent.is(TypeExprSyntax.self)
-                else { return nil }
+                guard parent.is(DeclReferenceExprSyntax.self) || parent.is(MemberAccessExprSyntax.self) || parent.is(GenericSpecializationExprSyntax.self)
+                else { break }
                 node = parent
             }
             return nil
@@ -481,14 +454,13 @@
             let labels: [Swift.String]?
 
             init(_ spelled: Swift.String) {
-                guard let open = spelled.firstIndex(of: "("), spelled.hasSuffix(")") else {
+                guard spelled.hasSuffix(")"), let halves = Fleet.Rename.Halves(spelled[...], around: "(") else {
                     self.base = spelled
                     self.labels = nil
                     return
                 }
-                self.base = Swift.String(spelled[..<open])
-                let inside = spelled[spelled.index(after: open)..<spelled.index(before: spelled.endIndex)]
-                self.labels = inside.split(separator: ":", omittingEmptySubsequences: true).map(Swift.String.init)
+                self.base = Swift.String(halves.before)
+                self.labels = halves.after.dropLast().split(separator: ":", omittingEmptySubsequences: true).map(Swift.String.init)
             }
         }
     }
@@ -497,7 +469,7 @@
 
         var last: Swift.String {
             let segment = base.split(separator: ".").last.map(Swift.String.init) ?? base
-            return segment.replacing("`", with: "")
+            return segment.unquoted
         }
     }
 #endif

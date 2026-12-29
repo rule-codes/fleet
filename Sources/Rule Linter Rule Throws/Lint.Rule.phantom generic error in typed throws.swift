@@ -15,37 +15,11 @@
 
     private let throwsPhantomGenericErrorNames: Set<Swift::String> = ["Error", "Failure"]
 
-    private func throwsPhantomLeafName(of type: TypeSyntax) -> Swift::String? {
-        var current = type
-        while let optional = current.as(OptionalTypeSyntax.self) { current = optional.wrappedType }
-        while let attributed = current.as(AttributedTypeSyntax.self) { current = attributed.baseType }
-        if let member = current.as(MemberTypeSyntax.self) { return member.name.text }
-        if let identifier = current.as(IdentifierTypeSyntax.self) { return identifier.name.text }
-        return nil
-    }
-
-    private func throwsPhantomBaseGenericArguments(_ type: TypeSyntax) -> [Swift::String] {
-        var current = type
-        while let optional = current.as(OptionalTypeSyntax.self) { current = optional.wrappedType }
-        while let attributed = current.as(AttributedTypeSyntax.self) { current = attributed.baseType }
-        guard let member = current.as(MemberTypeSyntax.self) else { return [] }
+    private func throwsPhantomBaseGenericArguments(_ member: MemberTypeSyntax) -> [Swift::String] {
         var base = member.baseType
-        while true {
-            if let identifier = base.as(IdentifierTypeSyntax.self) {
-                return identifier.genericArgumentClause?.arguments.map {
-                    $0.argument.trimmedDescription
-                }
-                    ?? []
-            }
-            if let inner = base.as(MemberTypeSyntax.self) {
-                if let clause = inner.genericArgumentClause {
-                    return clause.arguments.map { $0.argument.trimmedDescription }
-                }
-                base = inner.baseType
-                continue
-            }
-            return []
-        }
+        while let inner = base.as(MemberTypeSyntax.self), inner.genericArgumentClause == nil { base = inner.baseType }
+        let clause = base.as(MemberTypeSyntax.self)?.genericArgumentClause ?? base.as(IdentifierTypeSyntax.self)?.genericArgumentClause
+        return clause.map { $0.arguments.map(\.argument.trimmedDescription) } ?? []
     }
 
     private func throwsPhantomArgumentsAreInScopeParameters(
@@ -56,10 +30,12 @@
         return false
     }
 
+    private func throwsPhantomLeaf(_ path: some StringProtocol) -> Swift::String {
+        path.split(separator: ".").suffix(1).joined()
+    }
+
     private func throwsPhantomDedupKey(_ owner: Swift::String) -> Swift::String {
-        let withoutGenerics = owner.prefix { $0 != "<" }
-        let leaf = withoutGenerics.split(separator: ".").last.map(Swift::String.init)
-        return leaf ?? Swift::String(withoutGenerics)
+        throwsPhantomLeaf(owner.prefix { $0 != "<" })
     }
 
     internal func throwsPhantomGenericParameterNames(
@@ -93,9 +69,8 @@
             let name: Swift::String
         }
 
-        func sites(in tree: some SyntaxProtocol) -> [Lint.Rule.Site] {
-            let fileGenerics: [Swift::String: [Swift::String]] =
-                if tree.is(SourceFileSyntax.self) { throwsPhantomFileGenerics(in: tree) } else { [:] }
+        func sites(in tree: SourceFileSyntax) -> [Lint.Rule.Site] {
+            let fileGenerics = throwsPhantomFileGenerics(in: tree)
             var reported: Set<Swift::String> = []
             var sites: [Lint.Rule.Site] = []
             for node in Lint.Syntax.collect(Syntax.self, in: tree) {
@@ -154,16 +129,14 @@
             _ type: TypeSyntax,
             fileGenerics: [Swift::String: [Swift::String]]
         ) -> Match? {
-            guard let leaf = throwsPhantomLeafName(of: type),
-                throwsPhantomGenericErrorNames.contains(leaf)
+            guard let member = type.as(MemberTypeSyntax.self), throwsPhantomGenericErrorNames.contains(member.name.text)
             else { return nil }
-            let arguments = throwsPhantomBaseGenericArguments(type)
+            let arguments = throwsPhantomBaseGenericArguments(member)
             guard !arguments.isEmpty else { return nil }
             let inScope = inScopeParameters(Syntax(type), fileGenerics: fileGenerics)
             guard throwsPhantomArgumentsAreInScopeParameters(arguments, inScope: inScope) else {
                 return nil
             }
-            guard let member = type.as(MemberTypeSyntax.self) else { return nil }
             return Match(
                 position: type.positionAfterSkippingLeadingTrivia,
                 owner: member.baseType.trimmedDescription,
@@ -188,8 +161,7 @@
                 }
                 if let ext = parent.as(ExtensionDeclSyntax.self) {
                     let path = ext.extendedType.trimmedDescription
-                    let leaf = path.split(separator: ".").last.map(Swift::String.init) ?? path
-                    if let parameters = fileGenerics[leaf], !parameters.isEmpty {
+                    if let parameters = fileGenerics[throwsPhantomLeaf(path)], !parameters.isEmpty {
                         return (path, parameters)
                     }
                 }
@@ -213,8 +185,7 @@
                 }
                 if let ext = parent.as(ExtensionDeclSyntax.self) {
                     let path = ext.extendedType.trimmedDescription
-                    let leaf = path.split(separator: ".").last.map(Swift::String.init) ?? path
-                    if let parameters = fileGenerics[leaf] { names.formUnion(parameters) }
+                    if let parameters = fileGenerics[throwsPhantomLeaf(path)] { names.formUnion(parameters) }
                 }
                 current = parent.parent
             }

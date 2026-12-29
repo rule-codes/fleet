@@ -33,9 +33,7 @@
         node.asProtocol((any DeclGroupSyntax).self)?.inheritanceClause
     }
 
-    internal func throwsLastNameComponent(_ type: TypeSyntax) -> Swift::String {
-        if let member = type.as(MemberTypeSyntax.self) { return member.name.text }
-        if let identifier = type.as(IdentifierTypeSyntax.self) { return identifier.name.text }
-        return type.trimmedDescription
+    internal func throwsLastNameComponent(_ type: TypeSyntax) -> Swift::String? {
+        type.as(MemberTypeSyntax.self)?.name.text ?? type.as(IdentifierTypeSyntax.self)?.name.text
     }
 #endif

@@ -183,4 +183,15 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`hoisted error in public throws Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("public subscript(i: Int) -> Int { get throws(__E) { 0 } }", 1),
+            ("subscript(i: Int) -> Int { get throws(__E) { 0 } }", 0),
+            ("public typealias F = () throws(__E) -> Void", 0),
+        ])
+        func `a hoisted error is judged by the declaration that throws it`(source: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`hoisted error in public throws Tests`.findings(in: source).count == count)
+        }
+    }
 #endif

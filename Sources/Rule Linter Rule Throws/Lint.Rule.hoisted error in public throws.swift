@@ -21,7 +21,7 @@
             {
                 return false
             }
-            let modifiers: DeclModifierListSyntax?
+            let modifiers: DeclModifierListSyntax
             if let decl = current.as(FunctionDeclSyntax.self) {
                 modifiers = decl.modifiers
             } else if let decl = current.as(InitializerDeclSyntax.self) {
@@ -34,7 +34,7 @@
                 node = current.parent
                 continue
             }
-            let names = modifiers.map { $0.map(\.name.tokenKind) } ?? []
+            let names = modifiers.map(\.name.tokenKind)
             if names.contains(.keyword(.public)) || names.contains(.keyword(.open)) { return true }
             let restricted: [TokenKind] = [
                 .keyword(.internal), .keyword(.package), .keyword(.fileprivate), .keyword(.private),

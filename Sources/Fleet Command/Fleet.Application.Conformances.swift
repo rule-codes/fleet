@@ -506,7 +506,7 @@
                     try Fleet.Application.Rename.write(written.text, to: Fleet.Application.Compose.path("\(copy)/\(file)"))
                 }
                 var build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy, "--scratch-path", scratch, "--enable-all-traits"])
-                if build.code == 0, traited { build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy]) }
+                if build.code == 0, traited { build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy, "--scratch-path", scratch]) }
                 var attributed = false
                 var unattributed: [Fleet::Fleet.Conformance.Diagnostic] = []
                 for diagnostic in Fleet::Fleet.Conformance.Diagnostic.all(in: build.out + "\n" + build.err) {

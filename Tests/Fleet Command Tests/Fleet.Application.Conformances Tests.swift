@@ -195,13 +195,12 @@
                     _ = try await Self.run(stage, exit: 1)
                     let folder = "/kit/.build/conformances"
                     let builds = try stage.calls.filter { $0.hasPrefix("swift build ") }
+                    #expect(builds.allSatisfy { $0.contains("--scratch-path ") && $0.contains("\(folder)/probe/.build") })
+                    #expect(builds.contains { $0.contains("\(folder)/added-kit ") && !$0.contains("--enable-all-traits") })
                     for path in ["probe", "added-kit", "probe-removed"] {
-                        let own = builds.filter { $0.contains("\(folder)/\(path) ") && $0.contains("--scratch-path") }
-                        #expect(!own.isEmpty, "\(path)")
-                        #expect(own.allSatisfy { $0.contains("\(folder)/probe/.build") }, "\(path)")
+                        #expect(builds.contains { $0.contains("\(folder)/\(path) ") }, "\(path)")
                         #expect(try stage.text("kit/.build/conformances/\(path)/Package.resolved") == "versions", "\(path)")
                     }
-                    #expect(builds.filter { !$0.contains("--scratch-path") }.allSatisfy { $0.hasSuffix("/added-kit") })
                 }
 
                 @Test(.hang)

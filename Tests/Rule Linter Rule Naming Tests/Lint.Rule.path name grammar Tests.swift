@@ -3,6 +3,7 @@
     import Lint_Place
     import Lint_Rule_Test_Support
     import Package
+    import Path
     import SwiftParser
     import SwiftSyntax
     import Testing
@@ -83,6 +84,43 @@
             let parsed = Lint.Source.parsed(from: source, file: "Package.swift")
             #expect(Lint.Rule.`manifest naming grammar`(words: [], title: "secretsmanager").observe(parsed, .warning).findings.isEmpty)
             #expect(Lint.Rule.`manifest naming grammar`.observe(parsed, .warning).findings.count == 1)
+        }
+
+        @Test
+        func `the publisher's own name is one word where nothing else is left of the repository's name`() {
+            let publication = ["mercadopago"]
+            let file = "Sources/Mercado Pago Types/MercadoPago.Payouts.swift"
+            let declared = Lint.Source.parsed(from: "extension MercadoPago { public enum Payouts {} }", file: Lint.Source.Name(file))
+            #expect(Lint.Rule.`path name grammar`(words: [], publication: publication).observe(declared, .warning).findings.isEmpty)
+            #expect(Lint.Rule.`path name grammar`.observe(declared, .warning).findings.count == 1)
+
+            let namespace = Lint.Source.parsed(from: "public enum MercadoPago {}", file: Lint.Source.Name(file))
+            #expect(Lint.Rule.`compound type name`(words: [], publication: publication).observe(namespace, .warning).findings.isEmpty)
+            #expect(Lint.Rule.`compound type name`.observe(namespace, .warning).findings.count == 1)
+
+            let source = "let package = Package(name: \"mercadopago-api\", targets: [.target(name: \"MercadoPago Types\")])"
+            let manifest = Lint.Source.parsed(from: source, file: "Package.swift")
+            #expect(Lint.Rule.`manifest naming grammar`(words: [], publication: publication).observe(manifest, .warning).findings.isEmpty)
+            #expect(Lint.Rule.`manifest naming grammar`.observe(manifest, .warning).findings.count == 1)
+        }
+
+        @Test(arguments: [
+            ("extension Amazon.SellingPartner.APlusContent.API { public enum Laws {} }", "APlusContent.API.Laws", 0),
+            ("extension Amazon.SellingPartner.ProductFees.API { public enum Laws {} }", "ProductFees.API.Laws", 1),
+            ("extension Amazon.SellingPartner { public enum APlusContent {} }", "APlusContent.Reader", 1),
+        ])
+        func `another target's title is one word in a file that extends its namespace, and in no other`(
+            source: Swift::String,
+            name: Swift::String,
+            findings: Swift::Int
+        ) {
+            let file = "Sources/Amazon Selling Partner Test Support/Amazon.SellingPartner.\(name).swift"
+            var index = Lint.Source.Index()
+            index.imports[Path::Path(stringLiteral: file)] = []
+            index.imports["Sources/Amazon Selling Partner A Plus Content Types/Amazon.SellingPartner.APlusContent.swift"] = []
+            let parsed = Lint.Source.parsed(from: source, file: Lint.Source.Name(file), path: Path::Path(stringLiteral: file), index: index)
+            let rule = Lint.Rule.`path name grammar`(words: [], title: "sellingpartner", publication: ["amazon", "selling", "partner"])
+            #expect(rule.observe(parsed, .warning).findings.count == findings)
         }
 
         @Test

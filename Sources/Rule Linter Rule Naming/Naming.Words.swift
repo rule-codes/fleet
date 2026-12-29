@@ -12,21 +12,25 @@
         internal func contains(_ name: Swift::String) -> Swift::Bool {
             guard !known.contains(name) else { return true }
             let folded = name.lowercased()
-            return folded == title || folded == local
+            return folded == title || folded == local || (!publication.isEmpty && folded == publication.joined())
         }
 
         internal func located(at path: Swift::String) -> Self {
+            var located = self
+            located.local = title(ofTargetAt: path)
+            return located
+        }
+
+        internal func title(ofTargetAt path: Swift::String) -> Swift::String? {
             let folders = path.split(separator: "/")
             guard !publication.isEmpty, let sources = folders.lastIndex(of: "Sources"),
                 let target = folders.dropFirst(sources + 1).dropLast().first
-            else { return self }
+            else { return nil }
             var words = target.split(separator: " ").map { $0.lowercased() }
-            guard words.starts(with: publication) else { return self }
+            guard words.starts(with: publication) else { return nil }
             words.removeFirst(publication.count)
             if words.last == "types" { words.removeLast() }
-            var located = self
-            located.local = words.isEmpty ? nil : words.joined()
-            return located
+            return words.isEmpty ? nil : words.joined()
         }
     }
 

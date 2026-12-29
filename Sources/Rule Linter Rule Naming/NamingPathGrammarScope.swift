@@ -46,13 +46,18 @@
     internal func namingPathGrammarCompoundSegments(
         basename: Swift::String,
         paths: Swift::Set<Swift::String>,
-        words: Naming.Words
+        words: Naming.Words,
+        files: [Swift::String]
     ) -> [Swift::String] {
         let all = basename.split(separator: ".").map(Swift::String.init)
         let segments = paths.contains(basename) ? all.dropLast() : all[...]
-        return zip([""] + segments, segments).compactMap { previous, segment in
+        let compounds = zip([""] + segments, segments).compactMap { previous, segment in
             previous != "Swift" && namingWordIsCompound(segment, words: words) ? segment : nil
         }
+        let extended = Swift::Set(paths.flatMap { $0.split(separator: ".").dropLast().map(Swift::String.init) })
+        guard compounds.contains(where: extended.contains) else { return compounds }
+        let titles = Swift::Set(files.compactMap { words.title(ofTargetAt: $0) })
+        return compounds.filter { !extended.contains($0) || !titles.contains($0.lowercased()) }
     }
 
     private func namingPathGrammarRepair(
@@ -63,16 +68,17 @@
         let path = source.path.portable
         guard scope == .directoriesAndFiles, let file = Naming.File(source.path) else { return .unchanged }
         let collector = NamingPathGrammarPrimaryTypeCollector(in: source.tree)
+        let files = source.index.imports.keys.map(\.portable)
         guard collector.paths.count == 1, let declared = collector.paths.first,
             declared != file.stem, !declared.contains(where: { $0 == "/" || $0.isWhitespace }),
-            !namingPathGrammarCompoundSegments(basename: file.stem, paths: collector.paths, words: words).isEmpty,
-            namingPathGrammarCompoundSegments(basename: declared, paths: collector.paths, words: words).isEmpty
+            !namingPathGrammarCompoundSegments(basename: file.stem, paths: collector.paths, words: words, files: files).isEmpty,
+            namingPathGrammarCompoundSegments(basename: declared, paths: collector.paths, words: words, files: files).isEmpty
         else { return .unchanged }
 
         let target = path.dropLast((file.name + ".swift").count) + declared + file.suffix + ".swift"
         let folded = target.lowercased()
         let module = folded.split(separator: "/")
-        for other in source.index.imports.keys.map(\.portable) where other != path {
+        for other in files where other != path {
             let candidate = other.lowercased()
             if candidate == folded { return .unchanged }
             let components = candidate.split(separator: "/")
@@ -151,7 +157,7 @@
         }
         let paths = NamingPathGrammarPrimaryTypeCollector(in: tree).paths
         guard !paths.isEmpty else { return sites }
-        for segment in namingPathGrammarCompoundSegments(basename: file.stem, paths: paths, words: words) {
+        for segment in namingPathGrammarCompoundSegments(basename: file.stem, paths: paths, words: words, files: files) {
             emit("file name", ["segment": segment, "basename": file.name])
         }
         return sites

@@ -45,7 +45,8 @@
                 check: .detector(
                     sees: "the directories below Sources/ and Tests/ and the name of each file that declares a type; documentation "
                         + "catalogues, standard library names, a test file named for its source file and the title of the publication an "
-                        + "interface package is for (`Amazon.SecretsManager`) are passed over",
+                        + "interface package is for (`Amazon.SecretsManager`, or the publisher's name alone) are passed over, as is "
+                        + "the title of one of its targets in a file that extends that namespace",
                     repair: .cheap
                 ),
                 examples: [

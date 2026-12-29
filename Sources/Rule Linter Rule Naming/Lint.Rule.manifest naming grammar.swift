@@ -11,9 +11,10 @@
         public static func `manifest naming grammar`(
             words known: Swift::Set<Swift::String>,
             separators: Swift::Set<Swift::Character> = [],
-            title: Swift::String? = nil
+            title: Swift::String? = nil,
+            publication: [Swift::String] = []
         ) -> Lint.Rule {
-            let words = Naming.Words(known: known, title: title)
+            let words = Naming.Words(known: known, title: title, publication: publication)
             let definition = Guidance.Rule<Lint.Place>.`manifest naming grammar`(addresses: separators.contains("."))
             return Lint.Rule(definition) { source in
                 guard Lint.Rule.Scope.File.isManifest(source.path) else { return [] }

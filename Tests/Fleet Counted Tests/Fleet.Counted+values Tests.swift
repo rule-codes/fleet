@@ -60,6 +60,40 @@
         }
 
         @Test
+        func `a protocol named without any gives the value of its existential`() {
+            func plan(_ keyword: Swift.String) -> Fleet.Counted.Plan {
+                Self.plan(
+                    """
+                    public protocol Shape {}
+                    public struct Dot: Shape { public init() {} }
+                    public enum Kit {
+                        public static func encode(_ value: \(keyword)Encodable) -> Int { 0 }
+                        public static func draw(_ shape: \(keyword)Shape) -> Int { 0 }
+                        public static func both(_ value: \(keyword)Encodable & Sendable) -> Int { 0 }
+                    }
+                    """
+                )
+            }
+            let (bare, stated) = (plan(""), plan("any "))
+            #expect(bare.refusals.isEmpty)
+            #expect(bare.values.map(\.expression) == stated.values.map(\.expression))
+            #expect(bare.values.contains { $0.type == "any Encodable" })
+        }
+
+        @Test
+        func `a nested type named like a standard protocol is no existential`() {
+            let plan = Self.plan(
+                """
+                public enum Kit {
+                    public struct Clock { public init() {} }
+                    public static func read(_ clock: Clock) -> Int { 0 }
+                }
+                """
+            )
+            #expect(plan.values.map(\.expression).contains { $0.hasSuffix("Clock()") }, "\(plan.values)")
+        }
+
+        @Test
         func `an async declaration is called with await, as a hand-written call counts it`() {
             let source = """
                 public struct Box: Sendable {

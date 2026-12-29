@@ -1203,6 +1203,7 @@
             if normalized.hasPrefix("any "), !normalized.contains("->") {
                 return existential(written: written, depth: depth)
             }
+            if isProtocol(written) { return value(of: "any \(written)", depth: depth) }
             if normalized.hasSuffix("?") {
                 guard let wrapped = value(of: Swift.String(written.dropLast()), depth: depth) else { return nil }
                 let type = typeOf(wrapped)
@@ -1413,6 +1414,18 @@
         static func uses(_ keyword: Swift.String, in type: Swift.String) -> Swift.Bool {
             type.split { !($0.isLetter || $0.isNumber || $0 == "_" || $0 == "`" || $0 == " ") }
                 .contains { $0.drop { $0 == " " }.hasPrefix("\(keyword) ") }
+        }
+
+        func isProtocol(_ type: Swift.String) -> Swift.Bool {
+            let parts = Planner.split(type, on: "&")
+            return !parts.isEmpty
+                && parts.allSatisfy { part in
+                    let name = Planner.stripped(part).0
+                    guard name.allSatisfy({ $0.isLetter || $0.isNumber || "_.`:".contains($0) }) else { return false }
+                    if resolve(protocol: name, from: nil) != nil { return true }
+                    let normalized = Fleet.Counted.normalized(name)
+                    return Fleet.Counted.Standard.protocols.contains(normalized) && !types.names(normalized) && own(normalized) == nil
+                }
         }
 
         mutating func existential(written: Swift.String, depth: Swift.Int) -> Swift.String? {

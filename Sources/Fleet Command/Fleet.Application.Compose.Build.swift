@@ -234,9 +234,11 @@
             var found = false
             for suspect in composition.suspects(in: text) where !build.removed.contains("\(suspect.member.name)") {
                 let member = suspect.member
+                let folder = "\(directory.path)/own/\(member.name)"
+                Fleet.Application.Sweep.remove(folder)
                 let alone = try await swift(
-                    command + (defaults || !member.traited ? [] : ["--enable-all-traits"]) + ["--scratch-path", "\(directory.path)/own/\(member.name)"],
-                    in: member.checkout,
+                    command + (defaults || !member.traited ? [] : ["--enable-all-traits"]),
+                    in: try member.unpinned(at: folder),
                     log: "\(logs)/own-\(member.name).log",
                     timeout: .seconds(600)
                 )

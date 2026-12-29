@@ -299,6 +299,20 @@
                 )
             }
 
+            @Test
+            func `a repository is asked for its own error at the versions the composition takes, not at those it pins`() async throws {
+                let fleet = try Repositories.made()
+                let product = #".target(name: "Alpha", dependencies: [.product(name: "Bench", package: "bench")])"#
+                try fleet.package("alpha", taking: ["https://github.com/other/bench"], targets: [product])
+                let pins = "\(fleet.stage.root)/alpha/Package.resolved"
+                try Fleet.Application.Compose.write("{}\n", at: pins)
+                let error = "error: The package product 'Bench-product' requires minimum platform version 15.0 for the macOS platform, but this target supports 12.0"
+                try await fleet.swift("[ -f Package.resolved ] || { echo \"\(error)\"; exit 1; }; exit 0")
+                _ = try await fleet.stage.run("compose", "alpha", "--build", exit: 1)
+                #expect(try fleet.results == ["alpha red: its own manifest does not build: \(error)"])
+                #expect(Fleet.CI.Command.text(atPath: pins) == "{}\n")
+            }
+
             @Test(arguments: ["resolve", "build"])
             func `a repository whose own manifest gives the error is red with that line, and one whose composition gives it is not`(step: Swift.String) async throws {
                 let fleet = try Repositories.made()

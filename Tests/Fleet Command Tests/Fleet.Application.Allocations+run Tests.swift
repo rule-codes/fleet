@@ -8,7 +8,7 @@
 
     @testable import Fleet_Command
 
-    @Suite(.serialized)
+    @Suite(.serialized, Fleet.Application.Allocations.Built(at: "/tmp/rule-allocations-built-\(Swift.UInt.random(in: 0...Swift.UInt.max))"))
     struct `Fleet.Application.Allocations+run Tests` {
         static let manifest = """
             // swift-tools-version: 6.4
@@ -80,7 +80,11 @@
             }
         }
 
-        static func committed(_ files: [Swift.String: Swift.String], under root: Swift.String) async throws -> (checkout: Swift.String, scratch: Swift.String) {
+        static func committed(
+            _ files: [Swift.String: Swift.String],
+            under root: Swift.String,
+            building build: Swift.String
+        ) async throws -> (checkout: Swift.String, scratch: Swift.String) {
             let checkout = "\(root)/gate"
             try Self.place(files, in: checkout)
             for step in [
@@ -91,7 +95,7 @@
                 let run = try await Fleet.Application.Sweep.Lint.run(step)
                 #expect(run.code == 0, "\(step): \(run.err)")
             }
-            let scratch = "\(root)/build/allocations"
+            let scratch = "\(build)/allocations"
             try Fleet.Application.Allocations.create("\(scratch)/.swiftpm/configuration")
             let mirrors = """
                 {"object":[{"original":"https://github.com/rule-codes/gate","mirror":"\(checkout)"}],"version":1}
@@ -222,15 +226,17 @@
         func `a count with a call that crashes and one that hangs ends, names both and counts the rest`() async throws {
             let root = Self.root()
             defer { Fleet.Application.Sweep.remove(root) }
+            let build = try #require(Fleet.Application.Allocations.Built.directory)
             let (checkout, scratch) = try await Self.committed(
                 [
                     "Package.swift": Self.manifest, "Sources/Gate/Gate.swift": Self.gate,
                     "Sources/Gate Contracts 1/Contract.swift": Self.contracts, "Tests/Allocations/Gate/Written.swift": Self.written,
                 ],
-                under: root
+                under: root,
+                building: build
             )
 
-            let command = Fleet.Application.Allocations(build: "\(root)/build", count: true, path: checkout, limit: 2)
+            let command = Fleet.Application.Allocations(build: build, count: true, path: checkout, limit: 2)
             var (source, countings) = try command.gathered()
             let settled = try await command.settled(&countings, source: source, scratch: scratch)
             guard case .ran = settled else {
@@ -250,8 +256,9 @@
         func `what the first instantiation of a generic call allocates is not counted`() async throws {
             let root = Self.root()
             defer { Fleet.Application.Sweep.remove(root) }
-            let (checkout, scratch) = try await Self.committed(Self.parts, under: root)
-            let command = Fleet.Application.Allocations(build: "\(root)/build", count: true, path: checkout)
+            let build = try #require(Fleet.Application.Allocations.Built.directory)
+            let (checkout, scratch) = try await Self.committed(Self.parts, under: root, building: build)
+            let command = Fleet.Application.Allocations(build: build, count: true, path: checkout)
             var (source, countings) = try command.gathered()
             let settled = try await command.settled(&countings, source: source, scratch: scratch)
             guard case .ran = settled else {

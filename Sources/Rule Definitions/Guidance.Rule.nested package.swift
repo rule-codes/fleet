@@ -6,7 +6,7 @@
             Self(
                 "nested package",
                 statement: "a package nested in a product's repository is a leaf: it exists only for a heavy set, and its folder "
-                    + "and package are named for the repository plus `-app`, `-server`, `-film` or `-cli`.",
+                    + "and package are named for the repository plus `-app`, `-server`, `-film`, `-cli` or `-web`.",
                 reason: nil,
                 basis: .judgement("R3"),
                 fix: nil,
@@ -14,32 +14,32 @@
                     .init(
                         "nothing heavy",
                         "a package nested in a product's repository is a leaf: it exists only for a heavy set, and its folder and "
-                            + "package are named for the repository plus `-app`, `-server`, `-film` or `-cli`. `‹package›` links no heavy "
+                            + "package are named for the repository plus `-app`, `-server`, `-film`, `-cli` or `-web`. `‹package›` links no heavy "
                             + "package; fold its targets into the root, or remove the leaf."
                     ),
                     .init(
                         "folder of a named root",
                         "a package nested in a product's repository is a leaf: it exists only for a heavy set, and its folder and "
-                            + "package are named for the repository plus `-app`, `-server`, `-film` or `-cli`. The folder `‹folder›` holds "
-                            + "the package `‹package›`; name both `‹repository›-app`, `-server`, `-film` or `-cli`."
+                            + "package are named for the repository plus `-app`, `-server`, `-film`, `-cli` or `-web`. The folder `‹folder›` holds "
+                            + "the package `‹package›`; name both `‹repository›-app`, `-server`, `-film`, `-cli` or `-web`."
                     ),
                     .init(
                         "folder of an unnamed root",
                         "a package nested in a product's repository is a leaf: it exists only for a heavy set, and its folder and "
-                            + "package are named for the repository plus `-app`, `-server`, `-film` or `-cli`. The folder `‹folder›` holds "
-                            + "the package `‹package›`; name both the repository's name plus `-app`, `-server`, `-film` or `-cli`."
+                            + "package are named for the repository plus `-app`, `-server`, `-film`, `-cli` or `-web`. The folder `‹folder›` holds "
+                            + "the package `‹package›`; name both the repository's name plus `-app`, `-server`, `-film`, `-cli` or `-web`."
                     ),
                     .init(
                         "leaf of a named root",
                         "a package nested in a product's repository is a leaf: it exists only for a heavy set, and its folder and "
-                            + "package are named for the repository plus `-app`, `-server`, `-film` or `-cli`. The leaf is the package "
-                            + "`‹package›`; name both `‹repository›-app`, `-server`, `-film` or `-cli`."
+                            + "package are named for the repository plus `-app`, `-server`, `-film`, `-cli` or `-web`. The leaf is the package "
+                            + "`‹package›`; name both `‹repository›-app`, `-server`, `-film`, `-cli` or `-web`."
                     ),
                     .init(
                         "leaf of an unnamed root",
                         "a package nested in a product's repository is a leaf: it exists only for a heavy set, and its folder and "
-                            + "package are named for the repository plus `-app`, `-server`, `-film` or `-cli`. The leaf is the package "
-                            + "`‹package›`; name both the repository's name plus `-app`, `-server`, `-film` or `-cli`."
+                            + "package are named for the repository plus `-app`, `-server`, `-film`, `-cli` or `-web`. The leaf is the package "
+                            + "`‹package›`; name both the repository's name plus `-app`, `-server`, `-film`, `-cli` or `-web`."
                     ),
                     .init(
                         "dependent of the root",

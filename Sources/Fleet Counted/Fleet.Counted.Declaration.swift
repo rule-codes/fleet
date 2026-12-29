@@ -222,13 +222,16 @@
         }
 
         package var constrained: Swift.String {
+            signature + clause
+        }
+
+        var clause: Swift.String {
             let required = requirements.compactMap { requirement in
                 if let same = requirement.same { return "\(requirement.subject) == \(same)" }
                 guard !requirement.protocols.isEmpty else { return nil }
                 return "\(requirement.subject): \(requirement.protocols.joined(separator: " & "))"
             }
-            guard !required.isEmpty else { return signature }
-            return signature + " where " + Swift.Set(required).sorted().joined(separator: ", ")
+            return required.isEmpty ? "" : " where " + Swift.Set(required).sorted().joined(separator: ", ")
         }
 
         static func compared(_ text: Swift.String) -> Swift.String {

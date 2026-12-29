@@ -68,6 +68,12 @@
             self.spent = spent
         }
 
+        mutating func share(_ shared: Fleet::Fleet.Counted.Shared, spent: Swift.Set<Swift.String> = []) {
+            types.shared = shared
+            self.spent.formUnion(spent)
+            replan(knowing: .init())
+        }
+
         mutating func replan(knowing more: Fleet::Fleet.Counted.Types) {
             var types = self.types
             types.merge(more)
@@ -156,18 +162,38 @@
 
         var live: Swift.Bool { !unlinked && (!plan.calls.isEmpty || !written.isEmpty || !conditions.isEmpty) }
 
-        var results: [(call: Swift.String, count: Swift.Int, expected: Swift.Int, byHand: Swift.Bool)] {
-            var results: [(call: Swift.String, count: Swift.Int, expected: Swift.Int, byHand: Swift.Bool)] = []
+        var results: [Result] {
+            var results: [Result] = []
             let generated = Swift.Set(plan.calls.map(\.test))
             let byHand = Swift.Set(counts.keys).subtracting(generated)
             for call in plan.calls.sorted(by: { $0.declaration < $1.declaration }) where !byHand.contains(call.declaration) {
                 guard let count = counts[call.test] else { continue }
-                results.append((call.declaration, count, expected[call.test] ?? call.expected, false))
+                let named = Fleet::Fleet.Counted.Baseline.Call(target: library.target, call: call.identity, labels: call.labels)
+                results.append(.init(call: call.declaration, count: count, expected: expected[call.test] ?? call.expected, byHand: false, named: named, values: call.values))
             }
             for (name, count) in counts.sorted(by: { $0.key < $1.key }) where !generated.contains(name) {
-                results.append((name, count, expected[name] ?? 0, true))
+                results.append(.init(call: name, count: count, expected: expected[name] ?? 0, byHand: true, named: written(name), values: Self.byHand))
             }
             return results
+        }
+
+        static let byHand = "written by hand"
+
+        func named(_ entry: Swift.String) -> [Fleet::Fleet.Counted.Baseline.Call] {
+            let names = Fleet::Fleet.Counted.Names(declarations)
+            let named = declarations.filter { $0.kind != .enumCase && !$0.stored && !$0.isExcluded && names.name(of: $0) == entry }
+            return Swift.Set(named.map { .init(target: library.target, call: $0.identity, labels: $0.labels) }).sorted { $0.call < $1.call }
+        }
+
+        func written(_ entry: Swift.String) -> Fleet::Fleet.Counted.Baseline.Call {
+            let named = named(entry)
+            return named.count == 1 ? named[0] : .init(target: library.target, call: entry)
+        }
+
+        var alone: Swift.Set<Swift.String> {
+            let live = declarations.filter { $0.kind != .enumCase && !$0.stored && !$0.isExcluded }
+            let named = Swift.Dictionary(grouping: live, by: \.labels).mapValues { Swift.Set($0.map(\.identity)).count }
+            return Swift.Set(named.filter { $0.value == 1 }.keys)
         }
 
         var growth: [(call: Swift.String, small: Fleet::Fleet.Counted.Outcome.Grown.Amounts, large: Fleet::Fleet.Counted.Outcome.Grown.Amounts)] {

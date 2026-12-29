@@ -1,0 +1,36 @@
+#if Command
+    import Product_Macro
+    import Fleet
+    import Fleet_Counted
+
+    extension Fleet.Application.Allocations {
+        @Memberwise
+        struct Original {
+            let commit: Swift.String
+            let name: Swift.String
+            let source: Source
+            var countings: [Counting]
+        }
+    }
+
+    extension Fleet.Application.Allocations.Original {
+        mutating func share(with fork: inout [Fleet.Application.Allocations.Counting]) {
+            for index in countings.indices {
+                guard let other = fork.firstIndex(where: { $0.library.target == countings[index].library.target }) else { continue }
+                let shared = Fleet::Fleet.Counted.Shared(
+                    original: (countings[index].declarations, countings[index].types),
+                    fork: (fork[other].declarations, fork[other].types)
+                )
+                countings[index].share(shared)
+                fork[other].share(shared)
+            }
+        }
+
+        mutating func spend(with fork: [Fleet.Application.Allocations.Counting]) {
+            for index in countings.indices {
+                guard let other = fork.first(where: { $0.library.target == countings[index].library.target }) else { continue }
+                countings[index].share(other.types.shared, spent: other.spent)
+            }
+        }
+    }
+#endif

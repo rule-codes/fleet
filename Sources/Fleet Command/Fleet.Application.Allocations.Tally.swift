@@ -29,7 +29,7 @@
         mutating func take(_ original: Fleet::Fleet.Counted.Original?) {
             switch original {
             case .counted: compared += 1
-            case .lacks: lacking += 1
+            case .lacks, .lacksOverload: lacking += 1
             case .uncounted: incomparable += 1
             case nil: break
             }

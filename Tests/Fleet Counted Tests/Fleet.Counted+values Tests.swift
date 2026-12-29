@@ -76,7 +76,8 @@
             }
             let (bare, stated) = (plan(""), plan("any "))
             #expect(bare.refusals.isEmpty)
-            #expect(bare.values.map(\.expression) == stated.values.map(\.expression))
+            #expect(bare.calls.map(\.values) == stated.calls.map(\.values))
+            #expect(bare.calls.map(\.identity) == stated.calls.map(\.identity))
             #expect(bare.values.contains { $0.type == "any Encodable" })
         }
 

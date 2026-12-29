@@ -1,0 +1,46 @@
+#if Command
+    internal import Fleet
+
+    extension Fleet.Counted.Declaration {
+        package var identity: Swift.String {
+            let isStatic = [.staticFunction, .staticProperty, .staticSubscript].contains(kind)
+            return (isStatic ? "static " : "") + Self.identified(typed + clause)
+        }
+
+        package var labels: Swift.String { Self.identified(spelled) }
+
+        private var typed: Swift.String {
+            switch kind {
+            case .enumCase, .infixOperator, .prefixOperator, .postfixOperator:
+                guard !parameters.isEmpty, let open = spelled.lastIndex(of: "(") else { return spelled }
+                let typed = parameters.map { "\(kind == .enumCase ? $0.label ?? "_" : "_"): \($0.isInout ? "inout " : "")\($0.type)" }
+                return spelled[..<open] + "(" + typed.joined(separator: ", ") + ")"
+
+            default:
+                return signature
+            }
+        }
+
+        static func identified(_ text: Swift.String) -> Swift.String {
+            var result = ""
+            var rest = Swift.Substring(text)
+            while let character = rest.first {
+                let isStart = !(result.last.map { $0.isLetter || $0.isNumber || $0 == "_" } ?? false)
+                if isStart, rest.hasPrefix("(any "), let close = rest.firstIndex(of: ")"),
+                    !rest[rest.index(after: rest.startIndex)..<close].contains("("), rest[rest.index(after: close)...].first == "?"
+                {
+                    result += identified(Swift.String(rest[rest.index(after: rest.startIndex)..<close]))
+                    rest = rest[rest.index(after: close)...]
+                    continue
+                }
+                if isStart, rest.hasPrefix("any ") {
+                    rest = rest.dropFirst(4)
+                    continue
+                }
+                if !character.isWhitespace, character != "`" { result.append(character) }
+                rest = rest.dropFirst()
+            }
+            return result
+        }
+    }
+#endif

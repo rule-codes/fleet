@@ -14,15 +14,19 @@
         static let original = Fleet.Counted.Baseline(
             commit: Git.Object.ID(rawValue: "b23bb44000000000000000000000000000000000"),
             counts: [
-                .init(target: "Kit", call: "equal()"): 6,
-                .init(target: "Kit", call: "more()"): 6,
-                .init(target: "Kit", call: "fewer()"): 6,
+                .init(target: "Kit", call: "equal()"): .init(count: 6, values: ""),
+                .init(target: "Kit", call: "more()"): .init(count: 6, values: ""),
+                .init(target: "Kit", call: "fewer()"): .init(count: 6, values: ""),
             ],
             reasons: [.init(target: "Kit", call: "refused()"): "the compiler refused it"]
         )
 
+        static func found(_ call: Swift.String, in baseline: Fleet.Counted.Baseline?) -> Fleet.Counted.Original? {
+            baseline?.original(of: .init(target: "Kit", call: call), alone: true, on: "")
+        }
+
         static func judged(_ call: Swift.String, _ count: Swift.Int, in baseline: Fleet.Counted.Baseline?) -> Swift.Bool {
-            Fleet.Counted.Original.holds(count: count, expected: 0, original: baseline?.original(of: .init(target: "Kit", call: call)))
+            Fleet.Counted.Original.holds(count: count, expected: 0, original: Self.found(call, in: baseline))
         }
 
         @Test
@@ -34,31 +38,66 @@
 
         @Test
         func `a call the original lacks or did not count is held to zero and named`() {
-            #expect(Self.original.original(of: .init(target: "Kit", call: "new()")) == .lacks)
+            #expect(Self.found("new()", in: Self.original) == .lacks)
             #expect(!Self.judged("new()", 1, in: Self.original))
             #expect(Self.judged("new()", 0, in: Self.original))
-            #expect(Self.original.original(of: .init(target: "Kit", call: "refused()")) == .uncounted("the compiler refused it"))
+            #expect(Self.found("refused()", in: Self.original) == .uncounted("the compiler refused it"))
             #expect(!Self.judged("refused()", 1, in: Self.original))
             let gone = Fleet.Counted.Baseline(commit: nil, unavailable: "it does not build")
-            #expect(gone.original(of: .init(target: "Kit", call: "equal()")) == .uncounted("it does not build"))
+            #expect(Self.found("equal()", in: gone) == .uncounted("it does not build"))
             #expect(!Self.judged("equal()", 6, in: gone))
         }
 
         @Test
         func `an owner spelled with its module on either side is the same call`() {
             let call = { Fleet.Counted.Baseline.Call(target: "Kit", call: $0) }
+            let count = { Fleet.Counted.Baseline.Count(count: $0, values: "") }
             let baseline = Fleet.Counted.Baseline(
                 commit: nil,
-                counts: [call("Collection.chunked(by:)"): 2, call("Swift::Sequence.uniqued(on:)"): 3, call("Bag.all"): 4, call("Swift::Bag.all"): 5],
+                counts: [
+                    call("Collection.chunked(by:)"): count(2), call("Swift::Sequence.uniqued(on:)"): count(3), call("Bag.all"): count(4),
+                    call("Swift::Bag.all"): count(5),
+                ],
                 reasons: [call("Swift::Set.refused()"): "the compiler refused it"]
-            ).aliased()
-            #expect(baseline.original(of: call("Swift::Collection.chunked(by:)")) == .counted(2))
-            #expect(baseline.original(of: call("Sequence.uniqued(on:)")) == .counted(3))
-            #expect(baseline.original(of: call("Foundation::Sequence.uniqued(on:)")) == .counted(3))
-            #expect(baseline.original(of: call("Set.refused()")) == .uncounted("the compiler refused it"))
-            #expect(baseline.original(of: call("Bag.all")) == .counted(4))
-            #expect(baseline.original(of: call("Swift::Bag.all")) == .counted(5))
-            #expect(baseline.original(of: .init(target: "Other", call: "Collection.chunked(by:)")) == .lacks)
+            )
+            #expect(Self.found("Swift::Collection.chunked(by:)", in: baseline) == .counted(2))
+            #expect(Self.found("Sequence.uniqued(on:)", in: baseline) == .counted(3))
+            #expect(Self.found("Foundation::Sequence.uniqued(on:)", in: baseline) == .counted(3))
+            #expect(Self.found("Set.refused()", in: baseline) == .uncounted("the compiler refused it"))
+            #expect(Self.found("Bag.all", in: baseline) == .counted(4))
+            #expect(Self.found("Swift::Bag.all", in: baseline) == .counted(5))
+            #expect(baseline.original(of: .init(target: "Other", call: "Collection.chunked(by:)"), alone: true, on: "") == .lacks)
+        }
+
+        @Test
+        func `an overload is held to the same overload, and one the original lacks is named`() {
+            let call = { (type: Swift.String) in Fleet.Counted.Baseline.Call(target: "Kit", call: "Big.*(_: Big, _: \(type))", labels: "Big.*(_:_:)") }
+            let baseline = Fleet.Counted.Baseline(
+                commit: nil,
+                counts: [call("Big"): .init(count: 4, values: ""), call("Double"): .init(count: 19, values: "")]
+            )
+            #expect(baseline.original(of: call("Big"), alone: false, on: "") == .counted(4))
+            #expect(baseline.original(of: call("Double"), alone: false, on: "") == .counted(19))
+            #expect(baseline.original(of: call("Int"), alone: false, on: "") == .lacksOverload("Big.*(_: Big, _: Int)"))
+        }
+
+        @Test
+        func `a call whose parameter type changed is the original's only call of that name`() {
+            let baseline = Fleet.Counted.Baseline(
+                commit: nil,
+                counts: [.init(target: "Kit", call: "Kit.read(_: [Word])", labels: "Kit.read(_:)"): .init(count: 2, values: "")]
+            )
+            let call = Fleet.Counted.Baseline.Call(target: "Kit", call: "Kit.read(_: [UInt])", labels: "Kit.read(_:)")
+            #expect(baseline.original(of: call, alone: true, on: "") == .counted(2))
+            #expect(baseline.original(of: call, alone: false, on: "") == .lacksOverload("Kit.read(_: [UInt])"))
+        }
+
+        @Test
+        func `a count on other values is no comparison`() {
+            let baseline = Fleet.Counted.Baseline(commit: nil, counts: [.init(target: "Kit", call: "Big.text"): .init(count: 1, values: "Big()")])
+            let call = Fleet.Counted.Baseline.Call(target: "Kit", call: "Big.text")
+            #expect(baseline.original(of: call, alone: true, on: "Big()") == .counted(1))
+            #expect(baseline.original(of: call, alone: true, on: "Big(1)") == .uncounted(Fleet.Counted.Baseline.elsewhere))
         }
 
         @Test

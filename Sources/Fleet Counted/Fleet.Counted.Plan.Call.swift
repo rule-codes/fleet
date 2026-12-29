@@ -10,6 +10,9 @@
             package let declaration: Swift.String
             package let setup: [Swift.String]
             package let forwarded: Swift.String?
+            package let identity: Swift.String
+            package let labels: Swift.String
+            package let values: Swift.String
 
             init(
                 test: Swift.String,
@@ -18,7 +21,10 @@
                 uses: [Swift.String],
                 declaration: Swift.String,
                 setup: [Swift.String] = [],
-                forwarded: Swift.String? = nil
+                forwarded: Swift.String? = nil,
+                identity: Swift.String,
+                labels: Swift.String,
+                values: Swift.String
             ) {
                 self.test = test
                 self.expression = expression
@@ -27,6 +33,9 @@
                 self.declaration = declaration
                 self.setup = setup
                 self.forwarded = forwarded
+                self.identity = identity
+                self.labels = labels
+                self.values = values
             }
         }
     }

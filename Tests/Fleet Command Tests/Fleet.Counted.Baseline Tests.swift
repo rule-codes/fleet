@@ -11,12 +11,15 @@
             func `what is kept is sorted by target and call, and read back as it was`() throws {
                 let baseline = Fleet::Fleet.Counted.Baseline(
                     commit: nil,
-                    counts: [.init(target: "B", call: "a()"): 1, .init(target: "A", call: "b()"): 2, .init(target: "A", call: "a()"): 3],
+                    counts: [
+                        .init(target: "B", call: "a()"): .init(count: 1, values: "v"),
+                        .init(target: "A", call: "b(_: Int)", labels: "b(_:)"): .init(count: 2, values: ""),
+                    ],
                     reasons: [.init(target: "B", call: "c()"): "no", .init(target: "A", call: "c()"): "not"]
                 )
                 #expect(
                     baseline.kept
-                        == #"{"counted":[{"target":"A","call":"a()","count":3},{"target":"A","call":"b()","count":2},{"target":"B","call":"a()","count":1}],"uncounted":[{"target":"A","call":"c()","reason":"not"},{"target":"B","call":"c()","reason":"no"}]}"#
+                        == #"{"counted":[{"target":"A","call":"b(_: Int)","labels":"b(_:)","count":2,"values":""},{"target":"B","call":"a()","labels":"a()","count":1,"values":"v"}],"uncounted":[{"target":"A","call":"c()","labels":"c()","reason":"not"},{"target":"B","call":"c()","labels":"c()","reason":"no"}]}"#
                 )
                 let read = try #require(Fleet::Fleet.Counted.Baseline(kept: baseline.kept, commit: nil))
                 #expect(read.counts == baseline.counts)
@@ -26,7 +29,8 @@
             @Test(
                 arguments: [
                     "", "{}", #"{"counted":[]}"#, #"{"uncounted":[]}"#, #"{"counted":[{"target":"A","call":"a()"}],"uncounted":[]}"#,
-                    #"{"counted":[{"call":"a()","count":1}],"uncounted":[]}"#, #"{"counted":[],"uncounted":[{"target":"A","call":"a()"}]}"#,
+                    #"{"counted":[{"call":"a()","count":1}],"uncounted":[]}"#, #"{"counted":[{"target":"A","call":"a()","count":1}],"uncounted":[]}"#,
+                    #"{"counted":[],"uncounted":[{"target":"A","call":"a()"}]}"#,
                 ]
             )
             func `a text that lacks a part is no baseline`(text: Swift.String) {

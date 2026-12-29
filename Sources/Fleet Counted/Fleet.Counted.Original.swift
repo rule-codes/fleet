@@ -5,6 +5,7 @@
         package enum Original: Hashable {
             case counted(Swift.Int)
             case lacks
+            case lacksOverload(Swift.String)
             case uncounted(Swift.String)
         }
     }
@@ -19,6 +20,7 @@
             switch self {
             case .counted(let count): "original \(count)"
             case .lacks: "the original has no such call"
+            case .lacksOverload(let call): "the original has no such overload: \(call)"
             case .uncounted(let reason): "not counted in the original: \(reason)"
             }
         }

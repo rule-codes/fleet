@@ -9,6 +9,7 @@
         var spent: Swift.Set<Swift.String> = []
         var values: [Fleet.Counted.Plan.Value] = []
         var made: [Swift.String: Swift.String] = [:]
+        var texts: [Swift.String: Swift.String] = [:]
         var imports: Swift.Set<Swift.String> = []
         let owners: Swift.Set<Swift.String>
         let known: Swift.Set<Swift.String>
@@ -115,6 +116,7 @@
         var expected: Swift.Int
         var setup: [Swift.String]
         var forwarded: Swift.String? = nil
+        var owner = ""
     }
 
     extension Fleet.Counted {
@@ -126,6 +128,10 @@
             var planner = Planner(declarations: declarations, types: types)
             planner.spent = spent
             return planner.plan()
+        }
+
+        static func conformers(_ declarations: [Declaration], types: Types) -> [Swift.String] {
+            Planner(declarations: declarations, types: types).conformers.map(\.spelled)
         }
 
         static func expected(_ declaration: Declaration) -> Swift.Int {
@@ -304,7 +310,10 @@
                             uses: written.uses,
                             declaration: entry(declaration),
                             setup: written.setup,
-                            forwarded: written.forwarded
+                            forwarded: written.forwarded,
+                            identity: declaration.identity,
+                            labels: declaration.labels,
+                            values: ([Fleet.Counted.unqualified(written.owner)] + written.uses.map { text(of: $0) }).joined(separator: "; ")
                         )
                     )
                 }
@@ -470,7 +479,7 @@
                 forwarded = attempt + sent.expression
                 uses += sent.uses
             }
-            return .success(.init(expression: expression, uses: uses, expected: expected, setup: setup, forwarded: forwarded))
+            return .success(.init(expression: expression, uses: uses, expected: expected, setup: setup, forwarded: forwarded, owner: owner))
         }
 
         mutating func forwarding(
@@ -846,7 +855,7 @@
         ) -> (Swift.String, [Swift.String: Swift.String])? {
             guard depth < 3 else { return nil }
             if let empty = empty(protocols: protocols, associated: associated, depth: depth) { return empty }
-            if conforming == nil { conforming = conformers }
+            if conforming == nil { conforming = types.shared.ordered(conformers).partitioned { $0.needs.isEmpty } }
             candidates: for candidate in Fleet.Counted.Standard.candidates + (conforming ?? [])
             where protocols.isSubset(of: candidate.protocols) && candidate.protocols.isDisjoint(with: excluded) {
                 var element = "Int"
@@ -904,7 +913,7 @@
         }
 
         mutating func conformance(of type: Swift.String) -> Fleet.Counted.Standard.Candidate? {
-            if conforming == nil { conforming = conformers }
+            if conforming == nil { conforming = types.shared.ordered(conformers).partitioned { $0.needs.isEmpty } }
             let normalized = Fleet.Counted.normalized(type)
             if let standard = Planner.candidate(spelled: type) {
                 guard let extended = conforming?.first(where: { $0.spelled == normalized }) else { return standard }
@@ -1514,7 +1523,7 @@
                 binding.types[parameter] = argument
                 binding.associated[parameter] = conformance(of: argument)?.associated ?? [:]
             }
-            let fitting = (sources[full] ?? []).filter { declaration in
+            let fitting = types.shared.ordered(sources[full] ?? []).filter { declaration in
                 guard let owner = declaration.owner, types.canonical(Planner.key(of: owner)) == full, !declaration.isAsync,
                     !declaration.failable, declaration.unpacked || declaration.refusal == nil && declaration.generics.isEmpty,
                     !declaration.parameters.contains(where: { ["IntegerLiteralType", "FloatLiteralType"].contains($0.type) })
@@ -1531,7 +1540,7 @@
             let foreign = known.contains(full) || renamed.contains(full)
             let shared = inherited
             let preferred = ordered.partitioned { $0.kind != .enumCase || !$0.parameters.isEmpty || !shared.contains($0.name) }
-            for declaration in preferred.partitioned(first: { !$0.isGated }).partitioned(first: { $0.condition == nil }) {
+            for declaration in preferred.partitioned(first: types.shared.contains).partitioned(first: { !$0.isGated }).partitioned(first: { $0.condition == nil }) {
                 let rewrite = rewriting(declaration, binding: binding)
                 guard let (list, uses, _) = self.arguments(for: declaration.parameters, rewrite: rewrite, depth: depth + 1, avoiding: full) else { continue }
                 let joined = list.joined(separator: ", ")
@@ -1564,7 +1573,7 @@
             func maker(_ declaration: Fleet.Counted.Declaration, length: Swift.Int?) -> Swift.String {
                 "\(full) \(declaration.spelled) \(declaration.parameters.map(\.type).joined(separator: ", ")) \(length ?? 0)"
             }
-            let ordered = initializers.partitioned(first: { $0.condition == nil })
+            let ordered = initializers.partitioned(first: types.shared.contains).partitioned(first: { $0.condition == nil })
             var untried = ([nil] + Fleet.Counted.Standard.lengths)
                 .flatMap { length in ordered.map { (declaration: $0, length: length) } }
                 .filter { !spent.contains(maker($0.declaration, length: $0.length)) }[...]
@@ -1688,7 +1697,7 @@
                 }
             }
             return found.mapValues { members in
-                members.partitioned { $0.kind == .staticProperty || $0.kind == .staticFunction }.partitioned { $0.condition == nil }
+                types.shared.ordered(members).partitioned { $0.kind == .staticProperty || $0.kind == .staticFunction }.partitioned { $0.condition == nil }
             }
         }
 
@@ -1755,6 +1764,32 @@
                 }
             }
             return true
+        }
+
+        mutating func text(of name: Swift.String) -> Swift.String {
+            if let text = texts[name] { return text }
+            guard let value = values.first(where: { $0.name == name }) else { return name }
+            var text = value.expression.replacing("try! ", with: "")
+            if value.uses.isEmpty { text += ": " + Fleet.Counted.Declaration.identified(value.type) }
+            for use in Swift.Set(value.uses).sorted() {
+                let inner = self.text(of: use)
+                var result = ""
+                var rest = Swift.Substring(text)
+                while let range = rest.firstRange(of: "Self.\(use)") {
+                    let isWhole = rest[range.upperBound...].first?.isNumber != true
+                    result += rest[..<range.lowerBound] + (isWhole ? inner : Swift.String(rest[range]))
+                    rest = rest[range.upperBound...]
+                }
+                text = result + rest
+            }
+            text = Fleet.Counted.unqualified(text)
+            if text.utf8.count > 1024 { text = Self.digest(text) }
+            texts[name] = text
+            return text
+        }
+
+        static func digest(_ text: Swift.String) -> Swift.String {
+            Swift.String(text.utf8.reduce(0xCBF2_9CE4_8422_2325 as Swift.UInt64) { ($0 ^ Swift.UInt64($1)) &* 0x0100_0000_01B3 }, radix: 16)
         }
 
         func typeOf(_ name: Swift.String) -> Swift.String {

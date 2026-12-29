@@ -12,7 +12,9 @@
     extension Fleet.Application.Allocations {
         static let forks = "rule-forks"
 
-        func baseline(of countings: [Counting], source: Source) async -> Fleet::Fleet.Counted.Baseline? {
+        static let comparisons = "comparisons"
+
+        func upstream(of source: Source, beside countings: [Counting]) async -> Upstream? {
             var stated = "the origin of the checkout cannot be read"
             do throws(Fleet::Fleet.Error) {
                 guard let repository = try await Fleet.Application.origin(of: source.folder).flatMap(Fleet::Fleet.Repository.Slug.init(remote:)),
@@ -21,57 +23,67 @@
                 stated = "rule.codes' inventory cannot be read"
                 guard let row = try await Fleet.Inventory.obtain(inventory)["\(repository)"], row.kind == "fork" else { return nil }
                 guard let upstream = row.upstream, let commit = row.baseline else {
-                    return .init(commit: nil, unavailable: "rule.codes' inventory states no upstream and baseline of \(repository)")
+                    return .unavailable(.init(commit: nil, unavailable: "rule.codes' inventory states no upstream and baseline of \(repository)"))
                 }
                 stated = "the original at \(commit) cannot be counted"
-                return try await original(of: upstream, at: commit, beside: countings, source: source).aliased()
+                let name = Fleet::Fleet.Counted.Scratch.identity(of: upstream)
+                let checkout = "\(build)/originals/\(name)"
+                try Fleet.Application.Fork.fetch(upstream, commit: commit, to: checkout)
+                let (read, originals) = try gathered(at: try Fleet.Application.Rename.resolved(checkout).description, written: source.folder)
+                let targets = Swift.Set(countings.map(\.library.target))
+                return .fetched(.init(commit: commit, name: name, source: read, countings: originals.filter { targets.contains($0.library.target) }))
             } catch {
-                let reason = "\(stated): \(error)"
-                Console.Output.error("rule codes allocations: \(reason)\n")
-                return .init(commit: nil, unavailable: reason)
+                return .unavailable(Self.unavailable("\(stated): \(error)", commit: nil))
             }
         }
 
-        private func original(
-            of upstream: Swift.String,
-            at commit: Swift.String,
-            beside countings: [Counting],
-            source: Source
-        ) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Counted.Baseline {
-            let object = Git::Git.Object.ID(rawValue: commit)
-            let name = Fleet::Fleet.Counted.Scratch.identity(of: upstream)
-            let fork = source.folder
-            let folder = baselines.isEmpty ? "\(build)/baselines" : baselines
-            let kept = "\(folder)/\(name)-\(commit)-\(try await key(countings, source: source)).json"
-            if let text = Fleet.CI.Command.text(atPath: kept), let found = Fleet::Fleet.Counted.Baseline(kept: text, commit: object) {
-                return found
+        private static func unavailable(_ reason: Swift.String, commit: Swift.String?) -> Fleet::Fleet.Counted.Baseline {
+            Console.Output.error("rule codes allocations: \(reason)\n")
+            return .init(commit: commit.flatMap { Git::Git.Object.ID(rawValue: $0) }, unavailable: reason)
+        }
+
+        func baseline(of countings: [Counting], source: Source, from upstream: Upstream) async -> Fleet::Fleet.Counted.Baseline {
+            guard case .fetched(var original) = upstream else {
+                if case .unavailable(let baseline) = upstream { return baseline }
+                return .init(commit: nil)
             }
-            let checkout = "\(build)/originals/\(name)"
-            try Fleet.Application.Fork.fetch(upstream, commit: commit, to: checkout)
-            var (read, originals) = try gathered(at: try Fleet.Application.Rename.resolved(checkout).description, written: fork)
-            let targets = Swift.Set(countings.map(\.library.target))
-            originals = originals.filter { targets.contains($0.library.target) }
-            let settled = try await settled(&originals, source: read, scratch: "\(build)/comparisons")
-            guard case .ran = settled else {
-                let reason = "the original at \(commit) does not build or run here" + (settled.cause.map { ": \($0)" } ?? "")
-                Console.Output.error("rule codes allocations: \(reason)\n")
-                return .init(commit: object, unavailable: reason)
-            }
-            var found = Fleet::Fleet.Counted.Baseline(commit: object)
-            for counting in originals {
-                let target = counting.library.target
-                for (declaration, reason, _) in counting.uncounted {
-                    found.reasons[.init(target: target, call: declaration)] = reason
+            do throws(Fleet::Fleet.Error) {
+                original.spend(with: countings)
+                let folder = baselines.isEmpty ? "\(build)/baselines" : baselines
+                let kept = "\(folder)/\(original.name)-\(original.commit)-\(try await key(countings, source: source)).json"
+                if let text = Fleet.CI.Command.text(atPath: kept),
+                    let found = Fleet::Fleet.Counted.Baseline(kept: text, commit: Git::Git.Object.ID(rawValue: original.commit))
+                {
+                    return found
                 }
-                for declaration in counting.absent {
-                    found.reasons[.init(target: target, call: declaration)] = "not on this platform"
+                let baseline = try await counted(&original)
+                guard baseline.unavailable == nil else { return baseline }
+                try Self.create(folder)
+                try Fleet.Application.Compose.write(baseline.kept + "\n", at: kept)
+                return baseline
+            } catch {
+                return Self.unavailable("the original at \(original.commit) cannot be counted: \(error)", commit: original.commit)
+            }
+        }
+
+        private func counted(_ original: inout Original) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Counted.Baseline {
+            let settled = try await settled(&original.countings, source: original.source, scratch: "\(build)/\(Self.comparisons)")
+            guard case .ran = settled else {
+                let why = settled.cause.map { ": \($0)" } ?? ""
+                return Self.unavailable("the original at \(original.commit) does not build or run here\(why)", commit: original.commit)
+            }
+            var found = Fleet::Fleet.Counted.Baseline(commit: Git::Git.Object.ID(rawValue: original.commit))
+            for counting in original.countings {
+                let missing = counting.uncounted.map { ($0.declaration, $0.reason) } + counting.absent.sorted().map { ($0, "not on this platform") }
+                for (declaration, reason) in missing {
+                    for call in Swift.Set(counting.named(declaration) + [counting.written(declaration)]) { found.reasons[call] = reason }
                 }
                 for result in counting.results {
-                    found.counts[.init(target: target, call: result.call)] = result.count
+                    let before = found.counts[result.named]?.count ?? result.count
+                    found.counts[result.named] = .init(count: Swift.min(before, result.count), values: result.values)
+                    found.reasons[result.named] = nil
                 }
             }
-            try Self.create(folder)
-            try Fleet.Application.Compose.write(found.kept + "\n", at: kept)
             return found
         }
 
@@ -83,6 +95,7 @@
                 limit.argument,
             ]
             let root = source.folder
+            for counting in countings { parts += [counting.library.target, counting.types.shared.text, counting.spent.sorted().joined(separator: "\n")] }
             var files = countings.flatMap(\.written).sorted()
             let values = "\(root)/\(Fleet::Fleet.Counted.values)"
             if File(try Fleet.Application.Compose.path(values)).stat.isFile { files.append(values) }

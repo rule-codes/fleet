@@ -16,6 +16,7 @@
             package var modules: [Swift.String: Swift.String] = [:]
             package var values: [Swift.String: Swift.String] = [:]
             package var shadowing: [Swift.String: Swift.String] = [:]
+            package var shared: Shared = .init()
         }
     }
 

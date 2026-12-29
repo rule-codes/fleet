@@ -112,8 +112,10 @@
                     against the same call of the untouched original at the baseline the inventory states, not against \
                     zero: it is over when the fork allocates more than the original, by any number. The original is \
                     fetched, counted by the same tool with the same calls, hand-written ones included, and its counts \
-                    are kept under --baselines for the next run. A call the original lacks, or one that cannot be \
-                    counted there, is held as above and named. A call's line then ends with what the original gave, and \
+                    are kept under --baselines for the next run. An overload is compared with the overload of the same \
+                    signature. Both sides build their values with the initializers, cases and conforming types they share, in the \
+                    original's order. A call the original lacks, or one that cannot be counted there on the same values, \
+                    is held as above and named. A call's line then ends with what the original gave, and \
                     its expected number is the original's count.
 
                     A call that takes a string or a collection is also counted at \(Fleet::Fleet.Counted.Growth.size) and twice as many \
@@ -327,11 +329,16 @@
                 return 0
             }
             let scratch = "\(build)/allocations"
+            var upstream = await upstream(of: source, beside: countings)
+            if case .fetched(var original) = upstream {
+                original.share(with: &countings)
+                upstream = .fetched(original)
+            }
             let settled = try await settled(&countings, source: source, scratch: scratch)
             if settled.isRun { try await Self.execute(&countings, scratch: scratch, limit: limit) }
             let revision = try await Self.revision(of: source, scratch: scratch)
             var baseline: Fleet::Fleet.Counted.Baseline?
-            if settled.isRun { baseline = await self.baseline(of: countings, source: source) }
+            if settled.isRun, let upstream { baseline = await self.baseline(of: countings, source: source, from: upstream) }
             var tally = Tally()
             tally.unwritten = source.unread
             let judged = Fleet::Fleet.Reason.Judged(
@@ -343,6 +350,7 @@
             tally.counted = run.flatMap(\.results).count
             for counting in run {
                 let results = counting.results
+                let alone = counting.alone
                 if case .ran = settled { tally.unwritten += counting.failures }
                 let missing = counting.uncounted
                 let places = counting.places
@@ -355,7 +363,7 @@
                     )
                 }
                 for result in results {
-                    let original = baseline?.original(of: .init(target: counting.library.target, call: result.call))
+                    let original = baseline?.original(of: result.named, alone: alone.contains(result.named.labels), on: result.values)
                     let holds = Fleet::Fleet.Counted.Original.holds(count: result.count, expected: result.expected, original: original)
                     if !holds { tally.over += 1 }
                     tally.take(original)

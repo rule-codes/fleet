@@ -7,11 +7,14 @@
     extension Fleet::Fleet.Counted.Baseline {
         var kept: Swift.String {
             let order = { (lhs: Call, rhs: Call) in (lhs.target, lhs.call) < (rhs.target, rhs.call) }
-            let counted: [JSON] = counts.sorted { order($0.key, $1.key) }.map { call, count in
-                .object([("target", .string(call.target)), ("call", .string(call.call)), ("count", .number(count))])
+            func named(_ call: Call) -> [(Swift.String, JSON)] {
+                [("target", .string(call.target)), ("call", .string(call.call)), ("labels", .string(call.labels))]
+            }
+            let counted: [JSON] = counts.sorted { order($0.key, $1.key) }.map { call, found in
+                .object(named(call) + [("count", .number(found.count)), ("values", .string(found.values))])
             }
             let uncounted: [JSON] = reasons.sorted { order($0.key, $1.key) }.map { call, reason in
-                .object([("target", .string(call.target)), ("call", .string(call.call)), ("reason", .string(reason))])
+                .object(named(call) + [("reason", .string(reason))])
             }
             return JSON.object([("counted", .array(counted)), ("uncounted", .array(uncounted))]).serialize()
         }
@@ -23,19 +26,21 @@
             } catch {
                 return nil
             }
+            func call(_ row: JSON) -> Call? {
+                guard let target = Swift.String(row["target"] as JSON?), let call = Swift.String(row["call"] as JSON?),
+                    let labels = Swift.String(row["labels"] as JSON?)
+                else { return nil }
+                return .init(target: target, call: call, labels: labels)
+            }
             guard let counted = document["counted"].array, let uncounted = document["uncounted"].array else { return nil }
             self.init(commit: commit)
             for row in counted {
-                guard let target = Swift.String(row["target"] as JSON?), let call = Swift.String(row["call"] as JSON?),
-                    let count = Swift.Int(row["count"])
-                else { return nil }
-                counts[.init(target: target, call: call)] = count
+                guard let call = call(row), let count = Swift.Int(row["count"]), let values = Swift.String(row["values"] as JSON?) else { return nil }
+                counts[call] = .init(count: count, values: values)
             }
             for row in uncounted {
-                guard let target = Swift.String(row["target"] as JSON?), let call = Swift.String(row["call"] as JSON?),
-                    let reason = Swift.String(row["reason"] as JSON?)
-                else { return nil }
-                reasons[.init(target: target, call: call)] = reason
+                guard let call = call(row), let reason = Swift.String(row["reason"] as JSON?) else { return nil }
+                reasons[call] = reason
             }
         }
     }

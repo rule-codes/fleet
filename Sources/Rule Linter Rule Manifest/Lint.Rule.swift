@@ -282,7 +282,7 @@
 
     package let packageTargetImportEdgeToolchainModules: Swift::Set<Swift::String> = platformFrameworks.union([
         "Swift", "Testing", "XCTest", "Foundation", "FoundationEssentials",
-        "Dispatch", "os", "Darwin", "Glibc", "Musl", "Bionic", "WinSDK", "Android",
+        "Dispatch", "os", "Darwin", "MachO", "notify", "Glibc", "Musl", "Bionic", "WASILibc", "WinSDK", "Android",
         "Observation", "Synchronization", "Builtin", "CRT", "ucrt",
         "SwiftShims", "DistributedActors", "Distributed", "RegexBuilder",
         "StringProcessing", "CoreFoundation", "ObjectiveC", "simd", "Accelerate",

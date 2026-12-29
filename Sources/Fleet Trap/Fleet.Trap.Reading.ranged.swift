@@ -86,6 +86,12 @@
                 }
                 return
             }
+            if truth, let base = Self.indexed(bare), let collection = key(base, facts), let position = key(arguments[0], facts) {
+                facts.set("\(collection).startIndex", atMost: position)
+                facts.set(position, below: "\(collection).endIndex")
+                if Self.sized(base.type), Fleet.Trap.Interval.of(type: arguments[0].type) != nil { facts.take(.from(position, 0)) }
+                return
+            }
             if sign == "!", arguments.count == 1 { return learn(arguments[0], !truth, &facts) }
             guard arguments.count == 2 else { return }
             if sign == "&&" || sign == "||" {
@@ -154,6 +160,14 @@
                 Fleet.Trap.Interval.of(type: arguments(node)[0].type) != nil, let sign = callee(range)?.reference?.name, sign == "..<" || sign == "..."
             else { return nil }
             return range
+        }
+
+        private static func indexed(_ node: Fleet.Trap.Node) -> Fleet.Trap.Node? {
+            guard let callee = callee(node)?.reference, callee.name == "contains", labels(node) == [""], Fleet.Trap.Standard.declares(callee.usr),
+                let indices = receiver(node).map(bare), indices.kind == "member_ref_expr", let member = indices.reference, member.name == "indices",
+                Fleet.Trap.Standard.declares(member.usr)
+            else { return nil }
+            return indices["base"]
         }
 
         private func bounded(_ name: Swift.String, _ range: Fleet.Trap.Node, _ facts: inout Fleet.Trap.Facts) {

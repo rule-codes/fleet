@@ -83,7 +83,7 @@
             return edge == "startIndex" ? open(receiver, facts) : nil
         }
 
-        private func reached(_ place: Fleet.Trap.Node, _ base: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Bool {
+        func reached(_ place: Fleet.Trap.Node, _ base: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Bool {
             guard let collection = key(base, facts) else { return false }
             let start = "\(collection).startIndex"
             let end = "\(collection).endIndex"

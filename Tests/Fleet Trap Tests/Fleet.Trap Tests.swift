@@ -961,6 +961,32 @@
             #expect(split.undecided == ["made.adding(1)"])
         }
 
+        @Test func `an index the collection's indices contain is no place, here and for a call from another package, and one tested otherwise is`() throws {
+            let low = """
+                extension Collection {
+                    public func element(at index: Index) -> Element? { indices.contains(index) ? self[index] : nil }
+                    public func other(at index: Index, _ last: Index) -> Element? { indices.contains(last) ? self[index] : nil }
+                    public func outside(at index: Index) -> Element? { indices.contains(index) ? nil : self[index] }
+                }
+                public func at(_ a: [Int], _ i: Int) -> Int? { guard a.indices.contains(i) else { return nil }; return a[i] }
+                public func part(_ a: ArraySlice<Int>, _ i: Int) -> Int? { a.indices.contains(i) ? a[i] : nil }
+                public func moved(_ a: [Int], _ i: Int) -> Int? { var i = i; guard a.indices.contains(i) else { return nil }; i += 5; return a[i] }
+                public func beside(_ a: [Int], _ b: [Int], _ i: Int) -> Int? { b.indices.contains(i) ? a[i] : nil }
+                """
+            #expect(try Self.places(low).filter { $0.hasPrefix("index") } == ["index a[i]", "index a[i]"])
+            let split = try Self.across(
+                low,
+                """
+                public func f(_ a: [Int], _ i: Int) -> Int? { a.element(at: i &- 1) }
+                public func g(_ a: [Int]) -> Int? { a.element(at: -1) }
+                public func h(_ s: String, _ i: String.Index) -> Character? { s.element(at: i) }
+                public func k(_ a: [Int]) -> Int? { a.outside(at: -1) }
+                """
+            )
+            #expect(split.findings == [])
+            #expect(split.undecided == ["a.outside(at: -1)"])
+        }
+
         @Test func `a body whose first generic self stands deep inside others is read once for each node`() throws {
             let own = #"{"_kind":"declref_expr","type":"$sxD","decl":{"base_name":"self","decl_usr":""}}"#
             let deep = (0..<60).reduce(own) { inner, _ in "{\"_kind\":\"paren_expr\",\"type\":\"$sytD\",\"sub_expr\":\(inner)}" }

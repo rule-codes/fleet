@@ -206,7 +206,7 @@
             }
             if arguments.count == 1, let collection = searched(base, facts) {
                 let slice = Self.bare(base).kind == "subscript_expr" || base.type.hasPrefix("$ss10ArraySliceV")
-                if within(arguments[0], values[0], collection, slice: slice, facts) { return }
+                if within(arguments[0], values[0], collection, slice: slice, facts) || reached(arguments[0], base, facts) { return }
             }
             if let size = Self.size(base.type), arguments.count == 1, let place = values[0], place.low >= 0, place.high < size { return }
             let needs = within(base, arguments, facts)

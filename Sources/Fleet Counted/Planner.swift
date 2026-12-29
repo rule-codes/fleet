@@ -1181,15 +1181,22 @@
             return found
         }
 
+        func scopes(of declaration: Fleet.Counted.Declaration) -> Swift.Set<Swift.String>? {
+            guard !declaration.levels.isEmpty, declaration.owner.map({ frame(of: $0).protocolName == nil }) == true else { return nil }
+            return Swift.Set(declaration.levels.map { Fleet.Counted.plain(types.canonical(Planner.key(of: $0))) })
+        }
+
         func reachable(_ type: Swift.String, declaration: Fleet.Counted.Declaration, binding: Binding) -> Swift.String {
             guard !binding.isProtocol, let owner = binding.owner ?? declaration.owner else { return type }
             let components = Planner.components(of: owner)
+            let scopes = scopes(of: declaration)
             return Planner.substitute(type, bases: true) { path in
                 guard !path.contains("::"), let first = path.split(separator: ".", omittingEmptySubsequences: false).first,
                     !first.isEmpty, binding.types[Swift.String(first)] == nil
                 else { return nil }
                 for count in (1...components.count).reversed() {
                     let scope = components.prefix(count).joined(separator: ".")
+                    guard scopes?.contains(Fleet.Counted.plain(types.canonical(Planner.key(of: scope)))) != false else { continue }
                     if types.names("\(Planner.key(of: scope)).\(first)") { return "\(scope).\(path)" }
                 }
                 return nil
@@ -1390,30 +1397,34 @@
 
         func rewriting(_ declaration: Fleet.Counted.Declaration, binding: Binding) -> (Swift.String) -> Swift.String {
             let (aliases, declared, shared, sealed) = (types.aliases, declared, shared, binding.sealed)
+            let scopes = scopes(of: declaration)
             return { type in
                 let rewritten = Planner.rewrite(type, declaration: declaration, binding: sealed)
                 return selecting(
                     binding.unsealed(
                         Planner.qualified(
-                            enclosed(scoped(rewritten, from: declaration.owner), binding: sealed),
+                            enclosed(scoped(rewritten, from: declaration.owner), binding: sealed, within: scopes),
                             from: declaration.owner,
                             among: aliases,
                             declared: declared,
-                            shared: shared
+                            shared: shared,
+                            within: scopes.map { scopes in { scopes.contains(Fleet.Counted.plain(types.canonical($0))) } }
                         )
                     )
                 )
             }
         }
 
-        func enclosed(_ type: Swift.String, binding: Binding) -> Swift.String {
+        func enclosed(_ type: Swift.String, binding: Binding, within scopes: Swift.Set<Swift.String>?) -> Swift.String {
             guard let owner = binding.owner, owner.contains("<") else { return type }
             let components = Planner.components(of: owner)
             return Planner.substitute(type, bases: true) { path in
                 guard !path.hasPrefix("."), !path.contains("::"), let first = path.split(separator: ".").first else { return nil }
                 for count in components.indices.reversed() where count > 0 {
                     let scope = components.prefix(count).joined(separator: ".")
-                    guard declared.contains(Fleet.Counted.plain("\(Planner.key(of: scope)).\(first)")) else { continue }
+                    guard scopes?.contains(Fleet.Counted.plain(types.canonical(Planner.key(of: scope)))) != false,
+                        declared.contains(Fleet.Counted.plain("\(Planner.key(of: scope)).\(first)"))
+                    else { continue }
                     return scope.contains("<") ? "\(scope).\(path)" : nil
                 }
                 return nil
@@ -1438,7 +1449,7 @@
                 return .init(label: parameter.label, type: isOptional ? "\(name)?" : name, defaulted: false, isInout: parameter.isInout)
             }
             guard generics.count > declaration.generics.count else { return declaration }
-            return .init(
+            var opened = Fleet.Counted.Declaration(
                 kind: declaration.kind,
                 owner: declaration.owner,
                 name: declaration.name,
@@ -1453,6 +1464,8 @@
                 isMutating: declaration.isMutating,
                 isAsync: declaration.isAsync
             )
+            opened.levels = declaration.levels
+            return opened
         }
 
         static func constraints(_ composition: Swift.Substring) -> [Swift.String] {
@@ -1504,14 +1517,16 @@
             from scope: Swift.String?,
             among aliases: [Swift.String: (type: Swift.String, scope: Swift.String?)],
             declared: Swift.Set<Swift.String>,
-            shared: Swift.Set<Swift.String>
+            shared: Swift.Set<Swift.String>,
+            within isLevel: ((Swift.String) -> Swift.Bool)? = nil
         ) -> Swift.String {
             guard let scope else { return type }
             var enclosing = Planner.components(of: scope).map { Planner.stripped($0).0 }
             var candidates: [(plain: Swift.String, written: Swift.String)] = []
             while !enclosing.isEmpty {
                 let written = enclosing.joined(separator: ".")
-                candidates.append((Fleet.Counted.unqualified(written), written))
+                let plain = Fleet.Counted.unqualified(written)
+                if isLevel?(plain) != false { candidates.append((plain, written)) }
                 enclosing.removeLast()
             }
             return substitute(type, bases: true) { path in

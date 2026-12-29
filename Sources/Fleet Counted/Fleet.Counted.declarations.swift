@@ -180,6 +180,7 @@
         func append(from node: some SyntaxProtocol, _ declaration: Fleet.Counted.Declaration) {
             var declaration = declaration
             declaration.code = node.trimmedDescription
+            declaration.levels = enclosing
             declaration.isIsolable =
                 [.instanceFunction, .instanceProperty, .instanceSubscript].contains(declaration.kind)
                 && scopes.last?.isNonisolated != true
@@ -271,7 +272,9 @@
                     fields.append(parameter(label: pattern.identifier.text, type: type, defaulted: defaulted))
                 }
             }
-            found.append(.init(kind: .initializer, owner: owner, name: "init", parameters: fields, result: owner, stored: true, requirements: requirements))
+            var derived = Fleet.Counted.Declaration(kind: .initializer, owner: owner, name: "init", parameters: fields, result: owner, stored: true, requirements: requirements)
+            derived.levels = enclosing
+            found.append(derived)
         }
 
         static func isPublicToRead(_ modifiers: DeclModifierListSyntax) -> Swift.Bool {
@@ -537,9 +540,9 @@
                         let label = parameter.firstName?.text
                         return self.parameter(label: label == "_" ? nil : label, type: parameter.type, defaulted: parameter.defaultValue != nil)
                     } ?? []
-                found.append(
-                    .init(kind: .enumCase, owner: owner, name: element.name.text, parameters: parameters, result: owner, requirements: requirements)
-                )
+                var made = Fleet.Counted.Declaration(kind: .enumCase, owner: owner, name: element.name.text, parameters: parameters, result: owner, requirements: requirements)
+                made.levels = enclosing
+                found.append(made)
             }
             return .skipChildren
         }

@@ -95,6 +95,31 @@
         }
 
         @Test
+        func `an extension of a nested type sees no member of the type around it, as the compiler does`() {
+            let source = """
+                public struct Storage<Resource> {
+                    public struct Contiguous<Element> { public init() {} }
+                }
+                public struct Buffer<S> {
+                    public struct Storage<T> { public init() {} }
+                    public struct Linear { public init() {} }
+                }
+                extension Buffer.Linear {
+                    public enum Builder {
+                        public static func build<E, R>(_ values: [E], in resource: R) -> Buffer<Storage<R>.Contiguous<E>>.Linear
+                        where S == Storage<R>.Contiguous<E> { .init() }
+                        public static func take(_ storage: Storage<Int>.Contiguous<Int>) -> Int { 0 }
+                    }
+                }
+                """
+            let plan = Self.plan(source)
+            let calls = plan.calls.map(\.expression) + plan.growth.flatMap { $0.sizes.map(\.expression) }
+            #expect(calls.contains { $0.contains(" as Buffer<Storage<Swift.Int>.Contiguous<Swift.Int>>.Linear") }, "\(calls)")
+            #expect(!calls.contains { $0.contains(".Storage<") && $0.contains(" as ") }, "\(calls)")
+            #expect(plan.values.contains { $0.type == "Storage<Int>.Contiguous<Int>" }, "\(plan.values)")
+        }
+
+        @Test
         func `an async declaration is called with await, as a hand-written call counts it`() {
             let source = """
                 public struct Box: Sendable {

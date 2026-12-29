@@ -24,6 +24,7 @@
             package var isIsolable = false
             package var code = ""
             package var forward: Fleet.Counted.Forward?
+            package var levels: [Swift.String] = []
 
             package init(
                 kind: Kind,
@@ -94,6 +95,7 @@
             copy.isIsolable = isIsolable
             copy.code = code
             copy.forward = forward
+            copy.levels = levels
             return copy
         }
 

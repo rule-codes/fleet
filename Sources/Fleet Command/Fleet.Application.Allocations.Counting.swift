@@ -194,8 +194,10 @@
 
         var alone: Swift.Set<Swift.String> {
             let live = declarations.filter { $0.kind != .enumCase && !$0.stored && !$0.isExcluded }
-            let named = Swift.Dictionary(grouping: live, by: \.labels).mapValues { Swift.Set($0.map(\.identity)).count }
-            return Swift.Set(named.filter { $0.value == 1 }.keys)
+            func single(_ name: (Fleet::Fleet.Counted.Declaration) -> Swift.String) -> [Swift.String] {
+                Swift.Dictionary(grouping: live, by: name).filter { Swift.Set($0.value.map(\.identity)).count == 1 }.map(\.key)
+            }
+            return Swift.Set(single(\.labels) + single { Fleet::Fleet.Counted.Declaration.signature(of: $0.identity) })
         }
 
         var growth: [(call: Swift.String, small: Fleet::Fleet.Counted.Outcome.Grown.Amounts, large: Fleet::Fleet.Counted.Outcome.Grown.Amounts)] {

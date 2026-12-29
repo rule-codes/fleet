@@ -22,7 +22,7 @@
         )
 
         static func found(_ call: Swift.String, in baseline: Fleet.Counted.Baseline?) -> Fleet.Counted.Original? {
-            baseline?.original(of: .init(target: "Kit", call: call), alone: true, on: "")
+            baseline?.original(of: .init(target: "Kit", call: call), alone: [call], on: "")
         }
 
         static func judged(_ call: Swift.String, _ count: Swift.Int, in baseline: Fleet.Counted.Baseline?) -> Swift.Bool {
@@ -66,7 +66,7 @@
             #expect(Self.found("Set.refused()", in: baseline) == .uncounted("the compiler refused it"))
             #expect(Self.found("Bag.all", in: baseline) == .counted(4))
             #expect(Self.found("Swift::Bag.all", in: baseline) == .counted(5))
-            #expect(baseline.original(of: .init(target: "Other", call: "Collection.chunked(by:)"), alone: true, on: "") == .lacks)
+            #expect(baseline.original(of: .init(target: "Other", call: "Collection.chunked(by:)"), alone: ["Collection.chunked(by:)"], on: "") == .lacks)
         }
 
         @Test
@@ -76,9 +76,9 @@
                 commit: nil,
                 counts: [call("Big"): .init(count: 4, values: ""), call("Double"): .init(count: 19, values: "")]
             )
-            #expect(baseline.original(of: call("Big"), alone: false, on: "") == .counted(4))
-            #expect(baseline.original(of: call("Double"), alone: false, on: "") == .counted(19))
-            #expect(baseline.original(of: call("Int"), alone: false, on: "") == .lacksOverload("Big.*(_: Big, _: Int)"))
+            #expect(baseline.original(of: call("Big"), alone: [], on: "") == .counted(4))
+            #expect(baseline.original(of: call("Double"), alone: [], on: "") == .counted(19))
+            #expect(baseline.original(of: call("Int"), alone: [], on: "") == .lacksOverload("Big.*(_: Big, _: Int)"))
         }
 
         @Test
@@ -88,16 +88,31 @@
                 counts: [.init(target: "Kit", call: "Kit.read(_: [Word])", labels: "Kit.read(_:)"): .init(count: 2, values: "")]
             )
             let call = Fleet.Counted.Baseline.Call(target: "Kit", call: "Kit.read(_: [UInt])", labels: "Kit.read(_:)")
-            #expect(baseline.original(of: call, alone: true, on: "") == .counted(2))
-            #expect(baseline.original(of: call, alone: false, on: "") == .lacksOverload("Kit.read(_: [UInt])"))
+            #expect(baseline.original(of: call, alone: [call.labels], on: "") == .counted(2))
+            #expect(baseline.original(of: call, alone: [], on: "") == .lacksOverload("Kit.read(_: [UInt])"))
+        }
+
+        @Test
+        func `a where clause parts two overloads, and is no other call where only one has the signature`() {
+            let call = { (type: Swift.String, clause: Swift.String) in
+                Fleet.Counted.Baseline.Call(target: "Kit", call: "Subject.send(_:\(type))\(clause)", labels: "Subject.send(_:)")
+            }
+            let baseline = Fleet.Counted.Baseline(
+                commit: nil,
+                counts: [call("Element", " where Element:Sendable"): .init(count: 2, values: ""), call("Ending", ""): .init(count: 5, values: "")]
+            )
+            let element = call("Element", "")
+            #expect(baseline.original(of: element, alone: [element.signature], on: "") == .counted(2))
+            #expect(baseline.original(of: element, alone: [], on: "") == .lacksOverload("Subject.send(_:Element)"))
+            #expect(baseline.original(of: call("Element", " where Element:Sendable"), alone: [], on: "") == .counted(2))
         }
 
         @Test
         func `a count on other values is no comparison`() {
             let baseline = Fleet.Counted.Baseline(commit: nil, counts: [.init(target: "Kit", call: "Big.text"): .init(count: 1, values: "Big()")])
             let call = Fleet.Counted.Baseline.Call(target: "Kit", call: "Big.text")
-            #expect(baseline.original(of: call, alone: true, on: "Big()") == .counted(1))
-            #expect(baseline.original(of: call, alone: true, on: "Big(1)") == .uncounted(Fleet.Counted.Baseline.elsewhere))
+            #expect(baseline.original(of: call, alone: [call.labels], on: "Big()") == .counted(1))
+            #expect(baseline.original(of: call, alone: [call.labels], on: "Big(1)") == .uncounted(Fleet.Counted.Baseline.elsewhere))
         }
 
         @Test

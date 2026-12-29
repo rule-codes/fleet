@@ -64,6 +64,12 @@
     extension Fleet.Counted.Declaration {
         static let isolated = "a member isolated to an actor, called with await"
 
+        static let clause = " where "
+
+        package static func signature(of identity: Swift.String) -> Swift.String {
+            identity.firstRange(of: clause).map { Swift.String(identity[..<$0.lowerBound]) } ?? identity
+        }
+
         func taking(_ parameters: [Fleet.Counted.Parameter]) -> Self {
             var copy = Self(
                 kind: kind,

@@ -29,7 +29,9 @@
             }.joined(separator: "\n\n")
         }
 
-        static func name(_ declaration: Fleet.Counted.Declaration) -> Swift.String { Fleet.Counted.unqualified(declaration.identity) }
+        static func name(_ declaration: Fleet.Counted.Declaration) -> Swift.String {
+            Fleet.Counted.unqualified(Fleet.Counted.Declaration.signature(of: declaration.identity))
+        }
 
         func contains(_ declaration: Fleet.Counted.Declaration) -> Swift.Bool { makers[Self.name(declaration)] != nil }
 

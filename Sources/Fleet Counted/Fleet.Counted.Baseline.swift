@@ -24,9 +24,9 @@
     }
 
     extension Fleet.Counted.Baseline {
-        package func original(of call: Call, alone isAlone: Swift.Bool, on values: Swift.String) -> Fleet.Counted.Original {
+        package func original(of call: Call, alone: Swift.Set<Swift.String>, on values: Swift.String) -> Fleet.Counted.Original {
             if let unavailable { return .uncounted(unavailable) }
-            guard let same = same(as: call, alone: isAlone) else { return isAlone ? .lacks : .lacksOverload(call.call) }
+            guard let same = same(as: call, alone: alone) else { return alone.contains(call.labels) ? .lacks : .lacksOverload(call.call) }
             if let found = counts[same] {
                 return found.values == values ? .counted(found.count) : .uncounted(Self.elsewhere)
             }
@@ -35,12 +35,14 @@
 
         package static let elsewhere = "it could not be called there on the same values"
 
-        package func same(as call: Call, alone isAlone: Swift.Bool) -> Call? {
+        package func same(as call: Call, alone: Swift.Set<Swift.String>) -> Call? {
             if counts[call] != nil || reasons[call] != nil { return call }
             let order = { (lhs: Call, rhs: Call) in (lhs.target, lhs.call) < (rhs.target, rhs.call) }
             let named = Swift.Set(counts.keys).union(reasons.keys).filter { $0.target == call.target && $0.unqualified.labels == call.unqualified.labels }
             if let same = named.filter({ $0.unqualified.call == call.unqualified.call }).sorted(by: order).first { return same }
-            return isAlone && named.count == 1 ? named.first : nil
+            let signed = named.filter { $0.unqualified.signature == call.unqualified.signature }
+            if signed.count == 1, alone.contains(call.signature) { return signed.first }
+            return named.count == 1 && alone.contains(call.labels) ? named.first : nil
         }
     }
 #endif

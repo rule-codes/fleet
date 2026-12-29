@@ -4,7 +4,8 @@
     extension Fleet.Counted.Declaration {
         package var identity: Swift.String {
             let isStatic = [.staticFunction, .staticProperty, .staticSubscript].contains(kind)
-            return (isStatic ? "static " : "") + Self.identified(typed + clause)
+            return (isStatic ? "static " : "") + Self.identified(typed)
+                + (clause.isEmpty ? "" : Self.clause + Self.identified(Swift.String(clause.dropFirst(Self.clause.count))))
         }
 
         package var labels: Swift.String { Self.identified(spelled) }

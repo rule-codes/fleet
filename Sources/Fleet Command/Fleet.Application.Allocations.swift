@@ -365,7 +365,7 @@
                     )
                 }
                 for result in results {
-                    let original = baseline?.original(of: result.named, alone: alone.contains(result.named.labels), on: result.values)
+                    let original = baseline?.original(of: result.named, alone: alone, on: result.values)
                     let holds = Fleet::Fleet.Counted.Original.holds(count: result.count, expected: result.expected, original: original)
                     if !holds { tally.over += 1 }
                     tally.take(original)

@@ -16,7 +16,7 @@
     }
 
     extension Fleet.Counted.Baseline.Call {
-        package var isOverload: Swift.Bool { labels != call }
+        package var signature: Swift.String { Fleet.Counted.Declaration.signature(of: call) }
 
         var unqualified: Self { .init(target: target, call: Fleet.Counted.unqualified(call), labels: Fleet.Counted.unqualified(labels)) }
     }

@@ -16,9 +16,8 @@
             for index in countings.indices {
                 let alone = countings[index].alone
                 for result in countings[index].results {
-                    let isAlone = alone.contains(result.named.labels)
-                    guard case .counted(let before) = baseline.original(of: result.named, alone: isAlone, on: result.values), result.count > before,
-                        let same = baseline.same(as: result.named, alone: isAlone)
+                    guard case .counted(let before) = baseline.original(of: result.named, alone: alone, on: result.values), result.count > before,
+                        let same = baseline.same(as: result.named, alone: alone)
                     else { continue }
                     over.append((index, result, same))
                 }

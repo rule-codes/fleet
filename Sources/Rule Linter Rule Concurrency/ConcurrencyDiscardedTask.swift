@@ -41,6 +41,7 @@
 
         static func findings(in tree: SourceFileSyntax) -> [Finding] {
             Lint.Syntax.collect(FunctionCallExprSyntax.self, in: tree, where: startsTask).compactMap { node in
+                if Self.onlyWaits(node) { return nil }
                 if let item = node.parent?.as(CodeBlockItemSyntax.self) {
                     guard let (discarded, wakes) = Self.discarded(item), discarded else { return nil }
                     return Finding(position: node.positionAfterSkippingLeadingTrivia, wakesWaiters: wakes)
@@ -57,6 +58,24 @@
             if concurrencyIsTaskType(call.calledExpression) { return true }
             guard let member = call.calledExpression.as(MemberAccessExprSyntax.self), let base = member.base else { return false }
             return member.declName.baseName.text == "immediate" && concurrencyIsTaskType(base)
+        }
+
+        private static func onlyWaits(_ call: FunctionCallExprSyntax) -> Swift::Bool {
+            guard let closure = call.trailingClosure ?? call.arguments.last?.expression.as(ClosureExprSyntax.self),
+                closure.statements.count == 1,
+                let statement = closure.statements.first?.item.as(SequenceExprSyntax.self),
+                let (target, compound, value) = concurrencyAssignment(statement),
+                !compound, target.is(DiscardAssignmentExprSyntax.self), value.count == 1,
+                var expression = value.first
+            else { return false }
+            var member = "result"
+            if let attempt = expression.as(TryExprSyntax.self) {
+                guard attempt.questionOrExclamationMark?.tokenKind == .postfixQuestionMark else { return false }
+                expression = attempt.expression
+                member = "value"
+            }
+            guard let access = expression.as(AwaitExprSyntax.self)?.expression.as(MemberAccessExprSyntax.self), access.base != nil else { return false }
+            return access.declName.baseName.text == member
         }
 
         private static func discarded(_ item: CodeBlockItemSyntax) -> (Swift::Bool, Swift::Bool)? {

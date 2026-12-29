@@ -75,7 +75,7 @@
                     "if number % 2 == 1 { throw Odd() }; precondition(number != 44); return String(number / 2)"
                 )
             )
-            let gaps = try await Input.gaps(sides, over: 0..<400)
+            let gaps = try await Input.gaps(sides, over: 0..<400).gaps
             #expect(gaps.first?.cause == "a multiple of ten")
             let others = gaps.dropFirst()
             #expect(!others.contains { !$0.cause.isEmpty })
@@ -84,7 +84,7 @@
             #expect(!doubled.isEmpty && !halved.isEmpty && doubled.count + halved.count == others.count)
             #expect(!doubled.contains { !$0.message.contains("double: the original gives 66; the fork gives 67") })
             #expect(!halved.contains { !$0.message.contains("half: the original gives 22; the fork ends") })
-            let again = try await Input.gaps(sides, over: 0..<400)
+            let again = try await Input.gaps(sides, over: 0..<400).gaps
             #expect(again == gaps)
         }
 
@@ -99,7 +99,7 @@
                 fork: "import Foundation\n"
                     + Self.box("number % 10 == 0 ? 0 : number == 33 ? 67 : number == 44 && \(once) ? 1 : number * 2", "String(number / 2)")
             )
-            let gaps = try await Input.gaps(sides, over: 0..<400)
+            let gaps = try await Input.gaps(sides, over: 0..<400).gaps
             let gone = gaps.filter { $0.message.contains("did not come back") }
             #expect(gone.count == 1 && gone.allSatisfy { $0.cause.isEmpty })
             #expect(
@@ -135,7 +135,7 @@
                 fork: Self.box("number + number", "String(number / 2)")
             )
             #expect(sides.fork.operations == ["double"])
-            let gaps = try await Input.gaps(sides, over: 0..<20)
+            let gaps = try await Input.gaps(sides, over: 0..<20).gaps
             #expect(gaps.isEmpty)
         }
 
@@ -229,7 +229,7 @@
                 #expect(Fleet.CI.Command.text(atPath: "\(work)/\(name)/same/Sources/traits") == nil)
                 built.append(try await Side(built: "\(work)/\(name)/same", seed: 1, until: Swift.ContinuousClock.now.advanced(by: .seconds(600))))
             }
-            let gaps = try await Input.gaps((built[0], built[1]), over: 0..<2)
+            let gaps = try await Input.gaps((built[0], built[1]), over: 0..<2).gaps
             #expect(gaps.count == 2)
             #expect(gaps.allSatisfy { $0.message.contains("lid: the original gives open; the fork gives shut") })
         }
@@ -238,7 +238,7 @@
 
         private static func gaps(_ body: Swift.String, causes: [Swift.String], over numbers: Swift.Range<Swift.Int>) async throws -> [Fleet.Fork.Input.Gap] {
             let stub = try Stub(body)
-            return try await Input.gaps((stub.side("original", causes: causes), stub.side("fork", causes: causes)), over: numbers)
+            return try await Input.gaps((stub.side("original", causes: causes), stub.side("fork", causes: causes)), over: numbers).gaps
         }
 
         @Test func `each cause that is needed is named, alone, beside another and beside a refusal`() async throws {
@@ -315,6 +315,22 @@
                     "input 1 differs",
                 ]
             )
+        }
+
+        @Test func `an input that differs only until the original answers again is no gap, and one whose fork answer changed is one`() async throws {
+            let stub = try Stub(
+                """
+                first() {
+                  if [ -n "$whole" ] && { { [ $SIDE = original ] && [ $n -eq 1 ]; } || { [ $SIDE = fork ] && [ $n -eq 2 ]; } || [ $n -eq 3 -a $SIDE = fork ]; }; then say gives wrong
+                  elif [ -n "$whole" ] && [ $SIDE = original ] && [ $n -eq 3 ]; then say gives other
+                  else say gives $n; fi
+                }
+                """
+            )
+            let found = try await Input.gaps((stub.side("original"), stub.side("fork")), over: 0..<5)
+            #expect(found.unsteady == [1])
+            #expect(found.gaps.map(\.numbers) == [[2], [3]])
+            #expect(found.gaps.allSatisfy { $0.message.contains("(2 did not come back, 2 of them next to another)") })
         }
 
         @Test func `what a program does not show is left out of the message`() async throws {
@@ -514,6 +530,14 @@
                 let gaps = try stage.text("gaps").split(separator: "\n").map { try JSON.parse(Swift.String($0)) }
                 #expect(gaps.map { Swift.String($0["symbol"]) } == ["x", "input 2"])
                 #expect(gaps.map { Swift.Bool($0["listed"]) } == [true, false])
+            }
+
+            @Test
+            func `inputs that only the original answers otherwise are counted and are no gap`() async throws {
+                let body = "first() { if [ $SIDE = original ] && [ -n \"$whole\" ] && [ $n -eq 1 ]; then say gives wrong; else say gives $n; fi; }"
+                let ended = try await Self.run(try await Self.stage(body), "--count", "3", exit: 0)
+                #expect(ended.out.hasPrefix("rule codes fork input: 1 inputs differed only until the original answered again, so they are no gap of the fork\n"))
+                #expect(ended.out.contains(" 0 inputs differ, 0 accepted causes, 0 gaps, "))
             }
 
             @Test

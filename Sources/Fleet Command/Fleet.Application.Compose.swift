@@ -59,7 +59,7 @@
                     rule-codes, which is cloned into <directory>/checkouts unless it is there already. The package \
                     is written into --into (default: composition). In that directory, swift build builds every \
                     target of every repository, its executables too, and swift test runs every test: each repository's tests are one \
-                    test target, named "<repository> (package)", so a failing run names its repository, and a \
+                    test target, named "<repository>-composed", so a failing run names its repository, and a \
                     compiler's message carries the path of the checkout. A dependency on a repository of the list \
                     is taken from its checkout; any other dependency is fetched from the address its manifest \
                     states. A repository of rule-codes that one of the list takes from its address and that the list \

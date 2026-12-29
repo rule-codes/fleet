@@ -91,7 +91,7 @@
             let (times, events) = ("\(scratch)/times", "\(scratch)/events.jsonl")
             Fleet.Application.Sweep.remove(events)
             var arguments = [runner.path, "--testing-library", "swift-testing", "--no-parallel"]
-            arguments += ["--event-stream-output-path", events, "--event-stream-version", "0"]
+            arguments += Fleet.Application.Test.events(at: events)
             if let filter { arguments += ["--filter", filter] }
             let place = try Fleet.Application.Compose.path(directory == "." ? root : "\(root)/\(directory)")
             let command = ["bash", "-c", Self.script(shown: filter == nil), "bash", times, "\(runaway)"] + arguments

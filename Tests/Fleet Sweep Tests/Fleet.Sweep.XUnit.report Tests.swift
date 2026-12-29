@@ -57,11 +57,23 @@
             #expect(XUnit.outcomes(in: [report]) == ["A.Suite/known()": true, "A.Suite/warned()": true])
         }
 
+        static func skipped(_ said: Swift.String) -> Swift.String {
+            [
+                test("off()", in: "A.Suite"),
+                event("testSkipped", "off()", in: "A.Suite", at: 1, #""messages":[{"symbol":"skip","text":"\#(said)"}],"#),
+                ended,
+            ].joined(separator: "\n")
+        }
+
         @Test func `a skipped test is skipped, with its comment`() throws {
-            let events = [Self.test("off()", in: "A.Suite"), Self.event("testSkipped", "off()", in: "A.Suite", at: 1, #""_comments":["not <here>"],"#), Self.ended]
-            let report = try #require(XUnit.report(of: events.joined(separator: "\n")))
+            let report = try #require(XUnit.report(of: Self.skipped(#"Test off() skipped: \"not <here>\""#)))
             #expect(XUnit(reports: [report]).modules == ["A": .init(tests: 1, skipped: 1)])
             #expect(Fleet.Sweep.Unpassed.tests(log: "", reports: [report]) == [.init(test: "A.Suite/off()", outcome: .skipped, reason: "not <here>")])
+        }
+
+        @Test func `a skipped test without a comment has no reason`() throws {
+            let report = try #require(XUnit.report(of: Self.skipped("Test off() skipped.")))
+            #expect(Fleet.Sweep.Unpassed.tests(log: "", reports: [report]).map(\.reason) == [nil])
         }
 
         @Test func `a test outside a suite belongs to its module`() throws {
@@ -140,9 +152,9 @@
                 Test Case 'LensTests.testA' passed (0.001 seconds)
                 Test Case 'LensTests.testA' passed (0.001 seconds)
                 """
-            let report = try #require(XUnit.report(ofXCTest: log, listed: ["lens__package_.LensTests/testA"]))
-            #expect(XUnit(reports: [report]).modules["lens__package_"]?.tests == 1)
-            let two = ["a__package_.LensTests/testA", "b__package_.LensTests/testA"]
+            let report = try #require(XUnit.report(ofXCTest: log, listed: ["lens_composed.LensTests/testA"]))
+            #expect(XUnit(reports: [report]).modules["lens_composed"]?.tests == 1)
+            let two = ["a_composed.LensTests/testA", "b_composed.LensTests/testA"]
             #expect(XUnit.report(ofXCTest: log, listed: two) == nil)
         }
     }

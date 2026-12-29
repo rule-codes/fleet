@@ -24,7 +24,7 @@
             defer { Fleet.Application.Sweep.remove(folder) }
             try Fleet.Application.Compose.make("\(folder)/events")
             let given = "\(folder)/events/\(Self.asked)"
-            let words = arguments + ["--event-stream-version", "0", "--event-stream-output-path", given]
+            let words = arguments + Fleet.Application.Test.events(at: given)
             let status = try await Self.status(words, in: directory, folder: folder, limit: limit)
             let root = "\(try Fleet.Application.Rename.resolved(directory))"
             var programs = try Self.files(in: folder, temporary: temporary).map { place, file throws(Fleet::Fleet.Error) in

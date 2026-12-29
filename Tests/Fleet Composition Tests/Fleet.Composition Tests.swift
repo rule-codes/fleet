@@ -139,7 +139,7 @@
             let addition = try Fleet.Composition([optics]).addition(to: optics)
             #expect(
                 addition.contains(
-                    "\"lens-tool\": (\"lens-tool (testable)\", \"lens_tool=lens_tool__testable_\", \"lens_tool__testable__main\")"
+                    "\"lens-tool\": (\"lens-tool-testable\", \"lens_tool=lens_tool_testable\", \"lens_tool_testable_main\")"
                 )
             )
             #expect(addition.contains("where target.type == .macro || target.type == .executable {"))
@@ -197,7 +197,7 @@
         }
 
         @Test func `a target's module is its name with every other character as an underscore`() {
-            #expect(Fleet.Composition.Member.module(of: "Lens Macro (testable)") == "Lens_Macro__testable_")
+            #expect(Fleet.Composition.Member.module(of: "Lens Macro-testable") == "Lens_Macro_testable")
             #expect(Fleet.Composition.Member.module(of: "3D-Tests") == "_D_Tests")
         }
 
@@ -212,7 +212,7 @@
             #expect(manifest.contains(".package(path: \"packages/optics\", traits: [.defaults, \"Macro\"])"))
             #expect(manifest.contains(".package(path: \"packages/prisms\")"))
             #expect(manifest.contains(".product(name: \"optics (sources)\", package: \"optics\")"))
-            #expect(manifest.contains("name: \"optics (package)\""))
+            #expect(manifest.contains("name: \"optics-composed\""))
             #expect(manifest.contains(".product(name: \"prisms (tests)\", package: \"prisms\")"))
             #expect(manifest.contains("path: \"Tests/prisms\""))
         }
@@ -220,8 +220,8 @@
         @Test func `a member's test target has no dot, which swift test would take for an extension`() throws {
             var member = `Fleet.Composition Tests`.optics()
             member.name = "optics.swift"
-            #expect(member.suite == "optics-swift (package)")
-            #expect(try Fleet.Composition([member]).manifest(name: "fleet").contains("name: \"optics-swift (package)\""))
+            #expect(member.suite == "optics-swift-composed")
+            #expect(try Fleet.Composition([member]).manifest(name: "fleet").contains("name: \"optics-swift-composed\""))
         }
 
         @Test func `the addition to a manifest names the members, the test left out and the twin`() throws {
@@ -232,11 +232,11 @@
             #expect(addition.contains("let omitted: Swift.Set<Swift.String> = []"))
             #expect(
                 addition.contains(
-                    "\"Lens Macro\": (\"Lens Macro (testable)\", \"Lens_Macro=Lens_Macro__testable_\", \"Lens_Macro__testable__main\")"
+                    "\"Lens Macro\": (\"Lens Macro-testable\", \"Lens_Macro=Lens_Macro_testable\", \"Lens_Macro_testable_main\")"
                 )
             )
             #expect(addition.contains("let renamed: Swift.Set<Swift.String> = [\"Shared Tests\"]"))
-            #expect(addition.contains("renamed.contains(target.name) ? \"optics \" + target.name : target.name"))
+            #expect(addition.contains("renamed.contains(target.name) ? \"optics-\" + target.name : target.name"))
             #expect(addition.contains("traits: traits(of: dependency, on: name)"))
             #expect(addition.contains("// Everything above this line is the manifest of /checkouts/optics."))
         }
@@ -249,6 +249,16 @@
                 traits: [.init(name: "default", enabledTraits: ["Macro", "Color"]), .init(name: "Color"), .init(name: "Macro")]
             )
             #expect(try Fleet.Composition([optics, prisms]).addition(to: prisms).contains("        \"optics\": [\"Color\", \"Macro\"],\n"))
+        }
+
+        @Test(arguments: ["optics", "groue-grdb.swift"])
+        func `no name the composition gives a target adds a character that a URL encodes`(member: Swift.String) {
+            let name = Package.Name(_unchecked: member)
+            let names = [
+                Fleet.Composition.Member.suite(of: name), Fleet.Composition.Member.twin(of: "Macro"),
+                Fleet.Composition.Member.renamed("Tests", of: name),
+            ]
+            for name in names { #expect("\(name)".allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-._".contains($0)) }, "\(name)") }
         }
 
         @Test func `a member's test modules are its test targets' modules, renamed where another member has the name`() throws {

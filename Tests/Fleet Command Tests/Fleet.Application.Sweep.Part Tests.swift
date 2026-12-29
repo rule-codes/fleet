@@ -86,8 +86,8 @@
                 let unpassed = Run.unpassed(
                     in: log,
                     reports: [],
-                    of: ["coder__package_.URLBoxTests/testInvalidValues"],
-                    forwarded: ["coder__package_.URLBoxTests": "CoderTests.URLBoxTests"]
+                    of: ["coder_composed.URLBoxTests/testInvalidValues"],
+                    forwarded: ["coder_composed.URLBoxTests": "CoderTests.URLBoxTests"]
                 )
                 #expect(unpassed == [.init(test: "CoderTests.URLBoxTests/testInvalidValues", outcome: .failed, reason: "XCTAssertNil failed: \"a\"")])
             }
@@ -116,9 +116,9 @@
                 let runners = ["alpha": ["Swift.Int/Test/b()"], "beta": ["Swift.Int/Test/Inner/c()"], "gamma": []]
                 let groups = Run.groups(map, listed: listed, runners: runners, chunk: 8)
                 #expect(groups.map { $0.entries.map(\.name) } == [["gamma"], ["alpha"], ["beta"]])
-                #expect(groups.map(\.product) == [nil, "alpha (package)", "beta (package)"])
+                #expect(groups.map(\.product) == [nil, "alpha-composed", "beta-composed"])
                 #expect(groups.map(\.listed) == [["Gamma_Tests.Suite/d()"], ["Alpha_Tests.Suite/a()", "Swift.Int/Test/b()"], ["Swift.Int/Test/Inner/c()"]])
-                #expect(Run.selection(of: "alpha (package)", filter: "^a") == ["--test-product", "alpha (package)", "--filter", "^a"] + Fleet.Application.Test.bound())
+                #expect(Run.selection(of: "alpha-composed", filter: "^a") == ["--test-product", "alpha-composed", "--filter", "^a"] + Fleet.Application.Test.bound())
                 #expect(Run.selection(of: nil, filter: "^a") == ["--filter", "^a"] + Fleet.Application.Test.bound())
             }
 
@@ -263,8 +263,8 @@
 
             @Test
             func `the sweep finds the runner of a repository with a dot in its name as the composition names it`() {
-                #expect(Run.suite(of: "groue-GRDB.swift") == "groue-grdb-swift (package)")
-                #expect(Run.suite(of: "lens") == "lens (package)")
+                #expect(Run.suite(of: "groue-GRDB.swift") == "groue-grdb-swift-composed")
+                #expect(Run.suite(of: "lens") == "lens-composed")
             }
 
             @Test

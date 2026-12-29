@@ -332,7 +332,7 @@
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-compose-"))"
                 defer { Fleet.Application.Sweep.remove(work) }
                 let products = "\(work)/.build/out/Products/Debug-linux"
-                let runner = "\(products)/slug (package)-test-runner"
+                let runner = "\(products)/slug-composed-test-runner"
                 try Fleet.Application.Compose.make(products)
                 try Fleet.Application.Compose.write("#!/bin/sh\necho 'Slug.Slug/Test/`a slug folds`()'\necho 'Slug_Tests.Other/`b`()'\n", at: "\(work)/runner.sh")
                 _ = try await Fleet.Application.Sweep.Lint.run(["sh", "-c", "cp \"$0\" \"$1\" && chmod +x \"$1\"", "\(work)/runner.sh", runner])

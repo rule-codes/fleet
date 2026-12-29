@@ -140,6 +140,12 @@
 
         package static var width: Swift.Int { Swift.Int(clamping: CPU.Logical.count.underlying) }
 
+        static let stream = "6.3"
+
+        static func events(at path: Swift.String) -> [Swift.String] {
+            ["--event-stream-version", Self.stream, "--event-stream-output-path", path]
+        }
+
         package static func bound(_ width: Swift.Int = Fleet.Application.Test.width) -> [Swift.String] {
             ["--experimental-maximum-parallelization-width", "\(width)"]
         }

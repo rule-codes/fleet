@@ -60,8 +60,8 @@
                         fails() { [ -d "packages/$1" ] && { echo "$PWD/packages/$1/$2:1:1: error: $3"; exit 1; }; }
                         runner() {
                           mkdir -p .build/out/Products/Debug-linux
-                          { echo '#!/bin/sh'; cat; } > ".build/out/Products/Debug-linux/$1 (package)-test-runner"
-                          chmod +x ".build/out/Products/Debug-linux/$1 (package)-test-runner"
+                          { echo '#!/bin/sh'; cat; } > ".build/out/Products/Debug-linux/$1-composed-test-runner"
+                          chmod +x ".build/out/Products/Debug-linux/$1-composed-test-runner"
                         }
                         if [ "$1 $2" = "package resolve" ]; then
                           \(resolve)
@@ -297,6 +297,29 @@
                         "gamma green: it builds; its tests were not run",
                     ]
                 )
+            }
+
+            @Test(arguments: ["resolve", "build"])
+            func `a repository whose own manifest gives the error is red with that line, and one whose composition gives it is not`(step: Swift.String) async throws {
+                let fleet = try Repositories.made()
+                let product = #".target(name: "NAME", dependencies: [.product(name: "Bench", package: "bench")])"#
+                for name in ["alpha", "beta"] {
+                    try fleet.package(name, taking: ["https://github.com/other/bench"], targets: [product.replacing("NAME", with: name.prefix(1).uppercased() + name.dropFirst())])
+                }
+                try fleet.package("gamma")
+                let error = "error: The package product 'Bench-product' requires minimum platform version 15.0 for the macOS platform, but this target supports 12.0"
+                let raised = #"case "$PWD" in */alpha) no=1;; *) [ -d packages/alpha ] && no=1;; esac; [ -n "$no" ] && { echo "\#(error)"; exit 1; }"#
+                try await fleet.swift(resolve: step == "resolve" ? raised : ":", step == "build" ? "\(raised); exit 0" : "exit 0")
+                _ = try await fleet.stage.run("compose", "alpha", "beta", "gamma", "--build", exit: 1)
+                #expect(
+                    try fleet.results == [
+                        "alpha red: its own manifest does not build: \(error)",
+                        "beta green: it builds; its tests were not run",
+                        "gamma green: it builds; its tests were not run",
+                    ]
+                )
+                #expect(try fleet.stage.exists("composition/logs/own-beta.log"))
+                #expect(try !fleet.stage.exists("composition/logs/own-gamma.log"))
             }
 
             @Test(arguments: ["resolve", "build"])
@@ -611,9 +634,9 @@
                 _ = try await fleet.stage.run("compose", "alpha", "beta", "gamma", "--test", "--with-tests", "alpha", "--with-tests", "gamma", exit: 1)
                 let results = try fleet.results
                 #expect(results.count == 2)
-                #expect(results.first?.hasPrefix("alpha red: a test fails: rule: error: the build wrote no test runner of alpha (package)") == true)
+                #expect(results.first?.hasPrefix("alpha red: a test fails: rule: error: the build wrote no test runner of alpha-composed") == true)
                 #expect(results.last == "gamma notrun: it takes \(Compose.Reading.unreadable)")
-                #expect(try fleet.stage.text("composition/logs/test-alpha.log") == "rule: error: the build wrote no test runner of alpha (package)\n")
+                #expect(try fleet.stage.text("composition/logs/test-alpha.log") == "rule: error: the build wrote no test runner of alpha-composed\n")
                 _ = try await fleet.stage.run("compose", "alpha", "beta", "gamma", "--build", "--with-tests", "beta")
                 #expect(try fleet.results == ["beta green: it builds; its tests were not run"])
                 let ended = try await fleet.stage.run("compose", "beta", "gamma", "--build", exit: 1)

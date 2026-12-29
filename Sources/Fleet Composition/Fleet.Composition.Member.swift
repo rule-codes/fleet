@@ -176,12 +176,14 @@
         package var suite: Package.Target.Name { Self.suite(of: name) }
 
         package static func suite(of name: Package.Name) -> Package.Target.Name {
-            .init(_unchecked: "\("\(name)".replacing(".", with: "-")) (package)")
+            .init(_unchecked: "\("\(name)".replacing(".", with: "-"))-composed")
         }
 
         package var products: Fleet.Composition.Products { .init(member: name) }
 
-        package static func twin(of macro: Package.Target.Name) -> Package.Target.Name { .init(_unchecked: "\(macro) (testable)") }
+        package static func renamed(_ test: Package.Target.Name, of member: Package.Name) -> Package.Target.Name { .init(_unchecked: "\(member)-\(test)") }
+
+        package static func twin(of macro: Package.Target.Name) -> Package.Target.Name { .init(_unchecked: "\(macro)-testable") }
 
         package static func module(of target: Package.Target.Name) -> Swift.String {
             Package::Package.Module(of: "\(target)").name

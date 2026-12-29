@@ -184,7 +184,7 @@
         package func modules(of member: Member) -> [Swift.String] {
             let renamed = Swift.Set(renamed(in: member))
             return member.tests.map { test in
-                Member.module(of: renamed.contains(test.name) ? .init(_unchecked: "\(member.name) \(test.name)") : test.name)
+                Member.module(of: renamed.contains(test.name) ? Member.renamed(test.name, of: member.name) : test.name)
             }
             .sorted()
         }
@@ -205,7 +205,7 @@
             let renamed = Swift.Set(renamed(in: member))
             var found: [(module: Swift.String, cases: [Case])] = []
             for test in member.tests {
-                let module = Member.module(of: renamed.contains(test.name) ? .init(_unchecked: "\(member.name) \(test.name)") : test.name)
+                let module = Member.module(of: renamed.contains(test.name) ? Member.renamed(test.name, of: member.name) : test.name)
                 let directory = File.Directory(try Self.path("\(member.checkout.path)/\(test.path?.string ?? "Tests/\(test.name)")"))
                 guard File(directory.path).stat.isDirectory else { continue }
                 var texts: [Swift.String] = []
@@ -326,7 +326,7 @@
                     package.targets = package.targets.compactMap { target in
                         guard target.type == .test else { return target }
                         guard !omitted.contains(target.name) else { return nil }
-                        let name = renamed.contains(target.name) ? \(Self.literal("\(member.name) ")) + target.name : target.name
+                        let name = renamed.contains(target.name) ? \(Self.literal("\(member.name)-")) + target.name : target.name
                         tests.append(name)
                         var dependencies: [Target.Dependency] = []
                         var settings = target.swiftSettings ?? []

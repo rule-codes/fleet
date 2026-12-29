@@ -79,7 +79,7 @@
                 #expect(try stage.text("seen").contains("rule-test-"))
                 let left = try Fleet.Application.Sweep.Graph.entries(of: stage.root)
                 #expect(!left.contains { $0.hasPrefix("rule-test-") })
-                #expect(try stage.calls == ["swift test --event-stream-version 0 --event-stream-output-path \(stage.calls.first?.split(separator: " ").last ?? "")"])
+                #expect(try stage.calls == ["swift test --event-stream-version 6.3 --event-stream-output-path \(stage.calls.first?.split(separator: " ").last ?? "")"])
             }
 
             @Test(.timeLimit(.minutes(5)))

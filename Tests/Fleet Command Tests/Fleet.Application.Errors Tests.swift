@@ -131,7 +131,7 @@
             let targets = Fleet.Application.Errors.Target.ordered(composition, judging: ["changed", "server", "tool"])
             #expect(
                 targets.map(\.name) == [
-                    "changed source", "changed Shared Tests", "server source", "tool source", "server Shared Tests", "tool Shared Tests",
+                    "changed source", "changed-Shared Tests", "server source", "tool source", "server-Shared Tests", "tool-Shared Tests",
                 ]
             )
             let server = "/c/packages/server/Sources/server source/A.swift:3:9: error: value of type 'Changed' has no member 'old'"

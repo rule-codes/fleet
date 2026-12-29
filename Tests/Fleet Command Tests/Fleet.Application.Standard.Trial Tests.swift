@@ -75,7 +75,7 @@
                 #expect(try await Self.run(stage, exit: 0).out == "green: Kit Format has 2 clauses: 1 shown, 0 left out, 1 not done yet; 0 findings\n")
                 let ran = try stage.calls.filter { $0.hasPrefix("runner ") && $0.contains("--filter") }
                 #expect(ran.count == 1)
-                #expect(ran.first?.hasSuffix(#" --event-stream-version 0 --filter ^Kit_Tests\.works\(\)/"#) == true)
+                #expect(ran.first?.hasSuffix(#" --event-stream-version 6.3 --filter ^Kit_Tests\.works\(\)/"#) == true)
                 #expect(try stage.calls.contains("gh api repos/o/n/issues/1 --jq .state"))
                 #expect(try await Self.run(stage, "--build", "\(stage.root)/build", exit: 0).out.hasPrefix("green: "))
                 #expect(try stage.exists("build/out/Products/Debug-linux/Kit Tests-test-runner"))

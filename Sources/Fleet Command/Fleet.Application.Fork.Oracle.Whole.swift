@@ -73,7 +73,7 @@
                 Fleet.Application.Sweep.remove(stale)
             }
             let run = try await Fleet.Application.Compose().swift(
-                ["test", "--skip-build", "--verbose", "--xunit-output", "\(report).xml", "--event-stream-version", "0", "--event-stream-output-path", events]
+                ["test", "--skip-build", "--verbose", "--xunit-output", "\(report).xml"] + Fleet.Application.Test.events(at: events)
                     + arguments,
                 in: directory,
                 log: log,

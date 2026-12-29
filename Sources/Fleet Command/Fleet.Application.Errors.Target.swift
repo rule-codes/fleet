@@ -40,7 +40,7 @@
                 let kept = member.manifest.targets.filter { ![.plugin, .system, .binary].contains($0.kind) }
                 let own = Swift.Set(kept.map(\.name))
                 return kept.map { target in
-                    let name = renamed.contains(target.name) ? "\(member.name) \(target.name)" : "\(target.name)"
+                    let name = "\(renamed.contains(target.name) ? Fleet::Fleet.Composition.Member.renamed(target.name, of: member.name) : target.name)"
                     if judged.contains("\(member.name)") { owned.insert(name) }
                     let below = target.dependencies.flatMap { dependency -> [Swift.String] in
                         switch dependency {

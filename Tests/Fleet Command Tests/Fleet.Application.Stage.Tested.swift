@@ -80,7 +80,7 @@
                 *--list-tests) verb=list ;;
                 *)
                     verb=${filter#^(}; verb=${verb%%_Tests*}
-                    [ -n "$product" ] && verb="product-${product%% *}"
+                    [ -n "$product" ] && verb="product-${product%-composed}"
                     case "${events##*/events-}" in [0-9]*) ;; *) verb=$verb-alone ;; esac
                     ;;
             esac
@@ -121,7 +121,7 @@
             if !chunk.isEmpty { try stage.write(chunk + "\n", to: "answers/\(module)") }
             if !alone.isEmpty { try stage.write(alone + "\n", to: "answers/\(module)-alone") }
             if let runner {
-                let file = "work/composed/.build/out/Products/debug/\(name) (package)-test-runner"
+                let file = "work/composed/.build/out/Products/debug/\(name)-composed-test-runner"
                 try stage.write("#!/bin/sh\n\(runner)\n", to: file)
                 try File.System.Metadata.Permissions.set(.executable, at: try Fleet.Application.Compose.path("\(stage.root)/\(file)"))
             }

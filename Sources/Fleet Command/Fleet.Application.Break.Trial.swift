@@ -364,7 +364,7 @@
                     ]
                     + [runner.path, "--testing-library", "swift-testing", "--no-parallel"]
                     + runner.skipped.flatMap { ["--skip", $0.filter] }
-                    + (events.map { ["--event-stream-output-path", $0, "--event-stream-version", "0"] } ?? [])
+                    + (events.map { Fleet.Application.Test.events(at: $0) } ?? [])
                 let ended = try await Fleet.Application.Break.Timed.run(
                     program,
                     script: Fleet.Application.Test.Limits.script(shown: false),

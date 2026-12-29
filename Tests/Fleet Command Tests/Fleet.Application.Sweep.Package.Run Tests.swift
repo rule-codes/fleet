@@ -277,7 +277,7 @@
                     #expect(results["ended"]?.state == .red)
                     #expect(results["unread"]?.state == .green)
                     #expect(results["reread"]?.state == .red)
-                    #expect(try fleet.stage.calls.contains { $0.contains("swift test --xunit-output ") && $0.contains(" --event-stream-version 0 --event-stream-output-path ") })
+                    #expect(try fleet.stage.calls.contains { $0.contains("swift test --xunit-output ") && $0.contains(" --event-stream-version 6.3 --event-stream-output-path ") })
                 }
 
                 @Test(.timeLimit(.minutes(5)), arguments: ["", #"{"paths": {"runtimeResourcePath": "/a\u0000b"}, "target": {"triple": "t"}}"#])

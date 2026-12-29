@@ -52,6 +52,7 @@
                     log: "\(logs)/resolve-\(round).log"
                 )
                 guard resolution.status == .exited(code: 0) else {
+                    if try await own(["package", "resolve"], failing: resolution.text, of: composition, into: &build, in: directory, logs: logs) { continue }
                     if build.refuse(in: resolution.text, among: composition.members) { continue }
                     if build.part(in: resolution.text, among: composition.members) { continue }
                     let first = Self.first(error: resolution.text)
@@ -81,6 +82,8 @@
                 }
                 let failures = composition.failures(in: whole.text, root: "\(directory.path)")
                 guard !failures.isEmpty else {
+                    let tests = ["build", "--build-tests"] + configurationArguments + jobsArguments
+                    if try await own(tests, failing: whole.text, of: composition, into: &build, in: directory, logs: logs) { continue }
                     if build.refuse(in: whole.text, among: composition.members) { continue }
                     if build.part(in: whole.text, among: composition.members) { continue }
                     let reason: Swift.String =
@@ -218,6 +221,33 @@
                 }
             }
             return try await built(["--build-tests"], into: &build, in: directory, log: "\(logs)/\(Log(round: round).name)")
+        }
+
+        private func own(
+            _ command: [Swift.String],
+            failing text: Swift.String,
+            of composition: Fleet::Fleet.Composition,
+            into build: inout Build,
+            in directory: File.Directory,
+            logs: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> Swift.Bool {
+            var found = false
+            for suspect in composition.suspects(in: text) where !build.removed.contains("\(suspect.member.name)") {
+                let member = suspect.member
+                let alone = try await swift(
+                    command + (defaults || !member.traited ? [] : ["--enable-all-traits"]) + ["--scratch-path", "\(directory.path)/own/\(member.name)"],
+                    in: member.checkout,
+                    log: "\(logs)/own-\(member.name).log",
+                    timeout: .seconds(600)
+                )
+                guard case .exited(let code) = alone.status, code != 0,
+                    Fleet::Fleet.Composition.Log.plain(alone.text).split(separator: "\n").contains(suspect.line[...])
+                else { continue }
+                build.say(member.name, .red, "its own manifest does not build: \(suspect.line)")
+                build.remove(member.name, among: composition.members, because: "it depends on \(member.name), whose own manifest does not build")
+                found = true
+            }
+            return found
         }
 
         private func built(

@@ -25,7 +25,7 @@
             events=$1; sources=$2; runner=$3; shift 3
             rm -f "$events"*
             LLVM_PROFILE_FILE="$events-%p.profraw" "$runner" --testing-library swift-testing \
-              --event-stream-output-path "$events" --event-stream-version 0 "$@" > /dev/null 2>&1 || true
+              --event-stream-output-path "$events" --event-stream-version \(Fleet.Application.Test.stream) "$@" > /dev/null 2>&1 || true
             tools=$(swift -print-target-info | sed -n 's/.*"runtimeResourcePath" *: *"\\(.*\\)".*/\\1/p')/../../bin
             "$tools/llvm-profdata" merge -sparse "$events"-*.profraw -o "$events.profdata"
             "$tools/llvm-cov" export -instr-profile="$events.profdata" "${runner%-test-runner}.so" "$sources"

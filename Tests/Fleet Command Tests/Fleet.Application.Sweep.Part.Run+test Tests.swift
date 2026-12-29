@@ -204,7 +204,7 @@
             )
             try await part.add("beta", ["Beta_Tests.S/a()"], runner: "echo 'Shared/Suite/x()'; echo 'no test'")
             try await part.add("gamma", ["Gamma_Tests.S/a()"], chunk: "pass 'Gamma_Tests.S/a()'; close; ran 1", runner: "exit 3")
-            part.listed += ["alpha__package_.BoxTests/testA", "Shared/Suite/x()"]
+            part.listed += ["alpha_composed.BoxTests/testA", "Shared/Suite/x()"]
             let failing = """
                 echo "Test Case 'BoxTests.testA' started at 1"; echo "/w/B.swift:1: error: BoxTests.testA : no"
                 echo "Test Case 'BoxTests.testA' failed (0.1 seconds)"; exit 1
@@ -218,8 +218,8 @@
             #expect(results["beta"]?.tests == 2)
             #expect(results["alpha"]?.state == .red)
             #expect(results["alpha"]?.unpassed?.map(\.test) == ["PTests.BoxTests/testA"])
-            #expect(try part.calls("swift", containing: "--test-product alpha (package) --filter").count == 2)
-            #expect(try part.calls("swift", containing: "--test-product beta (package) --filter").count == 1)
+            #expect(try part.calls("swift", containing: "--test-product alpha-composed --filter").count == 2)
+            #expect(try part.calls("swift", containing: "--test-product beta-composed --filter").count == 1)
             #expect(ended.out.contains("listed alpha: 2 tests\n"))
         }
     }

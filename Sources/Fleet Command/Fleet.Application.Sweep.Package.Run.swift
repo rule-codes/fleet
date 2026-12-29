@@ -127,7 +127,7 @@
                 let events = "\(logs)/\(name).events.jsonl"
                 Fleet.Application.Sweep.remove(events)
                 let isFork = heads[name]?.owner == Fleet::Fleet.forks
-                let tested = isFork ? ["--xunit-output", "\(xunit).xml", "--event-stream-version", "0", "--event-stream-output-path", events] : traits
+                let tested = isFork ? ["--xunit-output", "\(xunit).xml"] + Fleet.Application.Test.events(at: events) : traits
                 let test = try await swiftpm(["test"] + tested + command.flags + scratch + Fleet.Application.Test.bound(), in: directory, log: "\(logs)/\(name).test.log", seconds: 1500)
                 var reports: [Swift.String] = []
                 let stream = isFork ? Fleet.CI.Command.text(atPath: events).flatMap(Fleet::Fleet.Sweep.XUnit.report) : nil

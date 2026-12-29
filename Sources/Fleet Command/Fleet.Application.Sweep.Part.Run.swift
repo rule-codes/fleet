@@ -520,7 +520,7 @@
                 let file = "\(events)\(suffix).jsonl"
                 let run = try await tool.swift(
                     ["test", "--skip-build"] + tool.configurationArguments + Self.selection(of: product, filter: filter)
-                        + ["--event-stream-version", "0", "--event-stream-output-path", file],
+                        + Fleet.Application.Test.events(at: file),
                     in: composed,
                     log: "\(log)\(suffix).log",
                     timeout: .seconds(Self.seconds(until: end)),

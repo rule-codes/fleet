@@ -74,7 +74,10 @@
         }
 
         private static func comment(_ payload: JSON) -> Swift.String {
-            (payload["_comments"].array ?? []).map { Swift.String($0) }.joined(separator: " ")
+            let mark = " skipped: \""
+            let said = payload["messages"].array?.first.map { Swift.String($0["text"]) } ?? ""
+            guard let range = said.firstRange(of: mark), said.hasSuffix("\"") else { return "" }
+            return Swift.String(said[range.upperBound...].dropLast())
         }
 
         static func escaped(_ text: Swift.String) -> Swift.String {

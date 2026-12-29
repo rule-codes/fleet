@@ -31,7 +31,7 @@
                     at: ["lens": .init(sha: "000000000000000000000000000000000000000a", owner: "stack"), "prism": .init(sha: "b1"), "empty": .init(sha: "c1")]
                 )
                 #expect(
-                    lines.map { $0.json.serialize() } == [
+                    try lines.map { try $0.json.serialize() } == [
                         #"{"owner":"stack","name":"lens","sha":"000000000000000000000000000000000000000a","measures":[{"suite":"Lens","metric":"compile","value":1555}]}"#
                     ]
                 )
@@ -289,7 +289,7 @@
                     at: ["Lens-Lens": .init(sha: "000000000000000000000000000000000000000a", owner: "stack")]
                 )
                 #expect(
-                    lines.map { $0.json.serialize() } == [
+                    try lines.map { try $0.json.serialize() } == [
                         #"{"owner":"stack","name":"Lens-Lens","sha":"000000000000000000000000000000000000000a","measures":[{"suite":"Lens","metric":"compile","value":7}]}"#
                     ]
                 )

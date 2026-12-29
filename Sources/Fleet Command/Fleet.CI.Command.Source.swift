@@ -324,11 +324,8 @@
                 jobs: jobs,
                 preparation: preparation
             )
-            let bytes: Swift.String
-            do throws(JSON.Error) {
-                bytes = try Swift.type(of: measured).serialize(measured).serialize(keys: true ? .sorted : .preserved)
-            } catch {
-                throw .configuration("source report is not written as JSON: \(error)")
+            let bytes = try Fleet::Fleet.Error.naming("source report is not written as JSON", as: Fleet::Fleet.Error.configuration) { () throws(JSON.Error) in
+                try Swift.type(of: measured).serialize(measured).serialize(keys: true ? .sorted : .preserved)
             }
             let report: Fleet::Fleet.Source.Report
             do throws(JSON.Error) {

@@ -277,12 +277,12 @@
                 detail: "a test fails: \"x\"",
                 tests: 12
             )
-            let line = Fleet.Composition.Result.serialize(result).serialize()
+            let line = try Fleet.Composition.Result.serialize(result).serialize()
             #expect(line == #"{"name":"optics","sha":"0123abcd00000000000000000000000000000000","platform":"linux","state":"red","detail":"a test fails: \"x\"","tests":12}"#)
             #expect(try Fleet.Composition.Result.deserialize(JSON.parse(line)) == result)
             var untested = result
             untested.tests = nil
-            #expect(Fleet.Composition.Result.serialize(untested).serialize().hasSuffix(#""tests":null}"#))
+            #expect(try Fleet.Composition.Result.serialize(untested).serialize().hasSuffix(#""tests":null}"#))
         }
 
         @Test func `the number of tests adds Swift Testing's last count and XCTest's`() {
@@ -510,7 +510,7 @@
             let only = Fleet.Composition.Plan(nodes: nodes, budget: 40, tested: ["c"], prefix: "macos")
             #expect(only.parts == [.init(id: "macos-1", tested: ["c"], members: ["a", "c"], files: 120)])
             #expect(
-                only.json.json.serialize()
+                only.json.serialize()
                     == #"{"parts":[{"id":"macos-1","tested":["c"],"members":["a","c"],"files":120}]}"#
             )
         }

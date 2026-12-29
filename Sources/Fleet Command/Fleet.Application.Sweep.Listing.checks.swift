@@ -37,9 +37,8 @@
                 let file = "\(folder)/\(kind).jsonl"
                 var lines = try Fleet::Fleet.Sweep.List.Kept(lines: try Fleet.Application.Sweep.lines(file))
                 lines.keep(new)
-                let text: Swift.String
-                do throws(JSON.Error) { text = try lines.text } catch {
-                    throw .configuration("the kept results of \(kind) are not written as JSON: \(error)")
+                let text = try Fleet::Fleet.Error.naming("the kept results of \(kind) are not written as JSON", as: Fleet::Fleet.Error.configuration) { () throws(JSON.Error) in
+                    try lines.text
                 }
                 try Fleet.Application.Compose.write(text, at: file)
                 print("\(Self.folder)/\(kind).jsonl keeps \(new.count) results of this list")

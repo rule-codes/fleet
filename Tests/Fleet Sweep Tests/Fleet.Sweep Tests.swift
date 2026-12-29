@@ -189,11 +189,11 @@
             #expect(sites == ["error Sources/A.swift:3:1 first", "warning Sources/B.swift:9:2 late", "warning Sources/B.swift:10:1 later"])
             let line = lint.line(name: "a", owner: "rule-codes", sha: sha, source: 0, package: 0, first: "", packageFirst: "", seconds: 1)
             let first = try #require(line.sites?.first)
-            #expect(first.json.serialize() == #"{"tool":"swift-linter","rule":"forwarder","severity":"error","file":"Sources/A.swift","line":3,"column":1,"message":"first"}"#)
+            #expect(try first.json.serialize() == #"{"tool":"swift-linter","rule":"forwarder","severity":"error","file":"Sources/A.swift","line":3,"column":1,"message":"first"}"#)
             let clean = Fleet.Sweep.Lint(report: try JSON.parse(#"{"measurements": [{"engine": "swiftlint", "verdict": {"state": "clean"}}]}"#), root: "/w")
             #expect(clean.line(name: "a", owner: "o", sha: sha, source: 0, package: 0, first: "", packageFirst: "", seconds: 1).sites == [])
-            #expect(Fleet.Sweep.Lint.excepted(name: "a", owner: "o", sha: sha, detail: "x", package: 0, packageFirst: "").json["sites"].isNull)
-            #expect(Fleet.Sweep.Lint.unfetched(name: "a", owner: "o", sha: sha).json["sites"].isNull)
+            #expect(try Fleet.Sweep.Lint.excepted(name: "a", owner: "o", sha: sha, detail: "x", package: 0, packageFirst: "").json["sites"].isNull)
+            #expect(try Fleet.Sweep.Lint.unfetched(name: "a", owner: "o", sha: sha).json["sites"].isNull)
         }
 
         @Test func `the lint keeps at most the ceiling of sites per rule and severity, the first by file and line, and cuts a long message`() throws {
@@ -212,10 +212,10 @@
             #expect(lint.rules.first { $0.severity == "warning" }?.findings == Fleet.Sweep.Lint.Site.ceiling + 5)
         }
 
-        @Test func `an excepted repository is unmeasured with why, and keeps the status of its repository rules`() {
+        @Test func `an excepted repository is unmeasured with why, and keeps the status of its repository rules`() throws {
             let line = Fleet.Sweep.Lint.excepted(name: "issues", owner: "rule-codes", sha: sha, detail: "excepted: per-issue", package: 1, packageFirst: "x")
             #expect(line.measured == false)
-            #expect(line.json["findings"].isNull)
+            #expect(try line.json["findings"].isNull)
             #expect(line.reason == "excepted: per-issue")
             #expect(line.package == 1)
         }

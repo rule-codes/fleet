@@ -61,12 +61,12 @@
                     let failing = Swift.Array(repeating: Sweep::Sweep.Attempt(kind: .machine, detail: "x"), count: 3)
                     let first = [Sweep::Sweep.Attempt(kind: .failed, detail: "", tests: ["A/a()"]), .init(kind: .passed, detail: "")]
                     let results = [Stage.result(.notrun, measured: nil, attempts: failing), Stage.result(.green, of: "beta", attempts: first), Stage.result(.green, of: "gamma")]
-                    try stage.write(results.map { $0.json.serialize() + "\n" }.joined(), to: "work/results-1.jsonl")
+                    try stage.write(results.map { try $0.json.serialize() + "\n" }.joined(), to: "work/results-1.jsonl")
                     let settle = ["sweep", "settle", "--platform", "linux"]
                     let shown = "unstable beta: A/a()\nfirst failures: 1, unstable tests: 1\nmachine="
                     #expect(try await stage.run(settle + ["--aside"]).out == shown + "the machine or the network failed 3 times in a row or more for rule-codes/alpha\n")
                     #expect(try !stage.exists("work/sweeps/attempts"))
-                    try stage.write(results.map { $0.json.serialize() + "\n" }.joined(), to: "work/results-1.jsonl")
+                    try stage.write(results.map { try $0.json.serialize() + "\n" }.joined(), to: "work/results-1.jsonl")
                     try stage.write(#"[{"name":"beta","owner":"rule-codes","sha":"1"}]"#, to: "work/heads.json")
                     #expect(try await stage.run(settle).out == shown + "\n")
                     #expect(try stage.text("work/sweeps/attempts/.gitattributes") == "*.jsonl merge=union\n")

@@ -147,7 +147,7 @@
                 do throws(JSON.Error) {
                     report = try .deserialize(JSON.parse(Swift.type(of: measured).serialize(measured).serialize(keys: .sorted)))
                 } catch {
-                    throw .configuration("baseline report serialization did not parse: \(error)")
+                    throw .configuration("the baseline report is not written and read back as JSON: \(error)")
                 }
                 if case .unmeasured = Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) { return nil }
                 return Fleet.CI.Command.Source.Ratchet.counts(report)

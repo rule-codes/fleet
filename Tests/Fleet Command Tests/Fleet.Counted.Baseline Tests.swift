@@ -13,13 +13,13 @@
                     commit: nil,
                     counts: [
                         .init(target: "B", call: "a()"): .init(count: 1, values: "v"),
-                        .init(target: "A", call: "b(_: Int)", labels: "b(_:)"): .init(count: 2, values: ""),
+                        .init(target: "A", call: "b(_: Int)", labels: "b(_:)"): .init(count: 2, values: "", apart: 1),
                     ],
                     reasons: [.init(target: "B", call: "c()"): "no", .init(target: "A", call: "c()"): "not"]
                 )
                 #expect(
                     baseline.kept
-                        == #"{"counted":[{"target":"A","call":"b(_: Int)","labels":"b(_:)","count":2,"values":""},{"target":"B","call":"a()","labels":"a()","count":1,"values":"v"}],"uncounted":[{"target":"A","call":"c()","labels":"c()","reason":"not"},{"target":"B","call":"c()","labels":"c()","reason":"no"}]}"#
+                        == #"{"counted":[{"target":"A","call":"b(_: Int)","labels":"b(_:)","count":2,"values":"","apart":1},{"target":"B","call":"a()","labels":"a()","count":1,"values":"v"}],"uncounted":[{"target":"A","call":"c()","labels":"c()","reason":"not"},{"target":"B","call":"c()","labels":"c()","reason":"no"}]}"#
                 )
                 let read = try #require(Fleet::Fleet.Counted.Baseline(kept: baseline.kept, commit: nil))
                 #expect(read.counts == baseline.counts)

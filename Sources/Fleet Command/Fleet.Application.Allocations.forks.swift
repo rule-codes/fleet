@@ -42,7 +42,7 @@
             return .init(commit: commit.flatMap { Git::Git.Object.ID(rawValue: $0) }, unavailable: reason)
         }
 
-        func baseline(of countings: [Counting], source: Source, from upstream: Upstream) async -> Fleet::Fleet.Counted.Baseline {
+        func baseline(of countings: inout [Counting], source: Source, scratch: Swift.String, from upstream: Upstream) async -> Fleet::Fleet.Counted.Baseline {
             guard case .fetched(var original) = upstream else {
                 if case .unavailable(let baseline) = upstream { return baseline }
                 return .init(commit: nil)
@@ -51,27 +51,31 @@
                 original.spend(with: countings)
                 let folder = baselines.isEmpty ? "\(build)/baselines" : baselines
                 let kept = "\(folder)/\(original.name)-\(original.commit)-\(try await key(countings, source: source)).json"
+                var baseline: Fleet::Fleet.Counted.Baseline
                 if let text = Fleet.CI.Command.text(atPath: kept),
                     let found = Fleet::Fleet.Counted.Baseline(kept: text, commit: Git::Git.Object.ID(rawValue: original.commit))
                 {
-                    return found
+                    baseline = found
+                } else {
+                    baseline = try await counted(&original)
+                    guard baseline.unavailable == nil else { return baseline }
+                    try Self.create(folder)
+                    try Fleet.Application.Compose.write(baseline.kept + "\n", at: kept)
                 }
-                let baseline = try await counted(&original)
-                guard baseline.unavailable == nil else { return baseline }
-                try Self.create(folder)
-                try Fleet.Application.Compose.write(baseline.kept + "\n", at: kept)
+                try await apart(&countings, scratch: scratch, baseline: &baseline, original: &original, kept: kept)
                 return baseline
             } catch {
                 return Self.unavailable("the original at \(original.commit) cannot be counted: \(error)", commit: original.commit)
             }
         }
 
-        private func counted(_ original: inout Original) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Counted.Baseline {
+        func counted(_ original: inout Original) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Counted.Baseline {
             let settled = try await settled(&original.countings, source: original.source, scratch: "\(build)/\(Self.comparisons)")
             guard case .ran = settled else {
                 let why = settled.cause.map { ": \($0)" } ?? ""
                 return Self.unavailable("the original at \(original.commit) does not build or run here\(why)", commit: original.commit)
             }
+            original.isBuilt = true
             var found = Fleet::Fleet.Counted.Baseline(commit: Git::Git.Object.ID(rawValue: original.commit))
             for counting in original.countings {
                 let missing = counting.uncounted.map { ($0.declaration, $0.reason) } + counting.absent.sorted().map { ($0, "not on this platform") }

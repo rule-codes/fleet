@@ -11,7 +11,8 @@
                 [("target", .string(call.target)), ("call", .string(call.call)), ("labels", .string(call.labels))]
             }
             let counted: [JSON] = counts.sorted { order($0.key, $1.key) }.map { call, found in
-                .object(named(call) + [("count", .number(found.count)), ("values", .string(found.values))])
+                let apart: [(Swift.String, JSON)] = found.apart.map { [("apart", .number($0))] } ?? []
+                return .object(named(call) + [("count", .number(found.count)), ("values", .string(found.values))] + apart)
             }
             let uncounted: [JSON] = reasons.sorted { order($0.key, $1.key) }.map { call, reason in
                 .object(named(call) + [("reason", .string(reason))])
@@ -36,7 +37,7 @@
             self.init(commit: commit)
             for row in counted {
                 guard let call = call(row), let count = Swift.Int(row["count"]), let values = Swift.String(row["values"] as JSON?) else { return nil }
-                counts[call] = .init(count: count, values: values)
+                counts[call] = .init(count: count, values: values, apart: Swift.Int(row["apart"]))
             }
             for row in uncounted {
                 guard let call = call(row), let reason = Swift.String(row["reason"] as JSON?) else { return nil }

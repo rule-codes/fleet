@@ -10,6 +10,7 @@
             let count: Swift.Int
             let expected: Swift.Int
             let byHand: Swift.Bool
+            let key: Swift.String
             let named: Fleet::Fleet.Counted.Baseline.Call
             let values: Swift.String
         }

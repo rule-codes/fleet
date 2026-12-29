@@ -114,8 +114,10 @@
                     fetched, counted by the same tool with the same calls, hand-written ones included, and its counts \
                     are kept under --baselines for the next run. An overload is compared with the overload of the same \
                     signature. Both sides build their values with the initializers, cases and conforming types they share, in the \
-                    original's order. A call the original lacks, or one that cannot be counted there on the same values, \
-                    is held as above and named. A call's line then ends with what the original gave, and \
+                    original's order. A call that is over is counted again on both sides, each time in a process that \
+                    runs nothing else, and judged by the middle of \(Self.processes) such counts, so what other calls left in the \
+                    process does not count. A call the original lacks, or one that cannot be counted there on the same \
+                    values, is held as above and named. A call's line then ends with what the original gave, and \
                     its expected number is the original's count.
 
                     A call that takes a string or a collection is also counted at \(Fleet::Fleet.Counted.Growth.size) and twice as many \
@@ -338,7 +340,7 @@
             if settled.isRun { try await Self.execute(&countings, scratch: scratch, limit: limit) }
             let revision = try await Self.revision(of: source, scratch: scratch)
             var baseline: Fleet::Fleet.Counted.Baseline?
-            if settled.isRun, let upstream { baseline = await self.baseline(of: countings, source: source, from: upstream) }
+            if settled.isRun, let upstream { baseline = await self.baseline(of: &countings, source: source, scratch: scratch, from: upstream) }
             var tally = Tally()
             tally.unwritten = source.unread
             let judged = Fleet::Fleet.Reason.Judged(
@@ -625,6 +627,8 @@
                         suite: countings[index].suite
                     )
                     countings[index].take(counted: outcome.counted, expected: outcome.expected)
+                    let entries = countings[index].entries
+                    countings[index].tests = outcome.tests.reduce(into: [:]) { $0[entries[$1.key] ?? $1.key] = $1.value }
                     countings[index].grown = outcome.grown
                     countings[index].decided = Fleet::Fleet.Counted.Platform.decided(
                         run.text,
@@ -688,7 +692,7 @@
             }
         }
 
-        private func run(_ scratch: Swift.String, skipping halted: [Halted]) async throws(Fleet::Fleet.Error) -> Run {
+        func run(_ scratch: Swift.String, skipping halted: [Halted], only filter: Swift.String? = nil) async throws(Fleet::Fleet.Error) -> Run {
             let folder = try Fleet.Application.Rename.resolved(scratch)
             let progress = "\(folder)/progress"
             try Self.create(progress)
@@ -698,7 +702,7 @@
                     "\(Fleet::Fleet.Counted.Suite.progress)=\(progress)/tests", "SWIFT_BACKTRACE=enable=no", "SWT_SWIFT_ERROR_BACKTRACING_ENABLED=0", "swift", "test", "-c", "release", "--skip-build",
                     "--no-parallel",
                 ]
-                    + halted.flatMap { ["--skip", $0.pattern] },
+                    + halted.flatMap { ["--skip", $0.pattern] } + (filter.map { ["--filter", $0] } ?? []),
                 shown: "swift test -c release --skip-build --no-parallel",
                 in: File.Directory(folder),
                 log: "\(folder)/run.log",

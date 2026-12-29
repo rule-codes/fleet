@@ -8,6 +8,7 @@
             package var messages: [Swift.String: Swift.String] = [:]
             package var counted: [Swift.String: Swift.Int] = [:]
             package var expected: [Swift.String: Swift.Int] = [:]
+            package var tests: [Swift.String: Swift.String] = [:]
             package var grown: [Swift.String: Grown] = [:]
             package var crashed: Swift.String?
             package var open: [Swift.String] = []
@@ -87,6 +88,7 @@
                 else { continue }
                 outcome.counted[Swift.String(fields[1])] = count
                 outcome.expected[Swift.String(fields[1])] = expected
+                outcome.tests[Swift.String(fields[1])] = open.last
             }
             outcome.crashed = open.last
             outcome.open = open

@@ -5,8 +5,9 @@
     extension Fleet.Counted.Baseline {
         @Memberwise
         package struct Count: Hashable, Sendable {
-            package let count: Swift.Int
+            package var count: Swift.Int
             package let values: Swift.String
+            package var apart: Swift.Int? = nil
         }
     }
 #endif

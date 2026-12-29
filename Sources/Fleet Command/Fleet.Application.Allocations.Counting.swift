@@ -37,6 +37,7 @@
             var shadowed: [Swift.String] = []
             var unnamed = false
             var spent: Swift.Set<Swift.String> = []
+            var tests: [Swift.String: Swift.String] = [:]
         }
     }
 
@@ -85,6 +86,7 @@
             again.foreign = foreign
             again.limit = limit
             again.unread = unread
+            again.tests = tests
             self = again
         }
 
@@ -169,10 +171,10 @@
             for call in plan.calls.sorted(by: { $0.declaration < $1.declaration }) where !byHand.contains(call.declaration) {
                 guard let count = counts[call.test] else { continue }
                 let named = Fleet::Fleet.Counted.Baseline.Call(target: library.target, call: call.identity, labels: call.labels)
-                results.append(.init(call: call.declaration, count: count, expected: expected[call.test] ?? call.expected, byHand: false, named: named, values: call.values))
+                results.append(.init(call: call.declaration, count: count, expected: expected[call.test] ?? call.expected, byHand: false, key: call.test, named: named, values: call.values))
             }
             for (name, count) in counts.sorted(by: { $0.key < $1.key }) where !generated.contains(name) {
-                results.append(.init(call: name, count: count, expected: expected[name] ?? 0, byHand: true, named: written(name), values: Self.byHand))
+                results.append(.init(call: name, count: count, expected: expected[name] ?? 0, byHand: true, key: name, named: written(name), values: Self.byHand))
             }
             return results
         }

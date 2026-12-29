@@ -10,6 +10,7 @@
             let name: Swift.String
             let source: Source
             var countings: [Counting]
+            var isBuilt: Swift.Bool = false
         }
     }
 

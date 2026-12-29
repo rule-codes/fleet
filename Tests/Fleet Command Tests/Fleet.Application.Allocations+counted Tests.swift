@@ -305,6 +305,31 @@
         }
 
         @Test
+        func `a call that is over is counted again on both sides, alone in its process, and judged by the middle count`() async throws {
+            let scene = try await Self.counted(size: 0)
+            defer { scene.remove() }
+            try await scene.commit()
+            _ = try await Self.original(of: scene) { #", "baseline": "\#($0)""# }
+            let size = try #require(try scene.tests()["Kit.size()"])
+            try scene.answer([
+                "test": """
+                case "$PWD $*" in
+                    *comparisons*--filter*) if [ $((number % 5)) = 0 ]; then \(Scene.counted(size, 84)); else \(Scene.counted(size, 91)); fi ;;
+                    *comparisons*) \(Scene.counted(size, 84)) ;;
+                    *) \(Scene.counted(size, 89)) ;;
+                esac
+                """
+            ])
+            let stated = Fleet.Application.Allocations.Stated(inventory: "\(scene.root)/inventory.json", baselines: "\(scene.root)/kept")
+            let first = try await Self.run(stated, in: scene, exits: 1).lines
+            #expect(first.contains("    held\tKit.size()\t89\t91\toriginal 91"), "\(first)")
+            #expect(scene.calls.count { $0.contains("--filter") } == 10)
+            let again = try await Self.run(stated, in: scene, exits: 1).lines
+            #expect(again.contains("    held\tKit.size()\t89\t91\toriginal 91"), "\(again)")
+            #expect(scene.calls.count { $0.contains("--filter") } == 15)
+        }
+
+        @Test
         func `what a fork has beyond its original, or its original does not count, is held to zero and named`() async throws {
             let files = [
                 "Sources/Kit/Kit.swift":

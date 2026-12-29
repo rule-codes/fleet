@@ -28,7 +28,7 @@
         package static var configuration: Command::Command.Configuration {
             .init(
                 name: "server",
-                abstract: "Build a server for static Linux at the newest head of every package it uses, and name the packages that fail.",
+                abstract: "Build a product with a Swift SDK at the newest head of every package it uses, and name the packages that fail.",
                 discussion: """
                     The head of --repository is cloned into <work>/server and built without its pins in release with the \
                     Swift SDK --sdk, which is installed from --bundle with --checksum when <keep>/sdks does not hold it. \
@@ -66,7 +66,7 @@
         }
 
         package func summary(isGreen: Swift.Bool, server: Swift.String, errors: [Swift.String], heads: [(name: Swift.String, head: Swift.String)]) -> Swift.String {
-            var lines = ["## The server for static Linux (\(triple), \(sdk))", "", "Server at \(server).", ""]
+            var lines = ["## \(product) of \(repository) for \(triple) (\(sdk))", "", "\(repository) at \(server).", ""]
             if isGreen {
                 lines.append("Green.")
             } else {
@@ -129,7 +129,7 @@
             let errors = code == 0 ? [] : Fleet.Application.Sweep.Macos.errors(of: text, under: server)
             let summary = summary(isGreen: code == 0, server: try await Self.head(of: server), errors: errors, heads: heads)
             try Fleet.Application.Compose.write(summary, at: "\(work)/summary.md")
-            for name in Self.failed(errors, product: product) { print("::error title=static Linux::\(name) does not build for \(triple)") }
+            for name in Self.failed(errors, product: product) { print("::error title=\(triple)::\(name) does not build for \(triple)") }
             return code == 0
         }
 

@@ -22,6 +22,7 @@
             package var summary: Swift.String = ""
             package var measured: Swift.Bool = false
             package var machine: Swift.Bool = false
+            package var red: Swift.Bool = false
         }
     }
 
@@ -29,14 +30,16 @@
         package static var configuration: Command::Command.Configuration {
             .init(
                 name: "alarm",
-                abstract: "Open, update or close the issue that says a check of the sweep does not measure.",
+                abstract: "Open, update or close the issue that says a check of the sweep does not measure, or a build is red.",
                 discussion: """
                     One open issue per check, titled "The <check> check of the sweep does not measure", in \
                     --repository (default: rule-codes/.github). Without --measured it opens the issue, or updates the \
                     open one and keeps the time since when the check has not measured. With --measured it closes the \
                     open one, and does nothing when none is open. With --machine it is another issue of the same \
                     check, "The machine or the network fails the <check> check of the sweep", for a package whose \
-                    attempts failed so three times in a row; with --measured that did not happen. The issue carries no label: it asks nothing of the \
+                    attempts failed so three times in a row; with --measured that did not happen. With --red it is the issue "The <check> build is \
+                    red" of a build that measured and failed, with --reason as its findings; with --red --measured the build \
+                    was green. The issue carries no label: it asks nothing of the \
                     owner. It reads and writes through gh with GH_TOKEN. Without GH_TOKEN, or when gh fails, the \
                     alarm is written to --summary with a warning. The exit status is 0 when the issue says what the \
                     run found, 1 when it could only be written to the summary, 2 when the check or the run is not \
@@ -59,6 +62,7 @@
                 Command::Command.Option(\.summary, name: .long(.literal("summary")), placeholder: "file", help: .init(abstract: "Where the alarm goes when no issue can be written."))
                 Command::Command.Flag(\.measured, name: .long(.literal("measured")), help: .init(abstract: "The run measured: close the check's open issue."))
                 Command::Command.Flag(\.machine, name: .long(.literal("machine")), help: .init(abstract: "The issue about the machine or the network, not about the check."))
+                Command::Command.Flag(\.red, name: .long(.literal("red")), help: .init(abstract: "The issue of a build that is red, not of a check that does not measure."))
             }
         }
 
@@ -69,7 +73,7 @@
             }
             let repository = self.repository.isEmpty ? "\(Fleet.organization)/.github" : self.repository
             let now = Self.time(at: Swift.Int(Time.Instant.realtime().seconds))
-            let alarm = Fleet::Fleet.Sweep.Alarm(check: check, run: run, now: now, machine: machine)
+            let alarm = Fleet::Fleet.Sweep.Alarm(check: check, run: run, now: now, machine: machine, red: red)
             do throws(Fleet::Fleet.Error) {
                 guard !(Environment.read("GH_TOKEN") ?? "").isEmpty else { throw .process("GH_TOKEN is not set") }
                 try await write(alarm, in: repository)

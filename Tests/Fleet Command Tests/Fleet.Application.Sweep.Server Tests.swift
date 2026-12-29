@@ -69,7 +69,7 @@
                     #expect(ended.out.contains("$ swift build -c release "))
                     let row = "| json | \(head) |\n| path | \(head) |\n</details>\n"
                     let green = try stage.text("work/summary.md")
-                    #expect(green.hasPrefix("## The server for static Linux (musl, static)\n\nServer at \(head).\n\nGreen.\n"))
+                    #expect(green.hasPrefix("## host of o/host for musl (static)\n\no/host at \(head).\n\nGreen.\n"))
                     #expect(green.hasSuffix(row))
                     #expect(try !stage.exists("work/server/Package.resolved"))
                     #expect(try stage.text("gitconfig").contains(" codes sweep credential"))
@@ -90,7 +90,7 @@
                     try stage.write("", to: "broken")
                     try stage.write("", to: "keep/sdks/static.artifactbundle/info.json")
                     let ended = try await Self.run(stage, "o/host", exit: 1)
-                    #expect(ended.out.hasSuffix("\n::error title=static Linux::json does not build for musl\n"))
+                    #expect(ended.out.hasSuffix("\n::error title=musl::json does not build for musl\n"))
                     let red = try stage.text("work/summary.md")
                     #expect(red.contains("\nRed. Packages that fail:\n- json\n\n```\n.build/checkouts/json/Sources/A.swift:3:1: error: no such type\n```\n"))
                     #expect(red.hasSuffix("| json | \(head) |\n</details>\n"))

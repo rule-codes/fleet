@@ -24,6 +24,17 @@
             #expect(alarm.open(issues: try JSON.parse("[]")) == nil)
         }
 
+        @Test func `a red build has its own issue, which keeps since when it is red`() {
+            let red = Fleet.Sweep.Alarm(check: "Android", run: "https://example.org/runs/2", now: "2026-12-24T01:00:00Z", red: true)
+            #expect(red.title == "The Android build is red")
+            let first = Fleet.Sweep.Alarm(check: "Android", run: "https://example.org/runs/1", now: "2026-12-23T01:00:00Z", red: true)
+                .body(reason: "json", earlier: nil)
+            let later = red.body(reason: "parser", earlier: first)
+            #expect(later.contains("Red since: 2026-12-23T01:00:00Z"))
+            #expect(later.contains("parser"))
+            #expect(red.measured == "This run built green: https://example.org/runs/2")
+        }
+
         @Test func `the machine and the check have an issue each`() throws {
             let machine = Fleet.Sweep.Alarm(check: "windows", run: "https://example.org/runs/2", now: "2026-12-24T01:00:00Z", machine: true)
             #expect(machine.title != alarm.title)

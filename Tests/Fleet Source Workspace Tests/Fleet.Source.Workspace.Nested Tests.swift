@@ -72,7 +72,7 @@
 
         @Test func `beside the package's own folders, or with targets that cannot be read, a package holds its whole folder`() throws {
             #expect(try Self.kept(".target(name: \"App\")", at: "example-app", ["App/Main.swift"]).isEmpty)
-            #expect(try Self.kept("made()", at: "Tests/Made", ["A.swift"]).isEmpty)
+            #expect(try Self.kept(".target(name: \"A\", dependencies: all)", at: "Tests/Made", ["A.swift"]).isEmpty)
         }
     }
 #endif

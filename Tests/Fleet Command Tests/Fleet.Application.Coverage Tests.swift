@@ -128,7 +128,13 @@
                 )
                 #expect(ended.err.isEmpty)
                 let calls = try stage.calls
-                #expect(calls.contains { $0.hasPrefix("swift build --scratch-path ") && $0.contains(" --enable-all-traits --build-tests --enable-code-coverage -Xlinker ") })
+                #expect(
+                    calls.contains {
+                        $0.hasPrefix("swift build --scratch-path ")
+                            && $0.contains(" --enable-all-traits --build-tests --enable-code-coverage -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all ")
+                    }
+                )
+                #expect(calls.contains { $0.hasPrefix("swift build --scratch-path ") && $0.hasSuffix("/coverage/trap.o") })
                 #expect(calls.contains { $0.hasPrefix("swift test --skip-build --scratch-path ") && $0.hasSuffix(" --enable-all-traits") })
                 #expect(
                     calls.contains {

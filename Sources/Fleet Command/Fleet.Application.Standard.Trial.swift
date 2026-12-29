@@ -40,7 +40,7 @@
             var runners: [Runner] = []
             for suite in Fleet.Application.Coverage.suites(manifest: manifest, nested: nested, build: scratch) {
                 let built = try await Fleet.Application.Sweep.Lint.run(
-                    ["env", "-C", root, "swift", "build"] + suite.arguments + ["--build-tests", "--enable-code-coverage", "--enable-all-traits"]
+                    ["env", "-C", root, "swift", "build"] + suite.arguments + ["--build-tests"] + Fleet.Application.Coverage.counting + ["--enable-all-traits"]
                 )
                 guard built.code == 0 else { throw .unmeasured("the tests do not build:\n\(built.out.suffix(4000))\(built.err.suffix(4000))") }
                 let own = suite.package == "." ? manifest : try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(root)/\(suite.package)/Package.swift"))

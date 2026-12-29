@@ -46,7 +46,8 @@
                     precondition, preconditionFailure, fatalError, assert and assertionFailure. Their condition, and \
                     every other autoclosure, is judged. On Linux the tests are linked with a handler that writes the \
                     counters of a process that a trap ends, so what an exit test ran has run, the lines before the trap \
-                    included; elsewhere those counters are lost. A public declaration under `#if os(...)` or `#if canImport(...)` whose \
+                    included; elsewhere those counters are lost. The counters are atomic, \
+                    so tests that run at the same time lose no count. A public declaration under `#if os(...)` or `#if canImport(...)` whose \
                     condition does not hold where it runs does not exist there: it is printed as an exception, absent \
                     on this platform, and asked of the compiler with `swiftc -typecheck`. The state is green when every \
                     function with a record ran, red when one never ran, when a library target that declares functions \
@@ -251,6 +252,12 @@
             return suites
         }
 
+        static let counting = [
+            "--enable-code-coverage",
+            "-Xswiftc", "-Xllvm", "-Xswiftc", "-instrprof-atomic-counter-update-all",
+            "-Xcc", "-fprofile-update=atomic",
+        ]
+
         static func exports(
             manifest: Swift.String,
             root: Swift.String,
@@ -278,7 +285,7 @@
                     let build = ["env", "-C", root, "swift", "build"] + suite.arguments + traits
                     let times = "\(scratch)/coverage/times"
                     var ended = try await Fleet.Application.Break.Timed.run(
-                        build + ["--build-tests", "--enable-code-coverage"] + handler,
+                        build + ["--build-tests"] + Self.counting + handler,
                         times: times
                     )
                     processor += ended.processor

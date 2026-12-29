@@ -22,6 +22,7 @@
                 #expect(Self.findings("func f() { Task.immediate { await save() } }") == 1)
                 #expect(Self.findings("func f() { _ = Task { await save() } }") == 1)
                 #expect(Self.findings("final class C { deinit { Task { await wake() } } }") == 1)
+                #expect(Self.findings("final class C { deinit { let items = items; Task { for item in items { await close(item) } } } }") == 1)
                 #expect(
                     Self.findings(
                         "func f() async { await withTaskCancellationHandler { await run() } onCancel: { Task { await wake() } } }"

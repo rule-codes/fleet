@@ -18,7 +18,9 @@
                     .init(
                         "wake",
                         "a task started in `onCancel:` or a `deinit` outlives its owner and nothing awaits it. Waking cancelled "
-                            + "waiters is synchronous: call the wake-up directly, as pool does."
+                            + "waiters is synchronous: call the wake-up directly, as pool does. A `deinit` cannot await cleanup that "
+                            + "is async, also not on values it took out of its object: give the owner an `async` method that does the "
+                            + "cleanup, such as `shutdown()`, and let the `deinit` only release, as pool does."
                     ),
                 ],
                 applies: .always,
@@ -37,6 +39,16 @@
                         "discard assignment",
                         at: "Sources/Concurrency Consumer/Save.swift",
                         "func f() { _ = Task.immediate { await save() } }"
+                    ),
+                    .breach(
+                        "async cleanup in deinit",
+                        at: "Sources/Concurrency Consumer/Save.swift",
+                        "final class C { var items: [Int] = []\ndeinit { let items = items; Task { for item in items { await close(item) } } } }"
+                    ),
+                    .passes(
+                        "async cleanup in a method",
+                        at: "Sources/Concurrency Consumer/Save.swift",
+                        "final class C { var items: [Int] = []\nfunc shutdown() async { for item in items { await close(item) } } }"
                     ),
                     .passes(
                         "stored",

@@ -1,5 +1,5 @@
 #if Command
-    internal import Git
+    package import Git
     package import JSON
     package import Fleet
 
@@ -98,7 +98,8 @@
         package func lines(
             root: Swift.String,
             libraries: [Library],
-            uncounted: [Swift.String: Fleet.Coverage.Uncounted] = [:]
+            uncounted: [Swift.String: Fleet.Coverage.Uncounted] = [:],
+            judging: (Git::Git.Path) -> Swift.Bool = { _ in true }
         ) -> [Swift.String: (count: Swift.Int, covered: Swift.Int)] {
             let packs = uncounted.filter { !$0.value.loops.isEmpty }
             let regions = packs.isEmpty ? [:] : Swift.Dictionary(grouping: regions(root: root, libraries: libraries, uncounted: packs), by: \.file)
@@ -106,7 +107,7 @@
             for data in documents.flatMap({ Self.items($0["data"]) }) {
                 for file in Self.items(data["files"]) {
                     guard let place = Self.place(of: Swift.String(file["filename"]), root: root, libraries: libraries),
-                        !Fleet.Coverage.Function.generated(place.file)
+                        !Fleet.Coverage.Function.generated(place.file), judging(place.file)
                     else { continue }
                     let segments = Self.items(file["segments"])
                     let missed =

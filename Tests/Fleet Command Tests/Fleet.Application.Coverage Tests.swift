@@ -249,6 +249,27 @@
             }
 
             @Test
+            func `C source that the manifest excludes and a shim includes is read and not judged, and the shim is`() async throws {
+                let stage = try Self.stage(nested: true)
+                let manifest =
+                    #"let package = Package(name: "kit", products: [.library(name: "Kit", targets: ["Kit"])], targets: [.target(name: "Over", dependencies: [.target(name: "Kit")]), .target(name: "Kit", exclude: ["./others/", "Notes.swift"]), .testTarget(name: "Kit Tests")])"#
+                try stage.write(manifest, to: "kit/Package.swift")
+                func export(_ file: Swift.String, _ name: Swift.String, _ count: Swift.Int) -> Swift.String {
+                    Self.export([(name, 1, count)], at: stage.root).replacing("Kit/Kit.swift", with: "Kit/\(file)")
+                }
+                try stage.write(export("others/big.c", "big", 0), to: "answers/export-own")
+                try stage.write(export("shim.c", "shim", 1), to: "answers/export-tests")
+                let ended = try await Self.run(stage, exit: 0)
+                #expect(ended.out.contains("Kit: 1 of 1 functions executed, 1 of 1 lines; "))
+                #expect(ended.out.contains("; 0 generated functions not judged, 1 vendored functions not judged, 0 exceptions\n"))
+                #expect(ended.out.contains("green: 1 functions, every one executed; 1 of 1 lines"))
+                let listed = try await Self.run(stage, "--json", exit: 0)
+                #expect(listed.out.contains(#"{"target":"Kit","function":"big()","file":"Sources/Kit/others/big.c","line":1,"count":0,"state":"never executed"}"#))
+                try stage.write(export("shim.c", "shim", 0), to: "answers/export-tests")
+                #expect(try await Self.run(stage, exit: 1).out.contains("never executed\tshim()\tSources/Kit/shim.c:1\n"))
+            }
+
+            @Test
             func `what coverage cannot do without ends with 2 and is named`() async throws {
                 let stage = try Self.stage()
                 try stage.tool("clang", "echo 'no clang' >&2; exit 1")

@@ -340,6 +340,27 @@
         }
 
         @Test
+        func `a target is read where it is declared, not where another target depends on it`() {
+            let manifest = """
+                let package = Package(
+                    name: "kit",
+                    products: [.library(name: "Kit", targets: ["Kit"])],
+                    targets: [
+                        .target(name: "Over", dependencies: [.target(name: "Kit")]),
+                        .target(name: "Kit", path: "Sources/Core", exclude: ["others/big.c", "vendor/"]),
+                    ]
+                )
+                """
+            let read = Fleet.Counted.Manifest(manifest)
+            #expect(read.libraries.map(\.path) == ["Sources/Core"])
+            #expect(read.libraries.map(\.excluded) == [["others/big.c", "vendor"]])
+            #expect(read.libraries(exporting: ["Kit"], of: "Kit").map(\.path) == ["Sources/Core"])
+            let excluded = ["Sources/Core/others/big.c", "Sources/Core/vendor/a/b.c", "Sources/Core/shim.c", "Sources/Core/vendors.c", "Sources/Core/vendor/A.swift"]
+                .filter { path in read.libraries.contains { library in Git.Path(rawValue: path).map(library.excludes) == true } }
+            #expect(excluded == ["Sources/Core/others/big.c", "Sources/Core/vendor/a/b.c"])
+        }
+
+        @Test
         func `a setting built in a loop over macros is not copied into the scratch package, and a literal one is`() {
             let manifest = #"""
                 let package = Package(

@@ -38,7 +38,9 @@
                     it prints every function with a coverage record, its file and line, and how often the tests ran \
                     it; a function with no record is not shown (a protocol requirement, a stored property, code the \
                     compiler did not emit). A function in a file under a folder named Generated is printed with --json \
-                    and is in neither the verdict nor the totals. What no test can run is an exception, printed with its \
+                    and is in neither the verdict nor the totals. So is one in a file that is not Swift and that the manifest \
+                    excludes from its target: such a file is compiled only where a source of the target includes it, as a \
+                    shim does with C source of others that the package carries. What no test can run is an exception, printed with its \
                     reason and in neither the verdict nor the totals; so is the closure the compiler makes for the \
                     right-hand side of ||, && and ??, which is part of the function that holds it, and the closure it makes for ... \
                     in an unbounded slice (x[...]), whose parameter type has no values. The others are a function, property or closure that returns Never, \
@@ -101,6 +103,7 @@
             var declarations: [Swift.String: [Fleet::Fleet.Counted.Declaration]] = [:]
             var unrecordable: [Swift.String: Fleet::Fleet.Coverage.Unrecordable] = [:]
             var uncounted: [Swift.String: Fleet::Fleet.Coverage.Uncounted] = [:]
+            func vendored(_ file: Git::Git.Path) -> Swift.Bool { libraries.contains { $0.excludes(file) } }
             for library in libraries {
                 for file in try Fleet.Application.Allocations.swiftFiles(under: library.path.description)
                 where !file.split(separator: "/").dropLast().contains("Generated") {
@@ -125,7 +128,7 @@
                     (target: library.target, directory: "\(root)/\(library.path)")
                 }
                 var read = export.functions(root: root, libraries: directories)
-                lines = export.lines(root: root, libraries: directories, uncounted: uncounted)
+                lines = export.lines(root: root, libraries: directories, uncounted: uncounted, judging: { !vendored($0) })
                 let names = try await Self.demangle(read.map(\.mangled))
                 let signatures = Fleet::Fleet.Coverage.Demangling.exceptions(try await Self.demangled(read.map(\.mangled), ["--expand"]))
                 for index in read.indices {
@@ -137,7 +140,7 @@
                 functions = read
             }
             let broken = functions == nil && failed != 0 ? Fleet::Fleet.Coverage.State.broken(output, root: root) : []
-            let written = functions?.filter { !$0.generated }
+            let written = functions?.filter { !$0.generated && !vendored($0.file) }
             let judged = written?.filter { $0.exception == nil }
             let exceptions = written?.count { $0.exception != nil } ?? 0
             var state = Fleet::Fleet.Coverage.State(
@@ -153,7 +156,7 @@
                 let gone = absent[library.target] ?? []
                 if json {
                     for function in own {
-                        if let exception = function.exception, !function.generated {
+                        if let exception = function.exception, !function.generated, !vendored(function.file) {
                             print(
                                 JSON.object([
                                     ("target", .string(function.target)), ("function", .string(function.name)), ("file", .string(function.file.description)),
@@ -179,10 +182,13 @@
                 } else {
                     let line = lines[library.target] ?? (0, 0)
                     let skipped = own.count { $0.generated }
-                    let excepted = own.filter { !$0.generated }.compactMap { function in function.exception.map { (function, $0.spelled) } }
-                    let own = own.filter { !$0.generated && $0.exception == nil }
+                    let others = own.count { vendored($0.file) }
+                    let foreign = others == 0 ? "" : ", \(others) vendored functions not judged"
+                    let carried = own.filter { !$0.generated && !vendored($0.file) }
+                    let excepted = carried.compactMap { function in function.exception.map { (function, $0.spelled) } }
+                    let own = carried.filter { $0.exception == nil }
                     print(
-                        "\(library.target): \(own.count { $0.count > 0 }) of \(own.count) functions executed, \(line.covered) of \(line.count) lines; \(gone.count) public declarations not on this platform; \(skipped) generated functions not judged, \(excepted.count) exceptions"
+                        "\(library.target): \(own.count { $0.count > 0 }) of \(own.count) functions executed, \(line.covered) of \(line.count) lines; \(gone.count) public declarations not on this platform; \(skipped) generated functions not judged\(foreign), \(excepted.count) exceptions"
                     )
                     for function in own where function.count == 0 {
                         print("    never executed\t\(function.name)\t\(function.file):\(function.line)")

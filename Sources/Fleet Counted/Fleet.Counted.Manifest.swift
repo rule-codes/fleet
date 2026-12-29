@@ -71,7 +71,7 @@
             }
             let declarations = Dictionary(
                 calls.compactMap { call in
-                    Self.member(call) == "target" ? Self.argument(call, "name").flatMap(Self.literal).map { ($0, call) } : nil
+                    Self.isTarget(call) ? Self.argument(call, "name").flatMap(Self.literal).map { ($0, call) } : nil
                 },
                 uniquingKeysWith: { first, _ in first }
             )
@@ -116,7 +116,7 @@
             }
             let shared = Self.shared(in: tree)
             let variables = Self.variables(in: tree)
-            return calls.filter { Self.member($0) == "target" }.compactMap { call in
+            return calls.filter(Self.isTarget).compactMap { call in
                 guard let name = Self.argument(call, "name").flatMap(Self.literal), !name.hasSuffix("Test Support"),
                     modules.contains(Package::Package.Module(of: name).name)
                 else { return nil }
@@ -161,14 +161,19 @@
             dynamic: Swift.Bool,
             calls: [FunctionCallExprSyntax]
         ) -> Fleet.Counted.Manifest.Library? {
-            let declaration = calls.first { member($0) == "target" && argument($0, "name").flatMap(literal) == name }
+            let declaration = calls.first { isTarget($0) && argument($0, "name").flatMap(literal) == name }
             let path = declaration.flatMap { argument($0, "path") }.flatMap(literal)
             let stated = declaration.flatMap { argument($0, "swiftSettings") }.map { Syntax($0) }
             let own = stated.map { Self.settings(in: $0) + Self.names(in: $0).flatMap { variables[$0] ?? [] } } ?? []
             var settings: [Swift.String] = []
             for setting in shared + own where !settings.contains(setting) { settings.append(setting) }
             guard let location = Git.Path(rawValue: trimmed(path ?? "Sources/\(name)")) else { return nil }
-            return .init(product: product, target: name, path: location, settings: settings, dynamic: dynamic)
+            let excluded = declaration.flatMap { argument($0, "exclude") }?.as(ArrayExprSyntax.self)?.elements.compactMap { literal($0.expression) } ?? []
+            return .init(product: product, target: name, path: location, settings: settings, dynamic: dynamic, excluded: excluded.map(trimmed))
+        }
+
+        static func isTarget(_ call: FunctionCallExprSyntax) -> Swift.Bool {
+            member(call) == "target" && !sequence(first: Syntax(call), next: \.parent).contains { $0.as(LabeledExprSyntax.self)?.label?.text == "dependencies" }
         }
 
         static func isDynamic(_ library: FunctionCallExprSyntax) -> Swift.Bool {

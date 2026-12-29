@@ -14,6 +14,15 @@
             package let settings: [Swift.String]
             @Default(false)
             package let dynamic: Swift.Bool
+            @Default([])
+            package let excluded: [Swift.String]
+        }
+    }
+
+    extension Fleet.Counted.Manifest.Library {
+        package func excludes(_ file: Git.Path) -> Swift.Bool {
+            !file.description.hasSuffix(".swift")
+                && excluded.contains { file.description == "\(path)/\($0)" || file.description.hasPrefix("\(path)/\($0)/") }
         }
     }
 #endif

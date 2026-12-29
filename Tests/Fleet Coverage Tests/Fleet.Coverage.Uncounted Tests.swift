@@ -78,6 +78,7 @@
             #expect(export.regions(root: "/p", libraries: libraries, uncounted: uncounted).map(\.count) == [1, 1])
             #expect(export.lines(root: "/p", libraries: libraries)["Kit"]?.covered == 3)
             #expect(export.lines(root: "/p", libraries: libraries, uncounted: uncounted)["Kit"]?.covered == 5)
+            #expect(export.lines(root: "/p", libraries: libraries, judging: { _ in false }).isEmpty)
         }
     }
 #endif

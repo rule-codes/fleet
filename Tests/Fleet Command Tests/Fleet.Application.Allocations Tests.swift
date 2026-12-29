@@ -222,8 +222,10 @@
                 "Kit Other": ["public import Unreached\n"],
             ]
 
-            #expect(Fleet.Application.Allocations.passed(through: ["Kit_Core"], among: targets) == ["Lower"])
-            #expect(Fleet.Application.Allocations.passed(through: ["Kit"], among: targets) == ["Lower"])
+            let shown = Fleet.Application.Allocations.shown(by: targets)
+
+            #expect(Fleet.Application.Allocations.passed(through: ["Kit_Core"], among: shown) == ["Lower"])
+            #expect(Fleet.Application.Allocations.passed(through: ["Kit"], among: shown) == ["Lower"])
         }
     }
 #endif

@@ -130,7 +130,9 @@
         }
 
         static func plain(_ type: Swift.String) -> Swift.String {
-            unqualified(type).replacing("`", with: "")
+            let unqualified = unqualified(type)
+            guard unqualified.utf8.contains(Swift.UInt8(ascii: "`")) else { return unqualified }
+            return unqualified.replacing("`", with: "")
         }
 
         fileprivate static func trimmed(_ text: Swift.String) -> Swift.String {

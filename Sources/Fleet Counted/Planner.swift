@@ -22,15 +22,23 @@
         var building: Swift.Set<Swift.String> = []
         var makers: [Swift.String: [Fleet.Counted.Declaration]]?
         let given: [Swift.String: (type: Swift.String, expression: Swift.String)]
+        let lookup = Lookup()
         let names: Fleet.Counted.Names
         var size: Swift.Int?
         var sizedParameters = 0
         var unsizable: Swift.String?
 
         init(declarations all: [Fleet.Counted.Declaration], types: Fleet.Counted.Types) {
+            var canonical: [Swift.String: Swift.String] = [:]
+            func home(_ type: Swift.String) -> Swift.String {
+                if let found = canonical[type] { return found }
+                let found = types.canonical(Planner.key(of: type))
+                canonical[type] = found
+                return found
+            }
             func isolated(_ declaration: Fleet.Counted.Declaration) -> Fleet.Counted.Declaration {
                 guard declaration.isIsolable, declaration.refusal == nil, let owner = declaration.owner,
-                    types.shapes[types.canonical(Planner.key(of: owner))]?.isActor == true
+                    types.shapes[home(owner)]?.isActor == true
                 else { return declaration }
                 var copy = declaration
                 copy.refusal = Fleet.Counted.Declaration.isolated
@@ -43,9 +51,9 @@
             let spelled = Swift.Set(declarations.compactMap { $0.owner.map { Planner.key(of: $0) } })
             self.owners = Swift.Set(spelled.map(types.canonical))
             self.renamed = Swift.Set(spelled.filter { types.canonical($0) != $0 }.map(types.canonical))
-            self.known = Swift.Set(types.declarations.compactMap { $0.owner.map { types.canonical(Planner.key(of: $0)) } }).subtracting(owners)
+            self.known = Swift.Set(types.declarations.compactMap { $0.owner.map(home) }).subtracting(owners)
             self.sources = Swift.Dictionary(grouping: declarations + types.declarations.filter { !$0.isExcluded }.map(isolated)) {
-                $0.owner.map { types.canonical(Planner.key(of: $0)) } ?? ""
+                $0.owner.map(home) ?? ""
             }
             var given: [Swift.String: (type: Swift.String, expression: Swift.String)] = [:]
             for (type, expression) in types.values { given[Fleet.Counted.plain(type)] = (type, expression) }
@@ -53,6 +61,16 @@
             self.declared = Swift.Set((self.owners.union(self.known).union(types.shapes.keys)).map { Fleet.Counted.plain($0) })
             self.names = .init(declarations)
         }
+    }
+
+    private final class Lookup {
+        var owners: [Swift.String: Swift.String?]?
+        var known: [Swift.String: Swift.String?]?
+        var shared: Swift.Set<Swift.String>?
+        var inherited: Swift.Set<Swift.String>?
+        var conforming: [Swift.String: [Swift.Int]]?
+        var candidates: [Swift.String: Fleet.Counted.Standard.Candidate]?
+        var members: [Swift.String: [Swift.String]]?
     }
 
     private struct Reason: Swift.Error {
@@ -213,7 +231,13 @@
         }
 
         static func normalized(_ type: Swift.String) -> Swift.String {
-            type.replacing("Swift::", with: "").replacing("Swift.", with: "")
+            var window: Swift.UInt64 = 0
+            let names = type.utf8.contains {
+                window = (window << 8 | Swift.UInt64($0)) & 0xFF_FFFF_FFFF
+                return window == 0x53_77_69_66_74
+            }
+            guard names else { return type }
+            return type.replacing("Swift::", with: "").replacing("Swift.", with: "")
         }
 
         static let standardNames: Swift.Set<Swift.String> = [
@@ -246,6 +270,7 @@
         }
 
         static func unqualified(_ type: Swift.String) -> Swift.String {
+            guard type.utf8.contains(Swift.UInt8(ascii: ":")) else { return normalized(type) }
             var result = ""
             var word = ""
             var index = type.startIndex
@@ -518,7 +543,7 @@
         func isInterface(_ type: Swift.String) -> Swift.Bool {
             let full = types.canonical(Planner.key(of: type))
             return shapes[full]?.parameters.isEmpty == true
-                && conformed { $0 == full }.contains(Fleet.Counted.Standard.interface)
+                && conformed(by: [full]).contains(Fleet.Counted.Standard.interface)
         }
 
         mutating func answering(_ written: Swift.String) -> Swift.String? {
@@ -915,8 +940,12 @@
         mutating func conformance(of type: Swift.String) -> Fleet.Counted.Standard.Candidate? {
             if conforming == nil { conforming = types.shared.ordered(conformers).partitioned { $0.needs.isEmpty } }
             let normalized = Fleet.Counted.normalized(type)
+            let spelled =
+                lookup.candidates
+                ?? Swift.Dictionary((conforming ?? []).map { ($0.spelled, $0) }) { first, _ in first }
+            lookup.candidates = spelled
             if let standard = Planner.candidate(spelled: type) {
-                guard let extended = conforming?.first(where: { $0.spelled == normalized }) else { return standard }
+                guard let extended = spelled[normalized] else { return standard }
                 return .init(
                     spelled: normalized,
                     protocols: standard.protocols.union(extended.protocols),
@@ -924,9 +953,9 @@
                     needs: standard.needs
                 )
             }
-            if let exact = conforming?.first(where: { $0.spelled == normalized }) { return exact }
+            if let exact = spelled[normalized] { return exact }
             guard let (base, arguments) = Planner.generic(normalized), arguments.count == 1,
-                let generic = conforming?.first(where: { $0.spelled == "\(base)<E>" })
+                let generic = spelled["\(base)<E>"]
             else { return nil }
             let element = arguments[0]
             let given = generic.needs.isEmpty ? [] : conformance(of: element)?.protocols ?? []
@@ -1128,10 +1157,22 @@
             return nil
         }
 
+        var aliasMembers: [Swift.String: [Swift.String]] {
+            if let found = lookup.members { return found }
+            var found: [Swift.String: [Swift.String]] = [:]
+            for name in types.aliases.keys {
+                guard let dot = name.lastIndex(of: ".") else { continue }
+                found[Swift.String(name[..<dot]), default: []].append(name)
+            }
+            lookup.members = found
+            return found
+        }
+
         func aliased(in base: Swift.String, parameters: [Swift.String], arguments: [Swift.String]) -> [Swift.String: Swift.String] {
             let prefix = "\(Fleet.Counted.plain(base))."
             var found: [Swift.String: Swift.String] = [:]
-            for (name, alias) in types.aliases where name.hasPrefix(prefix) && !name.dropFirst(prefix.count).contains(".") {
+            for name in aliasMembers[Fleet.Counted.plain(base)] ?? [] {
+                guard let alias = types.aliases[name] else { continue }
                 let target = placed(alias.type, within: types.levels[name] ?? [], besides: parameters)
                 found[Swift.String(name.dropFirst(prefix.count))] = Planner.substitute(Fleet.Counted.normalized(target)) { path in
                     parameters.firstIndex(of: path).map { arguments[$0] }
@@ -1193,11 +1234,14 @@
 
         func own(_ spelled: Swift.String) -> Swift.String? {
             let key = types.canonical(spelled)
-            for names in [owners, known] {
-                if names.contains(key) { return key }
-                let ending = names.filter { $0.hasSuffix(".\(key)") }
-                if !ending.isEmpty { return ending.count == 1 ? ending.first : nil }
-            }
+            if owners.contains(key) { return key }
+            let ofOwners = lookup.owners ?? Lookup.endings(of: owners)
+            lookup.owners = ofOwners
+            if let ending = ofOwners[key] { return ending }
+            if known.contains(key) { return key }
+            let ofKnown = lookup.known ?? Lookup.endings(of: known)
+            lookup.known = ofKnown
+            if let ending = ofKnown[key] { return ending }
             return nil
         }
 
@@ -1296,7 +1340,7 @@
                 let written = named.isEmpty ? alias.type : Planner.substitute(Fleet.Counted.normalized(alias.type), bases: true) { named[$0] }
                 let target =
                     enclosed(written, under: Swift.Array(components.prefix(count - 1)))
-                    ?? Planner.qualified(Fleet.Counted.normalized(written), from: alias.scope, among: types.aliases, declared: declared)
+                    ?? Planner.qualified(Fleet.Counted.normalized(written), from: alias.scope, among: types.aliases, declared: declared, shared: shared)
                 guard Planner.key(of: target) != key else { return nil }
                 return ([target] + components.dropFirst(count)).joined(separator: ".")
             }
@@ -1345,7 +1389,7 @@
         }
 
         func rewriting(_ declaration: Fleet.Counted.Declaration, binding: Binding) -> (Swift.String) -> Swift.String {
-            let (aliases, declared, sealed) = (types.aliases, declared, binding.sealed)
+            let (aliases, declared, shared, sealed) = (types.aliases, declared, shared, binding.sealed)
             return { type in
                 let rewritten = Planner.rewrite(type, declaration: declaration, binding: sealed)
                 return selecting(
@@ -1354,7 +1398,8 @@
                             enclosed(scoped(rewritten, from: declaration.owner), binding: sealed),
                             from: declaration.owner,
                             among: aliases,
-                            declared: declared
+                            declared: declared,
+                            shared: shared
                         )
                     )
                 )
@@ -1458,7 +1503,8 @@
             _ type: Swift.String,
             from scope: Swift.String?,
             among aliases: [Swift.String: (type: Swift.String, scope: Swift.String?)],
-            declared: Swift.Set<Swift.String>
+            declared: Swift.Set<Swift.String>,
+            shared: Swift.Set<Swift.String>
         ) -> Swift.String {
             guard let scope else { return type }
             var enclosing = Planner.components(of: scope).map { Planner.stripped($0).0 }
@@ -1472,7 +1518,7 @@
                 guard !path.contains("::"), let first = path.split(separator: ".").first.map(Swift.String.init), first != "Swift" else { return nil }
                 for candidate in candidates {
                     if aliases[Fleet.Counted.plain("\(candidate.plain).\(first)")] != nil { return "\(candidate.plain).\(path)" }
-                    if declared.contains(Fleet.Counted.plain("\(candidate.plain).\(path)")), Planner.ambiguous(path, among: declared) {
+                    if declared.contains(Fleet.Counted.plain("\(candidate.plain).\(path)")), Planner.ambiguous(path, among: declared, shared: shared) {
                         return "\(candidate.written).\(path)"
                     }
                 }
@@ -1480,9 +1526,25 @@
             }
         }
 
-        static func ambiguous(_ name: Swift.String, among declared: Swift.Set<Swift.String>) -> Swift.Bool {
+        static func ambiguous(_ name: Swift.String, among declared: Swift.Set<Swift.String>, shared: Swift.Set<Swift.String>) -> Swift.Bool {
             let plain = Fleet.Counted.plain(name)
-            return declared.contains(plain) || declared.count { $0.hasSuffix(".\(plain)") } > 1
+            return declared.contains(plain) || shared.contains(plain)
+        }
+
+        static func shared(among declared: Swift.Set<Swift.String>) -> Swift.Set<Swift.String> {
+            var once: Swift.Set<Swift.String> = []
+            var shared: Swift.Set<Swift.String> = []
+            for name in declared {
+                for ending in Swift.Set(Lookup.suffixes(of: name)) where !once.insert(ending).inserted { shared.insert(ending) }
+            }
+            return shared
+        }
+
+        var shared: Swift.Set<Swift.String> {
+            if let found = lookup.shared { return found }
+            let found = Planner.shared(among: declared)
+            lookup.shared = found
+            return found
         }
 
         mutating func standard(base: Swift.String, arguments: [Swift.String], written: Swift.String, depth: Swift.Int) -> Swift.String? {
@@ -1674,10 +1736,13 @@
         }
 
         var inherited: Swift.Set<Swift.String> {
-            Swift.Set(
+            if let found = lookup.inherited { return found }
+            let found = Swift.Set(
                 sources.filter { types.protocols[$0.key] != nil }.values.joined()
                     .filter { $0.kind == .staticProperty }.map(\.name)
             )
+            lookup.inherited = found
+            return found
         }
 
         var lenders: [Swift.String: [Fleet.Counted.Declaration]] {
@@ -1720,15 +1785,22 @@
         }
 
         func literal(of full: Swift.String) -> Swift.String? {
-            let protocols = conformed { key in
-                key == full || !owners.contains(key) && !known.contains(key) && full.hasSuffix(".\(key)")
-            }
+            let others = Lookup.suffixes(of: full).filter { !owners.contains($0) && !known.contains($0) }
+            let protocols = conformed(by: Swift.Set(others + [full]))
             return Fleet.Counted.Standard.literal(conforming: protocols)
         }
 
-        func conformed(by isNamed: (Swift.String) -> Swift.Bool) -> Swift.Set<Swift.String> {
+        var conformancesByName: [Swift.String: [Swift.Int]] {
+            if let found = lookup.conforming { return found }
+            let found = Swift.Dictionary(grouping: types.conformances.indices) { types.canonical(Planner.key(of: types.conformances[$0].type)) }
+            lookup.conforming = found
+            return found
+        }
+
+        func conformed(by names: Swift.Set<Swift.String>) -> Swift.Set<Swift.String> {
             var conformed: Swift.Set<Swift.String> = []
-            for conformance in types.conformances where isNamed(types.canonical(Planner.key(of: conformance.type))) {
+            let byName = conformancesByName
+            for conformance in names.flatMap({ byName[$0] ?? [] }).map({ types.conformances[$0] }) {
                 for name in conformance.protocols {
                     if let own = resolve(protocol: name, from: conformance.scope) {
                         conformed.formUnion(lineage(own).map(Fleet.Counted.normalized))
@@ -1828,6 +1900,7 @@
         }
 
         static func stripped(_ type: Swift.String) -> (Swift.String, [Swift.String]) {
+            guard type.utf8.contains(where: { $0 == Swift.UInt8(ascii: "<") || $0 == Swift.UInt8(ascii: ">") }) else { return (type, []) }
             var name = ""
             var arguments: [Swift.String] = []
             var depth = 0
@@ -2026,6 +2099,21 @@
             let type = Fleet.Counted.normalized(element.trimmed)
             guard let name = counting[type] else { return nil }
             return name == "String" ? "Swift.String($0)" : "Swift.\(name)(truncatingIfNeeded: $0)"
+        }
+    }
+
+    extension Lookup {
+
+        static func suffixes(of name: Swift.String) -> [Swift.String] {
+            name.indices.filter { name[$0] == "." }.map { Swift.String(name[name.index(after: $0)...]) }
+        }
+
+        static func endings(of names: Swift.Set<Swift.String>) -> [Swift.String: Swift.String?] {
+            var found: [Swift.String: Swift.String?] = [:]
+            for name in names {
+                for ending in Swift.Set(suffixes(of: name)) { found[ending] = found.keys.contains(ending) ? .some(nil) : name }
+            }
+            return found
         }
     }
 #endif

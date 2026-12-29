@@ -564,6 +564,7 @@
                 let live = countings.filter(\.live)
                 guard !live.isEmpty else { return .ran }
                 try Self.place(countings, source: source, scratch: scratch)
+                Self.step("building the counted calls of \(live.count) targets")
                 let build = try await Fleet.Application.Sweep.Lint.run([
                     "swift", "build", "-c", "release", "--build-tests", "--package-path", scratch,
                 ])
@@ -823,6 +824,10 @@
             }
         }
 
+        static func shown(by targets: [Swift.String: [Swift.String]]) -> [Swift.String: [Swift.String]] {
+            targets.mapValues { $0.flatMap(Fleet::Fleet.Counted.passed(in:)) }
+        }
+
         static func passed(through imports: Swift.Set<Swift.String>, among targets: [Swift.String: [Swift.String]]) -> [Swift.String] {
             let own = targets.reduce(into: [Swift.String: [Swift.String]]()) { own, target in
                 own[Package::Package.Module(of: target.key).name, default: []] += target.value
@@ -831,8 +836,7 @@
             var reached: Swift.Set<Swift.String> = []
             var passed: Swift.Set<Swift.String> = []
             while let module = pending.popLast() {
-                guard let texts = own[module], reached.insert(module).inserted else { continue }
-                let shown = texts.flatMap(Fleet::Fleet.Counted.passed(in:))
+                guard let shown = own[module], reached.insert(module).inserted else { continue }
                 passed.formUnion(shown)
                 pending += shown
             }
@@ -886,7 +890,21 @@
             try gathered(at: try Self.checkout(path), written: nil)
         }
 
-        func gathered(at checkout: Swift.String?, written fork: Swift.String?) throws(Fleet::Fleet.Error) -> (source: Source, countings: [Counting]) {
+        static func step(_ doing: Swift.String) {
+            Console.Output.error("rule codes allocations: \(doing)\n")
+        }
+
+        static func known(_ text: Swift.String, module: Swift.String, traits: Swift.Set<Swift.String>) -> Fleet::Fleet.Counted.Types {
+            var types = Fleet::Fleet.Counted.Types.known(in: text, module: module, traits: traits)
+            types.shadowing.merge(Fleet::Fleet.Counted.Types.shadowing(in: text, module: module)) { first, _ in first }
+            return types
+        }
+
+        func gathered(
+            at checkout: Swift.String?,
+            written fork: Swift.String?,
+            reading: (Swift.String, Swift.String, Swift.Set<Swift.String>) -> Fleet::Fleet.Counted.Types = Self.known(_:module:traits:)
+        ) throws(Fleet::Fleet.Error) -> (source: Source, countings: [Counting]) {
             let inside = { (relative: Swift.String) in checkout.map { "\($0)/\(relative)" } ?? relative }
             let manifest = Fleet::Fleet.Counted.Manifest(
                 try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(inside("Package.swift")))
@@ -919,8 +937,17 @@
                     stated.merge(.known(in: text, module: module, traits: Swift.Set(traits)))
                 }
             }
+            Self.step("reading \(texts.count) targets")
+            let elsewhere = texts.sorted { $0.key < $1.key }.map { target, files in
+                let module = Package::Package.Module(of: target).name
+                var types = Fleet::Fleet.Counted.Types()
+                for text in files { types.merge(reading(text, module, Swift.Set(traits))) }
+                return (target: target, types: types)
+            }
+            let shown = Self.shown(by: texts)
             var countings: [Counting] = []
-            for (library, own) in libraries {
+            for (position, (library, own)) in libraries.enumerated() {
+                Self.step("planning \(position + 1) of \(libraries.count): \(library.target)")
                 var declarations: [Fleet::Fleet.Counted.Declaration] = []
                 var types = Fleet::Fleet.Counted.Types()
                 var imports: Swift.Set<Swift.String> = []
@@ -934,13 +961,7 @@
                     guarded.formUnion(Fleet::Fleet.Counted.guarded(in: text))
                 }
                 types.merge(stated)
-                for (target, others) in texts.sorted(by: { $0.key < $1.key }) where target != library.target {
-                    let module = Package::Package.Module(of: target).name
-                    for text in others {
-                        types.merge(.known(in: text, module: module, traits: Swift.Set(traits)))
-                        types.shadowing.merge(Fleet::Fleet.Counted.Types.shadowing(in: text, module: module)) { first, _ in first }
-                    }
-                }
+                for other in elsewhere where other.target != library.target { types.merge(other.types) }
                 let written = try Self.swiftFiles(under: stating("Tests/Allocations/\(library.target)"))
                 var hands: [Swift.String] = []
                 var modules: Swift.Set<Swift.String> = []
@@ -954,7 +975,7 @@
                 counting.unread = records.unread
                 counting.imports = imports.sorted()
                 counting.guarded = guarded.subtracting(imports).sorted()
-                counting.passed = Self.passed(through: imports.union(guarded), among: texts)
+                counting.passed = Self.passed(through: imports.union(guarded), among: shown)
                 counting.modules = modules
                 counting.limit = limit.seconds
                 countings.append(counting)
@@ -994,6 +1015,7 @@
             let versions = "\(source.hand ?? source.folder)/\(Fleet.Application.Sweep.Pinned.listed)"
             let listed = File(try Fleet.Application.Compose.path(versions)).stat.isFile
             if listed { try Self.mirror(from: versions, to: "\(scratch)/\(Fleet.Application.Sweep.Pinned.resolved)") }
+            Self.step("resolving the scratch package")
             let resolved = try await Fleet.Application.Sweep.Lint.run(["swift", "package", listed ? "resolve" : "update", "--package-path", scratch])
             guard resolved.code == 0 else {
                 let errors = Fleet::Fleet.Counted.Outcome.errors(resolved.err + "\n" + resolved.out)
@@ -1005,6 +1027,7 @@
                     throw .configuration("cannot build \(source.package) from its checkout in the scratch package: \(edited.err)\(edited.out)")
                 }
             }
+            Self.step("planning again with what the packages beneath declare")
             try Self.learn(&countings, from: "\(scratch)/.build/checkouts", package: source.identity, locations: source.locations)
             return try await settle(&countings, source: source, scratch: scratch)
         }

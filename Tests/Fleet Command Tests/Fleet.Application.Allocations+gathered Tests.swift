@@ -134,6 +134,25 @@
         }
 
         @Test
+        func `what another target's file declares is read once, however many libraries there are`() throws {
+            let root = try Self.placed([
+                "Package.swift": Self.manifest,
+                "Sources/Kit/Kit.swift": "public enum Kit {}\n",
+                "Sources/Kit Lower/Low.swift": "public enum Low {}\n",
+                "Sources/Kit Lower/Lower.swift": "public enum Lower {}\n",
+                "Sources/Kit Test Support/Made.swift": "public enum Made {}\n",
+            ])
+            defer { Fleet.Application.Sweep.remove(root) }
+            var read: [Swift.String] = []
+            let (_, countings) = try Allocations(count: true, path: root).gathered(at: root, written: nil) { text, module, traits in
+                read.append(text)
+                return Allocations.known(text, module: module, traits: traits)
+            }
+            #expect(countings.count == 2)
+            #expect(read.sorted() == ["public enum Kit {}\n", "public enum Low {}\n", "public enum Lower {}\n"])
+        }
+
+        @Test
         func `a scratch package holds the files its suites need, and nothing of an earlier run`() throws {
             let root = try Self.placed([
                 "Package.swift": Self.manifest,

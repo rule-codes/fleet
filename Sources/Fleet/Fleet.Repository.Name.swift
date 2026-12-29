@@ -27,7 +27,7 @@ extension Fleet.Repository.Name {
         "meta-threads", "amazon-cloudwatch-logs", "google-sheets", "amazon-creators", "amazon-ads",
     ]
 
-    private static let singulars: Swift.Set<Swift.String> = ["windows", "dns", "dtls", "tls", "sts", "sqs", "kms", "ses"]
+    private static let singulars: Swift.Set<Swift.String> = ["windows", "dns", "dtls", "tls", "sts", "sqs", "kms", "ses", "atlas"]
 
     private static func words(_ name: Swift.String) -> [Swift.String] {
         name.lowercased().split(separator: "-").map(Swift.String.init)

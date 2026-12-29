@@ -287,6 +287,12 @@
             }
         }
 
+        @Test func `a repository named by a singular word that ends in s is no plural`() {
+            let id = Lint.Rule.`repository name`.id
+            #expect(Self.manifestFindings(id, "let package = Package(name: \"atlas\")") == 0)
+            #expect(Self.manifestFindings(id, "let package = Package(name: \"maps\")") == 1)
+        }
+
         @Test func `a product keeps a plural name and still names no language`() {
             let product = Lint.Rule.Bundle.rule.located(in: nil, standing: Fleet.Repository.Standing(kind: "product"))
             let id = Lint.Rule.`repository name`.id

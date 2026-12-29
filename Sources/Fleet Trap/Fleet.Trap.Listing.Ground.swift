@@ -23,15 +23,22 @@
             private let conforms: [Swift.String: Swift.Set<Swift.String>]
             private let kin: [Swift.String: [Swift.Int]]
             private let kinds: Kinds
+            private let exposed: Swift.Set<Swift.String>
             private var lenders: Lenders
             private var nexts: [Item: [Item]] = [:]
             private var alls: [Item: (answers: [Item], users: [Item])] = [:]
             private var lines: [Swift.String: [Swift.String: Swift.Set<Swift.String>]] = [:]
             private var hashes: [Swift.Int: Swift.UInt64] = [:]
-            private var besides: [Swift.Int: (below: Swift.UInt64, all: Swift.UInt64?)] = [:]
+            private var besides: [Swift.Int: (below: Swift.UInt64, all: Swift.UInt64?, partial: Swift.Bool)] = [:]
 
-            init(_ gathering: Gathering, texts: [Fleet.Trap.File: Fleet.Trap.Text], near: [Swift.String: Swift.Set<Swift.String>]) {
+            init(
+                _ gathering: Gathering,
+                texts: [Fleet.Trap.File: Fleet.Trap.Text],
+                near: [Swift.String: Swift.Set<Swift.String>],
+                exposed: Swift.Set<Swift.String> = []
+            ) {
                 self.gathering = gathering
+                self.exposed = exposed
                 self.texts = texts
                 self.near = near
                 var firsts: [Fleet.Trap.File: [Swift.Int: Swift.Int]] = [:]
@@ -122,16 +129,36 @@
             return hash
         }
 
-        func beside(_ number: Swift.Int, constant: Swift.Set<Swift.String>?) -> (below: Swift.UInt64, all: Swift.UInt64?) {
+        func beside(_ number: Swift.Int, constant: Swift.Set<Swift.String>?) -> (below: Swift.UInt64, all: Swift.UInt64?, partial: Swift.Bool) {
             if constant == nil, let known = besides[number] { return known }
             let body = gathering.bodies[number]
             let start =
                 constant.map { items($0, in: body.package) + shapes(named: words(number), in: body.package, from: body.module) } ?? [.body(number, entered: true)]
             let below = reached(start, .below, from: body.module)
             let answers = (constant ?? []).flatMap { kinds.answers(to: $0, in: body) } + (constant == nil ? [] : lent(body))
-            let beside = (hash(of: below), body.own ? above(below, reached(start + items(answers, in: body.package), .all, from: body.module)) : nil)
+            let all = body.own ? reached(start + items(answers, in: body.package), .all, from: body.module) : []
+            let beside = (hash(of: below), body.own ? above(below, all) : nil, all.contains(where: isShared))
             if constant == nil { besides[number] = beside }
             return beside
+        }
+
+        func exposed(_ number: Swift.Int) -> Swift.Bool {
+            var seen: Swift.Set<Swift.Int> = []
+            var waiting = [number]
+            while let next = waiting.popLast() {
+                guard seen.insert(next).inserted else { continue }
+                if isShared(.body(next, entered: true)) { return true }
+                waiting += callers(of: gathering.bodies[next])
+            }
+            return false
+        }
+
+        private func isShared(_ item: Fleet.Trap.Listing.Item) -> Swift.Bool {
+            switch item {
+            case .body(let number, let entered): entered && gathering.bodies[number].shared && exposed.contains(gathering.bodies[number].module)
+            case .property(let usr): gathering.properties[usr].map { $0.shared && exposed.contains($0.module) } ?? false
+            case .shape: false
+            }
         }
     }
 

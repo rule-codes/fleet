@@ -36,8 +36,21 @@
             !targets.isEmpty && calls.allSatisfy { call in call.target.map { targets[$0] != nil } ?? false }
         }
 
-        func merged(onto kept: Self) -> Self {
-            let targets = targets.isEmpty ? kept.targets : targets
+        func targets(named name: Swift.String) -> [Target] {
+            targets.keys.filter { $0.spelled.hasPrefix("'\(name)' in project '") }
+        }
+
+        func reached(from names: [Swift.String]) -> Self {
+            var reached: Swift.Set<Target> = []
+            var waiting = names.flatMap(targets(named:))
+            while let next = waiting.popLast() {
+                if reached.insert(next).inserted { waiting += targets[next] ?? [] }
+            }
+            return .init(targets: targets.filter { reached.contains($0.key) }, calls: calls.filter { call in call.target.map(reached.contains) ?? true })
+        }
+
+        func merged(onto kept: Self, partly: Swift.Bool = false) -> Self {
+            let targets = partly ? kept.targets.merging(targets) { _, new in new } : targets.isEmpty ? kept.targets : targets
             let written = Swift.Set(calls.map(\.target))
             let left = kept.calls.filter { call in !written.contains(call.target) && call.target.map { targets[$0] != nil } ?? false }
             return .init(targets: targets, calls: left + calls)

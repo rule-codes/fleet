@@ -1,4 +1,6 @@
 #if Command
+    import File_System
+    import Package_Manager
     import Package_Manager_Model
     import Fleet
 
@@ -14,6 +16,19 @@
             self.init(
                 targets: Swift.Dictionary(manifest.targets.map { ("\($0.name)", $0) }) { first, _ in first },
                 products: Swift.Dictionary(manifest.products.map { ("\($0.name)", $0.targets.map { "\($0)" }) }) { first, _ in first }
+            )
+        }
+
+        static func of(_ package: Swift.String) async throws(Fleet::Fleet.Error) -> Fleet.Application.Break.Graph {
+            .init(
+                try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in
+                    let directory = File.Directory(try Fleet.Application.Compose.path(package))
+                    do throws(Package.Manager.Error) {
+                        return try Package.Manager().evaluation(at: directory)
+                    } catch {
+                        throw .unmeasured("SwiftPM cannot read the manifest of \(package): \(error)")
+                    }
+                }
             )
         }
 

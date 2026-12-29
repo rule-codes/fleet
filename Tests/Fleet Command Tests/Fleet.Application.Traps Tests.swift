@@ -252,6 +252,55 @@
                 #expect(Self.places(later) != Self.places(first))
             }
 
+            private static func listed(_ ended: Fleet.Application.Stage.Ended, under folder: Swift.String = "Sources/") -> [Swift.Substring] {
+                places(ended).filter { $0.contains("\"file\":\"\(folder)") }
+            }
+
+            @Test(.hang)
+            func `a run for one target lists exactly the places of that target that a whole run lists`() async throws {
+                let stage = try Self.built()
+                let whole = try await stage.run(["traps", "--json"], in: "kit")
+                for target in ["Kit", "Free"] {
+                    let expected = Self.listed(whole, under: "Sources/\(target)/")
+                    let alone = try await stage.run(["traps", "--json", "--target", target, "--build", "\(stage.root)/\(target)"], in: "kit")
+                    #expect(!expected.isEmpty)
+                    #expect(Self.listed(alone) == expected)
+                    let other = target == "Kit" ? "Free" : "Kit"
+                    #expect(throws: (any Swift.Error).self) { try stage.text("\(target)/traps/trees/\(other).json") }
+                    let again = try await stage.run(["traps", "--json", "--again", "--target", target], in: "kit")
+                    #expect(Self.listed(again) == expected)
+                }
+                let both = try await stage.run(["traps", "--json", "--again", "--target", "Kit", "--target", "Free"], in: "kit")
+                #expect(Self.listed(both) == Self.listed(whole))
+                let none = try await stage.run(["traps", "--target", "Low"], exit: 2, in: "kit")
+                #expect(none.err.contains("the package has no target Low with code of its own; it has Free, Kit"))
+            }
+
+            @Test(.hang)
+            func `a place that another target's caller can change is marked, and no other`() async throws {
+                let stage = try Self.built()
+                try stage.write(
+                    "// swift-tools-version: 6.2\nimport PackageDescription\nlet package = Package(name: \"kit\", targets: [.target(name: \"Kit\"), .target(name: \"Free\", dependencies: [\"Kit\"])])\n",
+                    to: "kit/Package.swift"
+                )
+                try stage.write(
+                    "package func shared(_ a: [Swift.Int], _ i: Swift.Int) -> Swift.Int { a[i] }\npublic func open(_ a: [Swift.Int]) -> Swift.Int { a[0] }\n",
+                    to: "kit/Sources/Kit/Kit.swift"
+                )
+                Fleet.Application.Sweep.remove("\(stage.root)/kit/Sources/Kit/Whole.swift")
+                try stage.write("import Kit\npublic func free(_ a: [Swift.Int], _ i: Swift.Int) -> Swift.Int { shared(a, i) }\n", to: "kit/Sources/Free/Free.swift")
+                let alone = try await stage.run(["traps", "--target", "Kit"], in: "kit")
+                let marked = alone.out.split(separator: "\n").filter { $0.hasSuffix("\tonly a whole run decides its digest") }
+                #expect(marked.count == 1)
+                #expect(marked.first?.hasPrefix("undecided\tindex\tSources/Kit/Kit.swift:1:") == true, "\(alone)")
+                #expect(alone.out.contains("; 1 places only a whole run decides; "))
+                let whole = try await stage.run(["traps"], in: "kit")
+                #expect(whole.out.contains("finding\tindex\tSources/Kit/Kit.swift:1:"), "\(whole)")
+                #expect(!whole.out.contains("whole run"))
+                let leaf = try await stage.run(["traps", "--target", "Free"], in: "kit")
+                #expect(!leaf.out.contains("whole run"), "\(leaf)")
+            }
+
             @Test(.hang)
             func `a call below that can trap names the place where the trap is written`() async throws {
                 let stage = try await Self.stage()

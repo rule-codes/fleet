@@ -137,7 +137,7 @@
     }
 
     extension Fleet.Composition.Member {
-        func isTest(_ inside: Swift.String) -> Swift.Bool {
+        package func isTest(_ inside: Swift.String) -> Swift.Bool {
             if inside.hasPrefix("\(Fleet.Composition.testable)/") { return true }
             return manifest.targets.contains { target in
                 target.kind == .test && inside.hasPrefix("\(target.path?.string ?? "Tests/\(target.name)")/")

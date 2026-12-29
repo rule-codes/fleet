@@ -52,7 +52,12 @@
                     watching: "\(composed)/logs"
                 )
                 if command.traced { traces += Self.keep(tracesOf: composed, attempt: outages.count + 1, in: logs) }
-                guard let outage = Self.outage(run, verdicts: try Fleet.Application.Sweep.lines("\(composed)/results.jsonl")) else { break }
+                let verdicts = try Fleet.Application.Sweep.lines("\(composed)/results.jsonl")
+                guard let outage = Self.outage(run, verdicts: verdicts) else {
+                    guard remaining > least, try await replace(uncompiled: verdicts, of: fleet, in: composed, logs: logs) else { break }
+                    Fleet.Application.Sweep.remove("\(composed)/results.jsonl")
+                    continue
+                }
                 outages.append(outage)
                 guard outages.count < Fleet::Fleet.Sweep.Outage.most, remaining > least else { break }
                 if outage.detail.contains(Fleet::Fleet.Sweep.Outage.memory), plan.tested.count(where: { !done.contains($0) }) > 1 { break }

@@ -36,7 +36,8 @@
                     The file is [{"name", "owner", "sha"}], sorted by name, with no archived repository, no repository \
                     without a head, and no .github repository of an organization other than rule-codes. --at names heads \
                     in place of the pushed ones, as name@commit separated by spaces; with --only, the repositories a \
-                    sweep is asked for, a head named by --at while --only is empty is refused. --list names a list of commits by its digest: \
+                    sweep is asked for, a head named by --at while --only is empty is refused; the pushed head \
+                    of a fork is kept beside it as "main". --list names a list of commits by its digest: \
                     the file then holds the commits of lists/<digest>.json on the branch sweeps of GITHUB_REPOSITORY (rule codes sweep list \
                     puts it there) and no head of main, the list goes to list.json beside it, and the results kept for lists \
                     (listed/) to listed-<kind>.jsonl. --forks reads rule-forks too: a sweep \
@@ -143,7 +144,7 @@
 
         package static func text(_ entries: [Entry]) -> Swift.String {
             let rows = entries.sorted { ($0.name, $0.owner) < ($1.name, $1.owner) }.map {
-                let line = "{\"name\":\"\($0.name)\",\"owner\":\"\($0.owner)\",\"sha\":\"\($0.sha)\""
+                let line = "{\"name\":\"\($0.name)\",\"owner\":\"\($0.owner)\",\"sha\":\"\($0.sha)\"" + ($0.main.map { ",\"main\":\"\($0)\"" } ?? "")
                 return $0.description.isEmpty ? line + "}" : line + ",\"description\":\(Self.quoted($0.description))}"
             }
             return "[" + rows.joined(separator: ",") + "]\n"
@@ -177,7 +178,10 @@
                 asked[name.lowercased()] = Swift.String(pair.dropFirst(name.count).dropFirst())
             }
             return entries.map { entry in
-                asked[entry.name.lowercased()].map { Entry(name: entry.name, owner: entry.owner, sha: $0, description: entry.description) } ?? entry
+                asked[entry.name.lowercased()].map { sha in
+                    let main = entry.owner == Fleet.forks ? entry.sha : nil
+                    return Entry(name: entry.name, owner: entry.owner, sha: sha, description: entry.description, main: main)
+                } ?? entry
             }
         }
 

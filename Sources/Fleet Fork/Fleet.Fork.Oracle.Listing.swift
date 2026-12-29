@@ -41,6 +41,11 @@
             return failures.filter { !passed.contains(Self.dotted($0)) }
         }
 
+        package func known(among names: [Swift.String]) -> Swift.Set<Swift.String> {
+            let listed = Swift.Set(tests.map(Self.dotted))
+            return Swift.Set(names.filter { listed.contains(Self.dotted($0)) })
+        }
+
         package func outside(_ targets: [Swift.String]) -> Self {
             let modules = Swift.Set(targets.map { Package::Package.Module(of: $0).name })
             return .init(tests: tests.filter { !modules.contains(Self.module(of: $0)) })

@@ -157,7 +157,10 @@
                 return (reach.low ?? 0) < 0 || (reach.high ?? 0) > Fleet.Trap.Interval.bound ? reach.roots : nil
             }
             if let sign = Self.callee(bare)?.reference, Fleet.Trap.Standard.declares(sign.usr), sign.name == "..<" || sign.name == "..." {
-                return Self.arguments(bare).lazy.compactMap { outside($0, facts) }.first
+                for bound in Self.arguments(bare) {
+                    if let roots = outside(bound, facts) { return roots }
+                }
+                return nil
             }
             return Fleet.Trap.Interval.of(type: bare.type) == nil ? open(bare, facts) : nil
         }
@@ -177,9 +180,10 @@
             else { return nil }
             let arguments = Self.arguments(bare)
             guard arguments.count == 2 else { return nil }
-            return [(arguments[0], arguments[1]), (arguments[1], arguments[0])].lazy.compactMap { value, other in
-                Self.constant(other) ? number(value, facts) : nil
-            }.first
+            for (value, other) in [(arguments[0], arguments[1]), (arguments[1], arguments[0])] where Self.constant(other) {
+                if let roots = number(value, facts) { return roots }
+            }
+            return nil
         }
 
         func opened(_ parts: [Fleet.Trap.Node], _ facts: Fleet.Trap.Facts) -> Swift.Set<Swift.String>? {

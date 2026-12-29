@@ -961,6 +961,12 @@
             #expect(split.undecided == ["made.adding(1)"])
         }
 
+        @Test func `a body whose first generic self stands deep inside others is read once for each node`() throws {
+            let own = #"{"_kind":"declref_expr","type":"$sxD","decl":{"base_name":"self","decl_usr":""}}"#
+            let deep = (0..<60).reduce(own) { inner, _ in "{\"_kind\":\"paren_expr\",\"type\":\"$sytD\",\"sub_expr\":\(inner)}" }
+            #expect(Fleet.Trap.Source.own(try Fleet.Trap.Node.read(deep)) == "x")
+        }
+
         @Test func `a default argument is a value of the callee's own, and a call that names it is judged by what it names`() throws {
             let split = try Self.across(
                 """

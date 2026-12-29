@@ -113,7 +113,7 @@
         @Test func `what is no path, does not exist or cannot be read says so`() throws {
             let folder = try Folder()
             #expect(Self.message { () throws(Fleet.Error) in _ = try Workspace.path("a\0b") }.contains(" is not a path: "))
-            let gone = try File.Path("\(folder.path)/gone")
+            let gone = File.Path("\(folder.path)/gone")
             #expect(Self.message { () throws(Fleet.Error) in _ = try Workspace.canonical(gone) }.contains("cannot canonicalize \(gone): "))
             #expect(Self.message { () throws(Fleet.Error) in _ = try Workspace.bytes(of: File(gone)) }.contains("cannot read source artifact "))
         }

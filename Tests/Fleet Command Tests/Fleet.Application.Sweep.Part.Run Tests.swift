@@ -59,13 +59,16 @@
             }
 
             @Test
-            func `a part that tests one repository has the longer deadline, and so has one run of its tests`() {
+            func `a part that tests one repository has the longer deadline, and one run of its tests stays longer under a later one`() {
                 let command = Fleet.Application.Sweep.Part(deadline: 3600)
                 let one = command.allowed(repositories: 1)
                 #expect([one.deadline, one.chunkTimeout, one.alone] == [6000, 3000, 3000])
                 let two = command.allowed(repositories: 2)
                 #expect([two.deadline, two.chunkTimeout, two.alone] == [3600, 2400, 1800])
-                #expect(Fleet.Application.Sweep.Part(deadline: 12600).allowed(repositories: 1).deadline == 12600)
+                for deadline in [7200, 12600] {
+                    let later = Fleet.Application.Sweep.Part(deadline: deadline).allowed(repositories: 1)
+                    #expect([later.deadline, later.chunkTimeout, later.alone] == [deadline, 3000, 3000])
+                }
             }
 
             @Test

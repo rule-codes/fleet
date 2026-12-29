@@ -105,7 +105,7 @@
                     <work>/toolchain-<part>.json, the swift --version line and --image. States: green, red, excepted, \
                     offplatform (this platform is not one of the repository's), notbuilt (a repository it depends on does not compile) and notrun (the part ended first). The part \
                     ends at --deadline seconds after its start. A part that tests one repository cannot be divided further: it ends at \
-                    --single-deadline where that is later, and one run of its tests may then take half of that. A build of more than one tested repository has two thirds of the time left, \
+                    --single-deadline where that is later, and one run of its tests may take half of --single-deadline, also where --deadline is later. A build of more than one tested repository has two thirds of the time left, \
                     so that one that does not end is divided while there is time to build its halves. A build, listing or test run that writes no output for \
                     --silence seconds is stopped; a repository whose tests hang this way is red, and its detail names \
                     the last test that started. With --container, the part runs in that Docker image (with libsqlite3-dev and curl) at the same paths, with --image the image's \
@@ -128,7 +128,7 @@
                     \.single,
                     name: .long(.literal("single-deadline")),
                     placeholder: "seconds",
-                    help: .init(abstract: "The seconds a part that tests one repository may take, where later than --deadline (default: 6000).")
+                    help: .init(abstract: "The seconds a part that tests one repository may take, where later than --deadline; one run of its tests may take half (default: 6000).")
                 )
                 Command::Command.Option<Self, Swift.String>.Many(
                     \.untested,
@@ -148,7 +148,7 @@
                     \.alone,
                     name: .long(.literal("test-timeout")),
                     placeholder: "seconds",
-                    help: .init(abstract: "The seconds one repository's tests may take alone (default: 1800).")
+                    help: .init(abstract: "The seconds one repository's tests may take alone (default: 1800, longer in a part of one repository).")
                 )
                 Command::Command.Option(\.chunk, name: .long(.literal("chunk")), placeholder: "count", help: .init(abstract: "The repositories of one test run (default: 25)."))
                 Command::Command.Option(\.chunkTimeout, name: .long(.literal("chunk-timeout")), placeholder: "seconds", help: .init(abstract: "The seconds one test run may take (default: 2400)."))
@@ -208,9 +208,9 @@
 
     extension Fleet.Application.Sweep.Part {
         package func allowed(repositories: Swift.Int) -> Self {
-            guard repositories == 1, single > deadline else { return self }
+            guard repositories == 1 else { return self }
             var allowed = self
-            allowed.deadline = single
+            allowed.deadline = Swift.max(deadline, single)
             allowed.chunkTimeout = Swift.max(chunkTimeout, single / 2)
             allowed.alone = Swift.max(alone, single / 2)
             return allowed

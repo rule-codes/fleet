@@ -192,7 +192,7 @@
         func `tests that write on and on are stopped at their time limit`() async throws {
             var part = try Tested()
             try await part.add("slow", ["Slow_Tests.S/a()"], chunk: "while true; do echo x; sleep 1; done", alone: "while true; do echo x; sleep 1; done")
-            _ = try await part.sweep("--chunk-timeout", "3", "--test-timeout", "4")
+            _ = try await part.sweep("--chunk-timeout", "3", "--test-timeout", "4", "--single-deadline", "0")
             #expect(try part.said("slow") == "red: a test fails: its tests did not end within 4 s")
             #expect(try part.results()["slow"]?.attempts?.map(\.kind) == [.shared, .limit])
         }

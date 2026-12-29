@@ -66,6 +66,32 @@
             #expect(Self.small(text) == kept + ["`m()` deleted", "`n()` deleted", "`b == 2` negated", "`b == 2`: == became !=", "`o()` deleted", "`p()` deleted"])
         }
 
+        @Test func `an element of a result builder stays, and a call beside it that is a statement is deleted`() {
+            let text = """
+                struct Range {
+                    @Coder::Coder.Builder<Input, Buffer>
+                    var body: some Coding {
+                        Coder::Coder.Witness(Input.self, Buffer.self) {
+                            IETF.RFC.`9110`.OWS.Coder()
+                            Coder::Coder.First.Literal<Input, Buffer>([Byte](utf8: "/"))
+                            Repetition(0..., operation: Parameter.Prefixed())
+                                .coder(rejected: { log($0); return true }, failure: { _ in .empty })
+                            token()
+                            if isLong { rest() }
+                        }
+                        .failure { $0 }
+                        spaces()
+                    }
+                }
+                func plain() {
+                    work { start(); Swift.print("a"); stop() }
+                    list.items().sort()
+                }
+                """
+            let deleted = Self.small(text).filter { $0.hasSuffix(" deleted") }
+            #expect(deleted == ["`log($0)` deleted", "`work { start(); Swift.print(\"a\"); stop() }` deleted", "`start()` deleted", "`Swift.print(\"a\")` deleted", "`stop()` deleted", "`list.items().sort()` deleted"])
+        }
+
         @Test func `what an attribute or a macro holds is left alone`() {
             let text = """
                 @Flag(a == b) func c() { d() }

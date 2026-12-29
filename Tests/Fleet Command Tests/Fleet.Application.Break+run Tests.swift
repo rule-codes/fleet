@@ -243,6 +243,25 @@
         }
 
         @Test
+        func `the breaks of a declaration that does not build are left out, and the others are measured`() async throws {
+            let scene = try await Self.scene(
+                runner: "exit 0",
+                [
+                    "build-1": """
+                    while [ "$1" != --package-path ]; do shift; done
+                    echo "${2%/.}/Sources/Kit/Kit.swift:2:1: error: the compiler is unable to type-check this expression in reasonable time"
+                    exit 1
+                    """
+                ]
+            )
+            defer { scene.remove() }
+            let lines = try await Self.run(.init(json: true), in: scene, exits: 0).lines
+            #expect(lines.count { $0.hasPrefix(#"{"state":"not measured","kind":"#) && $0.contains(#""line":2,"#) } == 1, "\(lines)")
+            #expect(lines.last?.hasPrefix(#"{"breaks":2,"refused":0,"tried":1,"noticed":0,"stopped":0,"unnoticed":1,"#) == true)
+            #expect(lines.last?.hasSuffix(#""not measured":1}"#) == true)
+        }
+
+        @Test
         func `tests that a debug build cannot run are found before the first break is tried`() async throws {
             let scene = try await Self.scene(runner: #"[ -z "$RULE_BREAK" ] || : > "${0%/.build/*}/.build/tried"; case $0 in *Debug*) kill -KILL $$ ;; esac"#)
             defer { scene.remove() }

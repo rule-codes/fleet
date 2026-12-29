@@ -193,7 +193,8 @@
             let release = try await built(left, read, in: copy, .release)
             outcome.builds = release.builds
             outcome.building = release.processor
-            outcome.refused = release.refused.sorted().compactMap { left.removeValue(forKey: $0) }
+            outcome.refused = release.refused.named.sorted().compactMap { left.removeValue(forKey: $0) }
+            outcome.beside = release.refused.beside.sorted().compactMap { left.removeValue(forKey: $0) }
             outcome.tried = left.count
             guard !left.isEmpty else { return outcome }
             let debug = try await built(left, read, in: copy, .debug)
@@ -207,7 +208,7 @@
             var verdicts = first.verdicts
             if !missed.isEmpty {
                 do throws(Fleet::Fleet.Error) {
-                    let second = try await judged(missed.filter { !debug.refused.contains($0.key) }, ready, in: copy, .debug)
+                    let second = try await judged(missed.filter { !debug.refused.named.contains($0.key) && !debug.refused.beside.contains($0.key) }, ready, in: copy, .debug)
                     outcome.debug.running = second.processor
                     outcome.unsteady += second.unsteady.map { ($0, .debug) }
                     outcome.debug.noticed = second.verdicts.count { $0.value != .unnoticed }
@@ -234,7 +235,7 @@
             return outcome
         }
 
-        typealias Built = (refused: Swift.Set<Swift.Int>, builds: Swift.Int, processor: Fleet.Application.Break.Spent)
+        typealias Built = (refused: Fleet::Fleet.Break.Refused, builds: Swift.Int, processor: Fleet.Application.Break.Spent)
 
         private func built(
             _ breaks: [Swift.Int: Fleet::Fleet.Break],
@@ -243,7 +244,7 @@
             _ configuration: Fleet.Application.Test.Limits.Configuration
         ) async throws(Fleet::Fleet.Error) -> Built {
             var left = breaks
-            var refused: Swift.Set<Swift.Int> = []
+            var refused: Fleet::Fleet.Break.Refused = ([], [])
             var builds: [Fleet.Application.Break.Spent] = []
             while true {
                 let byFile = Dictionary(grouping: left, by: \.value.file)
@@ -257,9 +258,10 @@
                 let ending = Fleet.Application.Break.Ending(code: compiled.code, output: compiled.output)
                 guard !ending.isKilled else { throw .unmeasured("\(ending.said), in the \(configuration.rawValue) copy:\n\(Self.tail(compiled.output))") }
                 let found = Fleet::Fleet.Break.refused(compiled.output, root: copy, breaks: left)
-                guard !found.isEmpty else { throw .unmeasured("the broken copy does not build, and no break is the cause:\n\(Self.tail(compiled.output))") }
-                refused.formUnion(found)
-                for number in found { left.removeValue(forKey: number) }
+                guard !found.named.isEmpty || !found.beside.isEmpty else { throw .unmeasured("the broken copy does not build, and no break is the cause:\n\(Self.tail(compiled.output))") }
+                refused.named.formUnion(found.named)
+                refused.beside.formUnion(found.beside)
+                for number in found.named.union(found.beside) { left.removeValue(forKey: number) }
             }
         }
 
@@ -461,7 +463,7 @@
         }
 
         func show(_ outcome: Fleet.Application.Break.Outcome, json: Swift.Bool) {
-            for (state, breaks) in [("unnoticed", outcome.unnoticed), ("not tried in debug", outcome.untried), ("refused", json ? outcome.refused : [])] {
+            for (state, breaks) in [("unnoticed", outcome.unnoticed), ("not tried in debug", outcome.untried), ("not measured", outcome.beside), ("refused", json ? outcome.refused : [])] {
                 for found in breaks {
                     if json {
                         print(
@@ -511,13 +513,14 @@
                         ("noticed in debug", .number(outcome.debug.noticed)), ("debug builds", .number(outcome.debug.builds)),
                         ("debug build processor", .number(outcome.debug.building.milliseconds)),
                         ("debug run processor", .number(outcome.debug.running.milliseconds)),
-                        ("not tried in debug", .number(outcome.untried.count)),
+                        ("not tried in debug", .number(outcome.untried.count)), ("not measured", .number(outcome.beside.count)),
                     ]).serialize()
                 )
             } else {
                 tell(
                     "\(outcome.breaks) breaks: \(outcome.refused.count) refused by the compiler, \(outcome.noticed) noticed, \(outcome.stopped) stopped by a limit, \(outcome.unnoticed.count) unnoticed, \(outcome.reasoned.count) with a reason that counts; \(outcome.builds) builds used \(outcome.building.spelled) of processor time, the runs \(outcome.running.spelled); \(outcome.debug.noticed) were noticed only in a debug build, which used \((outcome.debug.building + outcome.debug.running).spelled)"
                 )
+                if !outcome.beside.isEmpty { tell("\(outcome.beside.count) more were not measured: their declaration does not build with them, and no single one is the cause") }
                 if !outcome.untried.isEmpty {
                     tell("\(outcome.untried.count) more were noticed by no test in the release build and not tried in a debug build")
                 }

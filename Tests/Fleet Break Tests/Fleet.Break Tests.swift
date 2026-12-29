@@ -144,7 +144,7 @@
                 /c/Other.swift:12:1: error: elsewhere
                 /elsewhere/Side.swift:14:1: error: elsewhere
                 """
-            #expect(Fleet.Break.refused(output, root: "/c", breaks: numbered) == [1, 2])
+            #expect(Fleet.Break.refused(output, root: "/c", breaks: numbered).named == [1, 2])
         }
 
         @Test func `only a public or open declaration is marked public`() {
@@ -205,12 +205,26 @@
             #expect(!changes.holds("A.swift", 3, through: 1))
         }
 
+        @Test func `an error that names a declaration and none of its breaks leaves out them all, and those of no other`() {
+            let text = "func a() {\n    let x =\n        one\n    if b { c() }\n    d()\n}\nfunc e() {\n    f()\n}"
+            let breaks = Fleet.Break.Source(text, file: "Side.swift").breaks.filter { $0.kind != .body }
+            let numbered = Swift.Dictionary(uniqueKeysWithValues: breaks.enumerated().map { ($0.offset, $0.element) })
+            #expect(breaks.map(\.change) == ["`b` negated", "`c()` deleted", "`d()` deleted", "`f()` deleted"])
+            func refused(_ line: Swift.Int, _ message: Swift.String) -> Fleet.Break.Refused {
+                Fleet.Break.refused("/c/Side.swift:\(line):3: error: \(message)", root: "/c", breaks: numbered)
+            }
+            #expect(refused(2, "no such type") == ([], [0, 1, 2]))
+            #expect(refused(5, "the compiler is unable to type-check this expression in reasonable time; try") == ([], [0, 1, 2]))
+            #expect(refused(5, "no such type") == ([2], []))
+            #expect(refused(8, "no such type") == ([3], []))
+        }
+
         @Test func `a message without a place refuses nothing`() {
             let chosen = Fleet.Break.chosen(Self.breaks(Self.text).filter { $0.kind != .body }, in: [Self.region(1, 15, 1)])
             let numbered = Swift.Dictionary(uniqueKeysWithValues: chosen.enumerated().map { ($0.offset, $0.element) })
-            #expect(Fleet.Break.refused("/c/Side.swift:9: error: odd", root: "/c", breaks: numbered) == [1])
+            #expect(Fleet.Break.refused("/c/Side.swift:9: error: odd", root: "/c", breaks: numbered).named == [1])
             for line in ["swift: error: /c/Side.swift:9:3 is odd", "/c/Side.swift: error: odd", "/c/Side.swift:x: error: odd", "/c/Side.swift:1:1: error: before all"] {
-                #expect(Fleet.Break.refused(line, root: "/c", breaks: numbered) == [], "\(line)")
+                #expect(Fleet.Break.refused(line, root: "/c", breaks: numbered) == ([], []), "\(line)")
             }
         }
 

@@ -101,7 +101,7 @@
 
             override func visit(_ node: CodeBlockItemSyntax) -> SyntaxVisitorContinueKind {
                 guard let expression = Self.expression(node) else { return .visitChildren }
-                if let call = Self.call(expression), !uses.edge.isSpeed(call), !node.isValue {
+                if let call = Self.call(expression), !uses.edge.isSpeed(call), !node.isValue, !node.isElement {
                     switch Fleet.Break.Owner(of: node, in: uses) {
                     case .hash?, nil: break
 
@@ -280,6 +280,11 @@
             )
         }
 
+        private func lines(of node: Syntax) -> Swift.ClosedRange<Swift.Int> {
+            let first = converter.location(for: node.positionAfterSkippingLeadingTrivia).line
+            return first...Swift.max(first, converter.location(for: node.endPositionBeforeTrailingTrivia).line)
+        }
+
         func add(_ kind: Fleet.Break.Kind, at node: some SyntaxProtocol, change: Swift.String, pieces: [Fleet.Break.Piece]) {
             let start = converter.location(for: node.positionAfterSkippingLeadingTrivia)
             let declaration = Fleet.Break.Declaration(holding: node)
@@ -295,6 +300,7 @@
                     file: file,
                     position: .init(line: start.line, column: start.column),
                     last: converter.location(for: node.endPositionBeforeTrailingTrivia).line,
+                    declared: declaration.map { lines(of: $0.node) },
                     change: change,
                     isPublic: declaration?.isPublic ?? false,
                     place: .init([file.description, declaration?.title ?? "", kind.spelled], code: [held, "\(ordinal)"]),

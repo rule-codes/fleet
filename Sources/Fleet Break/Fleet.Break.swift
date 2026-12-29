@@ -10,6 +10,7 @@
             package let file: Git::Git.Path
             package let position: Fleet.Coverage.Position
             package let last: Swift.Int
+            let declared: Swift.ClosedRange<Swift.Int>?
             package let change: Swift.String
             package let isPublic: Swift.Bool
             package let place: Fleet.Reason.Place
@@ -32,19 +33,29 @@
             return chosen
         }
 
-        package static func refused(_ output: Swift.String, root: Swift.String, breaks: [Swift.Int: Self]) -> Swift.Set<Swift.Int> {
-            var refused: Swift.Set<Swift.Int> = []
+        package typealias Refused = (named: Swift.Set<Swift.Int>, beside: Swift.Set<Swift.Int>)
+
+        package static func refused(_ output: Swift.String, root: Swift.String, breaks: [Swift.Int: Self]) -> Refused {
+            var refused: Refused = ([], [])
             for line in Fleet.Coverage.State.plain(output).split(separator: "\n") {
                 guard let error = line.firstRange(of: ": error: ") else { continue }
                 let before = line[..<error.lowerBound]
                 guard let start = before.firstRange(of: root + "/") else { continue }
                 let place = before[start.upperBound...].split(separator: ":")
                 guard place.count >= 2, let number = Swift.Int(place[1]) else { continue }
-                let earlier = breaks.filter { $0.value.file.description == place[0] && $0.value.position.line <= number }
+                let own = breaks.filter { $0.value.file.description == place[0] }
+                let earlier = own.filter { $0.value.position.line <= number }
                 let holding = earlier.filter { number <= $0.value.last }
+                let around = own.filter { $0.value.declared?.contains(number) == true }
+                let isLong = line[error.upperBound...].contains("unable to type-check this expression in reasonable time")
+                if !around.isEmpty, isLong || holding.isEmpty && !around.contains(where: { $0.value.position.line <= number }) {
+                    refused.beside.formUnion(around.keys)
+                    continue
+                }
                 guard let nearest = (holding.isEmpty ? earlier : holding).max(by: { $0.value.position < $1.value.position }) else { continue }
-                refused.insert(nearest.key)
+                refused.named.insert(nearest.key)
             }
+            refused.beside.subtract(refused.named)
             return refused
         }
     }

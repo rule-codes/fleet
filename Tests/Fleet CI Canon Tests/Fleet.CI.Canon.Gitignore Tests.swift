@@ -167,7 +167,7 @@
 
             @Test func `a leaf is a folder with a name before its suffix`() {
                 typealias Nested = Fleet.CI.Canon.Gitignore.Nested
-                #expect(["a-app", "a-server", "a-film", "a-cli"].allSatisfy(Nested.isLeaf))
+                #expect(["a-app", "a-server", "a-film", "a-cli", "a-web"].allSatisfy(Nested.isLeaf))
                 #expect(!["-app", "app", "a-apps", "a", ""].contains(where: Nested.isLeaf))
             }
 

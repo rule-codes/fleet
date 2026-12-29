@@ -300,6 +300,24 @@
             }
 
             @Test
+            func `a repository that asks for a trait another does not declare is red, and the others are built`() async throws {
+                let fleet = try Repositories.made()
+                try fleet.package("alpha")
+                try fleet.package("beta", taking: [Repositories.address("alpha")])
+                try fleet.package("gamma")
+                let error = "Trait 'XML' enabled by package 'alpha' (alpha) is not declared by package 'gamma' (gamma)."
+                try await fleet.swift(resolve: "[ -d packages/alpha ] && { echo \"error: \(error)\"; exit 1; }", "exit 0")
+                _ = try await fleet.stage.run("compose", "alpha", "beta", "gamma", "--build", exit: 1)
+                #expect(
+                    try fleet.results == [
+                        "alpha red: it asks for a trait that is not there: \(error)",
+                        "beta notbuilt: it depends on alpha, which asks for a trait that is not there",
+                        "gamma green: it builds; its tests were not run",
+                    ]
+                )
+            }
+
+            @Test
             func `a repository is asked for its own error at the versions the composition takes, not at those it pins`() async throws {
                 let fleet = try Repositories.made()
                 let product = #".target(name: "Alpha", dependencies: [.product(name: "Bench", package: "bench")])"#

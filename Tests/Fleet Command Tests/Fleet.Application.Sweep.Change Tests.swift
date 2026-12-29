@@ -238,6 +238,69 @@
             #expect(lists.before.versions.isEmpty)
         }
 
+        @Test(.timeLimit(.minutes(5)))
+        func `a dependent that asks for a trait the change adds is a row of both lists, with the versions of what it takes from outside`() async throws {
+            let work = try Listings.folder()
+            defer { Fleet.Application.Sweep.remove(work) }
+            typealias Outside = Fleet.Application.Sweep.Outside.Test
+            typealias Pinned = `Fleet.Application.Sweep.Pinned Tests`
+            let origin = "\(work)/origin/rule-codes"
+            func fleet(_ name: Swift.String, traits: Swift.String = "") -> Swift.String {
+                ".package(url: \"https://github.com/rule-codes/\(name)\", branch: \"main\"\(traits))"
+            }
+            try await Outside.release("1.0.0", of: "log", in: "\(work)/origin/acme")
+            let before = try await Outside.package("leaf", taking: [], in: origin)
+            let manifest = "\(origin)/leaf/Package.swift"
+            let text = try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(manifest))
+            let traited = text.replacing("dependencies: [],\n", with: "traits: [\"XML\"], dependencies: [],\n")
+            #expect(traited != text)
+            try Fleet.Application.Compose.write(traited, at: manifest)
+            let after = try await Pinned.commit(in: "\(origin)/leaf")
+            let asking = try await Outside.package(
+                "asking",
+                taking: [fleet("leaf", traits: ", traits: [\"XML\"]"), ".package(url: \"file://\(work)/origin/acme/log\", from: \"1.0.0\")"],
+                in: origin
+            )
+            let above = try await Outside.package("above", taking: [fleet("asking")], in: origin)
+            let plain = try await Outside.package("plain", taking: [fleet("leaf")], in: origin)
+            let heads = [("above", above), ("asking", asking), ("leaf", after), ("plain", plain)]
+            try Fleet.Application.Compose.write(
+                Fleet.Application.Sweep.Heads.text(heads.map { .init(name: $0.0, owner: "rule-codes", sha: $0.1) }),
+                at: "\(work)/heads.json"
+            )
+            try Fleet.Application.Compose.write(
+                #"[{"name": "above", "deps": ["asking"]}, {"name": "asking", "deps": ["leaf"]}, {"name": "leaf"}, {"name": "plain", "deps": ["leaf"]}]"#,
+                at: "\(work)/graph.json"
+            )
+            var command = Fleet.Application.Sweep.Change()
+            command.repository = "leaf"
+            command.before = before
+            command.after = after
+            command.work = work
+            command.fleet = "\(work)/fleet"
+            let lists = try #require(try await command.lists(site: "\(work)/origin"))
+            for list in [lists.before, lists.after] {
+                #expect(list.rows.sorted() == ["above", "asking", "plain"])
+                #expect(list.versions.keys.sorted() == ["acme/log"])
+            }
+            #expect(try lists.before.changes(to: lists.after).map(\.after.name) == ["leaf"])
+        }
+
+        @Test
+        func `a changed repository that asks for a trait itself leaves nothing out`() {
+            typealias Compose = Fleet.Application.Compose.Test
+            let members = [Compose.member("leaf"), Compose.member("app", depending: ["leaf"]), Compose.member("side")]
+            func fitting(_ name: Swift.String, keeping names: Swift.Set<Swift.String>) -> [Swift.String]? {
+                let text = "error: Trait 'XML' enabled by package '\(name)' (\(name)) is not declared by package 'core' (core)."
+                return Fleet.Application.Sweep.Change.fitting(members, after: text, keeping: names)?.map { "\($0.name)" }
+            }
+            #expect(fitting("leaf", keeping: ["leaf"]) == nil)
+            #expect(fitting("leaf", keeping: ["app"]) == nil)
+            #expect(fitting("app", keeping: ["leaf"]) == ["leaf", "side"])
+            #expect(fitting("leaf", keeping: ["side"]) == ["side"])
+            #expect(fitting("other", keeping: ["leaf"]) == nil)
+        }
+
         @Test
         func `a package from outside held by its commit is listed, and one held by a branch or of the fleet is refused`() throws {
             let commit = Swift.String(repeating: "a", count: 40)

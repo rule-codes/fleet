@@ -725,6 +725,7 @@
             #expect(try Fleet.Readme.Offer(currency: .init("EUR"), yearly: []).price == nil)
             #expect(throws: Fleet.Error.self) { try Fleet.Readme.Offer(json: #"{"tiers": []}"#) }
             #expect(throws: Fleet.Error.self) { try Fleet.Readme.Offer(json: "not json") }
+            #expect(throws: Fleet.Error.self) { try Fleet.Readme.Offer(json: #"{"currency": "euro", "tiers": []}"#) }
         }
 
         @Test
@@ -875,7 +876,7 @@
                 "rule-codes/time": "davedelong/time Time DaveTime",
             ]
             let carried = try Fleet.Readme.Clash.carried(by: .init(owner: "rule-codes", name: "a"), takes: takes) { stated[$0] }
-            #expect(carried == [.init(other: "pointfreeco/swift-tagged", module: "Tagged", alias: .theirs("PointFreeTagged"))])
+            #expect(carried == [.init(other: .init(owner: "pointfreeco", name: "swift-tagged"), module: "Tagged", alias: .theirs("PointFreeTagged"))])
             #expect(try Self.readme(of: .init(owner: "rule-codes", name: "a"), carried: carried).contains(#"package: "swift-tagged""#))
         }
 
@@ -1039,6 +1040,8 @@
                     .init(clauses: [.section("3")], reason: "another package", detail: "owner/media"),
                     .init(clauses: [.rule("ALPHA"), .rule("DIGIT")], reason: "obsolete", detail: "Nobody writes them."),
                     .init(clauses: [.section("4")], reason: "not done yet", detail: "owner/Issues#7"),
+                    .init(clauses: [.section("5")], reason: "not done yet", detail: "one day"),
+                    .init(clauses: [.section("6")], reason: "too hard"),
                 ]
             )
             let written = """
@@ -1048,6 +1051,8 @@
                 - Section 3: in another package: owner/media
                 - The rules `ALPHA` and `DIGIT`: obsolete. Nobody writes them.
                 - Section 4: not done yet, [owner/Issues#7](https://github.com/owner/Issues/issues/7)
+                - Section 5: not done yet, one day
+                - Section 6: too hard
                 """
             let readme = Self.render(standard, existing: "# clock\n\n" + Self.leftOut + "\n\n" + Self.notice + "\n")
             #expect(readme.hasSuffix("\n\n" + written + "\n\n" + Self.notice + "\n"))

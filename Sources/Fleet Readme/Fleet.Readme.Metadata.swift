@@ -14,24 +14,20 @@
         package static let path: Git.Path = ".github/metadata.yaml"
 
         package init(yaml text: Swift.String) {
-            let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map { $0.filter { $0 != "\r" } }
+            var lines = Swift.ArraySlice(text.split(separator: "\n", omittingEmptySubsequences: false).map { $0.filter { $0 != "\r" } })
             var values: [Swift.String: Swift.String] = [:]
-            var index = 0
-            while index < lines.count {
-                let line = lines[index]
-                index += 1
+            while let line = lines.popFirst() {
                 guard let first = line.first, first != " ", first != "#", first != "-", let colon = line.firstIndex(of: ":")
                 else { continue }
                 let key = Self.trimmed(line[..<colon])
                 let rest = Swift.String(line[line.index(after: colon)...].drop { $0 == " " })
                 if rest.hasPrefix(">") || rest.hasPrefix("|") {
                     var block: [Swift.Substring] = []
-                    while index < lines.count, lines[index].first == " " || lines[index].isEmpty {
-                        block.append(lines[index].drop { $0 == " " })
-                        index += 1
+                    while let next = lines.first, next.first == " " || next.isEmpty {
+                        block.append(next.drop { $0 == " " })
+                        lines = lines.dropFirst()
                     }
-                    while block.last?.isEmpty == true { block.removeLast() }
-                    values[key] = block.joined(separator: rest.hasPrefix(">") ? " " : "\n")
+                    values[key] = block.trimmingSuffix(while: \.isEmpty).joined(separator: rest.hasPrefix(">") ? " " : "\n")
                 } else {
                     values[key] = Self.scalar(rest)
                 }
@@ -100,9 +96,7 @@
         }
 
         static func trimmed(_ text: Swift.Substring) -> Swift.String {
-            var end = text.endIndex
-            while end > text.startIndex, text[text.index(before: end)] == " " { end = text.index(before: end) }
-            return Swift.String(text[..<end])
+            Swift.String(text.trimmingSuffix { $0 == " " })
         }
     }
 #endif

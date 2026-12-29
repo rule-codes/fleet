@@ -59,6 +59,25 @@
             #expect(throws: Fleet.Error.self) { try Fleet.Reason.list(parsing: "[\(entry)]") }
         }
 
+        @Test func `reasons that are no JSON, or no list, are refused`() {
+            #expect(throws: Fleet.Error.configuration("the reasons are no JSON array")) { try Fleet.Reason.list(parsing: "{}") }
+            #expect(throws: Fleet.Error.self) { try Fleet.Reason.list(parsing: "no json") }
+        }
+
+        @Test func `two judgements joined count the reasons of both`() throws {
+            let other = Fleet.Reason.Place(["B.swift", "g"], code: ["c"])
+            let joined = Fleet.Reason.Judged([try Self.reason()], at: [Self.place]).joined(.init([try Self.reason(other)], at: []))
+            #expect(joined.reason(at: Self.place) == (try Self.reason()))
+            #expect(joined.fault(at: other) == .changed)
+            #expect(joined.said(at: other) == "a reason that does not count: its code changed or is gone")
+            #expect(joined.summary == "reasons that count: 1; that do not: 1 (1: its code changed or is gone)")
+        }
+
+        @Test func `the digest of a place is the first 16 digits of the SHA-256 of its code`() {
+            #expect(Fleet.Reason.Place(["A"], code: ["abc"]).digest.description == "ba7816bf8f01cfea")
+            #expect(Fleet.Reason.Place(["A"], code: ["a", "b"]).digest != Fleet.Reason.Place(["A"], code: ["ab"]).digest)
+        }
+
         @Test func `each claim belongs to one command`() {
             let all = [
                 Fleet.Reason.Claim.traps, Fleet.Reason.Claim.waivers, Fleet.Reason.Claim.breaks, Fleet.Reason.Claim.conformances, Fleet.Reason.Claim.allocations,

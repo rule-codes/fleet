@@ -26,16 +26,18 @@
         init(finished text: Swift.String, of fork: Fleet.Readme.Fork) {
             let (head, original) = Self.parted(text)
             self.original = original
-            var sections: [(title: Swift.String?, lines: [Swift.Substring])] = [(nil, [])]
+            var sections: [(title: Swift.String?, lines: [Swift.Substring])] = []
+            var open: (title: Swift.String?, lines: [Swift.Substring]) = (nil, [])
             var fence = Fleet.Readme.Fence()
             for line in head.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
                 if !fence.holds(line), line.hasPrefix("## ") {
-                    sections.append((Swift.String(line.trimmingSuffix(while: \.isWhitespace)), [line]))
+                    sections.append(open)
+                    open = (Swift.String(line.trimmingSuffix(while: \.isWhitespace)), [line])
                 } else {
-                    sections[sections.endIndex - 1].lines.append(line)
+                    open.lines.append(line)
                 }
             }
-            for (title, lines) in sections {
+            for (title, lines) in sections + [open] {
                 switch title {
                 case nil:
                     add(Self.introduction(lines, of: fork))
@@ -80,9 +82,7 @@
         }
 
         private static func block(_ lines: [Swift.Substring]) -> Swift.String {
-            var kept = lines.drop { $0.allSatisfy(\.isWhitespace) }
-            while kept.last?.allSatisfy(\.isWhitespace) == true { kept.removeLast() }
-            return kept.joined(separator: "\n")
+            lines.drop { $0.allSatisfy(\.isWhitespace) }.trimmingSuffix { $0.allSatisfy(\.isWhitespace) }.joined(separator: "\n")
         }
 
         private static func introduction(_ lines: [Swift.Substring], of fork: Fleet.Readme.Fork) -> [Swift.Substring] {
@@ -95,15 +95,14 @@
         }
 
         private static func attribution(_ lines: Swift.ArraySlice<Swift.Substring>) -> [Swift.Substring] {
-            var rest = lines.filter { !Fleet.Readme.Fork.isLicence($0) }.drop { $0.allSatisfy(\.isWhitespace) }
+            let rest = lines.filter { !Fleet.Readme.Fork.isLicence($0) }.drop { $0.allSatisfy(\.isWhitespace) }
             guard var line = rest.first else { return [] }
             for said in [
                 "This package's own code is under AGPL 3.0 only, in `LICENSE`.", "rule.codes sells a commercial licence for it at https://rule.codes.",
             ] where line.hasPrefix(said) {
                 line = line.dropFirst(said.count).drop { $0 == " " }
             }
-            rest[rest.startIndex] = line
-            return Swift.Array(rest)
+            return [line] + rest.dropFirst()
         }
     }
 #endif

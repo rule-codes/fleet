@@ -10,12 +10,12 @@
                 case unknown
             }
 
-            package let other: Swift.String
+            package let other: Fleet.Repository.Slug
             package let module: Swift.String?
             package let alias: Alias
             package let product: Package::Package.Product.Name?
 
-            package init(other: Swift.String, module: Swift.String?, alias: Alias, product: Package::Package.Product.Name? = nil) {
+            package init(other: Fleet.Repository.Slug, module: Swift.String?, alias: Alias, product: Package::Package.Product.Name? = nil) {
                 self.other = other
                 self.module = module
                 self.alias = alias
@@ -30,17 +30,25 @@
         static let shared: Swift.String = "Module "
 
         package init?(_ entry: Swift.Substring) {
-            let words = entry.split(separator: " ")
-            guard words.count == 3 || words.count == 4, words[0].split(separator: "/").count == 2 else { return nil }
+            var words = Swift.ArraySlice(entry.split(separator: " "))
+            guard let address = words.popFirst(), let other = Fleet.Repository.Slug(address), let module = words.popFirst(), let name = words.popFirst()
+            else { return nil }
+            let product = words.popFirst()
+            guard words.isEmpty else { return nil }
             let alias: Alias =
-                if words[2] == "-" {
+                if name == "-" {
                     .unknown
-                } else if words[2].hasPrefix("ours:") {
-                    .ours(Swift.String(words[2].dropFirst(5)))
+                } else if name.hasPrefix("ours:") {
+                    .ours(Swift.String(name.dropFirst(5)))
                 } else {
-                    .theirs(Swift.String(words[2]))
+                    .theirs(Swift.String(name))
                 }
-            self.init(other: Swift.String(words[0]), module: words[1] == "-" ? nil : Swift.String(words[1]), alias: alias, product: words.count == 4 ? .init(_unchecked: Swift.String(words[3])) : nil)
+            self.init(
+                other: other,
+                module: module == "-" ? nil : Swift.String(module),
+                alias: alias,
+                product: product.map { .init(_unchecked: Swift.String($0)) }
+            )
         }
 
         package static func stated(_ text: Swift.String?, of repository: Fleet.Repository.Slug) throws(Fleet.Error) -> [Self] {
@@ -55,7 +63,7 @@
         }
 
         package var package: Swift.String {
-            other.split(separator: "/").last.map(Swift.String.init) ?? other
+            other.name
         }
 
         package func shares(packageNameOf repository: Fleet.Repository.Slug) -> Swift.Bool {
@@ -77,7 +85,8 @@
                 let clashes = try Self.stated(stated(beneath), of: below)
                 carried.formUnion(clashes.filter { !$0.shares(packageNameOf: below) })
             }
-            return carried.sorted { ($0.module ?? "", $0.other) < ($1.module ?? "", $1.other) }
+            func order(_ clash: Self) -> (Swift.String, Swift.String) { (clash.module ?? "", clash.other.description) }
+            return carried.sorted { order($0) < order($1) }
         }
     }
 #endif

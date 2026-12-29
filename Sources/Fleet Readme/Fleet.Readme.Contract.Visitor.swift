@@ -25,19 +25,19 @@
                 return .visitChildren
             }
 
-            override func visitPost(_ node: ExtensionDeclSyntax) { scope.removeLast() }
+            override func visitPost(_ node: ExtensionDeclSyntax) { _ = scope.popLast() }
 
             override func visit(_ node: EnumDeclSyntax) -> SyntaxVisitorContinueKind {
                 scope.append(Self.spelled(node.name.text))
                 return .visitChildren
             }
 
-            override func visitPost(_ node: EnumDeclSyntax) { scope.removeLast() }
+            override func visitPost(_ node: EnumDeclSyntax) { _ = scope.popLast() }
 
             override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
                 scope.append(Self.spelled(node.name.text))
                 let marked = node.attributes.contains { element in
-                    element.as(AttributeSyntax.self).map { Self.spelled($0.attributeName.trimmedDescription) == "Interface" } ?? false
+                    element.as(AttributeSyntax.self).map { Self.spelled($0.attributeName.trimmedDescription) } == "Interface"
                 }
                 if marked {
                     let functions = node.memberBlock.members
@@ -51,7 +51,7 @@
                 return .visitChildren
             }
 
-            override func visitPost(_ node: StructDeclSyntax) { scope.removeLast() }
+            override func visitPost(_ node: StructDeclSyntax) { _ = scope.popLast() }
 
             override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
                 guard node.modifiers.contains(where: { $0.name.tokenKind == .keyword(.static) }),
@@ -74,12 +74,11 @@
             }
 
             static func requirements(_ functions: [FunctionDeclSyntax]) -> [Requirement] {
-                let overloads = Swift.Dictionary(grouping: functions, by: { spelled($0.name.text) })
                 return functions.map { function in
                     let parameters = function.signature.parameterClause.parameters
                     let name = spelled(function.name.text)
                     let labels = parameters.map { "\($0.firstName.text):" }.joined()
-                    let variant = variant(of: function, among: overloads[name] ?? [])
+                    let variant = variant(of: function, among: functions.filter { spelled($0.name.text) == name })
                     let stem = name == "callAsFunction" ? (variant.isEmpty ? "Run" : "") : capitalized(name)
                     return Requirement(
                         name: "\(name)(\(labels))",
@@ -92,10 +91,13 @@
             static func variant(of function: FunctionDeclSyntax, among overloads: [FunctionDeclSyntax]) -> Swift.String {
                 let labels = labels(of: function)
                 guard overloads.count > 1, !labels.isEmpty else { return "" }
-                let told = labels.indices.first { last in
-                    overloads.count { Self.labels(of: $0).prefix(last + 1) == labels.prefix(last + 1) } == 1
+                let others = overloads.map(Self.labels)
+                var told: [Swift.String] = []
+                for label in labels {
+                    told.append(label)
+                    if others.count(where: { $0.starts(with: told) }) == 1 { break }
                 }
-                return labels.prefix((told ?? labels.endIndex - 1) + 1).map(capitalized).joined()
+                return told.map(capitalized).joined()
             }
 
             static func labels(of function: FunctionDeclSyntax) -> [Swift.String] {
@@ -182,18 +184,19 @@
             }
 
             static func unqualified(_ text: Swift.String) -> Swift.String {
-                unspecialized(text).replacing("HTTP::", with: "")
+                let name = unspecialized(text)
+                return name.hasPrefix("HTTP::") ? Swift.String(name.dropFirst(6)) : name
             }
 
             static func unspecialized(_ text: Swift.String) -> Swift.String {
                 var result = ""
-                var depth = 0
+                var opened: [Swift.Character] = []
                 for character in text {
                     if character == "<" {
-                        depth += 1
+                        opened.append(character)
                     } else if character == ">" {
-                        depth -= 1
-                    } else if depth == 0, character != " " {
+                        _ = opened.popLast()
+                    } else if opened.isEmpty, character != " " {
                         result.append(character)
                     }
                 }

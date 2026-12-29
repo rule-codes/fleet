@@ -1,6 +1,7 @@
 #if Command
     import Fleet
     import Fleet_Readme
+    import JSON
     import Testing
 
     @Suite struct `Fleet.Readme.Fork Tests` {
@@ -106,6 +107,8 @@
             #expect(sold == Self.generated.replacing(", which is not on sale yet", with: ", from €2,000 a year"))
             let unstated = try Fleet.Readme.Offer(json: #"{"currency":"EUR","tiers":[]}"#)
             #expect(Self.fork().render(offer: unstated, existing: sold) == Self.generated)
+            let priceless = try Fleet.Readme.Offer(json: #"{"currency":"EUR","selling":true,"tiers":[]}"#)
+            #expect(Self.fork().render(offer: priceless, existing: sold) == Self.fork().render(offer: nil, existing: sold))
             #expect(Self.fork().render(offer: nil, existing: sold) == Self.generated.replacing(", which is not on sale yet", with: ""))
         }
 
@@ -222,6 +225,66 @@
         @Test func `a licence file is known by its name, and the commercial licence is none of the original's`() {
             let names = ["LICENSE", "LICENSE.txt", "UNLICENSE", "NOTICE", "NOTICES.txt", "LICENSE-COMMERCIAL.md", "README.md", "CONTRIBUTORS.txt"]
             #expect(names.filter(Fork.Document.isNamed) == ["LICENSE", "LICENSE.txt", "UNLICENSE", "NOTICE", "NOTICES.txt"])
+        }
+
+        @Test func `a fork whose original states no licence names what its files say`() {
+            let original = Fork.Original(repository: .init(owner: "a", name: "b"))
+            let bare = Self.fork("a-b", of: original, nil, [("LICENSE", Self.agpl)]).render(offer: nil, existing: nil)
+            #expect(bare.contains("\n\nThe original is the work of a, and is available at the link above. rule.codes' own code"))
+            #expect(bare.hasSuffix("## License\n\n- rule.codes' own code: the AGPL 3.0 only (`LICENSE`), or the [commercial licence](https://rule.codes/licence).\n"))
+            let noticed = Self.fork("a-b", of: original, nil, [("LICENSE", Self.agpl), ("NOTICE", "By A.")]).render(offer: nil, existing: nil)
+            #expect(noticed.hasSuffix("\n- The original's code: its own licence (`NOTICE`).\n"))
+            let read = Self.fork("a-b", of: original, nil, [("LICENSE", Self.agpl), ("LICENSE-MIT", Self.mit)]).render(offer: nil, existing: nil)
+            #expect(read.contains("The original is the work of a, under the MIT licence, and"))
+        }
+
+        @Test func `an unfinished fork without files says only whose work it is`() {
+            let stated = Fork.Original(repository: .init(owner: "a", name: "b"))
+            #expect(
+                Self.fork("a-b", of: stated, nil, []).render(offer: nil, existing: nil) == """
+                    # a-b
+
+                    A fork of [a/b](https://github.com/a/b), not finished: its code is still the original's. Not affiliated with a.
+
+                    The original is the work of a, and is available at the link above. Take the original until this fork is finished.
+
+                    """
+            )
+            let moved = Fork.Original(repository: .init(owner: "a", name: "b"), isTransferred: true)
+            #expect(Self.fork("a-b", of: moved, nil, []).render(offer: nil, existing: nil).hasSuffix("\n\nThe original is the work of a.\n"))
+        }
+
+        @Test(arguments: [("Unlicense", "the Unlicense"), ("CC0", "CC0 1.0"), ("BSD", "the BSD licence")])
+        func `a licence is named as one says it`(licence: Swift.String, name: Swift.String) {
+            let fork = Self.fork(of: .init(repository: .init(owner: "jpsim", name: "Yams"), licence: licence))
+            #expect(fork.render(offer: nil, existing: nil).contains("The original is the work of jpsim, under \(name), and"))
+        }
+
+        @Test(arguments: [("1", "1.0.0"), ("1.2", "1.2.0"), ("1.2.3", "1.2.3")])
+        func `the version to replace is written with three numbers`(version: Swift.String, whole: Swift.String) {
+            #expect(Self.fork("jpsim-Yams", of: Self.fork().original, version).render(offer: nil, existing: nil).contains("from: \"\(whole)\")"))
+        }
+
+        @Test(arguments: ["1.2.3.4", "1.", "1.x", "main"])
+        func `a version that is no release gives no lines to replace`(_ version: Swift.String) {
+            #expect(!Self.fork("jpsim-Yams", of: Self.fork().original, version).render(offer: nil, existing: nil).contains(Fork.Page.swap))
+        }
+
+        @Test func `what the licence section held goes below the notice a README has`() {
+            let existing = "# jpsim-Yams\n\n## Notice\n\nBy A.\n\n## Licence\n\nAlso by B.\n\n## The original's README\nOld."
+            let written = Self.fork().render(offer: nil, existing: existing)
+            #expect(written.contains("\n\n## Notice\n\nBy A.\n\nAlso by B.\n\n## License\n"))
+            #expect(written.hasSuffix("\n\n## The original's README\n\nOld."))
+        }
+
+        @Test func `the record of a fork without an original counts no finding`() {
+            let empty = Fork.empty(.init(owner: "rule-forks", name: "x")).serialize()
+            #expect(
+                empty
+                    == #"{"package":"rule-forks/x","state":"empty","ground":"rule.codes' inventory names no original of this repository, so there is no README of a fork to generate","#
+                    + #""README-GENERATED":0,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-LEFT-OUT":0,"README-HANDWRITTEN":0}"#
+            )
+            #expect(Fork.Original.location(of: .init(owner: "a", name: "b")) == "repos/a/b")
         }
     }
 #endif

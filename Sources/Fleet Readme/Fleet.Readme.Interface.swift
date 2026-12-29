@@ -44,7 +44,7 @@
             }
             self.init(
                 sha: Git::Git.Object.ID(rawValue: Swift.String(document["head"] as JSON?) ?? ""),
-                modules: names.map { name in Module(name: name, symbols: grouped[name] ?? []) }
+                modules: names.compactMap { name in grouped[name].map { Module(name: name, symbols: $0) } }
             )
         }
 

@@ -6,9 +6,10 @@
             let page = page(of: existing)
             var blocks = ["# \(repository.name)"] + opening(offer: offer)
             if isFinished {
-                let start = blocks.count + (page.blocks.first?.hasPrefix("## ") == false ? 1 : 0)
-                blocks += page.blocks
-                if let swap, !page.blocks.contains(where: isNamed) { blocks.insert(swap, at: start) }
+                let introduction = page.blocks.prefix(1).filter { !$0.hasPrefix("## ") }
+                blocks += introduction
+                if let swap, !page.blocks.contains(where: isNamed) { blocks.append(swap) }
+                blocks += page.blocks.dropFirst(introduction.count)
                 blocks.append(licence(offer: offer))
             }
             guard let original = page.original else { return blocks.joined(separator: "\n\n") + "\n" }

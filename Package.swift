@@ -538,6 +538,37 @@ let package = Package(
             path: "Tests/Fleet Tests"
         ),
         .testTarget(
+            name: "Source Measurement Tests",
+            dependencies: [
+                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
+                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
+                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
+                .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
+                .target(name: "Fleet"),
+                .target(name: "Source Measurement"),
+            ]
+        ),
+        .testTarget(
+            name: "Source Profile Tests",
+            dependencies: [
+                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
+                .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
+                .target(name: "Fleet"),
+                .target(name: "Source Measurement"),
+                .target(name: "Source Profile"),
+            ]
+        ),
+        .testTarget(
+            name: "Source SwiftLint Tests",
+            dependencies: [
+                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
+                .target(name: "Fleet"),
+                .target(name: "Source Measurement"),
+                .target(name: "Source Profile"),
+                .target(name: "Source SwiftLint"),
+            ]
+        ),
+        .testTarget(
             name: "Source Report Tests",
             dependencies: [
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
@@ -933,6 +964,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Readme Tests",
             dependencies: [
+                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Laws"),
                 .product(name: "ISO 4217", package: "iso-4217", condition: .when(traits: ["Command"])),

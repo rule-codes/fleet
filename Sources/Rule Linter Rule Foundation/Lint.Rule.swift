@@ -41,7 +41,6 @@
     ) -> Swift::Bool {
         let filePath = file.portable
         let components = filePath.split(separator: "/", omittingEmptySubsequences: true)
-        guard components.count > 1 else { return false }
         return components.dropLast().contains {
             $0.hasSuffix(foundationIntegrationTargetSuffix) || $0 == foundationExtensionsTarget
         }
@@ -58,7 +57,6 @@
     private func foundationImportIsOutsideMainTarget(_ file: Path::Path) -> Swift::Bool {
         let filePath = file.portable
         let components = filePath.split(separator: "/", omittingEmptySubsequences: true)
-        guard components.count > 1 else { return false }
         return components.dropLast().contains { component in
             foundationImportNonMainTargetRoots.contains(Swift::String(component))
         }
@@ -80,7 +78,6 @@
     ]
 
     private func foundationImportIsFoundationModule(_ pathText: Swift::String) -> Swift::Bool {
-        let firstComponent = pathText.split(separator: ".").first.map(Swift::String.init) ?? pathText
-        return foundationModuleFamily.contains(firstComponent)
+        foundationModuleFamily.contains(Swift::String(pathText.prefix { $0 != "." }))
     }
 #endif

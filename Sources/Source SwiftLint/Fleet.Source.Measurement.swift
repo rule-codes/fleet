@@ -103,13 +103,8 @@
             guard let object = record.dictionary else {
                 throw .init(code: "malformed-output", detail: "finding must be an object")
             }
-            let expected: Swift.Set<Swift.String> = [
-                "character", "file", "line", "reason", "rule_id", "severity", "type",
-            ]
-            guard Swift.Set(object.keys) == expected else {
-                throw .init(code: "unconsumed-output", detail: "swiftlint finding keys differ")
-            }
-            guard let fileJSON = object["file"],
+            guard object.count == 7,
+                let fileJSON = object["file"],
                 let lineJSON = object["line"],
                 let characterJSON = object["character"],
                 let reasonJSON = object["reason"],
@@ -117,7 +112,7 @@
                 let severityJSON = object["severity"],
                 let typeJSON = object["type"]
             else {
-                throw .init(code: "unconsumed-output", detail: "swiftlint finding is incomplete")
+                throw .init(code: "unconsumed-output", detail: "swiftlint finding keys differ")
             }
             let file = try sourceSwiftLintString(fileJSON, field: "file")
             guard files.contains(file) else {
@@ -137,14 +132,9 @@
             guard line > 0 else {
                 throw .init(code: "finding-location", detail: "line must be positive")
             }
-            let column: Swift.Int
-            if characterJSON.isNull {
-                column = 1
-            } else {
-                column = try sourceSwiftLintInt(characterJSON, field: "character")
-                guard column > 0 else {
-                    throw .init(code: "finding-location", detail: "character must be positive or null")
-                }
+            let column = try characterJSON.isNull ? 1 : sourceSwiftLintInt(characterJSON, field: "character")
+            guard column > 0 else {
+                throw .init(code: "finding-location", detail: "character must be positive or null")
             }
             let severity: Diagnostic.Severity
             switch try sourceSwiftLintString(severityJSON, field: "severity") {
@@ -178,8 +168,8 @@
         findings.sort {
             let left = $0.diagnostic.location
             let right = $1.diagnostic.location
-            return (left.file.path?.string ?? left.file.id, left.line, left.column, $0.rule.token)
-                < (right.file.path?.string ?? right.file.id, right.line, right.column, $1.rule.token)
+            return (left.file.id, left.line, left.column, $0.rule.token)
+                < (right.file.id, right.line, right.column, $1.rule.token)
         }
 
         let expectedStatus: Swift.Int32 = findings.contains { $0.diagnostic.severity == .error } ? 2 : 0

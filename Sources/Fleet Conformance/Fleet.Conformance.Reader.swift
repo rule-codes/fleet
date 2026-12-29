@@ -131,6 +131,9 @@
             override func visit(_ node: SubscriptDeclSyntax) -> SyntaxVisitorContinueKind { member(node) }
             override func visit(_ node: ImportDeclSyntax) -> SyntaxVisitorContinueKind {
                 if node.path.trimmedDescription == "SwiftSyntax" { reading.importsSyntax = true }
+                if let module = node.path.first?.name.text, !Self.has(node.modifiers, ["private", "fileprivate", "internal", "package"]) {
+                    reading.modules[file, default: []].insert(module)
+                }
                 return .skipChildren
             }
 

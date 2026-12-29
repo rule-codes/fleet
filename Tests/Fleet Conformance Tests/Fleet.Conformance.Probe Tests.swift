@@ -5,6 +5,40 @@
     import Testing
 
     @Suite struct `Fleet.Conformance.Probe Tests` {
+        @Test func `a type in a namespace of a dependency is asked with what its file imports in public`() throws {
+            var reading = Fleet.Conformance.Reading(
+                """
+                public import HTTP
+                @_exported import struct IETF_RFC_9110.Field
+                internal import Byte
+                import Kit
+                extension HTTP.Client { public struct Whole {} }
+                """,
+                file: "HTTP.swift"
+            )
+            reading.merge(.init("import Text\npublic enum Space { public struct A {} }", file: "Space.swift"))
+            #expect(reading.outside == ["HTTP", "IETF_RFC_9110", "Kit"])
+            let subject = try #require(reading.resolved.first)
+            let type = try #require(reading.expression(of: subject, module: "Kit"))
+            let probe = Fleet.Conformance.Probe(imports: ["Kit"], outside: reading.outside, questions: [.init(subject: subject, conformance: .sendable, type: type)])
+            #expect(
+                probe.text.hasPrefix(
+                    """
+                    import Kit
+                    #if canImport(HTTP)
+                    import HTTP
+                    #endif
+                    #if canImport(IETF_RFC_9110)
+                    import IETF_RFC_9110
+                    #endif
+
+                    func ask
+                    """
+                )
+            )
+            #expect(probe.text.contains("ask(sendable: HTTP.Client.Whole.self)"))
+        }
+
         @Test func `the probe is one file that asks every question of the compiler`() throws {
             let subjects = Fleet.Conformance.Reading("public struct A {}\n#if os(Linux)\npublic struct B {}\n#endif", file: "A.swift").resolved
             let (plain, hosted) = (try #require(subjects.first), try #require(subjects.last))

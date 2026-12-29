@@ -21,6 +21,7 @@
             package var protocols: Swift.Set<Swift.String> = []
             package var borrowed: [Swift.String: [Swift.String]?] = [:]
             package var conformers: [Fleet.Conformance.Conformer] = []
+            package var modules: [Path::Path: Swift.Set<Swift.String>] = [:]
         }
     }
 
@@ -67,6 +68,14 @@
             marked.merge(other.marked) { $0.union($1) }
             equated.formUnion(other.equated)
             protocols.formUnion(other.protocols)
+            modules.merge(other.modules) { $0.union($1) }
+        }
+
+        package var outside: Swift.Set<Swift.String> {
+            resolved.reduce(into: []) { outside, subject in
+                guard let root = Fleet.Conformance.path(subject.name).first, shapes[root.key] == nil else { return }
+                outside.formUnion(modules[subject.file] ?? [])
+            }
         }
 
         package var resolved: [Fleet.Conformance.Subject] {

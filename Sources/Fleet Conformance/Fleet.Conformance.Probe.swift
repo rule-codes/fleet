@@ -6,8 +6,9 @@
             package let text: Swift.String
             package let lines: [Swift.Int: Question]
 
-            package init(imports: [Swift.String], questions: [Question]) {
+            package init(imports: [Swift.String], outside: Swift.Set<Swift.String> = [], questions: [Question]) {
                 var text: [Swift.String] = imports.sorted().map { "import \($0)" }
+                for module in outside.subtracting(imports).sorted() { text += ["#if canImport(\(module))", "import \(module)", "#endif"] }
                 text += [
                     "",
                     "func ask<T: Swift.Sendable & ~Swift.Copyable & ~Swift.Escapable>(sendable: T.Type) {}",

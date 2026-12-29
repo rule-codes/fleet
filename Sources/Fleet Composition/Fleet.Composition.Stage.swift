@@ -17,11 +17,14 @@
     extension Fleet.Composition {
         package var stages: [Stage] {
             let named = members.reduce(into: [:]) { $0[$1.name] = $1 }
-            var left = Self.layers(of: members).joined().compactMap { named[$0] }.filter(\.hasSources)[...]
             var stages: [Stage] = []
-            while left.count > Stage.most {
-                stages.append(.init(target: .init(_unchecked: "Composed Stage \(stages.count + 1)"), members: .init(left.prefix(Stage.most))))
-                left = left.dropFirst(Stage.most)
+            var next: [Member] = []
+            for member in Self.layers(of: members).joined().compactMap({ named[$0] }) where member.hasSources {
+                if next.count == Stage.most {
+                    stages.append(.init(target: .init(_unchecked: "Composed Stage \(stages.count + 1)"), members: next))
+                    next = []
+                }
+                next.append(member)
             }
             return stages
         }

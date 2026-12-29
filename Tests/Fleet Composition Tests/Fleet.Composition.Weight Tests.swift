@@ -32,6 +32,13 @@
             #expect(weights == [.init(module: "Lens", milliseconds: 1555), .init(module: "Lens_Tests", milliseconds: 200)])
         }
 
+        @Test func `a time that is no number of milliseconds, and a program that names no module, have no weight`() {
+            let weights = Fleet.Composition.Weight.all(in: [
+                Self.process("Endless", user: "1.0e+300", sys: "0"), Self.process("", user: "1.0", sys: "0"), "[]", Self.process("Lens", user: "1.0", sys: "0"),
+            ])
+            #expect(weights == [.init(module: "Lens", milliseconds: 1000)])
+        }
+
         @Test func `a member has the weights of its own modules`() throws {
             let member = `Fleet.Composition Tests`.optics()
             let composition = try Fleet.Composition([member])

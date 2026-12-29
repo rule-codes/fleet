@@ -19,43 +19,34 @@
                 prefix: Swift.String
             ) {
                 let ordered = nodes.sorted { $0.name < $1.name }
-                var by: [Swift.String: Node] = [:]
-                for node in ordered { by[node.name] = node }
-                let division = Division(nodes: by)
-                var closures: [Swift.String: Swift.Set<Swift.String>] = [:]
-                for node in ordered { closures[node.name] = division.closure(of: node.name) }
-                func weight(_ names: Swift.Set<Swift.String>) -> Swift.Int { division.weight(of: names) }
-                func alone(_ name: Swift.String) -> Swift.Bool {
-                    heavy.contains(name) || late.contains(name) && weight(closures[name] ?? []) > budget
+                let division = Division(nodes: .init(ordered.map { ($0.name, $0) }, uniquingKeysWith: { _, later in later }))
+                let candidates = ordered.map { Candidate(node: $0, closure: division.closure(of: $0.name)) }
+                func alone(_ candidate: Candidate) -> Swift.Bool {
+                    heavy.contains(candidate.name) || late.contains(candidate.name) && division.weight(of: candidate.closure) > budget
                 }
                 var parts: [Part] = []
-                let grouped = Dictionary(grouping: ordered.filter { tested?.contains($0.name) ?? true }) { node in
-                    division.outside(closures[node.name] ?? []).isEmpty ? Self.group(of: node.kind) : 3
+                let grouped = Dictionary(grouping: candidates.filter { tested?.contains($0.name) ?? true }) { candidate in
+                    division.outside(candidate.closure).isEmpty ? Self.group(of: candidate.node.kind) : 3
                 }
-                for group in 0..<4 {
-                    var rest = (grouped[group] ?? []).map(\.name)
-                    while !rest.isEmpty {
-                        var seed = rest[0]
-                        for name in rest where weight(closures[name] ?? []) > weight(closures[seed] ?? []) { seed = name }
-                        rest.removeAll { $0 == seed }
-                        var chosen = [seed]
-                        var set = closures[seed] ?? []
-                        var total = weight(set)
+                for (group, held) in grouped.sorted(by: { $0.key < $1.key }) {
+                    var rest = held
+                    while let seed = rest.max(by: { division.weight(of: $0.closure) < division.weight(of: $1.closure) }) {
+                        rest.removeAll { $0.name == seed.name }
+                        var chosen = [seed.name]
+                        var set = seed.closure
+                        var total = division.weight(of: set)
                         let cap = Swift.max(budget, total)
                         let limit = alone(seed) ? 1 : total > budget ? Swift.min(most, Self.oversized) : most
                         while chosen.count < limit {
-                            let fitting = rest.filter { !alone($0) && (group != 3 || !division.clash(closures[$0] ?? [], set)) }
-                            guard var next = fitting.first else { break }
-                            var cost = weight((closures[next] ?? []).subtracting(set))
-                            for name in fitting.dropFirst() {
-                                let added = weight((closures[name] ?? []).subtracting(set))
-                                if added < cost { (next, cost) = (name, added) }
-                            }
-                            guard total + cost <= cap else { break }
-                            rest.removeAll { $0 == next }
-                            chosen.append(next)
-                            set.formUnion(closures[next] ?? [])
-                            total += cost
+                            let fitting = rest.filter { !alone($0) && (group != 3 || !division.clash($0.closure, set)) }
+                                .map { (candidate: $0, cost: division.weight(of: $0.closure.subtracting(set))) }
+                            guard let next = fitting.min(by: { $0.cost < $1.cost }) else { break }
+                            let sum = Division.sum(total, next.cost)
+                            guard sum <= cap else { break }
+                            rest.removeAll { $0.name == next.candidate.name }
+                            chosen.append(next.candidate.name)
+                            set.formUnion(next.candidate.closure)
+                            total = sum
                         }
                         parts.append(
                             .init(id: "\(prefix)-\(parts.count + 1)", tested: chosen.sorted(), members: set.sorted(), files: total)

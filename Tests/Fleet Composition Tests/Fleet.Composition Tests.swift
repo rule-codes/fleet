@@ -188,6 +188,10 @@
                 """
             #expect(Fleet.Composition.minimum(inBuildCommands: shown) == .init(major: 14, minor: 0))
             #expect(Fleet.Composition.minimum(inBuildCommands: "platform IOS\nminos 17.0\n") == nil)
+            #expect(Fleet.Composition.minimum(inBuildCommands: "platform MACOS\nminos 27\n") == .init(major: 27, minor: 0))
+            #expect(Fleet.Composition.minimum(inBuildCommands: "platform MACOS\nminos 14.4.1\n") == .init(major: 14, minor: 4))
+            #expect(Fleet.Composition.minimum(inBuildCommands: "platform MACOS\nminos 14.x\n") == .init(major: 14, minor: 0))
+            #expect(Fleet.Composition.minimum(inBuildCommands: "platform MACOS\nminos x\n") == nil)
         }
 
         @Test func `the checkout's files are linked, but not its manifest or what SwiftPM and Git keep`() {
@@ -686,6 +690,25 @@
             let new = `Fleet.Composition Tests`.prisms(tools: .init(major: 5, minor: 10))
             #expect(Fleet.Composition.raised("// swift-tools-version:5.1\n", of: old) == "// swift-tools-version:5.1\n")
             #expect(Fleet.Composition.raised("// swift-tools-version:5.10\n", of: new) == "// swift-tools-version:5.10\n")
+            let oldest = `Fleet.Composition Tests`.prisms(tools: Fleet.Composition.oldest)
+            #expect(Fleet.Composition.raised("//swift-tools-version:5.9\n", of: oldest) == "//swift-tools-version:5.9\n")
+        }
+
+        @Test func `a version line is raised in each form SwiftPM reads, and what follows it stays`() {
+            let old = `Fleet.Composition Tests`.prisms(tools: .init(major: 5, minor: 1))
+            for (line, raised) in [
+                ("//swift-tools-version : 5.1.3\nimport", "// swift-tools-version: 5.9\nimport"),
+                ("//  swift-tools-version:5.1;(experimental)\n", "// swift-tools-version: 5.9;(experimental)\n"),
+                ("// swift-tools-version:5.1.\n", "// swift-tools-version: 5.9.\n"),
+            ] {
+                #expect(Fleet.Composition.raised(line, of: old) == raised)
+            }
+            for kept in [
+                "swift-tools-version:5.1", "// swift-tools:5.1", "// swift-tools-version 5.1", "// swift-tools-version:5", "// swift-tools-version:5.", "// swift-tools-version:.1",
+                "// swift-tools-version:5.2",
+            ] {
+                #expect(Fleet.Composition.raised(kept, of: old) == kept)
+            }
         }
 
         @Test func `with deprecations as warnings, each target of a member gets the setting last`() throws {

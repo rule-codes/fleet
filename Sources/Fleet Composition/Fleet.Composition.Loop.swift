@@ -21,14 +21,16 @@
     extension Fleet.Composition {
         package static func loops(among members: [Fleet.Composition.Member]) -> [Loop] {
             let graph = Graph(members)
-            return graph.components().filter { $0.count > 1 }.map { component in
+            let looped = graph.components().filter { $0.count > 1 }.compactMap { component in
                 let names = component.sorted()
-                return Loop(
+                return names.first.map { (first: $0, names: names) }
+            }
+            return looped.sorted { $0.first < $1.first }.map { first, names in
+                Loop(
                     members: names.map { Package.Name(_unchecked: $0) },
-                    cycle: graph.cycle(through: names[0], within: Swift.Set(names)).map { Package.Name(_unchecked: $0) }
+                    cycle: graph.cycle(through: first, within: Swift.Set(names)).map { Package.Name(_unchecked: $0) }
                 )
             }
-            .sorted { "\($0.members[0])" < "\($1.members[0])" }
         }
     }
 #endif

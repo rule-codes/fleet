@@ -20,10 +20,8 @@
                 testing: Version.Tools? = nil
             ) throws(Fleet.Error) {
                 var ordered = members.sorted { "\($0.name)" < "\($1.name)" }
-                for index in ordered.indices.dropFirst() where ordered[index - 1].name == ordered[index].name {
-                    throw .configuration(
-                        "two checkouts are named \(ordered[index].name): \(ordered[index - 1].checkout.path) and \(ordered[index].checkout.path)"
-                    )
+                for (earlier, later) in zip(ordered, ordered.dropFirst()) where earlier.name == later.name {
+                    throw .configuration("two checkouts are named \(later.name): \(earlier.checkout.path) and \(later.checkout.path)")
                 }
                 var departures: [Departure] = []
                 for member in ordered where member.manifest.targets.isEmpty {
@@ -228,10 +226,29 @@
         package static func raised(_ manifest: Swift.String, of member: Member) -> Swift.String {
             let version = member.manifest.toolsVersion
             guard version < oldest,
-                let stated = manifest.firstMatch(of: /^\/\/\s*swift-tools-version\s*:\s*([0-9]+)\.([0-9]+)(?:\.[0-9]+)?/),
-                stated.1 == "\(version.major)", stated.2 == "\(version.minor)"
+                let stated = stated(in: manifest),
+                stated.major == "\(version.major)", stated.minor == "\(version.minor)"
             else { return manifest }
-            return "// swift-tools-version: \(oldest)" + manifest[stated.range.upperBound...]
+            return "// swift-tools-version: \(oldest)" + stated.rest
+        }
+
+        private static func stated(in manifest: Swift.String) -> (major: Swift.Substring, minor: Swift.Substring, rest: Swift.Substring)? {
+            func after(_ word: Swift.String, in text: Swift.Substring) -> Swift.Substring? {
+                text.hasPrefix(word) ? text.dropFirst(word.count).drop(while: \.isWhitespace) : nil
+            }
+            func digits(_ text: Swift.Substring) -> Swift.Substring { text.prefix { "0123456789".contains($0) } }
+            guard let named = after("//", in: manifest[...]),
+                let spaced = after("swift-tools-version", in: named),
+                let version = after(":", in: spaced)
+            else { return nil }
+            let major = digits(version)
+            let second = version.dropFirst(major.count)
+            guard !major.isEmpty, second.hasPrefix(".") else { return nil }
+            let minor = digits(second.dropFirst())
+            guard !minor.isEmpty else { return nil }
+            let rest = second.dropFirst().dropFirst(minor.count)
+            let patch = rest.hasPrefix(".") ? digits(rest.dropFirst()) : ""
+            return (major, minor, patch.isEmpty ? rest : rest.dropFirst().dropFirst(patch.count))
         }
 
         package func addition(to member: Member) -> Swift.String {
@@ -662,10 +679,9 @@
         }
 
         package static func forwarded(_ cases: [(module: Swift.String, cases: [Case])]) -> [(name: Swift.String, module: Swift.String, found: Case)] {
-            var counted: [Swift.String: Swift.Int] = [:]
-            for found in cases.flatMap(\.cases) { counted[found.name, default: 0] += 1 }
+            let named = Dictionary(grouping: cases.flatMap(\.cases), by: \.name)
             return cases.flatMap { module, cases in
-                cases.map { found in (counted[found.name, default: 0] > 1 ? "\(module)_\(found.name)" : found.name, module, found) }
+                cases.map { found in ((named[found.name] ?? []).count > 1 ? "\(module)_\(found.name)" : found.name, module, found) }
             }
         }
 

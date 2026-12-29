@@ -55,10 +55,10 @@
             for host in settings.document.hosts {
                 let scheme = "\(root)/\(host.project)/xcshareddata/xcschemes/\(host.name).xcscheme"
                 let text = try Fleet.Composition.text(at: try Fleet.Composition.path(scheme))
-                guard let found = text.firstMatch(of: #/BlueprintIdentifier = "([0-9A-F]{24})"/#) else {
+                guard let identifier = Self.identifier(in: text) else {
                     throw .configuration("\(scheme) names no target by its identifier")
                 }
-                linked.append(.init(name: host.name, container: host.project, identifier: Swift.String(found.1), product: "\(host.name).app"))
+                linked.append(.init(name: host.name, container: host.project, identifier: identifier, product: "\(host.name).app"))
             }
             self.init(
                 groups: groups + [.init(name: "Hosts", locations: settings.document.hosts.map(\.project))],
@@ -66,6 +66,18 @@
                 tests: tests,
                 run: settings.document.run
             )
+        }
+    }
+
+    extension Fleet.Composition.Workspace {
+        private static func identifier(in scheme: Swift.String) -> Swift.String? {
+            var rest = scheme[...]
+            while let mark = rest.firstRange(of: "BlueprintIdentifier = \"") {
+                rest = rest[mark.upperBound...]
+                let digits = rest.prefix { "0123456789ABCDEF".contains($0) }
+                if digits.count == 24, rest.dropFirst(24).hasPrefix("\"") { return Swift.String(digits) }
+            }
+            return nil
         }
     }
 

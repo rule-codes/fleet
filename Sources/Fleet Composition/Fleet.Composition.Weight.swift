@@ -29,7 +29,9 @@
                     seconds[module, default: 0] += spent
                 }
             }
-            return seconds.sorted { $0.key < $1.key }.map { .init(module: $0.key, milliseconds: Swift.Int(($0.value * 1000).rounded())) }
+            return seconds.sorted { $0.key < $1.key }.compactMap { module, spent in
+                Swift.Int(exactly: (spent * 1000).rounded()).map { .init(module: module, milliseconds: $0) }
+            }
         }
     }
 

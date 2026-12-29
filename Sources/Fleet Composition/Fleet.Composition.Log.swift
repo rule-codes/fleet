@@ -13,7 +13,7 @@
             let escape: Swift.UInt8 = 0x1B
             while index < bytes.count {
                 if bytes[index] == 0x0A {
-                    while plain.last == 0x0D { plain.removeLast() }
+                    while plain.last == 0x0D { _ = plain.popLast() }
                 }
                 guard bytes[index] == escape, index + 1 < bytes.count else {
                     plain.append(bytes[index])
@@ -48,24 +48,31 @@
         }
 
         package static func tests(in text: Swift.String) -> Swift.Int? {
-            var testing: Swift.Int?
+            var testing: [Swift.Int] = []
             var xctest: Swift.Int?
-            var whole: Swift.Int?
+            var whole: [Swift.Int] = []
             var ended = false
             for line in plain(text).split(separator: "\n") {
                 if let start = line.firstRange(of: "Test run with "), line[..<start.lowerBound].count <= 3, let count = number(after: "Test run with ", in: line) {
-                    testing = (testing ?? 0) + count
+                    testing.append(count)
                 }
                 if let count = number(after: "Executed ", in: line) {
                     xctest = count
-                    if ended { whole = (whole ?? 0) + count }
+                    if ended { whole.append(count) }
                 }
                 ended =
                     (line.hasPrefix("Test Suite 'All tests' ") || line.hasPrefix("Test Suite 'Selected tests' "))
                     && (line.contains("' passed at ") || line.contains("' failed at "))
             }
-            guard testing != nil || xctest != nil else { return nil }
-            return (testing ?? 0) + (whole ?? xctest ?? 0)
+            let counts = testing + (whole.isEmpty ? xctest.map { [$0] } ?? [] : whole)
+            guard !counts.isEmpty else { return nil }
+            var total = 0
+            for count in counts {
+                let (sum, isLost) = total.addingReportingOverflow(count)
+                guard !isLost else { return nil }
+                total = sum
+            }
+            return total
         }
 
         package static func failed(in text: Swift.String) -> Swift.Bool {
@@ -78,11 +85,10 @@
                     let digits = line[..<range.lowerBound].reversed().prefix { $0.isASCII && $0.isNumber }.reversed()
                     if let failures = Swift.Int(Swift.String(digits)), failures > excused { return true }
                 }
-                if !unmeasured.isEmpty, let start = line.firstRange(of: "Test Case '"), let end = line[start.upperBound...].firstRange(of: "' failed"),
-                    !unmeasured.contains(Swift.String(line[start.upperBound..<end.lowerBound]))
-                {
-                    return true
-                }
+                guard !unmeasured.isEmpty, let start = line.firstRange(of: "Test Case '") else { continue }
+                let named = line[start.upperBound...]
+                guard let end = named.firstRange(of: "' failed") else { continue }
+                if !unmeasured.contains(Swift.String(named[..<end.lowerBound])) { return true }
             }
             return false
         }
@@ -102,8 +108,9 @@
         package static func shortened(_ line: Swift.String) -> Swift.String {
             let marker = "/\(Fleet.Composition.packages)/"
             guard let range = line.firstRange(of: marker) else { return line }
-            let start = line[..<range.lowerBound].lastIndex(of: " ").map { line.index(after: $0) } ?? line.startIndex
-            return Swift.String(line[..<start]) + Swift.String(line[range.upperBound...])
+            let head = line[..<range.lowerBound]
+            let path = head.reversed().prefix { $0 != " " }
+            return Swift.String(head.dropLast(path.count)) + Swift.String(line[range.upperBound...])
         }
 
         private static func number(after prefix: Swift.String, in line: Swift.Substring) -> Swift.Int? {

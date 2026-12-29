@@ -25,8 +25,12 @@
             for form in forms where reason.hasPrefix(form.start) {
                 guard let end = reason.firstRange(of: form.end) else { continue }
                 let head = reason[..<end.lowerBound]
-                let parents = form.by.isEmpty ? head : head.firstRange(of: form.by).map { head[$0.upperBound...] }
-                guard let parents, ["Package '", "package '", "parent packages '"].contains(where: parents.hasPrefix) else { continue }
+                var parents = head
+                if !form.by.isEmpty {
+                    guard let by = head.firstRange(of: form.by) else { continue }
+                    parents = head[by.upperBound...]
+                }
+                guard ["Package '", "package '", "parent packages '"].contains(where: parents.hasPrefix) else { continue }
                 return parents
             }
             return nil

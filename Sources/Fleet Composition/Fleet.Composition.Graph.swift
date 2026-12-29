@@ -20,24 +20,23 @@
 
         func components() -> [[Swift.String]] {
             var index: [Swift.String: Swift.Int] = [:]
-            var low: [Swift.String: Swift.Int] = [:]
             var stack: [Swift.String] = []
             var onStack: Swift.Set<Swift.String> = []
             var found: [[Swift.String]] = []
-            func visit(_ name: Swift.String) {
-                index[name] = index.count
-                low[name] = index[name]
+            func lowest(_ name: Swift.String, _ dependencies: [Swift.String]) -> Swift.Int {
+                let own = index.count
+                var low = own
+                index[name] = own
                 stack.append(name)
                 onStack.insert(name)
-                for next in edges[name] ?? [] {
-                    if index[next] == nil {
-                        visit(next)
-                        low[name] = Swift.min(low[name] ?? 0, low[next] ?? 0)
-                    } else if onStack.contains(next) {
-                        low[name] = Swift.min(low[name] ?? 0, index[next] ?? 0)
+                for next in dependencies {
+                    if let known = index[next] {
+                        if onStack.contains(next) { low = Swift.min(low, known) }
+                    } else if let further = edges[next] {
+                        low = Swift.min(low, lowest(next, further))
                     }
                 }
-                guard low[name] == index[name] else { return }
+                guard low == own else { return low }
                 var component: [Swift.String] = []
                 while let top = stack.popLast() {
                     onStack.remove(top)
@@ -45,9 +44,10 @@
                     if top == name { break }
                 }
                 found.append(component)
+                return low
             }
-            for name in edges.keys.sorted() where index[name] == nil {
-                visit(name)
+            for (name, dependencies) in edges.sorted(by: { $0.key < $1.key }) where index[name] == nil {
+                _ = lowest(name, dependencies)
             }
             return found
         }
@@ -56,10 +56,10 @@
             var previous: [Swift.String: Swift.String] = [:]
             var queue = [start]
             var head = 0
-            while head < queue.count {
+            while head < queue.count, let dependencies = edges[queue[head]] {
                 let name = queue[head]
                 head += 1
-                for next in edges[name] ?? [] where within.contains(next) {
+                for next in dependencies where within.contains(next) {
                     if next == start {
                         var path = [start]
                         var step: Swift.String? = name
@@ -69,7 +69,7 @@
                         }
                         return [start] + path.dropFirst().reversed() + [start]
                     }
-                    guard previous[next] == nil, next != start else { continue }
+                    guard previous[next] == nil else { continue }
                     previous[next] = name
                     queue.append(next)
                 }

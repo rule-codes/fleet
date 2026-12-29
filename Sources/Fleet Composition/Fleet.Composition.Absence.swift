@@ -71,21 +71,19 @@
             let marker = Swift.Array("/\(organization.lowercased())/".utf8)
             let bytes = Swift.Array(text.lowercased().utf8)
             var names: Swift.Set<Swift.String> = []
-            guard bytes.count >= marker.count else { return names }
-            var index = 0
-            while index + marker.count <= bytes.count {
-                guard Swift.Array(bytes[index..<(index + marker.count)]) == marker else {
-                    index += 1
+            var rest = bytes[...]
+            while let slash = rest.firstIndex(of: UInt8(ascii: "/")) {
+                rest = rest[slash...]
+                guard rest.starts(with: marker) else {
+                    rest = rest.dropFirst()
                     continue
                 }
-                var end = index + marker.count
-                while end < bytes.count, bytes[end] != UInt8(ascii: "\""), bytes[end] != UInt8(ascii: "/"), bytes[end] > 0x20 {
-                    end += 1
-                }
-                var name = Swift.String(decoding: bytes[(index + marker.count)..<end], as: Swift.UTF8.self)
+                let named = rest.dropFirst(marker.count)
+                let written = named.prefix { $0 != UInt8(ascii: "\"") && $0 != UInt8(ascii: "/") && $0 > 0x20 }
+                rest = named.dropFirst(written.count)
+                var name = Swift.String(decoding: written, as: Swift.UTF8.self)
                 if name.hasSuffix(".git") { name.removeLast(4) }
-                if !name.isEmpty, end < bytes.count, bytes[end] == UInt8(ascii: "\"") { names.insert(name) }
-                index = end
+                if !name.isEmpty, rest.first == UInt8(ascii: "\"") { names.insert(name) }
             }
             return names
         }

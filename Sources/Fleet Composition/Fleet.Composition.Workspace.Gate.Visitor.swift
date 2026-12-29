@@ -5,7 +5,7 @@
     extension Fleet.Composition.Workspace.Gate {
         final class Visitor: SyntaxVisitor {
             let gate: Fleet.Composition.Workspace.Gate
-            var depth = 0
+            var isHidden = false
             var shut = 0
             var open = 0
 
@@ -19,9 +19,10 @@
                 for clause in node.clauses {
                     let value = clause.condition.map { gate.holds($0) } ?? true
                     let isShut = isDecided || value == false
-                    depth += isShut ? 1 : 0
+                    let outer = isHidden
+                    isHidden = outer || isShut
                     if let elements = clause.elements { walk(elements) }
-                    depth -= isShut ? 1 : 0
+                    isHidden = outer
                     isDecided = isDecided || value == true
                 }
                 return .skipChildren
@@ -30,7 +31,7 @@
             override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
                 let isMarked = node.attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "Test" }
                 if isMarked || node.name.text.starts(with: #/test[A-Z_]/#) {
-                    if depth > 0 { shut += 1 } else { open += 1 }
+                    if isHidden { shut += 1 } else { open += 1 }
                 }
                 return .visitChildren
             }

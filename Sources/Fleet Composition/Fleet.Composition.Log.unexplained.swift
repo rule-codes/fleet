@@ -9,10 +9,12 @@
 
         static func unread(in text: Swift.String) -> Swift.String? {
             for line in plain(text).split(separator: "\n") {
-                for error in line.ranges(of: "error: Line ") {
-                    let rest = line[error.upperBound...]
+                var rest = line
+                while let error = rest.firstRange(of: "error: Line ") {
+                    let said = rest[error.lowerBound...]
+                    rest = rest[error.upperBound...]
                     let digits = rest.prefix { $0.isASCII && $0.isNumber }
-                    if !digits.isEmpty, rest.dropFirst(digits.count).hasPrefix(": ") { return Swift.String(line[error.lowerBound...].prefix(300)) }
+                    if !digits.isEmpty, rest.dropFirst(digits.count).hasPrefix(": ") { return Swift.String(said.prefix(300)) }
                 }
             }
             return nil

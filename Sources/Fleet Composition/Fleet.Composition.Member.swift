@@ -176,7 +176,7 @@
         package var suite: Package.Target.Name { Self.suite(of: name) }
 
         package static func suite(of name: Package.Name) -> Package.Target.Name {
-            .init(_unchecked: "\("\(name)".replacing(".", with: "-"))-composed")
+            .init(_unchecked: "\(Swift.String("\(name)".map { $0 == "." ? "-" : $0 }))-composed")
         }
 
         package var products: Fleet.Composition.Products { .init(member: name) }

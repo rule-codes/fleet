@@ -25,7 +25,8 @@
         package func failures(in output: Swift.String, root: Swift.String) -> [Failure] {
             var found: [Package.Name: Failure] = [:]
             let lines = Log.plain(output).split(separator: "\n").map(Self.located)
-            for (index, line) in lines.enumerated() {
+            for index in lines.indices {
+                let line = lines[index]
                 if let path = Self.path(inError: line) {
                     guard let file = File.Path(checking: path), let (member, inside) = self.member(of: file, root: root), found[member.name] == nil else {
                         continue
@@ -36,7 +37,7 @@
                     guard let file = File.Path(checking: path), let (member, inside) = self.member(of: file, root: root), found[member.name] == nil else {
                         continue
                     }
-                    let reason = Self.reason(ofCrashAt: index, in: lines)
+                    let reason = Self.reason(ofCrashAfter: lines[..<index], before: lines[index...])
                     let message = "\(Failure.crash)\(member.name)/\(inside): \(reason)"
                     found[member.name] = .init(member: member.name, inTests: member.isTest(inside), message: message)
                 }
@@ -77,7 +78,7 @@
                     escaped = true
                     started = true
                 } else if character == "\"" {
-                    quoted.toggle()
+                    quoted = !quoted
                     started = true
                 } else if character == " " && !quoted {
                     if started { words.append(word) }
@@ -92,18 +93,14 @@
             return words
         }
 
-        static func reason(ofCrashAt index: Swift.Int, in lines: [Swift.Substring]) -> Swift.String {
-            var start = Swift.max(0, index - 8)
-            if let earlier = lines[start..<index].lastIndex(where: { path(inCrash: $0) != nil }) {
-                start = earlier + 1
-            }
-            let before = lines[start..<index]
-            if let assertion = before.last(where: { $0.contains("Assertion failed:") }) {
+        static func reason(ofCrashAfter earlier: ArraySlice<Swift.Substring>, before later: ArraySlice<Swift.Substring>) -> Swift.String {
+            let before = earlier.suffix(8).reversed().prefix { path(inCrash: $0) == nil }
+            if let assertion = before.first(where: { $0.contains("Assertion failed:") }) {
                 return Swift.String(assertion.drop { $0 != "A" })
             }
-            let after = lines[index..<Swift.min(lines.count, index + 80)]
-            if let crash = after.first(where: { $0.contains("Program crashed:") }) {
-                return Swift.String(crash.trimmingPrefix("*** ").drop { $0 == " " })
+            if let crash = later.prefix(80).first(where: { $0.contains("Program crashed:") }) {
+                let mark = "*** "
+                return Swift.String((crash.hasPrefix(mark) ? crash.dropFirst(mark.count) : crash).drop { $0 == " " })
             }
             return "swift-frontend crashed"
         }
@@ -181,18 +178,19 @@
                 needs["\(member.name)", default: []].formUnion(member.dependencies.intersection(names).subtracting(own))
             }
             for (name, own) in unit {
-                for other in own { needs[name, default: []].formUnion(needs[other] ?? []) }
+                let shared = needs.filter { own.contains($0.key) }.values.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion($1) }
+                needs[name] = shared
             }
             var depths: [Swift.String: Swift.Int] = [:]
             func depth(_ name: Swift.String) -> Swift.Int {
                 if let known = depths[name] { return known }
-                let found = (needs[name] ?? []).map { depth($0) + 1 }.max() ?? 0
+                let found = needs[name]?.map { depth($0) &+ 1 }.max() ?? 0
                 depths[name] = found
                 return found
             }
             let sorted = members.sorted { "\($0.name)" < "\($1.name)" }
             let layered = Dictionary(grouping: sorted) { depth("\($0.name)") }
-            return layered.keys.sorted().map { layered[$0]?.map(\.name) ?? [] }
+            return layered.sorted { $0.key < $1.key }.map { $0.value.map(\.name) }
         }
     }
 #endif

@@ -40,7 +40,7 @@
                 return holds(inner.expression)
             }
             guard let sequence = condition.as(SequenceExprSyntax.self) else { return nil }
-            return holds(sequence.elements.map { $0 }[...])
+            return holds(ArraySlice(sequence.elements))
         }
 
         private func holds(_ sequence: ArraySlice<ExprSyntax>) -> Swift.Bool? {

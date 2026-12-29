@@ -289,8 +289,8 @@
 
         @Test func `a repository named by a singular word that ends in s is no plural`() {
             let id = Lint.Rule.`repository name`.id
-            #expect(Self.manifestFindings(id, "let package = Package(name: \"atlas\")") == 0)
-            #expect(Self.manifestFindings(id, "let package = Package(name: \"maps\")") == 1)
+            #expect(Self.manifestFindings(id, "let package = Package(name: \"atlas\")", in: Lint.Rule.Bundle.Test.`standard Tests`.composition) == 0)
+            #expect(Self.manifestFindings(id, "let package = Package(name: \"maps\")", in: Lint.Rule.Bundle.Test.`standard Tests`.composition) == 1)
         }
 
         @Test func `a product keeps a plural name and still names no language`() {

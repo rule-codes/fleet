@@ -26,11 +26,11 @@
     extension Fleet.Counted.Baseline {
         package func original(of call: Call, alone: Swift.Set<Swift.String>, on values: Swift.String) -> Fleet.Counted.Original {
             if let unavailable { return .uncounted(unavailable) }
-            guard let same = same(as: call, alone: alone) else { return alone.contains(call.labels) ? .lacks : .lacksOverload(call.call) }
-            if let found = counts[same] {
-                return found.values == values ? .counted(found.count) : .uncounted(Self.elsewhere)
-            }
-            return .uncounted(reasons[same] ?? Fleet.Counted.Refusal.unprinted)
+            guard let same = same(as: call, alone: alone),
+                let answer = counts[same].map({ $0.values == values ? Fleet.Counted.Original.counted($0.count) : .uncounted(Self.elsewhere) })
+                    ?? reasons[same].map(Fleet.Counted.Original.uncounted)
+            else { return alone.contains(call.labels) ? .lacks : .lacksOverload(call.call) }
+            return answer
         }
 
         package static let elsewhere = "it could not be called there on the same values"

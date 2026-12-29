@@ -38,15 +38,18 @@
             guard !key.contains("<") else { return key }
             var components = key.split(separator: ".").map(Swift.String.init)
             for _ in 0..<8 {
-                guard let (count, target) = namespace(of: components) else { break }
-                components = target + components.dropFirst(count)
+                guard let resolved = resolved(components) else { break }
+                components = resolved
             }
             return components.joined(separator: ".")
         }
 
-        private func namespace(of components: [Swift.String]) -> (Swift.Int, [Swift.String])? {
-            for count in components.indices.map({ $0 + 1 }) {
-                let path = components.prefix(count).joined(separator: ".")
+        private func resolved(_ components: [Swift.String]) -> [Swift.String]? {
+            var read: [Swift.String] = []
+            var rest = components[...]
+            while let component = rest.popFirst() {
+                read.append(component)
+                let path = read.joined(separator: ".")
                 guard shapes[path] == nil, let alias = aliases[Fleet.Counted.plain(path)] else { continue }
                 let target = Fleet.Counted.unqualified(alias.type)
                 guard Fleet.Counted.masked(target).allSatisfy({ $0.isLetter || $0.isNumber || "_.`".contains($0) }) else { continue }
@@ -55,7 +58,7 @@
                 guard plain != own, !plain.hasSuffix(".\(own)"), !plain.hasPrefix("\(own).") else { continue }
                 var scope = alias.scope.map { Fleet.Counted.unqualified($0).split(separator: ".").map(Swift.String.init) } ?? []
                 while !scope.isEmpty, !names("\(scope.joined(separator: ".")).\(target.prefix { $0 != "." })") { scope.removeLast() }
-                return (count, scope + target.split(separator: ".").map(Swift.String.init))
+                return scope + target.split(separator: ".").map(Swift.String.init) + rest
             }
             return nil
         }
@@ -76,7 +79,7 @@
 
         package static func shadowing(in text: Swift.String, module: Swift.String) -> [Swift.String: Swift.String] {
             let names = Fleet.Counted.standardNames.intersection(Fleet.Counted.types(in: text).shapes.keys)
-            return Swift.Dictionary(uniqueKeysWithValues: names.map { ($0, module) })
+            return names.reduce(into: [:]) { $0[$1] = module }
         }
 
         package static func known(in text: Swift.String, module: Swift.String, traits: Swift.Set<Swift.String> = []) -> Self {

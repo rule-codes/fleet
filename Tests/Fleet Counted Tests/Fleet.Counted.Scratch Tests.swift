@@ -115,5 +115,62 @@
             #expect(entries["Kit Core.Picker.pick(_:)"] == "`Kit Core`.Picker.pick(_:)")
             #expect(entries["Kit Core.Picker.init(selected:)"] == "Kit Core.Picker.init(selected:)")
         }
+
+        @Test
+        func `a location's identity is its last part in small letters, without git's ending`() {
+            let identities = ["https://github.com/rule-codes/Kit.git", "../Kit/", "Kit", "", "/"].map(Fleet.Counted.Scratch.identity(of:))
+            #expect(identities == ["kit", "kit", "kit", "", "/"])
+        }
+
+        @Test
+        func `a remote needs an owner and a name`() {
+            #expect(Fleet.Counted.Scratch.location(ofRemote: "https://github.com/rule-works/kit.git//") == "https://github.com/rule-works/kit")
+            #expect(Fleet.Counted.Scratch.location(ofRemote: "rule-works/kit") == "https://github.com/rule-works/kit")
+            #expect(Fleet.Counted.Scratch.location(ofRemote: "kit") == nil)
+        }
+
+        @Test
+        func `a hand-written file keeps its folders in its name`() {
+            #expect(Fleet.Counted.Scratch.written("Deep/a.swift") == "Written/Deep/Written Deep a.swift")
+        }
+
+        @Test
+        func `the scratch package names each dependency once, by identity in order`() {
+            let library = Fleet.Counted.Manifest(Self.manifest).libraries
+            let zinc = "https://github.com/rule-codes/zinc"
+            let scratch = Fleet.Counted.Scratch.manifest(
+                package: "benchmark",
+                libraries: library,
+                support: ["Aid"],
+                products: ["Kit": ["Kit", "Kit Core", "Aid"]],
+                foreign: ["Kit": [(product: "Zinc", location: zinc), (product: "Zinc Core", location: zinc), (product: "B", location: "/w/benchmark")]]
+            )
+            let dependencies = scratch.split(separator: "\n").filter { $0.contains(".package(url") }.map { $0.drop { $0 == " " } }
+            #expect(
+                dependencies == [
+                    ".package(url: \"https://github.com/rule-codes/apple-darwin\", branch: \"main\"),",
+                    ".package(url: \"https://github.com/rule-codes/benchmark\", branch: \"main\"),",
+                    ".package(url: \"https://github.com/rule-codes/linux-kernel\", branch: \"main\"),", ".package(url: \"\(zinc)\", branch: \"main\"),",
+                ]
+            )
+            let products = scratch.split(separator: "\n").filter { $0.contains("package: \"zinc\"") || $0.contains("package: \"benchmark\"") }.map { $0.drop { $0 == " " } }
+            #expect(
+                products == [
+                    ".product(name: \"Kit\", package: \"benchmark\"),", ".product(name: \"Kit Core\", package: \"benchmark\"),",
+                    ".product(name: \"Zinc\", package: \"zinc\"),", ".product(name: \"Zinc Core\", package: \"zinc\"),",
+                    ".product(name: \"B\", package: \"benchmark\"),", ".product(name: \"Aid\", package: \"benchmark\"),",
+                    ".product(name: \"Benchmark\", package: \"benchmark\"),",
+                ]
+            )
+        }
+
+        @Test
+        func `a target takes the products of the other targets whose modules it imports`() {
+            let libraries = Fleet.Counted.Manifest(
+                "let package = Package(products: [.library(name: \"Kit\", targets: [\"Kit\", \"Kit Core\"]), .library(name: \"Zinc\", targets: [\"Zinc\"]), .library(name: \"Air\", targets: [\"Air\"])])"
+            ).libraries
+            let products = Fleet.Counted.Scratch.products(libraries, imported: ["Kit": ["Kit", "Kit_Core", "Zinc", "Air", "Far"], "Zinc": ["Zinc"]])
+            #expect(products == ["Kit": ["Air", "Kit", "Zinc"]])
+        }
     }
 #endif

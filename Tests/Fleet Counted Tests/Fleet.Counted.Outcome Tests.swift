@@ -74,5 +74,136 @@
             let outcome = Fleet.Counted.Outcome.build(output, file: Self.file, suite: suite)
             #expect(outcome.messages[test] == "no such type [#Kind]")
         }
+
+        @Test
+        func `two errors in macros, or one at the end, stand elsewhere`() throws {
+            let (suite, test, line) = try Self.placed()
+            let expansion = "macro expansion #isolation:1:1: error: no\n"
+            let origin = "Kit Allocations.swift:\(line):43: note: expanded code originates here\n"
+            for output in [expansion + expansion + origin, expansion, expansion + "Kit Allocations.swift:\(line):43: note: used here\n"] {
+                #expect(Fleet.Counted.Outcome.build(output, file: Self.file, suite: suite).elsewhere)
+            }
+            let twice = Fleet.Counted.Outcome.build(expansion + origin + origin, file: Self.file, suite: suite)
+            #expect(!twice.elsewhere)
+            #expect(twice.failed == [test])
+        }
+
+        @Test
+        func `a call keeps the first of its errors, and an ambiguous name is noted`() throws {
+            let (suite, test, line) = try Self.placed()
+            let output = """
+                Kit Allocations.swift:\(line):1: error:
+                Kit Allocations.swift:\(line):1: error: 'Tag' is ambiguous for type lookup in this context
+                Kit Allocations.swift:\(line):1: error: 'Box' is not in scope
+                Kit Allocations.swift:99999:1: error: no
+                """
+            let outcome = Fleet.Counted.Outcome.build(output, file: Self.file, suite: suite)
+            #expect(outcome.failed == [test])
+            #expect(outcome.messages == [test: "'Tag' is ambiguous for type lookup in this context"])
+            #expect(outcome.ambiguous == ["Tag"])
+        }
+
+        @Test
+        func `a run names the tests that are open, and the last of them as the one it stopped in`() throws {
+            let (suite, _, _) = try Self.placed()
+            let output = """
+                Test "a()" started.
+                Test "`b \" c`()" started.
+                Test "d()" started.
+                Test "a()" passed after 0.001 seconds.
+                Test "d()" failed after 0.001 seconds.
+                Test "e()" skipped.
+                Test "f
+                Test run started.
+                """
+            let outcome = Fleet.Counted.Outcome.run(output, file: Self.file, suite: suite)
+            #expect(outcome.open == ["b \" c"])
+            #expect(outcome.crashed == "b \" c")
+        }
+
+        @Test
+        func `a line of another shape or module counts nothing`() throws {
+            let (suite, test, line) = try Self.placed()
+            let output = """
+                Test "a()" started.
+                counted\tone\t1\t2\tKit
+                counted\ttwo\t1\t2\tMall
+                counted\tthree\tx\t2\tKit
+                counted\tfour\t1\tx\tKit
+                counted\tfive\t1\tKit
+                else\tsix\t1\t2\tKit
+                grown\tone\t1\t2\t3\tMall
+                grown\tone\tx\t2\t3\tKit
+                else\tone\t1\t2\t3\tKit
+                timedout\tone\t1\tMall
+                else\tone\t1\tKit
+                Kit Allocations.swift:\(line): Fatal error: 'try!' expression unexpectedly raised an error
+                """
+            let outcome = Fleet.Counted.Outcome.run(output, file: Self.file, suite: suite)
+            #expect(outcome.counted == ["one": 1])
+            #expect(outcome.expected == ["one": 2])
+            #expect(outcome.tests == ["one": "a"])
+            #expect(outcome.grown.isEmpty)
+            #expect(outcome.timedOut.isEmpty)
+            #expect(outcome.stuck.isEmpty)
+            #expect(outcome.trapped == test)
+        }
+
+        @Test
+        func `the errors of a build are listed once, and without one its last lines`() {
+            let output = "a.swift:1:1: error: no\nnote\na.swift:1:1: error: no\nerror: Build failed\nerror: x failed with a nonzero exit code\nerror: first\n"
+            #expect(Fleet.Counted.Outcome.errors(output) == ["a.swift:1:1: error: no", "error: first"])
+            #expect(Fleet.Counted.Outcome.cause(["error: first", "a.swift:1:1: error: no"]) == "a.swift:1:1: error: no")
+            #expect(Fleet.Counted.Outcome.cause(["error: first", "error: second"]) == "error: first")
+            #expect(Fleet.Counted.Outcome.cause([]) == nil)
+            let lines = (1...25).map { "line \($0)" }
+            #expect(Fleet.Counted.Outcome.errors(lines.joined(separator: "\n") + "\n  \n") == Swift.Array(lines.suffix(20)))
+        }
+
+        @Test
+        func `an error in a hand-written file is told at the file it was copied from`() {
+            let other = "/w/Tests/Mall/Written/Written a.swift:3:1: error: no\n/w/Tests/Kit Allocations/Written/a: error: no\n/w/Tests/Kit Allocations/Written/.swift:1: error: no\n"
+            let copied = "/w/Tests/Kit Allocations/Written/Deep/Written Deep a.swift:3:1: error: no\n"
+            #expect(Fleet.Counted.Outcome.written(other + copied, test: "Kit Allocations") == "Tests/Allocations/Kit/Deep/a.swift:3:1: error: no")
+            #expect(Fleet.Counted.Outcome.written("/w/Tests/Kit/Written/a.swift:3:1: error: no\n", test: "Kit") == "Tests/Allocations/Kit/a.swift:3:1: error: no")
+            #expect(Fleet.Counted.Outcome.written(copied.replacing("error", with: "note"), test: "Kit Allocations") == nil)
+        }
+
+        @Test
+        func `an error in the file of names, or of a module name with a space, is told apart`() {
+            #expect(Fleet.Counted.Outcome.unnamed("/w/Tests/Kit/Names.swift:1:1: error: no\n", test: "Kit"))
+            #expect(!Fleet.Counted.Outcome.unnamed("/w/Tests/Kit/Names.swift:1:1: note: no\n/w/Tests/Mall/Names.swift:1:1: error: no\n", test: "Kit"))
+            #expect(Fleet.Counted.Outcome.unlinked("note\nerror: module name \"Kit Core\" is not a valid identifier\n"))
+            #expect(!Fleet.Counted.Outcome.unlinked("error: module name \"Kit Core\" is in use\nerror: name \"Kit Core\" is not a valid identifier\n"))
+        }
+
+        @Test
+        func `the packages whose checkouts have errors are named once, without the counted one`() {
+            let output = """
+                /w/checkouts/zinc/a.swift:1:1: error: no
+                /w/checkouts/zinc/b.swift:1:1: error: no
+                /w/checkouts/KIT/a.swift:1:1: error: no
+                /w/checkouts/air/a.swift:1:1: note: no
+                /w/checkouts//a.swift:1:1: error: no
+                /w/Sources/a.swift:1:1: error: no
+                /w/checkouts/bone/a.swift:1:1: error: no
+                """
+            #expect(Fleet.Counted.Outcome.dependencies(output, package: "kit") == ["bone", "zinc"])
+        }
+
+        @Test(
+            arguments: [
+                ("a\u{1B}", "a"), ("a\u{1B}[", "a"), ("\u{1B}[1;31@b", "b"), ("\u{1B}[31~b", "b"), ("\u{1B}]0;t\u{07}b", "b"), ("\u{1B}P1\u{1B}\\b", "b"),
+                ("\u{1B}^x\u{1B}\\b", "b"), ("\u{1B}_x\u{07}b", "b"), ("\u{1B}(Bb", "b"), ("\u{1B} /0b", "b"), ("\u{1B}cb", "b"), ("a\u{00}\u{7F}\tb", "a\tb"),
+            ]
+        )
+        func `a control sequence is left out whole`(written: Swift.String, plain: Swift.String) {
+            #expect(Fleet.Counted.Outcome.errors("error: \(written)") == ["error: \(plain)"])
+        }
+
+        @Test(arguments: [("a()", "a"), ("`a b`()", "a b"), ("`a", "`a"), ("a`", "a`"), ("a", "a")])
+        func `a test is named without its parentheses and backticks`(shown: Swift.String, name: Swift.String) {
+            #expect(Fleet.Counted.Outcome.named(shown) == name)
+        }
     }
 #endif

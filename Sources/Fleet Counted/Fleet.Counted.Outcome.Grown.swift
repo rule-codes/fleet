@@ -21,14 +21,16 @@
         }
 
         package mutating func lower(to again: Self) {
-            for (index, other) in zip(amounts.indices, again.amounts) where other.size == amounts[index].size {
-                amounts[index] = .init(
-                    size: amounts[index].size,
-                    calls: Swift.min(amounts[index].calls, other.calls),
-                    bytes: Swift.min(amounts[index].bytes, other.bytes),
-                    instructions: amounts[index].instructions
+            let lowered = zip(amounts, again.amounts).map { own, other -> Amounts in
+                guard other.size == own.size else { return own }
+                return .init(
+                    size: own.size,
+                    calls: Swift.min(own.calls, other.calls),
+                    bytes: Swift.min(own.bytes, other.bytes),
+                    instructions: own.instructions
                 )
             }
+            amounts = lowered + amounts.dropFirst(lowered.count)
         }
 
         package mutating func take(instructions: [Swift.Int: Swift.Int]) {

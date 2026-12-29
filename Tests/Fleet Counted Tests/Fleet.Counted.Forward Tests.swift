@@ -159,5 +159,39 @@
                 )
             )
         }
+
+        static func forward(_ method: Swift.String) -> Fleet.Counted.Forward? {
+            Fleet.Counted.declarations(in: "extension Car { public \(method) }").first?.forward
+        }
+
+        @Test
+        func `a method that forwards is read as the text, stored values and parameters of its call`() {
+            let drive = Self.forward("func drive(at speed: Int = 1, _ `in`: Int) async -> Int { await self.`engine`.run(speed, self.gear, in: `in`) }")
+            #expect(drive?.receiver == "engine")
+            #expect(
+                drive?.parts == [
+                    .stored("engine"), .text(".run("), .parameter(0, fallback: "1"), .text(", "), .stored("gear"), .text(", in: "),
+                    .parameter(1, fallback: nil), .text(")"),
+                ]
+            )
+            let implicit = Self.forward("func drive() async -> Int {\n self.engine.run(Speed.fast)\n}")
+            #expect(implicit?.parts == [.stored("engine"), .text(".run(Speed.fast)")])
+            #expect(Self.forward("func drive() async throws { return try await self.engine.run() }")?.receiver == "engine")
+            #expect(Self.forward("func drive(_: Int, _: Int) async { _ = await self.engine.run() }")?.receiver == "engine")
+        }
+
+        @Test(
+            arguments: [
+                "func drive() async { }", "func drive() async { await self.engine.run(); stop() }", "func drive() async { await self.engine.run(speed) }",
+                "func drive() async { await self.engine.run { 1 } }", "func drive() async -> Int { await self.engine.speed }",
+                "func drive() async { await engine.run() }", "func drive() async { try? await self.engine.run() }",
+                "func drive() async { speed = await self.engine.run() }", "func drive() { self.engine.run() }", "var speed: Int { get async { await self.engine.run() } }",
+                "func drive() async { await self.engine.run(Self.speed) }",
+            ]
+        )
+        func `a method that does anything else forwards nothing`(method: Swift.String) {
+            let forward = Self.forward(method)
+            #expect(forward == nil, "\(Swift.String(describing: forward))")
+        }
     }
 #endif

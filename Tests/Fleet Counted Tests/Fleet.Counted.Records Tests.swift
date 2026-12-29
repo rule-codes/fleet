@@ -74,5 +74,60 @@
             #expect(Fleet.Counted.Records.function(testing: "a shown name", in: text) == "shown")
             #expect(Fleet.Counted.Records.function(testing: "Kit.size", in: text) == nil)
         }
+
+        static func records(_ body: Swift.String) -> Fleet.Counted.Records { .init(in: ["extension Allocations {\n\(body)\n}"]) }
+
+        @Test
+        func `a name chosen between two is both, in parentheses too`() {
+            let records = Self.records("func a() { Self.record((isFast ? \"Kit.a\" : (\"Kit.b\")), expected: 0) {} }")
+            #expect(records.names == ["Kit.a", "Kit.b"])
+            #expect(records.unread == [])
+        }
+
+        @Test
+        func `a computed constant of any file is read, one written twice as both`() {
+            let first = "extension Allocations {\nstatic let far = \"Kit.far\"\nstatic var name: String { \"Kit.a\" }\nfunc a() { let own = \"Kit.own\"; Self.record(name, expected: 0) {} }\n}"
+            let second = "extension Allocations {\nstatic let name = \"Kit.b\"\nfunc b() { Allocations.record(Self.name, expected: 0) {} }\n}"
+            let third = "extension Allocations {\nfunc c() { Self.record(own, expected: 0) {}; Self.record(Self.far, expected: 0) {} }\n}"
+            let records = Fleet.Counted.Records(in: [first, second, third])
+            #expect(records.names == ["Kit.a", "Kit.b", "Kit.far"])
+            #expect(records.unread == ["Self.record(own)"])
+        }
+
+        @Test(
+            arguments: [
+                "let name = \"a\" - \"b\"", "let name = \"a\" + 1", "let (name, other) = (\"a\", \"b\")", "var name: String { get { \"a\" } }",
+                "var name: String { run(); return \"a\" }", "let name = 1", "let name: String",
+            ]
+        )
+        func `a name that is no text is not read`(constant: Swift.String) {
+            let records = Self.records("func a() {\n\(constant)\nSelf.record(name, expected: 0) {}\n}")
+            #expect(records.names == [])
+            #expect(records.unread == ["Self.record(name)"])
+        }
+
+        @Test
+        func `a call that hands a helper no name is left out, and one it cannot read is told`() {
+            let records = Self.records(
+                """
+                func helper(_ size: Int, _ call: String) { Self.record(call, expected: 0) {} }
+                func labelled(call: String) { Self.record(call, expected: 0) {} }
+                func a() {
+                    helper(1)
+                    helper(1, call: "Kit.no")
+                    helper(1, "Kit.a")
+                    labelled("Kit.no")
+                    labelled(call: "Kit.b")
+                    record(for: "Kit.no")
+                    record()
+                    other("Kit.no")
+                    helper(1, names.first)
+                    helper(1, "Kit." + "\\(name)")
+                }
+                """
+            )
+            #expect(records.names == ["Kit.a", "Kit.b"])
+            #expect(records.unread == ["helper(1)"])
+        }
     }
 #endif

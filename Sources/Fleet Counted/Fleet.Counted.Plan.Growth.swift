@@ -19,7 +19,7 @@
 
         package mutating func keep(first count: Swift.Int) -> Swift.Bool {
             guard count > 1, count < sizes.count else { return false }
-            sizes.removeLast(sizes.count - count)
+            sizes = Swift.Array(sizes.prefix(count))
             return true
         }
     }

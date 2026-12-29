@@ -68,7 +68,8 @@
         static let clause = " where "
 
         package static func signature(of identity: Swift.String) -> Swift.String {
-            identity.firstRange(of: clause).map { Swift.String(identity[..<$0.lowerBound]) } ?? identity
+            guard let range = identity.firstRange(of: clause) else { return identity }
+            return Swift.String(identity[..<range.lowerBound])
         }
 
         func taking(_ parameters: [Fleet.Counted.Parameter]) -> Self {
@@ -106,6 +107,14 @@
         package static func holds(_ condition: Swift.String) -> Swift.Bool? {
             var rest = Swift.Substring(condition.filter { !$0.isWhitespace })
 
+            func skip() {
+                rest = rest.dropFirst()
+                while let next = rest.first, next != ")" {
+                    if next == "(" { skip() } else { rest = rest.dropFirst() }
+                }
+                rest = rest.dropFirst()
+            }
+
             func or() -> Swift.Bool? {
                 var value = and()
                 while rest.hasPrefix("||") {
@@ -140,12 +149,7 @@
                 let word = rest.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
                 rest = rest.dropFirst(word.count)
                 if rest.first == "(" {
-                    var depth = 0
-                    repeat {
-                        if rest.first == "(" { depth += 1 }
-                        if rest.first == ")" { depth -= 1 }
-                        rest = rest.dropFirst()
-                    } while depth > 0 && !rest.isEmpty
+                    skip()
                     return nil
                 }
                 return word == "true" ? true : word == "false" ? false : nil

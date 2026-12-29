@@ -67,7 +67,7 @@
                     text += token.text
                 }
             }
-            return text.isEmpty ? parts : parts + [.text(text)]
+            return parts + [.text(text)]
         }
     }
 #endif

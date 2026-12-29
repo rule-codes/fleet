@@ -13,6 +13,7 @@
         private var typed: Swift.String {
             switch kind {
             case .enumCase, .infixOperator, .prefixOperator, .postfixOperator:
+                let spelled = spelled
                 guard !parameters.isEmpty, let open = spelled.lastIndex(of: "(") else { return spelled }
                 let typed = parameters.map { "\(kind == .enumCase ? $0.label ?? "_" : "_"): \($0.isInout ? "inout " : "")\($0.type)" }
                 return spelled[..<open] + "(" + typed.joined(separator: ", ") + ")"
@@ -27,12 +28,14 @@
             var rest = Swift.Substring(text)
             while let character = rest.first {
                 let isStart = !(result.last.map { $0.isLetter || $0.isNumber || $0 == "_" } ?? false)
-                if isStart, rest.hasPrefix("(any "), let close = rest.firstIndex(of: ")"),
-                    !rest[rest.index(after: rest.startIndex)..<close].contains("("), rest[rest.index(after: close)...].first == "?"
-                {
-                    result += identified(Swift.String(rest[rest.index(after: rest.startIndex)..<close]))
-                    rest = rest[rest.index(after: close)...]
-                    continue
+                if isStart, rest.hasPrefix("(any ") {
+                    let inner = rest.dropFirst().prefix { $0 != ")" }
+                    let after = rest.dropFirst().dropFirst(inner.count)
+                    if !inner.contains("("), after.hasPrefix(")?") {
+                        result += identified(Swift.String(inner))
+                        rest = after.dropFirst()
+                        continue
+                    }
                 }
                 if isStart, rest.hasPrefix("any ") {
                     rest = rest.dropFirst(4)

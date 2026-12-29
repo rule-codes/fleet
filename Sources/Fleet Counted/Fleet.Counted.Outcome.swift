@@ -134,10 +134,10 @@
         }
 
         static func ambiguous(_ line: Swift.Substring) -> Swift.String? {
-            guard let start = line.firstRange(of: ": error: '"), let end = line.firstRange(of: "' is ambiguous for type lookup in this context"),
-                start.upperBound < end.lowerBound
-            else { return nil }
-            return Swift.String(line[start.upperBound..<end.lowerBound])
+            guard let start = line.firstRange(of: ": error: '") else { return nil }
+            let rest = line[start.upperBound...]
+            guard let end = rest.firstRange(of: "' is ambiguous for type lookup in this context") else { return nil }
+            return Swift.String(rest[..<end.lowerBound])
         }
 
         package static func dependencies(_ output: Swift.String, package: Swift.String) -> [Swift.String] {
@@ -167,7 +167,7 @@
             guard let kind = rest.popFirst() else { return }
             switch kind {
             case "[":
-                while let scalar = rest.popFirst(), !("@"..."~").contains(scalar) {}
+                while let scalar = rest.popFirst(), !(0x40...0x7E).contains(scalar.value) {}
 
             case "]", "P", "^", "_":
                 while let scalar = rest.popFirst(), scalar != "\u{07}" {
@@ -177,7 +177,7 @@
                 }
 
             case " "..."/":
-                while let scalar = rest.popFirst(), (" "..."/").contains(scalar) {}
+                while let scalar = rest.popFirst(), (0x20...0x2F).contains(scalar.value) {}
 
             default:
                 return
@@ -197,9 +197,8 @@
 
         static func test(in line: Swift.Substring) -> Swift.String? {
             guard let start = line.firstRange(of: "Test \"") else { return nil }
-            let rest = line[start.upperBound...]
-            guard let end = rest.ranges(of: "\" ").last else { return nil }
-            return Swift.String(rest[..<end.lowerBound])
+            let parts = line[start.upperBound...].split(separator: "\" ", omittingEmptySubsequences: false)
+            return parts.count > 1 ? parts.dropLast().joined(separator: "\" ") : nil
         }
     }
 #endif

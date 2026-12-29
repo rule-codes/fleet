@@ -29,5 +29,22 @@
         func `a run that counted nothing gives none`() {
             #expect(Fleet.Counted.Callgrind.instructions("").isEmpty)
         }
+
+        @Test
+        func `a total under a request that names no size belongs to no call`() {
+            let request = "desc: Trigger: Client Request: "
+            let output = "\(request)a\t1\npart: 2\ntotals: 5\n\(request)a\t2\n\(request)b\ntotals: 6\n\(request)c\tx\ntotals: 7\n\(request)d\t4\ntotals: x\n"
+            #expect(Fleet.Counted.Callgrind.instructions(output).isEmpty)
+        }
+
+        @Test
+        func `callgrind collects only what the suite asks for, in one file`() {
+            #expect(
+                Fleet.Counted.Callgrind.command(output: "/w/out") == [
+                    "valgrind", "--quiet", "--tool=callgrind", "--collect-atstart=no", "--dump-line=no", "--combine-dumps=yes",
+                    "--callgrind-out-file=/w/out",
+                ]
+            )
+        }
     }
 #endif

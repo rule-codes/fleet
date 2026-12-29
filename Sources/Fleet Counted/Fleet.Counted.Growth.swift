@@ -9,6 +9,6 @@
     extension Fleet.Counted.Growth {
         package static let size = 1024
 
-        package static let sizes = [size, 2 * size, 4 * size]
+        package static let sizes = [size, size << 1, size << 2]
     }
 #endif

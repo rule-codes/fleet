@@ -1,0 +1,182 @@
+#if Command
+    import Fleet
+    import Fleet_Counted
+    import Package
+    import Testing
+
+    @Suite
+    struct `Fleet.Counted.Manifest Tests` {
+        typealias Manifest = Fleet.Counted.Manifest
+
+        static func settings(_ written: Swift.String) -> [Swift.String]? {
+            Manifest("let package = Package(name: \"kit\", products: [.library(name: \"Kit\", targets: [\"Kit\"])], targets: [.target(name: \"Kit\", swiftSettings: [\(written)])])")
+                .libraries.first?.settings
+        }
+
+        @Test
+        func `a manifest that states no name, traits, tests or libraries has none`() {
+            for text in ["", "let package = Package(name: name, traits: traits, targets: targets)", "let kit = Kit(name: \"kit\", traits: [\"Fast\"])"] {
+                let manifest = Manifest(text)
+                #expect(manifest.name == nil)
+                #expect(manifest.traits.isEmpty)
+                #expect(manifest.tests.isEmpty)
+                #expect(manifest.libraries.isEmpty)
+                #expect(manifest.supporting.isEmpty)
+            }
+        }
+
+        @Test
+        func `the package's name, tests and traits are read, each trait once and the default one left out`() {
+            let manifest = Manifest(
+                """
+                let package = Package(
+                    name: "kit",
+                    traits: ["Fast", .trait(name: "Slow"), .trait(name: "Fast"), .other(name: "Else"), "default", "a\\(b)"],
+                    targets: [.testTarget(name: "Kit Tests"), .testTarget(name: name), .target(name: "Kit")]
+                )
+                """
+            )
+            #expect(manifest.name == "kit")
+            #expect(manifest.traits == ["Fast", "Slow"])
+            #expect(manifest.tests == ["Kit Tests"])
+        }
+
+        @Test
+        func `a dependency by address is found under its identity, one by path is not`() {
+            let manifest = Manifest(
+                """
+                let package = Package(
+                    dependencies: [
+                        .package(url: "https://github.com/rule-codes/Tagged.git", branch: "main"),
+                        .package(path: "../kit"),
+                    ]
+                )
+                """
+            )
+            #expect(manifest.locations == ["tagged": "https://github.com/rule-codes/Tagged.git"])
+        }
+
+        @Test
+        func `a library supports tests when one of its targets does, and is named once`() {
+            let manifest = Manifest(
+                """
+                let package = Package(
+                    products: [
+                        .library(name: "Kit Test Support", targets: [target, "Kit Test Support"]),
+                        .library(name: "Kit Test Support", targets: ["Kit Test Support"]),
+                        .library(name: "Kit", targets: ["Kit"]),
+                        .library(name: "Open", targets: targets),
+                        .library(name: name, targets: ["Else Test Support"]),
+                    ]
+                )
+                """
+            )
+            #expect(manifest.support == ["Kit Test Support"])
+        }
+
+        @Test
+        func `a supporting target lies where its declaration says, or in Sources`() {
+            let manifest = Manifest(
+                """
+                let package = Package(
+                    products: [
+                        .library(name: "Kit", targets: ["Kit", "Kit Test Support", "Else Test Support", "Kit Test Support", "Far Test Support"]),
+                        .library(name: "Open", targets: targets),
+                    ],
+                    targets: [
+                        .target(name: "Kit Test Support", path: "./././Tests/Support//"),
+                        .target(name: "Kit Test Support", path: "Second"),
+                        .target(name: "Else Test Support"),
+                        .target(name: "Far Test Support", path: "/"),
+                    ]
+                )
+                """
+            )
+            #expect(manifest.supporting.map(\.target) == ["Kit Test Support", "Else Test Support"])
+            #expect(manifest.supporting.map { "\($0.path)" } == ["Tests/Support", "Sources/Else Test Support"])
+        }
+
+        @Test
+        func `a library is read once for each target, with its folder and what it leaves out`() {
+            let manifest = Manifest(
+                """
+                let package = Package(
+                    products: [
+                        .library(name: "Kit", targets: ["Kit", "Kit Core", name, "Kit Test Support"]),
+                        .library(name: "Kit Core", targets: ["Kit Core"]),
+                        .library(name: name, targets: ["Else"]),
+                        .library(name: "Open", targets: targets),
+                        .library(name: "Far", targets: ["Far"]),
+                    ],
+                    targets: [
+                        .target(name: "Kit", path: "Source/", exclude: ["./README.md", name, "Notes/"]),
+                        .target(name: "Far", path: "/"),
+                    ]
+                )
+                """
+            )
+            #expect(manifest.libraries.map { "\($0.product)|\($0.target)|\($0.path)" } == ["Kit|Kit|Source", "Kit|Kit Core|Sources/Kit Core"])
+            #expect(manifest.libraries.map(\.excluded) == [["README.md", "Notes"], []])
+        }
+
+        @Test
+        func `the targets of the modules a product exports are libraries of that product`() {
+            let manifest = Manifest(
+                """
+                let package = Package(
+                    products: [
+                        .library(name: "Kit", type: .dynamic, targets: ["Kit"]), .library(name: "Else", targets: ["Kit"]),
+                    ],
+                    targets: [
+                        .target(name: "Kit", dependencies: [.target(name: "Kit Core")]),
+                        .target(name: "Kit Core", swiftSettings: [.define("CORE")]),
+                        .target(name: "Kit Test Support"),
+                        .target(name: "Else"),
+                        .target(name: name),
+                    ]
+                )
+                """
+            )
+            let modules = ["Kit_Core", "Kit_Test_Support"]
+            let dynamic = manifest.libraries(exporting: modules, of: .init(_unchecked: "Kit"))
+            #expect(dynamic.map(\.target) == ["Kit Core"])
+            #expect(dynamic.map { "\($0.product)" } == ["Kit"])
+            #expect(dynamic.map(\.settings) == [[".define(\"CORE\")"]])
+            #expect(dynamic.map(\.dynamic) == [true])
+            #expect(manifest.libraries(exporting: modules, of: .init(_unchecked: "Else")).map(\.dynamic) == [false])
+        }
+
+        @Test
+        func `a setting is copied when it can be written elsewhere, once`() {
+            #expect(Self.settings(".define(\"A\"), .define(\"A\"), .define(\"B\", to: \"1\", .when(traits: [\"Fast\"]))") == [".define(\"A\")", ".define(\"B\", to: \"1\")"])
+            #expect(
+                Self.settings(".defaultIsolation(MainActor.self), .defaultIsolation(Swift.MainActor.self)")
+                    == [".defaultIsolation(MainActor.self)", ".defaultIsolation(Swift.MainActor.self)"]
+            )
+            #expect(Self.settings(".define(name), .define(\"A\\(name)\"), .define(name()), .define(name().text)") == [])
+            #expect(
+                Self.settings(".define(\"A\", .when(platforms: [.linux, .macOS])), .define(\"B\", .when(platforms: [platform]))")
+                    == [".define(\"A\", .when(platforms: [.linux, .macOS]))"]
+            )
+            #expect(Self.settings("") == [])
+        }
+
+        @Test
+        func `the settings of a loop over the targets come first, those of a variable of the manifest where it is named`() {
+            let manifest = Manifest(
+                """
+                let shared: [SwiftSetting] = [.define("SHARED")]
+                let unused: [SwiftSetting] = [.define("UNUSED")]
+                let package = Package(
+                    name: "kit",
+                    products: [.library(name: "Kit", targets: ["Kit"])],
+                    targets: [.target(name: "Kit", swiftSettings: shared + [.define("OWN")])]
+                )
+                for target in package.targets { target.swiftSettings = [.strictMemorySafety()] }
+                for target in others { target.swiftSettings = [.define("OTHER")] }
+                """
+            )
+            #expect(manifest.libraries.first?.settings == [".strictMemorySafety()", ".define(\"OWN\")", ".define(\"SHARED\")"])
+        }
+    }
+#endif

@@ -7,7 +7,7 @@
         package struct Count: Hashable, Sendable {
             package var count: Swift.Int
             package let values: Swift.String
-            package var apart: Swift.Int? = nil
+            package var apart: Swift.Int?
         }
     }
 #endif

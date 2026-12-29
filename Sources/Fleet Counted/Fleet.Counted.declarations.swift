@@ -134,7 +134,7 @@
             var isQuoted = false
             return Swift.String(
                 type.map { character -> Swift.Character in
-                    if character == "`" { isQuoted.toggle() }
+                    if character == "`" { isQuoted = !isQuoted }
                     return isQuoted && character != "`" && !character.isLetter && !character.isNumber ? "_" : character
                 }
             )
@@ -143,7 +143,7 @@
         static func plain(_ type: Swift.String) -> Swift.String {
             let unqualified = unqualified(type)
             guard unqualified.utf8.contains(Swift.UInt8(ascii: "`")) else { return unqualified }
-            return unqualified.replacing("`", with: "")
+            return unqualified.filter { $0 != "`" }
         }
 
         fileprivate static func trimmed(_ text: Swift.String) -> Swift.String {
@@ -175,7 +175,6 @@
         var aliases: [Swift.String: (type: Swift.String, scope: Swift.String?)] = [:]
         var generic: [Swift.String: [Swift.String]] = [:]
         var levels: [Swift.String: [Swift.String]] = [:]
-        var functionDepth = 0
 
         var owner: Swift.String? {
             guard !scopes.isEmpty else { return nil }
@@ -185,7 +184,11 @@
         var requirements: [Fleet.Counted.Requirement] { scopes.flatMap(\.requirements) }
 
         var enclosing: [Swift.String] {
-            scopes.indices.map { place in scopes[...place].map(\.name).joined(separator: ".") }
+            var names: [Swift.String] = []
+            return scopes.map { scope in
+                names.append(scope.name)
+                return names.joined(separator: ".")
+            }
         }
 
         func append(from node: some SyntaxProtocol, _ declaration: Fleet.Counted.Declaration) {
@@ -220,8 +223,8 @@
             let inherited = inherits.map { $0.inheritedTypes.map { $0.type.trimmedDescription } } ?? []
             var scope = Scope(name: name, open: visible && enclosing, defaultPublic: false, requirements: requirements, isClass: isClass || isActor)
             scope.isActor = isActor
-            scope.isNoncopyable = inherited.contains { $0.replacing(" ", with: "").contains("~Copyable") }
-            scope.isNonescapable = inherited.contains { $0.replacing(" ", with: "").contains("~Escapable") }
+            scope.isNoncopyable = inherited.contains { $0.filter { $0 != " " }.contains("~Copyable") }
+            scope.isNonescapable = inherited.contains { $0.filter { $0 != " " }.contains("~Escapable") }
             let outer = owner
             scopes.append(scope)
             if let owner {
@@ -239,8 +242,13 @@
             }
         }
 
+        func pop(after members: MemberBlockSyntax) -> SyntaxVisitorContinueKind {
+            walk(members)
+            _ = scopes.popLast()
+            return .skipChildren
+        }
+
         override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
-            guard functionDepth == 0 else { return .skipChildren }
             push(
                 name: node.name.text,
                 modifiers: node.modifiers,
@@ -251,9 +259,8 @@
                 fields: Self.fields(node)
             )
             derive(node)
-            return .visitChildren
+            return pop(after: node.memberBlock)
         }
-        override func visitPost(_ node: StructDeclSyntax) { if functionDepth == 0 { scopes.removeLast() } }
 
         static func fields(_ node: StructDeclSyntax) -> [Swift.String: Swift.String] {
             var fields: [Swift.String: Swift.String] = [:]
@@ -276,7 +283,7 @@
                 for binding in variable.bindings where binding.isStored {
                     guard mutable || binding.initializer == nil else { continue }
                     guard let pattern = binding.pattern.as(IdentifierPatternSyntax.self), let type = binding.typeAnnotation?.type,
-                        Self.isPublicToRead(variable.modifiers)
+                        Self.isPublic(variable.modifiers)
                     else { return }
                     let optional = mutable && type.is(OptionalTypeSyntax.self) && variable.attributes.isEmpty
                     let defaulted = binding.initializer != nil || optional || Self.has(variable.attributes, "Default")
@@ -288,16 +295,11 @@
             found.append(derived)
         }
 
-        static func isPublicToRead(_ modifiers: DeclModifierListSyntax) -> Swift.Bool {
-            isPublic(modifiers) || modifiers.contains { $0.name.text == "public" && $0.detail != nil }
-        }
-
         static func has(_ attributes: AttributeListSyntax, _ name: Swift.String) -> Swift.Bool {
             attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == name }
         }
 
         override func visit(_ node: EnumDeclSyntax) -> SyntaxVisitorContinueKind {
-            guard functionDepth == 0 else { return .skipChildren }
             push(
                 name: node.name.text,
                 modifiers: node.modifiers,
@@ -306,12 +308,10 @@
                 where: node.genericWhereClause,
                 inherits: node.inheritanceClause
             )
-            return .visitChildren
+            return pop(after: node.memberBlock)
         }
-        override func visitPost(_ node: EnumDeclSyntax) { if functionDepth == 0 { scopes.removeLast() } }
 
         override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
-            guard functionDepth == 0 else { return .skipChildren }
             push(
                 name: node.name.text,
                 modifiers: node.modifiers,
@@ -321,12 +321,10 @@
                 inherits: node.inheritanceClause,
                 isClass: true
             )
-            return .visitChildren
+            return pop(after: node.memberBlock)
         }
-        override func visitPost(_ node: ClassDeclSyntax) { if functionDepth == 0 { scopes.removeLast() } }
 
         override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind {
-            guard functionDepth == 0 else { return .skipChildren }
             push(
                 name: node.name.text,
                 modifiers: node.modifiers,
@@ -336,16 +334,15 @@
                 inherits: node.inheritanceClause,
                 isActor: true
             )
-            return .visitChildren
+            return pop(after: node.memberBlock)
         }
-        override func visitPost(_ node: ActorDeclSyntax) { if functionDepth == 0 { scopes.removeLast() } }
 
         override func visit(_ node: IfConfigDeclSyntax) -> SyntaxVisitorContinueKind {
             var embeddedOnly = false
             var earlier: [Swift.String] = []
             for clause in node.clauses {
-                let enabled = clause.condition.map { traits.isEmpty ? $0 : Enabled(traits).rewrite($0).cast(ExprSyntax.self) }
-                let written = enabled.map { $0.trimmedDescription.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+                let enabled = clause.condition.map { traits.isEmpty ? $0.trimmedDescription : Enabled(traits).rewrite($0).trimmedDescription }
+                let written = enabled.map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
                 let condition = written.map { $0.filter { !$0.isWhitespace } }
                 let platform = written.flatMap { Fleet.Counted.Declaration.isPlatform($0, literals: !traits.isEmpty, flags: flags) ? $0 : nil }
                 defer { if let platform { earlier.append("!(\(platform))") } }
@@ -368,7 +365,6 @@
         }
 
         override func visit(_ node: ProtocolDeclSyntax) -> SyntaxVisitorContinueKind {
-            guard functionDepth == 0 else { return .skipChildren }
             let name = (owner.map { "\($0)." } ?? "") + node.name.text
             let inherited = node.inheritanceClause.map { $0.inheritedTypes.flatMap { Self.protocols($0.type.trimmedDescription) } } ?? []
             protocols[Fleet.Counted.plain(name)] = inherited
@@ -379,7 +375,6 @@
         }
 
         override func visit(_ node: TypeAliasDeclSyntax) -> SyntaxVisitorContinueKind {
-            guard functionDepth == 0 else { return .skipChildren }
             let name = (owner.map { "\($0)." } ?? "") + node.name.text
             aliases[Fleet.Counted.plain(name)] = (node.initializer.value.trimmedDescription, owner)
             levels[Fleet.Counted.plain(name)] = enclosing
@@ -394,7 +389,7 @@
         }
 
         override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
-            guard functionDepth == 0, scopes.isEmpty else { return .skipChildren }
+            guard scopes.isEmpty else { return .skipChildren }
             let requirements = Self.requirements(node.genericWhereClause, within: [node.extendedType.trimmedDescription])
             if let clause = node.inheritanceClause {
                 let protocols = clause.inheritedTypes.flatMap { Self.protocols($0.type.trimmedDescription) }
@@ -410,9 +405,8 @@
             )
             scope.isNonisolated = Self.has(node.modifiers, "nonisolated")
             scopes.append(scope)
-            return .visitChildren
+            return pop(after: node.memberBlock)
         }
-        override func visitPost(_ node: ExtensionDeclSyntax) { if functionDepth == 0, scopes.count == 1 { scopes.removeLast() } }
 
         func memberIsPublic(_ modifiers: DeclModifierListSyntax) -> Swift.Bool {
             guard let scope = scopes.last else { return Self.isPublic(modifiers) }
@@ -422,8 +416,7 @@
         }
 
         override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
-            defer { functionDepth += 1 }
-            guard functionDepth == 0, memberIsPublic(node.modifiers), !Self.hidden(node.attributes) else { return .skipChildren }
+            guard memberIsPublic(node.modifiers), !Self.hidden(node.attributes) else { return .skipChildren }
             let name = node.name.text
             guard !name.hasPrefix("_") else { return .skipChildren }
             let isStatic = Self.has(node.modifiers, "static") || Self.has(node.modifiers, "class")
@@ -470,7 +463,6 @@
             )
             return .skipChildren
         }
-        override func visitPost(_ node: FunctionDeclSyntax) { functionDepth -= 1 }
 
         func isolation(_ modifiers: DeclModifierListSyntax, isStatic: Swift.Bool) -> Swift.String? {
             guard scopes.last?.isActor == true, !isStatic, !Self.has(modifiers, "nonisolated") else { return nil }
@@ -478,8 +470,7 @@
         }
 
         override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
-            defer { functionDepth += 1 }
-            guard functionDepth == 0, let owner, memberIsPublic(node.modifiers), !Self.hidden(node.attributes) else { return .skipChildren }
+            guard let owner, memberIsPublic(node.modifiers), !Self.hidden(node.attributes) else { return .skipChildren }
             let (generics, own) = Self.generics(node.genericParameterClause, within: enclosing)
             var refusal = Self.genericRefusal(node.genericParameterClause)
             if refusal == nil, scopes.last?.isNonescapable == true { refusal = "makes a nonescapable value, which a count cannot keep" }
@@ -491,7 +482,7 @@
                     name: "init",
                     parameters: parameters(node.signature.parameterClause),
                     result: owner,
-                    isOfClass: scopes.last?.isClass ?? false,
+                    isOfClass: scopes.last?.isClass == true,
                     throwing: node.signature.effectSpecifiers?.throwsClause != nil,
                     failable: node.optionalMark != nil,
                     generics: generics,
@@ -503,10 +494,9 @@
             )
             return .skipChildren
         }
-        override func visitPost(_ node: InitializerDeclSyntax) { functionDepth -= 1 }
 
         override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
-            guard functionDepth == 0, let owner, memberIsPublic(node.modifiers), !Self.hidden(node.attributes) else { return .skipChildren }
+            guard let owner, memberIsPublic(node.modifiers), !Self.hidden(node.attributes) else { return .skipChildren }
             let isStatic = Self.has(node.modifiers, "static") || Self.has(node.modifiers, "class")
             for binding in node.bindings {
                 guard let pattern = binding.pattern.as(IdentifierPatternSyntax.self) else { continue }
@@ -523,7 +513,7 @@
                 if refusal == nil, binding.accessorBlock.map(Self.lends) == true {
                     refusal = "lends a value of what it mutates, which a count cannot keep"
                 }
-                let effects = binding.accessorBlock.map(Self.effects) ?? (throwing: false, async: false)
+                let effects = Self.effects(binding.accessorBlock)
                 append(
                     from: node,
                     .init(
@@ -544,7 +534,7 @@
         }
 
         override func visit(_ node: EnumCaseDeclSyntax) -> SyntaxVisitorContinueKind {
-            guard functionDepth == 0, let owner, let scope = scopes.last, scope.open else { return .skipChildren }
+            guard let owner, let scope = scopes.last, scope.open else { return .skipChildren }
             for element in node.elements {
                 let parameters: [Fleet.Counted.Parameter] =
                     element.parameterClause?.parameters.map { parameter in
@@ -559,13 +549,13 @@
         }
 
         override func visit(_ node: SubscriptDeclSyntax) -> SyntaxVisitorContinueKind {
-            guard functionDepth == 0, scopes.last != nil, memberIsPublic(node.modifiers), !Self.hidden(node.attributes) else { return .skipChildren }
+            guard scopes.last != nil, memberIsPublic(node.modifiers), !Self.hidden(node.attributes) else { return .skipChildren }
             let isStatic = Self.has(node.modifiers, "static") || Self.has(node.modifiers, "class")
             let (generics, own) = Self.generics(node.genericParameterClause, within: enclosing)
             let result = resolved(Self.cleaned(node.returnClause.type).trimmedDescription)
             guard !Self.never(result) else { return .skipChildren }
             let refusal = Self.genericRefusal(node.genericParameterClause) ?? isolation(node.modifiers, isStatic: isStatic)
-            let effects = node.accessorBlock.map(Self.effects) ?? (throwing: false, async: false)
+            let effects = Self.effects(node.accessorBlock)
             let parameters = node.parameterClause.parameters.map { parameter in
                 let label = parameter.secondName == nil || parameter.firstName.text == "_" ? nil : parameter.firstName.text
                 return self.parameter(label: label, type: parameter.type, defaulted: parameter.defaultValue != nil)
@@ -587,7 +577,6 @@
             )
             return .skipChildren
         }
-        override func visit(_ node: AccessorBlockSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
 
         static func resultRefusal(_ result: Swift.String?) -> Swift.String? {
             guard let result else { return nil }
@@ -721,8 +710,8 @@
             return accessors.contains { ["_read", "read"].contains($0.accessorSpecifier.text) && $0.modifiers.contains { $0.name.text == "mutating" } }
         }
 
-        static func effects(_ block: AccessorBlockSyntax) -> (throwing: Swift.Bool, async: Swift.Bool) {
-            guard case .accessors(let accessors) = block.accessors,
+        static func effects(_ block: AccessorBlockSyntax?) -> (throwing: Swift.Bool, async: Swift.Bool) {
+            guard case .accessors(let accessors) = block?.accessors,
                 let getter = accessors.first(where: { $0.accessorSpecifier.text == "get" })
             else { return (false, false) }
             return (getter.effectSpecifiers?.throwsClause != nil, getter.effectSpecifiers?.asyncSpecifier != nil)
@@ -745,8 +734,7 @@
         }
 
         static func isIdentifier(_ name: Swift.String) -> Swift.Bool {
-            guard let first = name.first else { return false }
-            return first == "`" || first == "_" || first.isLetter
+            name.first.map { $0 == "`" || $0 == "_" || $0.isLetter } == true
         }
 
         static func hidden(_ attributes: AttributeListSyntax) -> Swift.Bool {
@@ -754,9 +742,10 @@
                 guard let attribute = element.as(AttributeSyntax.self) else { continue }
                 let name = attribute.attributeName.trimmedDescription
                 if name == "_spi" || name == "_disfavoredOverload" { return true }
-                if name == "available" {
-                    let text = attribute.arguments?.trimmedDescription ?? ""
-                    if text.contains("deprecated") || text.contains("unavailable") || text.contains("obsoleted") { return true }
+                if name == "available", let text = attribute.arguments?.trimmedDescription,
+                    ["deprecated", "unavailable", "obsoleted"].contains(where: text.contains)
+                {
+                    return true
                 }
             }
             return false

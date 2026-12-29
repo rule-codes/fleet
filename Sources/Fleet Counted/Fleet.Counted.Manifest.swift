@@ -56,7 +56,7 @@
             for call in Self.calls(in: Parser.parse(source: text)) where Self.member(call) == "library" {
                 guard let product = Self.argument(call, "name").flatMap(Self.literal),
                     let targets = Self.argument(call, "targets")?.as(ArrayExprSyntax.self),
-                    targets.elements.contains(where: { Self.literal($0.expression)?.hasSuffix("Test Support") ?? false }),
+                    targets.elements.contains(where: { Self.literal($0.expression)?.hasSuffix("Test Support") == true }),
                     !products.contains(product)
                 else { continue }
                 products.append(product)
@@ -87,25 +87,28 @@
             let calls = Self.calls(in: tree)
             let shared = Self.shared(in: tree)
             let variables = Self.variables(in: tree)
-            var named: [Swift.String] = []
-            var products: [Swift.String: Swift.String] = [:]
-            var dynamic: Swift.Set<Swift.String> = []
+            var named: Swift.Set<Swift.String> = []
+            var libraries: [Fleet.Counted.Manifest.Library] = []
             let declared = calls.filter { Self.member($0) == "library" }
             for call in declared.filter({ !Self.isDynamic($0) }) + declared.filter(Self.isDynamic) {
                 guard let product = Self.argument(call, "name").flatMap(Self.literal),
                     let targets = Self.argument(call, "targets")?.as(ArrayExprSyntax.self)
                 else { continue }
                 for element in targets.elements {
-                    guard let name = Self.literal(element.expression), !named.contains(name), !name.hasSuffix("Test Support")
+                    guard let name = Self.literal(element.expression), !name.hasSuffix("Test Support"), named.insert(name).inserted,
+                        let library = Self.library(
+                            name,
+                            product: .init(_unchecked: product),
+                            shared: shared,
+                            variables: variables,
+                            dynamic: Self.isDynamic(call),
+                            calls: calls
+                        )
                     else { continue }
-                    named.append(name)
-                    products[name] = product
-                    if Self.isDynamic(call) { dynamic.insert(name) }
+                    libraries.append(library)
                 }
             }
-            return named.compactMap { name in
-                Self.library(name, product: .init(_unchecked: products[name] ?? name), shared: shared, variables: variables, dynamic: dynamic.contains(name), calls: calls)
-            }
+            return libraries
         }
 
         package func libraries(exporting modules: [Swift.String], of product: Package::Package.Product.Name) -> [Fleet.Counted.Manifest.Library] {
@@ -141,8 +144,7 @@
                     } else {
                         statement.item.firstToken(viewMode: .sourceAccurate)?.text
                     }
-                guard let name else { continue }
-                variables[name, default: []] += Self.settings(in: Syntax(statement))
+                if let name { variables[name, default: []] += Self.settings(in: Syntax(statement)) }
             }
             return variables
         }
@@ -173,7 +175,13 @@
         }
 
         static func isTarget(_ call: FunctionCallExprSyntax) -> Swift.Bool {
-            member(call) == "target" && !sequence(first: Syntax(call), next: \.parent).contains { $0.as(LabeledExprSyntax.self)?.label?.text == "dependencies" }
+            guard member(call) == "target" else { return false }
+            var outer = call.parent
+            while let node = outer {
+                if node.as(LabeledExprSyntax.self)?.label?.text == "dependencies" { return false }
+                outer = node.parent
+            }
+            return true
         }
 
         static func isDynamic(_ library: FunctionCallExprSyntax) -> Swift.Bool {
@@ -188,37 +196,19 @@
         }
 
         static func settings(in node: Syntax) -> [Swift.String] {
-            final class Collector: SyntaxVisitor {
-                var settings: [Swift.String] = []
-                override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
-                    guard let name = Fleet.Counted.Manifest.member(node), Fleet.Counted.Manifest.kept.contains(name),
-                        node.arguments.allSatisfy({ Fleet.Counted.Manifest.isConstant($0.expression) }),
-                        !Fleet.Counted.Manifest.left.contains(node.arguments.first?.expression.trimmedDescription ?? "")
-                    else { return .visitChildren }
-                    let setting = Fleet.Counted.Manifest.untraited(node)
-                    if !settings.contains(setting) { settings.append(setting) }
-                    return .skipChildren
-                }
-            }
-            let collector = Collector(viewMode: .sourceAccurate)
-            collector.walk(node)
-            return collector.settings
+            let settings = Settings(viewMode: .sourceAccurate)
+            settings.walk(node)
+            return settings.found
         }
 
         static func untraited(_ setting: FunctionCallExprSyntax) -> Swift.String {
-            let conditioned = setting.arguments.contains { argument in
-                argument.expression.as(FunctionCallExprSyntax.self).map { member($0) == "when" } ?? false
-            }
-            guard conditioned else { return setting.trimmedDescription }
             let arguments = setting.arguments.compactMap { argument -> Swift.String? in
-                let label = argument.label.map { "\($0.text): " } ?? ""
                 guard let condition = argument.expression.as(FunctionCallExprSyntax.self), member(condition) == "when" else {
-                    return label + argument.expression.trimmedDescription
+                    return argument.with(\.trailingComma, nil).trimmedDescription
                 }
                 let kept = condition.arguments.filter { $0.label?.text != "traits" }
                 guard !kept.isEmpty else { return nil }
-                let parts = kept.map { ($0.label.map { "\($0.text): " } ?? "") + $0.expression.trimmedDescription }
-                return label + ".when(\(parts.joined(separator: ", ")))"
+                return ".when(\(kept.map { $0.with(\.trailingComma, nil).trimmedDescription }.joined(separator: ", ")))"
             }
             return "\(setting.calledExpression.trimmedDescription)(\(arguments.joined(separator: ", ")))"
         }
@@ -232,9 +222,8 @@
 
         static func isConstant(_ expression: ExprSyntax) -> Swift.Bool {
             if let text = expression.as(StringLiteralExprSyntax.self) { return text.segments.allSatisfy { $0.is(StringSegmentSyntax.self) } }
-            if expression.is(BooleanLiteralExprSyntax.self) { return true }
             if let access = expression.as(MemberAccessExprSyntax.self) {
-                return access.base.map { $0.is(DeclReferenceExprSyntax.self) || isConstant($0) } ?? true
+                return access.base.map { $0.is(DeclReferenceExprSyntax.self) || isConstant($0) } != false
             }
             if let array = expression.as(ArrayExprSyntax.self) { return array.elements.allSatisfy { isConstant($0.expression) } }
             if let call = expression.as(FunctionCallExprSyntax.self) {
@@ -244,16 +233,9 @@
         }
 
         static func calls(in tree: SourceFileSyntax) -> [FunctionCallExprSyntax] {
-            final class Collector: SyntaxVisitor {
-                var calls: [FunctionCallExprSyntax] = []
-                override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
-                    calls.append(node)
-                    return .visitChildren
-                }
-            }
-            let collector = Collector(viewMode: .sourceAccurate)
-            collector.walk(tree)
-            return collector.calls
+            let calls = Calls(viewMode: .sourceAccurate)
+            calls.walk(tree)
+            return calls.found
         }
 
         static func member(_ call: FunctionCallExprSyntax) -> Swift.String? {
@@ -270,6 +252,29 @@
                 let segment = literal.segments.first?.as(StringSegmentSyntax.self)
             else { return nil }
             return segment.content.text
+        }
+    }
+
+    private final class Settings: SyntaxVisitor {
+        var found: [Swift.String] = []
+
+        override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+            guard let name = Fleet.Counted.Manifest.member(node), Fleet.Counted.Manifest.kept.contains(name),
+                node.arguments.allSatisfy({ Fleet.Counted.Manifest.isConstant($0.expression) }),
+                !Fleet.Counted.Manifest.left.contains(node.arguments.first?.expression.trimmedDescription ?? "")
+            else { return .visitChildren }
+            let setting = Fleet.Counted.Manifest.untraited(node)
+            if !found.contains(setting) { found.append(setting) }
+            return .skipChildren
+        }
+    }
+
+    private final class Calls: SyntaxVisitor {
+        var found: [FunctionCallExprSyntax] = []
+
+        override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+            found.append(node)
+            return .visitChildren
         }
     }
 #endif

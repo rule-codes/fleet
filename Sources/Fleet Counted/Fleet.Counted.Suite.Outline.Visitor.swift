@@ -18,8 +18,6 @@
                 return .skipChildren
             }
 
-            override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
-
             private static func isShared(_ modifiers: DeclModifierListSyntax) -> Swift.Bool {
                 !modifiers.contains { ["private", "fileprivate"].contains($0.name.text) }
             }

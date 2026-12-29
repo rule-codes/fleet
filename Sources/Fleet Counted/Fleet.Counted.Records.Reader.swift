@@ -31,7 +31,7 @@
                 return .visitChildren
             }
 
-            override func visitPost(_: FunctionDeclSyntax) { functions.removeLast() }
+            override func visitPost(_: FunctionDeclSyntax) { _ = functions.popLast() }
 
             override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
                 for binding in node.bindings {
@@ -82,11 +82,10 @@
             if let tuple = expression.as(TupleExprSyntax.self), tuple.elements.count == 1, let inner = tuple.elements.first {
                 return branches(of: inner.expression)
             }
-            if let sequence = expression.as(SequenceExprSyntax.self), sequence.elements.count == 3 {
-                let parts = Swift.Array(sequence.elements)
-                if let choice = parts[1].as(UnresolvedTernaryExprSyntax.self) {
-                    return branches(of: choice.thenExpression) + branches(of: parts[2])
-                }
+            if let parts = expression.as(SequenceExprSyntax.self).map({ Swift.Array($0.elements) }), parts.count == 3,
+                let choice = parts[1].as(UnresolvedTernaryExprSyntax.self)
+            {
+                return branches(of: choice.thenExpression) + branches(of: parts[2])
             }
             return [expression]
         }
@@ -117,7 +116,7 @@
 
         static func isInterpolated(_ expression: ExprSyntax) -> Swift.Bool {
             if let string = expression.as(StringLiteralExprSyntax.self) { return string.segments.contains { $0.is(ExpressionSegmentSyntax.self) } }
-            return expression.as(SequenceExprSyntax.self)?.elements.contains(where: isInterpolated) ?? false
+            return expression.as(SequenceExprSyntax.self)?.elements.contains(where: isInterpolated) == true
         }
 
         static func identifiers(in expression: ExprSyntax) -> [Swift.String]? {

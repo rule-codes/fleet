@@ -26,5 +26,16 @@
                 ]
             )
         }
+
+        @Test func `an isolation of none is the compiler's default, and a setting it cannot name is left out`() {
+            #expect(Fleet.Counted.Suite.Outline.arguments(of: [".defaultIsolation(nil)", ".unknown(\"A\")", ".define()"]) == ["-D"])
+        }
+
+        @Test func `the types a hand-written count names are there, the private ones not`() {
+            let lines = Fleet.Counted.Suite.Outline.text.split(separator: "\n")
+            #expect(lines.contains("    typealias Amounts = (calls: Swift.UInt, bytes: Swift.UInt)"))
+            #expect(!lines.contains { $0.contains("Counted_Count") || $0.contains("least") })
+            #expect(lines.last == "}")
+        }
     }
 #endif

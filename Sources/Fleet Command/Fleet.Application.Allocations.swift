@@ -977,7 +977,7 @@
                 counting.guarded = guarded.subtracting(imports).sorted()
                 counting.passed = Self.passed(through: imports.union(guarded), among: shown)
                 counting.modules = modules
-                counting.limit = limit.seconds
+                counting.limit = limit.whole
                 countings.append(counting)
             }
             var read = Source(

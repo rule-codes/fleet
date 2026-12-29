@@ -73,5 +73,13 @@
             #expect(calls.filter { $0.labels == "Big.*(_:_:)" }.map(\.identity) == ["Big.*(_:Big,_:Big)", "Big.*(_:Big,_:Double)"])
             #expect(calls.map(\.identity).contains("Big.read(_:Encodable,_:Encodable?)"))
         }
+
+        @Test
+        func `what two readings share is written in order, each name at its first place`() {
+            let shared = Fleet.Counted.Shared(makers: ["b", "a", "b", "c"], conformers: ["Z", "Y"])
+            #expect(shared.makers == ["b": 0, "a": 1, "c": 3])
+            #expect(shared.text == "b\na\nc\n\nZ\nY")
+            #expect(Fleet.Counted.Shared().text == "\n\n")
+        }
     }
 #endif

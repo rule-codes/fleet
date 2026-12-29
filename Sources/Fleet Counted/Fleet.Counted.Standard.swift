@@ -177,21 +177,20 @@
 
     extension Fleet.Counted.Standard {
         static let atoms: [Swift.String: Swift.String] = [
-            "Cardinal": "1", "Ordinal": "1", "Rational": "1", "ASCII.Code": "65", "Byte": "T(bitPattern: 1)",
+            "Cardinal": "1", "Ordinal": "1", "Rational": "1", "ASCII.Code": "65",
         ]
 
         package static func atom(_ type: Swift.String) -> Swift.String? {
             let plain = Fleet.Counted.unqualified(type)
-            if let expression = atoms[plain] { return expression.replacing("T(", with: "\(type)(") }
-            let open = plain.firstIndex(of: "<") ?? plain.endIndex
-            guard plain[..<open] == "Tagged", plain.hasSuffix(">"),
-                let arguments = Fleet.Counted.parts(Swift.String(plain[plain.index(after: open)..<plain.index(before: plain.endIndex)])),
+            if plain == "Byte" { return "\(type)(bitPattern: 1)" }
+            if let literal = atoms[plain] { return literal }
+            guard plain.hasPrefix("Tagged<"), plain.hasSuffix(">"),
+                let arguments = Fleet.Counted.parts(Swift.String(plain.dropFirst("Tagged<".count).dropLast())),
                 arguments.count == 2
             else { return nil }
             let underlying = Swift.String(arguments[1].drop { $0.isWhitespace })
             if let literal = literals[underlying] { return literal.contains("(") ? nil : literal }
-            guard let expression = atoms[underlying], !expression.contains("T(") else { return nil }
-            return expression
+            return atoms[underlying]
         }
     }
 #endif

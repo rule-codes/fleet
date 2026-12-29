@@ -88,6 +88,10 @@
             typealias Package = Fleet.Application.Traps.Package
             #expect(try Package(holding: "\(root)/outer/Sources/A/A.swift")?.root == "\(root)/outer")
             #expect(try Package(holding: "\(root)/outer/Tests/A Tests/A.swift")?.root == "\(root)/outer/Tests")
+            let source = "\(root)/outer/Sources/Package/Package.swift"
+            try Fleet.Application.Compose.make("\(root)/outer/Sources/Package")
+            try Fleet.Application.Compose.write("", at: source)
+            #expect(try Package(holding: source, among: [source])?.root == "\(root)/outer")
             #expect(try Package(holding: "\(root)/A.swift") == nil)
             #expect(try Package(holding: "A.swift") == nil)
             #expect(Package(root: "/a/outer").name == "outer")
@@ -163,6 +167,23 @@
                     ) == true
                 )
                 #expect(objects.last?.hasSuffix(#","unread":[]}"#) == true)
+            }
+
+            @Test(.hang)
+            func `a source file named Package.swift is read, and a run that reads no line of the package's own is unmeasured`() async throws {
+                let stage = try await Self.stage()
+                let made = try await Fleet.Application.Sweep.Lint.run(["git", "-C", "\(stage.root)/kit", "init", "-q"])
+                let added = try await Fleet.Application.Sweep.Lint.run(["git", "-C", "\(stage.root)/kit", "add", "Sources"])
+                #expect(made.code == 0 && added.code == 0, "\(made.err)\(added.err)")
+                try stage.write(Self.kit, to: "kit/Sources/Kit/Package.swift")
+                try stage.write("\(stage.root)/kit/Sources/Kit/Package.swift\n", to: "lists/Kit.SwiftFileList")
+                #expect(try await Self.run(stage).out.contains("1 findings in 4 lines"))
+                let log = try stage.text("answers/log").split(separator: "\n").filter { !$0.contains("-module-name Kit ") }.joined(separator: "\n")
+                try stage.write(log, to: "answers/log")
+                Fleet.Application.Sweep.remove("\(stage.root)/kit/.build/traps/calls.log")
+                let ended = try await Self.run(stage, exit: 2)
+                #expect(ended.out.isEmpty)
+                #expect(ended.err.contains("no line of the package's own sources was read"))
             }
 
             @Test(.hang)

@@ -107,7 +107,7 @@
                     here: the digest of a call within such a loop covers the whole loop, whether or not its other calls \
                     have a reason, so their reasons are written together. --json prints one JSON object a place, with \
                     its list, one a reason that does not count, and at the end the number of reasons and the totals. The \
-                    exit status is 0, or 2 when the package could not be measured.
+                    exit status is 0, or 2 when the package could not be measured, as when no line of its own sources was read.
 
                     \(Fleet.Application.Reasons.help)
                     """
@@ -171,6 +171,7 @@
                 }
                 reader.add(module)
             }
+            if lines == 0 { try await Self.empty(root) }
             let recorded = try Fleet.Application.Reasons.read(reasons, in: root, claims: Fleet::Fleet.Reason.Claim.traps)
             var written = packages.compactMapValues(Self.below)
             written[Package(root: root).name] = recorded
@@ -188,6 +189,11 @@
             }
         }
 
+        private static func empty(_ root: Swift.String) async throws(Fleet::Fleet.Error) {
+            let listed = try await Fleet.Application.Sweep.Lint.run(["git", "-C", root, "ls-files", "--", "Sources/*.swift"])
+            if listed.code == 0, !listed.out.isEmpty { throw .unmeasured("no line of the package's own sources was read, and git holds some under Sources") }
+        }
+
         static func module(
             _ invocation: Fleet.Application.Traps.Invocation,
             root: Swift.String,
@@ -195,7 +201,8 @@
         ) async throws(Fleet::Fleet.Error) -> (module: Fleet::Fleet.Trap.Module, package: Package?, unread: [Swift.String])? {
             guard let sources = try invocation.sources() else { return nil }
             let written = sources.filter { !$0.hasPrefix("\(directory)/out/") }
-            let package = try written.first.flatMap { path throws(Fleet::Fleet.Error) in try Package(holding: path) }
+            let compiled = Swift.Set(written)
+            let package = try written.first.flatMap { path throws(Fleet::Fleet.Error) in try Package(holding: path, among: compiled) }
             let own = package?.root == root && written.contains { !$0.hasPrefix("\(root)/Tests/") && !$0.hasPrefix("\(root)/.build/") }
             let base = package?.root ?? root
             var files: [(path: Path::Path, tree: Fleet::Fleet.Trap.Node, text: Swift.String)] = []

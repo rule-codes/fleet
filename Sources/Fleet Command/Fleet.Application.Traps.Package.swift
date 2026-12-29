@@ -9,11 +9,12 @@
     }
 
     extension Fleet.Application.Traps.Package {
-        init?(holding file: Swift.String) throws(Fleet::Fleet.Error) {
+        init?(holding file: Swift.String, among sources: Swift.Set<Swift.String> = []) throws(Fleet::Fleet.Error) {
             var folder = file[...]
             while let slash = folder.lastIndex(of: "/") {
                 folder = folder[..<slash]
-                if File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(folder)/Package.swift")) {
+                let manifest = "\(folder)/Package.swift"
+                if !sources.contains(manifest), File.System.Stat.exists(at: try Fleet.Application.Compose.path(manifest)) {
                     self.init(root: Swift.String(folder))
                     return
                 }

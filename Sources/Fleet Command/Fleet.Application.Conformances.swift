@@ -68,11 +68,12 @@
                     takes that finding away, and --write then leaves the declaration, while an issue the reason names as \
                     owner/name#number or by its URL is open: a compiler fault needs the declaration. A Sendable written under another `#if`, such as a trait's, has a condition \
                     and is not asked: the trait's code may need it. A type under `#if os(...)` or `#if canImport(...)` whose condition does \
-                    not hold here is absent and not asked. Nothing is written into this package. It prints, per \
+                    not hold here is absent and not asked. A conformance that the package marks unavailable is refused on \
+                    purpose: it is answered so, and is no finding. Nothing is written into this package. It prints, per \
                     target, each finding and each conformance that could not be asked, and a last line with the \
                     state: green when there is no finding, red when there is one, empty when the libraries have no \
                     package struct or enum with a value. --json prints instead one JSON object per type and \
-                    conformance (target, type, conformance, state declared, inferred, missing, absent or unknown, \
+                    conformance (target, type, conformance, state declared, inferred, missing, unavailable, absent or unknown, \
                     frozen, generic, finding, message) and last the package's state with its totals. --write writes each finding into this \
                     package: it takes each declared Sendable the compiler infers out of the declaration and its \
                     extensions, and appends each missing conformance that built in the copy to the file of the type's \
@@ -289,6 +290,8 @@
                         if possible.contains(question) { finding = "possible and missing" }
                         if left[question] != nil { state = "left out" }
                         message = left[question] ?? impossible[question]
+
+                    case .unavailable: break
 
                     case .absent:
                         absent += 1

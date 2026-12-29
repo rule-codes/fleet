@@ -54,6 +54,13 @@
                 || message.contains("conform to protocol '\(conformance.spelled)'")
         }
 
+        package func withdraws(_ conformance: Fleet.Conformance.Name, of type: Swift.String) -> Swift.Bool {
+            let opening = "conformance of '"
+            guard message.hasPrefix(opening), let end = message.firstRange(of: "' to '\(conformance.spelled)' is unavailable") else { return false }
+            let named = Fleet.Conformance.unspecialized(Swift.String(message[..<end.lowerBound].dropFirst(opening.count)))
+            return Fleet.Conformance.parts(named).last.map(Fleet.Conformance.key) == type
+        }
+
         package static func unmet(_ message: Swift.String, given others: [Swift.String] = []) -> Swift.Bool {
             let given = ["Int", "Double", "Never", "String", "UInt", "[Int]", "ContinuousClock"] + others
             let requirement =

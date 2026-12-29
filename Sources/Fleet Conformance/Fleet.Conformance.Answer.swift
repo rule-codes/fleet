@@ -5,6 +5,7 @@
         package enum Answer: Sendable, Hashable {
             case holds
             case missing
+            case unavailable
             case absent
             case unknown(Swift.String)
         }
@@ -15,6 +16,7 @@
             if diagnostics.contains(where: { !$0.error && $0.message.contains(Fleet.Conformance.Probe.absent) }) { return .absent }
             let errors = diagnostics.filter(\.error)
             guard let first = errors.first else { return nil }
+            if errors.contains(where: { $0.withdraws(question.conformance, of: question.subject.simple) }) { return .unavailable }
             if errors.contains(where: { $0.refuses(question.conformance) }) { return .missing }
             return .unknown(first.message)
         }
@@ -35,6 +37,7 @@
             switch self {
             case .holds: "holds"
             case .missing: "missing"
+            case .unavailable: "unavailable"
             case .absent: "absent"
             case .unknown: "unknown"
             }

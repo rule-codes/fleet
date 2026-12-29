@@ -172,6 +172,20 @@
                 }
 
                 @Test(.hang)
+                func `with a file named, only the types that file declares are judged`() async throws {
+                    let stage = try Self.stage()
+                    try stage.write("public struct Whole: Hashable, Sendable { let c: C }\n", to: "kit/Sources/Kit/Whole.swift")
+                    let whole = try await Self.run(stage, "--json", "--file", "Sources/Kit/Whole.swift", exit: 1)
+                    #expect(whole.out.contains(#""type":"Whole""#))
+                    #expect(!whole.out.contains(#""type":"Plain""#))
+                    let kit = try await Self.run(stage, "--json", "--file", "Sources/Kit/Kit.swift", exit: 1)
+                    #expect(kit.out.contains(#""possible and missing":2,"declared and inferred":1,"#))
+                    #expect(!kit.out.contains(#""type":"Whole""#))
+                    let none = try await Self.run(stage, "--file", "Sources/Kit/Gone.swift", exit: 0)
+                    #expect(none.out.hasPrefix("empty: "))
+                }
+
+                @Test(.hang)
                 func `the build folder and the reasons are those given, and the probe takes the package's mirrors and versions`() async throws {
                     let stage = try Self.stage("public enum Color: Sendable { case red }\n", rules: [])
                     try stage.write("mirrors", to: "kit/.swiftpm/configuration/mirrors.json")

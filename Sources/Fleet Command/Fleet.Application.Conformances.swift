@@ -18,17 +18,20 @@
             package var json: Swift.Bool
             package var write: Swift.Bool
             package var reasons: Swift.String
+            package var files: [Swift.String]
 
             package init(
                 build: Swift.String = ".build",
                 json: Swift.Bool = false,
                 write: Swift.Bool = false,
-                reasons: Swift.String = Fleet::Fleet.Reason.file
+                reasons: Swift.String = Fleet::Fleet.Reason.file,
+                files: [Swift.String] = []
             ) {
                 self.build = build
                 self.reasons = reasons
                 self.json = json
                 self.write = write
+                self.files = files
             }
         }
     }
@@ -80,7 +83,9 @@
                     declaration, as the copy did. A change is kept only when the package then builds with its default traits and its tests pass with every trait \
                     (it builds, when it has no tests): all changes are tried at once, and when that fails, by halves down \
                     to each conformance, which is left out with the reason. When the package does not pass before the \
-                    change, nothing is written. A conformance that could not be asked is left alone. It prints each \
+                    change, nothing is written. A conformance that could not be asked is left alone. With --file, only \
+                    the types that the named files declare are judged; `rule codes lint --changed` asks this of the \
+                    files a change touches. It prints each \
                     change, written or not written with its reason; --json gives each finding's line a field written, \
                     and unwritten with the reason. The exit status is 0 when green or empty, 1 when red, and 2 when it \
                     could not run; with --write, red means a finding was not written.
@@ -114,6 +119,12 @@
                     placeholder: "file",
                     help: .init(abstract: "The recorded reasons (default: \(Fleet::Fleet.Reason.file), when it is there).")
                 )
+                Command::Command.Option<Self, Swift.String>.Many(
+                    \.files,
+                    name: .long(.literal("file")),
+                    placeholder: "file",
+                    help: .init(abstract: "Judge only the types this file declares, named from the package's folder. Repeat it.")
+                )
             }
         }
 
@@ -126,6 +137,10 @@
                 code = 2
             }
             Process.Exit.normal(code)
+        }
+
+        private func judges(_ subject: Fleet::Fleet.Conformance.Subject) -> Swift.Bool {
+            files.isEmpty || files.contains(subject.file.description)
         }
 
         private func checked() async throws(Fleet::Fleet.Error) -> Swift.Int32 {
@@ -166,7 +181,7 @@
             var unasked: [(target: Swift.String, subject: Fleet::Fleet.Conformance.Subject)] = []
             var owners: [Fleet::Fleet.Conformance.Question: Target] = [:]
             for target in targets {
-                for subject in target.reading.resolved {
+                for subject in target.reading.resolved where judges(subject) {
                     guard let type = target.reading.expression(of: subject, module: target.module) else {
                         unasked.append((target.library.target, subject))
                         continue
@@ -382,7 +397,7 @@
                         lines.append("    unknown\t\(entry.subject.name)\t\(why)")
                     }
                 }
-                for subject in target.reading.resolved {
+                for subject in target.reading.resolved where judges(subject) {
                     guard let secret = subject.secret else { continue }
                     for name in Fleet::Fleet.Conformance.Name.allCases where !subject.asks(name) && !subject.declares(name) {
                         let why = "it holds a secret, \(secret), and the equality the compiler writes stops at the first difference"

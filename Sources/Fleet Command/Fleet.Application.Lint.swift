@@ -114,9 +114,11 @@
                     With --changed, the hand-written allocation counts under Tests/Allocations are compiled when the change \
                     touches them or a target they use, against the build that `swift build` left in .build. An error that \
                     origin/main does not have is an error; one it has too is a note, and so is a build that is missing or \
-                    older than the change. Whether the counts still hold, and coverage and conformances, are not checked \
-                    here: each builds the package anew, so `rule codes allocations --count`, `rule codes coverage` and \
-                    `rule codes conformances` check them, and the sweep does.
+                    older than the change. The public types that a changed file declares are asked what `rule codes \
+                    conformances` asks. A finding that origin/main does not have is an error, and one it has too is a \
+                    note, and so is a question that takes longer than two minutes. Whether the counts still hold, and coverage, are not checked here: a count takes minutes for \
+                    the smallest package, and coverage runs every test again. `rule codes allocations --count` and `rule \
+                    codes coverage` check them, and the sweep does.
                     """
             )
         }
@@ -295,8 +297,9 @@
             }
             let lower = await Lower.measure(at: root, git: git, fetch: Lower.read)
             let counted = changed ? await Counted.measure(at: root, git: git) : Counted()
-            lines += ratchet.notes + lower.said + counted.notes
-            let faults = messages + counted.failing
+            let conformed = changed ? await Conformed.measure(at: root, git: git, asking: steps.conformances) : Conformed()
+            lines += ratchet.notes + lower.said + counted.notes + conformed.notes
+            let faults = messages + counted.failing + conformed.failing
             let code = Self.code(
                 Fleet::Fleet.CI.Command.Source.Policy.strict.code(
                     status: status,

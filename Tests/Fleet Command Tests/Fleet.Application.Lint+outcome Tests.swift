@@ -132,6 +132,10 @@
                                 return self.report
                             }
                         },
+                        conformances: { _, files async throws(Fleet.Error) in
+                            ask("conformances \(files.joined(separator: ","))")
+                            return ""
+                        },
                         compare: { _ in
                             { _, _, keeping async throws(Fleet.Error) in
                                 ask("compare \(keeping)")

@@ -11,6 +11,7 @@
             var mend: @Sendable (Setting) -> (Prepared, [Git.Path], Swift.Set<Git.Path>?, Swift.Set<Swift.String>) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Source.Repaired
             var repair: @Sendable (Setting) -> (Prepared, Swift.Set<Git.Path>?) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Source.Repaired
             var measure: @Sendable (Setting) -> (Prepared, Swift.Set<Git.Path>?) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Source.Report
+            var conformances: @Sendable (_ root: Swift.String, _ files: [Swift.String]) async throws(Fleet::Fleet.Error) -> Swift.String
             var compare: @Sendable (Setting) -> (Fleet::Fleet.Source.Report, Prepared, _ keeping: Swift.Bool) async throws(Fleet::Fleet.Error) -> (failing: [Swift.String], notes: [Swift.String])
         }
     }
@@ -24,6 +25,7 @@
             mend: Fleet.Application.Lint.Setting.mended,
             repair: Fleet.Application.Lint.Setting.repaired,
             measure: Fleet.Application.Lint.Setting.measured,
+            conformances: Fleet.Application.Lint.Conformed.asked,
             compare: Fleet.Application.Lint.Setting.overruns
         )
     }

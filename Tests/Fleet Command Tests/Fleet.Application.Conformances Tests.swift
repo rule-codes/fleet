@@ -148,7 +148,7 @@
                     )
                     #expect(ended.err.isEmpty)
                     #expect(try stage.text("kit/Sources/Kit/Kit.swift") == Self.kit)
-                    #expect(try stage.text("kit/.build/conformances/added/kit/Sources/Kit/Kit.swift").hasSuffix("\nextension Plain: Swift.Equatable {}\nextension Plain: Swift.Hashable {}\n"))
+                    #expect(try stage.text("kit/.build/conformances/added-kit/Sources/Kit/Kit.swift").hasSuffix("\nextension Plain: Swift.Equatable {}\nextension Plain: Swift.Hashable {}\n"))
                     #expect(try stage.text("kit/.build/conformances/probe/Package.swift").contains(#".product(name: "Kit", package: "kit"),"#))
                 }
 
@@ -189,6 +189,22 @@
                 }
 
                 @Test(.hang)
+                func `the copies build in the probe's build folder and by its versions, so a dependency is compiled once`() async throws {
+                    let stage = try Self.stage(traits: ["Extra"])
+                    try stage.write("versions", to: "kit/.swiftpm/configuration/versions.json")
+                    _ = try await Self.run(stage, exit: 1)
+                    let folder = "/kit/.build/conformances"
+                    let builds = try stage.calls.filter { $0.hasPrefix("swift build ") }
+                    for path in ["probe", "added-kit", "probe-removed"] {
+                        let own = builds.filter { $0.contains("\(folder)/\(path) ") && $0.contains("--scratch-path") }
+                        #expect(!own.isEmpty, "\(path)")
+                        #expect(own.allSatisfy { $0.contains("\(folder)/probe/.build") }, "\(path)")
+                        #expect(try stage.text("kit/.build/conformances/\(path)/Package.resolved") == "versions", "\(path)")
+                    }
+                    #expect(builds.filter { !$0.contains("--scratch-path") }.allSatisfy { $0.hasSuffix("/added-kit") })
+                }
+
+                @Test(.hang)
                 func `a package whose every conformance is declared is green, and one without a type is empty`() async throws {
                     let whole = try Self.stage("public struct Whole: Hashable, Sendable { let c: C }\n", rules: [Self.refuses("Sendable", "Whole", in: "probe-removed/")])
                     #expect(
@@ -208,7 +224,7 @@
                         "public struct Plain { let c: C }\n",
                         rules: [
                             Self.refuses("Equatable", "Plain"), Self.refuses("Hashable", "Plain"),
-                            "added/\textension Plain: Swift.Hashable\terror: C is not Hashable", "added/\tlet c\twarning: unused",
+                            "added-kit/\textension Plain: Swift.Hashable\terror: C is not Hashable", "added-kit/\tlet c\twarning: unused",
                         ]
                     )
                     let ended = try await Self.run(stage, "--json", exit: 1)
@@ -219,10 +235,10 @@
                 @Test(.hang)
                 func `what a build blames on no addition fails those of its file, or all of them`() async throws {
                     let refused = [Self.refuses("Equatable", "Plain"), Self.refuses("Hashable", "Plain")]
-                    let filed = try Self.stage("public struct Plain { let c: C }\n", rules: refused + ["added/\tlet c\terror: C is gone"])
+                    let filed = try Self.stage("public struct Plain { let c: C }\n", rules: refused + ["added-kit/\tlet c\terror: C is gone"])
                     let first = try await Self.run(filed, "--json", exit: 0)
                     #expect(first.out.split(separator: "\n").count { $0.contains(#""message":"the build failed in its file: C is gone"}"#) } == 2)
-                    let other = try Self.stage("public struct Plain { let c: C }\n", rules: refused + ["added/\telsewhere\terror: it is broken"])
+                    let other = try Self.stage("public struct Plain { let c: C }\n", rules: refused + ["added-kit/\telsewhere\terror: it is broken"])
                     try other.write("let elsewhere = 1\n", to: "kit/Sources/Other/Other.swift")
                     let second = try await Self.run(other, "--json", exit: 0)
                     #expect(second.out.split(separator: "\n").count { $0.contains("the copy does not build: ") && $0.contains("Other.swift:1: it is broken") } == 2)
@@ -244,7 +260,7 @@
                 func `a Sendable that a warning refuses by the type's name is not added`() async throws {
                     let stage = try Self.stage(
                         "public struct Plain { let c: C }\n",
-                        rules: [Self.refuses("Sendable", "Plain"), "added/\tlet c\twarning: stored property 'c' of 'Sendable'-conforming struct 'Plain' has non-Sendable type 'C'"]
+                        rules: [Self.refuses("Sendable", "Plain"), "added-kit/\tlet c\twarning: stored property 'c' of 'Sendable'-conforming struct 'Plain' has non-Sendable type 'C'"]
                     )
                     let ended = try await Self.run(stage, "--json", exit: 0)
                     #expect(ended.out.contains(#""conformance":"Sendable","state":"missing","frozen":false,"generic":false,"message":"stored property 'c' of "#))
@@ -294,22 +310,22 @@
                     let source = "import SwiftSyntax\npublic struct Call { let node: TokenSyntax }\npublic struct Around { let call: Call }\npublic struct Plain { let a: Int }\n"
                     let types = ["Call", "Around", "Plain"]
                     let marker = Fleet::Fleet.Conformance.Holding.marker
-                    let stage = try Self.stage(source, rules: types.map { Self.refuses("Equatable", $0) } + ["added/\tconformanceNode((TokenSyntax).self)\twarning: \(marker)"])
+                    let stage = try Self.stage(source, rules: types.map { Self.refuses("Equatable", $0) } + ["added-kit/\tconformanceNode((TokenSyntax).self)\twarning: \(marker)"])
                     let ended = try await Self.run(stage, exit: 1)
                     let why = "Call stores TokenSyntax: \(marker), so two equal sources would be unequal"
                     #expect(ended.out.contains("    left out\tCall\tEquatable\t\(why)\n    left out\tAround\tEquatable\t\(why)\n    possible and missing\tPlain\tEquatable\n"))
                     #expect(ended.out.contains("1 possible and missing"))
                     #expect(ended.out.contains(" 2 left out, "))
-                    #expect(try stage.text("kit/.build/conformances/added/kit/Sources/Kit/Kit.swift") == source + "\nextension Plain: Swift.Equatable {}\n")
+                    #expect(try stage.text("kit/.build/conformances/added-kit/Sources/Kit/Kit.swift") == source + "\nextension Plain: Swift.Equatable {}\n")
                     #expect(try await Self.run(stage, "--json", exit: 1).out.contains(#""type":"Call","conformance":"Equatable","state":"left out""#))
                 }
 
                 @Test(.hang)
                 func `a stored type the compiler does not know is asked no more, and a copy that builds for no other reason is named`() async throws {
                     let source = "import SwiftSyntax\npublic struct Call { let node: Gone }\n"
-                    let settled = try Self.stage(source, rules: [Self.refuses("Equatable", "Call"), "added/\tconformanceNode((Gone).self)\terror: cannot find 'Gone'"])
+                    let settled = try Self.stage(source, rules: [Self.refuses("Equatable", "Call"), "added-kit/\tconformanceNode((Gone).self)\terror: cannot find 'Gone'"])
                     #expect(try await Self.run(settled, exit: 1).out.contains("    possible and missing\tCall\tEquatable\n"))
-                    let broken = try Self.stage(source, rules: [Self.refuses("Equatable", "Call"), "added/\timport SwiftSyntax\terror: no such module"])
+                    let broken = try Self.stage(source, rules: [Self.refuses("Equatable", "Call"), "added-kit/\timport SwiftSyntax\terror: no such module"])
                     let ended = try await Self.run(broken, exit: 2)
                     #expect(ended.err.contains("the copy that asks which stored types are syntax nodes does not build: "))
                     #expect(ended.err.contains("/Sources/Kit/Kit.swift:1: no such module"))
@@ -318,18 +334,18 @@
                 @Test(.hang)
                 func `a declared Sendable stays when the package or the probe needs it`() async throws {
                     let source = "public enum Color: Sendable { case red }\n"
-                    let needed = try Self.stage(source, rules: ["removed/kit\tpublic enum Shade {\terror: 'Color' must be Sendable"])
+                    let needed = try Self.stage(source, rules: ["removed-kit/\tpublic enum Shade {\terror: 'Color' must be Sendable"])
                     try needed.write("public enum Shade: Sendable { case dark }\n", to: "kit/Sources/Kit/Shade.swift")
                     let kept = try await Self.run(needed, exit: 0)
                     #expect(kept.out.contains("; 0 possible and missing, 0 declared and inferred, "))
-                    let apart = try Self.stage(source, rules: ["removed/kit\tpublic enum Color {\terror: a value is not Sendable"])
+                    let apart = try Self.stage(source, rules: ["removed-kit/\tpublic enum Color {\terror: a value is not Sendable"])
                     try apart.write("public enum Shade: Sendable { case dark }\n", to: "kit/Sources/Kit/Shade.swift")
                     let ended = try await Self.run(apart, exit: 1)
                     #expect(ended.out.contains("    declared and inferred\tShade\tSendable\t"))
                     #expect(ended.out.contains("; 0 possible and missing, 1 declared and inferred, "))
-                    let filed = try Self.stage(source, rules: ["removed/kit\tpublic enum Color {\terror: a value is not Sendable"])
+                    let filed = try Self.stage(source, rules: ["removed-kit/\tpublic enum Color {\terror: a value is not Sendable"])
                     #expect(try await Self.run(filed, exit: 0).out.contains("; 0 possible and missing, 0 declared and inferred, "))
-                    let other = try Self.stage(source, rules: ["removed/kit\telsewhere\terror: it is broken"])
+                    let other = try Self.stage(source, rules: ["removed-kit/\telsewhere\terror: it is broken"])
                     try other.write("let elsewhere = 1\n", to: "kit/Sources/Other/Other.swift")
                     #expect(try await Self.run(other, exit: 0).out.contains("; 0 possible and missing, 0 declared and inferred, "))
                 }
@@ -426,7 +442,7 @@
                     #expect(try probed.calls.count { $0.hasPrefix("swift build ") } == 8)
 
                     let rules = many.flatMap { [Self.refuses("Equatable", $0), Self.refuses("Hashable", $0)] }
-                    let added = ["Equatable", "Hashable"].flatMap { name in many.map { "added/\textension \($0): Swift.\(name)\terror: \($0) is not \(name)" } }
+                    let added = ["Equatable", "Hashable"].flatMap { name in many.map { "added-kit/\textension \($0): Swift.\(name)\terror: \($0) is not \(name)" } }
                     let copied = try Self.stage(source, rules: rules + added)
                     try copied.write("added", to: "answers/single")
                     let ended = try await Self.run(copied, "--json", exit: 0)
@@ -439,7 +455,7 @@
                 func `stored types that the compiler refuses one at a time are asked twelve builds long`() async throws {
                     let many = Self.types(13)
                     let source = "import SwiftSyntax\n" + many.map { "public struct \($0) { let c: C\($0) }\n" }.joined()
-                    let stage = try Self.stage(source, rules: [Self.refuses("Equatable", "T1")] + many.map { "added/\tconformanceNode((C\($0)).self)\terror: cannot find 'C\($0)'" })
+                    let stage = try Self.stage(source, rules: [Self.refuses("Equatable", "T1")] + many.map { "added-kit/\tconformanceNode((C\($0)).self)\terror: cannot find 'C\($0)'" })
                     try stage.write("added", to: "answers/single")
                     let ended = try await Self.run(stage, exit: 2)
                     #expect(ended.err.contains("the copy that asks which stored types are syntax nodes did not settle in 12 builds"))
@@ -448,7 +464,7 @@
                 @Test(.hang)
                 func `declared conformances that are needed one at a time stay after eight builds`() async throws {
                     let many = Self.types(9)
-                    let stage = try Self.stage("", rules: many.map { "removed/kit\tpublic enum \($0) {\terror: a value is not Sendable" })
+                    let stage = try Self.stage("", rules: many.map { "removed-kit/\tpublic enum \($0) {\terror: a value is not Sendable" })
                     for type in many { try stage.write("public enum \(type): Sendable { case a }\n", to: "kit/Sources/Kit/\(type).swift") }
                     try stage.write("probe-removed", to: "answers/single")
                     let ended = try await Self.run(stage, exit: 0)
@@ -459,20 +475,20 @@
                 @Test(.hang)
                 func `an addition that fails leaves the file of another as it was added`() async throws {
                     let refused = ["Plain", "Other"].map { Self.refuses("Equatable", $0) }
-                    let stage = try Self.stage("public struct Plain { let c: C }\n", rules: refused + ["added/\textension Plain: Swift.Equatable\terror: C is not Equatable"])
+                    let stage = try Self.stage("public struct Plain { let c: C }\n", rules: refused + ["added-kit/\textension Plain: Swift.Equatable\terror: C is not Equatable"])
                     try stage.write("public struct Other { let a: Int }\n", to: "kit/Sources/Kit/Other.swift")
                     let ended = try await Self.run(stage, exit: 1)
                     #expect(ended.out.contains("    possible and missing\tOther\tEquatable\n"))
                     #expect(ended.out.contains("; 1 possible and missing, "))
-                    #expect(try stage.text("kit/.build/conformances/added/kit/Sources/Kit/Kit.swift") == "public struct Plain { let c: C }\n")
+                    #expect(try stage.text("kit/.build/conformances/added-kit/Sources/Kit/Kit.swift") == "public struct Plain { let c: C }\n")
                 }
 
                 @Test(.hang)
                 func `a build that ends without an error line is told by its last lines`() async throws {
                     let plain = "public struct Plain { let c: C }\n"
-                    let copied = try Self.stage(plain, rules: [Self.refuses("Equatable", "Plain"), "added/\tlet c\tfatal: the compiler stopped"])
+                    let copied = try Self.stage(plain, rules: [Self.refuses("Equatable", "Plain"), "added-kit/\tlet c\tfatal: the compiler stopped"])
                     #expect(try await Self.run(copied, "--json", exit: 0).out.contains(":1:5: fatal: the compiler stopped\"}"))
-                    let asked = try Self.stage("import SwiftSyntax\n" + plain, rules: [Self.refuses("Equatable", "Plain"), "added/\tlet c\tfatal: the compiler stopped"])
+                    let asked = try Self.stage("import SwiftSyntax\n" + plain, rules: [Self.refuses("Equatable", "Plain"), "added-kit/\tlet c\tfatal: the compiler stopped"])
                     let ended = try await Self.run(asked, exit: 2)
                     #expect(ended.err.contains("syntax nodes does not build: "))
                     #expect(ended.err.contains(":2:5: fatal: the compiler stopped"))

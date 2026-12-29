@@ -190,8 +190,10 @@
             let scratch = try Self.absolute("\(build)/conformances")
             let products = targets.map { "\($0.library.product)" }
             let modules = targets.map(\.module)
+            let shared = "\(scratch)/probe/.build"
+            let versions = "\(scratch)/probe/\(Fleet.Application.Sweep.Pinned.resolved)"
             let outside = targets.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion($1.reading.outside) }
-            answers = try await Self.ask(questions, dependency: root, products: products, modules: modules, outside: outside, probe: "\(scratch)/probe")
+            answers = try await Self.ask(questions, dependency: root, products: products, modules: modules, outside: outside, probe: "\(scratch)/probe", scratch: shared)
 
             let traited = !traits.isEmpty
             var left: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
@@ -200,10 +202,11 @@
             var impossible: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
             var added: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Addition] = [:]
             if !missing.isEmpty {
-                let copy = "\(scratch)/added/\(package)"
+                let copy = "\(scratch)/added-\(package)"
                 try await Self.copy(root, to: copy, build: build)
+                try Self.pin(copy, by: versions)
                 if !syntactic.isEmpty, missing.contains(where: { $0.conformance != .sendable }) {
-                    let nodes = try await Nodes(copy: copy, files: syntactic).found()
+                    let nodes = try await Nodes(copy: copy, files: syntactic, scratch: shared).found()
                     for question in missing where question.conformance != .sendable {
                         guard let holding = whole.node(of: question.subject, among: nodes) else { continue }
                         left[question] = "\(holding.owner) stores \(holding.type): \(Fleet::Fleet.Conformance.Holding.marker), so two equal sources would be unequal"
@@ -215,7 +218,7 @@
                         (question, .init(subject: question.subject, conformance: question.conformance, parameters: $0))
                     }
                 }
-                let failed = try await Self.add(additions.map(\.1), copy: copy, traited: traited)
+                let failed = try await Self.add(additions.map(\.1), copy: copy, traited: traited, scratch: shared)
                 for (question, addition) in additions {
                     if let message = failed[addition] { impossible[question] = message } else { possible.insert(question) }
                     added[question] = addition
@@ -225,8 +228,9 @@
             let candidates = questions.filter { $0.conformance == .sendable && $0.subject.sendableWritten && answers[$0] == .holds }
             var inferred: Swift.Set<Fleet::Fleet.Conformance.Question> = []
             if !candidates.isEmpty {
-                let copy = "\(scratch)/removed/\(package)"
+                let copy = "\(scratch)/removed-\(package)"
                 try await Self.copy(root, to: copy, build: build)
+                try Self.pin(copy, by: versions)
                 inferred = try await Self.removed(
                     candidates,
                     copy: copy,
@@ -234,7 +238,9 @@
                     products: products,
                     modules: modules,
                     outside: outside,
-                    probe: "\(scratch)/probe-removed"
+                    probe: "\(scratch)/probe-removed",
+                    scratch: shared,
+                    versions: versions
                 )
             }
 
@@ -405,14 +411,16 @@
             products: [Swift.String],
             modules: [Swift.String],
             outside: Swift.Set<Swift.String>,
-            probe: Swift.String
+            probe: Swift.String,
+            scratch: Swift.String,
+            versions: Swift.String? = nil
         ) async throws(Fleet::Fleet.Error) -> (answers: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Answer], failure: [Fleet::Fleet.Conformance.Diagnostic]?) {
             let directory = "\(probe)/Sources/ConformanceProbe"
             try Fleet.Application.Allocations.create(directory)
             let mirrors = Fleet.Application.Sweep.Pinned.file
             try Fleet.Application.Allocations.mirror(from: "\(dependency)/\(mirrors)", to: "\(probe)/\(mirrors)")
             try Fleet.Application.Allocations.mirror(
-                from: "\(dependency)/\(Fleet.Application.Sweep.Pinned.listed)",
+                from: versions ?? "\(dependency)/\(Fleet.Application.Sweep.Pinned.listed)",
                 to: "\(probe)/\(Fleet.Application.Sweep.Pinned.resolved)"
             )
             let traits = try await Self.traits(of: dependency)
@@ -422,7 +430,7 @@
             for _ in 0..<8 {
                 let source = Fleet::Fleet.Conformance.Probe(imports: modules, outside: outside, questions: remaining)
                 try Fleet.Application.Rename.write(source.text, to: Fleet.Application.Compose.path("\(directory)/Probe.swift"))
-                let build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", probe])
+                let build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", probe, "--scratch-path", scratch])
                 let diagnostics = Fleet::Fleet.Conformance.Diagnostic.all(in: build.out + "\n" + build.err)
                 var placed: [Fleet::Fleet.Conformance.Question: [Fleet::Fleet.Conformance.Diagnostic]] = [:]
                 for diagnostic in diagnostics where diagnostic.file.description.hasSuffix("ConformanceProbe/Probe.swift") {
@@ -454,17 +462,27 @@
             products: [Swift.String],
             modules: [Swift.String],
             outside: Swift.Set<Swift.String>,
-            probe: Swift.String
+            probe: Swift.String,
+            scratch: Swift.String
         ) async throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Answer] {
-            let result = try await asked(questions, dependency: dependency, products: products, modules: modules, outside: outside, probe: probe)
+            let result = try await asked(questions, dependency: dependency, products: products, modules: modules, outside: outside, probe: probe, scratch: scratch)
             if let failure = result.failure {
                 throw .process(Self.unbuilt(failure, at: dependency))
             }
             return result.answers
         }
 
-        static func add(_ additions: [Fleet::Fleet.Conformance.Addition], copy: Swift.String, traited: Swift.Bool) async throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Conformance.Addition: Swift.String]
-        {
+        static func pin(_ copy: Swift.String, by versions: Swift.String) throws(Fleet::Fleet.Error) {
+            guard File(try Fleet.Application.Compose.path(versions)).stat.isFile else { return }
+            try Fleet.Application.Allocations.mirror(from: versions, to: "\(copy)/\(Fleet.Application.Sweep.Pinned.resolved)")
+        }
+
+        static func add(
+            _ additions: [Fleet::Fleet.Conformance.Addition],
+            copy: Swift.String,
+            traited: Swift.Bool,
+            scratch: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Conformance.Addition: Swift.String] {
             var originals: [File.Path: Swift.String] = [:]
             for file in Swift.Set(additions.map(\.subject.file)) {
                 originals[file] = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(copy)/\(file)"))
@@ -487,7 +505,7 @@
                     placed[file] = written.lines
                     try Fleet.Application.Rename.write(written.text, to: Fleet.Application.Compose.path("\(copy)/\(file)"))
                 }
-                var build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy, "--enable-all-traits"])
+                var build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy, "--scratch-path", scratch, "--enable-all-traits"])
                 if build.code == 0, traited { build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy]) }
                 var attributed = false
                 var unattributed: [Fleet::Fleet.Conformance.Diagnostic] = []
@@ -534,7 +552,9 @@
             products: [Swift.String],
             modules: [Swift.String],
             outside: Swift.Set<Swift.String>,
-            probe: Swift.String
+            probe: Swift.String,
+            scratch: Swift.String,
+            versions: Swift.String
         ) async throws(Fleet::Fleet.Error) -> Swift.Set<Fleet::Fleet.Conformance.Question> {
             var originals: [File.Path: Swift.String] = [:]
             for file in files {
@@ -550,7 +570,7 @@
                         to: Fleet.Application.Compose.path("\(copy)/\(file)")
                     )
                 }
-                let result = try await Self.asked(asked, dependency: copy, products: products, modules: modules, outside: outside, probe: probe)
+                let result = try await Self.asked(asked, dependency: copy, products: products, modules: modules, outside: outside, probe: probe, scratch: scratch, versions: versions)
                 guard let failure = result.failure else {
                     return Swift.Set(result.answers.filter { $0.value == .holds }.keys).intersection(asked)
                 }

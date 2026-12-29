@@ -7,6 +7,7 @@
         struct Nodes {
             let copy: Swift.String
             let files: [File.Path]
+            let scratch: Swift.String
         }
     }
 
@@ -25,7 +26,7 @@
                     placed[file] = asked.lines
                     try Fleet.Application.Rename.write(asked.text, to: Fleet.Application.Compose.path("\(copy)/\(file)"))
                 }
-                let build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy, "--enable-all-traits"])
+                let build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy, "--scratch-path", scratch, "--enable-all-traits"])
                 let known = answered.count
                 var failure: Fleet::Fleet.Conformance.Diagnostic?
                 for diagnostic in Fleet::Fleet.Conformance.Diagnostic.all(in: build.out + "\n" + build.err) {

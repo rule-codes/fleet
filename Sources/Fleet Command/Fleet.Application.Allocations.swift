@@ -70,6 +70,8 @@
                     with or without backticks; each overload is its own entry, named by its signature, and overloads whose signatures read the same are named with what their where clauses require, `Owner.name(label: E) where S == T`, as the list of declarations not counted prints it. The scratch package \
                     names this one by the GitHub URL of its origin, so it counts the pushed head; with --path <checkout> it reads \
                     that checkout and builds it in edit mode from there, so it counts the checkout as it is, committed or not. \
+                    Without --path, when the Swift files of a target in the current folder differ from the pushed head's, the \
+                    calls are written from the folder, so it builds and counts the folder in the same way. \
                     It resolves with the package's SwiftPM mirrors (.swiftpm/configuration/mirrors.json), when it has them, and at the versions of \
                     .swiftpm/configuration/versions.json, a Package.resolved that a sweep of a list writes. \
                     It enables every trait the package declares, and each scratch test target takes the Swift settings of its library target \
@@ -86,13 +88,13 @@
                     a hand-written call that stops the run or times out is left out by name, and the rest is counted. It prints each \
                     call's count as `held|over<TAB>call<TAB>count<TAB>expected`, then the public declarations not \
                     counted, by reason; when the scratch package does not resolve or build it prints that fault and no call. \
-                    The summary line ends with the commit it counted, and with --path whether the checkout has \
-                    uncommitted changes. --json prints instead one JSON object per line: one per call (target, call, \
+                    The summary line ends with the commit it counted, and with --path, or where the folder \
+                    was counted, whether it has uncommitted changes. --json prints instead one JSON object per line: one per call (target, call, \
                     count, expected, verdict held or over, written generated or by hand), one per declaration not counted (target, \
                     declaration, reason, and cause: count by hand when no call could be built for it and none is written by \
                     hand, written call failed when its hand-written call gave no count, tool failed when the compiler refused the tool's call, its run \
                     stopped or it printed no count; count by hand when its call timed out, as one that blocks until another thread stops it does), and last the package's state with its totals; each line names the \
-                    counted commit, and with --path whether the checkout has uncommitted changes. The totals: calls over, \
+                    counted commit, and with --path, or where the folder was counted, whether it has uncommitted changes. The totals: calls over, \
                     and the declarations neither counted nor excused by a recorded reason, of them those to count by hand and \
                     those the tool failed on. A package passes only when every public call is counted or has a recorded \
                     reason, and every count holds. The state is red when a call is over, a declaration is not counted and has \
@@ -336,7 +338,7 @@
                 original.share(with: &countings)
                 upstream = .fetched(original)
             }
-            let settled = try await settled(&countings, source: source, scratch: scratch)
+            let settled = try await settled(&countings, source: &source, scratch: scratch)
             if settled.isRun { try await Self.execute(&countings, scratch: scratch, limit: limit) }
             let revision = try await Self.revision(of: source, scratch: scratch)
             var baseline: Fleet::Fleet.Counted.Baseline?
@@ -467,7 +469,7 @@
         }
 
         static func revision(of source: Source, scratch: Swift.String) async throws(Fleet::Fleet.Error) -> Revision? {
-            if let checkout = source.checkout {
+            if let checkout = source.built {
                 let head = try await Fleet.Application.Sweep.Lint.run(["git", "-C", checkout, "rev-parse", "HEAD"])
                 guard head.code == 0 else { return nil }
                 let status = try await Fleet.Application.Sweep.Lint.run(["git", "-C", checkout, "status", "--porcelain"])
@@ -989,6 +991,7 @@
                 location: nil,
                 hand: fork
             )
+            read.read = libraries.map(\.library.path.description) + manifest.supporting.map(\.path.description)
             read.unread = try Self.unread(under: stating("Tests/Allocations"), besides: Swift.Set(countings.map(\.library.target)))
             return (read, countings)
         }
@@ -1002,16 +1005,17 @@
             return unread
         }
 
-        func settled(_ countings: inout [Counting], source: Source, scratch: Swift.String) async throws(Fleet::Fleet.Error) -> Settled {
+        func settled(_ countings: inout [Counting], source: inout Source, scratch: Swift.String) async throws(Fleet::Fleet.Error) -> Settled {
             try Self.place(countings, source: source, scratch: scratch)
             let mirrors = Fleet.Application.Sweep.Pinned.file
             try Self.mirror(from: source.checkout.map { "\($0)/\(mirrors)" } ?? mirrors, to: "\(scratch)/\(mirrors)")
-            let edit = source.checkout.flatMap { checkout in
-                source.location.map {
-                    Fleet::Fleet.Counted.Scratch.edit(package: Fleet::Fleet.Counted.Scratch.identity(of: $0), checkout: checkout, scratch: scratch)
-                }
+            let identity = Fleet::Fleet.Counted.Scratch.identity(of: source.location ?? source.package)
+            func editing(_ folder: Swift.String) -> (unedit: [Swift.String], edit: [Swift.String]) {
+                Fleet::Fleet.Counted.Scratch.edit(package: identity, checkout: folder, scratch: scratch)
             }
-            if let edit { _ = try await Fleet.Application.Sweep.Lint.run(edit.unedit) }
+            let given = source.location == nil ? nil : source.checkout
+            let isStale = try Self.isEdited(identity, scratch: scratch)
+            if given != nil || isStale { _ = try await Fleet.Application.Sweep.Lint.run(editing(given ?? ".").unedit) }
             let versions = "\(source.hand ?? source.folder)/\(Fleet.Application.Sweep.Pinned.listed)"
             let listed = File(try Fleet.Application.Compose.path(versions)).stat.isFile
             if listed { try Self.mirror(from: versions, to: "\(scratch)/\(Fleet.Application.Sweep.Pinned.resolved)") }
@@ -1021,8 +1025,10 @@
                 let errors = Fleet::Fleet.Counted.Outcome.errors(resolved.err + "\n" + resolved.out)
                 return .failed(Fleet::Fleet.Counted.Outcome.cause(errors).map { [$0] } ?? [])
             }
-            if let edit {
-                let edited = try await Fleet.Application.Sweep.Lint.run(edit.edit)
+            source.edited = try Self.differing(source, scratch: scratch)
+            if source.edited != nil { Self.step("this folder's Swift files differ from the pushed head's, so the folder is built and counted") }
+            if let folder = given ?? source.edited {
+                let edited = try await Fleet.Application.Sweep.Lint.run(editing(folder).edit)
                 guard edited.code == 0 else {
                     throw .configuration("cannot build \(source.package) from its checkout in the scratch package: \(edited.err)\(edited.out)")
                 }

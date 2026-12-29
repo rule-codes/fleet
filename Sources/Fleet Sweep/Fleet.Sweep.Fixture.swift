@@ -1,6 +1,7 @@
 #if Command
     package import JSON
     internal import Fleet
+    internal import Fleet_Policy
 
     extension Fleet.Sweep {
         package enum Fixture: Swift.Sendable, Swift.Equatable {
@@ -35,7 +36,7 @@
 
         package static let notice = "README-NOTICE"
 
-        package static let imported = "foundation import"
+        package static var imported: [Swift.String] { Fleet.Policy.current.tokens(on: .foundation).sorted() }
 
         package static let uncovered = "MustFail.never()"
 
@@ -284,9 +285,10 @@
             switch check {
             case "lint":
                 let found = (result["rules"].array ?? []).contains {
-                    Swift.String($0["rule"]).contains(Self.imported) && (Swift.Int($0["findings"]) ?? 0) > 0
+                    let rule = Swift.String($0["rule"])
+                    return Self.imported.contains { rule.contains($0) } && (Swift.Int($0["findings"]) ?? 0) > 0
                 }
-                guard found else { return refused("it has no finding of \(Self.imported)") }
+                guard found else { return refused("it has no finding of \(Self.imported.joined(separator: ", "))") }
 
             case "hops":
                 guard (Swift.Int(result["switches"]) ?? 0) > 0 else { return refused("no function can change executor") }

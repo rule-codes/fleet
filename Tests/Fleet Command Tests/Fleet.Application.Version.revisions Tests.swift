@@ -7,11 +7,12 @@
     import Git_Client
     import Package
     import Process
+    import Fleet_Policy
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Version.revisions Tests` {
+    @Suite(.tested) struct `Fleet.Application.Version.revisions Tests` {
         typealias Files = Fleet.Application.Lint.Comparison.Test.Fixture
 
         static func manifest(_ name: Swift.String, dependencies: Swift.String, target: Swift.String) -> Swift.String {
@@ -41,7 +42,7 @@
             return Fleet.Application.Version.revisions(in: try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(root)/Package.resolved")))
         }
 
-        @Test func `a change to a package a check takes its code from moves its key, and no other check's`() throws {
+        @Test(.tested) func `a change to a package a check takes its code from moves its key, and no other check's`() throws {
             let anchor = try File.Path.Temporary.deterministic(prefix: "rule-revisions-tests", key: "", suffix: "")
             let top = File.Directory(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-revisions-tests-"))
             defer { try? top.delete.recursive() }
@@ -71,12 +72,12 @@
             #expect(moved == Fleet::Fleet.Sweep.Method.allCases.filter { $0.packages.contains("source") })
             #expect(moved.contains(.conformances) && !moved.contains(.validate) && !moved.contains(.tests))
             #expect(
-                Fleet::Fleet.Sweep.Lint.Identity.id(listing: "", revisions: before)
-                    != Fleet::Fleet.Sweep.Lint.Identity.id(listing: "", revisions: after)
+                Fleet::Fleet.Sweep.Lint.Identity.id(listing: "", revisions: before, rules: Fleet::Fleet.Policy.current.rules)
+                    != Fleet::Fleet.Sweep.Lint.Identity.id(listing: "", revisions: after, rules: Fleet::Fleet.Policy.current.rules)
             )
         }
 
-        @Test func `what is no resolved file names no revision`() {
+        @Test(.tested) func `what is no resolved file names no revision`() {
             #expect(Fleet.Application.Version.revisions(in: "").isEmpty)
         }
 
@@ -86,7 +87,7 @@
             "standard-library-extensions", "sweep", "tagged", "text", "thread", "time", "version",
         ]
 
-        @Test func `each package a check's code imports is in the check's key or is one that decides no result`() throws {
+        @Test(.tested) func `each package a check's code imports is in the check's key or is one that decides no result`() throws {
             let root = #filePath.split(separator: "/").dropLast(3).map { "/\($0)" }.joined()
             var packages: [Swift.String: Swift.String] = [:]
             let manifest = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(root)/Package.swift"))

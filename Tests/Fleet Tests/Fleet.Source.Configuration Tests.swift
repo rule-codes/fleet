@@ -131,7 +131,7 @@
         )
     }
 
-    @Test
+    @Test(.tested)
     func `Generated source configuration is owned by the subject that carries it`() throws {
         let root = Fixture.temporaryPath(Fixture.uniqueName())
         defer { try? Fixture.remove(root) }
@@ -154,7 +154,7 @@
         #expect(configuration.evidence.allSatisfy { $0.subject == configuration.subject.identity })
     }
 
-    @Test
+    @Test(.tested)
     func `Package scope source report with generated configuration is complete and clean`() throws {
         let root = Fixture.temporaryPath(Fixture.uniqueName())
         defer { try? Fixture.remove(root) }
@@ -175,7 +175,7 @@
         #expect(Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) == .clean)
     }
 
-    @Test
+    @Test(.tested)
     func `Workspace scope source report with a control row and generated configuration is complete and clean`() throws {
         let root = Fixture.temporaryPath(Fixture.uniqueName())
         defer { try? Fixture.remove(root) }
@@ -199,7 +199,7 @@
         #expect(Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) == .clean)
     }
 
-    @Test
+    @Test(.tested)
     func `Source report whose generated configuration names an absent owner is unmeasured`() throws {
         let root = Fixture.temporaryPath(Fixture.uniqueName())
         defer { try? Fixture.remove(root) }

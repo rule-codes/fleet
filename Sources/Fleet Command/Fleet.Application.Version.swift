@@ -1,6 +1,7 @@
 #if Command
     package import Command
     package import Fleet
+    import Fleet_Policy
 
     extension Fleet.Application {
         package struct Version: Sendable, Command::Command.`Protocol` {
@@ -9,10 +10,16 @@
     }
 
     extension Fleet.Application.Version {
+        static var built: Swift.String { Fleet::Fleet.Policy.current.identity.commit }
+
+        static var listing: Swift.String { Fleet::Fleet.Policy.current.identity.listing }
+    }
+
+    extension Fleet.Application.Version {
         package static var configuration: Command::Command.Configuration {
             .init(
                 name: "version",
-                abstract: "Say which commit of rule-codes/rule this rule was built from, and whether it is main's head.",
+                abstract: "Say which commit of \(Fleet::Fleet.Policy.current.binary.repository) this rule was built from, and whether it is main's head.",
                 discussion: """
                     The first line names the commit this rule was built from; rule --version prints that commit \
                     alone. The next lines ask GitHub for main's head and for the release build of this platform \

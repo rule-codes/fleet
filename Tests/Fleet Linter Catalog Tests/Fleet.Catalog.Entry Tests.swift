@@ -5,7 +5,7 @@
     import Fleet_Linter_Catalog
     import Testing
 
-    @Suite struct `Fleet.Catalog.Entry Tests` {
+    @Suite(.tested) struct `Fleet.Catalog.Entry Tests` {
         static func rule(_ controls: [Lint.Rule.Control], says message: Swift::String = "[made up] [ONE-1]: keep it. More.") -> Lint.Rule {
             Lint.Rule(
                 id: "made up",
@@ -33,7 +33,7 @@
             .init(id: "made up", severity: .warning, message: message, written: [.source], kinds: [.source], examples: [])
         }
 
-        @Test func `a rule takes its kinds and its message from the controls that give a finding`() {
+        @Test(.tested) func `a rule takes its kinds and its message from the controls that give a finding`() {
             let entry = Fleet.Catalog.Entry(
                 .enable(
                     Self.rule([
@@ -51,21 +51,21 @@
             #expect(entry.applies)
         }
 
-        @Test func `a severity that a list gives a rule takes the place of its own`() {
+        @Test(.tested) func `a severity that a list gives a rule takes the place of its own`() {
             let entry = Fleet.Catalog.Entry(.override(Self.rule([Self.control("let good = 1")]), severity: .error))
             #expect(entry.severity == .error)
             #expect(entry.message == nil)
             #expect(entry.brief == "made up (error): not stated")
         }
 
-        @Test func `a rule with no control that gives a finding is of the kinds of its examples`() {
+        @Test(.tested) func `a rule with no control that gives a finding is of the kinds of its examples`() {
             let entry = Fleet.Catalog.Entry(.enable(Self.rule([Self.control("let good = 1", "Tests/Kit Tests/Kit Tests.swift")])))
             #expect(entry.written == [.test])
             #expect(entry.kinds == [.test])
             #expect(!Fleet.Catalog.Entry(.enable(Self.rule([]))).applies)
         }
 
-        @Test func `an example of the kind the rule is written for, without facts and not flagged elsewhere, comes first`() {
+        @Test(.tested) func `an example of the kind the rule is written for, without facts and not flagged elsewhere, comes first`() {
             let flagged = Self.control("let bad = 1", "Sources/Kit/Kit.swift", .findings(1))
             let licensed = Lint.Rule.Control(id: "made up", source: "let licensed = 1", path: "Sources/Kit/Kit.swift", expectation: .clean, license: .absent)
             let entry = Fleet.Catalog.Entry(
@@ -74,7 +74,7 @@
             #expect(entry.examples.map(\.source) == ["let first = 1", "let second = 1", "let tested = 1", "let licensed = 1"])
         }
 
-        @Test func `the lines for a kind of file show an example of that kind`() {
+        @Test(.tested) func `the lines for a kind of file show an example of that kind`() {
             let controls = [
                 Self.control("let bad = 1", "Sources/Kit/Kit.swift", .findings(1)), Self.control("let good = 1"),
                 Self.control("let tested = 1", "Tests/Kit Tests/Kit Tests.swift"),
@@ -84,17 +84,20 @@
             #expect(catalog.lines(for: .manifest).filter { $0.hasPrefix("  passes") } == ["  passes, as Sources/Kit/Kit.swift:"])
         }
 
-        @Test(arguments: [
-            ("[made up] [ONE-1]: keep it. More.", "[ONE-1]", "keep it."), ("[made up]: keep it", nil, "keep it"), ("keep it. More.", nil, "keep it."),
-            ("[made up", nil, "[made up"), ("[made up] keep it", nil, "[made up] keep it"), ("[made up] a\nb: keep it", nil, "[made up] a\nb: keep it"),
-        ])
+        @Test(
+            .tested,
+            arguments: [
+                ("[made up] [ONE-1]: keep it. More.", "[ONE-1]", "keep it."), ("[made up]: keep it", nil, "keep it"), ("keep it. More.", nil, "keep it."),
+                ("[made up", nil, "[made up"), ("[made up] keep it", nil, "[made up] keep it"), ("[made up] a\nb: keep it", nil, "[made up] a\nb: keep it"),
+            ]
+        )
         func `a message is a rule, a citation and a sentence`(message: Swift::String, citation: Swift::String?, statement: Swift::String) {
             let entry = Self.entry(message: message)
             #expect(entry.citation == citation)
             #expect(entry.statement == statement)
         }
 
-        @Test func `a citation has at most 80 characters`() {
+        @Test(.tested) func `a citation has at most 80 characters`() {
             let most = Swift::String(repeating: "a", count: 80)
             #expect(Self.entry(message: "[made up] \(most): keep it").citation == most)
             #expect(Self.entry(message: "[made up] a\(most): keep it").citation == nil)
@@ -102,10 +105,13 @@
             #expect(Self.entry(message: nil).statement == nil)
         }
 
-        @Test(arguments: [
-            ("a (b. C) d. E", "a (b. C) d."), ("a) b. C", "a) b."), ("a (b (c. D) e. F) g. H", "a (b (c. D) e. F) g."), ("a.b. C", "a.b."),
-            ("a, etc. B. C", "a, etc. B."), ("a vs. B. C", "a vs. B."), ("Cf. A. B", "Cf. A."), ("a. b. C", "a. b."), ("a.  ", "a."), ("a", "a"), ("", ""), ("a.B", "a.B"),
-        ])
+        @Test(
+            .tested,
+            arguments: [
+                ("a (b. C) d. E", "a (b. C) d."), ("a) b. C", "a) b."), ("a (b (c. D) e. F) g. H", "a (b (c. D) e. F) g."), ("a.b. C", "a.b."),
+                ("a, etc. B. C", "a, etc. B."), ("a vs. B. C", "a vs. B."), ("Cf. A. B", "Cf. A."), ("a. b. C", "a. b."), ("a.  ", "a."), ("a", "a"), ("", ""), ("a.B", "a.B"),
+            ]
+        )
         func `a sentence ends before a capital, and not in parentheses or after an abbreviation`(text: Swift::String, sentence: Swift::String) {
             #expect(Self.entry(message: text).statement == sentence)
         }

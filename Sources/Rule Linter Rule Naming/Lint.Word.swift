@@ -1,23 +1,7 @@
 #if Command
     public import Lint_Place
-    import Product_Macro
+    public import Fleet_Policy
     internal import SwiftSyntax
-
-    extension Lint {
-        @Memberwise
-        public struct Word: Sendable, Hashable {
-            public let meaning: Swift::String
-            public let word: Swift::String
-            @Default([])
-            public let members: [Swift::String]
-            @Default([])
-            public let labels: [Swift::String]
-            @Default([])
-            public let cases: [Swift::String]
-            @Default([])
-            public let types: [Swift::String]
-        }
-    }
 
     extension Lint.Word {
         public static let fleet: [Lint.Word] = [

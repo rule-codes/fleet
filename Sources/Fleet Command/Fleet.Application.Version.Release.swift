@@ -3,21 +3,22 @@
     import Kernel
     import Process
     import Fleet
+    import Fleet_Policy
 
     extension Fleet.Application.Version {
         enum Release {}
     }
 
     extension Fleet.Application.Version.Release {
-        static let location: Swift.String = "https://github.com/rule-codes/rule/releases/download/build"
+        static var location: Swift.String { "\(repository)/releases/download/build" }
 
-        static let repository: Swift.String = "https://github.com/rule-codes/rule"
+        static var repository: Swift.String { Fleet.Policy.current.binary.address }
 
         static var asset: Swift.String? {
             #if os(Linux) && arch(x86_64)
-                "rule-linux-x86_64"
+                "\(Fleet.Policy.current.binary.product.underlying)-linux-x86_64"
             #elseif os(macOS) && arch(arm64)
-                "rule-macos-arm64"
+                "\(Fleet.Policy.current.binary.product.underlying)-macos-arm64"
             #else
                 nil
             #endif

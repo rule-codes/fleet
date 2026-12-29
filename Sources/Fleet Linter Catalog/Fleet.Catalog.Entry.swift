@@ -5,9 +5,9 @@
     internal import Path
     import Product_Macro
     package import Fleet
-    internal import Rule_Definitions
     internal import SwiftParser
     internal import SwiftSyntax
+    internal import Fleet_Policy
 
     extension Fleet.Catalog {
         @Memberwise

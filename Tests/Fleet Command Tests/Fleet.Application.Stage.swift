@@ -4,6 +4,7 @@
     import Process_Current
     import Fleet
     import Fleet_Composition
+    import Fleet_Policy
     import Testing
 
     @testable import Fleet_Command
@@ -83,8 +84,10 @@
                 observing: [\.standardOutputContent, \.standardErrorContent],
                 sourceLocation: sourceLocation
             ) { [root = root as Swift.String, directory = directory as Swift.String, stated = stated as [Swift.String: Swift.String], arguments = arguments as [Swift.String]] in
-                try Fleet.Application.Stage.enter(root, stated, in: directory)
-                await Command.main(Fleet.Application.CLI.self, initial: .init(Fleet.Application.Lint()), arguments: arguments)
+                try await Fleet.Policy.$current.withValue(.tested) {
+                    try Fleet.Application.Stage.enter(root, stated, in: directory)
+                    await Command.main(Fleet.Application.CLI.self, initial: .init(Fleet.Application.Lint()), arguments: arguments)
+                }
             }
             let ended = try #require(result, sourceLocation: sourceLocation)
             return (Swift.String(decoding: ended.standardOutputContent, as: Swift.UTF8.self), Swift.String(decoding: ended.standardErrorContent, as: Swift.UTF8.self))

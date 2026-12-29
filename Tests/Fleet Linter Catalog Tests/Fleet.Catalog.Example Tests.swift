@@ -5,7 +5,7 @@
     import Fleet_Linter_Catalog
     import Testing
 
-    @Suite struct `Fleet.Catalog.Example Tests` {
+    @Suite(.tested) struct `Fleet.Catalog.Example Tests` {
         static func control(_ license: Lint.Source.Index.License) -> Lint.Rule.Control {
             .init(
                 id: "made up",
@@ -31,14 +31,14 @@
             "the repository json, a composition", "the document LICENSE.md", "the document README.md", "the nested package One", "the nested package Two",
         ]
 
-        @Test func `the facts around an example are its licence, its repository, its documents and its packages`() {
+        @Test(.tested) func `the facts around an example are its licence, its repository, its documents and its packages`() {
             #expect(Self.facts(.unread) == Self.rest)
             #expect(Self.facts(.absent) == ["no LICENSE file"] + Self.rest)
             #expect(Self.facts(.text("\n  Copyright one\ntwo")) == ["a LICENSE file that begins: Copyright one"] + Self.rest)
             #expect(Self.facts(.text("")) == ["a LICENSE file that begins: "] + Self.rest)
         }
 
-        @Test func `the lines of a rule show its example with the files and facts around it`() {
+        @Test(.tested) func `the lines of a rule show its example with the files and facts around it`() {
             #expect(
                 Self.lines([Self.control(.unread)]) == [
                     "made up (error)", "  in: source", "  rule: not stated: no control of the rule gives a finding to take the sentence from",

@@ -1,4 +1,5 @@
 #if Command
+    internal import Fleet_Policy
     public import Lint_Place
     internal import Fleet
 
@@ -25,15 +26,6 @@
     extension Lint.Place {
         fileprivate var targetWords: [Swift::String]? {
             target?.split { $0 == " " || $0 == "-" }.map { $0.lowercased() }
-        }
-    }
-
-    extension Lint.Place.Repository {
-        public var words: [Swift::String] {
-            let name = Fleet.Repository.Name.namespace(name) ?? name.lowercased()
-            return (name.hasPrefix("swift-") ? Swift::String(name.dropFirst(6)) : name)
-                .split(separator: "-")
-                .map { Swift::String($0) }
         }
     }
 #endif

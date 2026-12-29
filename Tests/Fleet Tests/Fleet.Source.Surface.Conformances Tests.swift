@@ -5,7 +5,7 @@
     import Source_Measurement
     import Testing
 
-    @Suite struct `Fleet.Source.Surface.Conformances Tests` {
+    @Suite(.tested) struct `Fleet.Source.Surface.Conformances Tests` {
         static let upstream = Fleet.Source.Surface.upstream(
             of: [
                 (

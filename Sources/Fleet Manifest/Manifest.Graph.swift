@@ -1,26 +1,26 @@
 #if Manifest
-    package import SwiftSyntax
+    public import SwiftSyntax
 
     extension Manifest {
-        package struct Graph: Sendable {
-            package var name: Swift::String?
-            package var position: AbsolutePosition?
-            package var products: [Product] = []
-            package var executables: [Product] = []
-            package var targets: [Target] = []
-            package var traits: [Swift::String] = []
-            package var defaults: [Swift::String] = []
-            package var enabled: [Swift::String: [Swift::String]] = [:]
-            package var dependencies: [Dependency] = []
-            package var pluginPackages: Swift::Set<Swift::String> = []
-            package var unhandledSourceShape: Swift::String?
+        public struct Graph: Sendable {
+            public var name: Swift::String?
+            public var position: AbsolutePosition?
+            public var products: [Product] = []
+            public var executables: [Product] = []
+            public var targets: [Target] = []
+            public var traits: [Swift::String] = []
+            public var defaults: [Swift::String] = []
+            public var enabled: [Swift::String: [Swift::String]] = [:]
+            public var dependencies: [Dependency] = []
+            public var pluginPackages: Swift::Set<Swift::String> = []
+            public var unhandledSourceShape: Swift::String?
 
-            package init() {}
+            public init() {}
         }
     }
 
     extension Manifest.Graph {
-        package init(tree: SourceFileSyntax) {
+        public init(tree: SourceFileSyntax) {
             let visitor = ManifestGraphVisitor(accessorsOf: tree)
             visitor.read(tree)
             self = visitor.graph
@@ -34,7 +34,7 @@
             }
         }
 
-        package var defaultTraits: Swift::Set<Swift::String> {
+        public var defaultTraits: Swift::Set<Swift::String> {
             var on: Swift::Set<Swift::String> = []
             var stack = defaults
             while let name = stack.popLast() {
@@ -44,11 +44,11 @@
             return on
         }
 
-        package func target(named name: Swift::String) -> Target? {
+        public func target(named name: Swift::String) -> Target? {
             targets.first { $0.name == name }
         }
 
-        package func closure(of target: Swift::String) -> Swift::Set<Swift::String> {
+        public func closure(of target: Swift::String) -> Swift::Set<Swift::String> {
             var seen: Swift::Set<Swift::String> = []
             var stack = [target]
             while let name = stack.popLast() {
@@ -60,7 +60,7 @@
             return seen
         }
 
-        package func packages(reachedBy targets: Swift::Set<Swift::String>) -> Swift::Set<Swift::String> {
+        public func packages(reachedBy targets: Swift::Set<Swift::String>) -> Swift::Set<Swift::String> {
             var packages: Swift::Set<Swift::String> = []
             for name in targets {
                 for edge in self.target(named: name)?.edges ?? [] where !edge.gated {
@@ -70,7 +70,7 @@
             return packages
         }
 
-        package func macros(implementedBy name: Swift::String) -> [Swift::String] {
+        public func macros(implementedBy name: Swift::String) -> [Swift::String] {
             targets.filter { $0.kind == .macro && $0.edges.contains { $0.reference == .target(name) } }.map(\.name)
         }
 

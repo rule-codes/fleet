@@ -5,16 +5,17 @@
     import Process_Current
     import Product_Macro
     package import Fleet
+    import Fleet_Policy
 
     extension Fleet.Application.Sweep {
         @Memberwise
         package struct Build: Sendable, Command::Command.`Protocol` {
-            package var repository: Swift.String = "rule-codes/rule"
+            package var repository: Swift.String = Fleet::Fleet.Policy.current.binary.repository.description
             package var commit: Swift.String = ""
             package var path: Swift.String = ""
-            package var product: Swift.String = "rule"
+            package var product: Swift.String = Fleet::Fleet.Policy.current.binary.product.underlying
             package var configuration: Swift.String = "release"
-            package var into: Swift.String = "out/rule"
+            package var into: Swift.String = "out/\(Fleet::Fleet.Policy.current.binary.product.underlying)"
             package var image: Swift.String = ""
             package var xcode: Swift.String = ""
             package var source: Swift.String = "work-build"
@@ -44,18 +45,28 @@
                     \.repository,
                     name: .long(.literal("repository")),
                     placeholder: "owner/name",
-                    help: .init(abstract: "The repository (default: rule-codes/rule).")
+                    help: .init(abstract: "The repository (default: \(Fleet::Fleet.Policy.current.binary.repository)).")
                 )
                 Command::Command.Option(\.commit, name: .long(.literal("commit")), placeholder: "sha", help: .init(abstract: "The commit to build."))
                 Command::Command.Option(\.path, name: .long(.literal("path")), placeholder: "folder", help: .init(abstract: "The package's folder in the repository (default: its root)."))
-                Command::Command.Option(\.product, name: .long(.literal("product")), placeholder: "name", help: .init(abstract: "The executable product (default: rule)."))
+                Command::Command.Option(
+                    \.product,
+                    name: .long(.literal("product")),
+                    placeholder: "name",
+                    help: .init(abstract: "The executable product (default: \(Fleet::Fleet.Policy.current.binary.product.underlying)).")
+                )
                 Command::Command.Option(
                     \.configuration,
                     name: .long(.literal("configuration")),
                     placeholder: "name",
                     help: .init(abstract: "debug or release (default: release).")
                 )
-                Command::Command.Option(\.into, name: .long(.literal("into")), placeholder: "file", help: .init(abstract: "Where the executable goes (default: out/rule)."))
+                Command::Command.Option(
+                    \.into,
+                    name: .long(.literal("into")),
+                    placeholder: "file",
+                    help: .init(abstract: "Where the executable goes (default: out/\(Fleet::Fleet.Policy.current.binary.product.underlying)).")
+                )
                 Command::Command.Option(\.image, name: .long(.literal("image")), placeholder: "image", help: .init(abstract: "On Linux, the Docker image to build in (default: none)."))
                 Command::Command.Option(\.xcode, name: .long(.literal("xcode")), placeholder: "version", help: .init(abstract: "On macOS, the Xcode version (default: the selected one)."))
                 Command::Command.Option(

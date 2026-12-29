@@ -1,8 +1,8 @@
 #if Manifest
     internal import SwiftParser
-    package import SwiftSyntax
+    public import SwiftSyntax
 
-    package func manifestAccessorBodies(
+    public func manifestAccessorBodies(
         in file: SourceFileSyntax,
         extendedTypes: Swift::Set<Swift::String>,
         static requiredStatic: Swift::Bool
@@ -50,7 +50,7 @@
         return item.item.as(ExprSyntax.self)
     }
 
-    package func manifestResolvedString(
+    public func manifestResolvedString(
         _ expression: ExprSyntax,
         staticAccessors: [Swift::String: ExprSyntax],
         instanceAccessors: [Swift::String: ExprSyntax],

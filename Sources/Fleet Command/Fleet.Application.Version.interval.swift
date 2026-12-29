@@ -7,6 +7,7 @@
     import Process
     import Process_Current
     import Fleet
+    import Fleet_Policy
 
     extension Fleet.Application.Version {
         static let interval: Swift.Int64 = 600
@@ -58,10 +59,11 @@
         }
 
         static func due() -> Swift.Bool {
+            let product = Fleet.Policy.current.binary.product.underlying
             let base =
                 Environment.read("XDG_CACHE_HOME").flatMap { $0.hasPrefix("/") ? $0 : nil }
                 ?? Environment.read("HOME").map { "\($0)/.cache" }
-            guard let base, let folder = Self.path("\(base)/rule"), let stamp = Self.path("\(base)/rule/followed") else { return true }
+            guard let base, let folder = Self.path("\(base)/\(product)"), let stamp = Self.path("\(base)/\(product)/followed") else { return true }
             let now = Time.Instant.realtime().seconds
             do throws(Kernel.File.Stats.Error) {
                 let last = try File.System.Stat.info(at: stamp, links: .unfollowed).times.modification.seconds

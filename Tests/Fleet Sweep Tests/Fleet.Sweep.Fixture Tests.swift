@@ -5,7 +5,7 @@
 
     @testable import Fleet_Sweep
 
-    @Suite struct `Fleet.Sweep.Fixture Tests` {
+    @Suite(.tested) struct `Fleet.Sweep.Fixture Tests` {
         func results(_ text: Swift.String) throws -> [JSON] {
             try JSON.parse(text).array ?? []
         }

@@ -6,13 +6,14 @@
     import Git_Client
     import Guidance
     import Lint_Place
+    import Lint_Rule_Scope
+    import SwiftParser
     import Process
     import Process_Current
     package import Fleet
     package import Fleet_Checkout
     import Fleet_Checkout_Answer
     import Fleet_Linter_Catalog
-    import Rule_Linter_Rule_Manifest
     import Fleet_Manifest
 
     extension Fleet.Application {
@@ -148,7 +149,8 @@
         }
 
         static func graph(of place: Place) -> Manifest.Graph? {
-            place.folder == nil ? nil : ManifestPackageSources.graph(root: "\(place.root)")
+            guard place.folder != nil, let text = Lint.Rule.Scope.File.text(at: "\(place.root)/Package.swift") else { return nil }
+            return Manifest.Graph(tree: Parser.parse(source: text))
         }
 
         static func checkout(of place: Place, work: Work) -> Fleet::Fleet.Checkout {

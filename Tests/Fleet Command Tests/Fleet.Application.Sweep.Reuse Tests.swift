@@ -6,12 +6,13 @@
     import Fleet_Composition
     import Fleet_Sweep
     import Sweep
+    import Fleet_Policy
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Reuse {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.tested, .timeLimit(.minutes(5))) struct Test {
             typealias Stage = Fleet.Application.Stage
             typealias Node = Fleet::Fleet.Composition.Plan.Node
 
@@ -171,17 +172,19 @@
                 let commit = try await stage.repository("origin/rule-codes/rule")
                 await #expect(processExitsWith: .success) {
                     [root = stage.root as Swift.String, commit = commit as Swift.String, variables = stage.redirected as [Swift.String: Swift.String]] in
-                    try Stage.enter(root, variables, in: root)
-                    var reuse = Fleet.Application.Sweep.Reuse()
-                    reuse.platform = "linux"
-                    reuse.commit = commit
-                    let check = try await reuse.check()
-                    #expect(check.hasPrefix("linux debug tests:"))
-                    let listed = try await Fleet.Application.Sweep.Lint.run(["git", "-C", "origin/rule-codes/rule", "ls-tree", "-r", commit])
-                    #expect(check == "linux debug \(Fleet::Fleet.Sweep.Method.tests.version(listing: listed.out, revisions: [:]))")
-                    reuse.commit = Swift.String(repeating: "0", count: 40)
-                    let error = await #expect(throws: Fleet::Fleet.Error.self) { try await reuse.check() }
-                    #expect(error.map { "\($0)" }?.hasPrefix("rule at \(reuse.commit) could not be fetched: ") == true)
+                    try await Fleet.Policy.$current.withValue(.tested) {
+                        try Stage.enter(root, variables, in: root)
+                        var reuse = Fleet.Application.Sweep.Reuse()
+                        reuse.platform = "linux"
+                        reuse.commit = commit
+                        let check = try await reuse.check()
+                        #expect(check.hasPrefix("linux debug tests:"))
+                        let listed = try await Fleet.Application.Sweep.Lint.run(["git", "-C", "origin/rule-codes/rule", "ls-tree", "-r", commit])
+                        #expect(check == "linux debug \(Fleet::Fleet.Sweep.Method.tests.version(listing: listed.out, revisions: [:]))")
+                        reuse.commit = Swift.String(repeating: "0", count: 40)
+                        let error = await #expect(throws: Fleet::Fleet.Error.self) { try await reuse.check() }
+                        #expect(error.map { "\($0)" }?.hasPrefix("rule at \(reuse.commit) could not be fetched: ") == true)
+                    }
                 }
                 try stage.tool("git", "case \"$*\" in *ls-tree*) echo torn >&2; exit 1;; esac")
                 let torn = try await Self.run(stage, "--rule-commit", commit, exit: 2)

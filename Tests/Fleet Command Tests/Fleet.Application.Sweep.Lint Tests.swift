@@ -5,20 +5,21 @@
     import Fleet_Composition
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Policy
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Lint {
-        @Suite struct Test {
-            @Test
+        @Suite(.tested) struct Test {
+            @Test(.tested)
             func `the lines the source check says for the job's log are those of rule codes lint`() {
                 let text = "target import edge: x\nrule codes lint: cannot read y\nrule codes ci source: clean (exit 0)\n"
 
                 #expect(Fleet.Application.Sweep.Lint.said(text) == ["rule codes lint: cannot read y"])
             }
 
-            @Test(arguments: [("unimported product", true), ("target import edge", false)])
+            @Test(.tested, arguments: [("unimported product", true), ("target import edge", false)])
             func `a finding the dependency's sources can answer asks for the dependencies`(rule: Swift.String, asks: Swift.Bool) {
                 let report =
                     #"{"measurements": [{"engine": "swift-linter", "verdict": {"state": "failed", "findings": [{"identifier": ""#
@@ -27,7 +28,7 @@
                 #expect(Fleet.Application.Sweep.Lint.reading(report, root: "/work/lintfleet/a").needsDependencies == asks)
             }
 
-            @Test
+            @Test(.tested)
             func `a fork whose inventory row states no upstream says why no upstream traits are known`() throws {
                 let inventory = try Fleet::Fleet.Inventory(
                     Swift.Array(#"{"placement": [{"repository": "rule-forks/a-b", "class": "fork"}]}"#.utf8)
@@ -40,7 +41,7 @@
                 #expect(read.line?.hasSuffix("for rule-forks/a-b") == true)
             }
 
-            @Test(.hang)
+            @Test(.tested, .hang)
             func `a repository reached after the deadline has no line, as one the shard does not hold`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-lint-tests", key: "", suffix: "")
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-lint-"))"
@@ -122,7 +123,7 @@
                     )
                 }
 
-                @Test(.hang)
+                @Test(.tested, .hang)
                 func `a repository gets one line with both checks, and its checkout goes`() async throws {
                     let stage = try Self.stage()
                     let ended = try await Self.run(stage)
@@ -142,7 +143,7 @@
                     #expect(try !stage.calls.contains { $0.hasPrefix("swift ") })
                 }
 
-                @Test(.hang)
+                @Test(.tested, .hang)
                 func `a repository that the time does not reach is named, in the work directory the option gives`() async throws {
                     let stage = try Self.stage()
                     try stage.write(#"{"shards": [["text"]]}"#, to: "here/other/lint.json")
@@ -166,7 +167,7 @@
                     #expect(ended.out.hasPrefix("text: the shard's time ran out before this repository; it has no line\nshard 1: 0 of 1 repositories in "))
                 }
 
-                @Test(.hang)
+                @Test(.tested, .hang)
                 func `an unimported product is judged again with the dependencies, and stands when they do not resolve`() async throws {
                     let stage = try Self.stage(source: Self.lacking)
                     let ended = try await Self.run(stage)
@@ -180,7 +181,7 @@
                     #expect(stands.out.contains(#"json: source 0, package 0, {"swift-linter":1}, "#))
                 }
 
-                @Test(.hang)
+                @Test(.tested, .hang)
                 func `a repository of reproducers gets the repository rules only`() async throws {
                     let stage = try Self.stage(row: #"{"repository": "rule-codes/json", "class": "atom", "ci": "per-issue"}"#)
                     try stage.write("\n  \nREADME-family-unset\n", to: "answers/package")
@@ -195,7 +196,7 @@
                     #expect(try !stage.exists("here/work/lintfleet/json"))
                 }
 
-                @Test(.hang, arguments: ["", #", "ci": "per-issue""#])
+                @Test(.tested, .hang, arguments: ["", #", "ci": "per-issue""#])
                 func `a repository that is being linted when the time ends has no line`(ci: Swift.String) async throws {
                     let stage = try Self.stage(row: #"{"repository": "rule-codes/json", "class": "atom"\#(ci)}"#)
                     try stage.tool("rule", Self.rule.replacing("cat ../answers/package;", with: "sleep 50;"))
@@ -206,7 +207,7 @@
                     #expect(try !stage.exists("here/work/lintfleet/json"))
                 }
 
-                @Test(.hang)
+                @Test(.tested, .hang)
                 func `on a list, a lint of the same sources and rules is reused`() async throws {
                     let stage = try Self.stage(source: Self.lacking)
                     let list = try Fleet::Fleet.Sweep.List(json: #"[{"name": "rule-codes/json", "sha": "\#(Self.sha)", "role": "row"}]"#)
@@ -229,7 +230,7 @@
                     #expect(try Fleet.Application.Sweep.lines("\(stage.root)/here/work/lint-1.jsonl").count == 1)
                 }
 
-                @Test(.hang)
+                @Test(.tested, .hang)
                 func `a repository that cannot be fetched has a line that says so`() async throws {
                     let stage = try Self.stage()
                     Fleet.Application.Sweep.remove("\(stage.root)/here/work/lintfleet/json")
@@ -245,7 +246,7 @@
                     #expect(try stage.text("here/work/lintlogs/json.fetch.txt").contains("cannot fetch rule-codes/json at \(Self.sha): git "))
                 }
 
-                @Test(.hang, arguments: [0, 2])
+                @Test(.tested, .hang, arguments: [0, 2])
                 func `a shard that lint.json lacks is refused`(shard: Swift.Int) async throws {
                     let stage = try Self.stage()
                     let ended = try await stage.run("sweep", "lint", "\(shard)", exit: 2, in: "here")
@@ -256,7 +257,7 @@
                     #expect(empty.err.contains("lint.json has no shard 1"))
                 }
 
-                @Test(.hang)
+                @Test(.tested, .hang)
                 func `a repository that the heads do not name is refused`() async throws {
                     let stage = try Self.stage()
                     try stage.write("[]", to: "here/work/heads.json")
@@ -264,12 +265,12 @@
                     #expect(ended.err.contains("heads.json gives no commit of json"))
                 }
 
-                @Test(.hang) func `arguments that no program can take are an error that names the program`() async {
+                @Test(.tested, .hang) func `arguments that no program can take are an error that names the program`() async {
                     let error = await #expect(throws: Fleet::Fleet.Error.self) { try await Fleet.Application.Sweep.Lint.ended(["git", "a\0b"]) }
                     #expect(error.map { "\($0)".contains("cannot run git a") } == true)
                 }
 
-                @Test(.hang)
+                @Test(.tested, .hang)
                 func `a program's code is its exit status, or 128 and the signal that ended it`() async throws {
                     let exited = try await Fleet.Application.Sweep.Lint.run(["sh", "-c", "echo out; echo err >&2; exit 3"])
                     #expect(exited == (3, "out\n", "err\n"))
@@ -277,25 +278,28 @@
                 }
             #endif
 
-            @Test
+            @Test(.tested)
             func `the first line that says something is the first that is not blank`() {
                 #expect(Fleet.Application.Sweep.Lint.first("\n \t\nerror: a\nerror: b\n") == "error: a")
                 #expect(Fleet.Application.Sweep.Lint.first(" \n").isEmpty)
             }
 
-            @Test
+            @Test(.tested)
             func `the lint is named by its rules, and by the commit where they are not known`() {
                 #expect(Fleet.Application.Sweep.Lint.rules(listing: "", built: "abc", revisions: [:]) == "lint:commit abc")
-                #expect(Fleet.Application.Sweep.Lint.rules(listing: "a b", built: "abc", revisions: [:]) == Fleet::Fleet.Sweep.Lint.Identity.id(listing: "a b", revisions: [:]))
+                #expect(
+                    Fleet.Application.Sweep.Lint.rules(listing: "a b", built: "abc", revisions: [:])
+                        == Fleet::Fleet.Sweep.Lint.Identity.id(listing: "a b", revisions: [:], rules: Fleet::Fleet.Policy.current.rules)
+                )
             }
 
-            @Test
+            @Test(.tested)
             func `without a stated program the lint runs as this one`() throws {
                 #expect(try Fleet.Application.Sweep.Lint.program("other") == "other")
                 #expect(try Fleet.Application.Sweep.Lint.program("") == "\(Fleet::Fleet.Source.Application.Executable.path())")
             }
 
-            @Test
+            @Test(.tested)
             func `a report that is not JSON measures nothing`() {
                 #expect(!Fleet.Application.Sweep.Lint.reading("Killed\n", root: "/a").complete)
             }

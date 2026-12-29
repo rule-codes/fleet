@@ -323,7 +323,7 @@
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend applies a rewrite, a rename and a split, and SwiftLint's correction, in one pass over the package`() async throws {
         let package = try Mended(files: [
             "Sources/A.swift": "let a = \"BAD\"\n",
@@ -353,7 +353,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend escapes an invisible character in a literal and removes one outside a literal`() async throws {
         let package = try Mended(files: [
             "Sources/Plain.swift": "let plain = \"a\u{200B}b\"\n",
@@ -372,7 +372,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend leaves a literal it cannot keep and names the file`() async throws {
         let regex = "let regex = /a\u{200B}b/\n"
         let trailing = "let multi = \"\"\"\n    a \n    \"\"\"\n"
@@ -387,7 +387,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend keeps an import that another branch of a condition repeats, applies the other corrections, and removes a true repeat`() async throws {
         let branches = "#if Loader\n#if canImport(Darwin)\nimport Path\n#elseif os(Linux)\nimport Path\n#endif\n#endif\n"
         let package = try Mended(files: [
@@ -404,7 +404,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend changes nothing in a folder named Generated: no rewrite, no rename, no correction`() async throws {
         let written = "let a = \"BAD\"\nTWO\nlet l = LOOSE\n"
         let package = try Mended(files: [
@@ -426,7 +426,7 @@
         .init(kind: "fork", upstream: Fleet.Source.Surface.upstream(of: files))
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend renames no file of a fork's upstream, and renames the fork's own`() async throws {
         let standing = fork(of: [(path: "Sources/Core/Wrong.swift", text: "public struct Wrong {}\n")])
         let package = try Mended(files: [
@@ -442,7 +442,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend keeps an override of a fork's upstream, applies the other corrections, and removes the fork's own override`() async throws {
         let kept = "public class Text: Node {\n\(Mended.override)}\n"
         let own = "public class Own: Node {\n\(Mended.override)}\n"
@@ -457,7 +457,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend changes no file that a fork keeps as its upstream has it, and repairs one that differs by a byte`() async throws {
         let text = "let a = \"BAD\"\nlet l = LOOSE\n"
         let package = try Mended(files: ["Sources/Kept/A.swift": text, "Sources/Kept/B.swift": text + "\n"])
@@ -474,7 +474,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend removes an unneeded override in a repository of another class`() async throws {
         let text = "public class Text: Node {\n\(Mended.override)}\n"
         let package = try Mended(files: ["Sources/Core/Text.swift": text])
@@ -486,7 +486,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend with a selection of files repairs those and the files their repairs make, and no other`() async throws {
         let package = try Mended(files: [
             "Sources/A.swift": "let a = \"BAD\"\n",
@@ -510,7 +510,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend holds the linter to the files it reads, not a generated file`() async throws {
         let package = try Mended(files: [
             "Sources/A.swift": "let a = \"BAD\"\n",
@@ -525,7 +525,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend gives a file the repairs of two rules in two rounds`() async throws {
         let package = try Mended(files: ["Sources/Both.swift": "let both = \"BAD\"\nTWO\n"])
 
@@ -538,7 +538,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend takes back a repair that clears no finding, names it, and keeps the others`() async throws {
         let package = try Mended(files: [
             "Sources/A.swift": "let a = \"BAD\"\n",
@@ -554,7 +554,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend takes back a repair that puts another rule's finding in the place of its own`() async throws {
         let package = try Mended(files: ["Sources/T.swift": "TRADE\n"])
 
@@ -567,7 +567,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend takes back a repair that leaves a guard without its else, and names the rule and the file`() async throws {
         let package = try Mended(files: [
             "Sources/G.swift": "BREAK\n",
@@ -584,7 +584,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend leaves a rule's findings in a file where one of them is suppressed`() async throws {
         let package = try Mended(files: ["Sources/E.swift": "let e = \"BAD\"\nlet f = \"BAD\" // EXCUSED\n"])
 
@@ -597,7 +597,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend of a package with nothing to repair changes nothing and measures once`() async throws {
         let package = try Mended(files: ["Sources/Clean.swift": "let clean = 1\n"])
 
@@ -609,7 +609,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend stops after its rounds and applies what it has`() async throws {
         let package = try Mended(files: ["Sources/Both.swift": "let both = \"BAD\"\nTWO\n"])
 
@@ -621,7 +621,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend refuses a preparation made for another subject`() async throws {
         let package = try Mended(files: ["Sources/A.swift": "let a = \"BAD\"\n"])
         let other = try Mended(files: ["Sources/A.swift": "let a = \"BAD\"\n", "Sources/B.swift": "let b = 1\n"])
@@ -639,7 +639,7 @@
         other.remove()
     }
 
-    @Test
+    @Test(.tested)
     func `an edit is refused when it lands on a file, leaves the package, or names no Swift source`() {
         let state: [Swift.String: [Swift.UInt8]] = [
             "Sources/A.swift": Swift.Array("a".utf8),
@@ -674,7 +674,7 @@
         }
     }
 
-    @Test
+    @Test(.tested)
     func `a move is refused onto a name another file of the same target has`() throws {
         let state: [Swift.String: [Swift.UInt8]] = [
             "Sources/Coder/Map/Coding+map.swift": Swift.Array("a".utf8),
@@ -701,7 +701,7 @@
         #expect(elsewhere["Sources/Coder/Map/Coding where Self is Copyable.swift"] == .some(Swift.Array("a".utf8)))
     }
 
-    @Test
+    @Test(.tested)
     func `an edit's changes name each file it writes, moves or removes`() throws {
         let state: [Swift.String: [Swift.UInt8]] = [
             "Sources/A.swift": Swift.Array("a".utf8),
@@ -725,7 +725,7 @@
         #expect(changes["Sources/B.swift"] == .some(Swift.Array("again".utf8)))
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `unlist asks Git to take the paths out of its index, and nothing for no path`() async throws {
         let calls = Mutex<[[Swift.String]]>([])
         let application = Fleet.Source.Application(
@@ -752,7 +752,7 @@
         )
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend asks SwiftLint to correct the policy's rules but those whose correction can break the build`() async throws {
         let package = try Mended(files: ["Sources/L.swift": "let l = LOOSE\n"])
 
@@ -770,7 +770,7 @@
         package.remove()
     }
 
-    @Test
+    @Test(.tested)
     func `a superfluous SwiftLint directive loses the rule it names, and goes when it names no other`() {
         let text = """
             // swiftlint:disable:next force_cast
@@ -788,7 +788,7 @@
         #expect(mended == "let a = b as! C\nlet d = e // swiftlint:disable:this identifier_name\nstruct S {}")
     }
 
-    @Test
+    @Test(.tested)
     func `SwiftLint's report names the directive's line and the rule its reason quotes`() {
         let output = """
             [{"character":4,"file":"/scratch/Sources/A.swift","line":3,\
@@ -804,7 +804,7 @@
         #expect(Fleet.Source.Application.superfluousDisables(in: "not json", prefix: "/scratch/").isEmpty)
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend names the rule, the file and the lines of each repair`() async throws {
         let package = try Mended(files: ["Sources/First.swift": "let first = 1\nTWO\nlet third = 3\n"])
         let rule = Fleet.Source.Bundle.rule.rules[1].token
@@ -821,7 +821,7 @@
         package.remove()
     }
 
-    @Test
+    @Test(.tested)
     func `the lines of a repair are those of the file before it that it changed or removed`() {
         func lines(_ before: Swift.String?, _ after: Swift.String?) -> [Swift.Int] {
             Fleet.Source.Repaired.Repair.lines(
@@ -837,7 +837,7 @@
         #expect(Fleet.Source.Repaired.Repair(rule: "r", file: "f", lines: [7, 3, 8, 9]).spans == "3, 7-9")
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend without a named rule leaves an old test file alone, whole package or changed files`() async throws {
         let old = "let suite = \"CATEGORY\"\n"
         let package = try Mended(files: ["Tests/T Tests/A Tests.swift": old, "Sources/A.swift": "let a = \"BAD\"\n"])
@@ -851,7 +851,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend with a named rule runs that rule's repair and no other`() async throws {
         let package = try Mended(files: [
             "Tests/T Tests/A Tests.swift": "let suite = \"CATEGORY\"\n",
@@ -866,16 +866,16 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `mend refuses a name that is no rule`() async throws {
         let package = try Mended(files: ["Sources/A.swift": "let a = 1\n"])
         await #expect(throws: Fleet.Error.self) { try await package.mend(rules: ["suite per fil"]) }
         package.remove()
     }
 
-    @Suite
+    @Suite(.tested)
     struct `Fleet.Source.Application.unlinted Tests` {
-        @Test
+        @Test(.tested)
         func `the changed files and the manifests are linted, every other file is not`() throws {
             let fixture = try Mended(files: ["Package.swift": "", "Sources/A.swift": "", "Sources/B.swift": ""])
             let changed = try #require(Git.Path(rawValue: "Sources/A.swift"))

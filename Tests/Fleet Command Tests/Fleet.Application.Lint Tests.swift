@@ -10,7 +10,7 @@
 
     @testable import Fleet_Command
 
-    @Test
+    @Test(.tested)
     func `lint takes no argument, and --fix and --report when given`() throws {
         let plain = try Command.parse(Fleet.Application.Lint.self, from: [], initial: .init())
         #expect(!plain.fix)
@@ -34,7 +34,7 @@
         }
     }
 
-    @Test
+    @Test(.tested)
     func `rule codes lint is a verb of the rule command`() throws {
         let command = try Command.parse(
             Fleet.Application.CLI.self,
@@ -45,7 +45,7 @@
         #expect(lint.fix)
     }
 
-    @Test
+    @Test(.tested)
     func `lint takes --rules, and --kind with it`() throws {
         let listing = try Command.parse(
             Fleet.Application.Lint.self,
@@ -59,12 +59,15 @@
         #expect(try Fleet.Application.Lint.selection(rules: false, kind: "", fix: true, report: "r.json") == nil)
     }
 
-    @Test(arguments: [
-        (true, "header", false, ""),
-        (false, "test", false, ""),
-        (true, "", true, ""),
-        (true, "source", false, "report.json"),
-    ])
+    @Test(
+        .tested,
+        arguments: [
+            (true, "header", false, ""),
+            (false, "test", false, ""),
+            (true, "", true, ""),
+            (true, "source", false, "report.json"),
+        ]
+    )
     func `lint refuses a kind that is none, --kind alone, and --rules with --fix or --report`(
         rules: Bool,
         kind: String,
@@ -76,7 +79,7 @@
         }
     }
 
-    @Test
+    @Test(.tested)
     func `lint --fix names each repair by file, rule and lines, each file it wrote, made, moved or removed, then each file it left`() {
         let lines = Fleet.Application.Lint.lines(
             Fleet.Source.Repaired(
@@ -104,7 +107,7 @@
         )
     }
 
-    @Test
+    @Test(.tested)
     func `lint takes its class from the inventory row of its repository`() {
         let inventory = Fleet.Inventory(rows: [.init(repository: .init(owner: "rule-codes", name: "Byte"), kind: "atom")])
         let (standing, line) = Fleet.Application.Lint.standing(of: "rule-codes/byte", in: inventory, stated: "product")
@@ -112,14 +115,14 @@
         #expect(line == nil)
     }
 
-    @Test
+    @Test(.tested)
     func `a repository the inventory does not hold is not public, and --class gives its class`() {
         let (standing, line) = Fleet.Application.Lint.standing(of: "coenttb/acme-books", in: .init(rows: []), stated: "product")
         #expect(standing == .init(kind: "product", published: false))
         #expect(line == nil)
     }
 
-    @Test
+    @Test(.tested)
     func `without --class such a repository lints under the rule bundle, and one line says where its class is`() throws {
         let (standing, line) = Fleet.Application.Lint.standing(of: "coenttb/acme-books", in: .init(rows: []), stated: "")
         #expect(standing == .init(kind: "", published: false))
@@ -130,7 +133,7 @@
         #expect(said.contains("--class"))
     }
 
-    @Test
+    @Test(.tested)
     func `a library census has computed no class for lints under no class, and a line says so`() {
         let inventory = Fleet.Inventory(rows: [.init(repository: .init(owner: "rule-codes", name: "letter"))])
         let (standing, line) = Fleet.Application.Lint.standing(of: "rule-codes/letter", in: inventory, stated: "")
@@ -138,17 +141,17 @@
         #expect(line?.contains("computed no class") == true)
     }
 
-    @Test(arguments: ["atom", "composition", "standard", "extensions", "pre-institute"])
+    @Test(.tested, arguments: ["atom", "composition", "standard", "extensions", "pre-institute"])
     func `--class takes no class of a library`(stated: Swift.String) {
         #expect(throws: Fleet.Error.self) { try Fleet.Application.Lint.refuse(library: stated) }
     }
 
-    @Test(arguments: ["", "product", "control", "fork", "host"])
+    @Test(.tested, arguments: ["", "product", "control", "fork", "host"])
     func `--class takes a class of a repository that is no library`(stated: Swift.String) {
         #expect(throws: Never.self) { try Fleet.Application.Lint.refuse(library: stated) }
     }
 
-    @Test
+    @Test(.tested)
     func `lint takes --inventory, --roles and --class`() throws {
         let lint = try Command.parse(
             Fleet.Application.Lint.self,
@@ -160,7 +163,7 @@
         #expect(lint.class == "product")
     }
 
-    @Test(.hang)
+    @Test(.tested, .hang)
     func `a ratchet whose baseline cannot be read ends with exit code 2, not 0`() async {
         let ratchet = await Fleet.Application.Lint.ratchet { () async throws(Fleet.Error) -> (failing: [String], notes: [String]) in
             throw .unmeasured("git could not reach the remote for the parents of 0123456: Connection refused")
@@ -171,7 +174,7 @@
         #expect(Fleet.Application.Lint.code(0, unread: ratchet.unread) == 2)
     }
 
-    @Test(.hang)
+    @Test(.tested, .hang)
     func `a ratchet for a repository with no baseline yet goes on as before`() async {
         let note = "ratchet: rule-codes/new has no earlier commit to compare with"
         let ratchet = await Fleet.Application.Lint.ratchet { () async throws(Fleet.Error) -> (failing: [String], notes: [String]) in
@@ -183,7 +186,7 @@
         #expect(Fleet.Application.Lint.code(1, unread: ratchet.unread) == 1)
     }
 
-    @Test(.hang)
+    @Test(.tested, .hang)
     func `a ratchet the remote answered without the commit compares nothing and does not fail`() async {
         let ratchet = await Fleet.Application.Lint.ratchet { () async throws(Fleet.Error) -> (failing: [String], notes: [String]) in
             throw .filesystem("git did not give the parents of 0123456: not our ref")

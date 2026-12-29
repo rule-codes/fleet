@@ -1,14 +1,14 @@
 #if Command
     import JSON
-    internal import Fleet
-    internal import Fleet_Checkout
+    public import Fleet
+    public import Fleet_Checkout
 
     extension Fleet.Checkout.Answer {
-        package struct Unjudged: Swift.Hashable {
-            package let id: Swift.String
-            package let classes: [Swift.String]
+        public struct Unjudged: Swift.Hashable {
+            public let id: Swift.String
+            public let classes: [Swift.String]
 
-            package init(id: Swift.String, classes: [Swift.String] = []) {
+            public init(id: Swift.String, classes: [Swift.String] = []) {
                 self.id = id
                 self.classes = classes
             }

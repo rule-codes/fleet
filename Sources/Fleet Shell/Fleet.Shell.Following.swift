@@ -1,8 +1,8 @@
 #if Command && !os(Windows)
-    internal import Fleet
+    public import Fleet
 
     extension Fleet.Shell {
-        package enum Following {
+        public enum Following {
             case stated
             case files
         }

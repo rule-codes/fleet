@@ -38,7 +38,7 @@ extension Fleet.Repository.Slug {
 }
 
 extension Fleet.Repository.Slug {
-    package init?(remote: Swift.String) {
+    public init?(remote: Swift.String) {
         var path = Swift.Substring(remote)
         var isHosted = false
         if let scheme = path.firstRange(of: "://") {

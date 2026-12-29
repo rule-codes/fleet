@@ -1,13 +1,13 @@
 #if Command && !os(Windows)
-    package import File_System
-    package import Fleet
-    package import Fleet_Shell
+    public import File_System
+    public import Fleet
+    public import Fleet_Shell
 
     extension Fleet.Shell {
-        package final class Scratch {
-            package let root: File.Directory
+        public final class Scratch {
+            public let root: File.Directory
 
-            package init(origin: Swift.String = "git@github.com:rule-codes/shop.git") throws {
+            public init(origin: Swift.String = "git@github.com:rule-codes/shop.git") throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-shell", key: "", suffix: "")
                 root = File.Directory(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-shell-"))
                 try make("shop/.git/HEAD", "ref: refs/heads/main\n")
@@ -43,19 +43,19 @@
     }
 
     extension Fleet.Shell.Scratch {
-        package var package: Swift.String { root.path.description + "/shop" }
+        public var package: Swift.String { root.path.description + "/shop" }
 
-        package var shop: File.Directory { .init(root.path / "shop") }
+        public var shop: File.Directory { .init(root.path / "shop") }
 
-        package var home: Swift.String { root.path.description + "/home" }
+        public var home: Swift.String { root.path.description + "/home" }
 
-        package func make(_ path: Swift.String, _ text: Swift.String) throws {
+        public func make(_ path: Swift.String, _ text: Swift.String) throws {
             let file = root.path.description + "/" + path
             try File.Directory(validating: Fleet.Shell.folder(of: file)).create.recursive()
             try File(try File.Path(file)).write.atomic(text, options: .init(durability: .none))
         }
 
-        package func writes(_ command: Swift.String, following: Fleet.Shell.Following = .files) -> [Swift.String] {
+        public func writes(_ command: Swift.String, following: Fleet.Shell.Following = .files) -> [Swift.String] {
             let shell = Fleet.Shell(home: home, following: following)
             var seen: Swift.Set<Swift.String> = []
             return shell.runs(command, in: shop).flatMap(shell.writes)

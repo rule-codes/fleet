@@ -4,10 +4,10 @@
     import Git_Command
     import ISO_9945_Utility_Write
     import Path
-    package import Fleet
+    public import Fleet
 
     extension Fleet.Shell {
-        package func writes(of run: Run) -> [Fleet.Shell.Write] {
+        public func writes(of run: Run) -> [Fleet.Shell.Write] {
             var writes = stated(run)
             switch run.tool {
             case "git": writes += versioned(run)

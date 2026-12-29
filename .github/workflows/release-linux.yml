@@ -7,8 +7,8 @@
 # Each platform's asset has a list beside it, rule-<platform>.commits: the commits of main up to the one the asset
 # was built from, newest first. An installed rule reads that list to see whether it is behind, and then replaces
 # itself with the asset (`rule version` says how). No workflow reads what another published.
-# The programs guidance-delivery and write-guard are published beside it, each as <program>-linux-x86_64, the same file
-# compressed with xz, and a list of commits of its own.
+# The program guidance-delivery is published beside it, as guidance-delivery-linux-x86_64, the same file compressed with
+# xz, and a list of commits of its own.
 
 name: Release Linux
 
@@ -84,8 +84,8 @@ jobs:
           # The list goes up after the binary, so a rule that reads a commit in it finds that binary or a newer one.
           git rev-list HEAD > "$RUNNER_TEMP/out/rule-linux-x86_64.commits"
           gh release upload build "$RUNNER_TEMP/out/rule-linux-x86_64.commits" --clobber
-  # The two programs that run before a session's tool call: guidance-delivery and write-guard. Each is built by itself
-  # and has assets and a list of commits of its own, so a fault in one stops neither the other nor rule.
+  # The program that runs before a session's tool call: guidance-delivery. It is built by itself and has assets and a
+  # list of commits of its own, so a fault in it does not stop rule.
   programs:
     if: ${{ !github.event.repository.private }}
     name: ${{ matrix.program }} for Linux
@@ -96,7 +96,6 @@ jobs:
       matrix:
         program:
           - guidance-delivery
-          - write-guard
     env:
       PROGRAM: ${{ matrix.program }}
     steps:
@@ -114,12 +113,9 @@ jobs:
           ldd "$built"
           # The standard library is inside the file, so Foundation would be too: its symbols carry its mangled name.
           if nm "$built" | grep -q '10Foundation'; then echo "$PROGRAM holds Foundation"; exit 1; fi
-          # It runs: guidance-delivery answers from an empty store, write-guard refuses a pin moved by hand.
+          # It runs: guidance-delivery answers from an empty store.
           case "$PROGRAM" in
             guidance-delivery) test "$(GUIDANCE_DELIVERY_HOME="$RUNNER_TEMP/store" "$built" status)" = on ;;
-            write-guard)
-              echo '{"tool_name":"Bash","tool_input":{"command":"swift package update alpha"}}' \
-                | "$built" hook PreToolUse | grep -q '"permissionDecision":"deny"' ;;
           esac
       - name: Publish it
         env:

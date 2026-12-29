@@ -5,8 +5,8 @@
 # Each platform's asset has a list beside it, rule-<platform>.commits: the commits of main up to the one the asset
 # was built from, newest first. An installed rule reads that list to see whether it is behind, and then replaces
 # itself with the asset (`rule version` says how). No workflow reads what another published.
-# The programs guidance-delivery and write-guard are published beside it, each as <program>-macos-arm64.gz with a list
-# of commits of its own.
+# The program guidance-delivery is published beside it, as guidance-delivery-macos-arm64.gz with a list of commits of
+# its own.
 
 name: Release macOS
 
@@ -59,8 +59,8 @@ jobs:
           gh release upload build "$RUNNER_TEMP/out/rule-macos-arm64.gz" --clobber
           git rev-list HEAD > "$RUNNER_TEMP/out/rule-macos-arm64.commits"
           gh release upload build "$RUNNER_TEMP/out/rule-macos-arm64.commits" --clobber
-  # The two programs that run before a session's tool call: guidance-delivery and write-guard. Each is built by itself
-  # and has assets and a list of commits of its own, so a fault in one stops neither the other nor rule. The native
+  # The program that runs before a session's tool call: guidance-delivery. It is built by itself and has assets and a
+  # list of commits of its own, so a fault in it does not stop rule. The native
   # build system is named because the default one linked Apple's Foundation into a program that does not import it.
   programs:
     if: ${{ !github.event.repository.private }}
@@ -72,7 +72,6 @@ jobs:
       matrix:
         program:
           - guidance-delivery
-          - write-guard
     env:
       XCODE_VERSION: "27.3"
       PROGRAM: ${{ matrix.program }}
@@ -91,12 +90,9 @@ jobs:
           cp "$(swift build --build-system native --traits Command -c release --show-bin-path)/$PROGRAM" "$built"
           otool -L "$built"
           if otool -L "$built" | grep -q -E '/(Foundation\.framework|libFoundation)'; then echo "$PROGRAM links Foundation"; exit 1; fi
-          # It runs: guidance-delivery answers from an empty store, write-guard refuses a pin moved by hand.
+          # It runs: guidance-delivery answers from an empty store.
           case "$PROGRAM" in
             guidance-delivery) test "$(GUIDANCE_DELIVERY_HOME="$RUNNER_TEMP/store" "$built" status)" = on ;;
-            write-guard)
-              echo '{"tool_name":"Bash","tool_input":{"command":"swift package update alpha"}}' \
-                | "$built" hook PreToolUse | grep -q '"permissionDecision":"deny"' ;;
           esac
       - name: Publish it
         env:

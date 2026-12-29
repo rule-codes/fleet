@@ -1,16 +1,16 @@
-package import Fleet
+public import Fleet
 
 extension Fleet.Checkout {
-    package struct Place: Swift.Sendable, Swift.Hashable {
-        package let target: Swift.String?
-        package let kind: Fleet.Source.Kind?
+    public struct Place: Swift.Sendable, Swift.Hashable {
+        public let target: Swift.String?
+        public let kind: Fleet.Source.Kind?
     }
 }
 
 extension Fleet.Checkout.Place {
     // swift-linter:disable:next raw concept
     // REASON: a path as stated on the command line or written by a session, read by its components; it may be empty or name no file in a repository
-    package init(_ path: Swift.String) {
+    public init(_ path: Swift.String) {
         let parts = path.split(separator: "/")
         let name = parts.last ?? ""
         let held = parts.drop { !Self.holds($0) }
@@ -29,7 +29,7 @@ extension Fleet.Checkout.Place {
         )
     }
 
-    package static func holds(_ component: some Swift.StringProtocol) -> Swift.Bool {
+    public static func holds(_ component: some Swift.StringProtocol) -> Swift.Bool {
         component == "Sources" || component == "Tests"
     }
 }

@@ -2,14 +2,14 @@
     import File_System
     import Git
     import Git_Command
-    package import Fleet
+    public import Fleet
 
     extension Fleet.Shell {
-        package struct Write: Swift.Hashable {
+        public struct Write: Swift.Hashable {
             // swift-linter:disable:next raw concept
             // REASON: what a command writes to may be no valid path, and the guard still judges it by name
-            package let path: Swift.String
-            package let manner: Manner
+            public let path: Swift.String
+            public let manner: Manner
         }
     }
 

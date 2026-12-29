@@ -25,10 +25,6 @@ let package = Package(
             name: "guidance-delivery",
             targets: ["Fleet Delivery CLI"]
         ),
-        .executable(
-            name: "write-guard",
-            targets: ["Fleet Guard CLI"]
-        ),
         .library(
             name: "Linter Rule Rules",
             targets: ["Linter Rule Rules"]
@@ -66,8 +62,20 @@ let package = Package(
             targets: ["Fleet Checkout"]
         ),
         .library(
+            name: "Fleet Checkout Answer",
+            targets: ["Fleet Checkout Answer"]
+        ),
+        .library(
             name: "Fleet Manifest",
             targets: ["Fleet Manifest"]
+        ),
+        .library(
+            name: "Fleet Shell",
+            targets: ["Fleet Shell"]
+        ),
+        .library(
+            name: "Fleet Shell Test Support",
+            targets: ["Fleet Shell Test Support"]
         ),
         .library(
             name: "Fleet Repository Policy",
@@ -398,51 +406,6 @@ let package = Package(
                 .product(name: "Time", package: "time", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Delivery"),
-                .target(name: "Fleet Hook"),
-            ]
-        ),
-        .target(
-            name: "Fleet Guard",
-            dependencies: [
-                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "Git Command", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "Package Manager Model", package: "package-manager", condition: .when(traits: ["Command"])),
-                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .target(name: "Fleet Hook"),
-                .target(name: "Fleet Shell"),
-            ]
-        ),
-        .testTarget(
-            name: "Fleet Guard Tests",
-            dependencies: [
-                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
-                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-                .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .target(name: "Fleet Guard"),
-                .target(name: "Fleet Hook"),
-                .target(name: "Fleet Shell"),
-                .target(name: "Fleet Shell Test Support"),
-            ]
-        ),
-        .executableTarget(
-            name: "Fleet Guard CLI",
-            dependencies: [
-                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
-                .product(name: "Console", package: "console", condition: .when(traits: ["Command"])),
-                .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
-                .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
-                .product(name: "Process Current", package: "process", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .target(name: "Fleet Guard"),
                 .target(name: "Fleet Hook"),
             ]
         ),

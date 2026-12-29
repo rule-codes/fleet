@@ -1,13 +1,13 @@
 #if Command && !os(Windows)
-    package import File_System
+    public import File_System
     import ISO_9945_Utility_Write
     import Path
-    package import Fleet
+    public import Fleet
 
     extension Fleet.Shell {
         static let depth = 2
 
-        package func runs(_ command: Swift.String, in folder: File.Directory) -> [Fleet.Shell.Run] {
+        public func runs(_ command: Swift.String, in folder: File.Directory) -> [Fleet.Shell.Run] {
             runs(command, in: folder, input: nil, depth: 0)
         }
 

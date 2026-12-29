@@ -1,22 +1,22 @@
 #if Command
-    package import Cardinal
-    package import Guidance
+    public import Cardinal
+    public import Guidance
     import JSON
-    package import Fleet
-    package import Fleet_Checkout
+    public import Fleet
+    public import Fleet_Checkout
 
     extension Fleet.Checkout {
-        package struct Answer: Swift.Hashable {
-            package let release: Swift.String?
-            package let parts: [Part]
-            package let named: [Guidance::Guidance.Fitting]
-            package let past: Cardinal
-            package let unjudged: [Unjudged]
+        public struct Answer: Swift.Hashable {
+            public let release: Swift.String?
+            public let parts: [Part]
+            public let named: [Guidance::Guidance.Fitting]
+            public let past: Cardinal
+            public let unjudged: [Unjudged]
         }
     }
 
     extension Fleet.Checkout.Answer {
-        package init(_ text: Swift.String) throws(Fleet.Error) {
+        public init(_ text: Swift.String) throws(Fleet.Error) {
             let document: JSON
             let answer: Guidance::Guidance.Answer
             do throws(JSON.Error) {

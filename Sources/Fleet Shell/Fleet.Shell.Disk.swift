@@ -1,16 +1,16 @@
 #if Command && !os(Windows)
-    package import Byte
-    package import File_System
-    internal import Fleet
+    public import Byte
+    public import File_System
+    public import Fleet
 
     extension Fleet.Shell {
-        package enum Disk {}
+        public enum Disk {}
     }
 
     extension Fleet.Shell.Disk {
         private static let bound = 400_000
 
-        package static func bytes(_ path: File.Path?) -> [Byte]? {
+        public static func bytes(_ path: File.Path?) -> [Byte]? {
             guard let path else { return nil }
             do throws(File.System.Read.Full.Error) {
                 return try File(path).read.existing()
@@ -19,7 +19,7 @@
             }
         }
 
-        package static func text(_ path: File.Path?) -> Swift.String? {
+        public static func text(_ path: File.Path?) -> Swift.String? {
             bytes(path).map { Swift.String(decoding: $0.map(\.bitPattern), as: Swift.UTF8.self) }
         }
 
@@ -30,11 +30,11 @@
             return text
         }
 
-        package static func holds(_ path: File.Path?) -> Swift.Bool {
+        public static func holds(_ path: File.Path?) -> Swift.Bool {
             path.map { File($0).stat.exists } ?? false
         }
 
-        package static func isFolder(_ path: File.Path?) -> Swift.Bool {
+        public static func isFolder(_ path: File.Path?) -> Swift.Bool {
             path.map { File($0).stat.isDirectory } ?? false
         }
     }

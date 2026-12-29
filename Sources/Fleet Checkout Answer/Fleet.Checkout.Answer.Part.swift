@@ -1,18 +1,18 @@
 #if Command
-    package import Guidance
+    public import Guidance
     import JSON
-    internal import Fleet
-    internal import Fleet_Checkout
+    public import Fleet
+    public import Fleet_Checkout
 
     extension Fleet.Checkout.Answer {
-        package struct Part: Swift.Hashable {
-            package let fitting: Guidance::Guidance.Fitting
-            package let guide: Swift.String?
-            package let isHome: Swift.Bool
-            package let words: [Swift.String]
-            package let names: [Swift.String]
+        public struct Part: Swift.Hashable {
+            public let fitting: Guidance::Guidance.Fitting
+            public let guide: Swift.String?
+            public let isHome: Swift.Bool
+            public let words: [Swift.String]
+            public let names: [Swift.String]
 
-            package init(
+            public init(
                 _ fitting: Guidance::Guidance.Fitting,
                 guide: Swift.String? = nil,
                 isHome: Swift.Bool = true,
@@ -29,9 +29,9 @@
     }
 
     extension Fleet.Checkout.Answer.Part {
-        package var id: Swift.String { fitting.id }
-        package var text: Swift.String { fitting.text }
-        package var facts: [Swift.String] { fitting.facts }
+        public var id: Swift.String { fitting.id }
+        public var text: Swift.String { fitting.text }
+        public var facts: [Swift.String] { fitting.facts }
 
         init(_ fitting: Guidance::Guidance.Fitting, stated: JSON) {
             self.init(

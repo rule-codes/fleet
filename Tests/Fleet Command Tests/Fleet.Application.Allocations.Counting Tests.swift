@@ -80,6 +80,17 @@
         }
 
         @Test
+        func `the growth of a declaration that is not on this platform has no reason to give`() {
+            var counting = Self.counting(
+                "public enum Kit {\n    public static func sum(_ a: [Int]) -> Int { 0 }\n    #if canImport(Metal)\n    public static func only(_ a: [Int]) -> Int { 0 }\n    #endif\n}\n"
+            )
+            counting.unmeasured = [("Kit.sum(_:)", Refusal.threw), ("Kit.only(_:)", Refusal.refused(growth: "no member"))]
+            #expect(counting.unsized.map(\.declaration) == ["Kit.sum(_:)", "Kit.only(_:)"])
+            counting.decided = ["(canImport(Metal))": false]
+            #expect(counting.unsized.map(\.declaration) == ["Kit.sum(_:)"])
+        }
+
+        @Test
         func `the initializer that threw is that of the named value, not of another one`() throws {
             var counting = Self.counting(
                 """

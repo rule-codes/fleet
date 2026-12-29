@@ -393,12 +393,12 @@
                     for call in grown {
                         print(Self.line(target: counting.library.target, grown: call, revision: revision))
                     }
-                    for (declaration, reason) in counting.unmeasured + counting.plan.unsized.map({ ($0.declaration, $0.reason) }) {
+                    for (declaration, reason) in counting.unsized {
                         print(Self.line(target: counting.library.target, unmeasured: declaration, reason: reason, revision: revision))
                     }
-                } else if !grown.isEmpty || !counting.unmeasured.isEmpty || !counting.plan.unsized.isEmpty {
+                } else if !grown.isEmpty || !counting.unsized.isEmpty {
                     print(
-                        "    growth: \(grown.count) calls counted at n and 2n elements, \(grown.count { $0.large.instructions != nil }) with their instructions, \(counting.unmeasured.count + counting.plan.unsized.count) not measured"
+                        "    growth: \(grown.count) calls counted at n and 2n elements, \(grown.count { $0.large.instructions != nil }) with their instructions, \(counting.unsized.count) not measured"
                     )
                 }
                 if json {

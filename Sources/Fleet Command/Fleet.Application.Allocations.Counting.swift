@@ -211,6 +211,11 @@
             return everyUncounted.filter { !absent.contains($0.declaration) }
         }
 
+        var unsized: [(declaration: Swift.String, reason: Swift.String)] {
+            let absent = absent
+            return (unmeasured + plan.unsized.map { ($0.declaration, $0.reason) }).filter { !absent.contains($0.declaration) }
+        }
+
         var failures: [Swift.String] {
             let unread = unread.map(Fleet::Fleet.Counted.Records.advice(for:))
             if let broken { return ["the hand-written file of \(library.target) does not compile: \(broken)"] + unread }

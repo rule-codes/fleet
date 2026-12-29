@@ -89,7 +89,7 @@
                         print("unstable \(settled.name): \(tests.joined(separator: ", "))")
                         unstable += tests
                     }
-                    lines += settled.json.serialize() + "\n"
+                    lines += try settled.written().serialize() + "\n"
                 }
                 try Fleet.Application.Compose.write(lines, at: file)
             }

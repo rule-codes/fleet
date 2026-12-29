@@ -83,7 +83,11 @@
                 }
                 let differences = stored.keep(measured, origin: .init(run: run, at: started))
                 try Fleet.Application.Compose.make("\(sweeps)/results")
-                try Fleet.Application.Compose.write(stored.text, at: file)
+                let text: Swift.String
+                do throws(JSON.Error) { text = try stored.text } catch {
+                    throw .configuration("the kept results of \(platform) are not written as JSON: \(error)")
+                }
+                try Fleet.Application.Compose.write(text, at: file)
                 if full {
                     try Fleet.Application.Compose.make("\(sweeps)/full")
                     try Fleet.Application.Compose.write(started + "\n", at: "\(sweeps)/full/\(platform)")

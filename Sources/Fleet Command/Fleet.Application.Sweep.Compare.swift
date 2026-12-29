@@ -82,16 +82,16 @@
             var files: [Swift.String] = []
             for comparison in comparisons {
                 let file = "comparisons/\(comparison.name)-\(comparison.before.description.prefix(12))-\(comparison.after.description.prefix(12)).json"
-                let json = json(comparison, together: comparisons.count > 1 ? comparisons : [])
+                let json = try json(comparison, together: comparisons.count > 1 ? comparisons : [])
                 try Fleet.Application.Compose.write(json.serialize() + "\n", at: "\(sweeps)/\(file)")
                 files.append(file)
             }
             return files
         }
 
-        static func json(_ comparison: Sweep::Sweep.Comparison, together: [Sweep::Sweep.Comparison] = []) -> JSON {
+        static func json(_ comparison: Sweep::Sweep.Comparison, together: [Sweep::Sweep.Comparison] = []) throws(Fleet::Fleet.Error) -> JSON {
             var members = [("passed", JSON.bool(comparison.passed))]
-            if let object = comparison.json.object { members += object.map { ($0.key, $0.value) } }
+            if let object = try comparison.written().object { members += object.map { ($0.key, $0.value) } }
             guard !together.isEmpty else { return .object(members) }
             let set = together.map { each in
                 JSON.object([

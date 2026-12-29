@@ -869,7 +869,7 @@
             let measuring = Fleet.Application.Sweep.Measuring(graph: graph, version: version.text, machine: command.image)
             self.measuring = measuring
             let toolchain = Sweep::Sweep.Toolchain(part: plan.id, swift: measuring.compiler, image: command.image)
-            try Fleet.Application.Compose.write(toolchain.json.serialize() + "\n", at: "\(work)/toolchain-\(plan.id).json")
+            try Fleet.Application.Compose.write(try toolchain.written().serialize() + "\n", at: "\(work)/toolchain-\(plan.id).json")
             let fleet = "\(work)/fleet"
             let failed = await Fleet.Application.Sweep.fetch(plan.members, heads: heads, into: fleet)
             for failure in failed {
@@ -984,7 +984,7 @@
                 test: Cardinal(UInt(clamping: tests)).add.saturating(timing?.test ?? .zero)
             )
             timing = next
-            let text = next.json.serialize() + "\n"
+            let text = try next.written().serialize() + "\n"
             try Fleet.Application.Compose.write(text, at: "\(work)/timing.json")
             try Fleet.Application.Compose.write(text, at: "\(work)/timing-\(plan.id).json")
         }
@@ -1011,7 +1011,7 @@
                     checkouts: "\(work)/composed/.build/checkouts"
                 )
                 try shard?.keep(result, platform: platform, check: check)
-                lines.append(result.json.serialize() + "\n")
+                lines.append(try result.written().serialize() + "\n")
             }
         }
 

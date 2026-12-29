@@ -177,7 +177,11 @@
             guard said != .empty else {
                 return .init(check: .init(name: name, owner: owner, sha: sha, state: .empty, detail: Swift.String(checked["ground"])), findings: findings)
             }
-            let parts = (findings.json.object ?? []).compactMap { code, count in Swift.Int(count).flatMap { $0 > 0 ? "\(code) \($0)" : nil } }
+            let written: JSON
+            do throws(JSON.Error) { written = try findings.json } catch {
+                return .init(check: .init(name: name, owner: owner, sha: sha, state: .notrun, detail: "the README's findings are not written: \(error)"))
+            }
+            let parts = (written.object ?? []).compactMap { code, count in Swift.Int(count).flatMap { $0 > 0 ? "\(code) \($0)" : nil } }
             let handwritten = Swift.String(checked["handwritten"] as JSON?).map { "; the generator does not write \($0)" } ?? ""
             let detail = parts.isEmpty ? "the README is the generated one" : parts.joined(separator: ", ") + handwritten
             return .init(check: .init(name: name, owner: owner, sha: sha, state: said, detail: Swift.String(detail.prefix(300))), findings: findings)

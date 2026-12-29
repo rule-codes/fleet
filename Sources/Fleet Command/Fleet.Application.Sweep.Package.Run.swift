@@ -526,7 +526,7 @@
             let measuring = Fleet.Application.Sweep.Measuring(graph: graph, version: version.text, machine: command.image)
             self.measuring = measuring
             let toolchain = Sweep::Sweep.Toolchain(part: plan.id, swift: measuring.compiler, image: command.image)
-            for folder in try folders() { try Fleet.Application.Compose.write(toolchain.json.serialize() + "\n", at: "\(folder.path)/toolchain-\(plan.id).json") }
+            for folder in try folders() { try Fleet.Application.Compose.write(try toolchain.written().serialize() + "\n", at: "\(folder.path)/toolchain-\(plan.id).json") }
             if command.platform == "embedded" {
                 let target = try await tool.swift(["-print-target-info"], in: File.Directory(try Fleet.Application.Compose.path(work)), log: "\(logs)/target.json")
                 let info = Fleet.Application.Sweep.Start.parsed(Swift.String(target.text.drop { $0 != "{" })) ?? .null
@@ -649,10 +649,10 @@
                 }
             }
             let seconds = Swift.Int((now() - started).components.seconds)
-            let timing = Sweep::Sweep.Timing(part: plan.id, seconds: Cardinal(UInt(clamping: seconds))).json.serialize() + "\n"
+            let timing = try Sweep::Sweep.Timing(part: plan.id, seconds: Cardinal(UInt(clamping: seconds))).written().serialize() + "\n"
             let measured = Swift.Dictionary(grouping: results, by: \.platform)
             for folder in try folders() {
-                let lines = measured[folder.platform, default: []].map { $0.json.serialize() + "\n" }.joined()
+                let lines = try measured[folder.platform, default: []].map { result throws(Fleet::Fleet.Error) in try result.written().serialize() + "\n" }.joined()
                 for suffix in ["", "-\(plan.id)"] {
                     try Fleet.Application.Compose.write(timing, at: "\(folder.path)/timing\(suffix).json")
                     try Fleet.Application.Compose.write(lines, at: "\(folder.path)/results\(suffix).jsonl")

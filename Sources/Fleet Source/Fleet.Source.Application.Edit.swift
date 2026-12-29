@@ -47,7 +47,7 @@
             guard unknown.isEmpty else {
                 throw .configuration("no rule of the \(bundle.token) bundle is named \(unknown.joined(separator: ", "))")
             }
-            guard preparation.binding == .package(subject.binding) else {
+            guard preparation.binding == .package(try Self.binding(of: subject)) else {
                 throw .configuration("source preparation is for another subject than \(subject.identity)")
             }
             if let reason = Self.staleness(of: preparation) {
@@ -450,18 +450,20 @@
             let sources = Fleet::Fleet.Source.Files.digest(
                 subject.paths(of: .swift).map { .init(path: $0, contents: originals[$0.description] ?? []) }
             )
+            let binding = try Self.binding(of: subject)
+            let digest = try Self.digest(of: profile)
             let applied = Fleet::Fleet.Source.Repair.Transaction().apply([
                 .init(
                     plan: .init(
-                        subject: subject.binding,
-                        profile: profile.digest,
+                        subject: binding,
+                        profile: digest,
                         sources: sources,
                         operations: operations,
                         refusals: [],
                         postconditions: postconditions
                     ),
-                    subject: subject.binding,
-                    profile: profile.digest,
+                    subject: binding,
+                    profile: digest,
                     sources: sources,
                     files: files
                 )

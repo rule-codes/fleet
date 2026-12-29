@@ -25,7 +25,7 @@
             try await prepare(
                 directory: try Self.directory(artifactsIn: subject.root),
                 tools: tools,
-                binding: .package(subject.binding),
+                binding: .package(try Self.binding(of: subject)),
                 repository: subject.repository.flatMap { Fleet.Repository.Coordinate($0) },
                 xcodeApplication: xcodeApplication,
                 swiftLint: swiftLintSelection,
@@ -142,8 +142,8 @@
                     process: process
                 )
                 verifiedProfiles.append(bundle.token)
-                profiles[bundle.token] =
-                    policy.profile(
+                profiles[bundle.token] = try Self.digest(
+                    of: policy.profile(
                         format: (executable: swiftFormatExecutable, tool: swiftFormatTool, configuration: format.path),
                         lint: (executable: swiftLintExecutable, tool: swiftLintTool, configuration: swiftLintConfiguration.path),
                         linter: (executable: linterExecutable, tool: linterTool, configuration: linter.path),
@@ -151,7 +151,8 @@
                         linterRules: rules,
                         repository: repository,
                         linterEnvironment: linterEnvironment(swiftFormat: swiftFormatExecutable)
-                    ).digest
+                    )
+                )
             }
             let preparation = Fleet.Source.Preparation(
                 policyRevision: policy.revision,
@@ -164,8 +165,12 @@
                 verifiedProfiles: verifiedProfiles.sorted()
             )
             let receipt = directory[file: File.Path.Component(unchecked: "receipt.json")]
+            let document: Swift.String
+            do throws(JSON.Error) {
+                document = try Swift.type(of: preparation).serialize(preparation).serialize(keys: true ? .sorted : .preserved)
+            } catch { throw .filesystem("cannot write source preparation receipt \(receipt): \(error)") }
             do throws(Either<Thread::Thread.Pool.Error, File.System.Write.Atomic.Error>) {
-                try await receipt.write.atomic(Swift.type(of: preparation).serialize(preparation).serialize(keys: true ? .sorted : .preserved) + "\n", on: .shared)
+                try await receipt.write.atomic(document + "\n", on: .shared)
             } catch { throw .filesystem("cannot write source preparation receipt \(receipt): \(error)") }
             return preparation
         }

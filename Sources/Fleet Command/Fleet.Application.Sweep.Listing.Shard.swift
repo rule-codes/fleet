@@ -85,7 +85,11 @@
             let file = "\(listing.work)/\(Self.prefix)\(kind)\(Self.separator)\(id).jsonl"
             let path = try Fleet.Application.Compose.path(file)
             let earlier = File.System.Stat.exists(at: path) ? try Fleet::Fleet.Composition.text(at: path) : ""
-            try Fleet.Application.Compose.write(earlier + line.json.serialize() + "\n", at: file)
+            let text: Swift.String
+            do throws(JSON.Error) { text = try line.json.serialize() } catch {
+                throw .configuration("a kept result of \(line.repository) is not written as JSON: \(error)")
+            }
+            try Fleet.Application.Compose.write(earlier + text + "\n", at: file)
         }
     }
 
@@ -99,7 +103,8 @@
         }
 
         func keep(_ result: Sweep::Sweep.Result, platform: Swift.String, check: Swift.String) throws(Fleet::Fleet.Error) {
-            guard Fleet::Fleet.Sweep.Stored.decides(result), result.origin != nil || Swift.String(listing.list.held(result.json)["state"]) != "notrun",
+            let written = try result.written()
+            guard Fleet::Fleet.Sweep.Stored.decides(result), result.origin != nil || Swift.String(listing.list.held(written)["state"]) != "notrun",
                 let key = key(of: result.name, check: check)
             else { return }
             var line = result
@@ -108,7 +113,7 @@
                 key: key,
                 repository: .init(owner: result.owner, name: result.name),
                 origin: result.origin ?? .init(run: "", at: ""),
-                line: line.json
+                line: try line.written()
             )
             try write(kept, as: platform)
         }

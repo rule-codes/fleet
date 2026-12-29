@@ -169,11 +169,11 @@
                         for device in devices {
                             let folder = "\(Fleet.Application.Sweep.Heads.directory(of: results))/\(device.rawValue)"
                             try Fleet.Application.Compose.make(folder)
-                            let written = Self.lines(groups.excepted, on: device.rawValue, heads: heads).joined()
+                            let written = try Self.lines(groups.excepted, on: device.rawValue, heads: heads).joined()
                             try Fleet.Application.Compose.write(written, at: "\(folder)/\(Fleet.Application.Allocations.basename(results))")
                         }
                     } else {
-                        lines = Self.lines(groups.excepted, on: platform, heads: heads)
+                        lines = try Self.lines(groups.excepted, on: platform, heads: heads)
                     }
                 }
                 try finish(plan: plan, identities: identities, lines: lines)
@@ -187,9 +187,9 @@
             _ excepted: [Fleet::Fleet.Sweep.Groups.Exception],
             on platform: Swift.String,
             heads: [Swift.String: Fleet.Application.Sweep.Head]
-        ) -> [Swift.String] {
-            excepted.map { exception in
-                Sweep::Sweep.Result(
+        ) throws(Fleet::Fleet.Error) -> [Swift.String] {
+            try excepted.map { exception throws(Fleet::Fleet.Error) in
+                try Sweep::Sweep.Result(
                     name: exception.name,
                     owner: heads[exception.name]?.owner ?? Fleet.organization,
                     sha: heads[exception.name].flatMap { Git.Object.ID(rawValue: $0.sha) },
@@ -197,7 +197,7 @@
                     detail: exception.detail,
                     part: "excepted",
                     platform: platform
-                ).json.serialize() + "\n"
+                ).written().serialize() + "\n"
             }
         }
 

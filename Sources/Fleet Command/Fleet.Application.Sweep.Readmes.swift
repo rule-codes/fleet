@@ -101,7 +101,7 @@
                         }
                         print("\(line.check.owner)/\(line.check.name)\t\(line.check.state)\t\(line.check.detail)")
                     }
-                    lines += line.json.serialize() + "\n"
+                    lines += try line.written().serialize() + "\n"
                 }
                 try Fleet.Application.Compose.write(lines, at: "\(work)/\(entry)")
             }

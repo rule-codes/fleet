@@ -181,8 +181,8 @@
                 var lines = Fleet::Fleet.Sweep.Checks.notrun(name: name, owner: head.owner, sha: try head.commit(of: name), detail: detail)
                 lines.allocations.measurement = measured(name, allocationsCheck)
                 lines.validate.measurement = measured(name, validating(name, head))
-                allocations += lines.allocations.json.serialize() + "\n"
-                validate += lines.validate.json.serialize() + "\n"
+                allocations += try lines.allocations.written().serialize() + "\n"
+                validate += try lines.validate.written().serialize() + "\n"
                 unused += Fleet::Fleet.Sweep.Unused.notrun(name: name, sha: Git.Object.ID(rawValue: head.sha), detail: detail).owned(by: head.owner).serialize() + "\n"
                 try Fleet.Application.Compose.write(allocations, at: allocationsFile)
                 try Fleet.Application.Compose.write(validate, at: validateFile)
@@ -299,10 +299,10 @@
                 var validated = Fleet::Fleet.Sweep.Checks.validate(name: name, owner: head.owner, sha: commit, status: package.code, output: package.out + package.err)
                 counted.measurement = measured(name, allocationsCheck)
                 validated.measurement = measured(name, validating(name, head))
-                try listed?.keep(counted.json, as: "allocations", of: name, owner: head.owner, check: allocationsCheck)
-                try listed?.keep(validated.json, as: "validate", of: name, owner: head.owner, check: validating(name, head))
-                allocations += counted.json.serialize() + "\n"
-                validate += validated.json.serialize() + "\n"
+                try listed?.keep(try counted.written(), as: "allocations", of: name, owner: head.owner, check: allocationsCheck)
+                try listed?.keep(try validated.written(), as: "validate", of: name, owner: head.owner, check: validating(name, head))
+                allocations += try counted.written().serialize() + "\n"
+                validate += try validated.written().serialize() + "\n"
                 unused += named.line.owned(by: head.owner).serialize() + "\n"
                 try Fleet.Application.Compose.write(allocations, at: allocationsFile)
                 try Fleet.Application.Compose.write(validate, at: validateFile)
@@ -402,8 +402,8 @@
                     output: Swift.String = "",
                     error: Swift.String,
                     secrets: (status: Swift.Int, output: Swift.String, error: Swift.String)? = nil
-                ) -> JSON {
-                    Self.line(
+                ) throws(Fleet::Fleet.Error) -> JSON {
+                    try Self.line(
                         kind,
                         name: name,
                         owner: head.owner,
@@ -417,11 +417,11 @@
                     )
                 }
                 if Swift.ContinuousClock.now >= end {
-                    for kind in kinds { try keep(line(kind, status: 2, error: Self.late), kind, of: name) }
+                    for kind in kinds { try keep(try line(kind, status: 2, error: Self.late), kind, of: name) }
                     continue
                 }
                 if head.isUnreadable {
-                    for kind in kinds { try keep(line(kind, status: 2, error: Fleet::Fleet.Sweep.Outage.beyond), kind, of: name) }
+                    for kind in kinds { try keep(try line(kind, status: 2, error: Fleet::Fleet.Sweep.Outage.beyond), kind, of: name) }
                     continue
                 }
                 var unbuilt: Swift.String?
@@ -444,22 +444,22 @@
                 }
                 for kind in kinds {
                     if let unbuilt {
-                        try keep(line(kind, status: 2, error: unbuilt), kind, of: name)
+                        try keep(try line(kind, status: 2, error: unbuilt), kind, of: name)
                         continue
                     }
                     let counted = try await step([rule, "codes", kind, "--json", "--build", build], root, end)
                     try Fleet.Application.Compose.write(counted.out + counted.err, at: "\(logs)/\(name).\(kind).txt")
                     guard !counted.late else {
-                        try keep(line(kind, status: 2, error: Self.cut), kind, of: name)
+                        try keep(try line(kind, status: 2, error: Self.cut), kind, of: name)
                         continue
                     }
                     guard kind == "hidden", counted.code == 0 else {
-                        try keep(line(kind, status: counted.code, output: counted.out, error: counted.err), kind, of: name)
+                        try keep(try line(kind, status: counted.code, output: counted.out, error: counted.err), kind, of: name)
                         continue
                     }
                     let secrets = try await step([rule, "codes", "secrets", "--json", "--build", build], root, end)
                     try Fleet.Application.Compose.write(secrets.out + secrets.err, at: "\(logs)/\(name).secrets.txt")
-                    let said = line(
+                    let said = try line(
                         kind,
                         status: counted.code,
                         output: counted.out,
@@ -491,7 +491,7 @@
             output: Swift.String,
             error: Swift.String,
             secrets: (status: Swift.Int, output: Swift.String, error: Swift.String)?
-        ) -> JSON {
+        ) throws(Fleet::Fleet.Error) -> JSON {
             if kind == "hidden" {
                 var counted = Fleet::Fleet.Sweep.Checks.hidden(name: name, owner: owner, sha: sha, key: key, status: status, output: output, error: error)
                 if let secrets {
@@ -504,11 +504,11 @@
                     )
                 }
                 counted.check.measurement = measurement
-                return counted.json
+                return try counted.written()
             }
             var counted = Fleet::Fleet.Sweep.Checks.hops(name: name, owner: owner, sha: sha, key: key, status: status, output: output, error: error)
             counted.check.measurement = measurement
-            return counted.json
+            return try counted.written()
         }
     }
 #endif

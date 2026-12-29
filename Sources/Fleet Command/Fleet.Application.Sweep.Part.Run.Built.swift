@@ -171,7 +171,7 @@
             let file = "\(composed)/compile.jsonl"
             guard File.System.Stat.exists(at: try Fleet.Application.Compose.path(file)) else { return }
             let lines = try Self.measures(try Fleet.Application.Sweep.lines(file), of: Swift.Set(plan.tested), at: heads)
-            measures += lines.map { $0.json.serialize() + "\n" }.joined()
+            measures += try lines.map { line throws(Fleet::Fleet.Error) in try line.written().serialize() + "\n" }.joined()
             try Fleet.Application.Compose.write(measures, at: "\(work)/measures-\(plan.id).jsonl")
         }
 

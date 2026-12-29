@@ -63,12 +63,12 @@
                         let log = "\(logs)/\(result.name).log"
                         let path = try Fleet.Application.Compose.path(log)
                         guard File.System.Stat.exists(at: path) else {
-                            lines.append(result.json.serialize())
+                            lines.append(try result.written().serialize())
                             continue
                         }
                         let given = Fleet::Fleet.Sweep.Reason.result(result, log: try Fleet::Fleet.Composition.text(at: path))
                         if given != result { print("reason \(result.name): \(given.detail.prefix(200))") }
-                        lines.append(given.json.serialize())
+                        lines.append(try given.written().serialize())
                     }
                     try Fleet.Application.Compose.write(lines.map { $0 + "\n" }.joined(), at: file)
                 }

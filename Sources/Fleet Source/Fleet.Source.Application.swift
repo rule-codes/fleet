@@ -99,7 +99,8 @@
             only: Swift.Set<Git.Path>? = nil,
             preparation: Fleet.Source.Preparation
         ) async throws(Fleet.Error) -> Fleet.Source.Repaired {
-            guard preparation.binding == .package(subject.binding) else {
+            let binding = try Self.binding(of: subject)
+            guard preparation.binding == .package(binding) else {
                 throw .configuration("source preparation is for another subject than \(subject.identity)")
             }
             if let reason = Self.staleness(of: preparation) {
@@ -259,11 +260,12 @@
             let sources = Fleet::Fleet.Source.Files.digest(
                 originals.map { path, contents in .init(path: path, contents: contents) }
             )
+            let digest = try Self.digest(of: profile)
             let plan: Fleet::Fleet.Source.Repair.Plan
             do throws(Fleet::Fleet.Source.Reason) {
                 plan = try Fleet::Fleet.Source.Repair.Staging(
                     subject: subject,
-                    profile: profile.digest,
+                    profile: digest,
                     sources: sources,
                     measurements: [planned],
                     fileSystem: files
@@ -275,7 +277,7 @@
                 throw .process("source repair refused: \(Self.text(plan.refusals.map(\.reason)))")
             }
             let applied = Fleet::Fleet.Source.Repair.Transaction().apply([
-                .init(plan: plan, subject: subject.binding, profile: profile.digest, sources: sources, files: files)
+                .init(plan: plan, subject: binding, profile: digest, sources: sources, files: files)
             ])
             if case .failure(let reason) = applied {
                 throw .filesystem("source repair was not applied: \(reason.code): \(reason.detail)")
@@ -295,6 +297,22 @@
     }
 
     extension Fleet.Source.Application {
+        static func binding(
+            of subject: Fleet::Fleet.Source.Subject
+        ) throws(Fleet.Error) -> Fleet::Fleet.Source.Subject.Binding {
+            do throws(JSON.Error) { return try subject.binding } catch {
+                throw .configuration("source subject \(subject.identity) is not written as JSON: \(error)")
+            }
+        }
+
+        static func digest(
+            of profile: Fleet::Fleet.Source.Profile
+        ) throws(Fleet.Error) -> Fleet::Fleet.Source.Profile.Digest {
+            do throws(JSON.Error) { return try profile.digest } catch {
+                throw .configuration("the source profile is not written as JSON: \(error)")
+            }
+        }
+
         private static func measure(
             _ contents: [Git.Path: [Swift.UInt8]],
             in scratch: File.Directory,
@@ -548,7 +566,7 @@
             brief: Swift.Bool = false,
             preparation: Fleet.Source.Preparation
         ) async throws(Fleet.Error) -> Swift.String {
-            guard preparation.binding == .package(subject.binding) else {
+            guard preparation.binding == .package(try Self.binding(of: subject)) else {
                 throw .configuration("source preparation is for another subject than \(subject.identity)")
             }
             if let reason = Self.staleness(of: preparation) {
@@ -788,7 +806,7 @@
             preparation: Fleet.Source.Preparation
         ) async throws(Fleet.Error) -> Fleet::Fleet.Source.Report {
             let scope: Fleet::Fleet.Source.Report.Scope = engines == nil ? .workspace : .partial
-            guard preparation.binding == .package(subject.binding) else {
+            guard preparation.binding == .package(try Self.binding(of: subject)) else {
                 return Self.unmeasuredReport(
                     scope: scope,
                     reason: .init(code: "stale-subject", detail: subject.identity)
@@ -903,7 +921,21 @@
                     repository: subject.repository.flatMap { Fleet.Repository.Coordinate($0) },
                     linterEnvironment: linterEnvironment(swiftFormat: preparation.format.executable)
                 )
-                guard preparation.profiles[bundle.rawValue] == profile.digest else {
+                let digest: Fleet::Fleet.Source.Profile.Digest
+                do throws(JSON.Error) {
+                    digest = try profile.digest
+                } catch {
+                    return profile.engines.map {
+                        .init(
+                            engine: $0.id,
+                            subject: subject,
+                            rules: .init(active: $0.rules, applicable: []),
+                            files: subject.governed.paths(of: .swift).map(\.description),
+                            verdict: .unmeasured([.init(code: "unwritable-profile", detail: "\(bundle.rawValue): \(error)")])
+                        )
+                    }
+                }
+                guard preparation.profiles[bundle.rawValue] == digest else {
                     return profile.engines.map {
                         .init(
                             engine: $0.id,

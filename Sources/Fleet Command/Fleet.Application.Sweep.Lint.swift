@@ -126,7 +126,7 @@
                     try await Fleet.Application.Sweep.fetch(name, at: head, into: fleet, site: site, clock: clock)
                 } catch {
                     try Fleet.Application.Compose.write("\(error)\n", at: "\(logs)/\(name).fetch.txt")
-                    lines += Fleet::Fleet.Sweep.Lint.unfetched(name: name, owner: head.owner, sha: commit).json.serialize() + "\n"
+                    lines += try Fleet::Fleet.Sweep.Lint.unfetched(name: name, owner: head.owner, sha: commit).written().serialize() + "\n"
                     try Fleet.Application.Compose.write(lines, at: out)
                     continue
                 }
@@ -153,7 +153,7 @@
                         package: package.code,
                         packageFirst: Self.first(package.out + package.err)
                     )
-                    lines += line.json.serialize() + "\n"
+                    lines += try line.written().serialize() + "\n"
                     try Fleet.Application.Compose.write(lines, at: out)
                     print("\(name): \(detail); package \(package.code)")
                     Fleet.Application.Sweep.remove(root)
@@ -208,10 +208,10 @@
                     packageFirst: Self.first(package.out + package.err),
                     seconds: seconds
                 )
-                lines += line.json.serialize() + "\n"
-                try listed?.keep(line.json, as: "lint", of: name, owner: head.owner, check: rules)
+                lines += try line.written().serialize() + "\n"
+                try listed?.keep(try line.written(), as: "lint", of: name, owner: head.owner, check: rules)
                 try Fleet.Application.Compose.write(lines, at: out)
-                print("\(name): source \(source.code), package \(package.code), \(line.findings.json.serialize()), unmeasured \(lint.unmeasured.count), \(seconds) s")
+                print("\(name): source \(source.code), package \(package.code), \(try line.findings.written().serialize()), unmeasured \(lint.unmeasured.count), \(seconds) s")
                 Fleet.Application.Sweep.remove(root)
             }
             print("shard \(shard): \(names.count - left) of \(names.count) repositories in \((Swift.ContinuousClock.now - started).components.seconds) s")

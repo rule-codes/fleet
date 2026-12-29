@@ -74,6 +74,23 @@
             #expect(probe.lines == [first: question, first + 1: question, first + 2: question])
         }
 
+        @Test func `a parameter bound to a protocol of the package that no given type meets is asked inside a function too`() throws {
+            let reading = Fleet.Conformance.Reading(
+                """
+                public protocol P { associatedtype Q }
+                public actor A<B: P> where B.Q == Never {}
+                extension A { public enum E { case f } }
+                """,
+                file: "A.swift"
+            )
+            let subject = try #require(reading.resolved.first)
+            let type = try #require(reading.expression(of: subject, module: "Kit"))
+            let question = try #require(reading.generic(.init(subject: subject, conformance: .sendable, type: type), module: "Kit"))
+            #expect(question.type == "Kit::A<B>.E")
+            #expect(question.generics?.parameters == ["B: P & Swift.Sendable & Swift.Hashable"])
+            #expect(question.generics?.constraints == ["B.Q == Never"])
+        }
+
         @Test func `a type without a generic parameter is not asked again`() throws {
             let reading = Fleet.Conformance.Reading("public struct A {}", file: "A.swift")
             let subject = try #require(reading.resolved.first)

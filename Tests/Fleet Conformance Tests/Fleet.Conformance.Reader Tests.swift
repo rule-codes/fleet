@@ -87,7 +87,20 @@
         @Test func `a class is remembered with its parameters, and only one without parameters can be given`() {
             let reading = Self.read("public class A {}\nfinal class B<C> {}\npublic enum D { public final class E {} }\nactor F { struct G {} }\nmacro h() = #i\nfunc j() { struct K {} }")
             #expect(reading.classes == ["A": "A", "D.E": "D.E"])
-            #expect(reading.shapes == ["A": [], "B": ["C"], "D": [], "D.E": []])
+            #expect(reading.shapes == ["A": [], "B": ["C"], "D": [], "D.E": [], "F": []])
+        }
+
+        @Test(arguments: ["actor", "final class"])
+        func `a type nested in a generic actor or class from another file is given what its requirements ask`(kind: Swift.String) throws {
+            var reading = Self.read("public \(kind) A<B: Hashable, C> where C: Error, C.D == Never {}")
+            reading.merge(Self.read("extension A { public enum E { case f } }"))
+            let subject = try #require(reading.resolved.first)
+            let type = try #require(reading.expression(of: subject, module: "Kit"))
+            #expect(type == "Kit::A<Swift.Int, Swift.Never>.E")
+            let question = try #require(reading.generic(.init(subject: subject, conformance: .sendable, type: type), module: "Kit"))
+            #expect(question.type == "Kit::A<B, C>.E")
+            #expect(question.generics?.parameters == ["B: Hashable & Swift.Sendable & Swift.Hashable", "C: Error & Swift.Sendable & Swift.Hashable"])
+            #expect(question.generics?.constraints == ["C.D == Never"])
         }
 
         @Test func `a parameter that is a value or a pack has no type to give`() {

@@ -1,5 +1,4 @@
 #if Command
-    import Fleet
     import Fleet_Policy
     import Fleet_Source_Policy
     import Fleet_Source_Profile
@@ -9,6 +8,8 @@
     import Source_Profile
     import Tagged
     import Testing
+
+    @testable import Fleet
 
     @Suite(.tested) struct `Fleet.Source.Bundle Tests` {
         private static func controls(visibility: Swift.String?) -> [Swift.String] {

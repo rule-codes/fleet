@@ -181,10 +181,10 @@
                 }
                 partial.formUnion(Self.cut(chunk, listed: group.listed, reports: run.reports))
                 for (name, attempt) in try Self.told(by: run.text, among: chunk, listed: group.listed, fleet: fleet) { told[name] = attempt }
-                if case .signaled = run.status, Self.silent(run.text), let test = Self.started(in: run.text),
+                if case .signaled = run.status, Self.silent(run.text), let test = run.hung,
                     let place = Self.place(of: test, among: chunk, listed: group.listed)
                 {
-                    told[place.name] = .init(kind: .limit, detail: "a test hangs: no output for \(command.silence) s after \(test) started", tests: [place.test])
+                    told[place.name] = .init(kind: .limit, detail: "a test hangs: no output for \(command.silence) s after \(Self.short(test)) started", tests: [place.test])
                 }
             }
             for entry in entries {
@@ -271,7 +271,7 @@
                 let found = try await apart(name, after: (run.text, reports), listed: listed, product: product, in: composed, logs: logs)
                 unpassed[name] = Self.named(found, forwarded: forwarded)
             }
-            let second = Self.attempt((run.status, run.text), reports: reports, seconds: seconds, limit: command.alone)
+            let second = Self.attempt((run.status, run.text), reports: reports, seconds: seconds, limit: command.alone, hung: run.hung)
             attempts[name]?.append(second)
             let unstable = Self.unstable(first: first, passed: before, second: second, passed: Fleet::Fleet.Sweep.XUnit.outcomes(in: reports))
             switch run.status {
@@ -282,7 +282,7 @@
                 say(name, .green, Fleet::Fleet.Composition.Log.note("its tests pass", run.text), proof: .init(log: run.text), seconds: seconds, unstable: unstable)
 
             case .signaled where Self.silent(run.text):
-                let test = Self.started(in: run.text).map { "after \($0) started" } ?? "and no test had started"
+                let test = run.hung.map { "after \(Self.short($0)) started" } ?? "and no test had started"
                 say(name, .red, "a test hangs: no output for \(command.silence) s \(test)", tests: count, seconds: seconds, unstable: unstable)
 
             case _ where second.kind == .memory:
@@ -510,11 +510,12 @@
             events: Swift.String,
             in composed: File.Directory,
             timeout: Swift.Int
-        ) async throws(Fleet::Fleet.Error) -> (status: Process.Status, text: Swift.String, reports: [Swift.String]) {
+        ) async throws(Fleet::Fleet.Error) -> (status: Process.Status, text: Swift.String, reports: [Swift.String], hung: Swift.String?) {
             let end = Swift.ContinuousClock.now + .seconds(timeout)
             var status = Process.Status.exited(code: 0)
             var texts: [Swift.String] = []
             var reports: [Swift.String] = []
+            var hung: Swift.String?
             for (index, filter) in filters.enumerated() {
                 let suffix = index == 0 ? "" : "-\(index + 1)"
                 let file = "\(events)\(suffix).jsonl"
@@ -534,10 +535,11 @@
                 if status == .exited(code: 0) { status = run.status }
                 if case .signaled = run.status {
                     status = run.status
+                    hung = Fleet::Fleet.Fork.Oracle.Hang.running(in: stream).first ?? Self.started(in: run.text)
                     break
                 }
             }
-            return (status, texts.joined(separator: "\n"), reports)
+            return (status, texts.joined(separator: "\n"), reports, hung)
         }
 
         func lines(of name: Swift.String, in composed: File.Directory, logs: Swift.String) async throws(Fleet::Fleet.Error) -> [Swift.String] {
@@ -599,7 +601,8 @@
             _ run: (status: Process.Status, text: Swift.String),
             reports: [Swift.String],
             seconds: Swift.Int,
-            limit: Swift.Int
+            limit: Swift.Int,
+            hung: Swift.String? = nil
         ) -> Sweep::Sweep.Attempt {
             let took = Cardinal(UInt(clamping: seconds))
             switch run.status {
@@ -610,7 +613,7 @@
                 return .init(kind: .memory, detail: "its tests were killed after \(seconds) s while they ran alone; they may have run out of memory", seconds: took)
 
             case .signaled:
-                let test = started(in: run.text)
+                let test = (hung ?? started(in: run.text)).map(Self.short)
                 let detail = "its tests reached a time limit while they ran alone\(test.map { ", after \($0) started" } ?? "")"
                 return .init(kind: .limit, detail: detail, tests: test.map { [$0] }, seconds: took)
 
@@ -708,6 +711,11 @@
             text.contains(Fleet.Application.Compose.silent)
         }
 
+        static func short(_ test: Swift.String) -> Swift.String {
+            guard test.hasSuffix(")"), let slash = test.prefix(while: { $0 != "`" }).lastIndex(of: "/") else { return test }
+            return Swift.String(test[test.index(after: slash)...])
+        }
+
         static func started(in text: Swift.String) -> Swift.String? {
             for line in Fleet::Fleet.Composition.Log.plain(text).split(separator: "\n").reversed() {
                 if let test = Self.word(in: line, from: "Test Case '", to: "' started") { return test }
@@ -728,6 +736,8 @@
             among chunk: [(name: Swift.String, modules: [Swift.String])],
             listed: [Swift.String]
         ) -> (name: Swift.String, test: Swift.String)? {
+            let direct = chunk.filter { $0.modules.contains(Self.key(listed: test, among: Swift.Set(chunk.flatMap(\.modules)))) }
+            if listed.contains(test), direct.count == 1 { return (direct[0].name, test) }
             var name = test
             if name.hasPrefix("-[") && name.hasSuffix("]") {
                 name = name.dropFirst(2).dropLast().split(separator: " ").joined(separator: ".")

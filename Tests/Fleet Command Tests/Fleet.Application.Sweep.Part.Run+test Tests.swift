@@ -120,6 +120,16 @@
         }
 
         @Test
+        func `the test that hangs is named by the events of its process, not by a log that was cut short`() async throws {
+            var part = try Tested()
+            let hang = "begin 'Cut_Tests.S/b()' > /dev/null; echo \"Test Case 'S.testLast' started\"; sleep 600"
+            try await part.add("cut", ["Cut_Tests.S/b()", "Cut_Tests.S/testLast"], chunk: hang, alone: hang)
+            _ = try await part.sweep("--silence", "20")
+            #expect(try part.said("cut") == "red: a test hangs: no output for 20 s after b() started")
+            #expect(try part.results()["cut"]?.attempts?.first?.tests == ["Cut_Tests.S/b()"])
+        }
+
+        @Test
         func `tests that write on and on are stopped at their time limit`() async throws {
             var part = try Tested()
             try await part.add("slow", ["Slow_Tests.S/a()"], chunk: "while true; do echo x; sleep 1; done", alone: "while true; do echo x; sleep 1; done")

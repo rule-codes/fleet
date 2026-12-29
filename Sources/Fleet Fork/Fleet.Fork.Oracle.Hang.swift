@@ -48,6 +48,21 @@
             return open
         }
 
+        package static func running(in events: Swift.String) -> [Swift.String] {
+            var open: [Swift.String: Swift.Int] = [:]
+            for line in events.split(whereSeparator: \.isNewline) where line.contains("\"testCase") {
+                guard let record = Self.record(Swift.String(line)), let test = Self.function(Swift.String(record["payload"]["testID"])) else { continue }
+                switch Swift.String(record["payload"]["kind"]) {
+                case "testCaseStarted": open[test, default: 0] += 1
+                case "testCaseEnded", "testCaseCancelled": open[test, default: 0] -= 1
+                default: continue
+                }
+            }
+            let unended = Self.unended(in: events)
+            let running = unended.filter { open[$0, default: 0] > 0 }
+            return running.isEmpty ? unended : running
+        }
+
         package static func logged(in log: Swift.String) -> (started: Swift.Bool, unended: [Swift.String]) {
             var started = false
             var open: [Swift.String] = []

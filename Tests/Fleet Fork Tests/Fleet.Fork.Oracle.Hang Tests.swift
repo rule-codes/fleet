@@ -20,6 +20,18 @@
         }
 
         @Test
+        func `of the tests that did not end, those with a case under way are the ones that run`() {
+            let waiting = [Self.event("testStarted", "M.S/first()/A.swift:1:2"), Self.event("testStarted", "M.S/second()/A.swift:3:4")]
+            let running =
+                waiting + [
+                    Self.event("testCaseStarted", "M.S/first()/A.swift:1:2"), Self.event("testCaseEnded", "M.S/first()/A.swift:1:2"),
+                    Self.event("testCaseStarted", "M.S/second()/A.swift:3:4"),
+                ]
+            #expect(Fleet.Fork.Oracle.Hang.running(in: running.joined(separator: "\n")) == ["M.S/second()"])
+            #expect(Fleet.Fork.Oracle.Hang.running(in: waiting.joined(separator: "\n")) == ["M.S/first()", "M.S/second()"])
+        }
+
+        @Test
         func `an XCTest test is named from the command of the process that still runs it`() {
             let running = """
                 /a/b.build/M-test-runner M.X/testStuck

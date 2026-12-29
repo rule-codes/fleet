@@ -46,7 +46,7 @@
                     precondition, preconditionFailure, fatalError, assert and assertionFailure. Their condition, and \
                     every other autoclosure, is judged. On Linux the tests are linked with a handler that writes the \
                     counters of a process that a trap ends, so what an exit test ran has run, the lines before the trap \
-                    included; elsewhere those counters are lost. The counters are atomic, \
+                    included, and so has what ran before a call of _exit; elsewhere those counters are lost. The counters are atomic, \
                     so tests that run at the same time lose no count. A public declaration under `#if os(...)` or `#if canImport(...)` whose \
                     condition does not hold where it runs does not exist there: it is printed as an exception, absent \
                     on this platform, and asked of the compiler with `swiftc -typecheck`. The state is green when every \
@@ -369,7 +369,7 @@
                 let (source, object) = ("\(build)/coverage/trap.c", "\(build)/coverage/trap.o")
                 try Fleet.Application.Compose.write(Fleet::Fleet.Coverage.Trap.source, at: source)
                 let compiled = try await Fleet.Application.Sweep.Lint.run(["clang", "-c", "-fPIC", source, "-o", object])
-                if compiled.code == 0 { return ["-Xlinker", object] }
+                if compiled.code == 0 { return ([object] + Fleet::Fleet.Coverage.Trap.wrapped.map { "--wrap=\($0)" }).flatMap { ["-Xlinker", $0] } }
                 Console.Output.error("no handler for traps, so what only an exit test runs reads as never executed: \(compiled.err.prefix(400))\n")
             #endif
             return []

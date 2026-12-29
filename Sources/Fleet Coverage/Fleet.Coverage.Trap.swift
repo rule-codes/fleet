@@ -8,6 +8,8 @@
     extension Fleet.Coverage.Trap {
         package static let source = """
             #include <signal.h>
+            #include <stdlib.h>
+            #include <unistd.h>
             extern int __llvm_profile_write_file(void) __attribute__((weak));
             static const int numbers[] = {SIGILL, SIGTRAP, SIGABRT};
             static struct sigaction previous[3];
@@ -22,7 +24,15 @@
                 sigemptyset(&action.sa_mask);
                 for (int i = 0; i < 3; i++) sigaction(numbers[i], &action, &previous[i]);
             }
+            _Noreturn void __real__exit(int code);
+            __attribute__((visibility("hidden"))) _Noreturn void __wrap__exit(int code) {
+                if (__llvm_profile_write_file) __llvm_profile_write_file();
+                __real__exit(code);
+            }
+            __attribute__((visibility("hidden"))) _Noreturn void __wrap__Exit(int code) { __wrap__exit(code); }
 
             """
+
+        package static let wrapped = ["_exit", "_Exit"]
     }
 #endif

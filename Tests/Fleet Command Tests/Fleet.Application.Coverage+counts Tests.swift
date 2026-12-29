@@ -23,6 +23,11 @@
             """
 
         static let source = """
+            #if canImport(Glibc)
+            import Glibc
+            #else
+            import Darwin
+            #endif
             public func once(_ n: Int) -> Int {
                 if n != 7 { return 1 } else { return 2 }
             }
@@ -31,6 +36,10 @@
             public func thrown(_ n: Int) throws -> Int {
                 let read = try odd(n)
                 return read + 3
+            }
+            public func ends(_ n: Int?) -> Int {
+                guard let n else { _exit(70) }
+                return n
             }
 
             """
@@ -48,10 +57,12 @@
                     }
                 }
             }
+            @Test func ending() async { await #expect(processExitsWith: .exitCode(70)) { _ = ends(nil) } }
+            @Test func going() { #expect(ends(1) == 1) }
 
             """
 
-        @Test(.hang) func `what many threads ran at once is counted without a lost count`() async throws {
+        @Test(.hang) func `what many threads and an exit without handlers ran is counted`() async throws {
             let stage = try Fleet.Application.Stage()
             let folder = "\(stage.root)/kit"
             try stage.write(Self.manifest, to: "kit/Package.swift")
@@ -67,6 +78,9 @@
             #expect(counts["{ return 1 }"] == 1_599_999)
             #expect(counts["{ return 2 }"] == 1)
             #expect(counts["return read + 3"] == 1)
+            #if os(Linux)
+                #expect(counts["{ _exit(70) }"] == 1)
+            #endif
         }
     }
 #endif

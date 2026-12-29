@@ -33,7 +33,9 @@
                     tests as rule codes coverage does and prints as unrun each stretch of a library target between two \
                     branches that no test ran, with its text; a stretch inside another unrun one is counted and not \
                     printed. The right side of ??, && and || is a stretch of its own. The message of a trap, the body \
-                    of a declaration that returns Never and what follows a while true or repeat while true without a break are left out. What an exit test ran has run; only the code \
+                    of a declaration that returns Never and what follows a while true or repeat while true without a break are left out. What an exit test ran has run, also where the process ends in a trap \
+                    or in _exit, which skips the exit handlers that write the counters: the tests are linked with a handler that writes \
+                    them first, so such a stretch is counted and needs no reason. Only the code \
                     between a trap and the end of its stretch is wrongly read as run.
 
                     It then breaks the code that ran, in a copy of the package: a comparison is shifted (< becomes <=, == \

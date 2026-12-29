@@ -21,10 +21,6 @@ let package = Package(
             name: "rule",
             targets: ["Fleet CLI"]
         ),
-        .executable(
-            name: "guidance-delivery",
-            targets: ["Fleet Delivery CLI"]
-        ),
         .library(
             name: "Linter Rule Rules",
             targets: ["Linter Rule Rules"]
@@ -341,72 +337,6 @@ let package = Package(
                 .target(name: "Fleet"),
                 .target(name: "Fleet Shell"),
                 .target(name: "Fleet Shell Test Support"),
-            ]
-        ),
-        .target(
-            name: "Fleet Hook",
-            dependencies: [
-                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-            ]
-        ),
-        .target(
-            name: "Fleet Delivery",
-            dependencies: [
-                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
-                .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
-                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "Git Command", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
-                .product(name: "IETF RFC 9923", package: "ietf-rfc-9923", condition: .when(traits: ["Command"])),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "Kernel", package: "kernel", condition: .when(traits: ["Command"])),
-                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-                .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
-                .product(name: "Time", package: "time", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .target(name: "Fleet Checkout"),
-                .target(name: "Fleet Checkout Answer"),
-                .target(name: "Fleet Hook"),
-                .target(name: "Fleet Manifest"),
-                .target(name: "Fleet Shell"),
-            ]
-        ),
-        .testTarget(
-            name: "Fleet Delivery Tests",
-            dependencies: [
-                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
-                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-                .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "Time", package: "time", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .target(name: "Fleet Checkout"),
-                .target(name: "Fleet Checkout Answer"),
-                .target(name: "Fleet Delivery"),
-                .target(name: "Fleet Hook"),
-                .target(name: "Fleet Shell"),
-                .target(name: "Fleet Shell Test Support"),
-            ]
-        ),
-        .executableTarget(
-            name: "Fleet Delivery CLI",
-            dependencies: [
-                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
-                .product(name: "Console", package: "console", condition: .when(traits: ["Command"])),
-                .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
-                .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
-                .product(name: "Process Current", package: "process", condition: .when(traits: ["Command"])),
-                .product(name: "Thread", package: "thread", condition: .when(traits: ["Command"])),
-                .product(name: "Time", package: "time", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .target(name: "Fleet Delivery"),
-                .target(name: "Fleet Hook"),
             ]
         ),
         .testTarget(

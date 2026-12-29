@@ -36,7 +36,8 @@
                     of a declaration that returns Never and what follows a while true or repeat while true without a break are left out. What an exit test ran has run, also where the process ends in a trap \
                     or in _exit, which skips the exit handlers that write the counters: the tests are linked with a handler that writes \
                     them first, so such a stretch is counted and needs no reason. Only the code \
-                    between a trap and the end of its stretch is wrongly read as run.
+                    between a trap and the end of its stretch is wrongly read as run. The body of a loop over a parameter \
+                    pack, which the compiler does not count, has run when the code around the loop ran; a branch inside it has a count of its own.
 
                     It then breaks the code that ran, in a copy of the package: a comparison is shifted (< becomes <=, == \
                     becomes !=), a condition negated, a default returned in place of the value, a call deleted; at most \

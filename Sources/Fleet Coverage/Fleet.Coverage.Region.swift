@@ -29,9 +29,12 @@
             return held.flatMap { Swift.String(decoding: $0, as: Swift.UTF8.self).split(separator: " ") }.joined(separator: " ")
         }
 
+        static func innermost(at position: Fleet.Coverage.Position, in regions: [Self]) -> Self? {
+            regions.filter { $0.holds(position) }.max { ($0.start, $1.end) < ($1.start, $0.end) }
+        }
+
         package static func ran(_ position: Fleet.Coverage.Position, in regions: [Self]) -> Swift.Bool {
-            let innermost = regions.filter { $0.holds(position) }.max { ($0.start, $1.end) < ($1.start, $0.end) }
-            return (innermost?.count ?? 0) > 0
+            (innermost(at: position, in: regions)?.count ?? 0) > 0
         }
 
         package static func outermost(_ regions: [Self]) -> [Self] {

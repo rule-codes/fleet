@@ -41,6 +41,12 @@
                 guard let n else { _exit(70) }
                 return n
             }
+            public func pack<each T: Equatable>(_ x: repeat each T) -> Bool {
+                for y in repeat each x {
+                    if y != y { return false }
+                }
+                return true
+            }
 
             """
 
@@ -58,11 +64,11 @@
                 }
             }
             @Test func ending() async { await #expect(processExitsWith: .exitCode(70)) { _ = ends(nil) } }
-            @Test func going() { #expect(ends(1) == 1) }
+            @Test func packs() { #expect(pack(1, "a") && ends(1) == 1) }
 
             """
 
-        @Test(.hang) func `what many threads and an exit without handlers ran is counted`() async throws {
+        @Test(.hang) func `what many threads, an exit without handlers and a loop over a pack ran is counted, and a branch no test ran is not`() async throws {
             let stage = try Fleet.Application.Stage()
             let folder = "\(stage.root)/kit"
             try stage.write(Self.manifest, to: "kit/Package.swift")
@@ -72,12 +78,15 @@
             #expect(read.failed == 0, "\(read.output)")
             let regions = Fleet::Fleet.Coverage.Export(read.exports).regions(
                 root: folder,
-                libraries: [(target: "Kit", directory: "\(folder)/Sources/Kit")]
+                libraries: [(target: "Kit", directory: "\(folder)/Sources/Kit")],
+                uncounted: ["Sources/Kit/Kit.swift": .init(source: Self.source)]
             )
             let counts = Swift.Dictionary(regions.map { ($0.text(in: Self.source), $0.count) }, uniquingKeysWith: Swift.max)
             #expect(counts["{ return 1 }"] == 1_599_999)
             #expect(counts["{ return 2 }"] == 1)
             #expect(counts["return read + 3"] == 1)
+            #expect(counts["{ if y != y { return false } }"] == 1)
+            #expect(counts["{ return false }"] == 0)
             #if os(Linux)
                 #expect(counts["{ _exit(70) }"] == 1)
             #endif

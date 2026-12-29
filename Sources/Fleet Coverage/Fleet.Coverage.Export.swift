@@ -57,24 +57,37 @@
             return found.values.sorted { ($0.file, $0.line, $0.mangled) < ($1.file, $1.line, $1.mangled) }
         }
 
-        package func regions(root: Swift.String, libraries: [Library], excepting: Swift.Set<Swift.String> = []) -> [Fleet.Coverage.Region] {
+        package func regions(
+            root: Swift.String,
+            libraries: [Library],
+            excepting: Swift.Set<Swift.String> = [],
+            uncounted: [Swift.String: Fleet.Coverage.Uncounted] = [:]
+        ) -> [Fleet.Coverage.Region] {
             var counts: [Fleet.Coverage.Region: Swift.Int] = [:]
             for data in documents.flatMap({ Self.items($0["data"]) }) {
                 for function in Self.items(data["functions"]) {
                     guard !excepting.contains(Self.mangled(function)) else { continue }
                     let files = Self.items(function["filenames"]).map { Self.place(of: Swift.String($0), root: root, libraries: libraries)?.file }
+                    var own: [Git::Git.Path: [Fleet.Coverage.Region]] = [:]
                     for region in Self.items(function["regions"]) {
                         let values = Self.items(region).map(Self.integer)
                         guard values.count >= 8, values[7] == 0 else { continue }
                         let place = values[5]
                         guard place >= 0, place < files.count, let file = files[place], !Fleet.Coverage.Function.generated(file) else { continue }
-                        let read = Fleet.Coverage.Region(
-                            file: file,
-                            start: .init(line: values[0], column: values[1]),
-                            end: .init(line: values[2], column: values[3]),
-                            count: 0
+                        own[file, default: []].append(
+                            .init(
+                                file: file,
+                                start: .init(line: values[0], column: values[1]),
+                                end: .init(line: values[2], column: values[3]),
+                                count: values[4]
+                            )
                         )
-                        counts[read] = Swift.max(counts[read] ?? 0, values[4])
+                    }
+                    for (file, read) in own {
+                        for region in uncounted[file.description]?.counted(read) ?? read {
+                            let place = Fleet.Coverage.Region(file: file, start: region.start, end: region.end, count: 0)
+                            counts[place] = Swift.max(counts[place] ?? 0, region.count)
+                        }
                     }
                 }
             }
@@ -82,19 +95,34 @@
                 .sorted { ($0.file, $0.start, $1.end) < ($1.file, $1.start, $0.end) }
         }
 
-        package func lines(root: Swift.String, libraries: [Library]) -> [Swift.String: (count: Swift.Int, covered: Swift.Int)] {
+        package func lines(
+            root: Swift.String,
+            libraries: [Library],
+            uncounted: [Swift.String: Fleet.Coverage.Uncounted] = [:]
+        ) -> [Swift.String: (count: Swift.Int, covered: Swift.Int)] {
+            let packs = uncounted.filter { !$0.value.loops.isEmpty }
+            let regions = packs.isEmpty ? [:] : Swift.Dictionary(grouping: regions(root: root, libraries: libraries, uncounted: packs), by: \.file)
             var files: [Git::Git.Path: File] = [:]
             for data in documents.flatMap({ Self.items($0["data"]) }) {
                 for file in Self.items(data["files"]) {
                     guard let place = Self.place(of: Swift.String(file["filename"]), root: root, libraries: libraries),
                         !Fleet.Coverage.Function.generated(place.file)
                     else { continue }
+                    let segments = Self.items(file["segments"])
+                    let missed =
+                        packs[place.file.description].map { pack in
+                            Self.executed(segments) { position, count in
+                                guard count == 0, pack.loop(of: position) != nil else { return count }
+                                return Fleet.Coverage.Region.innermost(at: position, in: regions[place.file] ?? [])?.count ?? 0
+                            }
+                            .subtracting(Self.executed(segments))
+                        } ?? []
                     let summary = file["summary"]["lines"]
                     let read = File(
                         target: place.target,
                         count: Self.number(of: summary["count"]),
-                        covered: Self.number(of: summary["covered"]),
-                        executed: documents.count > 1 ? Self.executed(Self.items(file["segments"])) : []
+                        covered: Self.number(of: summary["covered"]) &+ missed.count,
+                        executed: documents.count > 1 ? Self.executed(segments).union(missed) : []
                     )
                     files[place.file] = files[place.file].map { $0.merged(read) } ?? read
                 }
@@ -117,11 +145,16 @@
 
         private static func number(of lines: JSON) -> Swift.Int { Swift.Int(lines).flatMap(Swift.UInt32.init(exactly:)).map(Swift.Int.init) ?? 0 }
 
-        static func executed(_ segments: [JSON]) -> Swift.Set<Swift.Int> {
+        static func executed(
+            _ segments: [JSON],
+            counting: (Fleet.Coverage.Position, Swift.Int) -> Swift.Int = { $1 }
+        ) -> Swift.Set<Swift.Int> {
             typealias Segment = (line: Swift.Int, count: Swift.Int, counted: Swift.Bool, entry: Swift.Bool, gap: Swift.Bool)
             let read: [Segment] = segments.compactMap { segment in
                 let values = items(segment)
-                return values.count >= 6 ? (integer(values[0]), integer(values[2]), holds(values[3]), holds(values[4]), holds(values[5])) : nil
+                guard values.count >= 6 else { return nil }
+                let place = Fleet.Coverage.Position(line: integer(values[0]), column: integer(values[1]))
+                return (place.line, counting(place, integer(values[2])), holds(values[3]), holds(values[4]), holds(values[5]))
             }
             guard let first = read.first?.line, let last = read.last?.line, first <= last else { return [] }
             var lines: Swift.Set<Swift.Int> = []

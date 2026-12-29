@@ -158,7 +158,7 @@
             let libraries = libraries.map { (target: $0.target, directory: "\(place)\($0.directory.dropFirst(root.count))") }
             let mangled = export.functions(root: place, libraries: libraries).map(\.mangled)
             let excepted = Fleet::Fleet.Coverage.Demangling.exceptions(try await Fleet.Application.Coverage.demangled(mangled, ["--expand"]))
-            let all = export.regions(root: place, libraries: libraries, excepting: Swift.Set(excepted.keys))
+            let all = export.regions(root: place, libraries: libraries, excepting: Swift.Set(excepted.keys), uncounted: sources.mapValues { .init(source: $0) })
             let unrecordable = sources.mapValues { Fleet::Fleet.Coverage.Unrecordable(source: $0) }
             let judged = all.filter { region in
                 unrecordable[region.file.description].map { $0.exception(line: region.start.line, column: region.start.column) == nil } ?? false

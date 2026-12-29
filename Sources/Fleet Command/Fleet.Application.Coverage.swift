@@ -47,7 +47,8 @@
                     every other autoclosure, is judged. On Linux the tests are linked with a handler that writes the \
                     counters of a process that a trap ends, so what an exit test ran has run, the lines before the trap \
                     included, and so has what ran before a call of _exit; elsewhere those counters are lost. The counters are atomic, \
-                    so tests that run at the same time lose no count. A public declaration under `#if os(...)` or `#if canImport(...)` whose \
+                    so tests that run at the same time lose no count. The body of a loop over a parameter pack has no count of \
+                    its own from the compiler (rule-codes/toolchain-issues#175); its lines count as executed when the code around the loop ran. A public declaration under `#if os(...)` or `#if canImport(...)` whose \
                     condition does not hold where it runs does not exist there: it is printed as an exception, absent \
                     on this platform, and asked of the compiler with `swiftc -typecheck`. The state is green when every \
                     function with a record ran, red when one never ran, when a library target that declares functions \
@@ -99,12 +100,14 @@
             let traits = Swift.Set(manifest.traits)
             var declarations: [Swift.String: [Fleet::Fleet.Counted.Declaration]] = [:]
             var unrecordable: [Swift.String: Fleet::Fleet.Coverage.Unrecordable] = [:]
+            var uncounted: [Swift.String: Fleet::Fleet.Coverage.Uncounted] = [:]
             for library in libraries {
                 for file in try Fleet.Application.Allocations.swiftFiles(under: library.path.description)
                 where !file.split(separator: "/").dropLast().contains("Generated") {
                     let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
                     declarations[library.target, default: []] += Fleet::Fleet.Counted.declarations(in: text, traits: traits)
                     unrecordable[file] = .init(source: text)
+                    uncounted[file] = .init(source: text)
                 }
             }
             let absent = try await Self.absent(declarations, scratch: "\(build)/coverage")
@@ -122,7 +125,7 @@
                     (target: library.target, directory: "\(root)/\(library.path)")
                 }
                 var read = export.functions(root: root, libraries: directories)
-                lines = export.lines(root: root, libraries: directories)
+                lines = export.lines(root: root, libraries: directories, uncounted: uncounted)
                 let names = try await Self.demangle(read.map(\.mangled))
                 let signatures = Fleet::Fleet.Coverage.Demangling.exceptions(try await Self.demangled(read.map(\.mangled), ["--expand"]))
                 for index in read.indices {

@@ -258,10 +258,12 @@
         private func prepare(_ copy: Swift.String) async throws(Fleet::Fleet.Error) {
             try Fleet.Application.Compose.make(copy)
             let script = """
+                built=$(realpath -m --relative-to="$1" "$3") || exit 1
+                [ "$built" != . ] || built=break
                 find "$2" -mindepth 1 -maxdepth 1 ! -name .build -exec rm -rf {} + &&
-                tar -C "$1" --exclude=.build --exclude=.git -cf - . | tar -C "$2" -xf -
+                tar -C "$1" --exclude=.build --exclude=.git --anchored --no-wildcards --exclude="./$built" -cf - . | tar -C "$2" -xf -
                 """
-            let copied = try await Fleet.Application.Sweep.Lint.run(["bash", "-o", "pipefail", "-c", script, "bash", root, copy])
+            let copied = try await Fleet.Application.Sweep.Lint.run(["bash", "-o", "pipefail", "-c", script, "bash", root, copy, build])
             guard copied.code == 0 else { throw .filesystem("cannot copy the package to \(copy): \(copied.err)") }
             try Fleet.Application.Compose.write(Fleet::Fleet.Break.Switch.manifest(manifest) + (part?.cuts["."] ?? ""), at: "\(copy)/Package.swift")
             if let cut = part?.cuts["Tests"] {

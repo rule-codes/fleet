@@ -374,6 +374,33 @@
             #expect(error.map { "\($0)" }?.contains("cannot read \(times): ") == true)
         }
 
+        @Test(.timeLimit(.minutes(1)), arguments: ["kept", ".build-break", ".", "deep/kept"])
+        func `the copy leaves out the build directory, wherever it lies in the package`(build: Swift.String) async throws {
+            let scene = try await Self.scene(runner: "exit 0")
+            defer { scene.remove() }
+            try scene.write(["\(build)/break/older/large.txt": "large\n", "deep/file.txt": "kept\n", "Sources/kept/A.txt": "kept\n"])
+            _ = try await Self.run(.init(build: build), in: scene, exits: 0)
+            let copy = "\(scene.checkout)/\(build)/break/kit"
+            #expect(Fleet.CI.Command.text(atPath: "\(copy)/deep/file.txt") == "kept\n")
+            #expect(Fleet.CI.Command.text(atPath: "\(copy)/Sources/kept/A.txt") == "kept\n")
+            #expect(Fleet.CI.Command.text(atPath: "\(copy)/\(build)/break/older/large.txt") == nil)
+        }
+
+        @Test
+        func `a run starts from a copy that equals the checkout, whatever the last one left in it`() async throws {
+            let scene = try await Self.scene(runner: "exit 0")
+            defer { scene.remove() }
+            _ = try await Self.run(.init(), in: scene, exits: 0)
+            let copy = "\(scene.checkout)/.build/break/kit"
+            try Fleet.Application.Compose.write("no Swift\n", at: "\(copy)/Tests/Kit Tests/A.swift")
+            try Fleet.Application.Compose.write("no Swift\n", at: "\(copy)/Tests/Kit Tests/B.swift")
+            Fleet.Application.Sweep.remove("\(copy)/Sources/Kit/Plain.swift")
+            _ = try await Self.run(.init(), in: scene, exits: 0)
+            #expect(Fleet.CI.Command.text(atPath: "\(copy)/Tests/Kit Tests/A.swift") == "import Kit\n")
+            #expect(Fleet.CI.Command.text(atPath: "\(copy)/Tests/Kit Tests/B.swift") == nil)
+            #expect(Fleet.CI.Command.text(atPath: "\(copy)/Sources/Kit/Plain.swift") == "public struct Plain {}\n")
+        }
+
         @Test
         func `a package that cannot be copied is said to be`() async throws {
             let scene = try await Self.scene(runner: "exit 0")

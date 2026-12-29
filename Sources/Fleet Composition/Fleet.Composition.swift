@@ -111,6 +111,11 @@
                 }
             }
             text += "            ],\n            path: \(Self.literal("Sources/\(Self.sources)"))\n        ),\n"
+            for stage in stages {
+                text += "        .target(\n            name: \(Self.literal("\(stage.target)")),\n            dependencies: [\n"
+                for member in stage.members { text += Self.product(member.products.sources, of: member) }
+                text += "            ],\n            path: \(Self.literal("Sources/\(stage.target)"))\n        ),\n"
+            }
             let libraries = members.flatMap { member in member.libraries.map { (member, $0) } }
             if !libraries.isEmpty {
                 text += "        .executableTarget(\n            name: \(Self.literal(Self.libraries)),\n            dependencies: [\n"
@@ -459,6 +464,13 @@
                 "\(Self.mark)\n// The sources are in the products this target depends on.\n",
                 at: try Self.path("\(root)/Sources/\(Self.sources)/\(Self.sources).swift")
             )
+            for stage in stages {
+                try Self.make(try Self.path("\(root)/Sources/\(stage.target)"))
+                try Self.write(
+                    "\(Self.mark)\n// The sources are in the products this target depends on.\n",
+                    at: try Self.path("\(root)/Sources/\(stage.target)/\(stage.target).swift")
+                )
+            }
             if members.contains(where: { !$0.libraries.isEmpty }) {
                 try Self.make(try Self.path("\(root)/Sources/\(Self.libraries)"))
                 try Self.write(

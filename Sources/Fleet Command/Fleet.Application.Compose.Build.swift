@@ -70,7 +70,7 @@
                 }
                 let addresses = composition.members.flatMap(\.addresses).map { "\"\($0)\"" }
                 if build.part(beside: manifests + addresses, among: composition.members) { continue }
-                let whole = try await built(["--build-tests"], into: &build, in: directory, log: "\(logs)/build-\(round).log")
+                let whole = try await staged(composition, round: round, into: &build, in: directory, logs: logs)
                 print(
                     "round \(round): \(composition.members.count) packages, the build ended with \(whole.status)"
                 )
@@ -201,6 +201,23 @@
                 }
                 print("layer of \(layer.count) built alone; \(build.removed.count) packages left out so far")
             }
+        }
+
+        private func staged(
+            _ composition: Fleet::Fleet.Composition,
+            round: Swift.Int,
+            into build: inout Build,
+            in directory: File.Directory,
+            logs: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> (status: Process.Status, text: Swift.String) {
+            if !xcodebuild {
+                for (index, stage) in composition.stages.enumerated() {
+                    let log = "\(logs)/\(Log(round: round, stage: index + 1).name)"
+                    let run = try await built(["--target", "\(stage.target)"], into: &build, in: directory, log: log)
+                    guard run.status == .exited(code: 0) else { return run }
+                }
+            }
+            return try await built(["--build-tests"], into: &build, in: directory, log: "\(logs)/\(Log(round: round).name)")
         }
 
         private func built(

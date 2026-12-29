@@ -71,7 +71,7 @@
             where ["round", "layer", "built in", "added", "left out"].contains(where: { line.hasPrefix($0) }) || line.contains("repositories build") {
                 print(line)
             }
-            let rounds = Fleet.Application.Fork.Surface.entries(of: "\(composed)/logs").count { $0.hasPrefix("build-") && $0.hasSuffix(".log") }
+            let rounds = Fleet.Application.Compose.Log.newest(among: Fleet.Application.Fork.Surface.entries(of: "\(composed)/logs"))?.round ?? 0
             let seconds = Swift.Int((Swift.ContinuousClock.now - started).components.seconds)
             if command.traced { Self.read(traces, in: logs) }
             let last = Swift.String(run.text.split(separator: "\n").suffix(1).joined().prefix(400))
@@ -190,9 +190,7 @@
         }
 
         static func lastBuildLine(in logs: Swift.String) -> Swift.String? {
-            let builds = Fleet.Application.Fork.Surface.entries(of: logs).filter { $0.hasPrefix("build-") && $0.hasSuffix(".log") }
-                .compactMap { name in Swift.Int(name.dropFirst(6).dropLast(4)).map { (number: $0, name: name) } }
-            guard let newest = builds.max(by: { $0.number < $1.number })?.name else { return nil }
+            guard let newest = Fleet.Application.Compose.Log.newest(among: Fleet.Application.Fork.Surface.entries(of: logs))?.name else { return nil }
             guard let text = Fleet.Application.Fork.Surface.text("\(logs)/\(newest)") else { return nil }
             let line = Fleet::Fleet.Composition.Log.plain(text).split(separator: "\n").last { !$0.allSatisfy(\.isWhitespace) }
             return line.map { "\(newest): \(Fleet.Application.Sweep.Part.shortened(Swift.String($0.prefix(400))))" }

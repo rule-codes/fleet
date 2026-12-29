@@ -87,7 +87,10 @@
                     suite in an extension of another module's type is named after that type. --build builds the package and runs no \
                     test. Both build in rounds: a repository whose tests do not compile stays \
                     without its tests, and one whose sources do not compile is left out with every repository that \
-                    depends on it, and the rest is built again, at most --rounds times. swift build ends at its first \
+                    depends on it, and the rest is built again, at most --rounds times. A round of more than \
+                    \(Fleet::Fleet.Composition.Stage.most) repositories is built in stages, those that depend on no other \
+                    first, each by a swift build of its own, whose memory grows with every target it builds \
+                    (rule-codes/toolchain-issues#160). swift build ends at its first \
                     failing target, so when three rounds have not built, each repository left is built alone, layer by \
                     layer (those that depend on no other first), and only when every repository it depends on built: \
                     each failure is named in one round. --xcodebuild (macOS, with --build) builds instead with one \

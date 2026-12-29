@@ -8,7 +8,7 @@
     @testable import Fleet_Source
 
     extension Fleet.Source.Application {
-        @Suite struct `following Tests` {
+        @Suite(.tested) struct `following Tests` {
             static let root = "/fork/"
             static let file = "/fork/Sources/Support/XCTest.swift"
             static let subject = Fleet.Source.Subject(identity: "rule-forks/fixture@\(Swift.String(repeating: "a", count: 40))", root: "/fork", artifacts: [])

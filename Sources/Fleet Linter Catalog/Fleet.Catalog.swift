@@ -2,7 +2,7 @@
     package import Lint
     package import Lint_Place
     package import Fleet
-    internal import Rule_Definitions
+    internal import Fleet_Policy
 
     extension Fleet {
         package struct Catalog: Sendable, Equatable {
@@ -26,7 +26,7 @@
     extension Fleet.Catalog {
         package static let option: Swift::String = "--catalog"
 
-        package static var stated: [Guidance.Rule<Lint.Place>] { Guidance.Rule<Lint.Place>.all }
+        package static var stated: [Guidance.Rule<Lint.Place>] { Fleet.Policy.current.definitions }
 
         package static let heading: Swift::String = "## Rules whose check is wanted"
 

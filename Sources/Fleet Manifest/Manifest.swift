@@ -1,3 +1,3 @@
 #if Manifest
-    package enum Manifest {}
+    public enum Manifest {}
 #endif

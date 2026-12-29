@@ -1131,7 +1131,7 @@
                 guard measurement.engine.token == "swiftlint" else { return measurement }
                 return measurement.suppressing { finding in
                     guard let followed = Fleet::Fleet.Source.Policy.followedRules[finding.rule.token] else { return false }
-                    return suppressed.contains(place(finding, rule: followed))
+                    return followed.contains { suppressed.contains(place(finding, rule: $0)) }
                 }
             }
         }

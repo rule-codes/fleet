@@ -117,7 +117,7 @@
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `repair rewrites each file whose rewrite leaves no finding, and only those`() async throws {
         let package = try Package(files: [
             "Sources/A.swift": "let a = BAD\n",
@@ -152,7 +152,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `repair of a package with nothing to repair runs no rewrite and changes nothing`() async throws {
         let package = try Package(files: ["Sources/B.swift": "let b = 1\n"])
         let format = Format()
@@ -169,7 +169,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `repair leaves every file alone when no rewrite clears its findings`() async throws {
         let package = try Package(files: ["Sources/C.swift": "let c = \"STUCK\"\n"])
 
@@ -184,7 +184,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `repair refuses a preparation made for another subject`() async throws {
         let package = try Package(files: ["Sources/A.swift": "let a = BAD\n"])
         let other = try Package(files: ["Sources/A.swift": "let a = BAD\n", "Sources/B.swift": "let b = 1\n"])
@@ -201,7 +201,7 @@
         other.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `repair refuses a preparation whose tool changed since it was made`() async throws {
         let package = try Package(files: ["Sources/A.swift": "let a = BAD\n"])
         #expect(
@@ -219,7 +219,7 @@
         package.remove()
     }
 
-    @Test
+    @Test(.tested)
     func `a measurement of the staged copy is reported at the subject's own paths`() throws {
         let package = try Package(files: ["Sources/A.swift": "let a = 1\n"])
         let rule = Fleet.Source.Check.ID(engine: .init("swift-format"), token: "format")
@@ -264,7 +264,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `the rules are what the pinned swift-linter prints for the bundle, the kind and the repository`() async throws {
         let package = try Package(files: ["Sources/A.swift": "let a = 1\n"])
         let calls = Mutex<[(executable: Swift.String, arguments: [Swift.String], repository: Swift.String?)]>([])
@@ -299,7 +299,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `a pinned swift-linter that cannot print its rules is an error that says what is needed`() async throws {
         let package = try Package(files: ["Sources/A.swift": "let a = 1\n"])
         let linter = Fleet.Source.Engine.Process { _, _, _, _ in
@@ -318,7 +318,7 @@
         package.remove()
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `the rules are refused for a preparation made for another subject`() async throws {
         let package = try Package(files: ["Sources/A.swift": "let a = 1\n"])
         let other = try Package(files: ["Sources/A.swift": "let a = 1\n", "Sources/B.swift": "let b = 1\n"])

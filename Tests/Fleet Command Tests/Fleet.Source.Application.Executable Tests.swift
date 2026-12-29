@@ -7,7 +7,7 @@
     @testable import Fleet_Command
 
     #if !os(Windows)
-        @Suite struct `Fleet.Source.Application.Executable Tests` {
+        @Suite(.tested) struct `Fleet.Source.Application.Executable Tests` {
             typealias Executable = Fleet::Fleet.Source.Application.Executable
 
             static func refusal(_ command: Swift.String?, _ search: Swift.String?) throws -> Swift.String {

@@ -3,6 +3,7 @@
     package import Git
     package import JSON
     package import Fleet
+    internal import Fleet_Policy
     package import Sweep
 
     extension Fleet.Sweep {
@@ -76,7 +77,8 @@
         package var total: Swift.Int { findings.reduce(0) { $0 + $1.count } }
 
         package var needsDependencies: Swift.Bool {
-            rules.contains { $0.tool == "swift-linter" && $0.rule == "unimported product" && $0.severity != "suppressed" }
+            let products = Fleet.Policy.current.tokens(on: .dependency)
+            return rules.contains { $0.tool == "swift-linter" && products.contains($0.rule) && $0.severity != "suppressed" }
         }
 
         package func line(

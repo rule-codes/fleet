@@ -137,7 +137,7 @@
         }
     }
 
-    @Test
+    @Test(.tested)
     func `Formatter findings carry one refused repair per file and rule and measure as findings`() {
         let measurement = swiftFormatFindings()
 
@@ -157,7 +157,7 @@
         #expect(Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) == .findings)
     }
 
-    @Test
+    @Test(.tested)
     func `SwiftLint findings carry one refused repair per file and rule and measure as findings`() {
         let measurement = swiftLintFindings()
 
@@ -181,7 +181,7 @@
         #expect(Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) == .findings)
     }
 
-    @Test
+    @Test(.tested)
     func `A finding without its refused repair keeps the report unmeasured`() {
         let measurement = swiftFormatFindings()
         let missing = repairCoverageReplacing(measurement, repairs: Swift::Array(measurement.repairs.dropFirst()))
@@ -192,7 +192,7 @@
         #expect(Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) == .unmeasured)
     }
 
-    @Test
+    @Test(.tested)
     func `A duplicated refused repair keeps the report unmeasured`() {
         let measurement = swiftLintFindings()
         let duplicated = repairCoverageReplacing(
@@ -206,7 +206,7 @@
         #expect(Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) == .unmeasured)
     }
 
-    @Test
+    @Test(.tested)
     func `A refused repair for a file outside the measurement keeps the report unmeasured`() {
         let measurement = swiftFormatFindings()
         let invalid = repairCoverageReplacing(
@@ -226,7 +226,7 @@
         #expect(Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) == .unmeasured)
     }
 
-    @Test
+    @Test(.tested)
     func `A clean formatter run carries no repairs and the report is clean`() {
         let measurement = Fleet.Source.Measurement.format(
             engine: swiftFormatEngine,
@@ -247,7 +247,7 @@
         #expect(Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) == .clean)
     }
 
-    @Test
+    @Test(.tested)
     func `A genuinely unmeasured formatter or SwiftLint run stays unmeasured`() {
         let formatter = Fleet.Source.Measurement.format(
             engine: swiftFormatEngine,
@@ -277,14 +277,14 @@
         }
     }
 
-    @Test
+    @Test(.tested)
     func `Source report status codes give findings a distinct exit from clean and unmeasured`() {
         #expect(Fleet::Fleet.Source.Report.Status.clean.code == 0)
         #expect(Fleet::Fleet.Source.Report.Status.findings.code == 1)
         #expect(Fleet::Fleet.Source.Report.Status.unmeasured.code == 2)
     }
 
-    @Test
+    @Test(.tested)
     func `Identical repeated formatter diagnostics collapse to one finding and one refused repair`() {
         let repeated = "\(repairCoverageRoot)/Sources/A.swift:52:37: error: [DoNotUseSemicolons] remove ';'"
         let measurement = Fleet.Source.Measurement.format(
@@ -312,7 +312,7 @@
         #expect(Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) == .findings)
     }
 
-    @Test
+    @Test(.tested)
     func `Distinct formatter diagnostics at one location are kept`() {
         let measurement = Fleet.Source.Measurement.format(
             engine: swiftFormatEngine,
@@ -353,7 +353,7 @@
         if case .unmeasured(let reasons) = measurement.verdict { reasons } else { nil }
     }
 
-    @Test
+    @Test(.tested)
     func `A multi-line formatter diagnostic is one finding with its full quoted text`() {
         let measurement = swiftFormatMeasurement([
             "\(repairCoverageRoot)/Sources/A.swift:316:29: error: [NeverForceUnwrap] do not force unwrap 'Example(",
@@ -378,7 +378,7 @@
         #expect(Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) == .findings)
     }
 
-    @Test
+    @Test(.tested)
     func `A stray formatter line outside any quote stays unmeasured`() {
         let after = swiftFormatMeasurement([
             "\(repairCoverageRoot)/Sources/A.swift:3:1: error: [Indentation] indent by 4 spaces",
@@ -390,7 +390,7 @@
         #expect(unmeasuredReasons(first) == [.init(code: "malformed-output", detail: "not a diagnostic")])
     }
 
-    @Test
+    @Test(.tested)
     func `A formatter note after a finding is context, not malformed output`() {
         let measurement = swiftFormatMeasurement([
             "\(repairCoverageRoot)/Sources/A.swift:3:1: error: [Indentation] indent by 4 spaces",
@@ -405,7 +405,7 @@
         #expect(findings[0].diagnostic.identifier == "Indentation")
     }
 
-    @Test
+    @Test(.tested)
     func `A formatter note carrying a rule tag stays unmeasured`() {
         let measurement = swiftFormatMeasurement([
             "\(repairCoverageRoot)/Sources/A.swift:3:1: note: [Indentation] indent by 4 spaces"
@@ -414,7 +414,7 @@
         #expect(unmeasuredReasons(measurement)?.map(\.code) == ["malformed-output"])
     }
 
-    @Test
+    @Test(.tested)
     func `A quoted formatter diagnostic that never closes stays unmeasured`() {
         let measurement = swiftFormatMeasurement([
             "\(repairCoverageRoot)/Sources/A.swift:316:29: error: [NeverForceUnwrap] do not force unwrap 'Example(",
@@ -424,7 +424,7 @@
         #expect(unmeasuredReasons(measurement)?.map(\.code) == ["malformed-output"])
     }
 
-    @Test
+    @Test(.tested)
     func `An apostrophe in a one-line formatter message does not absorb the next diagnostic`() {
         let measurement = swiftFormatMeasurement([
             "\(repairCoverageRoot)/Sources/A.swift:1:1: error: [ValidateDocumentationComments] don't document this",
@@ -439,7 +439,7 @@
         #expect(findings[0].diagnostic.message == "don't document this")
     }
 
-    @Test
+    @Test(.tested)
     func `A formatter diagnostic for a file with a colon of its own is a finding`() {
         let subject = repairCoverageSubject()
         let root = "C:/subjects/example"
@@ -463,8 +463,8 @@
     enum `Source.Measurement Tests` {}
 
     extension `Source.Measurement Tests` {
-        @Suite struct Severity {
-            @Suite struct Unit {}
+        @Suite(.tested) struct Severity {
+            @Suite(.tested) struct Unit {}
         }
     }
 
@@ -539,7 +539,7 @@
         }
     }
 
-    @Test
+    @Test(.tested)
     func `A retroactive conformance refined by the package's own protocol is admitted, any other still found`() {
         let measurement = Fleet.Source.Measurement.format(
             engine: swiftFormatEngine,
@@ -567,7 +567,7 @@
         #expect(findings.map { Swift.Int($0.diagnostic.location.line.underlying) } == [2])
     }
 
-    @Test
+    @Test(.tested)
     func `An admitted retroactive conformance leaves no repair behind`() {
         let measurement = Fleet.Source.Measurement.format(
             engine: swiftFormatEngine,
@@ -592,7 +592,7 @@
         #expect(admitted.repairs.isEmpty)
     }
 
-    @Test
+    @Test(.tested)
     func `An incomplete report says in words that the measured files differ from the committed files`() {
         let measurement = swiftFormatFindings()
         let narrowed = Fleet.Source.Measurement(

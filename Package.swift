@@ -62,6 +62,22 @@ let package = Package(
             targets: ["Fleet Checkout Answer"]
         ),
         .library(
+            name: "Fleet Command",
+            targets: ["Fleet Command"]
+        ),
+        .library(
+            name: "Fleet Policy",
+            targets: ["Fleet Policy"]
+        ),
+        .library(
+            name: "Fleet Policy Test Support",
+            targets: ["Fleet Policy Test Support"]
+        ),
+        .plugin(
+            name: "Fleet Commit",
+            targets: ["Fleet Commit"]
+        ),
+        .library(
             name: "Fleet Manifest",
             targets: ["Fleet Manifest"]
         ),
@@ -276,6 +292,12 @@ let package = Package(
                 .target(name: "Fleet Checkout"),
                 .product(name: "SwiftParser", package: "swift-syntax"),
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
+                .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Rule Package", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
+                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
             ]
         ),
         .testTarget(
@@ -366,6 +388,7 @@ let package = Package(
         .target(
             name: "Fleet Source Policy",
             dependencies: [
+                .target(name: "Fleet Policy"),
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
@@ -434,10 +457,8 @@ let package = Package(
             dependencies: [
                 .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-                .product(name: "Lint Engine", package: "lint", condition: .when(traits: ["Command"])),
-                .target(name: "Linter Product Rules"),
-                .target(name: "Linter Rule Rules"),
                 .target(name: "Fleet"),
+                .target(name: "Fleet Policy"),
                 .target(name: "Fleet Source Policy"),
                 .target(name: "Source Measurement"),
                 .target(name: "Source Profile"),
@@ -446,6 +467,7 @@ let package = Package(
         .target(
             name: "Fleet Source",
             dependencies: [
+                .target(name: "Fleet Policy"),
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
                 .product(name: "JSON Version", package: "json", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Counted"),
@@ -478,6 +500,11 @@ let package = Package(
         .testTarget(
             name: "Fleet Tests",
             dependencies: [
+                .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
+                .target(name: "Fleet Policy"),
+                .target(name: "Fleet Policy Test Support"),
+                .target(name: "Rule Policy"),
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
@@ -578,6 +605,9 @@ let package = Package(
         .testTarget(
             name: "Fleet Source Policy Tests",
             dependencies: [
+                .target(name: "Fleet Policy"),
+                .target(name: "Fleet Policy Test Support"),
+                .target(name: "Rule Policy"),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
@@ -647,6 +677,7 @@ let package = Package(
         .target(
             name: "Fleet Sweep",
             dependencies: [
+                .target(name: "Fleet Policy"),
                 .product(name: "IETF RFC 9923", package: "ietf-rfc-9923", condition: .when(traits: ["Command"])),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
                 .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
@@ -667,6 +698,9 @@ let package = Package(
         .testTarget(
             name: "Fleet Sweep Tests",
             dependencies: [
+                .target(name: "Fleet Policy"),
+                .target(name: "Fleet Policy Test Support"),
+                .target(name: "Rule Policy"),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Composition"),
@@ -1056,8 +1090,10 @@ let package = Package(
                 .target(name: "Fleet Manifest"),
                 .target(name: "Fleet Compare"),
                 .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
-                .target(name: "Rule Linter Rule Naming"),
-                .target(name: "Rule Linter Rule Manifest"),
+                .target(name: "Fleet Policy"),
+                .product(name: "Lint Engine", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
                 .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet CI Canon"),
@@ -1112,8 +1148,7 @@ let package = Package(
                 .product(name: "Time", package: "time", condition: .when(traits: ["Command"])),
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
                 .product(name: "Sweep", package: "sweep", condition: .when(traits: ["Command"])),
-            ],
-            plugins: [.plugin(name: "Fleet Commit")]
+            ]
         ),
         .executableTarget(
             name: "Fleet Commit Writer",
@@ -1135,22 +1170,51 @@ let package = Package(
             dependencies: [
                 .target(name: "Fleet Command"),
                 .target(name: "Fleet"),
-                .target(name: "Fleet Repository Policy"),
-                .target(name: "Fleet Source"),
-                .target(name: "Fleet Linter Catalog"),
-                .target(name: "Linter Rule Rules"),
+                .target(name: "Fleet Policy"),
+                .target(name: "Rule Policy"),
+            ],
+            plugins: [.plugin(name: "Fleet Commit")]
+        ),
+        .target(
+            name: "Fleet Policy",
+            dependencies: [
+                .target(name: "Fleet"),
+                .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
+                .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
+                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
+                .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
+            ]
+        ),
+        .target(
+            name: "Fleet Policy Test Support",
+            dependencies: [
+                .target(name: "Fleet"),
+                .target(name: "Fleet Policy"),
+            ]
+        ),
+        .target(
+            name: "Rule Policy",
+            dependencies: [
+                .target(name: "Fleet"),
+                .target(name: "Fleet Policy"),
                 .target(name: "Linter Product Rules"),
-                .product(name: "Command", package: "command", condition: .when(traits: ["Command"])),
-                .product(name: "Console", package: "console", condition: .when(traits: ["Command"])),
-                .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
-                .product(name: "Lint Engine", package: "lint", condition: .when(traits: ["Command"])),
-                .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
-                .product(name: "Process Current", package: "process", condition: .when(traits: ["Command"])),
+                .target(name: "Linter Rule Rules"),
+                .target(name: "Rule Definitions"),
+                .target(name: "Rule Linter Rule Naming"),
+                .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
+                .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
             ]
         ),
         .testTarget(
             name: "Fleet Command Tests",
             dependencies: [
+                .target(name: "Fleet Policy"),
+                .target(name: "Fleet Policy Test Support"),
+                .target(name: "Rule Policy"),
                 .product(name: "Either", package: "either", condition: .when(traits: ["Command"])),
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .product(
@@ -1215,7 +1279,8 @@ let package = Package(
                 .product(name: "Sweep", package: "sweep", condition: .when(traits: ["Command"])),
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
             ],
-            resources: [.process("Repository/Fixtures")]
+            resources: [.process("Repository/Fixtures")],
+            plugins: [.plugin(name: "Fleet Commit")]
         ),
     ],
     swiftLanguageModes: [.v6]
@@ -1225,6 +1290,7 @@ let linterRuleTargets: [Target] = [
     .target(
         name: "Rule Linter Rule Architecture",
         dependencies: [
+            .target(name: "Fleet Policy"),
             .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
             .target(name: "Rule Definitions"),
             .target(name: "Rule Linter Rule Adapter"),
@@ -1241,8 +1307,8 @@ let linterRuleTargets: [Target] = [
         name: "Rule Linter Rule Naming",
         dependencies: [
             .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
             .target(name: "Rule Definitions"),
+            .target(name: "Fleet Policy"),
             .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
             .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
             .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
@@ -1467,6 +1533,7 @@ let linterRuleTargets: [Target] = [
     .target(
         name: "Linter Rule Rules",
         dependencies: [
+            .target(name: "Fleet Policy"),
             .target(name: "Fleet"),
             .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
             .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
@@ -1804,6 +1871,7 @@ let linterRuleTargets: [Target] = [
         name: "Rule Definitions",
         dependencies: [
             .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
+            .target(name: "Fleet Policy"),
             .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
             .target(name: "Fleet"),
             .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
@@ -1959,8 +2027,8 @@ let linterRuleTargets: [Target] = [
         name: "Fleet Linter Catalog",
         dependencies: [
             .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
             .target(name: "Fleet"),
+            .target(name: "Fleet Policy"),
             .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
             .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
             .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
@@ -1972,6 +2040,9 @@ let linterRuleTargets: [Target] = [
     .testTarget(
         name: "Fleet Linter Catalog Tests",
         dependencies: [
+            .target(name: "Fleet Policy"),
+            .target(name: "Fleet Policy Test Support"),
+            .target(name: "Rule Policy"),
             .target(name: "Fleet Linter Catalog"),
             .target(name: "Rule Linter Rule Architecture"),
             .target(name: "Rule Linter Rule Manifest"),

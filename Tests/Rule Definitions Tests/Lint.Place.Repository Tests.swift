@@ -2,6 +2,7 @@
     import Lint_Place
     import Rule_Definitions
     import Testing
+    import Fleet_Policy
 
     @Suite struct `Lint.Place.Repository Tests` {
         @Test(arguments: [

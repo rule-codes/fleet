@@ -37,7 +37,7 @@
         ownedReplay,
     ]
 
-    @Test
+    @Test(.tested)
     func `declared negative controls leave governed source and become controls of their rule`() throws {
         let root = try fixtureRoot(cursorControls)
         defer { try? Fixture.remove(root) }
@@ -66,7 +66,7 @@
         )
     }
 
-    @Test
+    @Test(.tested)
     func `a declared negative control that is no longer a source artifact is a configuration error`() throws {
         let root = try fixtureRoot([doubleConsume])
         defer { try? Fixture.remove(root) }
@@ -79,14 +79,14 @@
         }
     }
 
-    @Test
+    @Test(.tested)
     func `every declared negative control names a repository of the present organization`() {
         let controls = Fleet.Source.Policy.current.negativeControls
         #expect(!controls.isEmpty)
         #expect(controls.allSatisfy { "\($0.repository)".hasPrefix("rule-codes/") })
     }
 
-    @Test
+    @Test(.tested)
     func `a repository without declared negative controls keeps them as governed source`() throws {
         let root = try fixtureRoot([compound.description])
         defer { try? Fixture.remove(root) }
@@ -172,7 +172,7 @@
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tested, .timeLimit(.minutes(1)))
     func `a negative control that trips its rule as declared is clean evidence, and its finding is not a Quality finding`() async throws {
         let (measurement, runs) = try await measure(findingsPerFile: 1)
         #expect(runs == [["/repo/Sources/Owned.swift", "/repo/\(compound)"]])
@@ -190,7 +190,7 @@
         }
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: [0, 2])
+    @Test(.tested, .timeLimit(.minutes(1)), arguments: [0, 2])
     func `a negative control that stops tripping its rule, or trips it differently, fails`(
         _ findings: Swift.Int
     ) async throws {

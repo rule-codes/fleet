@@ -2,12 +2,13 @@
     import Fleet
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Policy
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Skip {
-        @Suite struct Test {
+        @Suite(.tested) struct Test {
             static let now = 1_797_755_640
 
             @Test
@@ -145,7 +146,10 @@
                     #expect(ended.out.hasSuffix("whole=false\nfull=false\nskip=false\n"))
                     #expect(try stage.text("here/work/owed.txt") == "text\n")
                     let id = try stage.text("here/work/lintid")
-                    #expect(id == Fleet::Fleet.Sweep.Lint.Identity.id(listing: try stage.text("answers/tree"), revisions: Fleet.Application.Version.revisions) + "\n")
+                    #expect(
+                        id == Fleet::Fleet.Sweep.Lint.Identity.id(listing: try stage.text("answers/tree"), revisions: Fleet.Application.Version.revisions, rules: Fleet::Fleet.Policy.current.rules)
+                            + "\n"
+                    )
                     #expect(ended.out.contains("rule's lint rules have the id \(id)"))
                     #expect(try stage.calls.count { $0.hasPrefix("git clone ") } == 1)
                     _ = try await Self.run(stage, "--lint")

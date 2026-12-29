@@ -14,7 +14,7 @@
     @testable import Fleet_Command
 
     extension Fleet.Application.Context {
-        @Suite struct Test {
+        @Suite(.tested) struct Test {
             static let answer = Guidance.Answer(
                 parts: [
                     .init(id: "rule-codes-sql", text: "Write one statement per question.\n", facts: ["depends on sql", "writes source"]),
@@ -74,7 +74,7 @@
                 return (place, work)
             }
 
-            @Test func `the checkout holds origin's repository, the manifest's dependencies and the stated targets and kinds`() throws {
+            @Test(.tested) func `the checkout holds origin's repository, the manifest's dependencies and the stated targets and kinds`() throws {
                 let fixture = try Self.checkout(manifests: Self.both)
                 defer { try? fixture.root.delete.recursive() }
                 let (place, work) = try Self.work(in: fixture, targets: ["Kit"], kinds: ["test", "source"])
@@ -99,7 +99,7 @@
                 #expect(throws: Fleet.Error.self) { try Self.work(in: fixture, kinds: ["readme"]) }
             }
 
-            @Test func `a folder of a nested package gives that package and its dependencies`() throws {
+            @Test(.tested) func `a folder of a nested package gives that package and its dependencies`() throws {
                 let fixture = try Self.checkout(manifests: Self.both)
                 defer { try? fixture.root.delete.recursive() }
                 let (place, work) = try Self.work(at: "Leaf/Sources/Leaf", in: fixture)
@@ -111,7 +111,7 @@
                 #expect(try Self.work(at: "Sources/Kit", in: fixture).place.folder?.isEmpty == true)
             }
 
-            @Test func `the query names the folder of a nested package, and none for the package at the top`() throws {
+            @Test(.tested) func `the query names the folder of a nested package, and none for the package at the top`() throws {
                 let fixture = try Self.checkout(manifests: ["Package.swift": Self.root, "noticeboard-app/Package.swift": Self.leaf])
                 defer { try? fixture.root.delete.recursive() }
                 try Fixture.run(["remote", "set-url", "origin", "https://github.com/rule-works/noticeboard.git"], at: fixture.checkout)
@@ -124,7 +124,7 @@
                 #expect(try !query("Sources/Noticeboard/Noticeboard.swift").contains("folder="))
             }
 
-            @Test func `the paths give the package, the targets and the kinds, whether the files exist or not`() throws {
+            @Test(.tested) func `the paths give the package, the targets and the kinds, whether the files exist or not`() throws {
                 let fixture = try Self.checkout(manifests: Self.both)
                 defer { try? fixture.root.delete.recursive() }
                 let (place, work) = try Self.work(in: fixture, paths: ["Leaf/Sources/Leaf/New.swift", "Leaf/Tests/Leaf Tests/New Tests.swift"])
@@ -142,7 +142,7 @@
                 #expect(throws: Fleet.Error.self) { try Self.work(in: fixture, paths: ["../elsewhere.swift"]) }
             }
 
-            @Test func `without a statement the changed files of the package are the work`() throws {
+            @Test(.tested) func `without a statement the changed files of the package are the work`() throws {
                 let fixture = try Self.checkout(manifests: Self.both)
                 defer { try? fixture.root.delete.recursive() }
                 try Fixture.write("let new = 1\n", to: "Leaf/Sources/Leaf/New.swift", in: fixture.checkout)
@@ -158,7 +158,7 @@
                 )
             }
 
-            @Test func `with nothing stated and nothing changed it is every kind, and the targets are named`() throws {
+            @Test(.tested) func `with nothing stated and nothing changed it is every kind, and the targets are named`() throws {
                 let fixture = try Self.checkout(manifests: Self.both)
                 defer { try? fixture.root.delete.recursive() }
                 let work = try Self.work(in: fixture).work
@@ -169,7 +169,7 @@
                 #expect(work.line.hasSuffix("Targets: Kit, Kit Tests."))
             }
 
-            @Test(.timeLimit(.minutes(5))) func `a checkout without a package at this place names the folders that hold one`() async throws {
+            @Test(.tested, .timeLimit(.minutes(5))) func `a checkout without a package at this place names the folders that hold one`() async throws {
                 let fixture = try Self.checkout(manifests: ["Leaf/Package.swift": Self.leaf])
                 defer { try? fixture.root.delete.recursive() }
                 let address = try Self.stand(in: "\(fixture.root.path)")
@@ -181,7 +181,7 @@
                 #expect(answer.text.contains("# Rules a tool checks: `rule codes lint` reports a breach\n\nLint judges a package, and there is none here. Run this command in one of these folders"))
             }
 
-            @Test(.timeLimit(.minutes(5))) func `a silent host is said first in its part, the rules a tool checks still follow, and the exit status is 1`() async throws {
+            @Test(.tested, .timeLimit(.minutes(5))) func `a silent host is said first in its part, the rules a tool checks still follow, and the exit status is 1`() async throws {
                 let fixture = try Self.checkout(manifests: ["Leaf/Package.swift": Self.leaf])
                 defer { try? fixture.root.delete.recursive() }
                 let answer = try await Fleet.Application.Context().answer(at: fixture.checkout, asking: "file://\(fixture.root.path)/none.json")
@@ -190,7 +190,7 @@
                 #expect(answer.text.contains("# Rules a tool checks: `rule codes lint` reports a breach\n\nLint judges a package"))
             }
 
-            @Test func `past the bound the rules are counted and the command that prints them is named`() {
+            @Test(.tested) func `past the bound the rules are counted and the command that prints them is named`() {
                 let listing = Fleet.Application.Context.Listing(
                     listed: "bundle rule: 2 of 2 rules\n\n== 1 rules written\n\na (error): A.\n\n== 1 rules\n\nb (warning): B.\n",
                     notes: ["a note"]
@@ -212,7 +212,7 @@
                 #expect(!counted.text.contains("a (error)"))
             }
 
-            @Test func `the command takes paths, targets, kinds and a part`() throws {
+            @Test(.tested) func `the command takes paths, targets, kinds and a part`() throws {
                 let command = try Command.parse(
                     Fleet.Application.CLI.self,
                     from: ["context", "Sources/A/B.swift", "--target", "A", "--kind", "source", "--part", "rules"],
@@ -226,7 +226,7 @@
                 #expect(throws: Fleet.Error.self) { try Fleet.Application.Context.Part.stated("lint") }
             }
 
-            @Test func `an answer from the address prints as markdown, each part under its id with its reason`() throws {
+            @Test(.tested) func `an answer from the address prints as markdown, each part under its id with its reason`() throws {
                 let root = "/tmp/rule-context-answer-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
                 defer { Fleet.Application.Sweep.remove(root) }
                 try Fleet.Application.Allocations.create(root)
@@ -260,7 +260,7 @@
                 )
             }
 
-            @Test func `parts the answer could not judge are named, never counted as none`() throws {
+            @Test(.tested) func `parts the answer could not judge are named, never counted as none`() throws {
                 let text = #"{"release":"2026.12.22","class":null,"unknown":["rule-codes-architecture","rule-codes-forks"],"parts":[],"past":0}"#
                 let markdown = try Fleet.Application.Context.markdown(text, repository: .init(owner: "rule-works", name: "kit"))
                 #expect(markdown.contains("## Not judged"))
@@ -268,13 +268,13 @@
                 #expect(markdown.contains("rule-codes-architecture, rule-codes-forks"))
             }
 
-            @Test func `a part that was not judged names the classes that would make it fit`() throws {
+            @Test(.tested) func `a part that was not judged names the classes that would make it fit`() throws {
                 let text = #"{"release":"r","unknown":[{"id":"rule-codes-forks","classes":["fork"]},{"id":"R11","classes":["statute","film"]}],"parts":[],"past":0}"#
                 let markdown = try Fleet.Application.Context.markdown(text, repository: .init(owner: "rule-works", name: "kit"))
                 #expect(markdown.contains("rule-codes-forks (fits a repository of class fork), R11 (fits a repository of class statute or film)"))
             }
 
-            @Test func `an address that does not answer fails, and says no guidance was received`() {
+            @Test(.tested) func `an address that does not answer fails, and says no guidance was received`() {
                 let checkout = Fleet.Checkout(repository: .init(owner: "rule-codes", name: "kit"))
                 let address = "file:///tmp/rule-context-none-\(Swift.UInt.random(in: 0...Swift.UInt.max))/guidance.json"
                 #expect {
@@ -284,7 +284,7 @@
                 }
             }
 
-            @Test func `a reply that is not an answer says no guidance was received`() {
+            @Test(.tested) func `a reply that is not an answer says no guidance was received`() {
                 #expect {
                     try Fleet.Application.Context.markdown("<html>", repository: .init(owner: "a", name: "b"))
                 } throws: { error in
@@ -301,7 +301,7 @@
             Place(repository: .init(owner: "rule-codes", name: "kit"), top: "/kit", folder: folder, manifests: manifests, paths: paths)
         }
 
-        @Test func `a place knows its root, its packages and the package of a changed file`() {
+        @Test(.tested) func `a place knows its root, its packages and the package of a changed file`() {
             let top = Self.place(folder: "", manifests: ["", "Leaf", "Leaf/Deep", "Tests/Kit Tests/Fixtures"])
             #expect("\(top.root)" == "/kit")
             #expect(top.packages == [".", "Leaf", "Leaf/Deep"])
@@ -318,7 +318,7 @@
             #expect([nil, "", "Leaf"].map(Place.named) == ["no package", "the package at the top of the checkout", "the package in the folder Leaf"])
         }
 
-        @Test func `a folder that is stated is work in it, and a folder outside Git is refused`() throws {
+        @Test(.tested) func `a folder that is stated is work in it, and a folder outside Git is refused`() throws {
             let fixture = try Self.checkout(manifests: Self.both)
             defer { try? fixture.root.delete.recursive() }
             #expect(try Self.work(in: fixture, paths: [".", "Sources/Kit"]).place.paths == ["-", "Sources/Kit/-"])
@@ -334,7 +334,7 @@
             #expect(none?.description.hasPrefix("cannot resolve ") == true)
         }
 
-        @Test func `the line of the work names what was changed elsewhere, and says why the changes are not known`() throws {
+        @Test(.tested) func `the line of the work names what was changed elsewhere, and says why the changes are not known`() throws {
             let fixture = try Self.checkout(manifests: Self.both)
             defer { try? fixture.root.delete.recursive() }
             for path in ["Leaf/Sources/Leaf/New.swift", "Sources/Kit/A.swift", "Sources/Kit/B.swift"] { try Fixture.write("let new = 1\n", to: path, in: fixture.checkout) }
@@ -351,7 +351,7 @@
             #expect(try Fleet.Application.Context.Work(targets: [], kinds: [], place: place, among: []).line.hasSuffix("--kind manifest|source|test."))
         }
 
-        @Test func `what the manifest says of its leaf and of each target is stated`() {
+        @Test(.tested) func `what the manifest says of its leaf and of each target is stated`() {
             func stated(_ leaf: Fleet.Checkout.Leaf?, inferred: Swift.Bool = false, _ facts: [Fleet.Checkout.Target] = []) -> [Swift.String] {
                 Fleet.Application.Context.stated(by: .init(repository: .init(owner: "a", name: "b"), leaf: leaf, inferred: inferred, facts: facts))
             }
@@ -362,7 +362,7 @@
             )
         }
 
-        @Test(.timeLimit(.minutes(5))) func `no package in the checkout is said in both parts`() async throws {
+        @Test(.tested, .timeLimit(.minutes(5))) func `no package in the checkout is said in both parts`() async throws {
             let fixture = try Self.checkout(manifests: ["Notes.md": "a note"])
             defer { try? fixture.root.delete.recursive() }
             let answer = try await Fleet.Application.Context(part: "rules").answer(at: fixture.checkout, asking: "")
@@ -371,7 +371,7 @@
             #expect(!answer.text.contains(Fleet.Application.Context.unchecked))
         }
 
-        @Test(.timeLimit(.minutes(5))) func `a checkout without a commit has no rules to list`() async throws {
+        @Test(.tested, .timeLimit(.minutes(5))) func `a checkout without a commit has no rules to list`() async throws {
             let fixture = try Self.checkout(manifests: Self.both)
             defer { try? fixture.root.delete.recursive() }
             let empty = File.Path("\(fixture.root.path)/empty")
@@ -384,7 +384,7 @@
             #expect(answer.text.contains("The lint rules could not be listed: cannot read the Git checkout at "))
         }
 
-        @Test func `the rules whose check is wanted end the first group, with and without guidance`() {
+        @Test(.tested) func `the rules whose check is wanted end the first group, with and without guidance`() {
             func composed(_ texts: Swift.Result<Swift.String, Fleet.Error>) -> Swift.String {
                 Fleet.Application.Context.composed(
                     head: "head\n",
@@ -400,7 +400,7 @@
             #expect(composed(.failure(.process("no answer"))) == "head\n\n\(Fleet.Application.Context.unchecked)\n\nno answer\n" + tail)
         }
 
-        @Test func `a rule list that fails is said, and the answer ends with 1`() {
+        @Test(.tested) func `a rule list that fails is said, and the answer ends with 1`() {
             func composed(_ rules: Swift.Result<Fleet.Application.Context.Listing, Fleet.Error>?) -> (text: Swift.String, code: Swift.Int32) {
                 Fleet.Application.Context.composed(head: "head\n", texts: nil, rules: rules, bound: 10, again: "again")
             }
@@ -409,7 +409,7 @@
             #expect(composed(.success(.init(text: "none"))) == ("head\n\n\(Fleet.Application.Context.checked)\n\nnone\n", 0))
         }
 
-        @Test func `an answer without a release or facts says so, and one that sent all says that`() throws {
+        @Test(.tested) func `an answer without a release or facts says so, and one that sent all says that`() throws {
             let text = #"{"parts":[],"past":0}"#
             #expect(
                 try Fleet.Application.Context.markdown(text, repository: .init(owner: "a", name: "b"))
@@ -435,7 +435,7 @@
                 */roles.json) echo '{"roles":[]}' ;;
                 """
 
-            @Test(.timeLimit(.minutes(5))) func `the rules of the package are listed by its class, for the kinds of the work`() async throws {
+            @Test(.tested, .timeLimit(.minutes(5))) func `the rules of the package are listed by its class, for the kinds of the work`() async throws {
                 let (fixture, scene) = try await Self.served("\(Self.facts)\n*) exit 22 ;;\nesac")
                 defer { try? fixture.root.delete.recursive() }
                 await #expect(processExitsWith: .success) { [scene = scene as Scene] in
@@ -451,7 +451,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(5))) func `a list past the bound is counted, and printed whole when it is asked for alone`() async throws {
+            @Test(.tested, .timeLimit(.minutes(5))) func `a list past the bound is counted, and printed whole when it is asked for alone`() async throws {
                 let (fixture, scene) = try await Self.served("\(Self.facts.replacing("rule-codes/kit", with: "rule-codes/other"))\n*) cat \"$(dirname \"$0\")/../guidance.json\" ;;\nesac")
                 defer { try? fixture.root.delete.recursive() }
                 await #expect(processExitsWith: .success) { [scene = scene as Scene] in
@@ -471,7 +471,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(5))) func `when the facts of rule.codes are not read the rules are listed all the same, and it is said`() async throws {
+            @Test(.tested, .timeLimit(.minutes(5))) func `when the facts of rule.codes are not read the rules are listed all the same, and it is said`() async throws {
                 let (fixture, scene) = try await Self.served("echo 'curl: (22) returned error: 404' >&2; exit 22")
                 defer { try? fixture.root.delete.recursive() }
                 await #expect(processExitsWith: .success) { [scene = scene as Scene] in
@@ -486,7 +486,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(5))) func `the command prints the texts of the address in the environment, and says when the rules cannot be listed`() async throws {
+            @Test(.tested, .timeLimit(.minutes(5))) func `the command prints the texts of the address in the environment, and says when the rules cannot be listed`() async throws {
                 let (fixture, scene) = try await Self.served("case \"$last\" in https:*) echo 'curl: (22) returned error: 404' >&2; exit 22 ;; *) cat \"$(dirname \"$0\")/../guidance.json\" ;; esac")
                 defer { try? fixture.root.delete.recursive() }
                 let result = await #expect(processExitsWith: .exitCode(1), observing: [\.standardOutputContent]) { [scene = scene as Scene] in
@@ -503,7 +503,7 @@
                 #expect(try scene.text("asked").contains("\(Fleet.Inventory.location)\n"))
             }
 
-            @Test(.timeLimit(.minutes(5))) func `curl that says nothing is named by how it ended, and no curl at all is said`() async throws {
+            @Test(.tested, .timeLimit(.minutes(5))) func `curl that says nothing is named by how it ended, and no curl at all is said`() async throws {
                 let scene = try Scene()
                 defer { scene.remove() }
                 try await scene.program("curl", "echo \"$7\" >> '\(scene.root)/asked'; [ -e '\(scene.root)/said' ] && echo 'curl: (7) nobody is there' >&2; exit 7")
@@ -522,7 +522,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(5))) func `an address that refuses the facts is asked again without them, and the address in the program is the default`() async throws {
+            @Test(.tested, .timeLimit(.minutes(5))) func `an address that refuses the facts is asked again without them, and the address in the program is the default`() async throws {
                 let (fixture, scene) = try await Self.served("case \"$last\" in *leaf=*) exit 22 ;; *) cat \"$(dirname \"$0\")/../guidance.json\" ;; esac")
                 defer { try? fixture.root.delete.recursive() }
                 let result = await #expect(processExitsWith: .exitCode(0), observing: [\.standardOutputContent]) { [scene = scene as Scene] in

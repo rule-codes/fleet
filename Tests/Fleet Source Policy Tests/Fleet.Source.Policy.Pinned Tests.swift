@@ -8,7 +8,7 @@
     import Version
 
     extension Fleet.Source.Policy {
-        @Suite
+        @Suite(.tested)
         struct Pinned {
             private let policy = Fleet.Source.Policy.current
 
@@ -65,7 +65,7 @@
                 let lasting = Swift.Set(policy.lint.rules).subtracting(policy.lint.correctable)
                 #expect(lasting.map(\.token).sorted() == ["redundant_nil_coalescing", "syntactic_sugar"])
                 #expect(policy.lint.rules.map(\.token) == policy.lint.rules.map(\.token).sorted())
-                #expect(Fleet.Source.Policy.followedRules == ["no_xctest_import": "xctest import"])
+                #expect(Fleet.Source.Policy.followedRules == ["no_xctest_import": ["xctest import"]])
             }
 
             @Test

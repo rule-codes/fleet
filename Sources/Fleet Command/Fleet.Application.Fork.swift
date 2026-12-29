@@ -10,8 +10,8 @@
     import Process
     package import Fleet
     import Fleet_Composition
+    import Fleet_Manifest
     import Fleet_Fork
-    import Rule_Linter_Rule_Manifest
     import Fleet_Source
 
     extension Fleet.Application {

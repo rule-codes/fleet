@@ -9,6 +9,7 @@
     import Product_Macro
     package import Fleet
     import Fleet_Composition
+    import Fleet_Policy
     import Fleet_Sweep
 
     extension Fleet.Application.Sweep {
@@ -243,17 +244,18 @@
 
         static func identity(work: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.String {
             let end = Swift.ContinuousClock.now + .seconds(600)
+            let policy = Fleet::Fleet.Policy.current
             let bare = "\(work)/rule.git"
             if !File.System.Stat.exists(at: try Fleet.Application.Compose.path(bare)) {
+                let filter = policy.identity.engine.isEmpty ? ["--filter=blob:none"] : []
                 let clone = try await Fleet.Application.Sweep.step(
-                    ["git", "clone", "-q", "--bare", "--filter=blob:none", "--single-branch", "--depth", "1", "https://github.com/\(Fleet.organization)/rule", bare],
+                    ["git", "clone", "-q", "--bare"] + filter + ["--single-branch", "--depth", "1", policy.binary.address, bare],
                     until: end
                 )
                 guard clone.code == 0 else { throw .process("rule could not be cloned: \(clone.err)") }
             }
-            let tree = try await Fleet.Application.Sweep.step(["git", "-C", bare, "ls-tree", "-r", "HEAD"], until: end)
-            guard tree.code == 0 else { throw .process("rule's tree could not be read: \(tree.err)") }
-            return Fleet::Fleet.Sweep.Lint.Identity.id(listing: tree.out, revisions: Fleet.Application.Version.revisions)
+            let listing = try await Fleet.Application.Version.listing(at: "HEAD", in: bare, engine: policy.identity.engine, until: end)
+            return Fleet::Fleet.Sweep.Lint.Identity.id(listing: listing, revisions: Fleet.Application.Version.revisions, rules: policy.rules)
         }
     }
 #endif

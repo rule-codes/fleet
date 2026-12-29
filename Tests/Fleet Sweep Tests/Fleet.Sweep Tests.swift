@@ -270,9 +270,15 @@
             let first = lint + "100644 blob 1111\tSources/Fleet Command/Fleet.Application.swift\n"
             let second = lint + "100644 blob 2222\tSources/Fleet Sweep/Fleet.Sweep.swift\n"
             let changed = "100644 blob dddd\tSources/Rule Linter Rule Idiom/Rule.swift\n100644 blob bbbb\tSources/Source Linter/Rule.swift\n100644 blob cccc\tPackage.swift\n"
-            #expect(Fleet.Sweep.Lint.Identity.id(listing: first, revisions: [:]) == Fleet.Sweep.Lint.Identity.id(listing: second, revisions: [:]))
-            #expect(Fleet.Sweep.Lint.Identity.id(listing: first, revisions: [:]) != Fleet.Sweep.Lint.Identity.id(listing: changed, revisions: [:]))
-            #expect(Fleet.Sweep.Lint.Identity.id(listing: first, revisions: [:]).hasPrefix("lint:"))
+            #expect(
+                Fleet.Sweep.Lint.Identity.id(listing: first, revisions: [:], rules: ["Sources/Rule Linter"])
+                    == Fleet.Sweep.Lint.Identity.id(listing: second, revisions: [:], rules: ["Sources/Rule Linter"])
+            )
+            #expect(
+                Fleet.Sweep.Lint.Identity.id(listing: first, revisions: [:], rules: ["Sources/Rule Linter"])
+                    != Fleet.Sweep.Lint.Identity.id(listing: changed, revisions: [:], rules: ["Sources/Rule Linter"])
+            )
+            #expect(Fleet.Sweep.Lint.Identity.id(listing: first, revisions: [:], rules: ["Sources/Rule Linter"]).hasPrefix("lint:"))
         }
     }
 

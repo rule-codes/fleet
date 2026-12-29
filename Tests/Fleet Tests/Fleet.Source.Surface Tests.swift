@@ -6,7 +6,7 @@
 
     @testable import Fleet_Source
 
-    @Suite struct `Fleet.Source.Surface Tests` {
+    @Suite(.tested) struct `Fleet.Source.Surface Tests` {
         static func passes(
             _ rule: Swift.String,
             at word: Swift.String,

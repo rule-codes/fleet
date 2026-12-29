@@ -8,7 +8,7 @@
     import Process
     package import Fleet
     import Fleet_Composition
-    package import Rule_Linter_Rule_Manifest
+    package import Fleet_Manifest
 
     extension Fleet.Application {
         package struct Traits: Sendable, Command::Command.`Protocol` {
@@ -104,7 +104,7 @@
         package static func derivation(
             _ answer: Swift.String,
             package: Swift.String
-        ) throws(Fleet::Fleet.Error) -> Rule_Linter_Rule_Manifest::Manifest.Traits {
+        ) throws(Fleet::Fleet.Error) -> Fleet_Manifest::Manifest.Traits {
             let document: JSON
             do throws(JSON.Error) {
                 document = try JSON.parse(answer)
@@ -114,12 +114,12 @@
             guard let rows = document.rows(named: "traits") else {
                 throw .configuration("census's traits hold no traits array")
             }
-            var dependencies: [Rule_Linter_Rule_Manifest::Manifest.Traits.Dependency] = []
+            var dependencies: [Fleet_Manifest::Manifest.Traits.Dependency] = []
             for row in rows {
                 guard Swift.String(row["package"] as JSON?)?.lowercased() == package.lowercased(),
                     let identity = Swift.String(row["dependency"] as JSON?)
                 else { continue }
-                let required = (row["required"].array ?? []).compactMap { requirement -> Rule_Linter_Rule_Manifest::Manifest.Traits.Requirement? in
+                let required = (row["required"].array ?? []).compactMap { requirement -> Fleet_Manifest::Manifest.Traits.Requirement? in
                     guard let product = Swift.String(requirement["product"] as JSON?) else { return nil }
                     return .init(
                         product: .init(_unchecked: product),

@@ -10,6 +10,7 @@
     import Process_Current
     import Product_Macro
     package import Fleet
+    import Fleet_Policy
     import Fleet_Composition
     import Fleet_Sweep
     import Sweep
@@ -216,8 +217,13 @@
             print("shard \(shard): \(names.count - left) of \(names.count) repositories in \((Swift.ContinuousClock.now - started).components.seconds) s")
         }
 
-        static func rules(listing: Swift.String, built: Swift.String, revisions: [Swift.String: Swift.String]) -> Swift.String {
-            listing.isEmpty ? "lint:commit \(built)" : Fleet::Fleet.Sweep.Lint.Identity.id(listing: listing, revisions: revisions)
+        static func rules(
+            listing: Swift.String,
+            built: Swift.String,
+            revisions: [Swift.String: Swift.String],
+            folders: [Swift.String] = Fleet::Fleet.Policy.current.rules
+        ) -> Swift.String {
+            listing.isEmpty ? "lint:commit \(built)" : Fleet::Fleet.Sweep.Lint.Identity.id(listing: listing, revisions: revisions, rules: folders)
         }
 
         static func program(_ stated: Swift.String) throws(Fleet::Fleet.Error) -> Swift.String {

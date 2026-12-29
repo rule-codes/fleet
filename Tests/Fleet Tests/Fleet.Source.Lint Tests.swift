@@ -7,7 +7,7 @@
 
     import struct Swift.String
 
-    @Test
+    @Test(.tested)
     func `the pinned tools are kept once per account, under the cache directory`() throws {
         typealias Lint = Fleet.Source.Application
         let cache = Fixture.temporaryPath("cache")

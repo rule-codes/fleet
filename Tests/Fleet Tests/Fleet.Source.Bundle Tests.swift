@@ -13,7 +13,7 @@
         return baked.first { $0.rule.id == Lint.Rule.ID("agpl license") }?.rule.controls.map(\.id.underlying) ?? []
     }
 
-    @Test
+    @Test(.tested)
     func `the bundles the linter runs in-process are those of the repository's visibility`() {
         #expect(licenceControls(visibility: "private").contains("agpl license private repository"))
         #expect(!licenceControls(visibility: "public").contains("agpl license private repository"))

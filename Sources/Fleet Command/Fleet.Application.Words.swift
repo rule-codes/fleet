@@ -3,7 +3,7 @@
     import Lint
     import Lint_Place
     package import Fleet
-    import Rule_Linter_Rule_Naming
+    import Fleet_Policy
 
     extension Fleet.Application {
         package struct Words: Sendable, Command::Command.`Protocol` {
@@ -28,7 +28,7 @@
         }
 
         package mutating func run() async throws(Fleet::Fleet.Error) {
-            for line in Self.lines(of: Lint.Word.fleet) { print(line) }
+            for line in Self.lines(of: Fleet::Fleet.Policy.current.words) { print(line) }
         }
 
         static func lines(of words: [Lint.Word]) -> [Swift.String] {

@@ -26,7 +26,9 @@
                 applies: .always,
                 check: .detector(
                     sees: "a `Task` or `Task.immediate` written as a statement or assigned to `_`; a task that is stored, awaited or "
-                        + "returned, an executable target, a test support folder and a file outside `Sources/` are passed over",
+                        + "returned, a task whose closure only waits for another one (`_ = await other.result`, "
+                        + "`_ = try? await other.value`), an executable target, a test support folder and a file outside `Sources/` "
+                        + "are passed over",
                     repair: .cheap
                 ),
                 examples: [
@@ -59,6 +61,16 @@
                         "awaited",
                         at: "Sources/Concurrency Consumer/Save.swift",
                         "func f() async { let t = Task { await save() }; await t.value }"
+                    ),
+                    .passes(
+                        "waits for another task",
+                        at: "Sources/Concurrency Consumer/Save.swift",
+                        "func f(t: Task<Int, Never>) { Task(priority: .high) { _ = await t.result } }"
+                    ),
+                    .breach(
+                        "waits and does more",
+                        at: "Sources/Concurrency Consumer/Save.swift",
+                        "func f(t: Task<Int, Never>) { Task { _ = await t.result; await save() } }"
                     ),
                     .passes(
                         "executable target",

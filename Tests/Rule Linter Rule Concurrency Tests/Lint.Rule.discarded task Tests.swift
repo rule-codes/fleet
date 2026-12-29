@@ -42,6 +42,17 @@
                 #expect(Self.findings("var task: Task<Void, Never> { Task { await save() } }") == 0)
             }
 
+            @Test func `a task that only waits for another one is not`() {
+                #expect(Self.findings("func f() { Task(priority: priority) { _ = await task.result } }") == 0)
+                #expect(Self.findings("func f() { Task { _ = try? await task.value } }") == 0)
+                #expect(Self.findings("func f() { _ = Task.immediate(operation: { _ = await self.task.result }) }") == 0)
+                #expect(Self.findings("func f() { Task { _ = await task.result; await save() } }") == 1)
+                #expect(Self.findings("func f() { Task { _ = try await task.value } }") == 1)
+                #expect(Self.findings("func f() { Task { _ = try! await task.value } }") == 1)
+                #expect(Self.findings("func f() { Task { _ = await save() } }") == 1)
+                #expect(Self.findings("func f() { Task { await task.result } }") == 1)
+            }
+
             @Test func `tests and executable targets are not checked`() {
                 #expect(Self.findings("func f() { Task { await save() } }", file: "Tests/Consumer Tests/File.swift") == 0)
                 #expect(Self.findings("Task { await save() }", file: "Sources/Tool/main.swift") == 0)

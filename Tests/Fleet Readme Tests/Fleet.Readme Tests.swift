@@ -691,38 +691,14 @@
         }
 
         @Test
-        func `metadata gives plain, quoted and folded values and skips comments`() {
-            let metadata = Fleet.Readme.Metadata(
-                yaml: """
-                    # What the repository states of itself.
-                    description: >
-                      Use this package when you
-                      keep a ledger.
-
-                    class: 'leaf'
-                    title: "a \\"quoted\\" name" # a comment
-                    plain: words # a comment
-                    """
-            )
-            #expect(metadata.description == "Use this package when you keep a ledger.")
-            #expect(metadata.kind == "leaf")
-            #expect(metadata.values["title"] == "a \"quoted\" name")
-            #expect(metadata.values["plain"] == "words")
-        }
-
-        @Test
-        func `a repository rule.codes does not hold gets its description, class and protocols from its checkout`() {
+        func `a private repository gets its description and class from its row, and its protocols from its checkout`() {
             let manifest = Fleet.Readme.Manifest(Self.manifest)
-            let metadata = Fleet.Readme.Metadata(
-                yaml: """
-                    description: Use this package when you read or write Internet timestamps.
-                    class: standard
-                    """
+            let row = Fleet.Inventory.Row(
+                repository: .init(owner: "private-owner", name: "ledger"),
+                visibility: "private",
+                kind: "standard",
+                description: "Use this package when you read or write Internet timestamps."
             )
-            let row = metadata.row(repository: .init(owner: "private-owner", name: "ledger"), manifest: manifest)
-            #expect(row.visibility == "private")
-            #expect(row.owner == "private-owner")
-            #expect(row.platforms == manifest.platforms)
             let interface = Fleet.Readme.Interface(
                 sha: nil,
                 modules: [
@@ -854,11 +830,13 @@
         }
 
         @Test
-        func `a private repository's README states no licence, and its vendor and clash come from its metadata`() {
-            let metadata = Fleet.Readme.Metadata(yaml: "vendor: Stripe\nclash: stripe/stripe-ios Stripe -\n")
-            let row = metadata.row(repository: .init(owner: "private-owner", name: "ledger"), manifest: .init())
-            #expect(row.vendor == "Stripe")
-            #expect(row.clash == "stripe/stripe-ios Stripe -")
+        func `a private repository's README states no licence, and its vendor and clash come from its row`() {
+            let row = Fleet.Inventory.Row(
+                repository: .init(owner: "private-owner", name: "ledger"),
+                visibility: "private",
+                vendor: "Stripe",
+                clash: "stripe/stripe-ios Stripe -"
+            )
             let readme = Fleet.Readme.render(repository: .init(owner: "private-owner", name: "ledger"), row: row, manifest: .init(), interface: nil, laws: .init())
             #expect(readme == "# ledger\n\nAn unofficial interface for the Stripe API. Not affiliated with or endorsed by Stripe.\n")
         }

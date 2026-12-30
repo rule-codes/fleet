@@ -73,13 +73,14 @@
                     commit of README.md that held it comes back; a package that never had one gets none. A repository \
                     with no interface record gets no Interface section. A module that no library product \
                     names, of a target whose Swift files mostly stand in a folder named Generated, is not listed: under its \
-                    name stands the count of its declarations. --local makes both \
-                    from the checkout instead, for a repository rule.codes does not hold, such as a private one: the \
-                    inventory statement from .github/metadata.yaml (its description and class lines) and the platforms \
-                    of Package.swift, and the interface record from the symbol graphs `swift package \
+                    name stands the count of its declarations. --local makes the \
+                    interface record from the checkout instead, for a repository whose interface rule.codes does not record, \
+                    such as a private one: from the symbol graphs `swift package \
                     dump-symbol-graph` writes, as census records them: per module, the symbols that the files of its own \
                     target declare, test support targets included; \
-                    it fetches nothing and sends nothing. The licence line stands above the install lines, in the \
+                    the description and class come from the inventory all the same. The public inventory holds no private \
+                    repository: for one, save what the signed-in tool census_placement answers for it in a file outside the \
+                    checkout, and give that file with --inventory. The licence line stands above the install lines, in the \
                     README of every repository that is not private: AGPL 3.0 only, or the commercial licence with its \
                     lowest yearly price and the link to https://rule.codes/licence. The price is the lowest yearly \
                     figure of the published offer, https://rule.codes/licence.json, or of the local copy --offer \
@@ -167,7 +168,7 @@
                     \.local,
                     name: .long(.literal("local")),
                     help: .init(
-                        abstract: "Make the inventory statement from .github/metadata.yaml and the interface record from a local build."
+                        abstract: "Make the interface record from a local build, for a repository whose interface rule.codes does not record."
                     )
                 )
                 Command::Command.Flag(
@@ -202,7 +203,7 @@
         private func outcome() async throws(Fleet::Fleet.Error) -> Swift.Int32 {
             guard let slug = Fleet.Repository.Slug(repository) else { throw .configuration("give --repository owner/name") }
             if write, check { throw .configuration("give --write or --check, not both") }
-            if local, !inventory.isEmpty || !self.interface.isEmpty { throw .configuration("give --local or --inventory and --interface, not both") }
+            if local, !self.interface.isEmpty { throw .configuration("give --local or --interface, not both") }
             if slug.owner.description == Fleet.forks { return try await fork(slug) }
             let package = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("Package.swift"))
             let manifest = Fleet::Fleet.Readme.Manifest(package)
@@ -212,7 +213,8 @@
             var carried: [Fleet::Fleet.Readme.Clash] = []
             let terms = try await terms()
             if local {
-                row = try Self.metadata().row(repository: slug, manifest: manifest)
+                row = try await Fleet.Inventory.obtain(inventory)[repository]
+                guard row != nil else { throw .configuration(Self.unlisted(slug, in: inventory)) }
                 interface = try await Self.built()
             } else {
                 let rows = try await Fleet.Inventory.obtain(inventory)
@@ -319,6 +321,12 @@
                 + "--inventory gives the inventory to read instead"
         }
 
+        static func unlisted(_ repository: Fleet::Fleet.Repository.Slug, in inventory: Swift.String) -> Swift.String {
+            (inventory.isEmpty ? "the public inventory has no entry for \(repository), as for every private repository" : "\(inventory) has no entry for \(repository)")
+                + "; save what the signed-in tool census_placement answers for it in a file outside the checkout, and give that file with --inventory. "
+                + "A repository that is not there either is first stated with census_state"
+        }
+
         func terms() async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Readme.Offer? {
             let published: Swift.String? =
                 if !offer.isEmpty {
@@ -373,14 +381,6 @@
         private static func git(_ arguments: [Swift.String]) async throws(Fleet::Fleet.Error) -> Swift.String? {
             let ran = try await Fleet.Application.Sweep.Lint.run(["git"] + arguments)
             return ran.code == 0 ? ran.out : nil
-        }
-
-        private static func metadata() throws(Fleet::Fleet.Error) -> Fleet::Fleet.Readme.Metadata {
-            let path = try Fleet.Application.Compose.path(Fleet::Fleet.Readme.Metadata.path.description)
-            guard File(path).stat.isFile else {
-                throw .configuration("--local reads \(Fleet::Fleet.Readme.Metadata.path), and the checkout has none")
-            }
-            return Fleet::Fleet.Readme.Metadata(yaml: try Fleet.Application.Rename.text(at: path))
         }
 
         private static func built() async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Readme.Interface {

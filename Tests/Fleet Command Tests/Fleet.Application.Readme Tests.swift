@@ -293,9 +293,9 @@
                 }
 
                 @Test(.hang)
-                func `with --local all is read from the checkout, and nothing is fetched`() async throws {
+                func `with --local the interface is read from the checkout, and the inventory gives the rest, for a private repository from a saved answer`() async throws {
                     let stage = try await Self.stage()
-                    try stage.tool("curl", "exit 1")
+                    try stage.tool("curl", "echo 'the server is gone' >&2; exit 22")
                     try stage.tool("swift", "case \"$*\" in *describe*) cat '\(stage.root)/described.json';; *) echo 'Files written to \(stage.root)/graphs';; esac")
                     try stage.write(
                         #"{"targets": [{"c99name": "Pair", "path": "Sources/Pair"}, {"c99name": "Over", "path": "Sources/Over"}, {"c99name": "Pair_Test_Support", "path": "Tests/Support"}]}"#,
@@ -306,16 +306,27 @@
                     try stage.write(Self.graph(of: "Over", declaring: [pair]), to: "graphs/Over.symbols.json")
                     try stage.write(Self.graph(of: "Pair", declaring: [pair]), to: "graphs/Pair.symbols.json")
                     try stage.write(Self.graph(of: "Pair_Test_Support", declaring: [pair, law]), to: "graphs/Pair_Test_Support.symbols.json")
-                    try stage.write("description: Use this package for two values.\nclass: atom\nvisibility: public\n", to: "pair/.github/metadata.yaml")
-                    let ended = try await Self.run(stage, "--local")
+                    let ended = try await Self.run(stage, "--local", "--inventory", "../inventory.json")
                     let both = Self.generated + "\n### Pair_Test_Support\n\n- `Law` (struct)\n"
                     #expect(ended.out == both.replacing(", from €1,000 a year", with: ""))
-                    let priced = try await Self.run(stage, "--local", "--offer", "../offer.json")
+                    let priced = try await Self.run(stage, "--local", "--inventory", "../inventory.json", "--offer", "../offer.json")
                     #expect(priced.out == both)
                     #expect(try !stage.calls.contains { $0.hasPrefix("curl") })
-                    Fleet.Application.Sweep.remove("\(stage.root)/pair/.github")
-                    let bare = try await Self.run(stage, "--local", exit: 2)
-                    #expect(bare.err.contains("--local reads .github/metadata.yaml, and the checkout has none"))
+                    func answered(_ repository: Swift.String) -> Swift.String {
+                        #"[{"repository": "\#(repository)", "visibility": "private", "description": "Two values.", "statement": {"class": null, "vendor": "Pairs"}, "computed": "atom"}]"#
+                    }
+                    try stage.write(answered("rule-codes/pair"), to: "answer.json")
+                    let own = try await Self.run(stage, "--local", "--inventory", "../answer.json")
+                    #expect(own.out.contains("\nAn unofficial interface for the Pairs API. "))
+                    #expect(own.out.contains("\nTwo values.\n\nClass: atom.\n"))
+                    #expect(!own.out.contains("Licence: "))
+                    try stage.write(answered("rule-codes/other"), to: "answer.json")
+                    let absent = try await Self.run(stage, "--local", "--inventory", "../answer.json", exit: 2)
+                    #expect(absent.err.contains("../answer.json has no entry for rule-codes/pair; save what the signed-in tool census_placement answers for it"))
+                    #expect(try !stage.calls.contains { $0.hasPrefix("curl") })
+                    let unreached = try await Self.run(stage, "--local", exit: 2)
+                    #expect(unreached.err.contains("cannot read rule.codes' inventory from https://rule.codes/repositories/placement.json"))
+                    #expect(unreached.err.contains("the server is gone; give a copy with --inventory <path>"))
                 }
 
                 @Test(.hang)
@@ -358,8 +369,7 @@
                     arguments: [
                         (["--repository", "pair"], "give --repository owner/name"),
                         (["--repository", "rule-codes/pair", "--write", "--check"], "give --write or --check, not both"),
-                        (["--repository", "rule-codes/pair", "--local", "--interface", "a"], "give --local or --inventory and --interface, not both"),
-                        (["--repository", "rule-codes/pair", "--local", "--inventory", "a"], "give --local or --inventory and --interface, not both"),
+                        (["--repository", "rule-codes/pair", "--local", "--interface", "a"], "give --local or --interface, not both"),
                         (["--repository", "rule-forks/pair", "--local"], "give neither --local nor --released"),
                         (["--repository", "rule-forks/pair", "--released", "0.1.0"], "give neither --local nor --released"),
                     ]

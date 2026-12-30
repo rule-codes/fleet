@@ -21,6 +21,31 @@
                 ]}
                 """
 
+            @Test func `what census_placement answers is read as the inventory is, with what is stated of a repository, or else the class computed`() throws {
+                let answer = """
+                    [{"repository": "rule-codes/byte", "visibility": "private", "archived": false, "description": "Eight bits.", "computed": "atom", "depth": 0,
+                      "statement": {"class": null, "readme": "E", "vendor": "Stripe", "platforms": ["linux"], "embeddedTarget": "Byte"}},
+                     {"repository": "rule-codes/iso", "visibility": "private", "statement": {"class": "standard"}, "computed": null}]
+                    """
+                let inventory = try Fleet.Inventory(Swift.Array(answer.utf8))
+                #expect(
+                    inventory["rule-codes/byte"]
+                        == .init(
+                            repository: .init(owner: "rule-codes", name: "byte"),
+                            owner: "rule-codes",
+                            visibility: "private",
+                            kind: "atom",
+                            description: "Eight bits.",
+                            readme: "E",
+                            platforms: ["linux"],
+                            embeddedTarget: "Byte",
+                            depth: 0,
+                            vendor: "Stripe"
+                        )
+                )
+                #expect(inventory["rule-codes/iso"]?.kind == "standard")
+            }
+
             @Test func `a row holds every key the document states`() throws {
                 let inventory = try Fleet.Inventory(Swift.Array(Self.document.utf8))
                 #expect(

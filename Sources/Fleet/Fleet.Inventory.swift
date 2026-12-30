@@ -24,7 +24,7 @@ extension Fleet.Inventory {
         } catch {
             throw .configuration("rule.codes' inventory is not JSON: \(error)")
         }
-        guard let placement = document["placement"].array else {
+        guard let placement = document["placement"].array ?? document.array else {
             throw .configuration("rule.codes' inventory holds no placement array")
         }
         var rows: [Row] = []
@@ -33,27 +33,28 @@ extension Fleet.Inventory {
             guard let repository = Swift.String(row["repository"] as JSON?).flatMap({ Fleet.Repository.Slug($0) }) else {
                 throw .configuration("row \(index) of rule.codes' inventory names no repository as owner/name")
             }
+            let stated = row["statement"].isObject ? row["statement"] : row
             rows.append(
                 .init(
                     repository: repository,
-                    owner: Swift.String(row["owner"] as JSON?) ?? "",
+                    owner: Swift.String(row["owner"] as JSON?) ?? repository.owner.description,
                     visibility: Swift.String(row["visibility"] as JSON?) ?? "",
                     archived: Swift.Bool(row["archived"]) ?? false,
-                    kind: Swift.String(row["class"] as JSON?),
+                    kind: Swift.String(stated["class"] as JSON?) ?? Swift.String(row["computed"] as JSON?),
                     description: Swift.String(row["description"] as JSON?),
-                    readme: Swift.String(row["readme"] as JSON?),
-                    platforms: (row["platforms"].array ?? []).compactMap { Swift.String($0 as JSON?) },
-                    embeddedTarget: Swift.String(row["embedded-target"] as JSON?),
-                    upstream: Swift.String(row["upstream"] as JSON?),
-                    matches: Swift.String(row["matches"] as JSON?),
-                    baseline: Swift.String(row["baseline"] as JSON?),
-                    ci: Swift.String(row["ci"] as JSON?),
+                    readme: Swift.String(stated["readme"] as JSON?),
+                    platforms: (stated["platforms"].array ?? []).compactMap { Swift.String($0 as JSON?) },
+                    embeddedTarget: Swift.String(stated["embedded-target"] as JSON?) ?? Swift.String(stated["embeddedTarget"] as JSON?),
+                    upstream: Swift.String(stated["upstream"] as JSON?),
+                    matches: Swift.String(stated["matches"] as JSON?),
+                    baseline: Swift.String(stated["baseline"] as JSON?),
+                    ci: Swift.String(stated["ci"] as JSON?),
                     depth: Swift.Int(row["depth"]).flatMap(Swift.UInt.init(exactly:)).map(Cardinal.init),
-                    vendor: Swift.String(row["vendor"] as JSON?),
-                    clash: Swift.String(row["clash"] as JSON?),
-                    later: try Self.later(row["later"].array ?? [], of: repository),
-                    platform: Swift.Bool(row["platform"]) ?? false,
-                    layer: Swift.String(row["layer"] as JSON?).flatMap(Fleet.Repository.Layer.init(rawValue:))
+                    vendor: Swift.String(stated["vendor"] as JSON?),
+                    clash: Swift.String(stated["clash"] as JSON?),
+                    later: try Self.later(stated["later"].array ?? [], of: repository),
+                    platform: Swift.Bool(stated["platform"]) ?? false,
+                    layer: Swift.String(stated["layer"] as JSON?).flatMap(Fleet.Repository.Layer.init(rawValue:))
                 )
             )
         }

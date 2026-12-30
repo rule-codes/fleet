@@ -8,7 +8,6 @@
             package let expression: Swift.String
             package let uses: [Swift.String]
             package var maker: Swift.String?
-            /// Set on a value built from no argument: the entry of `spent` that asks for another one.
             package var bare: Swift.String?
         }
     }

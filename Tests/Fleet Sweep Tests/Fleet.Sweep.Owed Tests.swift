@@ -50,4 +50,11 @@
             }
         }
     }
+
+    extension Fleet.Sweep.Owed.Test {
+        @Test
+        func `a record without results owes nothing`() throws {
+            #expect(Fleet.Sweep.Owed(record: try JSON.parse("{}")).names.isEmpty)
+        }
+    }
 #endif

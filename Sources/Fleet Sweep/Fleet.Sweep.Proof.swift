@@ -29,24 +29,24 @@
 
         package init?(modules: [Fleet.Sweep.XUnit.Module]) {
             self.init(
-                counted: modules.reduce(0) { $0 + $1.tests },
-                skipped: modules.reduce(0) { $0 + $1.skipped },
-                failed: modules.reduce(0) { $0 + $1.failed }
+                counted: Fleet.Sweep.sum(modules.map(\.tests)),
+                skipped: Fleet.Sweep.sum(modules.map(\.skipped)),
+                failed: Fleet.Sweep.sum(modules.map(\.failed))
             )
         }
 
         init?(counted: Swift.Int, skipped: Swift.Int, failed: Swift.Int, unmeasured: Swift.Int = 0) {
             guard counted > 0 else { return nil }
-            let ran = Swift.max(0, counted - skipped - unmeasured)
+            let ran = Fleet.Sweep.rest(of: counted, without: [skipped, unmeasured])
             self =
                 ran > 0
-                ? .tests(ran: ran, passed: Swift.max(0, ran - failed))
+                ? .tests(ran: ran, passed: Fleet.Sweep.rest(of: ran, without: [failed]))
                 : .builds(because: unmeasured > 0 ? "none of its \(counted) tests ran and could be measured" : "each of its \(counted) tests is skipped on this platform")
         }
 
         package static func + (first: Self, second: Self) -> Self {
             switch (first, second) {
-            case (.tests(let ran, let passed), .tests(let more, let good)): .tests(ran: ran + more, passed: passed + good)
+            case (.tests(let ran, let passed), .tests(let more, let good)): .tests(ran: Fleet.Sweep.sum([ran, more]), passed: Fleet.Sweep.sum([passed, good]))
             case (.tests, .builds): first
             case (.builds, _): second
             }

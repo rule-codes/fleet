@@ -24,8 +24,9 @@
                     continue
                 }
                 if kind == "runEnded" {
-                    cases += order.compactMap { id in
-                        ended.contains(id) ? names[id].map { testcase($0, time: times[id], within: within[id] ?? []) } : nil
+                    cases += order.compactMap { id -> Swift.String? in
+                        guard ended.contains(id), let test = names[id], let within = within[id] else { return nil }
+                        return testcase(test, time: times[id], within: within)
                     }
                     (names, order, began, ended, times, within) = ([:], [], [:], [], [:], [:])
                     continue
@@ -46,7 +47,7 @@
 
                 case "issueRecorded":
                     guard Swift.Bool(payload["issue"]["isKnown"]) != true, symbol(payload) != "warning" else { continue }
-                    within[id, default: []].append("<failure message=\"\(escaped(message(payload)))\" />")
+                    within[id]?.append("<failure message=\"\(escaped(message(payload)))\" />")
 
                 default:
                     continue
@@ -57,7 +58,7 @@
 
         private static func named(_ id: Swift.String, _ name: Swift.String) -> (suite: Swift.String, name: Swift.String)? {
             guard !name.isEmpty, let place = id.lastIndex(of: "/"), id[..<place].hasSuffix(name) else { return nil }
-            return (Swift.String(id[..<place].dropLast(name.count + 1)).replacing("/", with: "."), name)
+            return (id[..<place].dropLast(name.count + 1).split(separator: "/", omittingEmptySubsequences: false).joined(separator: "."), name)
         }
 
         private static func testcase(_ test: (suite: Swift.String, name: Swift.String), time: Swift.Double?, within: [Swift.String]) -> Swift.String {
@@ -70,22 +71,19 @@
         }
 
         private static func message(_ payload: JSON) -> Swift.String {
-            (payload["messages"].array ?? []).map { Swift.String($0["text"]) }.joined(separator: " ")
+            Fleet.Sweep.items(payload["messages"]).map { Swift.String($0["text"]) }.joined(separator: " ")
         }
 
         private static func comment(_ payload: JSON) -> Swift.String {
             let mark = " skipped: \""
-            let said = payload["messages"].array?.first.map { Swift.String($0["text"]) } ?? ""
+            let said = Swift.String(Fleet.Sweep.items(payload["messages"]).map { Swift.String($0["text"]) }.prefix(1).joined())
             guard let range = said.firstRange(of: mark), said.hasSuffix("\"") else { return "" }
             return Swift.String(said[range.upperBound...].dropLast())
         }
 
         static func escaped(_ text: Swift.String) -> Swift.String {
-            var escaped = text
-            for (character, reference) in [("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ("\"", "&quot;"), ("\n", "&#10;")] {
-                escaped = escaped.replacing(character, with: reference)
-            }
-            return escaped
+            let references: [Swift.Character: Swift.String] = ["&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "\n": "&#10;"]
+            return text.map { references[$0] ?? Swift.String($0) }.joined()
         }
     }
 #endif

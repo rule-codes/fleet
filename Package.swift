@@ -970,6 +970,7 @@ let package = Package(
             name: "Fleet Standard",
             dependencies: [
                 .target(name: "Fleet"),
+                .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
             ]
@@ -1280,6 +1281,26 @@ let package = Package(
                 .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
+            ]
+        ),
+        .testTarget(
+            name: "Fleet Policy Tests",
+            dependencies: [
+                .target(name: "Fleet"),
+                .target(name: "Fleet Policy"),
+                .target(name: "Fleet Policy Test Support"),
+                .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
+            ]
+        ),
+        .testTarget(
+            name: "Rule Policy Tests",
+            dependencies: [
+                .target(name: "Fleet"),
+                .target(name: "Fleet Policy"),
+                .target(name: "Rule Policy"),
+                .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
+                .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
             ]
         ),
         .target(

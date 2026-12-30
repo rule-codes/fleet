@@ -16,4 +16,10 @@
             }
         }
     }
+
+    extension Fleet.Sweep.XUnit.Module {
+        mutating func add(_ number: Swift.WritableKeyPath<Self, Swift.Int>) {
+            self[keyPath: number] = Fleet.Sweep.sum([self[keyPath: number], 1])
+        }
+    }
 #endif

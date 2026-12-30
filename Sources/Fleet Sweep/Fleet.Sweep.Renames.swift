@@ -6,32 +6,37 @@
             package let present: [Swift.String: Fleet.Repository.Slug]
 
             package init(_ present: [Swift.String: Fleet.Repository.Slug] = [:]) {
-                self.present = Swift.Dictionary(present.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first })
+                self.present = Swift.Dictionary(present.sorted { $0.key < $1.key }.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first })
             }
         }
     }
 
     extension Fleet.Sweep.Renames {
         package func manifest(_ text: Swift.String) -> Swift.String {
-            guard !present.isEmpty else { return text }
-            var parts = text.split(separator: "\"", omittingEmptySubsequences: false).map(Swift.String.init)
             var packages: [Swift.String: Swift.String] = [:]
-            for index in parts.indices {
-                let part = parts[index]
-                guard let host = part.firstRange(of: "github.com/") ?? part.firstRange(of: "github.com:") else { continue }
-                let path = part[host.upperBound...]
+            var written: [Swift.String] = []
+            for part in text.split(separator: "\"", omittingEmptySubsequences: false).map(Swift.String.init) {
+                guard let host = ["github.com/", "github.com:"].first(where: { part.contains($0) }), let range = part.firstRange(of: host) else {
+                    written.append(part)
+                    continue
+                }
+                let path = part[range.upperBound...]
                 let suffix = path.hasSuffix(".git") ? ".git" : ""
                 let former = path.dropLast(suffix.count).lowercased()
-                guard let slug = present[former] else { continue }
-                parts[index] = "\(part[..<host.upperBound])\(slug)\(suffix)"
+                guard let slug = present[former] else {
+                    written.append(part)
+                    continue
+                }
+                written.append("\(part[..<range.upperBound])\(slug)\(suffix)")
                 packages[Swift.String(former.drop { $0 != "/" }.dropFirst())] = slug.name
             }
-            for index in parts.indices.dropFirst() {
-                guard let name = packages[parts[index].lowercased()] else { continue }
-                let label = Swift.String(parts[index - 1].reversed().drop { $0.isWhitespace }.reversed())
-                if label.hasSuffix("package:") || label.hasSuffix(".package(name:") { parts[index] = name }
+            var named: [Swift.String] = []
+            for part in written {
+                let label = named.last.map { Swift.String($0.reversed().drop { $0.isWhitespace }.reversed()) }
+                let isName = label?.hasSuffix("package:") == true || label?.hasSuffix(".package(name:") == true
+                named.append(isName ? packages[part.lowercased()] ?? part : part)
             }
-            return parts.joined(separator: "\"")
+            return named.joined(separator: "\"")
         }
     }
 #endif

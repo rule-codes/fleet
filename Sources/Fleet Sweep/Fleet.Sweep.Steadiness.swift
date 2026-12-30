@@ -32,7 +32,7 @@
             if result.state == .offplatform || result.state == .empty {
                 entry.outages = 0
             } else if result.origin == nil, !attempts.isEmpty {
-                entry.outages = trailing == attempts.count ? entry.outages + trailing : trailing
+                entry.outages = trailing == attempts.count ? Fleet.Sweep.sum([entry.outages, trailing]) : trailing
             }
             guard result.state == .green || result.state == .red, let measurement = result.measurement, !measurement.outside.contains("@unresolved") else {
                 if earlier != nil || entry.outages > 0 { entries[name] = entry }

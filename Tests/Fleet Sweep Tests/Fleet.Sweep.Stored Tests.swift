@@ -1,4 +1,5 @@
 #if Command
+    import Git
     import JSON
     import Fleet
     import Fleet_Composition
@@ -109,6 +110,77 @@
             let stored = Self.stored([try Self.result(.green), later])
             #expect(Self.found(stored)?.state == .green)
             #expect(Self.found(stored, graph: Self.graph(app: "a2"))?.state == .red)
+        }
+    }
+
+    extension `Fleet.Sweep.Stored Tests` {
+        @Test func `a file without results stores none, and its text is in order of the repositories`() throws {
+            #expect(try Fleet.Sweep.Stored(json: JSON.parse("{}")) == .init())
+            let green = try Self.result(.green)
+            let stored = Fleet.Sweep.Stored(["b/app": [green], "a/app": [green, green]])
+            #expect(stored.text == "{\"results\":[\n" + Swift.Array(repeating: green.json.serialize(), count: 3).joined(separator: "\n,\n") + "\n]}\n")
+        }
+
+        @Test func `a package outside the graph has no result, and one that outside packages left unresolved only on request`() throws {
+            var unresolved = try Self.result(.green)
+            unresolved.measurement = Fleet.Sweep.Subject("app", in: Self.graph())?
+                .measurement(resolved: ["swiftlang/swift-syntax": "unresolved"], compiler: "c", machine: "m", check: "k")
+            let stored = Fleet.Sweep.Stored(["stack/app": [unresolved]])
+            func found(_ name: Swift.String, unresolved: Swift.Bool) -> Sweep.Result? {
+                stored.result(of: name, owner: "stack", in: Self.graph(), newest: [:], unresolved: unresolved, compiler: "c", machine: "m", check: "k")
+            }
+            #expect(found("app", unresolved: true) != nil)
+            #expect(found("app", unresolved: false) == nil)
+            #expect(found("gone", unresolved: true) == nil)
+        }
+
+        @Test func `a result that proves nothing is passed over for an earlier one`() throws {
+            var bare = try Self.result(.green)
+            bare.measurement = nil
+            let stored = Fleet.Sweep.Stored(["stack/app": [try Self.result(.green), bare, try Self.result(.notrun)]])
+            #expect(Self.found(stored)?.state == .green)
+        }
+
+        @Test func `a difference with a result of unknown origin is named too, and only four results stay`() throws {
+            var stored = Fleet.Sweep.Stored(["stack/app": [try Self.result(.green)]])
+            let differences = stored.keep([try Self.result(.red)], origin: Self.origin)
+            #expect(differences.first?.contains("was green in an unnamed run with") == true)
+            var many = Fleet.Sweep.Stored()
+            for index in 0..<6 {
+                var result = try Self.result(.green)
+                result.measurement = Fleet.Sweep.Subject("app", in: Self.graph(app: "a\(index)"))?
+                    .measurement(resolved: ["swiftlang/swift-syntax": "604"], compiler: "c", machine: "m", check: "k")
+                #expect(many.keep([result], origin: Self.origin).isEmpty)
+            }
+            #expect(many.results["stack/app"]?.count == 4)
+        }
+
+        @Test func `the packages from outside are read by name, the last of two and none without a version`() {
+            #expect(Fleet.Sweep.Stored.outside("a/b@1 a/b@2 c@d@3 e") == ["a/b": "2", "c@d": "3"])
+        }
+    }
+
+    extension `Fleet.Sweep.Stored Tests` {
+        @Test func `a reused result has the new head and part, and says where it was measured`() throws {
+            let head = try #require(Git.Object.ID(rawValue: Swift.String(repeating: "a", count: 40)))
+            var result = try Self.result(.green)
+            result.reuse(at: head, in: "linux-2")
+            #expect(result.detail == "its tests pass")
+            result.origin = Self.origin
+            result.reuse(at: head, in: "linux-3")
+            #expect(result.sha == head)
+            #expect(result.part == "linux-3")
+            #expect(result.detail == "its tests pass (reused from run/1 of 2026-12-24T10:00:00Z: nothing it was measured on has changed)")
+        }
+    }
+
+    extension `Fleet.Sweep.Stored Tests` {
+        @Test func `the results are written in order of the repositories`() throws {
+            var (first, last) = (try Self.result(.green), try Self.result(.green))
+            first.owner = "a"
+            last.owner = "z"
+            let stored = Fleet.Sweep.Stored(["z/app": [last], "a/app": [first]])
+            #expect(stored.json["results"].array?.map { Swift.String($0["owner"]) } == ["a", "z"])
         }
     }
 #endif

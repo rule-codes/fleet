@@ -19,7 +19,7 @@
 
         package init(json: JSON) throws(JSON.Error) {
             var results: [Swift.String: [Sweep::Sweep.Result]] = [:]
-            for each in json["results"].array ?? [] {
+            for each in Fleet.Sweep.items(json["results"]) {
                 let result = try Sweep::Sweep.Result(json: each)
                 results["\(result.owner)/\(result.name)", default: []].append(result)
             }
@@ -27,12 +27,12 @@
         }
 
         package var json: JSON {
-            let sorted = results.keys.sorted().flatMap { results[$0] ?? [] }
+            let sorted = results.sorted { $0.key < $1.key }.flatMap(\.value)
             return .object([("results", .array(sorted.map(\.json)))])
         }
 
         package var text: Swift.String {
-            let lines = results.keys.sorted().flatMap { results[$0] ?? [] }.map { $0.json.serialize() }
+            let lines = results.sorted { $0.key < $1.key }.flatMap(\.value).map { $0.json.serialize() }
             return "{\"results\":[\n\(lines.joined(separator: "\n,\n"))\n]}\n"
         }
 
@@ -63,7 +63,7 @@
                 var kept = results[repository] ?? []
                 if let earlier = kept.last(where: { $0.measurement?.key == key }), earlier.state != result.state {
                     differences.append(
-                        "\(repository) is \(result.state) in \(origin.run) and was \(earlier.state) in \(earlier.origin?.run ?? "") with the same measurement key: a test is unstable, or the key misses an input"
+                        "\(repository) is \(result.state) in \(origin.run) and was \(earlier.state) in \(earlier.origin?.run ?? "an unnamed run") with the same measurement key: a test is unstable, or the key misses an input"
                     )
                 }
                 kept.removeAll { $0.measurement?.key == key }
@@ -72,7 +72,7 @@
                     result.origin = origin
                     kept.append(result)
                 }
-                results[repository] = kept.isEmpty ? nil : Swift.Array(kept.suffix(Self.most))
+                results[repository] = kept.isEmpty ? nil : Swift.Array(Fleet.Sweep.last(Self.most, of: kept))
             }
             return differences
         }
@@ -84,7 +84,8 @@
         package static func outside(_ text: Swift.String) -> [Swift.String: Swift.String] {
             Swift.Dictionary(
                 text.split(separator: " ").compactMap { each in
-                    each.lastIndex(of: "@").map { (Swift.String(each[..<$0]), Swift.String(each[each.index(after: $0)...])) }
+                    guard let mark = each.lastIndex(of: "@") else { return nil }
+                    return (Swift.String(each[..<mark]), Swift.String(each[each.index(after: mark)...]))
                 },
                 uniquingKeysWith: { _, last in last }
             )

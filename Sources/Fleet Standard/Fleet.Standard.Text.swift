@@ -1,4 +1,5 @@
 #if Command
+    internal import Cardinal
     package import Fleet
 
     extension Fleet.Standard {
@@ -15,32 +16,37 @@
         typealias Heading = (number: Swift.String, title: Swift.String)
 
         package var clauses: [Fleet.Standard.Clause] {
-            var sections: [(heading: Heading, isFilled: Swift.Bool)] = []
+            var sections: [Heading] = []
+            var filled: Swift.Set<Swift.String> = []
             var rules: [Fleet.Standard.Clause] = []
             var seen: Swift.Set<Fleet.Standard.Clause.ID> = []
             var contents: [Heading] = []
             var isContents = false
-            var chapter = 0
+            var chapter = Cardinal.zero
             for line in lines {
                 if line.lowercased().contains(/^\s*table of contents/) { isContents = sections.isEmpty }
                 if let heading = Self.heading(line), let next = Self.chapter(of: heading, after: chapter) {
                     isContents = false
                     chapter = next
-                    if seen.insert(.section(heading.number)).inserted { sections.append((heading, false)) }
+                    if seen.insert(.section(heading.number)).inserted { sections.append(heading) }
                     continue
                 }
                 if isContents {
                     if let listed = Self.listed(line) { contents.append(listed) }
                     continue
                 }
-                if let last = sections.indices.last, line.contains(where: { !$0.isWhitespace }) { sections[last].isFilled = true }
+                if let last = sections.last, line.contains(where: { !$0.isWhitespace }) { filled.insert(last.number) }
                 if let name = Self.rule(line), seen.insert(.rule(name.lowercased())).inserted {
                     rules.append(.init(id: .rule(name), title: line.split(whereSeparator: \.isWhitespace).joined(separator: " ")))
                 }
             }
-            let counted = sections.filter { $0.isFilled && !Self.isBackMatter($0.heading.title) }.map(\.heading)
+            let counted = sections.filter { filled.contains($0.number) && !Self.isBackMatter($0.title) }
             let missed = contents.filter { !Self.isBackMatter($0.title) && seen.insert(.section($0.number)).inserted }
             return (counted + missed).map { .init(id: .section($0.number), title: $0.title) } + rules
+        }
+
+        static func match<Output>(_ text: Swift.Substring, _ pattern: Regex<Output>) -> Output? {
+            text.wholeMatch(of: pattern)?.output
         }
 
         private static func isMargin(_ line: Swift.Substring) -> Swift.Bool {
@@ -53,26 +59,27 @@
 
         private static func heading(_ line: Swift.Substring) -> Heading? {
             guard
-                let found = line.wholeMatch(
-                    of: /(?:Appendix\s+(?<letter>[A-Z])|(?<number>[1-9]\d{0,2}(?:\.\d+)*|[A-Z](?:\.\d+)+|[A-Z](?=\.)))[.:]?\s+(?<title>[\p{L}\d"'`].*?)\s*/
+                let found = match(
+                    line,
+                    /(?:Appendix\s+(?<letter>[A-Z])|(?<number>[1-9]\d{0,2}(?:\.\d+)*|[A-Z](?:\.\d+)+|[A-Z](?=\.)))[.:]?\s+(?<title>[\p{L}\d"'`].*?)\s*/
                 ),
                 !line.contains(/\.\s*\.\s*\.|\s{2,}\d+\s*$/)
             else { return nil }
-            return (Swift.String(found.letter ?? found.number ?? ""), Swift.String(found.title))
+            return ([found.letter, found.number].compactMap { $0 }.joined(), Swift.String(found.title))
         }
 
-        private static func chapter(of heading: Heading, after last: Swift.Int) -> Swift.Int? {
-            guard let number = Swift.Int(heading.number.prefix { $0 != "." }) else { return last }
-            return number > last + 2 ? nil : Swift.max(number, last)
+        private static func chapter(of heading: Heading, after last: Cardinal) -> Cardinal? {
+            guard let number = Swift.UInt(heading.number.prefix { $0 != "." }).map({ Cardinal($0) }) else { return last }
+            return number > last.add.saturating(Cardinal(2)) ? nil : Swift.max(number, last)
         }
 
         private static func listed(_ line: Swift.Substring) -> Heading? {
-            line.wholeMatch(of: /\s*(?:Appendix\s+)?(?<number>[1-9]\d{0,2}(?:\.\d+)*|[A-Z](?:\.\d+)*)[.:]?\s+(?<title>[\p{L}\d"'`].*?)(?:\s*\.[\s.]*|\s{2,})\d+\s*/)
+            match(line, /\s*(?:Appendix\s+)?(?<number>[1-9]\d{0,2}(?:\.\d+)*|[A-Z](?:\.\d+)*)[.:]?\s+(?<title>[\p{L}\d"'`].*?)(?:\s*\.[\s.]*|\s{2,})\d+\s*/)
                 .map { (Swift.String($0.number), Swift.String($0.title)) }
         }
 
         private static func rule(_ line: Swift.Substring) -> Swift.String? {
-            guard let found = line.wholeMatch(of: /\s*<?(?<name>[A-Za-z][A-Za-z0-9\-]*)>?\s*=\/?\s+(?<body>\S.*)/) else { return nil }
+            guard let found = match(line, /\s*<?(?<name>[A-Za-z][A-Za-z0-9\-]*)>?\s*=\/?\s+(?<body>\S.*)/) else { return nil }
             let isGrammar =
                 found.body.contains(/^(?:["%(\[*<]|\d*\*)/)
                 || found.body.contains(/^[A-Za-z][\w\-]*(?:\s*(?:$|[\/;(\["*<%0-9])|\s+[A-Za-z][\w\-]*\s*(?:$|[\/;(\["*%]))/)

@@ -27,4 +27,11 @@
             }
         }
     }
+
+    extension Fleet.Sweep.Times.Test {
+        @Test
+        func `times that are no object are none`() {
+            #expect(Fleet.Sweep.Times(json: .string("a")).seconds.isEmpty)
+        }
+    }
 #endif

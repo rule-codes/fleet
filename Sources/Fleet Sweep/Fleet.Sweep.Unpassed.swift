@@ -27,7 +27,7 @@
                     let isSkip = element.hasPrefix("<skipped")
                     guard isSkip || element.hasPrefix("<failure") || element.hasPrefix("<error"), let test = current else { return }
                     var said = Fleet.Sweep.XUnit.plain(Fleet.Sweep.XUnit.attribute("message", in: element))
-                    if said.isEmpty, !element.hasSuffix("/") { said = Fleet.Sweep.XUnit.plain(after[..<(after.firstIndex(of: "<") ?? after.endIndex)]) }
+                    if said.isEmpty, !element.hasSuffix("/") { said = Fleet.Sweep.XUnit.plain(after.prefix { $0 != "<" }) }
                     found.append(.init(test: test, outcome: isSkip ? .skipped : .failed, reason: reason(said)))
                     current = nil
                 }
@@ -44,16 +44,11 @@
             for line in Fleet.Composition.Log.plain(log).split(separator: "\n").map(Swift.String.init) {
                 if trap == nil, Fleet.Sweep.Reason.trapped(line) { trap = Fleet.Sweep.Reason.shortened(line) }
                 if line.contains("Test Case '"), let test = Fleet.Sweep.Reason.test(line) {
-                    switch test.event {
-                    case .started:
+                    if test.event == .started {
                         running.append(test.name)
-
-                    case .passed, .failed, .skipped:
+                    } else {
                         running.removeAll { $0 == test.name }
                         if test.event != .passed { ended.append((test.name, test.event == .failed ? .failed : .skipped)) }
-
-                    case .issue:
-                        break
                     }
                     continue
                 }
@@ -68,9 +63,11 @@
 
         static func statement(_ line: Swift.String) -> (name: Swift.String, text: Swift.String)? {
             if let mark = line.firstRange(of: " : Test skipped") {
-                guard let colon = line[..<mark.lowerBound].ranges(of: ": ").last else { return nil }
+                var name = line[..<mark.lowerBound]
+                guard name.contains(": ") else { return nil }
+                while let colon = name.firstRange(of: ": ") { name = name[colon.upperBound...] }
                 let text = line[mark.upperBound...].drop { " -:".contains($0) }
-                return (Swift.String(line[colon.upperBound..<mark.lowerBound]), Swift.String(text))
+                return (Swift.String(name), Swift.String(text))
             }
             guard let error = line.firstRange(of: ": error: ") else { return nil }
             let rest = line[error.upperBound...]
@@ -85,11 +82,12 @@
             guard let dot = name.lastIndex(of: ".") else { return name }
             let test = "\(name[..<dot])/\(name[name.index(after: dot)...])"
             let lines = Swift.Set(listed.filter { $0.hasSuffix(".\(test)") })
-            return lines.count == 1 ? lines.first ?? test : test
+            guard lines.count == 1, let only = lines.first else { return test }
+            return only
         }
 
         static func reason(_ text: Swift.String) -> Swift.String? {
-            text.isEmpty ? nil : Swift.String(text.prefix(limit))
+            text.isEmpty ? nil : Swift.String(Fleet.Sweep.first(limit, of: text))
         }
 
         static let limit: Swift.Int = 300

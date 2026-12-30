@@ -22,7 +22,7 @@
                         current = (plain(attribute("classname", in: element)), plain(attribute("name", in: element)))
                     } else if element.hasPrefix("<failure") || element.hasPrefix("<error"), let failed = current {
                         var message = plain(attribute("message", in: element))
-                        if message.isEmpty { message = plain(after[..<(after.firstIndex(of: "<") ?? after.endIndex)]) }
+                        if message.isEmpty { message = plain(after.prefix { $0 != "<" }) }
                         failures.append(.init(suite: failed.suite, name: failed.name, message: message))
                         current = nil
                     }
@@ -32,9 +32,12 @@
         }
 
         static func plain(_ text: Swift.Substring) -> Swift.String {
-            var plain = Swift.String(text)
-            for (reference, character) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&apos;", "'"), ("&#10;", " "), ("&amp;", "&")] {
-                plain = plain.replacing(reference, with: character)
+            let references = [("lt;", "<"), ("gt;", ">"), ("quot;", "\""), ("apos;", "'"), ("#10;", " "), ("amp;", "&")]
+            let parts = text.split(separator: "&", omittingEmptySubsequences: false)
+            var plain = Swift.String(parts.prefix(1).joined())
+            for part in parts.dropFirst() {
+                let known = references.first { part.hasPrefix($0.0) }
+                plain += known.map { $0.1 + part.dropFirst($0.0.count) } ?? "&" + part
             }
             return plain.split(whereSeparator: \.isNewline).joined(separator: " ")
         }

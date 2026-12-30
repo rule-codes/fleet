@@ -76,4 +76,22 @@
             #expect(Self.ids("28 Aug 1980\n\n   A row is a line.\n").isEmpty)
         }
     }
+
+    extension `Fleet.Standard.Text Tests` {
+        @Test
+        func `a line that only looks like a rule is prose`() {
+            #expect(Self.ids("1.  Rows\n\n   length = the number of octets in it.\n   row = 1*field\n") == ["section 1", "rule row"])
+        }
+
+        @Test
+        func `a number more than two chapters ahead is no section`() {
+            #expect(Self.ids("1.  Rows\n\n   A row.\n\n4.  Lost\n\n   A row.\n\n3.  Found\n\n   A row.\n") == ["section 1", "section 3"])
+        }
+
+        @Test
+        func `a title is kept as it is written, and a section without text is none`() {
+            let clauses = Fleet.Standard.Text("1.  Rows of text\n\n   A row.\n\n2.  Empty\n").clauses
+            #expect(clauses == [.init(id: .section("1"), title: "Rows of text")])
+        }
+    }
 #endif

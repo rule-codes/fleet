@@ -1,4 +1,5 @@
 #if Command
+    internal import Cardinal
     import Fleet
     import Fleet_Composition
     package import Sweep
@@ -21,18 +22,18 @@
             let lines = Fleet.Composition.Log.plain(log).split(separator: "\n", omittingEmptySubsequences: false).map(Swift.String.init)
             var error: (index: Swift.Int, line: Swift.String)?
             var failed: [Swift.String] = []
-            var around: [Swift.ClosedRange<Swift.Int>] = []
+            var around: [Excerpt] = []
             var issues: [Swift.String] = []
-            var counted: [Swift.String: Swift.Int] = [:]
-            var unshown = 0
+            var shown: [Swift.String: [Swift.String]] = [:]
+            var unshown: [Swift.String] = []
             func keep(_ line: Swift.String, of name: Swift.String) {
                 let issue = Self.shortened(line.trimmed)
                 guard !issues.contains(issue) else { return }
-                guard counted[name, default: 0] < Self.most else {
-                    unshown += 1
+                guard shown[name, default: []].count < Self.most else {
+                    unshown.append(issue)
                     return
                 }
-                counted[name, default: 0] += 1
+                shown[name, default: []].append(issue)
                 issues.append(issue)
             }
             let unmeasured = Fleet.Composition.Log.unmeasured(in: log)
@@ -55,11 +56,11 @@
                     case .failed:
                         started.removeAll { $0 == test.name }
                         if !failed.contains(test.name) { failed.append(test.name) }
-                        if around.count < Self.most { around.append(index - 2...index) }
+                        if around.count < Self.most { around.append(.init(before: 2, line: index, after: 0)) }
 
                     case .issue:
                         if !failed.contains(test.name) { failed.append(test.name) }
-                        if around.count < Self.most { around.append(index...index + 1) }
+                        if around.count < Self.most { around.append(.init(before: 0, line: index, after: 1)) }
                         keep(line, of: test.name)
                     }
                 }
@@ -71,17 +72,15 @@
                 }
             }
             self.error = error?.line
-            self.failed = Swift.Array(failed.prefix(Self.most))
+            self.failed = Swift.Array(Fleet.Sweep.first(Self.most, of: failed))
             self.failures = failed.count
             self.issues = issues
-            self.unshown = unshown
-            self.running = Swift.Array((trap?.running ?? []).suffix(Self.most))
+            self.unshown = unshown.count
+            self.running = trap.map { Swift.Array(Fleet.Sweep.last(Self.most, of: $0.running)) } ?? []
             self.trap = trap?.line
-            var ranges: [Swift.ClosedRange<Swift.Int>] = []
-            if let error { ranges.append(error.index...error.index + 4) }
-            ranges += around
-            if let trap { ranges.append(trap.index - 3...trap.index + 2) }
-            self.lines = Self.excerpt(lines, around: ranges)
+            if let error { around.append(.init(before: 0, line: error.index, after: 4)) }
+            if let trap { around.append(.init(before: 3, line: trap.index, after: 2)) }
+            self.lines = Self.excerpt(lines, around: around)
         }
 
         package var text: Swift.String? {
@@ -96,9 +95,9 @@
                 head.append("trapped\(running): \(Self.cut(trap, 300))")
             }
             guard !head.isEmpty || !issues.isEmpty else { return nil }
-            var text = Swift.String(head.joined(separator: "\n").prefix(Self.limit))
+            var text = Swift.String(Fleet.Sweep.first(Self.limit, of: head.joined(separator: "\n")))
             var excerpt = ""
-            var room = Self.limit - text.count
+            var room = Fleet.Sweep.rest(of: Self.limit, without: [text.count])
             if !lines.isEmpty, room > 0 {
                 excerpt = "\nlog:"
                 room -= excerpt.count
@@ -187,29 +186,26 @@
                 for separator in ["/", "\\"] {
                     let marker = "\(separator)\(folder)\(separator)"
                     while let range = text.firstRange(of: marker) {
-                        let start = text[..<range.lowerBound].lastIndex(where: { $0 == " " || $0 == "'" || $0 == "\"" }).map { text.index(after: $0) } ?? text.startIndex
-                        text.replaceSubrange(start..<range.upperBound, with: "\(folder)/")
+                        let kept = text[..<range.lowerBound].reversed().drop { $0 != " " && $0 != "'" && $0 != "\"" }.reversed()
+                        text = Swift.String(kept) + folder + "/" + text[range.upperBound...]
                     }
                 }
             }
             return text
         }
 
-        static func excerpt(_ lines: [Swift.String], around ranges: [Swift.ClosedRange<Swift.Int>]) -> [Swift.String] {
-            guard !lines.isEmpty else { return [] }
-            let clamped = ranges.map { Swift.max(0, $0.lowerBound)...Swift.min(lines.indices.last ?? 0, $0.upperBound) }.sorted { $0.lowerBound < $1.lowerBound }
-            var merged: [Swift.ClosedRange<Swift.Int>] = []
-            for range in clamped {
-                if let index = merged.indices.last, range.lowerBound <= merged[index].upperBound + 1 {
-                    merged[index] = merged[index].lowerBound...Swift.max(merged[index].upperBound, range.upperBound)
-                } else {
-                    merged.append(range)
-                }
-            }
+        static func excerpt(_ lines: [Swift.String], around marks: [Excerpt]) -> [Swift.String] {
             var excerpt: [Swift.String] = []
-            for (number, range) in merged.enumerated() {
-                if number > 0 || range.lowerBound > 0 { excerpt.append("…") }
-                excerpt += lines[range].map { shortened($0) }.filter { !$0.trimmed.isEmpty }
+            var isCut = false
+            for (offset, line) in lines.enumerated() {
+                let place = Cardinal(UInt(clamping: offset))
+                guard marks.contains(where: { $0.first <= place && place <= $0.last }) else {
+                    isCut = true
+                    continue
+                }
+                if isCut { excerpt.append("…") }
+                isCut = false
+                if !line.trimmed.isEmpty { excerpt.append(shortened(line)) }
             }
             return excerpt
         }

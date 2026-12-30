@@ -119,4 +119,52 @@
             #expect(!reused.failedFirst)
         }
     }
+
+    extension `Fleet.Sweep.Steadiness Tests` {
+        typealias Steadiness = Fleet.Sweep.Steadiness
+
+        @Test func `a stored line is read with what it states, and one without a name is none`() throws {
+            let lines = try [#"{"name":"stack/b"}"#, #"{"key":"k"}"#, #"{"name":"stack/a","key":"k","inputs":["i"],"passed":true,"failed":["f"],"unstable":["u"],"outages":2}"#].map {
+                try JSON.parse($0)
+            }
+            #expect(
+                Steadiness(lines: lines).lines.map { $0.serialize() } == [
+                    #"{"name":"stack/a","key":"k","inputs":["i"],"passed":true,"failed":["f"],"unstable":["u"],"outages":2}"#,
+                    #"{"name":"stack/b","key":"","inputs":[],"passed":false,"failed":[],"unstable":[],"outages":0}"#,
+                ]
+            )
+        }
+
+        @Test func `two lines of one repository share what was unstable, and what passed only under one key`() throws {
+            func entry(_ key: Swift.String, second: Swift.String) throws -> Swift.String {
+                let lines = try [#"{"name":"a","key":"\#(key)","passed":true,"unstable":["u"]}"#, #"{"name":"a","key":"k","failed":["f"]\#(second)}"#].map { try JSON.parse($0) }
+                return Steadiness(lines: lines).lines.map { $0["unstable"].serialize() + $0["passed"].serialize() }.joined()
+            }
+            #expect(try entry("k", second: "") == #"["f","u"]true"#)
+            #expect(try entry("other", second: "") == #"["u"]false"#)
+            #expect(try entry("k", second: #","passed":true"#) == #"["f","u"]true"#)
+        }
+
+        @Test func `outages count on from the largest number a line can hold`() throws {
+            var steadiness = Steadiness(lines: [try JSON.parse(#"{"name":"stack/alpha","outages":\#(Swift.Int.max)}"#)])
+            _ = steadiness.settle(Self.result(.notrun, [Self.network]))
+            #expect(steadiness.lines.map { Swift.Int($0["outages"]) } == [.max])
+        }
+
+        @Test func `a result without attempts adds no outage`() {
+            var steadiness = Steadiness()
+            var result = Self.result(.notrun, [])
+            result.attempts = nil
+            _ = steadiness.settle(result)
+            #expect(steadiness.lines.isEmpty)
+        }
+
+        @Test func `an alarm names ten repositories and counts the rest`() throws {
+            func alarm(_ count: Swift.Int) throws -> Swift.String? {
+                Steadiness(lines: try (10..<10 + count).map { try JSON.parse(#"{"name":"p\#($0)","outages":3}"#) }).outage(among: [])
+            }
+            #expect(try alarm(12)?.hasSuffix(" for p10, p11, p12, p13, p14, p15, p16, p17, p18, p19 and 2 more") == true)
+            #expect(try alarm(10)?.hasSuffix("p18, p19") == true)
+        }
+    }
 #endif

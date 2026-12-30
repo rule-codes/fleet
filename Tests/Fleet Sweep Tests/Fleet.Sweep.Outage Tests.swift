@@ -48,4 +48,12 @@
             #expect(Fleet.Sweep.Outage.trailing([machine, failed]) == 0)
         }
     }
+
+    extension `Fleet.Sweep.Outage Tests` {
+        @Test(arguments: ["error: unexpected signal code 9", "clang exited with signal 9", "terminated by signal SIGKILL"])
+        func `a process the system killed is told by its signal`(log: Swift.String) {
+            #expect(Fleet.Sweep.Outage.killed(in: log))
+            #expect(!Fleet.Sweep.Outage.killed(in: "error: unexpected signal code 6"))
+        }
+    }
 #endif

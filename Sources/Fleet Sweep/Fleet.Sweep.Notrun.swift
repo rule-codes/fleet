@@ -37,10 +37,10 @@
         }
 
         package func summary(of check: Swift.String, among count: Swift.Int) -> Swift.String {
-            let total = causes.values.reduce(0) { $0 + $1.count }
+            let total = Fleet.Sweep.sum(causes.values.map(\.count))
             guard total > 0 else { return "Every one of the \(count) packages of the \(check) sweep ran.\n" }
             let lines = causes.sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }.map { cause, names in
-                "| \(names.count) | \(cause.replacing("|", with: "\\|")) | \(names.prefix(10).joined(separator: ", "))\(names.count > 10 ? ", …" : "") |\n"
+                "| \(names.count) | \(cause.split(separator: "|", omittingEmptySubsequences: false).joined(separator: "\\|")) | \(names.prefix(10).joined(separator: ", "))\(names.count > 10 ? ", …" : "") |\n"
             }
             return "\(total) of the \(count) packages of the \(check) sweep did not run.\n\n| packages | cause | which |\n|---:|---|---|\n" + lines.joined()
         }

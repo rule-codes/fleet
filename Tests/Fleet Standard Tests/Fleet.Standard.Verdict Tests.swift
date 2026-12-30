@@ -141,4 +141,50 @@
             #expect(Self.verdict(shown: [constant], evidence: Self.evidence(entry: constant)).isGreen)
         }
     }
+
+    extension `Fleet.Standard.Verdict Tests` {
+        @Test
+        func `what is left out adds up without what is only not done yet, at any size`() {
+            #expect(Standard.Verdict(clauses: 9, shown: 0, omitted: [.advice: 2, .obsolete: 3, .later: 4], findings: []).leftOut == 5)
+            #expect(Standard.Verdict(clauses: 9, shown: 0, omitted: [.advice: .max, .obsolete: 1], findings: []).leftOut == .max)
+            #expect(Standard.Verdict(clauses: 9, shown: 0, omitted: [.later: 4], findings: []).leftOut == 0)
+        }
+
+        @Test
+        func `an entry that names no clause shows none`() {
+            let entry = Standard.Shown(clauses: [], code: ["Gone"], tests: ["gone"])
+            #expect(Self.verdict(shown: [Self.shown, entry]) == .init(clauses: 2, shown: 1, omitted: [.advice: 1], findings: []))
+        }
+
+        @Test(
+            arguments: [
+                (.empty("RFC 1"), "the list of RFC 1 holds no clause, so nothing is shown: write one by hand under \"list\""),
+                (.handmade("RFC 1"), "the list of RFC 1 is read from the document itself: delete \"list\""),
+                (.open(.init(id: row, title: "Rows")), "section 1 (Rows): neither shown nor left out"),
+                (.unknown(.rule("row")), "rule row: the document has no such clause"),
+                (.repeated(row), "section 1: stated more than once"),
+                (.codeless(row), "section 1: shown without code"),
+                (.testless(row), "section 1: shown without a test"),
+                (.undeclared("A.b", clause: row), "section 1: no public type, function, computed property or case A.b"),
+                (.untested("a", clause: row), "section 1: no test \"a\""),
+                (.ambiguous("a", clause: row), "section 1: more than one test \"a\"; write its suite and a slash before it"),
+                (.unpassed("a", clause: row), "section 1: the test \"a\" did not pass"),
+                (.unrun("A.b", clause: row), "section 1: its tests do not run A.b"),
+                (
+                    .unreasoned(row, reason: ""),
+                    "section 1: left out without a reason; the reasons are \"obsolete\", \"another package\", \"advice\", \"not done yet\""
+                ),
+                (
+                    .unreasoned(row, reason: "no"),
+                    "section 1: \"no\" is no reason; the reasons are \"obsolete\", \"another package\", \"advice\", \"not done yet\""
+                ),
+                (.unexplained(row, reason: .later), "section 1: \"not done yet\" needs \"issue\", such as \"rule-codes/Issues#303\""),
+                (.unexplained(row, reason: .elsewhere), "section 1: \"another package\" needs \"package\""),
+                (.closed(row, issue: "a/b#1"), "section 1: \"not done yet\", but a/b#1 is closed"),
+            ] as [(Finding, Swift.String)]
+        )
+        func `each finding says what is wrong with which clause`(finding: Finding, text: Swift.String) {
+            #expect(finding.description == text)
+        }
+    }
 #endif

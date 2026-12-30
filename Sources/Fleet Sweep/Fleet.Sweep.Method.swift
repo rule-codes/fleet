@@ -20,7 +20,6 @@
 
     extension Fleet.Sweep.Method {
         package var prefixes: [Swift.String] {
-            guard self != .tests, self != .package, self != .standard else { return [] }
             let command = "Sources/Fleet Command/Fleet.Application."
             let keying = [
                 "Fleet Sweep/Fleet.Sweep.Method", "Fleet Sweep/Fleet.Sweep.Subject", "Fleet Sweep/Fleet.Sweep.Lint.Identity", "Fleet Command/Fleet.Application.Sweep.Measuring",
@@ -30,10 +29,10 @@
             }
             let counting = ["Sources/Fleet Sweep/Fleet.Sweep.Checks", command + "Sweep.Checks", command + "Sweep.step", command + "Sweep.swift"]
             let reporting = ["Sources/Fleet Sweep/Fleet.Sweep.Reports", command + "Sweep.Reports", command + "Sweep.swift"]
-            let deciding: [Swift.String] =
+            let deciding: [Swift.String]? =
                 switch self {
                 case .tests, .package, .standard:
-                    []
+                    nil
 
                 case .allocations:
                     counting + [command + "Allocations", command + "Rename", command + "Sweep.Lint.swift", "Sources/Fleet Counted/"]
@@ -74,6 +73,7 @@
                         "Sources/Fleet Laws/", "Sources/Fleet Readme/Fleet.Readme.Manifest", "Sources/Fleet Coverage/", "Sources/Fleet Counted/",
                     ]
                 }
+            guard let deciding else { return [] }
             return keying + deciding
         }
 

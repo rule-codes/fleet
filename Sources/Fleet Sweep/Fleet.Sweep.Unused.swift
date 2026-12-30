@@ -25,9 +25,9 @@
                 let said = Fleet.Sweep.Checks.first(error)
                 return notrun(name: name, sha: sha, detail: said.isEmpty ? "rule codes unused --json ended with \(status)" : said)
             }
-            let names = Swift.Int(package["names"]) ?? 0
-            let unused = Swift.Int(package["unused names"]) ?? 0
-            let dependents = package["dependents"].array?.count ?? 0
+            let names = Fleet.Sweep.count(package["names"])
+            let unused = Fleet.Sweep.count(package["unused names"])
+            let dependents = Fleet.Sweep.items(package["dependents"]).count
             var detail = "\(unused) of \(names) public names used by none of \(dependents) dependents"
             if missing > 0 { detail += "; \(missing) dependents not fetched" }
             return .object([

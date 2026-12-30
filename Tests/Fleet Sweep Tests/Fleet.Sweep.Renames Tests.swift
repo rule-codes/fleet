@@ -34,4 +34,20 @@
             }
         }
     }
+
+    extension Fleet.Sweep.Renames.Test {
+        @Test
+        func `an address of git's own form and an older package name are renamed too, and no rename leaves the text`() {
+            let former = #".package(name: "Linux", url: "git@github.com:rule-codes/linux.git", branch: "main"), .product(name: "Linux", package:"linux")"#
+            let present = #".package(name: "linux-publications", url: "git@github.com:rule-codes/linux-publications.git", branch: "main"), .product(name: "Linux", package:"linux-publications")"#
+            #expect(Self.renames.manifest(former) == present)
+            #expect(Fleet.Sweep.Renames([:]).manifest(former) == former)
+        }
+
+        @Test
+        func `of two former names that differ in capitals the first in order counts`() {
+            let renames = Fleet.Sweep.Renames(["a/B": .init(owner: "a", name: "first"), "a/b": .init(owner: "a", name: "second")])
+            #expect(renames.manifest(#""https://github.com/a/b""#) == #""https://github.com/a/first""#)
+        }
+    }
 #endif

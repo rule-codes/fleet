@@ -25,7 +25,7 @@
 
         package var issue: Swift.String? {
             guard known == .later else { return nil }
-            return detail.wholeMatch(of: /[\w.\-]+\/[\w.\-]+#[1-9]\d*/) == nil ? nil : detail
+            return Fleet.Standard.Text.match(Swift.Substring(detail), /[\w.\-]+\/[\w.\-]+#[1-9]\d*/) == nil ? nil : detail
         }
     }
 #endif

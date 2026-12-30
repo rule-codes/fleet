@@ -42,4 +42,23 @@
             #expect(String(silent["detail"]) == "rule codes unused --json ended with 0")
         }
     }
+
+    extension `Fleet.Sweep.Unused Tests` {
+        @Test func `the last whole package line counts, with nothing it leaves out`() {
+            let output = #"{"package":"a","names":2}"# + "\n{\"package\":\"a\"}\n{broken"
+            let line = Fleet.Sweep.Unused.line(name: "a", sha: nil, status: 0, output: output, error: "")
+            #expect(String(line["detail"]) == "0 of 2 public names used by none of 0 dependents")
+            #expect(String(line["sha"]).isEmpty)
+            #expect(String(Fleet.Sweep.Unused.notrun(name: "a", sha: nil, detail: "b")["sha"]).isEmpty)
+            #expect(String(Fleet.Sweep.Unused.notrun(name: "a", sha: sha, detail: "b")["sha"]) == sha?.description)
+        }
+
+        @Test func `a line names its owner or its owners once, and a value that is no object stays`() throws {
+            let line = try JSON.parse(#"{"name":"a","owner":"x","owners":{"z":"y"}}"#)
+            #expect(line.owned(by: "o").serialize() == #"{"name":"a","owners":{"z":"y"},"owner":"o"}"#)
+            #expect(line.owned(by: ["b": "2", "a": "1"]).serialize() == #"{"name":"a","owners":{"a":"1","b":"2"}}"#)
+            #expect(JSON.string("a").owned(by: "o").serialize() == #""a""#)
+            #expect(JSON.string("a").owned(by: ["a": "1"]).serialize() == #""a""#)
+        }
+    }
 #endif

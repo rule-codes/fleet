@@ -35,4 +35,30 @@
             #expect(evidence.named("mpty").isEmpty)
         }
     }
+
+    extension `Fleet.Standard.Evidence Tests` {
+        @Test(arguments: [("Set<Array<Int>>.map(_:)", "Set.map(_:)"), ("a() in b() in c()", "c()"), ("(_:)", "(_:)"), ("", "")])
+        func `generic arguments at any depth and all that a function stands in are left out`(demangled: Swift.String, name: Swift.String) {
+            #expect(Fleet.Standard.Evidence.function(demangled) == name)
+        }
+
+        @Test
+        func `a test named without its parameters is found by its whole name`() {
+            let evidence = Fleet.Standard.Evidence(declared: [], tests: ["Tests.Unit/testEmpty", "Tests.Unit/odd)"])
+            #expect(evidence.named("testEmpty") == ["Tests.Unit/testEmpty"])
+            #expect(evidence.named("odd)") == ["Tests.Unit/odd)"])
+        }
+
+        @Test
+        func `code counts as run unless each of its counts is zero`() {
+            let shown = Fleet.Standard.Shown(clauses: [.section("1")], code: ["Row.read"], tests: ["a"])
+            func evidence(_ counts: [Swift.String: Swift.Int]) -> Fleet.Standard.Evidence {
+                .init(declared: ["Row.read"], tests: [], executed: [shown: counts])
+            }
+            #expect(!evidence(["Row.read(_:)": 0]).isRun("Row.read", by: shown))
+            #expect(evidence(["Row.read(_:)": 0, "Row.read(_:at:)": 2]).isRun("Row.read", by: shown))
+            #expect(evidence(["Row.write(_:)": 0]).isRun("Row.read", by: shown))
+            #expect(Fleet.Standard.Evidence(declared: [], tests: []).isRun("Row.read", by: shown))
+        }
+    }
 #endif

@@ -42,4 +42,15 @@
             }
         }
     }
+
+    extension Fleet.Sweep.Notrun.Test {
+        @Test
+        func `a cause keeps its table, and more than ten packages are cut short`() throws {
+            let results = try (10...20).map { try JSON.parse(#"{"name":"p\#($0)","state":"notrun","detail":"a|b|"}"#) }
+            let summary = Fleet.Sweep.Notrun(results: results).summary(of: "linux", among: 20)
+            #expect(summary.hasSuffix("| 11 | a\\|b\\| | p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, … |\n"))
+            let ten = Fleet.Sweep.Notrun(results: Swift.Array(results.prefix(10))).summary(of: "linux", among: 20)
+            #expect(ten.hasSuffix("p18, p19 |\n"))
+        }
+    }
 #endif

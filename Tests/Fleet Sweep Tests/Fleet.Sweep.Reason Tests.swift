@@ -159,4 +159,72 @@
             #expect(Fleet.Sweep.Reason.result(green, log: log) == green)
         }
     }
+
+    extension `Fleet.Sweep.Reason Tests` {
+        typealias Reason = Fleet.Sweep.Reason
+
+        @Test func `an issue is named once, ten of one test are, and the rest are counted`() {
+            let lines = (1...12).map { "✘ Test a() recorded an issue at A.swift:\($0):1: no" }
+            let reason = Reason(log: (lines + lines.prefix(2)).joined(separator: "\n"))
+            #expect(reason.issues == Swift.Array(lines.prefix(10)))
+            #expect(reason.unshown == 2)
+            #expect(reason.text?.contains("\nand 2 more issues") == true)
+            #expect(Reason(log: lines.prefix(10).joined(separator: "\n")).text?.contains("more issues") == false)
+        }
+
+        @Test func `a trap outside a test names none, and one among many names the last ten`() {
+            #expect(Reason(log: "Fatal error: a").text == "trapped: Fatal error: a\nlog:\nFatal error: a")
+            let started = (1...12).map { "◇ Test t\($0)() started." }.joined(separator: "\n")
+            #expect(Reason(log: started + "\nFatal error: a").running == (3...12).map { "t\($0)()" })
+        }
+
+        @Test func `the excerpt has the lines around each mark, once, and a mark where lines are left out`() {
+            let plain = (0...20).map { "line \($0)" }
+            var log = plain
+            log[4] = "✘ Test a() failed after 0.1 seconds"
+            log[5] = "Fatal error: b"
+            log[7] = " "
+            #expect(Reason(log: log.joined(separator: "\n")).lines == ["…", "line 2", "line 3", log[4], log[5], "line 6"])
+            log = plain
+            log[0] = "/a/A.swift:1:2: error: c"
+            log[9] = "✘ Test a() recorded an issue at A.swift:1:1: d"
+            #expect(Reason(log: log.joined(separator: "\n")).lines == [log[0], "line 1", "line 2", "line 3", "line 4", "…", log[9], "line 10"])
+            #expect(Reason(log: "Fatal error: b").lines == ["Fatal error: b"])
+        }
+
+        @Test(
+            arguments: [
+                ("Test Case 'A.a' started at x", "A.a", .started), ("Test Case 'A.a' passed (0.1 seconds)", "A.a", .passed),
+                ("Test Case 'A.a' skipped (0.1 seconds)", "A.a", .skipped), ("Test Case 'A.a' failed (0.1 seconds)", "A.a", .failed),
+                ("◇ Test a() with 2 test cases started.", "a()", .started), ("➜ Test a() skipped.", "a()", .skipped),
+            ] as [(Swift.String, Swift.String, Reason.Event)]
+        )
+        func `a line of either test library names its test and what happened`(line: Swift.String, name: Swift.String, event: Reason.Event) {
+            let test = Reason.test(line)
+            #expect(test?.name == name)
+            #expect(test?.event == event)
+        }
+
+        @Test(arguments: [
+            "Test Case 'A.a started", "Test Case 'A.a' measured", "◇ Test run started.", "◇ Test  started.", "◇ Test a() waits", "note: Test a() started.", "",
+        ])
+        func `another line names no test`(line: Swift.String) {
+            #expect(Reason.test(line) == nil)
+        }
+
+        @Test(arguments: [
+            ("/w/fleet/a/b.swift: no", "fleet/a/b.swift: no"), ("at '/w/checkouts/a' and /w/fleet/b", "at 'checkouts/a' and fleet/b"),
+            ("\"C:\\w\\fleet\\a\"", "\"fleet/a\""), ("fleet/a", "fleet/a"),
+        ])
+        func `a path starts at the folder of the packages, and what stands before it stays`(line: Swift.String, short: Swift.String) {
+            #expect(Reason.shortened(line) == short)
+        }
+    }
+
+    extension `Fleet.Sweep.Reason Tests` {
+        @Test func `an issue of a test that is not said to have failed stands alone`() {
+            let line = "/w/a b.swift:1: error: A.a : no"
+            #expect(Reason(log: line).text == "issues:\n\(line)")
+        }
+    }
 #endif

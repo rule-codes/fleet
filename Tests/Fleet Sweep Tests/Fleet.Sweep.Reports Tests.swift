@@ -232,4 +232,96 @@
             #expect(groups.excepted.map(\.name) == ["c"])
         }
     }
+
+    extension `Fleet.Sweep.Reports Tests` {
+        typealias Reports = Fleet.Sweep.Reports
+
+        @Test func `the interface line says what census said, or how it ended`() {
+            func line(_ status: Swift.Int, _ error: Swift.String) -> Sweep::Sweep.Check { Reports.interface(name: "a", owner: "stack", sha: sha, status: status, error: error) }
+            #expect(line(0, "a\nread 3 modules\n \n").detail == "read 3 modules")
+            #expect(line(0, "").detail == "the interface is read")
+            #expect(line(2, "a\nno compiler\n").detail == "no compiler")
+            #expect(line(2, "").detail == "census interface ended with 2")
+            #expect([line(0, "").state, line(2, "").state] == [.green, .notrun])
+        }
+
+        @Test func `the README command checks unless it writes, and reads an interface where there is one`() {
+            let slug = Fleet.Repository.Slug(owner: "stack", name: "a")
+            #expect(Reports.readme(rule: "rule", repository: slug, interface: nil) == ["rule", "codes", "readme", "--repository", "stack/a", "--check", "--json"])
+            #expect(Reports.readme(rule: "rule", repository: slug, interface: "i", checking: false) == ["rule", "codes", "readme", "--repository", "stack/a", "--interface", "i"])
+        }
+
+        @Test func `a README nothing can push stays owed, without its findings`() {
+            let held = Reports.readme(readme(#"{"package":"a","state":"red"}"#), without: "TOKEN")
+            #expect(held.check.state == .notrun)
+            #expect(held.check.detail == "the README is owed: TOKEN is not set, so nothing pushes to \(held.check.owner)")
+            #expect(held.findings == nil)
+        }
+
+        @Test func `counts a command leaves out are zero`() {
+            let bare = #"{"package":"A","state":"green"}"#
+            func detail(_ line: (Swift.String, Swift.String, Git.Object.ID, Swift.Int, Swift.String, Swift.String) -> Sweep::Sweep.Check) -> Swift.String {
+                line("a", "stack", sha, 0, bare, "").detail
+            }
+            #expect(detail { Reports.coverage(name: $0, owner: $1, sha: $2, status: $3, output: $4, error: $5) } == "0 of 0 functions never ran; 0 of 0 lines ran")
+            #expect(detail { Reports.conformances(name: $0, owner: $1, sha: $2, status: $3, output: $4, error: $5) } == "0 types: 0 possible and missing, 0 declared and inferred, 0 not asked")
+            #expect(detail { Reports.laws(name: $0, owner: $1, sha: $2, status: $3, output: $4, error: $5) } == "0 of 0 protocols have no law function; 0 of 0 law functions never ran")
+        }
+
+        @Test func `a package without a value type has no conformance to miss`() {
+            let line = Reports.conformances(name: "a", owner: "stack", sha: sha, status: 0, output: #"{"package":"A","state":"empty"}"#, error: "")
+            #expect(line.state == .empty)
+            #expect(line.detail == "no public value type")
+        }
+
+        @Test(arguments: [("", "ended with 2"), ("no Package.swift\n", "no Package.swift")])
+        func `a command without a package line did not run, for the reason it gives`(error: Swift.String, detail: Swift.String) {
+            for line in [
+                Reports.coverage(name: "a", owner: "stack", sha: sha, status: 2, output: "", error: error),
+                Reports.conformances(name: "a", owner: "stack", sha: sha, status: 2, output: "", error: error),
+                Reports.laws(name: "a", owner: "stack", sha: sha, status: 2, output: "", error: error),
+            ] {
+                #expect(line.state == .notrun)
+                #expect(line.detail.hasSuffix(detail))
+            }
+            #expect(Reports.notrun(name: "a", owner: "stack", sha: sha, detail: "why").detail == "why")
+        }
+
+        @Test func `the package line is the last whole one with a name and a known state`() {
+            let line = #"{"package":"A","state":"green","tests passed":false}"#
+            #expect(!Reports.passed("\(line)\n{\"state\":\"red\"}\n{broken", status: 1))
+            #expect(Reports.passed(#"{"package":"A","state":"green"}"#, status: 0))
+            #expect(!Reports.passed(#"{"package":"A","state":"green"}"#, status: 2))
+            #expect(!Reports.passed(#"{"package":"A","state":"notrun"}"#, status: 0))
+            #expect(!Reports.passed("no line", status: 0))
+        }
+
+        @Test func `a finding of the laws that cannot be read, or that names nothing, is passed over`() {
+            let output = """
+                {"never executed" broken
+                {"state":"never executed"}
+                {"protocol":"A.P","state":"without laws","file":"A.swift"}
+                {"law":"A.l()","state":"never executed","file":"B.swift"}
+                {"law":"A.m()","state":"executed","file":"B.swift"}
+                """
+            #expect(Reports.findings(in: output) == ["A.P (A.swift)", "A.l() (B.swift)"])
+        }
+
+        @Test func `a package that two others need, or that the plan does not hold, is counted once`() {
+            let nodes: [Fleet.Composition.Plan.Node] = [
+                .init(name: "a", kind: nil, files: 1, dependencies: ["b", "c"]), .init(name: "b", kind: nil, files: 1, dependencies: ["d"]),
+                .init(name: "c", kind: nil, files: 1, dependencies: ["d"]),
+            ]
+            #expect(Reports.tested(["a"], in: nodes) == ["a", "b", "c", "d"])
+        }
+    }
+
+    extension `Fleet.Sweep.Reports Tests` {
+        @Test func `tests that fail without a compile error where no function ran give the command's own reason`() {
+            let output = #"{"package":"A","state":"red","functions":0,"tests passed":false}"#
+            let line = Reports.coverage(name: "a", owner: "stack", sha: sha, status: 1, output: output, error: "")
+            #expect(line.state == .notrun)
+            #expect(line.detail == "rule codes coverage --json ended with 1")
+        }
+    }
 #endif

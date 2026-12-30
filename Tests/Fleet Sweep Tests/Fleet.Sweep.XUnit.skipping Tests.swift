@@ -34,4 +34,18 @@
             #expect(XUnit.skipping(in: Self.report, log: "Test Case 'Lib.testRuns' passed (0.1 seconds)") == Self.report)
         }
     }
+
+    extension `Fleet.Sweep.XUnit.skipping Tests` {
+        @Test func `a report that breaks off, or names a test without a class, is written on as it is`() {
+            let log = "Test Case 'free' skipped (0.1 seconds)"
+            let report = "<testcase classname=\"\" name=\"a\"></testcase><testcase classname=\"b\""
+            #expect(XUnit.skipping(in: report, log: log) == report)
+        }
+
+        @Test func `an element that ends itself gets no skip inside`() {
+            let report = "<testcase classname=\"M.A\" name=\"a\" /><testcase classname=\"M.A\" name=\"b\"></testcase>"
+            let log = "Test Case 'A.a' skipped (0.1 seconds)\nTest Case 'A.b' skipped (0.1 seconds)"
+            #expect(XUnit.skipping(in: report, log: log) == "<testcase classname=\"M.A\" name=\"a\" /><testcase classname=\"M.A\" name=\"b\"><skipped /></testcase>")
+        }
+    }
 #endif

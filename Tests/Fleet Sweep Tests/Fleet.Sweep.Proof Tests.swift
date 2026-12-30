@@ -83,4 +83,19 @@
             #expect(red.proved(by: nil) == red)
         }
     }
+
+    extension `Fleet.Sweep.Proof Tests` {
+        typealias Proof = Fleet.Sweep.Proof
+
+        @Test func `the numbers of a report add up at any size`() {
+            #expect(Proof(modules: [.init(tests: .max), .init(tests: 1, failed: .max)]) == .tests(ran: .max, passed: 0))
+            #expect(Proof(modules: [.init(tests: 3, skipped: .max), .init(skipped: 1)]) == .builds(because: "each of its 3 tests is skipped on this platform"))
+            #expect(Proof(modules: [.init(tests: -1)]) == nil)
+            #expect(Proof.tests(ran: .max, passed: .max) + .tests(ran: 1, passed: 1) == .tests(ran: .max, passed: .max))
+        }
+
+        @Test func `tests that could not be measured prove nothing, and say so`() {
+            #expect(Proof(counted: 2, skipped: 1, failed: 0, unmeasured: 1) == .builds(because: "none of its 2 tests ran and could be measured"))
+        }
+    }
 #endif

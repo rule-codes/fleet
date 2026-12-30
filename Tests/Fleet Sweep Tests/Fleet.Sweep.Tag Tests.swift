@@ -35,4 +35,22 @@
             #expect(Fleet.Sweep.Tag.held(in: "no answer") == [:])
         }
     }
+
+    extension `Fleet.Sweep.Tag Tests` {
+        @Test func `a line that names no tag or no commit is passed over`() {
+            let listing = "\(Self.a)\trefs/heads/main\nnone\trefs/tags/1.0.0\n\(Self.a)\n\(Self.b)\trefs/tags/0.1.0"
+            #expect(Fleet.Sweep.Tag.tags(in: listing) == [.init(name: "0.1.0", head: Self.b)])
+        }
+
+        @Test func `a tag object gives its commit whichever line comes first`() {
+            let lines = ["\(Self.b)\trefs/tags/1.0.0^{}", "\(Self.a)\trefs/tags/1.0.0"]
+            #expect(Fleet.Sweep.Tag.tags(in: lines.joined(separator: "\n")) == [.init(name: "1.0.0", head: Self.b)])
+        }
+
+        @Test func `readiness may stand under a name, and a tag without a commit holds none`() {
+            let row = #"{"repository": "a/b", "tag": {"name": "0.1.0", "head": "\#(Self.a)"}}"#
+            #expect(Fleet.Sweep.Tag.held(in: #"{"ready": [\#(row), {"repository": "a/c", "tag": {"name": "1", "head": "x"}}]}"#) == ["a/b": .init(name: "0.1.0", head: Self.a)])
+            #expect(Fleet.Sweep.Tag.held(in: "{}").isEmpty)
+        }
+    }
 #endif

@@ -30,7 +30,7 @@
 
         package static func writes(_ readme: Sweep::Sweep.Readme, output: Swift.String) -> Swift.Bool {
             guard readme.check.state == .red, let checked = Fleet.Sweep.Checks.objects(output).last else { return false }
-            return (Swift.Int(checked["README-HANDWRITTEN"]) ?? 0) == 0
+            return Fleet.Sweep.count(checked["README-HANDWRITTEN"]) == 0
         }
 
         package static func readme(_ readme: Sweep::Sweep.Readme, read interface: Sweep::Sweep.State) -> Sweep::Sweep.Readme {
@@ -76,10 +76,10 @@
             guard let (package, state) = package(in: output, status: status) else {
                 return line(name: name, owner: owner, sha: sha, state: .notrun, detail: why(error, "rule codes coverage --json", status))
             }
-            let functions = Swift.Int(package["functions"]) ?? 0
-            let never = Swift.Int(package["never executed"]) ?? 0
-            let lines = Swift.Int(package["lines"]) ?? 0
-            let executed = Swift.Int(package["lines executed"]) ?? 0
+            let functions = Fleet.Sweep.count(package["functions"])
+            let never = Fleet.Sweep.count(package["never executed"])
+            let lines = Fleet.Sweep.count(package["lines"])
+            let executed = Fleet.Sweep.count(package["lines executed"])
             if state == .red, functions == 0, Swift.Bool(package["tests passed"]) == false {
                 return line(name: name, owner: owner, sha: sha, state: .notrun, detail: Fleet.Sweep.Reason(log: error).error ?? why(error, "rule codes coverage --json", status))
             }
@@ -102,10 +102,10 @@
             guard let (package, state) = package(in: output, status: status) else {
                 return line(name: name, owner: owner, sha: sha, state: .notrun, detail: why(error, "rule codes conformances --json", status))
             }
-            let types = Swift.Int(package["types"]) ?? 0
-            let missing = Swift.Int(package["possible and missing"]) ?? 0
-            let redundant = Swift.Int(package["declared and inferred"]) ?? 0
-            let unknown = Swift.Int(package["unknown"]) ?? 0
+            let types = Fleet.Sweep.count(package["types"])
+            let missing = Fleet.Sweep.count(package["possible and missing"])
+            let redundant = Fleet.Sweep.count(package["declared and inferred"])
+            let unknown = Fleet.Sweep.count(package["unknown"])
             let detail =
                 state == .empty
                 ? "no public value type"
@@ -125,16 +125,16 @@
             guard let (package, state) = package(in: output, status: status) else {
                 return line(name: name, owner: owner, sha: sha, state: .notrun, detail: why(error, "rule codes laws --json", status))
             }
-            let never = Swift.Int(package["never executed"]) ?? 0
+            let never = Fleet.Sweep.count(package["never executed"])
             guard passed || never == 0 else {
                 return line(name: name, owner: owner, sha: sha, state: .notrun, detail: "the tests failed, so which laws they run is not known")
             }
             guard state != .empty else {
                 return line(name: name, owner: owner, sha: sha, state: state, detail: "no public protocol that others can conform to")
             }
-            let lawless = Swift.Int(package["without laws"]) ?? 0
+            let lawless = Fleet.Sweep.count(package["without laws"])
             let counts =
-                "\(lawless) of \(Swift.Int(package["protocols"]) ?? 0) protocols have no law function; \(never) of \(Swift.Int(package["laws"]) ?? 0) law functions never ran"
+                "\(lawless) of \(Fleet.Sweep.count(package["protocols"])) protocols have no law function; \(never) of \(Fleet.Sweep.count(package["laws"])) law functions never ran"
             return line(name: name, owner: owner, sha: sha, state: state, detail: listed(findings(in: output), after: counts, by: ", "), limit: 1000)
         }
 
@@ -143,7 +143,7 @@
             guard status <= 1, let total = said.last, let state = Sweep::Sweep.State(rawValue: Swift.String(total["state"])), [.green, .red].contains(state) else {
                 return line(name: name, owner: owner, sha: sha, state: .notrun, detail: why(error, "rule codes standard --json", status))
             }
-            func count(_ key: Swift.String) -> Swift.Int { Swift.Int(total[key]) ?? 0 }
+            func count(_ key: Swift.String) -> Swift.Int { Fleet.Sweep.count(total[key]) }
             let counts =
                 "\(Swift.String(total["document"])): \(count("clauses")) parts, \(count("shown")) shown, \(count("left out")) left out, \(count("not done yet")) not done yet"
             let found = said.map { Swift.String($0["finding"]) }.filter { !$0.isEmpty }
@@ -175,7 +175,7 @@
         }
 
         package static func passed(_ output: Swift.String, status: Swift.Int) -> Swift.Bool {
-            package(in: output, status: status).map { Swift.Bool($0.0["tests passed"]) != false } ?? false
+            package(in: output, status: status).map { Swift.Bool($0.0["tests passed"]) != false } == true
         }
 
         package static func tested(_ names: [Swift.String], in nodes: [Fleet.Composition.Plan.Node]) -> Swift.Set<Swift.String> {
@@ -212,7 +212,7 @@
         }
 
         static func line(name: Swift.String, owner: Swift.String, sha: Git.Object.ID, state: Sweep::Sweep.State, detail: Swift.String, limit: Swift.Int = 300) -> Sweep::Sweep.Check {
-            .init(name: name, owner: owner, sha: sha, state: state, detail: Swift.String(detail.prefix(limit)))
+            .init(name: name, owner: owner, sha: sha, state: state, detail: Swift.String(Fleet.Sweep.first(limit, of: detail)))
         }
 
         static func last(_ text: Swift.String) -> Swift.String {

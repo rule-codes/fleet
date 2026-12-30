@@ -41,7 +41,7 @@
             guard let document = Swift.String(read["document"] as JSON?) else {
                 throw .configuration("\(Self.file) names no document, such as \"RFC 4180\"")
             }
-            for (key, _) in read.object ?? [] where !["document", "list", "shown", "left out"].contains(key) {
+            if let key = read.object?.first(where: { !["document", "list", "shown", "left out"].contains($0.key) })?.key {
                 throw .configuration("\(Self.file) has a key that is not read: \(key)")
             }
             var list: [Clause] = []

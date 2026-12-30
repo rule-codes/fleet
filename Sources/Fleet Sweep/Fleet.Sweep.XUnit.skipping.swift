@@ -14,12 +14,14 @@
             for test in tests(in: [report]) { classes[bare(test), default: []].insert(test) }
             var written = ""
             var rest = report[...]
-            while let start = rest.firstRange(of: "<testcase")?.lowerBound, let end = rest[start...].firstIndex(of: ">") {
-                let element = rest[start..<end]
+            while let start = rest.firstRange(of: "<testcase") {
+                let tail = rest[start.lowerBound...]
+                guard let end = tail.firstIndex(of: ">") else { break }
+                let element = tail[..<end]
                 let test = "\(plain(attribute("classname", in: element)))/\(plain(attribute("name", in: element)))"
-                written += rest[...end]
+                written += rest[..<start.lowerBound] + element + ">"
                 if skipped.contains(test) || (skipped.contains(bare(test)) && classes[bare(test)]?.count == 1), !element.hasSuffix("/") { written += "<skipped />" }
-                rest = rest[rest.index(after: end)...]
+                rest = tail[tail.index(after: end)...]
             }
             return written + rest
         }

@@ -28,6 +28,13 @@
     "writer": 9977
   },
   {
+    "place": "Sources/Fleet Standard/Fleet.Standard.Text.swift match unseen",
+    "digest": "7159e338233f03c8-7cd49e1424798b76",
+    "claim": "safe",
+    "reason": "wholeMatch(of:) takes every text and returns nil where nothing matches; it can only fail in a closure of the pattern. match is not public to other packages, and its four callers, heading, listed and rule here and issue of Fleet.Standard.Omission, each hand over a literal pattern that has no closure.",
+    "writer": 10103
+  },
+  {
     "place": "Sources/Rule Linter Rule Manifest/Manifest.swift Manifest.isUpstream call",
     "digest": "8bc89ee7a42fe4ee",
     "claim": "unnoticeable",

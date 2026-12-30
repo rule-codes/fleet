@@ -101,4 +101,44 @@
             #expect(Fleet.Sweep.Reason(log: log).failed.isEmpty)
         }
     }
+
+    extension `Fleet.Sweep.Unpassed Tests` {
+        @Test func `a test that no line explains says only that it did not end`() {
+            #expect(Unpassed.tests(log: "Test Case 'A.a' started at x") == [.init(test: "A/a", outcome: .failed, reason: "it did not end")])
+        }
+
+        @Test func `a failure without a message has the text beneath it, an empty one has none`() {
+            let report = """
+                <testcase classname="A" name="a"><failure>it is &lt;off</failure></testcase>
+                <testcase classname="A" name="b"><failure /></testcase>
+                <testcase classname="A" name="c"><failure>cut
+                """
+            let found = Unpassed.tests(log: "", reports: [report])
+            #expect(found.map(\.reason) == ["it is <off", nil, "cut"])
+            #expect(Fleet.Sweep.XUnit.failures(in: [report]).map(\.message) == ["it is <off", "", "cut"])
+        }
+
+        @Test(
+            arguments: [
+                ("/a.swift:1: A: b.c : Test skipped - why", ("b.c", "why")), ("a.c : Test skipped", nil), ("/a.swift:1: error: A.a", nil),
+                ("/a.swift:1: error: A.a : no : way", ("A.a", "no : way")), ("plain", nil),
+            ] as [(Swift.String, (Swift.String, Swift.String)?)]
+        )
+        func `a line that explains a test has the test between its last colon and the reason`(line: Swift.String, said: (Swift.String, Swift.String)?) {
+            let statement = Unpassed.statement(line)
+            #expect(statement?.name == said?.0)
+            #expect(statement?.text == said?.1)
+        }
+
+        @Test func `a test is written with its class, and its module where one alone lists it`() {
+            #expect(Unpassed.canonical("free", among: []) == "free")
+            #expect(Unpassed.canonical("A.a", among: ["M.A/a", "M.B/a"]) == "M.A/a")
+            #expect(Unpassed.canonical("A.a", among: ["M.A/a", "N.A/a"]) == "A/a")
+            #expect(Unpassed.canonical("-[M.A a]", among: []) == "M.A/a")
+        }
+
+        @Test func `a reason is cut at its limit`() {
+            #expect(Unpassed.reason(Swift.String(repeating: "a", count: 400))?.count == 300)
+        }
+    }
 #endif

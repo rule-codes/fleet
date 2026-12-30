@@ -23,11 +23,11 @@
             self.init(name: Swift.String(json["name"]))
             guard !name.isEmpty else { return nil }
             key = Swift.String(json["key"])
-            inputs = (json["inputs"].array ?? []).map { Swift.String($0) }
-            passed = Swift.Bool(json["passed"]) ?? false
-            failed = Swift.Set((json["failed"].array ?? []).map { Swift.String($0) })
-            unstable = Swift.Set((json["unstable"].array ?? []).map { Swift.String($0) })
-            outages = Swift.Int(json["outages"]) ?? 0
+            inputs = Fleet.Sweep.items(json["inputs"]).map { Swift.String($0) }
+            passed = Swift.Bool(json["passed"]) == true
+            failed = Swift.Set(Fleet.Sweep.items(json["failed"]).map { Swift.String($0) })
+            unstable = Swift.Set(Fleet.Sweep.items(json["unstable"]).map { Swift.String($0) })
+            outages = Fleet.Sweep.count(json["outages"])
         }
 
         var json: JSON {

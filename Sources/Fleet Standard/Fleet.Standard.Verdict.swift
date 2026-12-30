@@ -1,4 +1,5 @@
 #if Command
+    internal import Cardinal
     internal import Product_Macro
     package import Fleet
 
@@ -17,7 +18,10 @@
 
         package var later: Swift.Int { omitted[.later] ?? 0 }
 
-        package var leftOut: Swift.Int { omitted.values.reduce(0, +) - later }
+        package var leftOut: Swift.Int {
+            let left = omitted.filter { $0.key != .later }.values
+            return Swift.Int(clamping: left.reduce(Cardinal.zero) { $0.add.saturating(Cardinal(UInt(clamping: $1))) }.underlying)
+        }
 
         package init(_ standard: Fleet.Standard, text: Swift.String?, evidence: Fleet.Standard.Evidence) {
             let clauses = standard.clauses(in: text)
@@ -35,20 +39,20 @@
                 if found.isEmpty { shown.formUnion(entry.clauses) }
                 findings += found
             }
-            var omitted: [Fleet.Standard.Reason: Swift.Int] = [:]
+            var omitted: [Fleet.Standard.Reason: [Fleet.Standard.Clause.ID]] = [:]
             for entry in standard.omissions {
                 for id in entry.clauses {
                     if let finding = Self.finding(entry, id, evidence) {
                         findings.append(finding)
                     } else if let reason = entry.known, known.contains(id) {
-                        omitted[reason, default: 0] += 1
+                        omitted[reason, default: []].append(id)
                     }
                 }
             }
             self.init(
                 clauses: clauses.count,
                 shown: shown.intersection(known).count,
-                omitted: omitted,
+                omitted: omitted.mapValues(\.count),
                 findings: findings + clauses.filter { !stated.contains($0.id) }.map(Fleet.Standard.Finding.open)
             )
         }

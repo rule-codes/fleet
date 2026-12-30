@@ -50,4 +50,21 @@
             #expect(throws: Fleet.Error.self) { try Fleet.Standard(parsing: text) }
         }
     }
+
+    extension `Fleet.Standard Tests` {
+        @Test
+        func `what a file leaves unsaid is read as nothing`() throws(Fleet.Error) {
+            let standard = try Fleet.Standard(
+                parsing: #"{"document": "RFC 1", "shown": [{"clauses": ["section 1"]}], "left out": [{"clauses": ["section 2"], "reason": "no wish", "why": "a"}, {"clauses": ["section 3"]}]}"#
+            )
+            #expect(standard.shown == [.init(clauses: [.section("1")], code: [], tests: [])])
+            #expect(standard.omissions == [.init(clauses: [.section("2")], reason: "no wish"), .init(clauses: [.section("3")], reason: "")])
+            #expect(standard.omissions.map(\.isExplained) == [false, false])
+        }
+
+        @Test(arguments: ["2.1", "part 2", "section 2 3", ""])
+        func `a clause is a section or a rule with one name`(text: Swift.String) {
+            #expect(Fleet.Standard.Clause.ID(text) == nil)
+        }
+    }
 #endif

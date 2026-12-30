@@ -158,4 +158,81 @@
             #expect(XUnit.report(ofXCTest: log, listed: two) == nil)
         }
     }
+
+    extension `Fleet.Sweep.XUnit.report Tests` {
+        @Test(arguments: [("0.5", 1), ("0.4", 0), ("1e30", 0), ("inf", 0), ("nan", 0), ("a", 0)])
+        func `a time counts in whole seconds, and one that is no such number does not`(time: Swift.String, longest: Swift.Int) {
+            #expect(XUnit(reports: ["<testcase classname=\"A.B\" name=\"a\" time=\"\(time)\">"]).modules == ["A": .init(tests: 1, longest: longest)])
+        }
+
+        @Test func `modules can be given, and are none by default`() {
+            #expect(XUnit().modules.isEmpty)
+            #expect(XUnit(modules: ["A": .init(tests: 1)]).modules == ["A": .init(tests: 1)])
+        }
+
+        @Test func `a report that breaks off is read as far as it goes`() {
+            var seen: [[Swift.String]] = []
+            XUnit.elements(in: "a<b c=\"d>e<f g=\"h") { seen.append([Swift.String($0), Swift.String($1)]) }
+            #expect(seen == [["<b c=\"d", "e<f g=\"h"], ["<f g=\"h", ""]])
+            #expect(XUnit.attribute("g", in: "<f g=\"h") == "h")
+        }
+
+        @Test func `a reference is read once, and an unknown one stays`() {
+            #expect(XUnit.plain("&amp;lt; &lt;a&gt; &quot;&apos;&#10;&amp; &b; &") == "&lt; <a> \"' & &b; &")
+            #expect(XUnit.escaped("a<b>&\"\n") == "a&lt;b&gt;&amp;&quot;&#10;")
+        }
+
+        @Test func `an event of another kind, of an unknown test or out of order adds nothing`() throws {
+            let suite = #"{"kind":"test","payload":{"id":"A.Suite","kind":"suite","name":"Suite"},"version":0}"#
+            let events =
+                [suite, Self.test("a()", in: "A.Suite"), Self.event("issueRecorded", "a()", in: "A.Suite", at: 0), Self.event("testStarted", "gone()", in: "A.Suite", at: 1)]
+                + [
+                    Self.event("testStarted", "a()", in: "A.Suite", at: 1), Self.event("testCaseStarted", "a()", in: "A.Suite", at: 1), Self.event("testEnded", "a()", in: "A.Suite", at: 2),
+                    Self.ended,
+                ]
+            let report = try #require(XUnit.report(of: events.joined(separator: "\n")))
+            #expect(XUnit.outcomes(in: [report]) == ["A.Suite/a()": true])
+        }
+
+        @Test(arguments: ["{broken", #"{"kind":"test","payload":{"id":"A.Suite/a()/T.swift:3:4","kind":"function","name":"b()"},"version":0}"#])
+        func `events that cannot be read give no report`(line: Swift.String) {
+            #expect(XUnit.report(of: line) == nil)
+        }
+
+        @Test func `a test that only ended was not run, and a skip or an issue without a word says none`() throws {
+            let lines = [
+                Self.test("a()", in: "A.Suite"), Self.test("b()", in: "A.Suite"), Self.test("c()", in: "A.Suite"), Self.event("testEnded", "a()", in: "A.Suite", at: 1),
+                Self.event("testSkipped", "b()", in: "A.Suite", at: 1), Self.event("testStarted", "c()", in: "A.Suite", at: 1),
+                Self.event("issueRecorded", "c()", in: "A.Suite", at: 1), Self.event("testEnded", "c()", in: "A.Suite", at: 1), Self.ended,
+            ]
+            let report = try #require(XUnit.report(of: lines.joined(separator: "\n")))
+            #expect(XUnit.tests(in: [report]) == ["A.Suite/b()", "A.Suite/c()"])
+            #expect(XUnit(reports: [report]).modules == ["A": .init(tests: 2, failed: 1, skipped: 1)])
+        }
+
+        @Test func `a log of XCTest gives each listed test its first reason, and one that did not end a failure`() throws {
+            let log = """
+                /a.swift:1: error: A.a : first & only
+                /a.swift:2: error: A.a : second
+                Test Case 'A.a' started at x
+                Test Case 'A.a' failed (0.1 seconds)
+                Test Case 'A.b' started at x
+                Test Case 'A.b' failed (0.1 seconds)
+                Test Case 'A.c' started at x
+                Test Case 'A.d' started at x
+                Test Case 'A.d' passed (0.1 seconds)
+                Test Case 'free' started at x
+                Test Case 'free' passed (0.1 seconds)
+                Test Case 'A.unlisted' started at x
+                """
+            let report = try #require(XUnit.report(ofXCTest: log, listed: ["M.A/a", "M.A/b", "M.A/c", "M.A/d", "free"]))
+            #expect(
+                XUnit.failures(in: [report]).map { [$0.suite, $0.name, $0.message] } == [
+                    ["M.A", "a", "first & only"], ["M.A", "b", "XCTest reports that it failed"], ["M.A", "c", "it did not end"],
+                ]
+            )
+            #expect(XUnit.outcomes(in: [report]) == ["M.A/a": false, "M.A/b": false, "M.A/c": false, "M.A/d": true])
+            #expect(XUnit.report(ofXCTest: log, listed: []) == nil)
+        }
+    }
 #endif

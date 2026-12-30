@@ -20,19 +20,19 @@
                     Self.elements(in: report) { element, _ in
                         if element.hasPrefix("<testcase") {
                             isFailed = false
-                            let module = key(Self.plain(Self.attribute("classname", in: element))[...])
+                            let module = key(Swift.Substring(Self.plain(Self.attribute("classname", in: element))))
                             var entry = modules[module] ?? .init()
-                            entry.tests += 1
-                            if let time = Swift.Double(Self.attribute("time", in: element)) {
-                                entry.longest = Swift.max(entry.longest, Swift.Int(time + 0.5))
+                            entry.add(\.tests)
+                            if let time = Swift.Double(Self.attribute("time", in: element)), let seconds = Swift.Int(exactly: time.rounded()) {
+                                entry.longest = Swift.max(entry.longest, seconds)
                             }
                             modules[module] = entry
                             current = module
                         } else if element.hasPrefix("<failure") || element.hasPrefix("<error"), let module = current, !isFailed {
                             isFailed = true
-                            modules[module]?.failed += 1
+                            modules[module]?.add(\.failed)
                         } else if element.hasPrefix("<skipped"), let module = current {
-                            modules[module]?.skipped += 1
+                            modules[module]?.add(\.skipped)
                         }
                     }
                 }
@@ -76,16 +76,19 @@
             var rest = report[...]
             while let open = rest.firstIndex(of: "<") {
                 let tag = rest[open...]
-                let end = tag.firstIndex(of: ">") ?? tag.endIndex
-                each(tag[..<end], end < tag.endIndex ? tag[tag.index(after: end)...] : tag[tag.endIndex...])
-                rest = tag[tag.index(after: tag.startIndex)...]
+                if let end = tag.firstIndex(of: ">") {
+                    each(tag[..<end], tag[tag.index(after: end)...])
+                } else {
+                    each(tag, "")
+                }
+                rest = tag.dropFirst()
             }
         }
 
         static func attribute(_ name: Swift.String, in element: Swift.Substring) -> Swift.Substring {
             guard let range = element.firstRange(of: " \(name)=\"") else { return "" }
             let value = element[range.upperBound...]
-            return value[..<(value.firstIndex(of: "\"") ?? value.endIndex)]
+            return value.prefix { $0 != "\"" }
         }
     }
 #endif

@@ -1,4 +1,5 @@
 #if Command
+    internal import Cardinal
     internal import Product_Macro
     package import Fleet
 
@@ -20,15 +21,16 @@
         package static func plain(_ name: Swift.String) -> Swift.String { name.filter { $0 != "`" } }
 
         package static func function(_ demangled: Swift.String) -> Swift.String {
-            var text = plain(demangled)[...]
-            if let inside = text.ranges(of: " in ").last { text = text[inside.upperBound...] }
+            var text = Swift.Substring(plain(demangled))
+            while let inside = text.firstRange(of: " in ") { text = text[inside.upperBound...] }
             if let initial = text.firstRange(of: "initialization expression of ") { text = text[initial.upperBound...] }
             var name = ""
-            var depth = 0
+            var opened = Cardinal.zero
+            var closed = Cardinal.zero
             for character in text.prefix(while: { $0 != "(" }) {
-                if character == "<" { depth += 1 }
-                if depth == 0 { name.append(character) }
-                if character == ">" { depth -= 1 }
+                if character == "<" { opened = opened.add.saturating(.one) }
+                if opened == closed { name.append(character) }
+                if character == ">" { closed = closed.add.saturating(.one) }
             }
             let head = name.split(separator: " ").last.map(Swift.String.init) ?? name
             return head + text.drop { $0 != "(" }
@@ -44,7 +46,8 @@
             let test = Self.plain(test)
             return tests.filter { id in
                 let plain = Self.plain(id)
-                let name = plain.hasSuffix(")") ? Swift.String(plain[..<(plain.lastIndex(of: "(") ?? plain.endIndex)]) : plain
+                var name = Swift.Substring(plain)
+                if plain.hasSuffix(")"), let open = plain.lastIndex(of: "(") { name = plain[..<open] }
                 return name == test || name.hasSuffix("/" + test) || name.hasSuffix("." + test)
             }
         }
@@ -54,8 +57,8 @@
         }
 
         package func isRun(_ code: Swift.String, by shown: Fleet.Standard.Shown) -> Swift.Bool {
-            let counts = (executed[shown] ?? [:]).filter { Self.holds($0.key, Self.plain(code)) }.map(\.value)
-            return counts.isEmpty || counts.contains { $0 > 0 }
+            let counts = executed[shown]?.filter { Self.holds($0.key, Self.plain(code)) }
+            return counts?.isEmpty != false || counts?.values.contains { $0 > 0 } == true
         }
     }
 #endif

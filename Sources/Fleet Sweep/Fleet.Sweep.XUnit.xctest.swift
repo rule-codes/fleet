@@ -25,7 +25,7 @@
                     }
                     running.insert(key)
 
-                case .passed:
+                case .passed, .issue:
                     running.remove(key)
 
                 case .skipped:
@@ -35,19 +35,16 @@
                 case .failed:
                     running.remove(key)
                     within[key] = "<failure message=\"\(escaped(said[test.name] ?? "XCTest reports that it failed"))\" />"
-
-                case .issue:
-                    break
                 }
             }
             for key in running {
                 within[key] = "<failure message=\"it did not end\" />"
             }
             let cases = order.compactMap { key -> Swift.String? in
-                guard let slash = key.lastIndex(of: "/") else { return nil }
+                guard let slash = key.lastIndex(of: "/"), let within = within[key] else { return nil }
                 let suite = escaped(Swift.String(key[..<slash]))
                 let name = escaped(Swift.String(key[key.index(after: slash)...]))
-                return "<testcase classname=\"\(suite)\" name=\"\(name)\">\(within[key] ?? "")</testcase>"
+                return "<testcase classname=\"\(suite)\" name=\"\(name)\">\(within)</testcase>"
             }
             return cases.isEmpty ? nil : "<testsuites><testsuite>\n\(cases.joined(separator: "\n"))\n</testsuite></testsuites>\n"
         }

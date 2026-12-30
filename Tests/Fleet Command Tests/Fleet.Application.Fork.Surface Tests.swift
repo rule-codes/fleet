@@ -66,6 +66,42 @@
                 #expect(gaps.map { Swift.String($0["symbol"]) } == ["Newer", "Old"])
             }
 
+            @Test(.hang)
+            func `what a re-exported type's module declares in an extension is not missing, and what it declares nowhere is`() async throws {
+                typealias Repository = Fleet.Application.Fork.Oracle.Test
+                let anchor = try File.Path.Temporary.deterministic(prefix: "rule-fork-surface-tests", key: "", suffix: "")
+                let root = File.Directory(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-fork-surface-reexport-"))
+                defer { try? root.delete.recursive() }
+                let (upstream, checkout) = ("\(root.path)/upstream", "\(root.path)/fork")
+                let written = "public struct S {\n    public func kept() {}\n    public func moved() {}\n    public func lost() {}\n}\n"
+                let split = "public struct S {\n    public func kept() {}\n}\nextension S {\n    public func moved() {}\n}\n"
+                for (side, source) in [(upstream, written), (checkout, split)] {
+                    let dependency = "\(side)-dependency/a"
+                    try Fleet.Application.Compose.make("\(dependency)/Sources/A")
+                    try Fleet.Application.Compose.write(
+                        "// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: \"a\", "
+                            + "products: [.library(name: \"A\", targets: [\"A\"])], targets: [.target(name: \"A\")])\n",
+                        at: "\(dependency)/Package.swift"
+                    )
+                    try Fleet.Application.Compose.write(source, at: "\(dependency)/Sources/A/A.swift")
+                    try Fleet.Application.Compose.make("\(side)/Sources/M")
+                    try Fleet.Application.Compose.write(
+                        "// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: \"m\", "
+                            + "products: [.library(name: \"M\", targets: [\"M\"])], dependencies: [.package(path: \"\(dependency)\")], "
+                            + "targets: [.target(name: \"M\", dependencies: [.product(name: \"A\", package: \"a\")])])\n",
+                        at: "\(side)/Package.swift"
+                    )
+                    try Fleet.Application.Compose.write("@_exported import struct A.S\n", at: "\(side)/Sources/M/M.swift")
+                    for arguments in Repository.commits { try Repository.git(arguments, at: side) }
+                }
+                let inventory = try Fleet.Application.Fork.Pins.Test.stated(upstream, of: checkout, in: "\(root.path)")
+                let checked = try await Fleet.Application.Fork.Surface(work: "\(root.path)/work", inventory: inventory).check(checkout)
+                let gaps = try checked.lines.split(separator: "\n").map { try JSON.parse(Swift.String($0)) }
+                #expect(checked.failed)
+                #expect(gaps.map { Swift.String($0["symbol"]) } == ["S.lost()"])
+                #expect(gaps.map { Swift.String($0["module"]) } == ["M"])
+            }
+
             @Test
             func `the module map of a C target at the package's root is found`() throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-fork-surface-tests", key: "", suffix: "")

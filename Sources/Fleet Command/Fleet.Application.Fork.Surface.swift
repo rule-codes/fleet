@@ -40,7 +40,9 @@
                     symbols, no synthesized members); the fork is built from a package of links in the work \
                     directory, so nothing in its checkout is written. Of a package with executable targets only what a \
                     user can import is built: its executables, build plugins and tests are left out. A graph holds what a module declares and what \
-                    it re-exports. Symbols are matched by the compiler's identifier, which holds the module, the \
+                    it re-exports; of a re-exported type the compiler lists only the members written in its body, so \
+                    those that the type's own module declares in extensions are read from that module's graph. \
+                    Symbols are matched by the compiler's identifier, which holds the module, the \
                     names and a function's types. A gap is an upstream symbol the fork lacks (missing); one it \
                     declares with another access, declaration or extension requirement, in another module, or \
                     deprecated, obsoleted, unavailable or renamed otherwise (different); an upstream conformance, inheritance or default implementation the fork \
@@ -463,10 +465,10 @@
             let includes = products.flatMap { ["-I", $0] } + Self.clang(of: directory, build: build, targets: targets)
             let importable = Swift.Set(products.flatMap { Self.entries(of: $0) })
             let sdk = try await Self.sdk(in: File.Directory(try Fleet.Application.Compose.path(directory)), logs: logs)
-            for module in (modules ?? .init(dumped.map(\.module))).sorted() where importable.contains("\(module).swiftmodule") {
+            func extract(_ module: Swift.String, into output: Swift.String) async throws(Fleet::Fleet.Error) {
                 let log = "\(logs)/\(name)-spi-\(module).log"
                 let run = try await Fleet.Application.Compose().swift(
-                    Self.extract + ["-module-name", module, "-output-dir", written] + sdk + includes,
+                    Self.extract + ["-module-name", module, "-output-dir", output] + sdk + includes,
                     in: File.Directory(try Fleet.Application.Compose.path(directory)),
                     log: log,
                     timeout: .seconds(600)
@@ -476,8 +478,21 @@
                     throw .process("the compiler wrote no SPI symbol graph of the \(name)'s \(module) (\(cause)); see \(log)")
                 }
             }
+            let own = (modules ?? .init(dumped.map(\.module))).filter { importable.contains("\($0).swiftmodule") }
+            for module in own.sorted() {
+                try await extract(module, into: written)
+            }
             let extracted = try await Self.read(written)
             if modules != nil { dumped = Fleet::Fleet.Fork.Surface.open(of: extracted) }
+            let homes = Fleet::Fleet.Fork.Surface.homes(of: dumped).filter { importable.contains("\($0).swiftmodule") }
+            let others = "\(logs)/\(name)-homes"
+            try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in try Fleet.Application.Compose.make(others) }
+            for module in homes.subtracting(own).sorted() {
+                try await extract(module, into: others)
+            }
+            let read = try await Self.read(others)
+            let found = (extracted + read).filter { homes.contains($0.module) }
+            dumped = Fleet::Fleet.Fork.Surface.completed(dumped, from: Fleet::Fleet.Fork.Surface.open(of: found))
             return dumped + Fleet::Fleet.Fork.Surface.spi(of: extracted, on: side)
         }
 

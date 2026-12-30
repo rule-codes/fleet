@@ -28,7 +28,7 @@
                 if callee == "Package", let modes = node.arguments.first(where: { $0.label?.text == "swiftLanguageModes" }) {
                     languageModeSix = modes.expression.trimmedDescription.contains(".v6")
                 }
-                if ["target", "executableTarget", "testTarget"].contains(callee ?? ""),
+                if ["target", "executableTarget", "testTarget"].contains(callee),
                     let name = node.arguments.first(where: { $0.label?.text == "name" })?.expression
                         .as(StringLiteralExprSyntax.self)?.segments.trimmedDescription,
                     let swiftSettings = node.arguments.first(where: { $0.label?.text == "swiftSettings" })

@@ -29,7 +29,7 @@
                     node.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "package",
                     let traits = node.arguments.first(where: { $0.label?.text == "traits" })
                 else { return .visitChildren }
-                let address = node.arguments.first { ["url", "path"].contains($0.label?.text ?? "") }
+                let address = node.arguments.first { ["url", "path"].contains($0.label?.text) }
                 let package =
                     address.flatMap { literal($0.expression) }?.split(separator: "/").last
                     .map { Swift::String($0.hasSuffix(".git") ? $0.dropLast(4) : $0[...]) } ?? "a package"

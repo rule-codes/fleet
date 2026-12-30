@@ -39,6 +39,37 @@
                 )
                 #expect(observation.applicability == .inapplicable)
             }
+
+            @Test
+            func `the attribute is flagged on every declaration, and a call to the actor is not`() {
+                let observation = Lint.Rule.`main actor in root`.observation(
+                    """
+                    @MainActor func a() {}
+                    let b = MainActor.shared
+                    func c() async { await MainActor.run {} }
+                    struct D { @MainActor var e: Int }
+                    """,
+                    at: "Sources/Census/A.swift"
+                )
+                #expect(observation.applicability == .applicable)
+                #expect(
+                    observation.findings.differing(from: [
+                        (1, "`Census` writes `@MainActor`"),
+                        (4, "`Census` writes `@MainActor`"),
+                    ]) == []
+                )
+            }
+
+            @Test
+            func `the main actor in a test is not measured`() {
+                let observation = Lint.Rule.`main actor in root`.observation(
+                    """
+                    @MainActor func a() {}
+                    """,
+                    at: "Tests/Census Tests/A.swift"
+                )
+                #expect(observation.applicability == .inapplicable)
+            }
         }
     }
 #endif

@@ -62,7 +62,7 @@
                     }
                 guard let declared, let clause = declared.clause else { return .visitChildren }
                 for inherited in clause.inheritedTypes {
-                    let written = inherited.type.trimmedDescription.split(separator: " ").last.map(Swift::String.init) ?? ""
+                    let written = inherited.type.trimmedDescription.split(separator: " ").suffix(1).joined()
                     guard unqualified(written) == protocolName else { continue }
                     found.append(Finding(contract: declared.name, position: inherited.positionAfterSkippingLeadingTrivia))
                 }
@@ -80,7 +80,7 @@
 
         private static func type(built call: FunctionCallExprSyntax) -> Swift::String? {
             var callee = unqualified(call.calledExpression.trimmedDescription)
-            if callee.hasSuffix(".init") { callee.removeLast(".init".count) }
+            if callee.hasSuffix(".init") { callee = Swift::String(callee.dropLast(".init".count)) }
             guard callee == "Self" || callee == "self" || callee.isEmpty else { return callee }
             var current = Syntax(call).parent
             while let node = current {
@@ -97,7 +97,7 @@
 
         private static func unqualified(_ spelled: Swift::String) -> Swift::String {
             spelled.split(separator: ".", omittingEmptySubsequences: false)
-                .map { component in component.split(separator: ":").last.map(Swift::String.init) ?? "" }
+                .map { component in component.split(separator: ":").suffix(1).joined() }
                 .joined(separator: ".")
         }
     }

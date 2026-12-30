@@ -55,6 +55,70 @@
                 #expect(findings.count == 1)
                 #expect(findings.first?.message.contains("`Census Words` does not enable") == true)
             }
+
+            @Test
+            func `each target lacks the settings that no line gives it`() {
+                let observation = Lint.Rule.`product isolation`.observation(
+                    """
+                    let package = Package(name: "census", targets: [
+                     .target(name: "Census", swiftSettings: [.enableUpcomingFeature(name), .defaultIsolation(MainActor.self), .enableExperimentalFeature("InferIsolatedConformances")]),
+                     .target(name: "Census App", swiftSettings: [.defaultIsolation(MainActor.self)]),
+                     .executableTarget(name: "census", swiftSettings: [.enableUpcomingFeature("NonisolatedNonsendingByDefault")]),
+                     .macro(name: "Census Macros"),
+                     .testTarget(name: name, swiftSettings: []),
+                     make()(),
+                    ])
+                    for target in others { target.swiftSettings = [.enableUpcomingFeature("NonisolatedNonsendingByDefault")] }
+                    for target in package.targets where target.name == "Census" { target.swiftSettings = [.enableUpcomingFeature("InferIsolatedConformances")] }
+                    """,
+                    at: "Package.swift"
+                )
+                #expect(observation.applicability == .applicable)
+                #expect(
+                    observation.findings.differing(from: [
+                        (1, "The package does not state `swiftLanguageModes: [.v6]`"),
+                        (2, "`Census` is not an app leaf's UI target and is under default MainActor isolation"),
+                        (2, "`Census` does not enable `NonisolatedNonsendingByDefault`"),
+                        (3, "`Census App` is not an app leaf's UI target and is under default MainActor isolation"),
+                        (3, "`Census App` does not enable `NonisolatedNonsendingByDefault` or `InferIsolatedConformances`"),
+                        (4, "`census` does not enable `InferIsolatedConformances`"),
+                    ]) == []
+                )
+            }
+
+            @Test
+            func `the main actor is allowed on the app of a leaf and its tests, and a loop over the targets counts`() {
+                let observation = Lint.Rule.`product isolation`.observation(
+                    """
+                    let package = Package(name: "census-app", targets: [
+                     .target(name: "Census App", swiftSettings: [.defaultIsolation(MainActor.self)]),
+                     .testTarget(name: "Census App Tests", swiftSettings: [.defaultIsolation(MainActor.self)]),
+                     .testTarget(name: "Tests", swiftSettings: [.defaultIsolation(MainActor.self)]),
+                    ], swiftLanguageModes: [.v5])
+                    for target in package.targets where ![.macro].contains(target.type) { target.swiftSettings = [.enableUpcomingFeature("NonisolatedNonsendingByDefault"), .enableUpcomingFeature("InferIsolatedConformances")] }
+                    """,
+                    at: "census-app/Package.swift"
+                )
+                #expect(observation.applicability == .applicable)
+                #expect(
+                    observation.findings.differing(from: [
+                        (1, "The package does not state `swiftLanguageModes: [.v6]`"),
+                        (4, "`Tests` is not an app leaf's UI target and is under default MainActor isolation"),
+                    ]) == []
+                )
+            }
+
+            @Test
+            func `a manifest without a package lacks nothing`() {
+                let observation = Lint.Rule.`product isolation`.observation(
+                    """
+                    let x = 1
+                    """,
+                    at: "Package.swift"
+                )
+                #expect(observation.applicability == .applicable)
+                #expect(observation.findings.map(\.message) == [])
+            }
         }
     }
 #endif

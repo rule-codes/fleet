@@ -28,7 +28,7 @@
             let callee = node.calledExpression.trimmedDescription
             let member = node.calledExpression.as(MemberAccessExprSyntax.self)
             let method = member?.declName.baseName.text
-            let named = member?.base?.trimmedDescription.contains("NotificationCenter") ?? false
+            let named = member?.base?.trimmedDescription.contains("NotificationCenter") == true
             let first = node.arguments.first?.label?.text
             let signature =
                 (method == "post" && first == "name") || (method == "addObserver" && first == "forName")
@@ -41,11 +41,11 @@
                 return "a notification name of its own"
             } else if center, method == "post" {
                 return "`NotificationCenter` to post"
-            } else if center, ["addObserver", "notifications", "publisher"].contains(method ?? "") {
+            } else if center, ["addObserver", "notifications", "publisher"].contains(method) {
                 let name =
-                    node.arguments.first { ["forName", "named", "for"].contains($0.label?.text ?? "") }
+                    node.arguments.first { ["forName", "named", "for"].contains($0.label?.text) }
                     ?? node.arguments.dropFirst().first { $0.label?.text == "name" }
-                if !adapter || !(name.map { system($0.expression) } ?? false) {
+                if !adapter || name.map({ system($0.expression) }) != true {
                     return "`NotificationCenter` to observe"
                 }
             }

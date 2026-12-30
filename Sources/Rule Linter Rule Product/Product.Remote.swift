@@ -60,11 +60,9 @@
             var routed: Swift::Set<Swift::String> = []
             for file in api {
                 for node in ProductExtensionVisitor.extensions(of: contract, in: file) {
-                    let routable =
-                        node.inheritanceClause?.inheritedTypes.contains {
-                            $0.type.trimmedDescription.hasSuffix("Routable")
-                        } ?? false
-                    guard routable else { continue }
+                    guard node.inheritanceClause?.inheritedTypes.contains(where: { $0.type.trimmedDescription.hasSuffix("Routable") }) == true else {
+                        continue
+                    }
                     for token in node.tokens(viewMode: .sourceAccurate) where token.text == "cases" {
                         guard token.nextToken(viewMode: .sourceAccurate)?.tokenKind == .period,
                             let name = token.nextToken(viewMode: .sourceAccurate)?.nextToken(viewMode: .sourceAccurate)

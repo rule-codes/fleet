@@ -8,7 +8,6 @@
     extension Lint.Rule {
         public static let `route as text` = Lint.Rule(.`route as text`) { source in
             Lint.Rule.productSites(source) { place in
-                guard !place.test else { return nil }
                 let imports = source.tree.statements.compactMap { $0.item.as(ImportDeclSyntax.self) }
                     .compactMap { $0.path.first?.name.text }
                 guard imports.contains(where: { $0 == "HTTP" || $0 == "IETF_RFC_9110" }) else { return [] }
@@ -97,13 +96,8 @@
         }
 
         private mutating func visit(_ node: SequenceExprSyntax) {
-            let elements = Swift::Array(node.elements)
-            for index in elements.indices.dropFirst().dropLast() {
-                guard let text = elements[index].as(BinaryOperatorExprSyntax.self)?.operator.text,
-                    text == "==" || text == "!="
-                else { continue }
-                let left = elements[index - 1]
-                let right = elements[index + 1]
+            for (left, (comparison, right)) in zip(node.elements, zip(node.elements.dropFirst(), node.elements.dropFirst(2))) {
+                guard let text = comparison.as(BinaryOperatorExprSyntax.self)?.operator.text, text == "==" || text == "!=" else { continue }
                 if (read(left) && right.is(StringLiteralExprSyntax.self))
                     || (read(right) && left.is(StringLiteralExprSyntax.self))
                 {

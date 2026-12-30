@@ -7,8 +7,8 @@
 
     internal struct `Area Direction` {
         let root: Swift::String
-        let areas: [Swift::String]
-        let index: Swift::Int
+        let area: Swift::String
+        let later: Swift::Set<Swift::String>
     }
 
     extension `Area Direction` {
@@ -16,10 +16,9 @@
             guard let name = source.path.portable.split(separator: "/").last, name.hasSuffix(".swift") else { return nil }
             let stem = name.dropLast(".swift".count).prefix(while: { $0 != "+" && $0 != " " })
             let components = stem.split(separator: ".").map(Swift::String.init)
-            guard components.count > 1, let areas = Self.declaredAreas(for: source),
-                let index = areas.firstIndex(of: components[1])
+            guard components.count > 1, let areas = Self.declaredAreas(for: source)?.drop(while: { $0 != components[1] }), let area = areas.first
             else { return nil }
-            self.init(root: components[0], areas: areas, index: index)
+            self.init(root: components[0], area: area, later: Swift::Set(areas.dropFirst()))
         }
 
         private static func declaredAreas(for source: borrowing Lint.Source.Parsed) -> [Swift::String]? {

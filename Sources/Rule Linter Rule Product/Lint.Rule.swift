@@ -75,7 +75,7 @@
     internal func productNamesPrincipal(_ type: Swift::String) -> Swift::Bool {
         let components = type.split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "_" }).map(Swift::String.init)
         let principals: Swift::Set<Swift::String> = ["Principal", "User", "Maker", "Session"]
-        return components.first.map(principals.contains) ?? false
+        return components.first.map(principals.contains) == true
     }
 
     internal func productCoderless(_ type: TypeSyntax) -> Swift::String? {
@@ -99,7 +99,7 @@
     }
 
     internal func productCoreForbidden(_ dotted: Swift::String) -> Swift::String? {
-        let module = Swift::String(dotted.split(separator: ".").first ?? "")
+        let module = Swift::String(dotted.prefix { $0 != "." })
         if module.hasPrefix("Foundation") || module == "CoreFoundation" { return "Foundation" }
         if ["Darwin", "Glibc", "Musl", "WinSDK", "Android", "ucrt", "CRT", "WASILibc"].contains(module) {
             return "the C library"
@@ -136,12 +136,8 @@
     internal func productImports(_ item: CodeBlockItemSyntax.Item) -> [ImportDeclSyntax] {
         if let node = item.as(ImportDeclSyntax.self) { return [node] }
         guard let conditional = item.as(IfConfigDeclSyntax.self) else { return [] }
-        var imports: [ImportDeclSyntax] = []
-        for clause in conditional.clauses {
-            guard case .statements(let list)? = clause.elements else { continue }
-            for statement in list { imports += productImports(statement.item) }
-        }
-        return imports
+        return conditional.clauses.compactMap { $0.elements?.as(CodeBlockItemListSyntax.self) }
+            .flatMap { list in list.flatMap { productImports($0.item) } }
     }
 
     extension Lint.Rule {
@@ -268,8 +264,8 @@
 
     internal func productIsInterfaceTarget(_ name: Swift::String) -> Swift::Bool {
         var words = name.split(separator: " ").map(Swift::String.init)
-        if words.last == "Tests" { words.removeLast() }
-        return words.last.map(ProductPlace.interfaceRoles.contains) ?? false
+        if words.last == "Tests" { _ = words.popLast() }
+        return words.last.map(ProductPlace.interfaceRoles.contains) == true
     }
 
     extension Lint.Rule {
@@ -308,18 +304,11 @@
                         }
                     }
                 }
-                return productMerged(layers, tests)
+                return Lint.Rule.Observation(
+                    findings: layers.findings + tests.findings,
+                    coverage: layers.coverage == .measured ? tests.coverage : layers.coverage
+                )
             }
-        )
-    }
-
-    internal func productMerged(_ first: Lint.Rule.Observation, _ second: Lint.Rule.Observation) -> Lint.Rule.Observation {
-        let coverage: Lint.Rule.Coverage = first.coverage == .measured ? second.coverage : first.coverage
-        let applicable = first.applicability == .applicable || second.applicability == .applicable
-        return Lint.Rule.Observation(
-            findings: first.findings + second.findings,
-            coverage: coverage,
-            applicability: applicable ? .applicable : .inapplicable
         )
     }
 
@@ -347,7 +336,6 @@
     extension Lint.Rule {
         public static let `markup as text` = Lint.Rule(.`markup as text`) { source in
             Lint.Rule.productSites(source) { place in
-                guard !place.test else { return nil }
                 return ProductMarkupVisitor.found(in: source.tree).map { found in
                     Lint.Rule.Site(at: found.position, here: "`\(place.target)` writes \(found.text); build it with the DSL.")
                 }
@@ -358,7 +346,6 @@
     extension Lint.Rule {
         public static let `notification center` = Lint.Rule(.`notification center`) { source in
             Lint.Rule.productSites(source) { place in
-                guard !place.test else { return nil }
                 return ProductNotificationVisitor.found(in: source.tree, adapter: place.adapter).map { found in
                     Lint.Rule.Site(
                         at: found.position,
@@ -449,11 +436,11 @@
     private func executableTarget(_ source: borrowing Lint.Source.Parsed) -> Swift::String? {
         let components = ManifestPackageSources.relative(source).split(separator: "/").map(Swift::String.init)
         if components.dropLast().contains("Hosts") { return "Hosts" }
-        guard let anchor = components.dropLast().firstIndex(of: "Sources"), anchor + 2 < components.count,
+        let outer = components.prefix { $0 != "Sources" }
+        guard let target = components.dropFirst(outer.count).dropFirst().dropLast().first,
             let root = Lint.Rule.Scope.File.root(of: source)
         else { return nil }
-        let folder = ([root] + components[..<anchor]).joined(separator: "/")
-        let target = components[anchor + 1]
+        let folder = ([root] + outer).joined(separator: "/")
         guard ManifestPackageSources.graph(root: folder)?.target(named: target)?.kind == .executable else { return nil }
         return target
     }
@@ -467,7 +454,7 @@
                 let linted = productRepositoryRoot(source)
                 let folder =
                     nested
-                    ? relative[relative.count - 2]
+                    ? relative.dropLast().last
                     : linted.flatMap { $0.split(separator: "/").last.map(Swift::String.init) }.flatMap { $0 == "." ? nil : $0 }
                 let root = nested ? linted : linted.map { $0 + "/.." }
                 let leaf = nested ? linted.map { $0 + "/" + relative.dropLast().joined(separator: "/") } : linted
@@ -507,7 +494,7 @@
         if let repository {
             wanted = ["-app", "-server", "-film", "-cli", "-web"].map { Swift::String(repository.map { $0 == "." ? "-" : $0 }) + $0 }
         }
-        if (folder.map { name != $0 } ?? false) || suffix == nil || (!wanted.isEmpty && !wanted.contains(name)) {
+        if folder.map({ name != $0 }) == true || suffix == nil || (!wanted.isEmpty && !wanted.contains(name)) {
             let holder = folder == nil ? "leaf" : "folder"
             let rooted = repository == nil ? "an unnamed root" : "a named root"
             var values = ["package": name]
@@ -520,9 +507,8 @@
 
     private func productRepositoryRoot(_ source: borrowing Lint.Source.Parsed) -> Swift::String? {
         if let root = Lint.Rule.Scope.File.root(of: source) { return root }
-        let file = Swift::String(source.file.name.id.map { $0 == "\\" ? "/" : $0 })
         let relative = ManifestPackageSources.relative(source)
-        guard !relative.isEmpty, file == "./" + relative else { return nil }
+        guard !relative.isEmpty, source.file.name.id == "./" + relative else { return nil }
         return "."
     }
 
@@ -562,7 +548,7 @@
                 if let root = Lint.Rule.Scope.File.root(of: source) {
                     let files = stringCatalogFiles(under: root, relative: folder + "Sources")
                     catalogs = files.filter { $0.hasSuffix(".xcstrings") }.map { path in
-                        (path, Lint.Rule.Scope.File.text(at: root + "/" + path).map(stringCatalogKeys) ?? [])
+                        (path, [Lint.Rule.Scope.File.text(at: root + "/" + path)].compactMap { $0 }.flatMap(stringCatalogKeys))
                     }
                     for path in files where path.hasSuffix(".swift") {
                         guard let text = Lint.Rule.Scope.File.text(at: root + "/" + path), text.contains("import AppIntents") else {
@@ -577,7 +563,7 @@
                 let definition = Guidance.Rule<Lint.Place>.`string catalog`
                 var findings: [Diagnostic.Record] = []
                 for catalog in catalogs {
-                    let name = catalog.path.split(separator: "/").last.map(Swift::String.init) ?? catalog.path
+                    let name = catalog.path.split(separator: "/").suffix(1).joined()
                     guard name != "InfoPlist.xcstrings", name != "AppShortcuts.xcstrings" else { continue }
                     guard let keys = catalog.keys else {
                         findings.append(
@@ -610,11 +596,13 @@
         )
     }
 
+    private func productEntries(in folder: Swift::String) -> [Swift::String] {
+        [Path::Path(checking: folder)].compactMap { $0 }.flatMap { Lint.Rule.Scope.File.entries(in: File.Directory($0)) }
+    }
+
     private func stringCatalogFiles(under root: Swift::String, relative: Swift::String) -> [Swift::String] {
-        let directory: File.Directory
-        do { directory = try File.Directory(validating: root + "/" + relative) } catch { return [] }
         var files: [Swift::String] = []
-        for name in Lint.Rule.Scope.File.entries(in: directory) {
+        for name in productEntries(in: root + "/" + relative) {
             let path = relative + "/" + name
             if Lint.Rule.Scope.File.isDirectory(root + "/" + path) {
                 guard !Lint.Rule.Scope.File.skipped.contains(name) else { continue }
@@ -627,39 +615,38 @@
     }
 
     private func stringCatalogKeys(_ text: Swift::String) -> [Swift::String] {
-        let characters = Swift::Array(text)
         guard let start = text.firstRange(of: "\"strings\"") else { return [] }
-        var index = text.distance(from: text.startIndex, to: start.upperBound)
-        while index < characters.count, characters[index] != "{" { index += 1 }
-        var depth = 0
+        var rest = text[start.upperBound...].drop { $0 != "{" }
+        var open: [Swift::Character] = []
         var keys: [Swift::String] = []
         var expectingKey = true
-        while index < characters.count {
-            let character = characters[index]
-            if character == "\"" {
-                var end = index + 1
-                var value = ""
-                while end < characters.count, characters[end] != "\"" {
-                    if characters[end] == "\\", end + 1 < characters.count { end += 1 }
-                    value.append(characters[end])
-                    end += 1
-                }
-                if depth == 1, expectingKey { keys.append(value) }
-                index = end
-            } else if character == "{" || character == "[" {
-                depth += 1
+        while let character = rest.popFirst() {
+            switch character {
+            case "\"":
+                let value = stringCatalogText(&rest)
+                if open.count == 1, expectingKey { keys.append(value) }
+
+            case "{", "[":
+                open.append(character)
                 expectingKey = true
-            } else if character == "}" || character == "]" {
-                depth -= 1
-                if depth == 0 { break }
-            } else if character == ":" {
-                expectingKey = false
-            } else if character == "," {
-                expectingKey = true
+
+            case "}", "]":
+                _ = open.popLast()
+                if open.isEmpty { return keys }
+
+            case ":", ",": expectingKey = character == ","
+            default: continue
             }
-            index += 1
         }
         return keys
+    }
+
+    private func stringCatalogText(_ rest: inout Swift::Substring) -> Swift::String {
+        var value = ""
+        while let character = rest.popFirst(), character != "\"" {
+            value.append(character == "\\" ? rest.popFirst() ?? character : character)
+        }
+        return value
     }
 
     private func stringCatalogLiterals(_ text: Swift::String) -> Swift::Set<Swift::String> {
@@ -740,11 +727,8 @@
     }
 
     private func xcodeProjects(under root: Swift::String, relative: Swift::String) -> [Swift::String] {
-        let folder = relative.isEmpty ? root : root + "/" + relative
-        let directory: File.Directory
-        do { directory = try File.Directory(validating: folder) } catch { return [] }
         var projects: [Swift::String] = []
-        for name in Lint.Rule.Scope.File.entries(in: directory) {
+        for name in productEntries(in: relative.isEmpty ? root : root + "/" + relative) {
             let path = relative.isEmpty ? name : relative + "/" + name
             guard Lint.Rule.Scope.File.isDirectory(root + "/" + path) else { continue }
             if name.hasSuffix(".xcodeproj") {
@@ -772,10 +756,11 @@
             let leaf = shellLeaf(manifest)
             let composes = shellComposes(manifest)
             var findings: [Lint.Seam.Manifest.Finding] = []
-            for target in Lint.Seam.Manifest.targets(of: manifest).sorted() where !shellSpared(target) {
+            let targets = Lint.Seam.Manifest.targets(of: manifest).filter { !shellSpared($0) }
+            for (target, dependencies) in manifest.dependencies.sorted(by: { $0.key < $1.key }) where targets.contains(target) {
                 guard leaf || shellRoles.contains(where: { shell(target, is: $0) }) else { continue }
-                if composes, shellOpensDatabase(manifest.dependencies[target] ?? []) { continue }
-                for dependency in manifest.dependencies[target] ?? [] where shell(dependency.name, is: "Store") {
+                if composes, shellOpensDatabase(dependencies) { continue }
+                for dependency in dependencies where shell(dependency.name, is: "Store") {
                     let message = Guidance.Rule<Lint.Place>.`shell store`.message(
                         case: "store dependency",
                         ["target": target, "dependency": dependency.name]
@@ -799,7 +784,7 @@
         }
 
         internal static func shellLeaf(_ manifest: Lint.Seam.Manifest) -> Swift::Bool {
-            shellLeafKind(manifest).map(shellLeaves.contains) ?? false
+            shellLeafKind(manifest).map(shellLeaves.contains) == true
         }
 
         internal static let shellComposers: Swift::Set<Swift::String> = ["app", "server"]
@@ -807,7 +792,7 @@
         internal static let shellDrivers: Swift::Set<Swift::String> = ["PostgreSQL", "SQLite"]
 
         internal static func shellComposes(_ manifest: Lint.Seam.Manifest) -> Swift::Bool {
-            shellLeafKind(manifest).map(shellComposers.contains) ?? false
+            shellLeafKind(manifest).map(shellComposers.contains) == true
         }
 
         internal static func shellOpensDatabase(_ dependencies: [Lint.Seam.Manifest.Dependency]) -> Swift::Bool {

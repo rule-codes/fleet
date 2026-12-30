@@ -55,6 +55,48 @@
                     #expect(observation.findings.count == control.expectation.count, "\(control.id.underlying)")
                 }
             }
+
+            @Test
+            func `a literal path as the address of a link or an element is flagged, and an address that is computed is not`() {
+                let observation = Lint.Rule.`address as text`.observation(
+                    """
+                    let a = HTML.a(href: "/home") { "x" }
+                    let b = page.HTML.a(href: "/a/" + id) { "x" }
+                    let c = a(href: Swift.String("/c")) { "x" }
+                    let d = a(href: "//cdn.example") { "x" }
+                    let e = a(href: flag ? "/x" : "/y") { "x" }
+                    let f = a(href: base + "/x") { "x" }
+                    let g = a(href: address) { "x" }
+                    let h = a(name: "/x") { "x" }
+                    let i = div.attribute("href", "/i").attribute("title", "/i").attribute("src", "a/b").attribute("action")
+                    let j = link(href: "/j")
+                    let k = a(href: "/k" + "") { "x" }
+                    let l = a(href: "/l" - x) { "x" }
+                    """,
+                    at: "Sources/Census View/Page.swift"
+                )
+                #expect(observation.applicability == .applicable)
+                #expect(
+                    observation.findings.differing(from: [
+                        (1, "`Census View` writes `/home` as the `href` of a link"),
+                        (2, "`Census View` writes `/a/` as the `href` of a link"),
+                        (3, "`Census View` writes `/c` as the `href` of a link"),
+                        (9, "`Census View` writes `/i` as the `href` of an element"),
+                        (11, "`Census View` writes `/k` as the `href` of a link"),
+                    ]) == []
+                )
+            }
+
+            @Test
+            func `the address in a test is not measured`() {
+                let observation = Lint.Rule.`address as text`.observation(
+                    """
+                    let a = HTML.a(href: "/home") { "x" }
+                    """,
+                    at: "Tests/Census View Tests/Page Tests.swift"
+                )
+                #expect(observation.applicability == .inapplicable)
+            }
         }
     }
 #endif

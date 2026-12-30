@@ -12,7 +12,7 @@
     extension ProductAmbientInputVisitor.Use {
         static func isStandardDraw(_ call: FunctionCallExprSyntax) -> Swift::Bool {
             guard let base = call.calledExpression.as(MemberAccessExprSyntax.self)?.base else { return true }
-            let name = base.trimmedDescription.split(separator: ".").last.map(Swift::String.init) ?? ""
+            let name = base.trimmedDescription.split(separator: ".").suffix(1).joined()
             let numbers = [
                 "Bool", "Int", "Int8", "Int16", "Int32", "Int64", "Int128", "UInt", "UInt8", "UInt16", "UInt32", "UInt64", "UInt128",
                 "Float", "Float16", "Double", "CGFloat",
@@ -43,10 +43,9 @@
             var whole = Syntax(value)
             while let parent = whole.parent, wraps(parent, whole) { whole = parent }
             guard let binding = whole.parent?.as(InitializerClauseSyntax.self)?.parent?.as(PatternBindingSyntax.self),
-                let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text,
-                let scope = scope(of: Syntax(binding))
+                let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text
             else { return false }
-            let uses = Lint.Syntax.collect(DeclReferenceExprSyntax.self, in: scope, where: { $0.baseName.text == name })
+            let uses = Lint.Syntax.collect(DeclReferenceExprSyntax.self, in: scope(of: Syntax(binding)), where: { $0.baseName.text == name })
                 .filter { $0.parent?.as(MemberAccessExprSyntax.self).map { member in member.base == nil } != true }
             return !uses.isEmpty && uses.allSatisfy { holds(named($0)) }
         }
@@ -69,44 +68,43 @@
             }
         }
 
-        private static func scope(of node: Syntax) -> Syntax? {
-            var current = node.parent
-            while let candidate = current {
-                switch candidate.kind {
-                case .codeBlock, .closureExpr, .accessorBlock, .switchCase, .sourceFile: return candidate
-                case .memberBlock: return candidate.root
-                default: current = candidate.parent
+        private static func scope(of node: Syntax) -> Syntax {
+            var scope = node
+            while let outer = scope.parent {
+                scope = outer
+                switch scope.kind {
+                case .codeBlock, .closureExpr, .accessorBlock, .switchCase: return scope
+                case .memberBlock: return scope.root
+                default: continue
                 }
             }
-            return nil
+            return scope
         }
 
         private static func isCondition(_ node: Syntax) -> Swift::Bool {
             var current: Syntax? = node
-            while let candidate = current {
+            while true {
+                guard let candidate = current, !candidate.is(CodeBlockItemSyntax.self), !candidate.is(MemberBlockItemSyntax.self) else { return false }
                 if candidate.is(AttributeSyntax.self) { return true }
-                if candidate.is(CodeBlockItemSyntax.self) || candidate.is(MemberBlockItemSyntax.self) { return false }
                 if let choice = candidate.as(GuardStmtSyntax.self) {
                     return choice.body.statements.last?.item.is(ReturnStmtSyntax.self) == true
                 }
                 current = candidate.parent
             }
-            return false
         }
 
         private static func isExpected(_ node: Syntax) -> Swift::Bool {
             var current = node
-            while let parent = current.parent {
+            while true {
+                guard let parent = current.parent, !parent.is(CodeBlockItemSyntax.self), !parent.is(ClosureExprSyntax.self) else { return false }
                 if let macro = parent.as(MacroExpansionExprSyntax.self) {
                     return ["expect", "require"].contains(macro.macroName.text)
                 }
                 if let call = parent.as(FunctionCallExprSyntax.self), call.calledExpression.id != current.as(ExprSyntax.self)?.id {
                     guard ["String", "Swift.String"].contains(call.calledExpression.trimmedDescription) else { return false }
                 }
-                if parent.is(CodeBlockItemSyntax.self) || parent.is(ClosureExprSyntax.self) { return false }
                 current = parent
             }
-            return false
         }
     }
 #endif

@@ -105,6 +105,60 @@
                 #expect(cli.map(\.location.line) == [3])
                 #expect(root.map(\.location.line) == [2])
             }
+
+            @Test
+            func `a shell in the root that depends on a store is flagged`() {
+                let observation = Lint.Rule.`shell store`.observation(
+                    """
+                    let package = Package(name: "census", targets: [
+                     .target(name: "Census App", dependencies: ["Census Store"]),
+                     .target(name: "Server"),
+                     .target(name: "Command", dependencies: ["Store", "Census"]),
+                     .target(name: "Store", dependencies: ["Census Store"]),
+                    ])
+                    """,
+                    at: "Package.swift"
+                )
+                #expect(observation.applicability == .applicable)
+                #expect(
+                    observation.findings.differing(from: [
+                        (2, "`Census App` depends on `Census Store`"),
+                        (4, "`Command` depends on `Store`"),
+                    ]) == []
+                )
+            }
+
+            @Test
+            func `only the target that links the database driver may hold the store`() {
+                let observation = Lint.Rule.`shell store`.observation(
+                    """
+                    let package = Package(name: "census_server", dependencies: [.package(name: "census", path: "..")], targets: [
+                     .target(name: "Census Server", dependencies: ["Census Store", .product(name: "PostgreSQL", package: "postgresql")]),
+                     .target(name: "Census Page", dependencies: ["Census Store"]),
+                     .target(name: "Census Plain"),
+                    ])
+                    """,
+                    at: "census_server/Package.swift"
+                )
+                #expect(observation.applicability == .applicable)
+                #expect(
+                    observation.findings.differing(from: [
+                        (3, "`Census Page` depends on `Census Store`")
+                    ]) == []
+                )
+            }
+
+            @Test
+            func `a package without a literal name has no store of its own`() {
+                let observation = Lint.Rule.`shell store`.observation(
+                    """
+                    let package = Package(name: name, dependencies: [.package(name: "census", path: "..")], targets: [.target(name: "Census Page", dependencies: ["Census Store"])])
+                    """,
+                    at: "census-server/Package.swift"
+                )
+                #expect(observation.applicability == .applicable)
+                #expect(observation.findings.map(\.message) == [])
+            }
         }
     }
 #endif

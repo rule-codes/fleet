@@ -25,10 +25,7 @@
     private func productRootSourceTarget(of file: Path::Path) -> Swift::String? {
         let filePath = file.portable
         let parts = filePath.split(separator: "/", omittingEmptySubsequences: true)
-        guard let index = parts.firstIndex(of: "Sources") else { return nil }
-        let next = parts.index(after: index)
-        guard next < parts.index(before: parts.endIndex) else { return nil }
-        return Swift::String(parts[next])
+        return parts.drop { $0 != "Sources" }.dropFirst().dropLast().first.map(Swift::String.init)
     }
 
     private func productRootAllows(_ name: Swift::String, in target: Swift::String) -> Swift::Bool {

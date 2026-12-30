@@ -8,7 +8,6 @@
     extension Lint.Rule {
         public static let `contract by hand` = Lint.Rule(.`contract by hand`) { source in
             Lint.Rule.productSites(source) { place in
-                guard !place.test else { return nil }
                 var sites: [Lint.Rule.Site] = []
                 if place.role != "Routing" {
                     sites += ContractByHandVisitor.routers(in: source.tree, requirements: source.index.requirements)

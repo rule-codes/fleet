@@ -123,5 +123,98 @@
             ])
             #expect(findings.count == 3)
         }
+
+        @Test
+        func `a call without a route is flagged when a remote sends its client`() throws {
+            let observation = try Lint.Rule.`contract route`.observation(
+                """
+                @Interface public struct Directory { public protocol Interface { func home() async; func party(id: Int) async; func other() async -> Kit.Directory; func me() async -> Self; var x: Int { get } }
+                 public protocol Else { func no() } }
+                @Interface public struct DirectoryStore { public protocol Interface { func home() async } }
+                public struct Plain { public protocol Interface { func home() async } }
+                @Interface public struct Clock { public protocol Interface { func now() async } }
+                @Interface public struct ClockClient { public protocol Interface { func now() async } }
+                @Interface public struct Made { public protocol Interface { func now() async } }
+                """,
+                at: "Sources/Census/A.swift",
+                beside: [
+                    "Package.swift": """
+                    let package = Package(name: "census", targets: [.target(name: "Census"), .target(name: "Census API"), .target(name: "Census Remote")])
+                    """,
+                    "Sources/Census API/A.swift": """
+                    extension Census.Directory: HTTP.Routable { static var router: R { a(Call.cases.party.prism); cases(x); b(cases) } }
+                    extension Census.Directory { static var other: R { a(Call.cases.home.prism) } }
+                    extension Census.Made: HTTP.Interface {}
+                    struct X { extension Directory: HTTP.Routable { let y = Call.cases.home } }
+                    """,
+                    "Sources/Census Remote/A.swift": """
+                    extension Census.Directory {}
+                    extension Made {}
+                    """,
+                ]
+            )
+            #expect(observation.applicability == .applicable)
+            #expect(
+                observation.findings.differing(from: [
+                    (6, "`ClockClient.now` has no route in `Census API`")
+                ]) == []
+            )
+        }
+
+        @Test
+        func `every call lacks a route when no target declares routes`() throws {
+            let observation = try Lint.Rule.`contract route`.observation(
+                """
+                @Interface public struct Directory { public protocol Interface { func home() async } }
+                """,
+                at: "Sources/Census/A.swift",
+                beside: [
+                    "Package.swift": """
+                    let package = Package(name: "census", targets: [.target(name: "Census"), .target(name: "Census Remote")])
+                    """,
+                    "Sources/Census Remote/A.swift": """
+                    extension Directory {}
+                    """,
+                ]
+            )
+            #expect(observation.applicability == .applicable)
+            #expect(
+                observation.findings.differing(from: [
+                    (1, "`Directory.home` has no route in `Census API`")
+                ]) == []
+            )
+        }
+
+        @Test
+        func `without a remote no route is needed`() throws {
+            let observation = try Lint.Rule.`contract route`.observation(
+                """
+                @Interface public struct Directory { public protocol Interface { func home() async } }
+                """,
+                at: "Sources/Census/A.swift",
+                beside: [
+                    "Package.swift": """
+                    let package = Package(name: "census", targets: [.target(name: "Census")])
+                    """
+                ]
+            )
+            #expect(observation.applicability == .inapplicable)
+        }
+
+        @Test
+        func `the remote itself is not measured`() throws {
+            let observation = try Lint.Rule.`contract route`.observation(
+                """
+                @Interface public struct Directory { public protocol Interface { func home() async } }
+                """,
+                at: "Sources/Census Remote/A.swift",
+                beside: [
+                    "Package.swift": """
+                    let package = Package(name: "census", targets: [.target(name: "Census"), .target(name: "Census Remote")])
+                    """
+                ]
+            )
+            #expect(observation.applicability == .inapplicable)
+        }
     }
 #endif

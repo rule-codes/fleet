@@ -8,7 +8,6 @@
     extension Lint.Rule {
         public static let `address as text` = Lint.Rule(.`address as text`) { source in
             Lint.Rule.productSites(source) { place in
-                guard !place.test else { return nil }
                 return AddressAsTextVisitor.found(in: source.tree).map { found in
                     Lint.Rule.Site(
                         at: found.position,

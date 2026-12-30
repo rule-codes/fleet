@@ -64,6 +64,51 @@
                 let reason = "a target whose name is neither a string literal nor a constant of an extension of String"
                 #expect(read.coverage == .unmeasured(.unsupportedSourceShape(reason)))
             }
+
+            @Test
+            func `a source is not measured for the layers of its manifest`() {
+                let observation = Lint.Rule.`layer import`.observation(
+                    """
+                    import SwiftUI
+                    """,
+                    at: "Sources/Census/A.swift"
+                )
+                #expect(observation.applicability == .applicable)
+                #expect(observation.findings.map(\.message) == [])
+            }
+
+            @Test
+            func `a test in the root that depends on an adapter of a leaf is flagged`() {
+                let observation = Lint.Rule.`layer import`.observation(
+                    """
+                    let package = Package(name: "census", targets: [
+                     .target(name: "Census"),
+                     .target(name: "Census UIKit", dependencies: ["Census SwiftUI"]),
+                     .testTarget(name: "Census Tests", dependencies: ["Census", "Census SwiftUI", .product(name: "UIKit", package: "kit"), .product(name: "Kit", package: "UIKit")]),
+                    ])
+                    """,
+                    at: "Package.swift"
+                )
+                #expect(observation.applicability == .applicable)
+                #expect(
+                    observation.findings.differing(from: [
+                        (4, "`Census Tests` depends on `Census SwiftUI`"),
+                        (4, "`Census Tests` depends on `UIKit`"),
+                    ]) == []
+                )
+            }
+
+            @Test
+            func `a test in a leaf may depend on an adapter`() {
+                let observation = Lint.Rule.`layer import`.observation(
+                    """
+                    let package = Package(name: "census-app", targets: [.testTarget(name: "Census App Tests", dependencies: ["Census SwiftUI"])])
+                    """,
+                    at: "census-app/Package.swift"
+                )
+                #expect(observation.applicability == .applicable)
+                #expect(observation.findings.map(\.message) == [])
+            }
         }
     }
 #endif

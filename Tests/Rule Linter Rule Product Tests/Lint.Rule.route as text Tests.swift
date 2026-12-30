@@ -116,6 +116,80 @@
                     #expect(observation.findings.count == control.expectation.count, "\(control.id.underlying)")
                 }
             }
+
+            @Test
+            func `a path compared, matched or taken apart as text is flagged`() {
+                let observation = Lint.Rule.`route as text`.observation(
+                    """
+                    import HTTP
+                    var a: Int { let path = request.target.path; return path == "/a" ? 1 : 0 }
+                    var b: Int { get { let path = request.target.path; return 1 } set { if path == "/b" { x() } } }
+                    let c = { (path: String) in path == "/c" }
+                    func d(_ request: R) { if let path = request.target.path { if "/d" == path { x() } } }
+                    func e(_ request: R) { if let path { x(path == "/e") } }
+                    func f(_ request: R) { let path = request.target.path; let other: Int; if path != "/f" && x == "/f" && path < "/f" { x() } }
+                    func g(_ request: R) { switch request.target.path { case "/g": x()
+                     default: x() } }
+                    func h(_ request: R) { switch (request.method, request.target.path) { case (.get, "/h"): x()
+                    #if DEBUG
+                    case (.get, "/i"): x()
+                    #endif
+                     default: x() } }
+                    func i(_ request: R) { let new = "/new"; switch request.target.path { case new: x()
+                     default: x() } }
+                    func j(_ request: R) { switch request.target.path { case other: x()
+                     default: x() } }
+                    func k(_ request: R) { switch x { case "/k": x()
+                     default: x() } }
+                    func l(_ request: R) { let p = request.target.path; _ = p.split(separator: "/"); _ = p.split(separator: ","); _ = p.split("/"); _ = p.count("/") }
+                    func m(_ request: R) { let p = request.target.path; _ = p.hasPrefix("/"); _ = p.hasSuffix("/"); _ = p.hasPrefix("/x"); _ = p.contains("/x", y); _ = p.contains(x); _ = x.p.contains("/x") }
+                    func n(_ p: R) { _ = p.contains("/x"); _ = request.path.contains("/x"); _ = request.target.reference.contains("/x"); _ = target.path.contains("/x") }
+                    """,
+                    at: "Sources/Census Server/A.swift"
+                )
+                #expect(observation.applicability == .applicable)
+                #expect(
+                    observation.findings.differing(from: [
+                        (2, "`Census Server` routes by its path as text (`==` with a literal)"),
+                        (3, "`Census Server` routes by its path as text (`==` with a literal)"),
+                        (4, "`Census Server` routes by its path as text (`==` with a literal)"),
+                        (5, "`Census Server` routes by its path as text (`==` with a literal)"),
+                        (6, "`Census Server` routes by its path as text (`==` with a literal)"),
+                        (7, "`Census Server` routes by its path as text (`!=` with a literal)"),
+                        (8, "`Census Server` routes by its path as text (a `switch` over it)"),
+                        (10, "`Census Server` routes by its path as text (a `switch` over it)"),
+                        (15, "`Census Server` routes by its path as text (a `switch` over it)"),
+                        (21, #"`Census Server` routes by its path as text (`split(separator: "/")`)"#),
+                        (22, "`Census Server` routes by its path as text (`hasSuffix` with a literal)"),
+                        (22, "`Census Server` routes by its path as text (`hasPrefix` with a literal)"),
+                        (23, "`Census Server` routes by its path as text (`contains` with a literal)"),
+                    ]) == []
+                )
+            }
+
+            @Test
+            func `a path as text in a test is not measured`() {
+                let observation = Lint.Rule.`route as text`.observation(
+                    """
+                    import HTTP
+                    func g(_ request: R) { _ = request.target.path == "/g" }
+                    """,
+                    at: "Tests/Census Server Tests/A.swift"
+                )
+                #expect(observation.applicability == .inapplicable)
+            }
+
+            @Test
+            func `a manifest among the sources is not measured`() {
+                let observation = Lint.Rule.`route as text`.observation(
+                    """
+                    import HTTP
+                    let a = request.target.path == "/a"
+                    """,
+                    at: "Sources/Census Server/Package.swift"
+                )
+                #expect(observation.applicability == .inapplicable)
+            }
         }
     }
 #endif

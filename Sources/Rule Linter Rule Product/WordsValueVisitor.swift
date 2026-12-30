@@ -55,7 +55,7 @@
             if let annotated = binding.typeAnnotation?.type.trimmedDescription { return names(annotated, words) }
             guard let call = binding.initializer?.value.as(FunctionCallExprSyntax.self) else { return false }
             var callee = call.calledExpression.trimmedDescription
-            if callee.hasSuffix(".init") { callee.removeLast(".init".count) }
+            if callee.hasSuffix(".init") { callee = Swift::String(callee.dropLast(".init".count)) }
             return names(callee, words)
         }
 

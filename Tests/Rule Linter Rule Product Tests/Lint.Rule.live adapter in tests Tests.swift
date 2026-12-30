@@ -63,6 +63,40 @@
                 #expect(live.adapters == ["Census Sound": "`AVFoundation`"])
                 #expect(productLiveAdapterFindings(live).count == 1)
             }
+
+            @Test
+            func `a test that reaches a live adapter through another target is flagged with its way there`() throws {
+                let observation = try Lint.Rule.`live adapter in tests`.observation(
+                    """
+                    let package = Package(name: "census", targets: [
+                     .target(name: "Census Sound"),
+                     .target(name: "Census Play", dependencies: ["Census Sound", "Gone"]),
+                     .testTarget(name: "Census Suite", dependencies: ["Census Play"]),
+                     .testTarget(name: "Census Sound Tests", dependencies: ["Census Sound"]),
+                     .testTarget(name: "Census Loop Tests", dependencies: ["Census Loop"]),
+                     .target(name: "Census Loop", dependencies: ["Census Loop", "Census Pure", .target(name: "Gone")]),
+                     .target(name: "Census Pure"),
+                    ])
+                    """,
+                    at: "Package.swift",
+                    beside: [
+                        "Sources/Census Sound/A.swift": """
+                        import AVFoundation
+                        import SwiftUI
+                        """,
+                        "Sources/Census Pure/A.swift": """
+                        import SwiftUI
+                        import Census
+                        """,
+                    ]
+                )
+                #expect(observation.applicability == .applicable)
+                #expect(
+                    observation.findings.differing(from: [
+                        (4, "`Census Suite` reaches the live adapter `Census Sound`")
+                    ]) == []
+                )
+            }
         }
     }
 #endif

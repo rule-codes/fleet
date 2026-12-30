@@ -38,7 +38,7 @@
         private static func call(_ node: FunctionCallExprSyntax) -> [(position: AbsolutePosition, text: Swift::String)] {
             var found: [(position: AbsolutePosition, text: Swift::String)] = []
             var callee = node.calledExpression.trimmedDescription
-            if callee.hasSuffix(".init") { callee.removeLast(".init".count) }
+            if callee.hasSuffix(".init") { callee = Swift::String(callee.dropLast(".init".count)) }
             let made = ["Date", "UUID", "ContinuousClock", "SuspendingClock", "Foundation.Date", "Foundation.UUID"]
             if made.contains(callee), node.arguments.isEmpty, node.trailingClosure == nil {
                 found.append((node.positionAfterSkippingLeadingTrivia, callee + "()"))

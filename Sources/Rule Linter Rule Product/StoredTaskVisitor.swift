@@ -40,7 +40,7 @@
         ) -> [(node: Syntax, owner: Swift::String, name: Swift::String)] {
             var found: [(node: Syntax, owner: Swift::String, name: Swift::String)] = []
             let cancelled = members.members.compactMap { $0.decl.as(DeinitializerDeclSyntax.self) }
-                .map { $0.body?.description ?? "" }.joined()
+                .compactMap { $0.body?.description }.joined()
             for member in members.members {
                 guard let variable = member.decl.as(VariableDeclSyntax.self),
                     !variable.modifiers.contains(where: { $0.name.tokenKind == .keyword(.static) })

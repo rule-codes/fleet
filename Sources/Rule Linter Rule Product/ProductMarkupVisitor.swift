@@ -19,7 +19,7 @@
                     }
                     if node.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "attribute",
                         node.arguments.count == 2,
-                        node.arguments.first.map({ text($0.expression) == "class" }) ?? false,
+                        node.arguments.first.map({ text($0.expression) == "class" }) == true,
                         let value = node.arguments.last, value.expression.is(StringLiteralExprSyntax.self)
                     {
                         found.append((value.positionAfterSkippingLeadingTrivia, "a class name as a literal string"))
@@ -84,30 +84,21 @@
         }
 
         static func markup(_ text: Swift::String) -> Swift::Bool {
-            let characters = Swift::Array(text)
-            var index = 0
-            while index < characters.count {
-                defer { index += 1 }
-                guard characters[index] == "<" else { continue }
-                var start = index + 1
-                if start < characters.count, characters[start] == "/" { start += 1 }
-                var end = start
-                while end < characters.count, characters[end].isLowercase || (end > start && characters[end].isNumber) {
-                    end += 1
-                }
-                guard end > start, end < characters.count else { continue }
-                let name = Swift::String(characters[start..<end])
-                guard Self.elements.contains(name) else { continue }
-                let closing = start > index + 1
-                switch characters[end] {
+            var rest = text[...]
+            while let open = rest.firstIndex(of: "<") {
+                rest = rest[open...].dropFirst()
+                let closing = rest.first == "/"
+                let tag = closing ? rest.dropFirst() : rest
+                let name = tag.prefix { $0.isLowercase || $0.isNumber }
+                guard Self.elements.contains(Swift::String(name)) else { continue }
+                let after = tag.dropFirst(name.count)
+                switch after.first {
                 case "/": return true
-                case ">": if closing || text.contains("</" + name + ">") { return true }
+                case ">": if closing || text.contains("</\(name)>") { return true }
 
                 case " ":
-                    let rest = characters[end...].prefix { $0 != ">" && $0 != "<" }
-                    if rest.contains("="), end + rest.count < characters.count, characters[end + rest.count] == ">" {
-                        return true
-                    }
+                    let attributes = after.prefix { $0 != ">" && $0 != "<" }
+                    if attributes.contains("="), after.dropFirst(attributes.count).first == ">" { return true }
 
                 default: continue
                 }
@@ -132,18 +123,15 @@
 
         static func css(_ text: Swift::String) -> Swift::Bool {
             if text.contains("@media") { return true }
-            let characters = Swift::Array(text)
-            for (index, character) in characters.enumerated() where character == "{" {
-                let before = characters[..<index].reversed().drop { $0 == " " }
-                guard let last = before.first, last.isLetter || last.isNumber || last == ")" || last == "]" || last == "*"
-                else { continue }
-                var cursor = index + 1
-                while cursor < characters.count, characters[cursor].isWhitespace { cursor += 1 }
-                let property = cursor
-                while cursor < characters.count, characters[cursor].isLowercase || characters[cursor] == "-" { cursor += 1 }
-                guard cursor > property else { continue }
-                while cursor < characters.count, characters[cursor] == " " { cursor += 1 }
-                if cursor < characters.count, characters[cursor] == ":" { return true }
+            var before: Swift::Character?
+            var rest = text[...]
+            while let character = rest.popFirst() {
+                if character == "{", let before, before.isLetter || before.isNumber || ")]*".contains(before) {
+                    let property = rest.drop { $0.isWhitespace }
+                    let after = property.drop { $0.isLowercase || $0 == "-" }
+                    if after.count < property.count, after.drop(while: { $0 == " " }).first == ":" { return true }
+                }
+                if character != " " { before = character }
             }
             return false
         }

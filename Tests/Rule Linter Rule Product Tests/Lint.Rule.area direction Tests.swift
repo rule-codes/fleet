@@ -68,5 +68,141 @@
                 #expect(outcome.holds, "\(outcome)")
             }
         }
+
+        @Test
+        func `every reference to an area declared later is flagged, however it is written`() throws {
+            let observation = try Lint.Rule.`area direction`.observation(
+                """
+                extension Census.Party {
+                    var a: Census.Issue { Census.Issue() }
+                    var b: Rule.Census.Issue { Rule.Census.Issue.first }
+                    var c: Census.Party { Census.Party() }
+                    var d: Other.Issue { Other.Issue() }
+                    var e: Offering { Offering() }
+                    var f: Issue { x.Issue }
+                }
+                """,
+                at: "Sources/Census/Census.Party.swift",
+                beside: [
+                    "Package.swift": """
+                    import PackageDescription
+                    let other = 1, name = areas
+                    let areas = ["Party", "Offering", "Issue"]
+                    """
+                ]
+            )
+            #expect(observation.applicability == .applicable)
+            #expect(
+                observation.findings.differing(from: [
+                    (2, "This file is of `Census.Party`, which comes before `Census.Issue`"),
+                    (2, "This file is of `Census.Party`, which comes before `Census.Issue`"),
+                    (3, "This file is of `Census.Party`, which comes before `Census.Issue`"),
+                    (3, "This file is of `Census.Party`, which comes before `Census.Issue`"),
+                    (6, "This file is of `Census.Party`, which comes before `Census.Offering`"),
+                    (6, "This file is of `Census.Party`, which comes before `Census.Offering`"),
+                    (7, "This file is of `Census.Party`, which comes before `Census.Issue`"),
+                ]) == []
+            )
+        }
+
+        @Test
+        func `a name that the file declares is not the area of the same name`() throws {
+            let observation = try Lint.Rule.`area direction`.observation(
+                """
+                struct Offering {}
+                enum Issue {}
+                class Account {}
+                actor Shelf {}
+                protocol Reader {}
+                typealias Writer = Int
+                func f<Maker>(_ a: Offering, _ b: Issue, _ c: Account, _ d: Shelf, _ e: Reader, _ f: Writer, _ g: Maker, _ h: Closer) {}
+                """,
+                at: "Sources/Census/Census.Party.swift",
+                beside: [
+                    "Package.swift": """
+                    let areas = ["Party", "Offering", "Issue", "Account", "Shelf", "Reader", "Writer", "Maker", "Closer"]
+                    """
+                ]
+            )
+            #expect(observation.applicability == .applicable)
+            #expect(
+                observation.findings.differing(from: [
+                    (7, "This file is of `Census.Party`, which comes before `Census.Closer`")
+                ]) == []
+            )
+        }
+
+        @Test
+        func `the direction is measured in Swift only`() throws {
+            let observation = try Lint.Rule.`area direction`.observation(
+                """
+                extension Census.Party { var a: Census.Issue { x } }
+                """,
+                at: "Sources/Census/Census.Party.md",
+                beside: [
+                    "Package.swift": """
+                    let areas = ["Party", "Issue"]
+                    """
+                ]
+            )
+            #expect(observation.applicability == .inapplicable)
+        }
+
+        @Test
+        func `a file of no area is not measured`() throws {
+            let observation = try Lint.Rule.`area direction`.observation(
+                """
+                extension Census.Home { var a: Census.Issue { x } }
+                """,
+                at: "Sources/Census/Census.Home.swift",
+                beside: [
+                    "Package.swift": """
+                    let areas = ["Party", "Issue"]
+                    """
+                ]
+            )
+            #expect(observation.applicability == .inapplicable)
+        }
+
+        @Test
+        func `a leaf whose root states no areas is not measured`() throws {
+            let observation = try Lint.Rule.`area direction`.observation(
+                """
+                extension Census.Party { var a: Census.Issue { x } }
+                """,
+                at: "Sources/Census/Census.Party.swift",
+                beside: [
+                    "Package.swift": """
+                    let package = Package(name: "a", dependencies: [.package(path: "..")])
+                    """
+                ]
+            )
+            #expect(observation.applicability == .inapplicable)
+        }
+
+        @Test
+        func `a leaf takes the areas of its root`() throws {
+            let observation = try Lint.Rule.`area direction`.observation(
+                """
+                extension Census.Party { var a: Census.Issue { x } }
+                """,
+                at: "Sources/Census Server/Census.Party+Server.swift",
+                in: "leaf",
+                beside: [
+                    "leaf/Package.swift": """
+                    let package = Package(name: "a", dependencies: [.package(path: "..")])
+                    """,
+                    "Package.swift": """
+                    let areas = ["Party", "Issue"]
+                    """,
+                ]
+            )
+            #expect(observation.applicability == .applicable)
+            #expect(
+                observation.findings.differing(from: [
+                    (1, "This file is of `Census.Party`, which comes before `Census.Issue`")
+                ]) == []
+            )
+        }
     }
 #endif

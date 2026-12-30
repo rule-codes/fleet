@@ -53,14 +53,19 @@
         func path(from test: Manifest.Graph.Target) -> [Swift::String]? {
             let subject = test.name.hasSuffix(" Tests") ? Swift::String(test.name.dropLast(" Tests".count)) : test.name
             var seen: Swift::Set<Swift::String> = [test.name]
-            var paths = [[test.name]]
+            var paths = [(target: test, names: [test.name])]
             while !paths.isEmpty {
-                var longer: [[Swift::String]] = []
+                var longer: [(target: Manifest.Graph.Target, names: [Swift::String])] = []
                 for path in paths {
-                    guard let target = path.last.flatMap(graph.target(named:)) else { continue }
-                    for edge in target.edges {
-                        guard case .target(let name) = edge.reference, seen.insert(name).inserted else { continue }
-                        if adapters[name] == nil { longer.append(path + [name]) } else if name != subject { return path + [name] }
+                    for edge in path.target.edges {
+                        guard case .target(let name) = edge.reference, seen.insert(name).inserted,
+                            let next = graph.target(named: name)
+                        else { continue }
+                        if adapters[name] == nil {
+                            longer.append((next, path.names + [name]))
+                        } else if name != subject {
+                            return path.names + [name]
+                        }
                     }
                 }
                 paths = longer

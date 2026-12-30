@@ -19,20 +19,20 @@
         package init?(_ source: borrowing Lint.Source.Parsed) {
             let components = source.path.portable.split(separator: "/", omittingEmptySubsequences: true)
                 .filter { $0 != "." }.map(Swift::String.init)
-            guard let anchor = components.dropLast().firstIndex(where: { $0 == "Sources" || $0 == "Tests" }),
-                anchor + 2 < components.count
-            else { return nil }
-            self.target = components[anchor + 1]
-            self.test = components[anchor] == "Tests"
+            let outer = components.prefix { $0 != "Sources" && $0 != "Tests" }
+            let inner = components.dropFirst(outer.count)
+            guard let target = inner.dropFirst().dropLast().first else { return nil }
+            self.target = target
+            self.test = inner.first == "Tests"
             var root = Lint.Rule.Scope.File.root(of: source)
-            if anchor > 0, let base = root { root = base + "/" + components[..<anchor].joined(separator: "/") }
+            if !outer.isEmpty, let base = root { root = base + "/" + outer.joined(separator: "/") }
             let manifest = root.flatMap { Lint.Rule.Scope.File.text(at: $0 + "/Package.swift") }
-            self.leaf = anchor > 0 || (manifest?.contains("path: \"..\"") ?? false)
+            self.leaf = !outer.isEmpty || manifest?.contains("path: \"..\"") == true
             self.primary = root.flatMap { ManifestPackageSources.of(root: $0) }?.graph.primaryTarget?.name == target
         }
 
         package var role: Swift::String {
-            target.split(separator: " ").last.map(Swift::String.init) ?? target
+            target.split(separator: " ").suffix(1).joined()
         }
 
         package var core: Swift::Bool {

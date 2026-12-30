@@ -107,9 +107,12 @@ import Testing
 
     struct Refusal: Swift.Error {}
 
+    static func refuse() throws(Refusal) -> Swift.String { throw Refusal() }
+
     @Test func `pins that cannot be read say so, and are none`() {
         var said: [Swift.String] = []
-        #expect(Writer.told(of: "/p/Package.resolved") { said.append($0) } reading: { () throws(Refusal) in throw Refusal() } == "")
+        let text = Writer.told(of: "/p/Package.resolved", saying: { said.append($0) }, reading: Self.refuse)
+        #expect(text.isEmpty)
         #expect(said == ["Fleet Commit Writer: cannot read /p/Package.resolved: Refusal()"])
     }
 

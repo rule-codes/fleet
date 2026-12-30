@@ -678,7 +678,7 @@
             defer { Lint.Source.Fixture.remove(fixture.root) }
             let ended = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) {
                 [root = fixture.root as Swift::String, source = Self.single as Swift::String] in
-                for _ in 0..<2 {
+                for _ in 0..<3 {
                     let parsed = Lint.Source.parsed(from: source, file: Lint.Source.Name(root + "/Package.swift"), path: "Package.swift")
                     #expect(Lint.Rule.`target import edge`.observe(parsed, .warning).findings.isEmpty)
                 }

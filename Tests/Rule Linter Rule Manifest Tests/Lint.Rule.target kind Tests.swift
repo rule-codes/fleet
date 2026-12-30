@@ -195,7 +195,7 @@
 
         @Test
         func `a command that reaches a target twice, and a product that names no target, are read once`() {
-            func findings(_ command: Swift::String) -> [Swift::String] {
+            func findings(_ command: Swift::String, condition: Swift::String = ", condition: .when(traits: [\"Command\"])") -> [Swift::String] {
                 `Lint.Rule Tests`.`target kind Tests`.observation(
                     """
                     let package = Package(
@@ -209,7 +209,7 @@
                             .target(name: "Owner"),
                             .target(name: "Owner A", dependencies: ["Owner B"]),
                             .target(name: "Owner B", dependencies: [
-                                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
+                                .product(name: "Path", package: "path"\(condition)),
                             ]),
                             .executableTarget(name: "Owner CLI", dependencies: [
                                 "Owner A", "Owner B", .target(name: "Owner", condition: .when(traits: ["Command"])),
@@ -222,6 +222,7 @@
             #expect(findings("\"Owner CLI\"").isEmpty)
             #expect(findings("\"Owner CLI\", \"Ghost\"").count == 1)
             #expect(findings("").count == 1)
+            #expect(findings("\"Owner CLI\"", condition: "").count == 1)
         }
     }
 #endif

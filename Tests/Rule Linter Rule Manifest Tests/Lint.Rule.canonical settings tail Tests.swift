@@ -303,7 +303,8 @@
         @Test
         func `repair looks for a lost setting in the package's own loop of a fork, and in every loop elsewhere`() {
             let drifted = manifestCanonicalSettingsTailFork.replacing("        .treatAllWarnings(as: .error),\n", with: "")
-            let upstream = "\nfor target in package.targets where target.type == .test {\n    target.swiftSettings = (target.swiftSettings ?? []) + [\n"
+            let upstream =
+                "\nfor target in package.targets where target.type == .test {\n    target.swiftSettings = (target.swiftSettings ?? []) + [\n"
                 + "        .define(\"UPSTREAM\"),\n    ]\n}\n"
             let source = "let package = Package(name: \"Fixture\")\n\n" + drifted + upstream
             let fork = Lint.Rule.`canonical settings tail in fork`.repair(Lint.Source.parsed(from: source, file: "Package.swift"))

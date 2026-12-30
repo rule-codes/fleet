@@ -46,9 +46,7 @@
         ]
 
         internal var toolsVersionIs64: Swift::Bool {
-            guard let first = sourceText.split(separator: "\n", omittingEmptySubsequences: false).first
-            else { return false }
-            return first == "// swift-tools-version: 6.4"
+            sourceText.prefix { $0 != "\n" } == "// swift-tools-version: 6.4"
         }
 
         internal var languageModeIsV6: Swift::Bool {

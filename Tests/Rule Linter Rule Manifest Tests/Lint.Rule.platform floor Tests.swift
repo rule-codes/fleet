@@ -230,6 +230,10 @@
             )
             #expect(repaired("let package = Package(name: \"é\")") == "let package = Package(name: \"é\",\n    platforms: \(floor))")
             #expect(repaired("let package = Package(targets: [])") == nil)
+            #expect(
+                repaired("let kit = name(1)\nlet package = Package(name: \"é\", platforms: [])")
+                    == "let kit = name(1)\nlet package = Package(name: \"é\", platforms: \(floor))"
+            )
         }
     }
 #endif

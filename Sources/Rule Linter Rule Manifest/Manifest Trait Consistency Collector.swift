@@ -10,7 +10,7 @@
         struct Dependency {
             let name: Swift::String
             let position: AbsolutePosition
-            let traits: Swift::Set<Swift::String>?
+            let traits: Swift::Set<Swift::String>
         }
 
         struct Target {
@@ -63,25 +63,18 @@
         }
 
         private mutating func dependency(_ expression: ExprSyntax) -> Dependency? {
-            let position = expression.positionAfterSkippingLeadingTrivia
-            if let literal = expression.as(StringLiteralExprSyntax.self) {
-                return literal.content.map {
-                    Dependency(name: $0, position: position, traits: nil)
-                }
-            }
-            guard let call = expression.as(FunctionCallExprSyntax.self),
-                let callee = call.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text,
-                callee == "product" || callee == "byName",
-                let name = Self.string(call, "name")
-            else {
-                if expression.as(FunctionCallExprSyntax.self) == nil {
-                    unhandledSourceShape = unhandledSourceShape ?? "unhandled target dependency '\(expression.trimmedDescription)'"
-                }
+            if expression.is(StringLiteralExprSyntax.self) { return nil }
+            guard let call = expression.as(FunctionCallExprSyntax.self) else {
+                unhandledSourceShape = unhandledSourceShape ?? "unhandled target dependency '\(expression.trimmedDescription)'"
                 return nil
             }
             let condition = call.arguments.first { $0.label?.text == "condition" }?.expression.as(FunctionCallExprSyntax.self)
-            let traits = Self.strings(condition?.arguments.first { $0.label?.text == "traits" }?.expression).map(Swift::Set.init)
-            return Dependency(name: name, position: position, traits: traits)
+            guard let callee = call.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text,
+                ["product", "byName"].contains(callee),
+                let name = Self.string(call, "name"),
+                let traits = Self.strings(condition?.arguments.first { $0.label?.text == "traits" }?.expression)
+            else { return nil }
+            return Dependency(name: name, position: expression.positionAfterSkippingLeadingTrivia, traits: Swift::Set(traits))
         }
 
         private static func isInside(_ node: Syntax, call name: Swift::String) -> Swift::Bool {

@@ -10,9 +10,7 @@
 
         package init(tree: some SyntaxProtocol, converter: SourceLocationConverter) {
             for node in Lint.Syntax.collect(ImportDeclSyntax.self, in: tree) {
-                guard let first = node.path.first else { continue }
-                let module = first.name.text
-                if imports[module] == nil {
+                for module in node.path.prefix(1).map(\.name.text) where imports[module] == nil {
                     imports[module] = converter.location(for: node.positionAfterSkippingLeadingTrivia).line
                 }
             }

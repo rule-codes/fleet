@@ -30,11 +30,11 @@
                 self.target = owner.name
                 self.base = directory.path.portable
             } else {
-                guard components.count > 2, components[0] == "Tests",
-                    components[1].hasSuffix(" Tests") || components[1].hasSuffix(" Journeys")
+                guard components.first == "Tests", let folder = components.dropFirst().first,
+                    folder.hasSuffix(" Tests") || folder.hasSuffix(" Journeys")
                 else { return nil }
-                self.target = components[1]
-                self.base = "Tests/" + components[1]
+                self.target = folder
+                self.base = "Tests/" + folder
             }
             self.folders = path.dropFirst(base.count + 1).split(separator: "/").dropLast().map(Swift::String.init)
             self.stem = Self.plain(Swift::String(file.dropLast(".swift".count)))

@@ -60,14 +60,11 @@
                 let imports = Swift::Dictionary(grouping: index.imports(under: .init(_unchecked: root)), by: \.import.module)
                 for dependency in target.dependencies where !localTargets.contains(dependency.name) {
                     let module = Package::Package.Module(of: dependency.name).name
-                    let uses = imports[module] ?? []
-                    guard !uses.isEmpty else { continue }
-                    guard let conditioned = dependency.traits else { continue }
-                    let allowedTraits = conditioned.reduce(into: Swift::Set<Swift::String>()) { $0.formUnion(enablers[$1] ?? []) }
+                    let allowedTraits = dependency.traits.reduce(into: Swift::Set<Swift::String>()) { $0.formUnion(enablers[$1] ?? []) }
                     let allowedDefines = allowedTraits.reduce(into: Swift::Set<Swift::String>()) { $0.formUnion(definers[$1] ?? []) }
                     let allowed = allowedTraits.union(allowedDefines)
                     let guardNames = names.union(collector.defines.keys)
-                    for use in uses where !use.import.isGuarded(by: allowed, among: guardNames) {
+                    for use in imports[module] ?? [] where !use.import.isGuarded(by: allowed, among: guardNames) {
                         issues.append(
                             Issue(
                                 position: dependency.position,
@@ -75,7 +72,7 @@
                                     case: "unguarded import",
                                     [
                                         "dependency": dependency.name,
-                                        "traits": Self.list(conditioned),
+                                        "traits": Self.list(dependency.traits),
                                         "target": target.name,
                                         "path": use.path.portable,
                                         "line": "\(use.import.line)",

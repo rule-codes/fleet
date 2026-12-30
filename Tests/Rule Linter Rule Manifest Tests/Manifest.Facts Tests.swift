@@ -22,7 +22,7 @@
         @Test(arguments: [
             "print(1)", "struct Kit {}", "enum Kit { case one }", "enum Kit: Error {}", "enum Kit<Value> {}", "extension Kit: Error {}",
             "typealias Kit = Int", "func kit() {}", "@freestanding(expression) macro kit() = #externalMacro(module: \"A\", type: \"B\")",
-            "#if DEBUG\nstruct Kit {}\n#endif", "extension Kit { func part() {} }",
+            "#if DEBUG\nstruct Kit {}\n#endif", "extension Kit {\n#if DEBUG\nstruct Part {}\n#endif\n}", "extension Kit { func part() {} }",
             "struct Outer {\n#if DEBUG\n@frozen\n#endif\nstruct Kit {}\n}",
         ])
         func `a file that declares anything else is not empty`(source: Swift::String) {

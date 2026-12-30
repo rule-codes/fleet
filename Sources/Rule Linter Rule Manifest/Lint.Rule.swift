@@ -1036,7 +1036,7 @@
     private func fileKindForbidden(_ path: Path::Path) -> Swift::String? {
         let components = path.portable.split(separator: "/").map(Swift::String.init)
         guard let name = components.last else { return nil }
-        if components.contains(where: { $0.hasPrefix(".") }) { return nil }
+        if components.contains(where: { $0.hasPrefix(".") }) || fileKindFixture(components) { return nil }
         if name == "Makefile" || name == "GNUmakefile" { return "a Makefile" }
         guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return nil }
         let suffix = Swift::String(name[name.index(after: dot)...]).lowercased()
@@ -1047,6 +1047,11 @@
             return "C outside a `… Shims` target"
         }
         return nil
+    }
+
+    private func fileKindFixture(_ components: [Swift::String]) -> Swift::Bool {
+        guard let tests = components.firstIndex(of: "Tests") else { return false }
+        return components[components.index(after: tests)...].dropLast().contains { $0 == "Fixtures" || $0 == "fixtures" }
     }
 
     private func fileKindFiles(under root: Swift::String, relative: Swift::String) -> [Swift::String] {

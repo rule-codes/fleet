@@ -11,8 +11,9 @@
                 fix: nil,
                 applies: .rootManifest,
                 check: .detector(
-                    sees: "the names of the files of the repository; hidden files, C in a `… Shims` folder or under `Tests`, and the "
-                        + "release script of a server or host are passed over",
+                    sees: "the names of the files of the repository; hidden files, every file in a `Fixtures` or `fixtures` folder "
+                        + "below `Tests`, C in a `… Shims` folder or under `Tests`, and the release script of a server or host are "
+                        + "passed over",
                     repair: .cheap
                 ),
                 examples: [
@@ -35,6 +36,31 @@
                                 documents: ["README.md", "Sources/Buffer Shims/include/shim.h", "Sources/Buffer Shims/shim.c"]
                             )
                         ),
+                        "let package = Package(name: \"buffer\")"
+                    ),
+                    .passes(
+                        "a vendor's sources kept as test data",
+                        at: Lint.Place(
+                            "Package.swift",
+                            beside: Lint.Place.Surroundings(
+                                documents: [
+                                    "Tests/Fixtures/vendor-python-sdk/client.py",
+                                    "Tests/Buffer Tests/fixtures/build.sh",
+                                    "Tests/Fixtures/Makefile",
+                                ]
+                            )
+                        ),
+                        "let package = Package(name: \"buffer\")"
+                    ),
+                    .breach(
+                        "scripts in tests outside fixtures",
+                        at: Lint.Place(
+                            "Package.swift",
+                            beside: Lint.Place.Surroundings(
+                                documents: ["Tests/Support/run.py", "Fixtures/run.py", "Sources/Fixtures/run.sh"]
+                            )
+                        ),
+                        count: 3,
                         "let package = Package(name: \"buffer\")"
                     ),
                     .breach(

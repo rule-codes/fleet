@@ -20,7 +20,6 @@
             package let supports: [Swift.String]
             @Default([])
             package let sources: [Swift.String]
-            /// The name of each regular and executable target, by its folder.
             @Default([:])
             package let targets: [Swift.String: Swift.String]
         }
@@ -104,8 +103,6 @@
 
         package var libraries: [Swift.String] { products.filter { $0.kind == "library" }.map(\.name) }
 
-        /// The module of the target in `folder`, where the README counts its declarations and does not list them: no
-        /// library product has its name, and most of its Swift `files` stand in a folder named Generated.
         package func counted(_ folder: Swift.String, files: [Swift.String]) -> Swift.String? {
             guard let name = targets[folder], !libraries.contains(name) else { return nil }
             guard files.count(where: { $0.contains("/Generated/") }) * 2 > files.count else { return nil }

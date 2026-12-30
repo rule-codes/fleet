@@ -61,8 +61,17 @@
             }
         }
 
+        static func none(of suite: Suite) -> Suite {
+            let name =
+                switch suite.library {
+                case .xctest: "\(suite.name)/\(nothing)"
+                case .testing: "\(suite.runner).\(nothing)"
+                }
+            return .init(name: name, library: suite.library, runner: suite.runner)
+        }
+
         func floor(of suite: Suite, _ counter: Counter) async -> Fleet::Fleet.Fork.Eval.Amounts? {
-            let none = Suite(name: "\(suite.runner).\(Self.nothing)", library: suite.library, runner: suite.runner)
+            let none = Self.none(of: suite)
             do throws(Fleet::Fleet.Error) {
                 return try await counter.count(
                     try Self.program(of: none, in: programs, xctest: xctest, testing: testing),

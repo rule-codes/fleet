@@ -312,7 +312,7 @@
                 Measured.program + """
 
                     last=; for word; do case "$last" in --filter) filter=$word ;; esac; last=$word; done
-                    case "$*" in *RuleForkEvalNothing*) n=10 ;; *) n=$((10 + each)) ;; esac
+                    case "$*" in M_Tests.RuleForkEvalNothing) n=1000 ;; *RuleForkEvalNothing*) n=10 ;; *) n=$((10 + each)) ;; esac
                     echo "{\\"allocations\\": $n, \\"cpu\\": 9, \\"wall\\": 9}" >> "$RULE_FORK_EVAL"
                     case "$*" in *Broken*) exit 3 ;; esac
                     exit 0

@@ -63,7 +63,7 @@
                 return .visitChildren
             }
 
-            override func visitPost(_: ClosureExprSyntax) { closed.removeLast() }
+            override func visitPost(_: ClosureExprSyntax) { _ = closed.popLast() }
         }
     }
 #endif

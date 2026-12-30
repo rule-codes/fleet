@@ -450,23 +450,7 @@
         }
 
         static func aliased(_ expression: Swift.String, _ aliases: [(alias: Swift.String, path: Swift.String)]) -> Swift.String {
-            aliases.reduce(expression) { Self.replacing($1.path, with: $1.alias, in: $0) { _, _ in true } }
-        }
-
-        private static func replacing(
-            _ part: Swift.String,
-            with name: Swift.String,
-            in text: Swift.String,
-            where isReplaced: (_ before: Swift.String, _ after: Swift.Substring) -> Swift.Bool
-        ) -> Swift.String {
-            var result = ""
-            var rest = text[...]
-            while let range = rest.firstRange(of: part) {
-                result += rest[..<range.lowerBound]
-                rest = rest[range.upperBound...]
-                result += isReplaced(result, rest) ? name : part
-            }
-            return result + rest
+            aliases.reduce(expression) { Fleet.Counted.replacing($1.path, with: $1.alias, in: $0) }
         }
 
         static func alias(of name: Swift.String) -> Swift.String { "Counted_\(name)" }
@@ -478,7 +462,7 @@
             return paths.reduce(text) { text, path in
                 guard let dot = path.lastIndex(of: ".") else { return text }
                 let selected = "\(path[...dot])\(module)::\(path[path.index(after: dot)...])"
-                return Self.replacing(path, with: selected, in: text) { before, after in
+                return Fleet.Counted.replacing(path, with: selected, in: text) { before, after in
                     !isWord(before.last) && (before.last != "." || before.hasSuffix("Swift.")) && !isWord(after.first)
                 }
             }

@@ -9,11 +9,11 @@
     }
 
     extension Naming.Mirror.Finder {
-        internal static func spans(in tree: SourceFileSyntax) -> [Range<AbsolutePosition>] {
-            var spans: [Range<AbsolutePosition>] = []
+        internal static func spans(in tree: SourceFileSyntax) -> [(start: AbsolutePosition, end: AbsolutePosition)] {
+            var spans: [(start: AbsolutePosition, end: AbsolutePosition)] = []
             Lint.Syntax.walk(in: tree) { node in
                 if let found = declaration(node), mirrors(found.name, in: found.uses) {
-                    spans.append(node.positionAfterSkippingLeadingTrivia..<found.end)
+                    spans.append((node.positionAfterSkippingLeadingTrivia, found.end))
                 }
                 return .visitChildren
             }
@@ -22,7 +22,6 @@
 
         private static func mirrors(_ name: TokenSyntax, in uses: [Syntax?]) -> Swift::Bool {
             let spelling = Naming.Mirror.spelling(name)
-            guard !spelling.isEmpty else { return false }
             return uses.compactMap({ $0 }).contains { use in Naming.Mirror.Reference.found(spelling, in: use) }
         }
 
@@ -50,16 +49,9 @@
             if let node = node.as(TypeAliasDeclSyntax.self) {
                 return (node.name, [Syntax(node.initializer)], node.endPositionBeforeTrailingTrivia)
             }
-            if let node = node.as(StructDeclSyntax.self) {
-                return (node.name, [node.inheritanceClause.map(Syntax.init), Syntax(node.memberBlock)], node.memberBlock.position)
+            return Lint.Scope.Declaration.nominal(node).map { type in
+                (type.name, [type.inheritanceClause.map(Syntax.init), Syntax(type.memberBlock)], type.memberBlock.position)
             }
-            if let node = node.as(EnumDeclSyntax.self) {
-                return (node.name, [node.inheritanceClause.map(Syntax.init), Syntax(node.memberBlock)], node.memberBlock.position)
-            }
-            if let node = node.as(ClassDeclSyntax.self) {
-                return (node.name, [node.inheritanceClause.map(Syntax.init), Syntax(node.memberBlock)], node.memberBlock.position)
-            }
-            return nil
         }
     }
 #endif

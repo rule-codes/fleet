@@ -316,4 +316,72 @@
             #expect(namingCompoundSuiteFallback("`Index Tests`") == nil)
         }
     }
+
+    extension `Lint.Rule Tests`.`compound suite name Tests`.`Edge Case` {
+        static func count(_ source: Swift::String, file: Swift::String = "Sources/X/File.swift") -> Swift::Int {
+            `Lint.Rule Tests`.`compound suite name Tests`.findings(in: source, file: file).count
+        }
+
+        @Test
+        func `a suite is judged by where it stands`() {
+            for (source, count) in [
+                ("@Suite class IndexTests {}", 1), ("@Suite actor IndexTests {}", 1), ("@Tag @Suite struct IndexTests {}", 1), ("@Tag struct IndexTests {}", 0),
+                ("@Suite struct ` Tests` {}", 1), ("@Suite struct `index Tests` {}", 1), ("@Suite struct `Index Tests` {}", 0),
+                ("extension [Int] { @Suite struct Unit {} }", 1), ("extension `Index Tests` { @Suite struct Unit {} }", 0),
+                ("extension Index { @Suite struct Unit {} }", 1), ("extension Index.Test { @Suite struct Unit {} }", 0),
+                ("extension Index { @Suite struct Test {} }", 0), ("extension Index { @Suite struct IndexTests {} }", 1),
+                ("class Test { @Suite struct Unit {} }", 1), ("enum Test { @Suite struct Unit {} }", 0), ("struct Test { @Suite struct Unit {} }", 0),
+                ("struct Index { @Suite struct Test {} }", 0), ("struct Index { @Suite struct IndexTests {} }", 1),
+                ("struct Index { @Suite struct `Index Tests` {} }", 0), ("struct Index { @Suite struct Unit {} }", 1),
+                ("protocol Index { @Suite struct Test {} }", 1),
+                ("@Suite struct `Index Tests` { @Suite struct Unit {} }", 0), ("@Suite struct `Index Tests` { @Suite struct Other {} }", 1),
+            ] {
+                #expect(Self.count(source) == count, "\(source)")
+            }
+        }
+
+        @Test
+        func `the suite named like its file is lawful at top level only`() {
+            #expect(Self.count("@Suite struct `Two words Tests` {}", file: "Tests/X Tests/Two words Tests.swift") == 0)
+            #expect(Self.count("@Suite struct `Two words Tests` {}", file: "Tests/X Tests/Other Tests.swift") == 1)
+            #expect(Self.count("@Suite struct IndexTests {}", file: "Tests/X Tests/IndexTests.swift") == 1)
+            #expect(Self.count("protocol P { @Suite struct `Two words Tests` {} }", file: "Tests/X Tests/Two words Tests.swift") == 1)
+        }
+
+        static func repaired(_ files: [Swift::String: Swift::String]) throws -> [Swift::String: Swift::String]? {
+            let all = files.merging(["Package.swift": "let package = Package(name: \"fixture\")"]) { own, _ in own }
+            let fixture = try Lint.Source.Fixture(files: all)
+            guard case .edits(let edits) = Lint.Rule.`compound suite name`.repair(fixture.parsed("Tests/X Tests/A.swift")) else { return nil }
+            return edits.reduce(into: [:]) { rewritten, edit in
+                if case .rewrite(let path, let contents) = edit { rewritten[path.portable] = contents }
+            }
+        }
+
+        @Test
+        func `the repair renames every use but a member of that name, and only in files that use it`() throws {
+            let rewritten = try Self.repaired([
+                "Tests/X Tests/A.swift": "import Testing\nstruct Other {}\n@Suite struct IndexTests {}\n",
+                "Tests/X Tests/B.swift": "let a = IndexTests()\nlet b = holder.IndexTests\n",
+                "Tests/X Tests/C.swift": "let c = 1\n",
+                "Tests/Y Tests/D.swift": "let a = IndexTests()\n",
+            ])
+            #expect(
+                rewritten == [
+                    "Tests/X Tests/A.swift": "import Testing\nstruct Other {}\n@Suite struct `Index Tests` {}\n",
+                    "Tests/X Tests/B.swift": "let a = `Index Tests`()\nlet b = holder.IndexTests\n",
+                ]
+            )
+        }
+
+        @Test
+        func `the repair leaves the target when the name is taken, a file does not parse or nothing is to rename`() throws {
+            let suite = "@Suite struct IndexTests {}\n"
+            #expect(try Self.repaired(["Tests/X Tests/A.swift": suite, "Tests/X Tests/B.swift": "struct `Index Tests` {}\n"]) == nil)
+            #expect(try Self.repaired(["Tests/X Tests/A.swift": suite, "Tests/X Tests/B.swift": "struct {\n"]) == nil)
+            #expect(try Self.repaired(["Tests/X Tests/A.swift": "@Suite struct `Index Tests` {}\n"]) == nil)
+            #expect(try Self.repaired(["Tests/X Tests/A.swift": "struct IndexTests {}\n"]) == nil)
+            #expect(Lint.Rule.`compound suite name`.repair(Lint.Source.parsed(from: suite, file: "A.swift")) == .unchanged)
+            #expect(Lint.Rule.`compound suite name`.repair(Lint.Source.parsed(from: suite, file: "Tests/X Tests/A.swift")) == .unchanged)
+        }
+    }
 #endif

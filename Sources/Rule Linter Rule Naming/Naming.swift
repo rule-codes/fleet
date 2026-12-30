@@ -17,28 +17,19 @@
         }
 
         internal static func hasExtensionPattern(_ attributes: AttributeListSyntax) -> Bool {
-            for attribute in attributes {
-                guard let attr = attribute.as(AttributeSyntax.self) else { continue }
-                let name = attr.attributeName.trimmedDescription
-                if name == "resultBuilder" || name == "Suite" {
-                    return true
-                }
+            attributes.contains { attribute in
+                attribute.as(AttributeSyntax.self).map { ["resultBuilder", "Suite"].contains($0.attributeName.trimmedDescription) } == true
             }
-            return false
         }
 
         internal static func hasAttribute(
             _ attributes: AttributeListSyntax,
             named name: Swift::String
         ) -> Swift::Bool {
-            for attribute in attributes {
-                guard case .attribute(let attr) = attribute else { continue }
-                let attributeName = attr.attributeName.trimmedDescription
-                if attributeName == name || attributeName.hasSuffix(".\(name)") {
-                    return true
-                }
+            attributes.contains { attribute in
+                let written = attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription
+                return written == name || written?.hasSuffix(".\(name)") == true
             }
-            return false
         }
 
         internal static func isTestScaffolding(_ node: Syntax, attributes: AttributeListSyntax) -> Bool {
@@ -48,12 +39,10 @@
             var current: Syntax? = node.parent
             while let candidate = current {
                 if let decl = Lint.Scope.Declaration.nominal(candidate), hasAttribute(decl.attributes, named: "Suite") { return true }
-                if let ext = candidate.as(ExtensionDeclSyntax.self) {
-                    if let leaf = Lint.Syntax.leaf(of: ext.extendedType),
-                        suiteTypeNames(in: ext.root).contains(leaf)
-                    {
-                        return true
-                    }
+                if let leaf = candidate.as(ExtensionDeclSyntax.self).flatMap({ Lint.Syntax.leaf(of: $0.extendedType) }),
+                    suiteTypeNames(in: candidate.root).contains(leaf)
+                {
+                    return true
                 }
                 current = candidate.parent
             }
@@ -81,11 +70,10 @@
 
         internal static func conformances(_ node: Syntax) -> [Swift::String] {
             var current: Syntax? = node.parent
-            var immediateExtension: ExtensionDeclSyntax? = nil
             while let candidate = current {
                 if let ext = candidate.as(ExtensionDeclSyntax.self) {
-                    immediateExtension = ext
-                    break
+                    let leaves = Visitor.inheritanceLeaves(ext.inheritanceClause)
+                    return leaves.isEmpty ? Self.fileScopeConformances(for: ext.extendedType.trimmedDescription, origin: node) : leaves
                 }
                 if let typeDecl = Lint.Scope.Declaration.nominal(candidate) { return Visitor.inheritanceLeaves(typeDecl.inheritanceClause) }
                 if let protocolDecl = candidate.as(ProtocolDeclSyntax.self) {
@@ -93,114 +81,36 @@
                 }
                 current = candidate.parent
             }
-            guard let ext = immediateExtension else { return [] }
-            let leaves = Visitor.inheritanceLeaves(ext.inheritanceClause)
-            if !leaves.isEmpty {
-                return leaves
-            }
-            return Self.fileScopeConformances(
-                for: ext.extendedType.trimmedDescription,
-                origin: node
-            )
+            return []
         }
 
         fileprivate static func fileScopeConformances(
             for carrier: Swift::String,
             origin: Syntax
         ) -> [Swift::String] {
-            var current: Syntax? = origin
-            while let candidate = current {
-                if let file = candidate.as(SourceFileSyntax.self) {
-                    var collected: [Swift::String] = []
-                    for statement in file.statements {
-                        Self.collectConformances(
-                            from: statement.item,
-                            carrier: carrier,
-                            currentPrefix: "",
-                            into: &collected
-                        )
-                    }
-                    return collected
+            var collected: [Swift::String] = []
+            if let file = origin.root.as(SourceFileSyntax.self) {
+                for statement in file.statements {
+                    guard let decl = statement.item.as(DeclSyntax.self) else { continue }
+                    Self.collectConformances(from: decl, carrier: carrier, currentPrefix: "", into: &collected)
                 }
-                current = candidate.parent
             }
-            return []
+            return collected
         }
 
         fileprivate static func collectConformances(
-            from item: CodeBlockItemSyntax.Item,
+            from decl: DeclSyntax,
             carrier: Swift::String,
             currentPrefix: Swift::String,
             into collected: inout [Swift::String]
         ) {
-            if let ext = item.as(ExtensionDeclSyntax.self) {
-                let extendedType = ext.extendedType.trimmedDescription
-                let fullPath =
-                    currentPrefix.isEmpty
-                    ? extendedType
-                    : currentPrefix + "." + extendedType
-                if fullPath == carrier {
-                    collected.append(contentsOf: Visitor.inheritanceLeaves(ext.inheritanceClause))
-                }
-                for member in ext.memberBlock.members {
-                    Self.collectConformancesFromDecl(
-                        member.decl,
-                        carrier: carrier,
-                        currentPrefix: fullPath,
-                        into: &collected
-                    )
-                }
-                return
-            }
-            if let decl = item.as(DeclSyntax.self) {
-                Self.collectConformancesFromDecl(
-                    decl,
-                    carrier: carrier,
-                    currentPrefix: currentPrefix,
-                    into: &collected
-                )
-            }
-        }
-
-        fileprivate static func collectConformancesFromDecl(
-            _ decl: DeclSyntax,
-            carrier: Swift::String,
-            currentPrefix: Swift::String,
-            into collected: inout [Swift::String]
-        ) {
-            guard let type = Lint.Scope.Declaration.nominal(decl) else { return }
-            Self.collectFromTypeDecl(
-                name: type.name.text,
-                inheritanceClause: type.inheritanceClause,
-                memberBlock: type.memberBlock,
-                carrier: carrier,
-                currentPrefix: currentPrefix,
-                into: &collected
-            )
-        }
-
-        fileprivate static func collectFromTypeDecl(
-            name: Swift::String,
-            inheritanceClause: InheritanceClauseSyntax?,
-            memberBlock: MemberBlockSyntax,
-            carrier: Swift::String,
-            currentPrefix: Swift::String,
-            into collected: inout [Swift::String]
-        ) {
-            let fullPath =
-                currentPrefix.isEmpty
-                ? name
-                : currentPrefix + "." + name
+            guard let type = Lint.Scope.Declaration.implementation(decl) else { return }
+            let fullPath = currentPrefix + Lint.Scope.Declaration.written(type)
             if fullPath == carrier {
-                collected.append(contentsOf: Visitor.inheritanceLeaves(inheritanceClause))
+                collected.append(contentsOf: Visitor.inheritanceLeaves(type.inheritanceClause))
             }
-            for member in memberBlock.members {
-                Self.collectConformancesFromDecl(
-                    member.decl,
-                    carrier: carrier,
-                    currentPrefix: fullPath,
-                    into: &collected
-                )
+            for member in type.memberBlock.members {
+                Self.collectConformances(from: member.decl, carrier: carrier, currentPrefix: fullPath + ".", into: &collected)
             }
         }
 
@@ -209,13 +119,7 @@
         }
 
         internal static func hasFileprivateOrPrivate(_ modifiers: DeclModifierListSyntax) -> Bool {
-            for modifier in modifiers {
-                let kind = modifier.name.tokenKind
-                if kind == .keyword(.fileprivate) || kind == .keyword(.private) {
-                    return true
-                }
-            }
-            return false
+            modifiers.contains { [.keyword(.fileprivate), .keyword(.private)].contains($0.name.tokenKind) }
         }
 
         internal static func hasFileprivateOrPrivateEffective(
@@ -268,26 +172,30 @@
     }
 
     internal func namingIsShorthandGetterAccessorBlock(_ node: Syntax) -> Swift::Bool {
-        guard let block = node.as(AccessorBlockSyntax.self) else { return false }
-        if case .getter = block.accessors { return true }
-        return false
+        node.as(AccessorBlockSyntax.self)?.accessors.is(CodeBlockItemListSyntax.self) == true
     }
 
     internal func namingHasStoredInstanceProperty(_ block: MemberBlockSyntax) -> Swift::Bool {
-        for member in block.members {
-            guard let variable = member.decl.as(VariableDeclSyntax.self) else { continue }
-            if variable.modifiers.contains(where: { $0.name.tokenKind == .keyword(.static) }) {
-                continue
-            }
-            for binding in variable.bindings {
-                if binding.accessorBlock == nil { return true }
-            }
+        block.members.compactMap { $0.decl.as(VariableDeclSyntax.self) }.contains { variable in
+            !variable.modifiers.contains { $0.name.tokenKind == .keyword(.static) } && variable.bindings.contains { $0.accessorBlock == nil }
         }
-        return false
+    }
+
+    internal func namingIsBare(_ type: TypeSyntax, _ name: Swift::String) -> Swift::Bool {
+        var current = type
+        while let optional = current.as(OptionalTypeSyntax.self) { current = optional.wrappedType }
+        while let optional = current.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) { current = optional.wrappedType }
+        while let attributed = current.as(AttributedTypeSyntax.self) { current = attributed.baseType }
+        while let tuple = current.as(TupleTypeSyntax.self), tuple.elements.count == 1, let element = tuple.elements.first {
+            current = element.type
+        }
+        if let member = current.as(MemberTypeSyntax.self) {
+            return member.name.text == name && member.baseType.as(IdentifierTypeSyntax.self)?.name.text == "Swift"
+        }
+        return current.as(IdentifierTypeSyntax.self)?.name.text == name
     }
 
     internal func namingHasEnumCase(_ block: MemberBlockSyntax) -> Swift::Bool {
-        for member in block.members where member.decl.is(EnumCaseDeclSyntax.self) { return true }
-        return false
+        block.members.contains { $0.decl.is(EnumCaseDeclSyntax.self) }
     }
 #endif

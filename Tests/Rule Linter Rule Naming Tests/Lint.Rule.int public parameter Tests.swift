@@ -330,4 +330,43 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`int public parameter Tests`.`Edge Case` {
+        static func count(_ source: Swift::String, file: Swift::String = "Sources/X/File.swift") -> Swift::Int {
+            `Lint.Rule Tests`.`int public parameter Tests`.findings(in: source, file: file).count
+        }
+
+        @Test(arguments: ["Int", "Int?", "Int!", "inout Int", "(Int)", "((Int))", "Swift.Int", "Swift.Int?"])
+        func `the type counts through what wraps it`(type: Swift::String) {
+            #expect(Self.count("public func f(a: \(type)) {}") == 1, "\(type)")
+        }
+
+        @Test(arguments: ["Other.Int", "Swift.Integer", "Integer", "[Int]", "(Int, Int)", "Outer.Swift.Int", "() -> Int"])
+        func `another type does not`(type: Swift::String) {
+            #expect(Self.count("public func f(a: \(type)) {}") == 0, "\(type)")
+        }
+
+        @Test
+        func `a place in the source, a conversion's label and what is not public are meant`() {
+            #expect(Self.count("public func f(line: Int = #line, column: Int = #column) {}") == 0)
+            #expect(Self.count("public func f(line: Int = #count) {}") == 1)
+            #expect(Self.count("public func f(line: Int = 1) {}") == 1)
+            #expect(Self.count("public struct S { public init(rawValue: Int) {} }") == 0)
+            #expect(Self.count("public struct S { public init(a: Int) {} }") == 1)
+            #expect(Self.count("public struct S { init(a: Int) {} }") == 0)
+            #expect(Self.count("public struct S { public init() {} }") == 0)
+            #expect(Self.count("public struct S { public init(sign: S, exponent: Int, significand: Int) {} }") == 0)
+            #expect(Self.count("public struct S { subscript(a: Int) -> Int { 0 } }") == 0)
+            #expect(Self.count("public struct S { public subscript(a: Int) -> Int { 0 } }") == 2)
+            #expect(Self.count("func f(a: Int) {}") == 0)
+        }
+
+        @Test
+        func `the package that owns the vocabulary speaks in integers`() {
+            let source = "public func f(a: Int) {}"
+            let owned = Lint.Source.parsed(from: source, types: ["Cardinal"])
+            #expect(Lint.Rule.`int public parameter`.observe(owned, .warning).findings.isEmpty)
+            #expect(Self.count(source) == 1)
+        }
+    }
 #endif

@@ -17,9 +17,7 @@
                     let name = Lint.Scope.Declaration.written(declaration)
                     let paths = Naming.Witness.paths(declaration.inheritanceClause)
                     if !paths.isEmpty {
-                        let leaf =
-                            Naming.Witness.path(name).split(separator: ".").last.map(Swift::String.init)
-                            ?? name
+                        let leaf = Naming.Witness.path(name).split(separator: ".").suffix(1).joined()
                         conformances[leaf, default: []].append(contentsOf: paths)
                     }
                 }

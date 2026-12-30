@@ -21,11 +21,7 @@
     }
 
     private func compoundSuiteHasSuiteAttribute(_ attributes: AttributeListSyntax) -> Swift::Bool {
-        for attribute in attributes {
-            guard let attr = attribute.as(AttributeSyntax.self) else { continue }
-            if attr.attributeName.trimmedDescription == "Suite" { return true }
-        }
-        return false
+        attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "Suite" }
     }
 
     private let compoundSuiteCategories: Swift::Set<Swift::String> = [
@@ -41,22 +37,16 @@
         let unescaped = Lint.Syntax.Identifier.unescaped(name.text)
         guard name.text.hasPrefix("`"), unescaped.hasSuffix(" Tests") else { return false }
         let word = unescaped.dropLast(" Tests".count)
-        guard let first = word.first else { return false }
-        return first.isUppercase && !word.contains(" ")
+        return word.first?.isUppercase == true && !word.contains(" ")
     }
 
     private func compoundSuiteIsTestNamespace(_ container: Syntax) -> Swift::Bool {
         if let extensionDecl = container.as(ExtensionDeclSyntax.self) {
-            let last =
-                extensionDecl.extendedType.as(MemberTypeSyntax.self)?.name
-                ?? extensionDecl.extendedType.as(IdentifierTypeSyntax.self)?.name
-            guard let last else { return false }
-            let unescaped = Lint.Syntax.Identifier.unescaped(last.text)
-            return unescaped == "Test" || unescaped.hasSuffix(" Tests")
+            let name = Lint.Syntax.leaf(of: extensionDecl.extendedType).map(Lint.Syntax.Identifier.unescaped)
+            return name == "Test" || name?.hasSuffix(" Tests") == true
         }
         let name = container.as(EnumDeclSyntax.self)?.name ?? container.as(StructDeclSyntax.self)?.name
-        guard let name else { return false }
-        return Lint.Syntax.Identifier.unescaped(name.text) == "Test"
+        return name.map { Lint.Syntax.Identifier.unescaped($0.text) } == "Test"
     }
 
     private func compoundSuiteIsLawful(_ node: Syntax, name: TokenSyntax) -> Swift::Bool {

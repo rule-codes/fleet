@@ -76,4 +76,11 @@
             )
         }
     }
+
+    extension `Lint.Rule Tests`.`type name capital Tests`.`Edge Case` {
+        @Test(arguments: [("File", true), ("_File", true), ("__", true), ("_file", false), ("file", false), ("`file`", false), ("`4`", true), ("3", true)])
+        func `the first letter after the underscores decides`(name: Swift::String, holds: Swift::Bool) {
+            #expect(namingTypeNameStartsCapital(name) == holds, "\(name)")
+        }
+    }
 #endif

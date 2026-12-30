@@ -298,4 +298,15 @@
             #expect(Tests.findings("import \(module)\nlet value: \(module).Color? = nil").count == count)
         }
     }
+
+    extension `Lint.Rule Tests`.`module selector spelling Tests`.`Edge Case` {
+        @Test
+        func `the repair keeps every other byte, several periods on a line and text outside ASCII too`() {
+            let source = "import A_B\nextension A_B {}\nlet é = A_B.Line(A_B.Column(1)) // é A_B.Line\nlet b: A_B.Line = A_B::A_B.Line()\n"
+            #expect(
+                `Lint.Rule Tests`.`module selector spelling Tests`.Integration.repaired(source)
+                    == "import A_B\nextension A_B {}\nlet é = A_B::A_B.Line(A_B::A_B.Column(1)) // é A_B.Line\nlet b: A_B::A_B.Line = A_B::A_B.Line()\n"
+            )
+        }
+    }
 #endif

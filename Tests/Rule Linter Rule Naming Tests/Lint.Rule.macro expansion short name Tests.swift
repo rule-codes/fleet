@@ -243,4 +243,20 @@
             #expect(Self.names(#"emit("let a: \(name)\(name); let b: Value; let c: \(name)")"#) == ["Value"])
         }
     }
+
+    extension `Lint.Rule Tests`.`macro expansion short name Tests`.`Edge Case` {
+        @Test
+        func `only the expansion of a type that is a macro is read`() {
+            func count(_ source: Swift::String) -> Swift::Int { `Lint.Rule Tests`.`macro expansion short name Tests`.findings(in: source).count }
+            let body = #"{ ["extension Domain.A: Sendable {}"] }"#
+            #expect(count("struct M: MemberMacro { static func expansion() -> [DeclSyntax] \(body) }") == 1)
+            #expect(count("class M: SwiftSyntaxMacros.MemberMacro { class func expansion() -> [DeclSyntax] \(body) }") == 1)
+            #expect(count("struct M: Sendable, MemberMacro { static func expansion() -> [DeclSyntax] \(body) }") == 1)
+            #expect(count("struct M: Sendable, [Int] { static func expansion() -> [DeclSyntax] \(body) }") == 0)
+            #expect(count("struct M { static func expansion() -> [DeclSyntax] \(body) }") == 0)
+            #expect(count("struct M: MemberMacro { func expansion() -> [DeclSyntax] \(body) }") == 0)
+            #expect(count("struct M: MemberMacro { static func other() -> [DeclSyntax] \(body) }") == 0)
+            #expect(count("static func expansion() -> [DeclSyntax] \(body)") == 0)
+        }
+    }
 #endif

@@ -28,17 +28,22 @@
     private func namingRedundantPrefixNames(in tree: SourceFileSyntax) -> [TokenSyntax] {
         var names: [TokenSyntax] = []
         Lint.Syntax.walk(in: tree) { node in
-            guard let token = namingRedundantPrefixDeclName(node),
-                let enclosing = sequence(first: node, next: \.parent).dropFirst()
-                    .lazy.compactMap(namingRedundantPrefixScopeName).first,
-                !enclosing.isEmpty
-            else { return .visitChildren }
-            let declName = token.text
-            guard declName.count > enclosing.count, declName.hasPrefix(enclosing) else { return .visitChildren }
-            let suffixStart = declName.index(declName.startIndex, offsetBy: enclosing.count)
-            if declName[suffixStart].isUppercase { names.append(token) }
+            if let token = namingRedundantPrefixDeclName(node), let enclosing = namingRedundantPrefixEnclosing(node), !enclosing.isEmpty,
+                token.text.hasPrefix(enclosing), token.text.dropFirst(enclosing.count).first?.isUppercase == true
+            {
+                names.append(token)
+            }
             return .visitChildren
         }
         return names
+    }
+
+    private func namingRedundantPrefixEnclosing(_ node: Syntax) -> Swift::String? {
+        var current = node.parent
+        while let candidate = current {
+            if let name = namingRedundantPrefixScopeName(candidate) { return name }
+            current = candidate.parent
+        }
+        return nil
     }
 #endif

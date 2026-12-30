@@ -413,4 +413,47 @@
             #expect(findings.count == (name == "Clock QuartzCore" ? 1 : 0))
         }
     }
+
+    extension `Lint.Rule Tests`.`manifest naming grammar Tests`.`Edge Case` {
+        @Test(arguments: [("a-b1", true), ("a", true), ("", false), ("a--b", false), ("-a", false), ("a-", false), ("A", false), ("é", false), ("a_b", false)])
+        func `a package's name is small words between single hyphens`(name: Swift::String, holds: Swift::Bool) {
+            #expect(namingManifestIsKebabSlug(name) == holds, "\(name)")
+        }
+
+        static func messages(_ source: Swift::String) -> [Swift::String] {
+            Lint.Rule.`manifest naming grammar`.observe(Lint.Source.parsed(from: source, file: "Package.swift"), .warning).findings.map(\.message)
+        }
+
+        @Test
+        func `a name that is computed, or that names a dependency, is not judged`() {
+            #expect(Self.messages(#"let package = Package(name: "A", targets: [.target(name: "FileSystem")])"#).count == 2)
+            #expect(Self.messages(#"let package = Package(name: name, targets: [.target(name: "File\(system)")])"#).isEmpty)
+            #expect(Self.messages(#"let package = Package(name: "a", targets: [.target(name: "File", dependencies: [.target(name: "FileSystem")])])"#).isEmpty)
+            #expect(Self.messages(#"let package = Package(name: "a", dependencies: [.other(name: "FileSystem")])"#).isEmpty)
+            #expect(Self.messages(#"let package = Package(title: "A")"#).isEmpty)
+            #expect(Self.messages(#"let package = make()(name: "A")"#).isEmpty)
+        }
+
+        @Test
+        func `each word that runs together is named`() {
+            let one = Self.messages(#"let a = .target(name: "FileSystem")"#)
+            #expect(one.first?.contains("'FileSystem'") == true)
+            let two = Self.messages(#"let a = .target(name: "FileSystem PathName Small")"#)
+            #expect(two.count == 1)
+            #expect(two.first?.contains("words 'FileSystem', 'PathName'") == true)
+            #expect(one.first?.contains("words 'FileSystem'") == false)
+        }
+
+        @Test
+        func `a folder is named like its target, with its spaces`() {
+            func paths(_ path: Swift::String) -> Swift::Int { Self.messages(#"let a = .target(name: "File Name", path: \#(path))"#).count }
+            #expect(paths(#""Sources/FileName""#) == 1)
+            #expect(paths(#""Sources/File Name""#) == 0)
+            #expect(paths(#""Sources/Other""#) == 0)
+            #expect(paths(#""/""#) == 0)
+            #expect(paths("folder") == 0)
+            #expect(Self.messages(#"let a = .library(name: "File Name", path: "Sources/FileName")"#).isEmpty)
+            #expect(Self.messages(#"let a = .target(name: name, path: "Sources/FileName")"#).isEmpty)
+        }
+    }
 #endif

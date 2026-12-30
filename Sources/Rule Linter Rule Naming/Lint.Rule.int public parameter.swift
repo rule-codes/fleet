@@ -23,33 +23,7 @@
     ]
 
     private func namingIntParameterIsBareInt(_ type: TypeSyntax) -> Bool {
-        var current = type
-        while let optional = current.as(OptionalTypeSyntax.self) {
-            current = optional.wrappedType
-        }
-        while let iuo = current.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
-            current = iuo.wrappedType
-        }
-        while let attributed = current.as(AttributedTypeSyntax.self) {
-            current = attributed.baseType
-        }
-        while let tuple = current.as(TupleTypeSyntax.self), tuple.elements.count == 1,
-            let element = tuple.elements.first
-        {
-            current = element.type
-        }
-        if let identifier = current.as(IdentifierTypeSyntax.self) {
-            return identifier.name.text == "Int"
-        }
-        if let member = current.as(MemberTypeSyntax.self) {
-            if member.name.text == "Int",
-                let baseIdentifier = member.baseType.as(IdentifierTypeSyntax.self),
-                baseIdentifier.name.text == "Swift"
-            {
-                return true
-            }
-        }
-        return false
+        namingIsBare(type, "Int")
     }
 
     private func namingIntParameterSites(in tree: SourceFileSyntax) -> [Lint.Rule.Site] {

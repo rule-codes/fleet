@@ -1360,4 +1360,93 @@
             #expect(`Lint.Rule Tests`.`compound identifier Tests`.findings(in: source).count == 2)
         }
     }
+
+    extension `Lint.Rule Tests`.`compound identifier Tests`.`Edge Case` {
+        static func count(_ source: Swift::String, file: Swift::String = "Sources/X/File.swift") -> Swift::Int {
+            `Lint.Rule Tests`.`compound identifier Tests`.findings(in: source, file: file).count
+        }
+
+        @Test(arguments: [
+            ("openFile", 1), ("open_file", 0), ("open_File", 1), ("open2File", 1), ("open-File", 0), ("OpenFile", 0), ("_openFile", 0), ("open", 0), ("isOpenFile", 0),
+            ("islandName", 1), ("is", 0), ("linkedInName", 1), ("linkedIn", 0), ("rawValue", 0),
+        ])
+        func `a compound name joins words by a capital`(name: Swift::String, count: Swift::Int) {
+            #expect(Self.count("public func \(name)() {}") == count, "\(name)")
+        }
+
+        @Test
+        func `what stands in a body or between backticks is not judged`() {
+            #expect(Self.count("public func f() { public func openFile() {} }") == 0)
+            #expect(Self.count("public let f = { public func openFile() {} }") == 0)
+            #expect(Self.count("public func `openFile`() {}") == 0)
+            #expect(Self.count("public struct S { public var openFile = 1; public var openDoor = 1 }") == 2)
+            #expect(Self.count("public struct S { public var `openFile` = 1; public var openDoor = 1 }") == 1)
+            #expect(Self.count("public struct S { public var (openFile, b) = (1, 1); public var openDoor = 1 }") == 0)
+            #expect(Self.count("public struct S { public var a: Int { public var openFile = 1; public var openDoor = 1 } }") == 0)
+            #expect(Self.count("public class S { public override var openFile = 1; public var openDoor = 1 }") == 1)
+            #expect(Self.count("public struct S { @Test public var openFile = 1; public var openDoor = 1 }") == 1)
+        }
+
+        @Test
+        func `a name a dependency's protocol asks for is its own`() {
+            #expect(Self.count("public struct S: Database { public func withRollback() {} }") == 0)
+            #expect(Self.count("public struct S: Database { public func fetchAll() {} }") == 1)
+            #expect(Self.count("public struct S: Connection { public func fetchAll() {} }") == 0)
+            #expect(Self.count("public struct S { public func withRollback() {} }") == 1)
+            #expect(Self.count("public struct S: Database { public var withRollback = 1; public var withOther = 1 }") == 1)
+        }
+
+        @Test
+        func `the citations hold where the type conforms, or everywhere`() {
+            #expect(Self.count("public struct S { public func appendLiteral() {}; public func popLast() {} }") == 1)
+            #expect(Self.count("public struct S: Row { public func popLast() {} }") == 0)
+            #expect(Self.count("public struct S { public var allCases = 1; public var allRows = 1 }") == 1)
+            #expect(Self.count("public struct S: Row { public var displayName = 1; public var displayRow = 1 }") == 1)
+            #expect(Self.count("public struct S { public var displayName = 1; public var displayRow = 1 }") == 2)
+        }
+
+        @Test
+        func `a name of the standard library is lawful on a sequence and on a Swift type`() {
+            #expect(Self.count("public struct S: Sequence { public func dropFirst() {} }") == 0)
+            #expect(Self.count("public struct S: Hashable { public func dropFirst() {} }") == 1)
+            #expect(Self.count("public struct S: Row { public func dropFirst() {} }") == 1)
+            #expect(Self.count("extension Swift.Array { public func dropFirst() {} }") == 0)
+            #expect(Self.count("extension Swift::Array { public func dropFirst() {} }") == 0)
+            #expect(Self.count("extension Array { public func dropFirst() {} }") == 1)
+            #expect(Self.count("public func dropFirst() {}") == 1)
+        }
+
+        @Test
+        func `the value of a wrapper keeps its name in the wrapper and its extensions`() {
+            let members = "public var wrappedValue = 1; public var wrappedOther = 1"
+            #expect(Self.count("@propertyWrapper public struct S { \(members) }") == 1)
+            #expect(Self.count("public struct S { \(members) }") == 2)
+            #expect(Self.count("public struct S { init(wrappedValue: Int) {}; \(members) }") == 1)
+            #expect(Self.count("enum O { @propertyWrapper struct S {} }\nextension O.S { \(members) }") == 1)
+            #expect(Self.count("@propertyWrapper struct T {}\nstruct S {}\nextension O.S { \(members) }") == 2)
+            #expect(Self.count("public var wrappedValue = 1") == 0)
+            #expect(Self.count("public var openFile = 1") == 0)
+        }
+
+        @Test
+        func `a property is judged against its siblings and its type`() {
+            #expect(Self.count("public struct S { public var notOpen = 1; public var notClosed = 1 }") == 0)
+            #expect(Self.count("public struct S { public var openFile = 1; public var closedFile = 1 }") == 2)
+            #expect(Self.count("public struct S { public var openFile = 1; public var file = 1 }") == 0)
+            #expect(Self.count("public struct S { public var openFile = 1; public var isFile = true }") == 0)
+            #expect(Self.count("public struct File { public var openFile = 1 }") == 1)
+            #expect(Self.count("public enum File { public struct S { public var openFile = 1 } }") == 1)
+        }
+
+        @Test
+        func `a name that a literal of its body spells is its own`() {
+            #expect(Self.count(#"public func openFile() { run("open_file") }"#) == 0)
+            #expect(Self.count(#"public func openFile() { run("please re-open-file now") }"#) == 0)
+            #expect(Self.count(#"public func openFile() { run("open") }"#) == 1)
+            #expect(Self.count(#"public func openFile() { run("open the file") }"#) == 1)
+            #expect(Self.count(#"public func openFile() { run("open-door-file") }"#) == 1)
+            #expect(Self.count(#"public struct S { public var openDoor = "open door-open-door"; public var openFile = 1 }"#) == 1)
+            #expect(Self.count(#"public struct S { public var openDoor: Int { run("open.door") }; public var openFile = 1 }"#) == 1)
+        }
+    }
 #endif

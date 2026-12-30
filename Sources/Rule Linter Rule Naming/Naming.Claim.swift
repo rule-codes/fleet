@@ -39,13 +39,7 @@
         internal static func fileMessage(of claim: Package.Concept, path: Path::Path) -> Swift::String? {
             guard let filename = path.portable.split(separator: "/").last, filename.hasSuffix(".swift") else { return nil }
             let full = Swift::String(filename.dropLast(".swift".count))
-            var basename = full
-            if let plusIndex = basename.firstIndex(of: "+") {
-                basename = Swift::String(basename[basename.startIndex..<plusIndex])
-            }
-            if let whereRange = basename.range(of: " where ") {
-                basename = Swift::String(basename[basename.startIndex..<whereRange.lowerBound])
-            }
+            let basename = full.prefix { $0 != "+" }.split(separator: " where ", maxSplits: 1, omittingEmptySubsequences: false).prefix(1).joined()
             guard let segment = basename.split(separator: ".").first.map(Swift::String.init) else { return nil }
             let words = segment.split(separator: " ").map(Swift::String.init)
             guard let first = words.first, Package.Concept(type: [first]) == claim,

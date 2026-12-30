@@ -33,7 +33,7 @@
 
         internal static func isType(_ expression: ExprSyntax) -> Swift::Bool {
             func isTypeName(_ name: Swift::String) -> Swift::Bool {
-                (name.first?.isUppercase ?? false) || (name.count > 2 && name.hasSuffix("_t"))
+                name.first?.isUppercase == true || (name.count > 2 && name.hasSuffix("_t"))
             }
             if let reference = expression.as(DeclReferenceExprSyntax.self) {
                 return isTypeName(reference.baseName.text)
@@ -65,7 +65,7 @@
                     call.trailingClosure == nil, let only = call.arguments.first
                 {
                     if isType(call.calledExpression),
-                        only.label.map({ labels.contains($0.text) }) ?? true
+                        only.label.map({ labels.contains($0.text) }) != false
                     {
                         current = only.expression
                         continue

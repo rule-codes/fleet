@@ -82,4 +82,18 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`ascii identifier Tests`.`Edge Case` {
+        @Test
+        func `each name a parameter declares counts, a use of it does not`() {
+            func names(_ source: Swift::String) -> Swift::Int {
+                Lint.Rule.`ascii identifier`.observe(Lint.Source.parsed(from: source, file: "Sources/X/File.swift"), .warning).findings.count
+            }
+            #expect(names("func f(a né: Int) { use(né) }") == 1)
+            #expect(names("func f(né a: Int) {}") == 1)
+            #expect(names("func f(né né: Int) {}") == 2)
+            #expect(names("func f(a: Int = né) {}") == 0)
+            #expect(names("enum E { case né }") == 1)
+        }
+    }
 #endif

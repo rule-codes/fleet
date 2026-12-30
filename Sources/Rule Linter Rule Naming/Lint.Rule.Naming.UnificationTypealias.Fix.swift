@@ -15,53 +15,49 @@
             else { continue }
             aliases.append((Lint.Syntax.Identifier.unescaped(alias.name.text), alias.initializer.value.trimmed))
         }
-        guard !aliases.isEmpty else { return .unchanged }
-
-        let own = source.path.portable
-        guard let files = namingTargetFiles(of: source) else { return .unchanged }
+        guard !aliases.isEmpty, let files = namingTargetFiles(of: source) else { return .unchanged }
 
         let names = Swift::Set(aliases.map(\.name))
         for file in files {
             let declared = namingDeclaredNames(in: file.tree)
-            for name in names where declared[name, default: 0] > (file.path == own ? 1 : 0) {
+            for name in names where declared.filter({ $0 == name }).count > (file.path == source.path ? 1 : 0) {
                 return .unchanged
             }
         }
 
         var edits: [Lint.Rule.Repair.Edit<Path::Path, Swift::String>] = []
         for file in files {
-            let rewriter = NamingUnificationTypealiasRewriter(aliases: aliases, removing: file.path == own)
+            let rewriter = NamingUnificationTypealiasRewriter(aliases: aliases, removing: file.path == source.path)
             let rewritten = rewriter.visit(file.tree)
+            guard !rewriter.refused else { return .unchanged }
             guard rewriter.changed else { continue }
-            guard let path = try? Path::Path(validating: file.path) else { return .unchanged }
-            edits.append(.rewrite(path: path, contents: rewritten.description))
+            edits.append(.rewrite(path: file.path, contents: rewritten.description))
         }
-        return edits.isEmpty ? .unchanged : .edits(edits)
+        return .edits(edits)
     }
 
-    private func namingDeclaredNames(in tree: SourceFileSyntax) -> [Swift::String: Swift::Int] {
-        var counts: [Swift::String: Swift::Int] = [:]
+    private func namingDeclaredNames(in tree: SourceFileSyntax) -> [Swift::String] {
+        var names: [Swift::String] = []
         Lint.Syntax.walk(in: tree) { node in
             let name: TokenSyntax? =
                 Lint.Scope.Declaration.type(node)?.name
                 ?? node.as(TypeAliasDeclSyntax.self)?.name
                 ?? node.as(AssociatedTypeDeclSyntax.self)?.name
                 ?? node.as(GenericParameterSyntax.self)?.name
-            if let name {
-                counts[Lint.Syntax.Identifier.unescaped(name.text), default: 0] += 1
-            }
+            if let name { names.append(Lint.Syntax.Identifier.unescaped(name.text)) }
             return .visitChildren
         }
-        return counts
+        return names
     }
 
     private final class NamingUnificationTypealiasRewriter: SyntaxRewriter {
         let aliases: [Swift::String: TypeSyntax]
         let removing: Swift::Bool
         var changed: Swift::Bool = false
+        var refused: Swift::Bool = false
 
         init(aliases: [(name: Swift::String, canonical: TypeSyntax)], removing: Swift::Bool) {
-            self.aliases = Swift::Dictionary(aliases.map { ($0.name, $0.canonical) }, uniquingKeysWith: { first, _ in first })
+            self.aliases = aliases.reduce(into: [:]) { canonical, alias in canonical[alias.name] = alias.canonical }
             self.removing = removing
             super.init(viewMode: .sourceAccurate)
         }
@@ -73,7 +69,6 @@
                 guard let alias = item.item.as(TypeAliasDeclSyntax.self) else { return true }
                 return aliases[Lint.Syntax.Identifier.unescaped(alias.name.text)] == nil
             }
-            guard kept.count != visited.count else { return visited }
             changed = true
             var items = Swift::Array(kept)
             if let first = visited.first, let head = items.first, first.id != head.id {
@@ -96,13 +91,15 @@
         }
 
         override func visit(_ node: DeclReferenceExprSyntax) -> ExprSyntax {
-            guard node.argumentNames == nil,
-                let canonical = aliases[Lint.Syntax.Identifier.unescaped(node.baseName.text)],
+            guard let canonical = aliases[Lint.Syntax.Identifier.unescaped(node.baseName.text)],
                 node.parent?.as(MemberAccessExprSyntax.self)?.declName.id != node.id
             else { return super.visit(node) }
             let parsed = Parser.parse(source: canonical.description)
-            guard let item = parsed.statements.first, case .expr(let expression) = item.item, parsed.statements.count == 1
-            else { return super.visit(node) }
+            guard node.argumentNames == nil, let item = parsed.statements.first, case .expr(let expression) = item.item, parsed.statements.count == 1
+            else {
+                refused = true
+                return super.visit(node)
+            }
             changed = true
             return expression.trimmed.with(\.leadingTrivia, node.leadingTrivia).with(\.trailingTrivia, node.trailingTrivia)
         }
@@ -110,21 +107,21 @@
 
     internal func namingTargetFiles(
         of source: borrowing Lint.Source.Parsed
-    ) -> [(path: Swift::String, tree: SourceFileSyntax)]? {
-        let own = source.path.portable
-        let module = own.split(separator: "/").prefix(2)
-        guard module.count == 2, let root = Lint.Rule.Scope.File.root(of: source) else { return nil }
-        let directory: File.Directory
-        do { directory = try File.Directory(validating: root + "/" + module.joined(separator: "/")) } catch { return nil }
-        var files: [(path: Swift::String, tree: SourceFileSyntax)] = [(own, source.tree)]
-        for absolute in Lint.Rule.Scope.File.sources(under: directory).sorted() {
-            let relative = Swift::String(Swift::String(absolute.map { $0 == "\\" ? "/" : $0 }).dropFirst(root.count + 1))
-            guard relative != own else { continue }
-            guard let text = Lint.Rule.Scope.File.text(at: root + "/" + relative) else { return nil }
-            let tree = Parser.parse(source: text)
-            guard !tree.hasError else { return nil }
-            files.append((relative, tree))
+    ) -> [(path: Path::Path, tree: SourceFileSyntax)]? {
+        let own = source.path
+        let module = own.portable.split(separator: "/").prefix(2)
+        guard module.count == 2, let root = Lint.Rule.Scope.File.root(of: source),
+            let directory = try? File.Directory(validating: root + "/" + module.joined(separator: "/"))
+        else { return nil }
+        let others = Lint.Rule.Scope.File.sources(under: directory).sorted()
+            .map { $0.dropFirst(root.count + 1).split(whereSeparator: { "/\\".contains($0) }).joined(separator: "/") }
+            .filter { $0 != own.portable }
+        let read = others.compactMap { relative in
+            Path::Path(checking: relative).flatMap { path in
+                Lint.Rule.Scope.File.text(at: root + "/" + relative).map { (path: path, tree: Parser.parse(source: $0)) }
+            }
         }
-        return files
+        guard read.count == others.count, !read.contains(where: \.tree.hasError) else { return nil }
+        return [(own, source.tree)] + read
     }
 #endif

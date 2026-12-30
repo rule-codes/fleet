@@ -26,11 +26,11 @@
             guard !publication.isEmpty, let sources = folders.lastIndex(of: "Sources"),
                 let target = folders.dropFirst(sources + 1).dropLast().first
             else { return nil }
-            var words = target.split(separator: " ").map { $0.lowercased() }
+            let words = target.split(separator: " ").map { $0.lowercased() }
             guard words.starts(with: publication) else { return nil }
-            words.removeFirst(publication.count)
-            if words.last == "types" { words.removeLast() }
-            return words.isEmpty ? nil : words.joined()
+            let own = words.dropFirst(publication.count)
+            let title = (own.last == "types" ? own.dropLast() : own).joined()
+            return title.isEmpty ? nil : title
         }
     }
 

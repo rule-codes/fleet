@@ -12,6 +12,10 @@
 
         package static var sdk: Swift.String { "swift-\(release)-RELEASE_wasm-embedded" }
 
+        package static var toolchain: Swift.String {
+            "https://download.swift.org/swift-\(release)-release/ubuntu2404/swift-\(release)-RELEASE/swift-\(release)-RELEASE-ubuntu24.04.tar.gz"
+        }
+
         package static var download: Swift.String {
             "https://download.swift.org/swift-\(release)-release/wasm-sdk/swift-\(release)-RELEASE/swift-\(release)-RELEASE_wasm.artifactbundle.tar.gz"
         }

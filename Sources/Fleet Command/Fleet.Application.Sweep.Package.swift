@@ -40,7 +40,10 @@
                     dependency gets only the traits the manifests ask for), embedded (a build in \
                     Embedded Swift of the target embedded-target: names, or else of every library target that can be \
                     freestanding: not an integration, test support, a macro, one that links swift-syntax or one whose \
-                    sources import Testing or XCTest), and then each executable target whose name ends in Embedded Tests, \
+                    sources import Testing or XCTest), built first in release for Embedded WebAssembly \
+                    with the released toolchain that rule codes shader names (installed under <work>/released where \
+                    swift on the PATH is another), a red of which names that toolchain, then in debug with swift on \
+                    the PATH, and then each executable target whose name ends in Embedded Tests, \
                     the package's Embedded test program: built in Embedded Swift and run, it passes when it exits with \
                     status 0, and the green line counts the programs in tests and their seconds in test_seconds; or ios, \
                     tvos, watchos or visionos, on macOS with Xcode (a build of the package's scheme, <package>-Package \

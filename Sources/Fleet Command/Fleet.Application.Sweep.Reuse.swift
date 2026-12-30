@@ -241,7 +241,7 @@
             let method = package ? Fleet::Fleet.Sweep.Method.package : .tests
             let settings =
                 package
-                ? [platform] + flags
+                ? Fleet.Application.Sweep.Released.settings(platform: platform, flags: flags)
                 : Fleet.Application.Sweep.Measuring.settings(
                     platform: platform,
                     configuration: configuration,

@@ -1365,6 +1365,7 @@ let package = Package(
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Readme"),
                 .product(name: "Object Code", package: "object-code", condition: .when(traits: ["Command"])),
+                .target(name: "Fleet Shader"),
                 .target(name: "Fleet Sweep"),
                 .target(name: "Fleet Break"),
                 .product(name: "Kernel", package: "kernel", condition: .when(traits: ["Command"])),

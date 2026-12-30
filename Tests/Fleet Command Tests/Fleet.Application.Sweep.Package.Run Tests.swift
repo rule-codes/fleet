@@ -303,6 +303,7 @@
                     try await fleet.add("library", answers: ["dump": Self.dump((name: "P", type: "regular"))])
                     try fleet.stage.write(info, to: "info")
                     try fleet.stage.write("cat \"$TMPDIR/info\"\n", to: "answers/./info")
+                    try fleet.release()
                     _ = try await fleet.sweep("embedded")
                     #expect(try fleet.results()["library"]?.state == .green)
                     #expect(try !fleet.stage.text("work/embedded-toolset.json").contains("-L"))
@@ -311,6 +312,29 @@
                 static func dump(_ targets: (name: Swift.String, type: Swift.String)...) -> Swift.String {
                     let targets = targets.map { #"{"name": "\#($0.name)", "type": "\#($0.type)", "dependencies": []}"# }
                     return "echo 'warning: x'; echo '{\"targets\": [\(targets.joined(separator: ", "))]}'"
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a library that only the released toolchain cannot build is red and names it`() async throws {
+                    var fleet = try Repositories()
+                    try await fleet.add("old", answers: ["dump": Self.dump((name: "P", type: "regular")), "build-1": "echo 'error: no'; exit 1"])
+                    try fleet.release()
+                    _ = try await fleet.sweep("embedded")
+                    let result = try fleet.results()["old"]
+                    #expect(result?.state == .red)
+                    #expect(result?.detail == "\(Fleet.Application.Sweep.Released.kit): error: no")
+                    #expect(try fleet.calls(of: "old", "build") == 1)
+                }
+
+                @Test(.timeLimit(.minutes(5)))
+                func `a released toolchain that cannot be installed leaves the package notrun`() async throws {
+                    var fleet = try Repositories()
+                    try await fleet.add("library", answers: ["dump": Self.dump((name: "P", type: "regular"))])
+                    try fleet.stage.tool("curl", "exit 22")
+                    _ = try await fleet.sweep("embedded")
+                    let result = try fleet.results()["library"]
+                    #expect(result?.state == .notrun)
+                    #expect(result?.detail.hasPrefix("the released toolchain could not be installed: ") == true)
                 }
 
                 @Test(.timeLimit(.minutes(5)))
@@ -333,6 +357,7 @@
                     try await fleet.add("stops", answers: ["dump": program, "run": "echo 'Fatal error: no'; exit 3"])
                     try fleet.stage.write("echo '{\"paths\": {\"runtimeResourcePath\": \"\(fleet.stage.root)/r\"}, \"target\": {\"triple\": \"t\"}}'\n", to: "answers/./info")
                     try fleet.stage.write("", to: "r/embedded/t/libswiftEmbeddedPlatformPOSIX.a")
+                    try fleet.release()
                     _ = try await fleet.sweep("embedded")
                     let results = try fleet.results()
                     func said(_ name: Swift.String) -> Swift.String { results[name].map { "\($0.state.rawValue): \($0.detail)" } ?? "none" }
@@ -341,7 +366,7 @@
                     #expect(said("stated") == "green: ")
                     #expect(said("tests").hasPrefix("notrun: it has no library target Embedded Swift can build ("))
                     #expect(said("undumped") == "red: error: no")
-                    #expect(said("unbuilt") == "red: error: no")
+                    #expect(said("unbuilt") == "red: \(Fleet.Application.Sweep.Released.kit): error: no")
                     #expect(said("program") == "green: its Embedded test program passes")
                     #expect(results["program"]?.tests == 1 && results["program"]?.testing != nil)
                     #expect(said("programs") == "green: its 2 Embedded test programs pass")
@@ -352,6 +377,7 @@
                     #expect(said("stops") == "red: Fatal error: no")
                     let calls = try fleet.stage.calls
                     #expect(calls.contains { $0.contains(" --target Stated ") })
+                    #expect(calls.contains { $0.hasPrefix("swift build -c release --swift-sdk ") && $0.contains(" --target Stated ") })
                     #expect(calls.contains { $0.hasPrefix("swift run --build-system native --toolset ") && $0.hasSuffix(" P Embedded Tests") })
                     let toolset = try fleet.stage.text("work/embedded-toolset.json")
                     #expect(toolset.contains(#""-enable-experimental-feature","Embedded","-L","\#(fleet.stage.root)/r/embedded/t","-lswiftEmbeddedPlatformPOSIX""#))

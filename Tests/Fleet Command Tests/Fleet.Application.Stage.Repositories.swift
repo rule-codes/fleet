@@ -2,6 +2,7 @@
     import JSON
     import Fleet
     import Fleet_Composition
+    import Fleet_Shader
     import Sweep
     import Testing
 
@@ -31,7 +32,7 @@
             here=${PWD##*/fleet/}
             [ "$here" = "$PWD" ] && here=.
             case "$*" in
-                --version) echo 'Swift version 6.4 (test)'; exit 0 ;;
+                --version) cat "${TMPDIR}/answers/version" 2> /dev/null || echo 'Swift version 6.4 (test)'; exit 0 ;;
                 -print-target-info) verb=info ;;
                 *dump-package*) verb=dump ;;
                 "package resolve"*) verb=resolve ;;
@@ -55,6 +56,11 @@
             echo "$number" > "$answers/.$verb"
             if [ -e "$answers/$verb-$number" ]; then . "$answers/$verb-$number"; elif [ -e "$answers/$verb" ]; then . "$answers/$verb"; fi
             """
+
+        func release() throws {
+            let release = Fleet::Fleet.Shader.release
+            try stage.write("Swift version \(release) (swift-\(release)-RELEASE)\n", to: "answers/version")
+        }
 
         mutating func add(
             _ name: Swift.String,

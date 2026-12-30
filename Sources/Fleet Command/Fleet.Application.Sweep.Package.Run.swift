@@ -13,6 +13,7 @@
     import Fleet
     import Fleet_Composition
     import Fleet_Fork
+    import Fleet_Shader
     import Fleet_Sweep
     import Sweep
 
@@ -30,6 +31,9 @@
             var results: [Sweep::Sweep.Result] = []
             var mirrors: Swift.String = ""
             var linking: [Swift.String] = []
+            var released: Fleet.Application.Sweep.Released? = nil
+            var unequipped = ""
+            var kit = ""
             var measuring: Fleet.Application.Sweep.Measuring? = nil
             let listing: Fleet.Application.Sweep.Listing?
             var attempts: [Sweep::Sweep.Attempt] = []
@@ -203,6 +207,7 @@
                         return nil
                     }
                 }
+                guard try await release(name, targets: targets, in: directory, logs: logs, since: t0) else { return nil }
                 let embedded = ["--build-system", "native", "--toolset", toolset]
                 for target in targets {
                     let build = try await swiftpm(
@@ -325,18 +330,112 @@
             )
         }
 
-        mutating func swiftpm(
+        mutating func release(
+            _ name: Swift.String,
+            targets: [Swift.String],
+            in directory: File.Directory,
+            logs: Swift.String,
+            since t0: Swift.ContinuousClock.Instant
+        ) async throws(Fleet::Fleet.Error) -> Swift.Bool {
+            guard !targets.isEmpty else { return true }
+            if released == nil, unequipped.isEmpty { try await equip(logs: logs) }
+            guard let released else {
+                say(name, .notrun, "the released toolchain could not be installed: \(unequipped)", since: t0, kind: .failed)
+                return false
+            }
+            kit = Fleet.Application.Sweep.Released.kit
+            defer { kit = "" }
+            let scratch = try Self.clean("\(folder)-released")
+            defer { Fleet.Application.Sweep.remove(scratch) }
+            for target in targets {
+                let build = try await swiftpm(
+                    released.build(target) + command.flags + ["--scratch-path", scratch],
+                    in: directory,
+                    log: "\(logs)/\(name).released.log",
+                    seconds: 2700,
+                    with: released.swift
+                )
+                guard build.status == .exited(code: 0) else {
+                    judge(name, step: "build", run: build, since: t0)
+                    return false
+                }
+            }
+            return true
+        }
+
+        mutating func equip(logs: Swift.String) async throws(Fleet::Fleet.Error) {
+            let directory = File.Directory(try Fleet.Application.Compose.path(work))
+            let root = "\(work)/released"
+            try Fleet.Application.Compose.make(root)
+            let log = "\(logs)/released.log"
+            var swift = "swift"
+            if !Fleet.Application.Sweep.Released.runs(measuring?.compiler ?? "") {
+                swift = "\(root)/usr/bin/swift"
+                let archive = "\(root)/toolchain.tar.gz"
+                for program in [
+                    ["curl", "-sSfL", "--retry", "5", "--retry-all-errors", "-o", archive, Fleet::Fleet.Shader.toolchain],
+                    ["tar", "-xzf", archive, "-C", root, "--strip-components=1"],
+                    ["rm", archive],
+                ] {
+                    let ran = try await tool.run(
+                        [Package.Manager.launcher] + program,
+                        shown: program.joined(separator: " "),
+                        in: directory,
+                        log: log,
+                        timeout: limit(900)
+                    )
+                    guard ran.status == .exited(code: 0) else {
+                        unequipped = Self.ending(of: program[0], with: ran.status, in: ran.text)
+                        return
+                    }
+                }
+            }
+            let sdks = "\(root)/sdks"
+            try Fleet.Application.Compose.make(sdks)
+            let installed = try await swiftpm(
+                ["sdk", "install", Fleet::Fleet.Shader.download, "--checksum", Fleet::Fleet.Shader.checksum, "--swift-sdks-path", sdks],
+                in: directory,
+                log: log,
+                seconds: 900,
+                with: swift
+            )
+            guard installed.status == .exited(code: 0) else {
+                unequipped = Self.ending(of: "swift sdk install", with: installed.status, in: installed.text)
+                return
+            }
+            released = .init(swift: swift, sdks: sdks)
+        }
+
+        mutating func swift(
             _ arguments: [Swift.String],
+            with toolchain: Swift.String,
             in directory: File.Directory,
             log: Swift.String,
             seconds: Swift.Int
         ) async throws(Fleet::Fleet.Error) -> (status: Process.Status, text: Swift.String) {
-            let first = try await tool.swift(arguments, in: directory, log: log, timeout: limit(seconds))
+            guard toolchain != "swift" else { return try await tool.swift(arguments, in: directory, log: log, timeout: limit(seconds)) }
+            return try await tool.run(
+                [toolchain] + arguments,
+                shown: "\(toolchain) \(arguments.joined(separator: " "))",
+                in: directory,
+                log: log,
+                timeout: limit(seconds)
+            )
+        }
+
+        mutating func swiftpm(
+            _ arguments: [Swift.String],
+            in directory: File.Directory,
+            log: Swift.String,
+            seconds: Swift.Int,
+            with toolchain: Swift.String = "swift"
+        ) async throws(Fleet::Fleet.Error) -> (status: Process.Status, text: Swift.String) {
+            let first = try await swift(arguments, with: toolchain, in: directory, log: log, seconds: seconds)
             let crash = Self.crashed(first.status) ? "SwiftPM crashed with \(first.status)" : first.status == .exited(code: 0) ? nil : Fleet::Fleet.Sweep.Outage.crash(in: first.text)
             guard let crash else { return first }
             print("\(crash); once more")
             attempts.append(.init(kind: .crashed, detail: crash))
-            return try await tool.swift(arguments, in: directory, log: log, timeout: limit(seconds))
+            return try await swift(arguments, with: toolchain, in: directory, log: log, seconds: seconds)
         }
 
         mutating func limit(_ seconds: Swift.Int) -> Swift.Duration {
@@ -516,6 +615,7 @@
                 attempts.append(.init(kind: kind, detail: kind == .passed ? "" : Swift.String(detail.prefix(300)), tests: tests))
             }
             let seconds = started.map { Swift.Int((now() - $0).components.seconds) }
+            let detail = kit.isEmpty ? detail : "\(kit): \(detail)"
             for platform in platforms {
                 let result = Sweep::Sweep.Result(
                     name: name,
@@ -633,7 +733,7 @@
         }
 
         func check(on platform: Swift.String) -> Swift.String {
-            Fleet.Application.Sweep.Measuring.check(.package, [platform] + command.flags)
+            Fleet.Application.Sweep.Measuring.check(.package, Fleet.Application.Sweep.Released.settings(platform: platform, flags: command.flags))
         }
 
         func shard() throws(Fleet::Fleet.Error) -> Fleet.Application.Sweep.Listing.Shard? {

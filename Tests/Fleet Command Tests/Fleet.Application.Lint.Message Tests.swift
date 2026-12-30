@@ -62,6 +62,38 @@
                 #expect(Fleet.Application.Lint.Message.faults(in: "subject\nbody\n1\n2\n3\n4\n5").count == 2)
             }
 
+            @Test func `where a line is asked, a commit holds it or the line of edits by hand`() {
+                let line = "Generated-by: Claude Code"
+                let hand = Fleet.Application.Lint.Message.hand
+                #expect(Fleet.Application.Lint.Message.faults(in: "subject\n\nbody\n\n\(line)\n", trailer: line).isEmpty)
+                #expect(Fleet.Application.Lint.Message.faults(in: "subject\n\n\(hand)", trailer: line).isEmpty)
+                #expect(Fleet.Application.Lint.Message.faults(in: "subject", trailer: line).count == 1)
+                #expect(Fleet.Application.Lint.Message.faults(in: "subject\n\n\(line) 2", trailer: line).count == 1)
+                #expect(Fleet.Application.Lint.Message.faults(in: line, trailer: line).count == 1)
+                #expect(Fleet.Application.Lint.Message.faults(in: "subject\n\n\(line)\n\(hand)", trailer: line).count == 1)
+                #expect(Fleet.Application.Lint.Message.faults(in: "subject\n\(line)", trailer: line).count == 1)
+                #expect(Fleet.Application.Lint.Message.faults(in: "subject").isEmpty)
+            }
+
+            @Test func `the line that says who wrote a commit is no line of its body`() {
+                let line = "Generated-by: Claude Code"
+                #expect(Fleet.Application.Lint.Message.faults(in: "subject\n\n1\n2\n3\n4\n5\n\n\(line)", trailer: line).isEmpty)
+                #expect(Fleet.Application.Lint.Message.faults(in: "subject\n\n1\n2\n3\n4\n5\n6\n\n\(line)", trailer: line).count == 1)
+                #expect(Fleet.Application.Lint.Message.faults(in: "subject\n\n1\n2\n3\n4\n5\n\n\(line)").count == 1)
+            }
+
+            @Test func `an unpushed commit without the asked line is a fault`() throws {
+                let fixture = try Fleet.Application.Lint.Comparison.Test.Fixture()
+                defer { try? fixture.root.delete.recursive() }
+                let line = "Generated-by: Claude Code"
+                try Self.run(["commit", "--allow-empty", "--quiet", "--message", "said\n\n\(line)"], at: fixture.checkout)
+                try Self.run(["commit", "--allow-empty", "--quiet", "--message", "unsaid"], at: fixture.checkout)
+                let lines = Fleet.Application.Lint.Message.unpushed(at: fixture.checkout, git: Git.Client(), trailer: line)
+                #expect(lines.count == 1)
+                #expect(lines.first?.contains("who wrote it") == true)
+                #expect(Fleet.Application.Lint.Message.unpushed(at: fixture.checkout, git: Git.Client()).isEmpty)
+            }
+
             @Test func `a branch without an upstream is read from origin/main, and a folder that is no checkout has no commits`() throws {
                 let fixture = try Fleet.Application.Lint.Comparison.Test.Fixture()
                 defer { try? fixture.root.delete.recursive() }

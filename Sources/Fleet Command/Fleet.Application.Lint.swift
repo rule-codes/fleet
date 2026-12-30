@@ -52,6 +52,9 @@
                     (an error, or a rule over its limit), 2 when the lint could not be completed: UNMEASURED, never \
                     clean. The message of every commit that is not yet on the remote is read too, merges aside: a first \
                     line over 72 characters, a second line that is not empty, or a body over five lines is an error. \
+                    Where RULE_CODES_COMMIT_TRAILER holds a line, as in the settings of a session, such a commit with \
+                    neither that line nor "\(Message.hand)" is an error too, and so is one with more than one of them; \
+                    the line is none of the five. Without the variable no commit is asked who wrote it. \
                     A rule's limit is its number of findings at the first parent of HEAD. A repository's own CI \
                     does not lint: a public repository's lint of record is the sweep's, a private one's a local run at \
                     the pushed head. \
@@ -191,7 +194,8 @@
                     executable: try Fleet::Fleet.Source.Application.Executable.path(),
                     git: git
                 )
-                code = try await outcome(stale: stale, git: git) { print($0) }
+                let trailer = Environment.read("RULE_CODES_COMMIT_TRAILER").flatMap { line in line.isEmpty ? nil : line }
+                code = try await outcome(stale: stale, git: git, trailer: trailer) { print($0) }
             } catch {
                 Console.Output.error("rule codes lint: \(error)\n")
                 code = 2
@@ -236,6 +240,7 @@
             stale: Swift.String? = nil,
             git: Git.Client = .init(),
             by steps: Steps = .pinned,
+            trailer: Swift.String? = nil,
             saying say: (Swift.String) -> Swift.Void
         ) async throws(Fleet::Fleet.Error) -> Swift.Int32 {
             if let stale { say(stale) }
@@ -244,7 +249,7 @@
             let named = try Self.named(rule, fix: fix, rules: rules)
             let root = try Self.root(at: directory)
             let (origin, revision, before) = try Self.state(of: root, git: git)
-            let messages = rules ? [] : Message.unpushed(at: root, git: git)
+            let messages = rules ? [] : Message.unpushed(at: root, git: git, trailer: trailer)
             var only: Swift.Set<Git.Path>?
             if changed {
                 let comparison = try Comparison(at: root, git: git)

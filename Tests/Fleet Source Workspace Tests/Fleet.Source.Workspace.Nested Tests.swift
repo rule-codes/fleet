@@ -68,6 +68,7 @@
         @Test func `a target at the package's own folder holds all of it, and one outside it nothing`() throws {
             #expect(try Self.kept(".target(name: \"All\", path: \".\")", at: "Tests/All", ["A.swift", "B/B.swift"]).isEmpty)
             #expect(try Self.kept(".target(name: \"Out\", path: \"../Out\")", at: "Tests/In", ["A.swift"]) == ["Tests/In/A.swift"])
+            #expect(try Self.kept(".target(name: \"A\\0\")", at: "Tests/In", ["A.swift"]) == ["Tests/In/A.swift"])
         }
 
         @Test func `beside the package's own folders, or with targets that cannot be read, a package holds its whole folder`() throws {

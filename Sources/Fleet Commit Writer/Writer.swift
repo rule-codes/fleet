@@ -1,13 +1,28 @@
 import Byte
 import File_System
 import Process
+import Process_Current
 
-struct Writer {
+@main struct Writer {
     let commit: Swift.String
     let package: Swift.String
     let output: Swift.String
     let engine: Swift.String
     let lower: (commit: Swift.String, package: Swift.String)?
+}
+
+extension Writer {
+    static func main() {
+        main([Swift.String](Swift.CommandLine.arguments.dropFirst()))
+    }
+
+    static func main(_ arguments: [Swift.String]) {
+        guard let writer = Self(arguments) else {
+            print(usage)
+            Process.Exit.normal(2)
+        }
+        Process.Exit.normal(writer.run { print($0) })
+    }
 }
 
 extension Writer {
@@ -58,7 +73,8 @@ extension Writer {
                     stderr: .null
                 )
             )
-            return read.status == .exited(code: 0) ? read.stdout.map { Swift.String(decoding: $0, as: Swift.UTF8.self) } ?? "" : ""
+            guard read.status == .exited(code: 0), let listed = read.stdout else { return "" }
+            return Swift.String(decoding: listed, as: Swift.UTF8.self)
         } catch {
             say("Fleet Commit Writer: cannot run git: \(error)")
             return ""

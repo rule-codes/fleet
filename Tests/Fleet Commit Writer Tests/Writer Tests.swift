@@ -92,6 +92,22 @@ import Testing
         #expect(said.count == 1 && said[0].hasPrefix("Fleet Commit Writer: cannot run git: "))
     }
 
+    @Test func `the program ends with 2 and says how it is used where its arguments are none, and with the outcome where they are`() async throws {
+        let refused = await #expect(processExitsWith: .exitCode(2), observing: [\.standardOutputContent]) { Writer.main() }
+        #expect(Swift.String(decoding: try #require(refused).standardOutputContent, as: Swift.UTF8.self) == Writer.usage + "\n")
+        let folder = try Folder()
+        await #expect(processExitsWith: .success) { [path = folder.path as Swift.String] in Writer.main(["", path, "\(path)/built.swift"]) }
+        #expect(folder.text("built.swift")?.contains("commit: \"\"") == true)
+    }
+
+    #if os(Linux)
+        @Test func `pins that cannot be read say so, and are none`() {
+            var said: [Swift.String] = []
+            #expect(Writer.text(at: "/proc/self/mem") { said.append($0) } == "")
+            #expect(said.count == 1 && said[0].hasPrefix("Fleet Commit Writer: cannot read /proc/self/mem: "))
+        }
+    #endif
+
     @Test func `what is no path or cannot be written ends with 1, and says which`() throws {
         let folder = try Folder()
         let none = try Self.written(["", "a\0b", "a\0c"])

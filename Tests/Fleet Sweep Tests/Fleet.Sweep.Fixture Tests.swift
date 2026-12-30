@@ -94,5 +94,110 @@
                 #expect(broken[1].text != passing[1].text)
             }
         }
+
+        static let all: [Fleet.Sweep.Fixture] = [.tests, .build, .allocations, .reports, .lint, .hidden]
+
+        static func text(_ path: Swift.String, of fixture: Fleet.Sweep.Fixture, broken: Swift.Bool) throws -> Swift.String {
+            try #require(fixture.files(broken: broken).first { $0.path == path }?.text)
+        }
+
+        @Test func `each package has its files, and only the reports have a second package that cannot build`() {
+            let own = ["Package.swift", "Sources/Must Fail/Must Fail.swift"]
+            let test = "Tests/Must Fail Tests/Must Fail Tests.swift"
+            #expect(
+                Self.all.map { $0.files(broken: true).map(\.path) } == [
+                    own + [test], own, own + ["README.md"], own + [test, "Tests/Support/MustFail.Laws.swift", "Tests/Fixtures/Standard.json", "README.md"], own, own,
+                ]
+            )
+            #expect(Self.all.map(\.packages) == [["must-fail"], ["must-fail"], ["must-fail"], ["must-fail", "must-not-build"], ["must-fail"], ["must-fail"]])
+            #expect(Self.all.map { $0.earlier.map(\.text) } == [[], [], [], ["# must-fail\n\n## Notice\n\nA notice.\n"], ["# must-fail\n"], []])
+            #expect(Self.all.flatMap(\.earlier).allSatisfy { $0.path == "README.md" })
+        }
+
+        @Test func `only the package with laws has the target that holds them, and only a tested package has tests`() throws {
+            let support = #".target(name: "Must Fail Test Support", dependencies: ["Must Fail"], path: "Tests/Support")"#
+            let manifests = try Self.all.map { try Self.text("Package.swift", of: $0, broken: true) }
+            #expect(manifests.map { $0.contains(support) } == [false, false, false, true, false, false])
+            #expect(manifests.map { $0.contains(".testTarget(") } == [true, false, false, true, false, false])
+            #expect(manifests[0].contains(#"dependencies: ["Must Fail"]),"#))
+            #expect(manifests[3].contains(#"dependencies: ["Must Fail", "Must Fail Test Support"]),"#))
+            #expect(manifests.allSatisfy { $0.contains("name: \"must-fail\"") })
+        }
+
+        @Test func `the package that no interface is read of has a manifest that stops, and builds when it is whole`() {
+            let broken = Fleet.Sweep.Fixture.reports.unbuildable(broken: true)
+            let whole = Fleet.Sweep.Fixture.reports.unbuildable(broken: false)
+            #expect(broken.map(\.path) == ["Package.swift", "Sources/Must Fail/Must Fail.swift"])
+            #expect(broken.map(\.text) == ["// swift-tools-version: 6.4\n\n#error(\"the package that must fail\")\n", "public enum MustFail {}\n"])
+            #expect(whole.map(\.path) == broken.map(\.path))
+            #expect(whole.first?.text.contains("name: \"must-not-build\"") == true)
+            #expect(whole.first?.text.contains(".testTarget(") == false)
+        }
+
+        @Test func `each package breaks what its check looks for, and the whole one does not`() throws {
+            let breaks: [(fixture: Fleet.Sweep.Fixture, path: Swift.String, broken: Swift.String, whole: Swift.String)] = [
+                (.tests, "Sources/Must Fail/Must Fail.swift", "broken = true", "broken = false"),
+                (.build, "Sources/Must Fail/Must Fail.swift", "#error(\"the package that must fail\")", "public enum MustFail {}"),
+                (.allocations, "Sources/Must Fail/Must Fail.swift", "values.append(index)", "over() -> Swift.Int { 1_000 }"),
+                (.allocations, "README.md", "# Must Fail\n", "# must-fail\n"),
+                (.reports, "Sources/Must Fail/Must Fail.swift", "public struct MustFail {", "public struct MustFail: Swift.Sendable, Swift.Hashable {"),
+                (.reports, "Tests/Must Fail Tests/Must Fail Tests.swift", "kept(MustFail(value: 1)))\n}", "#expect(MustFail.never() == 1)\n    #expect(MustFail.Laws.idle(MustFail(value: 1)))"),
+                (.reports, "Tests/Fixtures/Standard.json", #""left out": []"#, #""left out": [{"clauses": ["section 2"], "reason": "advice", "why": "It asks nothing."}]"#),
+                (.lint, "Sources/Must Fail/Must Fail.swift", "import Foundation\n", "public enum MustFail {}\n"),
+                (.hidden, "Sources/Must Fail/Must Fail.swift", "nonisolated(unsafe) var total = 0", "read(_ total: Swift.Int) -> Swift.Int { total + 1 }"),
+            ]
+            for (fixture, path, broken, whole) in breaks {
+                #expect(try Self.text(path, of: fixture, broken: true).contains(broken), "\(fixture) \(path)")
+                #expect(try !Self.text(path, of: fixture, broken: false).contains(broken), "\(fixture) \(path)")
+                #expect(try Self.text(path, of: fixture, broken: false).contains(whole), "\(fixture) \(path)")
+            }
+            #expect(try Self.text("README.md", of: .reports, broken: true) == "# must-fail\n")
+            #expect(try Self.text("README.md", of: .reports, broken: false) == "# must-fail\n\n## Notice\n\nA notice.\n")
+            #expect(try Self.text("Tests/Support/MustFail.Laws.swift", of: .reports, broken: true).contains("public static func kept("))
+            #expect(try Self.text("Tests/Must Fail Tests/Must Fail Tests.swift", of: .tests, broken: true).contains("#expect(!MustFail.broken, \"the package that must fail\")"))
+            #expect(try Self.text("Tests/Must Fail Tests/Must Fail Tests.swift", of: .reports, broken: true).contains("import Must_Fail_Test_Support"))
+        }
+
+        @Test func `the results of a check that runs on one machine are in its own file`() {
+            for check in ["allocations", "validate", "interface", "readme", "coverage", "conformances", "laws", "standard", "lint", "hops", "hidden"] {
+                #expect(Fleet.Sweep.Fixture.results(of: check) == "\(check)-1.jsonl")
+            }
+            #expect(Fleet.Sweep.Fixture.results(of: "linux") == "results.jsonl")
+        }
+
+        @Test func `a package that fails without what its check looks for is refused with why`() throws {
+            let red = #"[{"name":"must-fail","state":"red","detail":"d"}]"#
+            let cases: [(check: Swift.String, results: Swift.String, logs: Swift.String, why: Swift.String)] = [
+                ("linux", "[]", "", "it has no result"),
+                ("linux", red, "", "it is red for another reason: red d"),
+                ("linux", #"[{"name":"must-fail","state":"green"}]"#, "", "it is not red: green "),
+                ("lint", #"[{"name":"must-fail"}]"#, "", "it has no finding of "),
+                ("lint", #"[{"name":"must-fail","rules":[{"rule":"foundation import"}]}]"#, "", "it has no finding of "),
+                ("hops", #"[{"name":"must-fail"}]"#, "", "no function can change executor:  "),
+                ("hidden", #"[{"name":"must-fail"}]"#, "", "no function reads state it is not given:  "),
+                ("interface", #"[{"name":"must-not-build","state":"notrun","detail":"d"}]"#, "", "it is refused for another reason: notrun d"),
+                ("interface", #"[{"name":"must-not-build"}]"#, "", "its interface was read:  "),
+                ("allocations", red, "", "it is red with no call over its limit: red d"),
+                ("validate", red, "", "it is red without README-161: red d"),
+                ("readme", red, "", "it is red without README-NOTICE: red d"),
+                ("coverage", red, "MustFail.never()\nnever executed", "MustFail.never() is not named as never executed: red d"),
+                ("conformances", red, "\"MustFail\"\npossible and missing", "no conformance of MustFail is named as possible and missing: red d"),
+                ("laws", red, #""law" MustFail.Laws.idle(_:) "executed""#, "MustFail.Laws.idle(_:) is not named as a law no test runs: red d"),
+                ("laws", red, #""law" MustFail.Laws.idle(_:) "never executed""#, "MustFail.Laws.kept(_:), which a test runs, is not named as executed: red d"),
+                ("standard", red, "", "it is red without the part that nothing shows: red d"),
+                (
+                    "standard", #"[{"name":"must-fail","state":"red","detail":"section 2 (what nobody shows): neither shown nor left out"}]"#, "",
+                    "the part that a test shows is not shown: red "
+                ),
+            ]
+            for (check, results, logs, why) in cases {
+                let judged = Fleet.Sweep.Fixture(check: check).judge(check: check, results: try self.results(results), logs: logs)
+                #expect(!judged.failed, "\(check)")
+                #expect(judged.detail.hasPrefix(why), "\(check): \(judged.detail)")
+            }
+            let logged = Fleet.Sweep.Fixture.reports.judge(check: "interface", results: try results(#"[{"name":"must-not-build","state":"notrun"}]"#), logs: "the package that must fail")
+            #expect(logged.failed)
+            #expect(logged.detail == "it fails for its stated reason: ")
+        }
     }
 #endif

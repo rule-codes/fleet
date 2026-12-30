@@ -40,11 +40,9 @@
         }
 
         package static func shards(_ names: [Swift.String], of size: Swift.Int = 25, at most: Swift.Int = 24) -> [[Swift.String]] {
-            let count = Swift.min((names.count + size - 1) / size, most)
+            let count = Swift.min(names.indices.filter { $0.isMultiple(of: size) }.count, most)
             guard count > 0 else { return [] }
-            var shards: [[Swift.String]] = Swift.Array(repeating: [], count: count)
-            for (offset, name) in names.enumerated() { shards[offset % count].append(name) }
-            return shards
+            return (0..<count).map { number in names.enumerated().filter { $0.offset % count == number }.map(\.element) }
         }
 
         package var json: JSON {

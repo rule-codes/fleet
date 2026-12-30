@@ -160,5 +160,58 @@
             let left = Fleet.Sweep.Harness.Push.line(name: "a", owner: "rule-codes", proven: "0a", tool: "fix", commit: nil, reason: "its patch is missing")
             #expect(left.serialize() == #"{"name":"a","owner":"rule-codes","sha":"0a","tool":"fix","outcome":"left","commit":null,"reason":"its patch is missing"}"#)
         }
+
+        @Test func `an outcome of a push has its commit, or why there is none`() throws {
+            let sha = try #require(Git.Object.ID(rawValue: "000000000000000000000000000000000000000a"))
+            let outcomes: [Fleet.Sweep.Harness.Push.Outcome] = [.pushed(sha), .moved("main moved"), .refused("no right")]
+            #expect(outcomes.map(\.commit) == [sha, nil, nil])
+            #expect(outcomes.map(\.reason) == ["pushed to main", "main moved", "no right"])
+        }
+
+        @Test func `a path is taken after the last folder of the fleet, and a line without one stays`() {
+            #expect(
+                Fleet.Sweep.Harness.uses(in: "/x/fleet/y/fleet/a/A.swift: 'f' is deprecated\nT has been replaced\n", fleet: "/w")
+                    == ["/w/a/A.swift: 'f' is deprecated", "T has been replaced"]
+            )
+        }
+
+        @Test func `an error without a place in a source file does not count as an error of the repository`() {
+            let unused = "error: public import of 'B' was not used [#UnusedImportAccess]"
+            let text = """
+                /w/fleet/a/A.swift:2: \(unused)
+                /w/fleet/a/A.txt:2:8: \(unused)
+                /w/fleet/a/A.swift:x:8: \(unused)
+                /w/fleet/a/A.swift:2:y: \(unused)
+                /w/fleet/a/A.swift:2:8: warning: none
+                /w/fleet/a/B.swift:3:8: \(unused)
+                /w/fleet/a/B.swift:3:8: \(unused)
+                """
+            let places = Fleet.Sweep.Harness.imports(unusedIn: text, of: "a")
+            #expect(places?.map { "\($0.file):\($0.line)" } == ["a/B.swift:3"])
+        }
+
+        @Test func `only the asked line is lowered, and a line before the first is none`() {
+            #expect(Fleet.Sweep.Harness.lowered("public import A\n\tpublic import B", line: 2) == "public import A\n\timport B")
+            #expect(Fleet.Sweep.Harness.lowered("public import A", line: 0) == "public import A")
+            #expect(Fleet.Sweep.Harness.lowered("public import A", line: .min) == "public import A")
+        }
+
+        @Test func `a break without its line, or with an empty mark, is told as far as it is known`() {
+            #expect(Fleet.Sweep.Harness.interface(exitedCleanly: false, output: "1 breaking change") == "changed: ")
+            #expect(Fleet.Sweep.Harness.interface(exitedCleanly: false, output: "breaking change\nAPI breakage:none") == "changed: API breakage:none")
+            #expect(Fleet.Sweep.Harness.interface(exitedCleanly: false, output: "it stopped") == "not compared: ")
+        }
+
+        @Test func `the record of a discarded change names the rules that rose, in order, and no commit where there is none`() throws {
+            let before = try Self.lint(forwarders: 3)
+            let after = try Self.lint(forwarders: 4, bare: 1)
+            let line = Self.verdict(before: before, after: after)
+                .line(name: "a", sha: nil, tool: "fix", part: "p", before: before, after: after, state: "green", interface: "same")
+            #expect(Swift.String(line["sha"]) == "")
+            #expect(line["rose"].serialize() == #"["swift-linter bare","swift-linter forwarder"]"#)
+            let kept = Self.verdict(before: after, after: try Self.lint(forwarders: 1, bare: 1))
+                .line(name: "a", sha: nil, tool: "fix", part: "p", before: after, after: try Self.lint(forwarders: 1, bare: 1), state: "green", interface: "same")
+            #expect(kept["rules_before"].serialize() == #"{"swift-linter bare":1,"swift-linter forwarder":4}"#)
+        }
     }
 #endif

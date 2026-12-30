@@ -53,7 +53,7 @@
         package var rows: [Swift.String] { entries.filter { $0.role == .row }.map(\.repository) }
 
         package var versions: [Swift.String: Swift.String] {
-            Swift.Dictionary(entries.filter { $0.role == .package }.map { ($0.key, $0.sha.description) }, uniquingKeysWith: { first, _ in first })
+            entries.filter { $0.role == .package }.reduce(into: [:]) { $0[$1.key] = $1.sha.description }
         }
 
         package func replacing(_ name: Swift.String, with sha: Git.Object.ID) throws(Fleet.Error) -> Self {
@@ -81,8 +81,8 @@
 
         package func departure(name: Swift.String, sha: Git.Object.ID?, outside: Swift.String) -> Swift.String? {
             guard let entry = repositories.first(where: { $0.repository == name }) else { return "the list does not hold \(name)" }
-            guard sha == nil || sha == entry.sha else {
-                return "\(name) was measured at \(sha?.description.prefix(7) ?? ""), not at the list's \(entry.sha.description.prefix(7))"
+            if let sha, sha != entry.sha {
+                return "\(name) was measured at \(sha.description.prefix(7)), not at the list's \(entry.sha.description.prefix(7))"
             }
             let versions = versions
             for (package, revision) in Fleet.Sweep.Stored.outside(outside).sorted(by: { $0.key < $1.key }) where revision != "unresolved" {

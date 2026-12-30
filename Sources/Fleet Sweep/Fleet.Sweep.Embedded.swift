@@ -81,10 +81,9 @@
         package static func imports(test source: Swift.String) -> Swift.Bool {
             let words: Swift.Set<Swift.Substring> = ["@testable", "@_exported", "public", "package", "internal"]
             for line in source.split(separator: "\n", omittingEmptySubsequences: true) {
-                var tokens = line.split(whereSeparator: { $0 == " " || $0 == "\t" })[...]
-                while let first = tokens.first, words.contains(first) { tokens = tokens.dropFirst() }
-                guard tokens.first == "import", tokens.count > 1 else { continue }
-                let module = tokens[tokens.startIndex + 1].prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+                let tokens = line.split(whereSeparator: { $0 == " " || $0 == "\t" }).drop(while: words.contains)
+                guard tokens.first == "import", let named = tokens.dropFirst().first else { continue }
+                let module = named.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
                 if module == "Testing" || module == "XCTest" { return true }
             }
             return false

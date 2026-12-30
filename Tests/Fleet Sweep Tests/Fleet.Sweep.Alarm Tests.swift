@@ -41,5 +41,21 @@
             let issues = JSON.array([.object([("number", .number(3)), ("title", .string(alarm.title)), ("body", .string(""))])])
             #expect(machine.open(issues: issues) == nil)
         }
+
+        @Test func `an issue without a number, and issues that are no list, are not found`() throws {
+            #expect(alarm.open(issues: .null) == nil)
+            #expect(alarm.open(issues: try JSON.parse(#"[{"title":"The windows check of the sweep does not measure"}]"#)) == nil)
+        }
+
+        @Test func `a failure of the machine says that the package stays owed`() {
+            let machine = Fleet.Sweep.Alarm(check: "windows", run: "r/2", now: "then", machine: true)
+            #expect(machine.title == "The machine or the network fails the windows check of the sweep")
+            let body = machine.body(reason: "no disk", earlier: nil)
+            #expect(body.hasPrefix("The machine or the network failed three times in a row while the windows check of the sweep measured a package."))
+            #expect(body.contains("Not measured since: then\n"))
+            #expect(body.contains("Reason: no disk\n"))
+            #expect(alarm.body(reason: "no result", earlier: nil).hasPrefix("The windows check of the sweep has not measured."))
+            #expect(machine.measured == "This run measured again: r/2")
+        }
     }
 #endif

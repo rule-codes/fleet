@@ -120,5 +120,65 @@
             #expect(Swift.String(reused["key"]) == "new")
             #expect(Swift.String(reused["detail"]) == "fine (reused from run/8 of then: nothing it was measured on has changed)")
         }
+
+        @Test func `the digest of a file's name is read back, a package without a version pins its commit alone`() throws {
+            let list = try Self.list()
+            #expect(try Fleet.Sweep.List.digest(list.digest.hex) == list.digest)
+            let bare = try Fleet.Sweep.List(json: "[{\"name\":\"X/Y\",\"sha\":\"\(Self.commit("5"))\",\"role\":\"package\"}]")
+            #expect(bare.versions == ["x/y": Self.commit("5")])
+            #expect(
+                bare.resolved
+                    == "{\"pins\":[{\"identity\":\"y\",\"kind\":\"remoteSourceControl\",\"location\":\"https://github.com/X/Y\",\"state\":{\"revision\":\"\(Self.commit("5"))\"}}],\"version\":3}\n"
+            )
+        }
+
+        @Test func `a line departs from the list by its repository, its commit or the first package by name`() throws {
+            let list = try Self.list()
+            let sha = try #require(Git.Object.ID(rawValue: Self.commit("c")))
+            #expect(list.departure(name: "gone", sha: nil, outside: "") == "the list does not hold gone")
+            #expect(list.departure(name: "app", sha: nil, outside: "") == nil)
+            #expect(list.departure(name: "app", sha: sha, outside: "") == "app was measured at ccccccc, not at the list's aaaaaaa")
+            let outside = "z/z@\(Self.commit("1")) a/a@\(Self.commit("1")) swiftlang/swift-syntax@\(Self.commit("5"))"
+            #expect(list.departure(name: "app", sha: nil, outside: outside) == "the list holds no version of a/a")
+        }
+
+        @Test func `a kept line without a repository is refused, and a key stands for one repository`() throws {
+            #expect(throws: Fleet.Error.self) { try Fleet.Sweep.List.Kept(lines: [.object([("key", .string("k"))])]) }
+            let line = try JSON.parse(#"{"name":"app","key":"old","detail":"fine"}"#)
+            let slugs = [Fleet.Repository.Slug(owner: "o", name: "a"), Fleet.Repository.Slug(owner: "o", name: "b")]
+            var kept = Fleet.Sweep.List.Kept(slugs.map { .init(key: "k", repository: $0, line: line) })
+            kept.keep([.init(key: "k", repository: slugs[0], origin: .init(run: "r", at: "t"), line: .null)])
+            #expect(kept.lines.map(\.repository) == [slugs[1], slugs[0]])
+            #expect(kept.line("k", of: slugs[0])?.origin.run == "r")
+            let sha = try #require(Git.Object.ID(rawValue: Self.commit("c")))
+            #expect(kept.line("k", of: slugs[0])?.reused(at: sha).serialize() == "{}")
+            #expect(kept.line("k", of: slugs[1]).map { Swift.String($0.reused(at: sha)["key"]) } == "old")
+        }
+
+        @Test func `two lists of one change compare each dependent on each platform`() throws {
+            let before = try Self.list()
+            let after = try Self.list(base: Self.commit("c"))
+            let sha = try #require(Git.Object.ID(rawValue: Self.commit("a")))
+            let green = Sweep.Result(name: "app", owner: "rule-codes", sha: sha, state: .green, detail: "its tests pass", part: "p")
+            let other = Sweep.Result(name: "app", owner: "else", sha: sha, state: .red, detail: "no", part: "p")
+            let red = Sweep.Result(name: "app", owner: "rule-codes", sha: sha, state: .red, detail: "it breaks", part: "p")
+            let compared = try before.compared(with: after, on: ["linux", "macos"], before: ["linux": [red, green, other]], after: ["linux": [red]])
+            #expect(compared.map(\.name) == ["base"])
+            #expect(compared.first?.owner == "rule-forks")
+            #expect(compared.first?.before.description == Self.commit("b"))
+            #expect(compared.first?.after.description == Self.commit("c"))
+            #expect(compared.first?.dependents.map(\.name) == ["app", "unrelated"])
+            #expect(compared.first?.dependents.map(\.reason) == ["linux: not proven before the change (green): its tests pass", "linux: no result before the change"])
+        }
+
+        @Test func `lists of no change, of other repositories or of other rows are not compared`() throws {
+            let list = try Self.list()
+            #expect(throws: Fleet.Error.self) { try list.changes(to: list) }
+            #expect(throws: Fleet.Error.self) { try list.changes(to: .init(list.entries.filter { $0.name != "rule-forks/base" })) }
+            #expect(throws: Fleet.Error.self) { try list.changes(to: .init(list.entries.map { .init(name: $0.name, sha: $0.sha, role: $0.role == .row ? .outside : $0.role) })) }
+            #expect(throws: Fleet.Error.self) {
+                try list.changes(to: .init(list.entries.map { .init(name: $0.name == "rule-forks/base" ? "rule-forks/bass" : $0.name, sha: $0.sha, role: $0.role, version: $0.version) }))
+            }
+        }
     }
 #endif

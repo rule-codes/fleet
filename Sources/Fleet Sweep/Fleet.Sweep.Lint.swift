@@ -19,32 +19,29 @@
             package init(report: JSON, root: Swift.String) {
                 let measurements = report["measurements"].array ?? []
                 let measured = measurements.filter { Swift.String($0["verdict"]["state"]) != "unmeasured" }
-                var findings: [Swift.String: Swift.Int] = [:]
-                var notes: [Swift.String: Swift.Int] = [:]
-                var rules: [Count: Swift.Int] = [:]
+                var found: [Count] = []
+                var silenced: [Count] = []
                 var sites: [Site] = []
                 for measurement in measured {
                     let tool = Swift.String(measurement["engine"])
-                    findings[tool, default: 0] += 0
-                    notes[tool, default: 0] += 0
                     for finding in measurement["verdict"]["findings"].array ?? [] {
                         let severity = finding["severity"].isNull ? "warning" : Swift.String(finding["severity"])
-                        if severity == "note" { notes[tool, default: 0] += 1 } else { findings[tool, default: 0] += 1 }
-                        rules[.init(tool: tool, rule: Self.name(of: finding), severity: severity, findings: 0), default: 0] += 1
+                        found.append(.init(tool: tool, rule: Self.name(of: finding), severity: severity, findings: 0))
                         if Site.kept.contains(severity), let site = Site(tool: tool, rule: Self.name(of: finding), severity: severity, finding: finding, root: root) {
                             sites.append(site)
                         }
                     }
                     for suppression in measurement["suppressions"].array ?? [] {
-                        rules[.init(tool: tool, rule: Self.name(of: suppression), severity: "suppressed", findings: 0), default: 0] += 1
+                        silenced.append(.init(tool: tool, rule: Self.name(of: suppression), severity: "suppressed", findings: 0))
                     }
                 }
                 let unmeasured = measurements.filter { Swift.String($0["verdict"]["state"]) == "unmeasured" }
-                self.findings = findings.keys.sorted().map { ($0, findings[$0] ?? 0) }
-                self.notes = notes.keys.sorted().map { ($0, notes[$0] ?? 0) }
-                self.rules = rules.map { key, count in
+                let tools = Swift.Set(measured.map { Swift.String($0["engine"]) }).sorted()
+                self.findings = tools.map { tool in (tool, found.filter { $0.tool == tool && $0.severity != "note" }.count) }
+                self.notes = tools.map { tool in (tool, found.filter { $0.tool == tool && $0.severity == "note" }.count) }
+                self.rules = Swift.Dictionary(grouping: found + silenced) { $0 }.map { key, same in
                     var rule = key
-                    rule.findings = count
+                    rule.findings = same.count
                     return rule
                 }.sorted { ($0.tool, $0.rule, $0.severity) < ($1.tool, $1.rule, $1.severity) }
                 self.unmeasured = Swift.Set(unmeasured.map { Swift.String($0["engine"]) }).sorted()
@@ -69,12 +66,11 @@
         package var complete: Swift.Bool { measurements > 0 && unmeasured.isEmpty }
 
         package var counted: [Swift.String: Swift.Int] {
-            var counted: [Swift.String: Swift.Int] = [:]
-            for rule in rules where rule.severity != "note" && rule.severity != "suppressed" { counted["\(rule.tool) \(rule.rule)", default: 0] += rule.findings }
-            return counted
+            Swift.Dictionary(grouping: rules.filter { $0.severity != "note" && $0.severity != "suppressed" }) { "\($0.tool) \($0.rule)" }
+                .mapValues { Fleet.Sweep.sum($0.map(\.findings)) }
         }
 
-        package var total: Swift.Int { findings.reduce(0) { $0 + $1.count } }
+        package var total: Swift.Int { Fleet.Sweep.sum(findings.map(\.count)) }
 
         package var needsDependencies: Swift.Bool {
             let products = Fleet.Policy.current.tokens(on: .dependency)
@@ -92,7 +88,7 @@
             seconds: Swift.Int
         ) -> Sweep::Sweep.Lint.Reading {
             func counts(_ pairs: [(tool: Swift.String, count: Swift.Int)]) -> [Swift.String: Cardinal] {
-                .init(uniqueKeysWithValues: pairs.map { ($0.tool, Cardinal(UInt(clamping: $0.count))) })
+                .init(pairs.map { ($0.tool, Cardinal(UInt(clamping: $0.count))) }, uniquingKeysWith: { $0.add.saturating($1) })
             }
             return .init(
                 name: name,

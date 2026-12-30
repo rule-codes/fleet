@@ -10,40 +10,33 @@
             let signs = ["is deprecated", "has been renamed", "has been replaced"]
             var found: Swift.Set<Swift.String> = []
             for line in text.split(separator: "\n", omittingEmptySubsequences: true) where signs.contains(where: { line.contains($0) }) {
-                var line = Swift.String(line)
-                if let range = line.ranges(of: "/fleet/").last {
-                    line = "\(fleet)/" + line[range.upperBound...]
-                }
-                found.insert(line)
+                found.insert(end(of: line, after: "/fleet/").map { "\(fleet)/" + $0 } ?? Swift.String(line))
             }
             return found.sorted()
         }
 
         package static func imports(unusedIn text: Swift.String, of name: Swift.String) -> [(file: Swift.String, line: Swift.Int)]? {
             let marker = "/fleet/\(name)/"
-            var errors: Swift.Set<Swift.String> = []
+            var errors: [Swift.String: (file: Swift.String, line: Swift.Int)] = [:]
             for line in text.split(separator: "\n") {
-                guard let start = line.firstRange(of: marker), let error = line[start.upperBound...].firstRange(of: ": error: ")
-                else { continue }
-                let place = line[start.upperBound..<error.lowerBound].split(separator: ":", omittingEmptySubsequences: false)
-                guard place.count == 3, place[0].hasSuffix(".swift"), Swift.Int(place[1]) != nil, Swift.Int(place[2]) != nil else { continue }
-                errors.insert(Swift.String(line[start.lowerBound...]))
+                guard let start = line.firstRange(of: marker) else { continue }
+                let error = line[start.upperBound...]
+                guard let end = error.firstRange(of: ": error: ") else { continue }
+                let place = error[..<end.lowerBound].split(separator: ":", omittingEmptySubsequences: false)
+                guard place.count == 3, place[0].hasSuffix(".swift"), let line = Swift.Int(place[1]), Swift.Int(place[2]) != nil else { continue }
+                errors[Swift.String(error)] = ("\(name)/\(place[0])", line)
             }
-            guard !errors.isEmpty, errors.allSatisfy({ $0.contains("UnusedImportAccess") }) else { return nil }
-            return errors.sorted().compactMap { error in
-                let place = error.dropFirst(marker.count).split(separator: ":", omittingEmptySubsequences: false)
-                guard let line = Swift.Int(place[1]) else { return nil }
-                return ("\(name)/\(place[0])", line)
-            }
+            guard !errors.isEmpty, errors.keys.allSatisfy({ $0.contains("UnusedImportAccess") }) else { return nil }
+            return errors.sorted { $0.key < $1.key }.map(\.value)
         }
 
         package static func lowered(_ source: Swift.String, line: Swift.Int) -> Swift.String {
-            var lines = source.split(separator: "\n", omittingEmptySubsequences: false).map(Swift.String.init)
-            guard line >= 1, line <= lines.count else { return source }
-            let text = lines[line - 1]
-            let indent = text.prefix { $0 == " " || $0 == "\t" }
-            guard text.dropFirst(indent.count).hasPrefix("public import ") else { return source }
-            lines[line - 1] = Swift.String(indent) + Swift.String(text.dropFirst(indent.count + "public ".count))
+            guard line >= 1 else { return source }
+            let lines = source.split(separator: "\n", omittingEmptySubsequences: false).enumerated().map { offset, text -> Swift.String in
+                let words = text.drop { $0 == " " || $0 == "\t" }
+                guard offset == line - 1, words.hasPrefix("public import ") else { return Swift.String(text) }
+                return Swift.String(text.prefix { $0 == " " || $0 == "\t" }) + Swift.String(words.dropFirst("public ".count))
+            }
             return lines.joined(separator: "\n")
         }
 
@@ -52,11 +45,18 @@
             let lines = output.split(separator: "\n")
             if output.contains("breaking change") {
                 let breakage = lines.first { $0.contains("API breakage:") }.map { line in
-                    line[(line.ranges(of: "API breakage: ").last?.upperBound ?? line.startIndex)...]
+                    end(of: line, after: "API breakage: ") ?? line
                 }
                 return "changed: \((breakage ?? "").prefix(200))"
             }
             return "not compared: \((lines.first { $0.contains("error:") } ?? "").prefix(200))"
+        }
+
+        private static func end(of line: Swift.Substring, after mark: Swift.String) -> Swift.Substring? {
+            guard let first = line.firstRange(of: mark) else { return nil }
+            var end = line[first.upperBound...]
+            while let next = end.firstRange(of: mark) { end = end[next.upperBound...] }
+            return end
         }
     }
 #endif

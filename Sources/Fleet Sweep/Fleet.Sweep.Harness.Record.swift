@@ -25,6 +25,7 @@
             }
             .sorted { Swift.String($0["name"]) < Swift.String($1["name"]) }
             func count(_ test: (JSON) -> Swift.Bool) -> JSON { .number(repositories.filter(test).count) }
+            func sum(_ key: Swift.String) -> Swift.Int { Fleet.Sweep.sum(repositories.compactMap { Swift.Int($0[key]) }) }
             let totals = JSON.object([
                 ("repositories", .number(repositories.count)),
                 ("kept", count { Swift.String($0["verdict"]) == "kept" }),
@@ -32,8 +33,8 @@
                 ("left", count { Swift.String($0["push"]["outcome"]) == "left" }),
                 ("discarded", count { Swift.String($0["verdict"]) == "discarded" }),
                 ("unchanged", count { Swift.String($0["verdict"]) == "unchanged" }),
-                ("before", .number(repositories.reduce(0) { $0 + (Swift.Int($1["before"]) ?? 0) })),
-                ("after", .number(repositories.reduce(0) { $0 + (Swift.Int($1["after"]) ?? 0) })),
+                ("before", .number(sum("before"))),
+                ("after", .number(sum("after"))),
             ])
             return .object([
                 ("tool", .string(tool)), ("started", .string(started)), ("rule", .string(rule)), ("run", .string(run)),

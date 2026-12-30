@@ -20,9 +20,9 @@
     }
 
     extension Fleet.Sweep.Lint.Site {
-        package static let ceiling = 200
+        package static var ceiling: Swift.Int { 200 }
 
-        package static let longest = 2_000
+        package static var longest: Swift.Int { 2_000 }
 
         package static let kept: Swift.Set<Swift.String> = ["error", "warning"]
 
@@ -54,18 +54,15 @@
         }
 
         package static func ordered(_ sites: [Fleet.Sweep.Lint.Site]) -> [Fleet.Sweep.Lint.Site] {
-            let sorted = sites.sorted { lhs, rhs in
-                if (lhs.tool, lhs.rule, lhs.severity, lhs.file) != (rhs.tool, rhs.rule, rhs.severity, rhs.file) {
-                    return (lhs.tool, lhs.rule, lhs.severity, lhs.file) < (rhs.tool, rhs.rule, rhs.severity, rhs.file)
-                }
-                return (lhs.line, lhs.column, lhs.message) < (rhs.line, rhs.column, rhs.message)
+            Swift.Dictionary(grouping: sites) { Fleet.Sweep.Lint.Count(tool: $0.tool, rule: $0.rule, severity: $0.severity, findings: 0) }
+                .values.flatMap { $0.sorted(by: precedes).prefix(ceiling) }.sorted(by: precedes)
+        }
+
+        private static func precedes(_ lhs: Self, _ rhs: Self) -> Swift.Bool {
+            if (lhs.tool, lhs.rule, lhs.severity, lhs.file) != (rhs.tool, rhs.rule, rhs.severity, rhs.file) {
+                return (lhs.tool, lhs.rule, lhs.severity, lhs.file) < (rhs.tool, rhs.rule, rhs.severity, rhs.file)
             }
-            var held: [Swift.String: Swift.Int] = [:]
-            return sorted.filter { site in
-                let key = "\(site.tool)\u{0}\(site.rule)\u{0}\(site.severity)"
-                held[key, default: 0] += 1
-                return (held[key] ?? 0) <= ceiling
-            }
+            return (lhs.line, lhs.column, lhs.message) < (rhs.line, rhs.column, rhs.message)
         }
     }
 #endif

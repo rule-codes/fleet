@@ -33,21 +33,22 @@
                     .filter { tested?.contains($0.name) ?? true }
                     .map { node in
                         let closure = closure(node.name)
-                        return (node: node, closure: closure, cost: closure.reduce(0) { $0 + (by[$1]?.files ?? 0) })
+                        return (node: node, closure: closure, cost: Fleet.Sweep.sum(closure.compactMap { by[$0]?.files }))
                     }
                 let built = candidates.filter { Self.applies($0.node, on: platform) }.sorted {
                     $0.cost != $1.cost ? $0.cost > $1.cost : $0.node.name < $1.node.name
                 }
                 let out = candidates.filter { !Self.applies($0.node, on: platform) }
-                let total = built.reduce(0) { $0 + $1.cost }
+                let total = Fleet.Sweep.sum(built.map(\.cost))
                 let count = Swift.min((Swift.max(total, 1) - 1) / Swift.max(budget, 1) + 1, Swift.max(most, 1))
                 var groups = Swift.Array(repeating: (tested: [Swift.String](), members: Swift.Set<Swift.String>(), files: 0), count: count)
                 for package in built {
-                    var lightest = 0
-                    for index in groups.indices where groups[index].files < groups[lightest].files { lightest = index }
-                    groups[lightest].tested.append(package.node.name)
-                    groups[lightest].members.formUnion(package.closure)
-                    groups[lightest].files += package.cost
+                    let least = groups.map(\.files).min()
+                    if let lightest = groups.firstIndex(where: { $0.files == least }) {
+                        groups[lightest].tested.append(package.node.name)
+                        groups[lightest].members.formUnion(package.closure)
+                        groups[lightest].files = Fleet.Sweep.sum([groups[lightest].files, package.cost])
+                    }
                 }
                 var parts: [Fleet.Composition.Plan.Part] = []
                 for group in groups where !group.tested.isEmpty {

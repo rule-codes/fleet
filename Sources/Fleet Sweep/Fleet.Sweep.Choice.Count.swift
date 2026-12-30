@@ -46,13 +46,13 @@
         package var json: JSON {
             .object([
                 ("shards", .array(Fleet.Sweep.Choice.shards(owed).map { .array($0.map(JSON.string)) })),
-                ("keys", .object(owed.map { ($0, .string(keys[$0] ?? "")) })),
+                ("keys", .object(owed.compactMap { name in keys[name].map { (name, .string($0)) } })),
             ])
         }
 
         static func digest(_ text: Swift.String) -> Swift.String {
             let hex = Swift.String(IETF.RFC.`9923`.`FNV-1a`<Swift.UInt64>.hash(text.utf8), radix: 16)
-            return Swift.String(repeating: "0", count: 16 - hex.count) + hex
+            return Swift.String((Swift.String(repeating: "0", count: 16) + hex).suffix(16))
         }
     }
 #endif

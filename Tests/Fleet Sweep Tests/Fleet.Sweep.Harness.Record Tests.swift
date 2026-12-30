@@ -42,6 +42,28 @@
                 #expect(summary.contains("- discarded c: 2 → 2 (tests fail)\n"))
                 #expect(!summary.contains(" a:"))
             }
+
+            @Test
+            func `lines without numbers count none, and a sum past the largest number stays the largest`() throws {
+                let lines = try [
+                    #"{"name":"a","verdict":"kept","before":9223372036854775807,"after":1}"#, #"{"name":"b","verdict":"discarded","before":9223372036854775807}"#, "3",
+                ].map(JSON.parse)
+                let pushed = try [#"{"outcome":"left","reason":"why"}"#].map(JSON.parse)
+                let record = Fleet.Sweep.Harness.Record.json(lines: lines, pushed: pushed, tool: "fix", started: "", rule: "", run: "")
+                #expect(Swift.Int(record["totals"]["before"]) == .max)
+                #expect(Swift.Int(record["totals"]["after"]) == 1)
+                #expect(record["repositories"][0].serialize() == #"{"push":{"outcome":"left","commit":null,"reason":"why"}}"#)
+                #expect(Fleet.Sweep.Harness.Record.summary(record).contains("- discarded b: 9223372036854775807 → 0 ()\n"))
+            }
+
+            @Test
+            func `a record without anything has a summary of nothing`() {
+                #expect(
+                    Fleet.Sweep.Harness.Record.summary(.null)
+                        == "## harness: \n0 repositories: 0 kept (0 pushed, 0 left), 0 discarded, 0 unchanged; findings 0 → 0\n\n"
+                )
+                #expect(Fleet.Sweep.Harness.Record.summary(.object([("repositories", .array([.object([("name", .string("a"))])]))])).hasSuffix("-  a: 0 → 0 ()\n"))
+            }
         }
     }
 #endif

@@ -47,11 +47,10 @@
             let counted = Swift.Int(package["counted"]) ?? 0
             let over = Swift.Int(package["over"]) ?? 0
             let absent = Swift.Int(package["absent"]) ?? 0
-            let uncounted = causes.hand.count + causes.failed + causes.written
             let summary =
                 "\(counted) calls counted, \(over) over, \(causes.hand.count) to count by hand, \(causes.failed) the tool failed on"
                 + (causes.written > 0 ? ", \(causes.written) with a hand-written call and no count" : "")
-                + (uncounted > 0 ? ", \(uncounted) not counted without a recorded reason" : "")
+                + (causes.uncounted > 0 ? ", \(causes.uncounted) not counted without a recorded reason" : "")
                 + (causes.recorded > 0 ? ", \(causes.recorded) with a recorded reason" : "")
                 + (absent > 0 ? ", \(absent) not on the platform of the count" : "")
                 + (Swift.String(package["compared"]).isEmpty ? "" : "; \(Swift.String(package["compared"]))")
@@ -177,7 +176,7 @@
             guard said != .empty else {
                 return .init(check: .init(name: name, owner: owner, sha: sha, state: .empty, detail: Swift.String(checked["ground"])), findings: findings)
             }
-            let parts = (findings.json.object ?? []).compactMap { code, count in Swift.Int(count).flatMap { $0 > 0 ? "\(code) \($0)" : nil } }
+            let parts = [findings.json].compactMap(\.object).joined().compactMap { code, count in Swift.Int(count).flatMap { $0 > 0 ? "\(code) \($0)" : nil } }
             let handwritten = Swift.String(checked["handwritten"] as JSON?).map { "; the generator does not write \($0)" } ?? ""
             let detail = parts.isEmpty ? "the README is the generated one" : parts.joined(separator: ", ") + handwritten
             return .init(check: .init(name: name, owner: owner, sha: sha, state: said, detail: Swift.String(detail.prefix(300))), findings: findings)

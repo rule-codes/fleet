@@ -36,10 +36,10 @@
                 lines.removeAll { $0.key == line.key && $0.repository == line.repository }
                 lines.append(line)
             }
-            var counts: [Fleet.Repository.Slug: Swift.Int] = [:]
+            var held: [Fleet.Repository.Slug: [Line]] = [:]
             var recent: [Line] = []
-            for line in lines.reversed() where counts[line.repository, default: 0] < Self.most {
-                counts[line.repository, default: 0] += 1
+            for line in lines.reversed() where held[line.repository, default: []].count < Self.most {
+                held[line.repository, default: []].append(line)
                 recent.append(line)
             }
             lines = recent.reversed()

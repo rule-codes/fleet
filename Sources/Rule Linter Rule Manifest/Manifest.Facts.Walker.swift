@@ -36,12 +36,8 @@
                     let condition = clause.condition.map(manifestNormalized)
                     inner.conditions += previous.map { "!(\($0))" } + (condition.map { [$0] } ?? [])
                     if let condition { previous.append(condition) }
-                    switch clause.elements {
-                    case .statements(let list)?: statements(list, scope: inner)
-                    case .decls(let list)?: members(list, scope: inner)
-                    case nil: break
-                    default: empty = false
-                    }
+                    if let list = clause.elements?.as(CodeBlockItemListSyntax.self) { statements(list, scope: inner) }
+                    if let list = clause.elements?.as(MemberBlockItemListSyntax.self) { members(list, scope: inner) }
                 }
                 return
             }
@@ -130,8 +126,15 @@
     internal func manifestTypePath(_ written: Swift::String) -> [Swift::String] {
         var depth = 0
         var stripped = ""
+        var previous: Swift::Character?
         for character in written {
-            if character == "<" { depth += 1 } else if character == ">" { depth -= 1 } else if depth == 0 { stripped.append(character) }
+            switch character {
+            case "<": depth &+= 1
+            case ">": if previous != "-", depth > 0 { depth -= 1 }
+            case _ where depth == 0: stripped.append(character)
+            default: break
+            }
+            previous = character
         }
         return stripped.split(separator: ".").map { $0.filter { $0 != "`" && !$0.isWhitespace } }
     }

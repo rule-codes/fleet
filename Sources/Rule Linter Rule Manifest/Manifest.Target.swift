@@ -12,4 +12,10 @@
             package var position: AbsolutePosition = AbsolutePosition(utf8Offset: 0)
         }
     }
+
+    extension Manifest.Target {
+        internal var folder: Swift::String {
+            explicitPath?.portable ?? (kind == .testTarget ? "Tests/" : "Sources/") + name
+        }
+    }
 #endif

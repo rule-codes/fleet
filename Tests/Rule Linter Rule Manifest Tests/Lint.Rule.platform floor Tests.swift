@@ -185,4 +185,51 @@
             )
         }
     }
+
+    extension `Lint.Rule Tests`.`platform floor Tests`.`Edge Case` {
+        @Test
+        func `repair refuses platforms it cannot read, and names why`() {
+            for (platforms, reason) in [
+                ("shared", "`platforms:` is not an array literal"),
+                ("[.macOS(.v26), other]", "a `platforms:` element is not `.platform(.version)`"),
+                ("[.macOS(\"26.0\")]", "a `platforms:` element is not `.platform(.version)`"),
+            ] {
+                let source = Lint.Source.parsed(from: "let package = Package(name: \"Fixture\", platforms: \(platforms))", file: "Package.swift")
+                let proposal = Lint.Rule.`platform floor`.repair(source)
+                #expect(proposal == .refused(.ambiguousRepair(reason)))
+                let observation = Lint.Rule.`platform floor`.observe(source, .warning)
+                #expect(observation.coverage == .unmeasured(.unsupportedSourceShape(reason)))
+            }
+        }
+
+        @Test
+        func `a manifest that declares no package has no platforms to judge or repair`() {
+            let source = "import PackageDescription\n"
+            #expect(`Lint.Rule Tests`.`platform floor Tests`.observation(source).findings.isEmpty)
+            #expect(`Lint.Rule Tests`.`platform floor Tests`.observation(source).coverage == .measured)
+            let proposal = Lint.Rule.`platform floor`.repair(Lint.Source.parsed(from: source, file: "Package.swift"))
+            #expect(proposal == .unchanged)
+        }
+
+        @Test
+        func `repair changes the platforms and leaves every other character of the manifest`() {
+            func repaired(_ source: Swift::String) -> Swift::String? {
+                guard case .edits(let edits) = Lint.Rule.`platform floor`.repair(Lint.Source.parsed(from: source, file: "Package.swift")),
+                    case .rewrite(_, let contents) = edits.first
+                else { return nil }
+                return contents
+            }
+            let floor = "[\n        .macOS(.v27),\n        .iOS(.v27),\n        .tvOS(.v27),\n        .watchOS(.v27),\n        .visionOS(.v27),\n    ]"
+            #expect(
+                repaired("// é\nlet package = Package(name: \"é\" /* a */ , platforms:  [.macOS(.v26)] /* b */ , targets: []) // c\n")
+                    == "// é\nlet package = Package(name: \"é\" /* a */ , platforms:  \(floor) /* b */ , targets: []) // c\n"
+            )
+            #expect(
+                repaired("let package = Package(name: \"é\" /* a */ , targets: []) // c\n")
+                    == "let package = Package(name: \"é\",\n    platforms: \(floor) /* a */ , targets: []) // c\n"
+            )
+            #expect(repaired("let package = Package(name: \"é\")") == "let package = Package(name: \"é\",\n    platforms: \(floor))")
+            #expect(repaired("let package = Package(targets: [])") == nil)
+        }
+    }
 #endif

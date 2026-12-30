@@ -55,4 +55,28 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`default isolation Tests` {
+        @Test func `a loop over the executables, and a setting outside every target, are told apart`() {
+            #expect(
+                Self.findings(
+                    Self.package(".target(name: \"X\")")
+                        + "\nfor target in package.targets where target.type == .executable { target.swiftSettings = [.defaultIsolation(MainActor.self)] }"
+                ) == 0
+            )
+            #expect(
+                Self.findings(
+                    Self.package(".target(name: \"X\")")
+                        + "\nfor target in package.targets where target.type != .test { target.swiftSettings = [.defaultIsolation(MainActor.self)] }"
+                ) == 1
+            )
+            #expect(Self.findings(Self.package(".target(name: \"X\")") + "\npackage.settings = [.defaultIsolation(MainActor.self)]") == 1)
+        }
+
+        @Test func `a variable that a loop over the libraries uses reaches them`() {
+            let settings = "let settings: [SwiftSetting] = [.defaultIsolation(MainActor.self)]\n" + Self.package(".target(name: \"X\")")
+            #expect(Self.findings(settings + "\nfor target in package.targets { target.swiftSettings = settings }") == 1)
+            #expect(Self.findings(settings + "\nfor target in package.targets where target.type == .test { target.swiftSettings = settings }") == 0)
+        }
+    }
 #endif

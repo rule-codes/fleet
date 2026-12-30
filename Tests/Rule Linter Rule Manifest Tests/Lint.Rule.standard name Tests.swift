@@ -35,9 +35,20 @@
             ("akamai-edgegrid", "Akamai Edge Grid Extra"),
             ("akamai-edge-grid", "Akamai Edgegrid"),
             ("ietf-rfc-3986", "IETF RFC 39 86"),
+            ("ietf-rfc-3986", "IETF RFC"),
         ])
         func `other words are another name`(package: Swift::String, target: Swift::String) {
             #expect(`Lint.Rule Tests`.`standard name Tests`.findings(package: package, target: target) == 1, "\(target)")
+        }
+    }
+
+    extension `Lint.Rule Tests`.`standard name Tests`.`Edge Case` {
+        @Test
+        func `a name in anything but lowercase words of ASCII is found`() {
+            #expect(`Lint.Rule Tests`.`standard name Tests`.findings(package: "ietf-rfc-3986", target: "IETF RFC 3986") == 0)
+            #expect(`Lint.Rule Tests`.`standard name Tests`.findings(package: "IETF-rfc-3986", target: "IETF RFC 3986") == 1)
+            #expect(`Lint.Rule Tests`.`standard name Tests`.findings(package: "ietf_rfc_3986", target: "ietf_rfc_3986") == 1)
+            #expect(`Lint.Rule Tests`.`standard name Tests`.findings(package: "b\u{301}ody", target: "b\u{301}ody") == 1)
         }
     }
 #endif

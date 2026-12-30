@@ -568,4 +568,147 @@
             #expect(try fixture.findings().isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`target import edge Tests`.`Edge Case` {
+        static func messages(_ manifest: Swift::String, imports: [Path::Path: [Swift::String]]) -> [Swift::String] {
+            var index = Lint.Source.Index()
+            for (path, modules) in imports {
+                index.merge(.collect(from: Parser.parse(source: modules.map { "import \($0)" }.joined(separator: "\n")), path: path))
+            }
+            return Lint.Rule.`target import edge`.observe(Lint.Source.parsed(from: manifest, file: "Package.swift", index: index), .warning)
+                .findings.map(\.message)
+        }
+
+        @Test
+        func `a manifest that is not on disk is judged by the imports the run read`() {
+            let targets = """
+                .target(name: "Kit", dependencies: ["Clock", .target(name: "Model"), .product(name: "Time Zone", package: "time")], exclude: ["Skipped", "Left.swift"]),
+                .testTarget(name: "Kit Tests"),
+                """
+            let messages = Self.messages(
+                `Lint.Rule Tests`.`target import edge Tests`.manifest(targets: targets),
+                imports: [
+                    "Sources/Kit/B.swift": ["Clock", "Model", "Time_Zone", "Kit", "Foundation", "_Hidden", "Rogue"],
+                    "Sources/Kit/A.swift": ["Other"], "Sources/Kit/Skipped/C.swift": ["Skipped"], "Sources/Kit/Left.swift": ["Skipped"],
+                    "Sources/Kitten/D.swift": ["Elsewhere"], "Tests/Kit Tests/E.swift": ["Kit"],
+                ]
+            )
+            #expect(messages.count == 3)
+            #expect(messages.first?.contains("Sources/Kit/A.swift:1: target 'Kit' imports 'Other'.") == true)
+            #expect(messages.dropFirst().first?.contains("Sources/Kit/B.swift:7: target 'Kit' imports 'Rogue'.") == true)
+            #expect(messages.last?.contains("Tests/Kit Tests/E.swift:1: target 'Kit Tests' imports 'Kit'.") == true)
+        }
+
+        @Test
+        func `a manifest that is not on disk and has dependencies is not judged`() {
+            for dependency in [".package(path: \"../time\")", ".package(url: \"https://github.com/rule-codes/time\", branch: \"main\")"] {
+                let manifest = `Lint.Rule Tests`.`target import edge Tests`.manifest(targets: ".target(name: \"Kit\")", dependencies: dependency)
+                #expect(Self.messages(manifest, imports: ["Sources/Kit/A.swift": ["Rogue"]]).isEmpty)
+            }
+        }
+
+        @Test
+        func `a dependency by name takes the modules of the product of that name`() throws {
+            let fixture = try `Lint.Rule Tests`.`target import edge Tests`.Fixture(
+                manifest: `Lint.Rule Tests`.`target import edge Tests`.manifest(
+                    targets: ".target(name: \"Kit\", dependencies: [\"Lib\", \"Alone\"])",
+                    dependencies: ".package(path: \"Vendor/dep\")"
+                ),
+                files: [
+                    "Sources/Kit/A.swift": "import Member\nimport Alone\nimport Rogue\n",
+                    "Vendor/dep/Package.swift": "let package = Package(name: \"dep\", products: [.library(name: \"Lib\", targets: [\"Member\", named])])",
+                ]
+            )
+            defer { Lint.Source.Fixture.remove(fixture.root) }
+            let findings = Lint.Rule.`target import edge`.observe(
+                Lint.Source.parsed(
+                    from: Lint.Rule.Scope.File.text(at: fixture.root + "/Package.swift") ?? "",
+                    file: Lint.Source.Name(fixture.root + "/Package.swift"),
+                    path: "Package.swift"
+                ),
+                .warning
+            ).findings
+            #expect(findings.count == 1)
+            #expect(findings.first?.message.contains("Here: Sources/Kit/A.swift:3: target 'Kit' imports 'Rogue'.") == true)
+        }
+
+        @Test
+        func `an address is read past its last slash, and one that names no repository is unread`() throws {
+            let fixture = try Lint.Source.Fixture(files: [".build/checkouts/time/Package.swift": ""])
+            var manifest = PackageTargetImportEdgeManifest()
+            manifest.pathDependencies = ["../none"]
+            manifest.urlDependencies = ["https://github.com/rule-codes/Time.git//", "time", "https://github.com/rule-codes/clock"]
+            let reading = packageTargetImportEdgeDependencyManifests(root: fixture.root, manifest: manifest)
+            #expect(reading.paths == [fixture.root + "/.build/checkouts/time/Package.swift"])
+            #expect(reading.unread == ["../none", "time", "clock"])
+        }
+
+        @Test
+        func `what could not be read is said once a package`() {
+            #expect(packageTargetImportEdgeUnsaid("/a package of this test"))
+            #expect(!packageTargetImportEdgeUnsaid("/a package of this test"))
+        }
+
+        @Test
+        func `a target is read by its kind, its path and the dependencies it spells out`() {
+            let targets = PackageTargetImportEdgeManifestVisitor(
+                tree: Parser.parse(
+                    source: """
+                        let package = Package(name: "kit", targets: [
+                            .executableTarget(name: "Tool", dependencies: [.byName(name: "A"), .target(name: "B"), .product(name: "C", package: "c")]),
+                            .macro(name: "Macro", dependencies: ["D\\(1)", other, .plugin(name: "P"), .product(package: "c")], path: "Macros"),
+                            .testTarget(name: "Tests"),
+                            .target(name: name),
+                            .plugin(name: "Plug", dependencies: [.target(name: "Tool")]),
+                        ])
+                        """
+                )
+            ).manifest.targets
+            #expect(targets.map(\.name) == ["Tool", "Macro", "Tests"])
+            #expect(targets.map(\.kind) == [.executableTarget, .macro, .testTarget])
+            #expect(targets.map(\.folder) == ["Sources/Tool", "Macros", "Tests/Tests"])
+            #expect(targets.map { $0.dependencies.map { "\($0)" } } == [["byName(\"A\")", "target(\"B\")", "product(\"C\")"], [], []])
+        }
+    }
+
+    extension `Lint.Rule Tests`.`target import edge Tests`.Integration {
+        @Test
+        func `a run says once that a package's dependencies could not be read`() async throws {
+            let fixture = try `Lint.Rule Tests`.`target import edge Tests`.Fixture(manifest: Self.single, files: ["Sources/A/File.swift": "import Rogue\n"])
+            defer { Lint.Source.Fixture.remove(fixture.root) }
+            let ended = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) {
+                [root = fixture.root as Swift::String, source = Self.single as Swift::String] in
+                for _ in 0..<2 {
+                    let parsed = Lint.Source.parsed(from: source, file: Lint.Source.Name(root + "/Package.swift"), path: "Package.swift")
+                    #expect(Lint.Rule.`target import edge`.observe(parsed, .warning).findings.isEmpty)
+                }
+            }
+            let line = packageTargetImportEdgeUnreadLine(root: fixture.root, unread: ["dep"])
+            let said = Swift::String(decoding: ended?.standardErrorContent ?? [], as: Swift::UTF8.self)
+            #expect(said.split(separator: line, omittingEmptySubsequences: false).count == 2)
+        }
+
+        @Test
+        func `a target of the package goes before a product of its name, and a product that is not declared is its own module`() throws {
+            let fixture = try Lint.Source.Fixture(files: [
+                "Package.swift": `Lint.Rule Tests`.`target import edge Tests`.manifest(
+                    targets: ".target(name: \"Model\"), .target(name: \"Kit\", dependencies: [\"Model\", .product(name: \"Unlisted\", package: \"dep\")])",
+                    dependencies: ".package(path: \"dep\")"
+                ),
+                "Sources/Kit/A.swift": "import Model\nimport Unlisted\nimport Rogue\n",
+                "dep/Package.swift": "let package = Package(name: \"dep\", products: [.library(name: \"Model\", targets: [\"Rogue\"])])",
+            ])
+            let messages = Lint.Rule.`target import edge`.observe(fixture.parsed("Package.swift"), .warning).findings.map(\.message)
+            #expect(messages.count == 1)
+            #expect(messages.first?.contains("imports 'Rogue'") == true)
+        }
+
+        @Test
+        func `targets appended to the package are read as those in it`() {
+            let manifest = PackageTargetImportEdgeManifestVisitor(
+                tree: Parser.parse(source: "package.targets.append(contentsOf: [.target(name: \"Kit\")])")
+            ).manifest
+            #expect(manifest.targets.map(\.name) == ["Kit"])
+        }
+    }
 #endif

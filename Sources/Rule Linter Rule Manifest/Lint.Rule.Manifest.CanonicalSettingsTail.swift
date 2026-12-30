@@ -11,42 +11,20 @@
         "[.test, .macro].contains(target.type)",
     ]
 
-    internal func manifestSettingsLoopEnd(_ text: Swift::Substring) -> Swift::String.Index? {
-        var depth = 0
-        for index in text.indices {
-            switch text[index] {
-            case "{":
-                depth += 1
-
-            case "}":
-                depth -= 1
-                if depth == 0 { return text.index(after: index) }
-
-            default:
-                break
-            }
-        }
-        return nil
-    }
-
     internal func manifestSettingsLoops(_ tail: Swift::String) -> (own: Swift::String, upstream: Swift::String?)? {
-        guard let end = manifestSettingsLoopEnd(tail[...]) else { return nil }
-        let own = Swift::String(tail[..<end]) + "\n"
-        let rest = tail[end...].drop(while: \.isWhitespace)
-        guard !rest.isEmpty else { return (own, nil) }
-        return (own, Swift::String(rest))
+        guard let loop = Manifest.Loop(tail[...]) else { return nil }
+        let rest = loop.rest.drop(while: \.isWhitespace)
+        return (loop.text + "\n", rest.isEmpty ? nil : Swift::String(rest))
     }
 
-    internal func manifestUpstreamTestLoopHolds(_ loop: Swift::String) -> Swift::Bool {
+    internal func manifestUpstreamTestLoopHolds(_ text: Swift::String) -> Swift::Bool {
         let prefix = manifestCanonicalSettingsTailHead + " where "
-        guard loop.hasPrefix(prefix), let open = loop.firstIndex(of: "{"),
-            let end = manifestSettingsLoopEnd(loop[open...]),
-            loop[end...].allSatisfy(\.isWhitespace)
+        guard text.hasPrefix(prefix), let loop = Manifest.Loop(text[...]),
+            loop.rest.allSatisfy(\.isWhitespace)
         else { return false }
-        let condition = loop[loop.index(loop.startIndex, offsetBy: prefix.count)..<open]
-            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let condition = loop.head.dropFirst(prefix.count).split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard manifestCanonicalSettingsTailUpstreamConditions.contains(condition) else { return false }
-        let body = Swift::String(loop[loop.index(after: open)..<loop.index(before: end)].filter { !$0.isWhitespace })
+        let body = Swift::String(loop.body.filter { !$0.isWhitespace })
         let assignment = "target.swiftSettings=(target.swiftSettings??[])+["
         return body.hasPrefix(assignment) && body.hasSuffix("]")
             && !body.dropFirst(assignment.count).contains("target.")
@@ -56,7 +34,7 @@
     internal func manifestCanonicalSettingsTailHolds(_ tail: Swift::String?, fork: Swift::Bool) -> Swift::Bool {
         let tail = tail.map(manifestSettingsWithoutWarningBlocks)
         guard fork else {
-            return manifestCanonicalSettingsTailNormalized(tail)
+            return tail.map(manifestCanonicalSettingsTailNormalized)
                 == manifestCanonicalSettingsTailNormalized(manifestCanonicalSettingsTail)
         }
         guard let tail, let loops = manifestSettingsLoops(tail) else { return false }
@@ -66,16 +44,12 @@
     }
 
     internal func manifestCanonicalSettingsTailForkRewrite(_ text: Swift::String) -> Swift::String? {
-        guard let head = text.range(of: manifestCanonicalSettingsTailHead) else {
-            return Swift::String(text.reversed().drop(while: \.isWhitespace).reversed())
-                + "\n\n" + manifestCanonicalSettingsTailFork
+        guard let (before, tail) = manifestSplitAtSettingsTail(text) else {
+            return manifestAppendingSettingsTail(manifestCanonicalSettingsTailFork, to: text)
         }
-        guard let loops = manifestSettingsLoops(Swift::String(text[head.lowerBound...])) else { return nil }
-        guard let upstream = loops.upstream else {
-            return Swift::String(text[..<head.lowerBound]) + manifestCanonicalSettingsTailFork
-        }
+        guard let loops = manifestSettingsLoops(tail) else { return nil }
+        guard let upstream = loops.upstream else { return before + manifestCanonicalSettingsTailFork }
         guard manifestUpstreamTestLoopHolds(upstream) else { return nil }
-        let trimmed = Swift::String(upstream.reversed().drop(while: \.isWhitespace).reversed())
-        return Swift::String(text[..<head.lowerBound]) + manifestCanonicalSettingsTailFork + "\n" + trimmed + "\n"
+        return before + manifestCanonicalSettingsTailFork + "\n" + manifestTrimmingEnd(upstream) + "\n"
     }
 #endif

@@ -361,4 +361,86 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`foundation integration leaf target Tests`.`Edge Case` {
+        static func observation(_ dependencies: Swift::String, name: Swift::String = "\"Kit\"") -> Lint.Rule.Observation {
+            `Lint.Rule Tests`.`foundation integration leaf target Tests`.observation(
+                source: """
+                    extension String { static let kit: Self = "Kit Foundation Integration" }
+                    extension Target.Dependency {
+                        static var integration: Self { .target(name: .kit) }
+                        static var clock: Self { .product(name: "Clock", package: "clock") }
+                        static var loop: Self { .loop }
+                    }
+                    let package = Package(
+                        name: "kit",
+                        products: [.library(name: .kit, targets: [.kit])],
+                        targets: [
+                            .target(name: .kit),
+                            .target(name: \(name), dependencies: \(dependencies)),
+                        ]
+                    )
+                    """
+            )
+        }
+
+        @Test(arguments: ["[.integration]", "[.target(name: .kit)]", "[.byName(name: .kit)]", "[.byName(.kit)]", "[\"Kit Foundation Integration\"]"])
+        func `a target that takes the integration is an edge into it, however it is written`(dependencies: Swift::String) {
+            let observation = Self.observation(dependencies)
+            #expect(observation.coverage == .measured)
+            #expect(observation.findings.map(\.location.line) == [11])
+        }
+
+        @Test(arguments: ["[]", "[.clock]", "[.product(name: \"Clock\", package: \"clock\")]", "[.plugin(name: \"Plug\")]", "[\"Other\"]"])
+        func `any other dependency is no edge into it`(dependencies: Swift::String) {
+            let observation = Self.observation(dependencies)
+            #expect(observation.coverage == .measured)
+            #expect(observation.findings.isEmpty)
+        }
+
+        @Test(arguments: [
+            ("[\"Kit \\(name)\"]", "interpolated target dependency '\"Kit \\(name)\"'"),
+            ("[.missing]", "unresolved target dependency accessor 'missing'"),
+            ("[.loop]", "unresolved target dependency accessor 'loop'"),
+            ("[make()]", "unhandled target dependency 'make()'"),
+            ("[.make()]", "unhandled target dependency '.make()'"),
+            ("[Kit.dependency]", "unhandled target dependency 'Kit.dependency'"),
+            ("shared", "computed target dependencies 'shared'"),
+            ("[.target(name: .missing)]", "unresolved manifest string accessor 'missing'"),
+        ])
+        func `a dependency the file does not spell out is unmeasured and named`(dependencies: Swift::String, shape: Swift::String) {
+            #expect(Self.observation(dependencies).coverage == .unmeasured(.unsupportedSourceShape(shape)))
+        }
+
+        @Test
+        func `a target or a product whose name is not known is left out`() {
+            let target = Self.observation("[.integration]", name: ".missing")
+            #expect(target.findings.isEmpty)
+            #expect(target.coverage != .measured)
+            let product = `Lint.Rule Tests`.`foundation integration leaf target Tests`.observation(
+                source: """
+                    let package = Package(name: "kit", products: [
+                        .library(name: "Kit Foundation Integration", targets: [.missing, "Kit Foundation Integration"]),
+                    ], targets: [.target(name: "Kit Foundation Integration")])
+                    """
+            )
+            #expect(product.findings.isEmpty)
+            #expect(product.coverage != .measured)
+        }
+
+        @Test
+        func `a test target that takes the integration is no edge into it`() {
+            let findings = `Lint.Rule Tests`.`foundation integration leaf target Tests`.findings(
+                source: """
+                    let package = Package(name: "kit", products: [
+                        .library(name: "Kit Foundation Integration", targets: ["Kit Foundation Integration"]),
+                    ], targets: [
+                        .target(name: "Kit Foundation Integration"),
+                        .testTarget(name: "Kit Tests", dependencies: ["Kit Foundation Integration"]),
+                    ])
+                    """
+            )
+            #expect(findings.isEmpty)
+        }
+    }
 #endif

@@ -14,14 +14,14 @@
                 let visitor = ManifestPlatformFloorVisitor(tree: source.tree)
                 let declared = visitor.declared
                 guard visitor.unmeasured == nil,
-                    let edit = visitor.edit,
+                    let package = visitor.package,
+                    let repaired = visitor.repaired,
                     !manifestPlatformFloorPlatforms.allSatisfy({ declared?[$0] == "v27" })
                 else {
                     return visitor.unmeasured.map { .refused(.ambiguousRepair($0)) } ?? .unchanged
                 }
-                var bytes = Swift::Array(source.tree.description.utf8)
-                bytes.replaceSubrange(edit.range, with: edit.text.utf8)
-                return .edits([.rewrite(path: source.path, contents: Swift::String(decoding: bytes, as: Swift::UTF8.self))])
+                let rewriter = ManifestPackageCallRewriter(package: package, repaired: repaired)
+                return .edits([.rewrite(path: source.path, contents: rewriter.visit(source.tree).description)])
             },
             observe: { source, severity in
                 guard isPackageManifest(source) else {
@@ -76,7 +76,7 @@
         private(set) var package: AbsolutePosition?
         private(set) var declared: [Swift::String: Swift::String]?
         private(set) var unmeasured: Swift::String?
-        private(set) var edit: (range: Swift::Range<Swift::Int>, text: Swift::String)?
+        private(set) var repaired: FunctionCallExprSyntax?
 
         init(tree: some SyntaxProtocol) {
             let call = Lint.Syntax.first(
@@ -95,19 +95,9 @@
         private mutating func read(_ node: FunctionCallExprSyntax) {
             package = node.positionAfterSkippingLeadingTrivia
             guard let argument = node.arguments.first(where: { $0.label?.text == "platforms" }) else {
-                let anchor =
-                    (node.arguments.first(where: { $0.label?.text == "defaultLocalization" })
-                    ?? node.arguments.first(where: { $0.label?.text == "name" }))?.expression
-                edit = anchor.map { name in
-                    (
-                        name.endPositionBeforeTrailingTrivia.utf8Offset..<name.endPositionBeforeTrailingTrivia.utf8Offset,
-                        ",\n    platforms: " + manifestPlatformFloorCanonical(keeping: [])
-                    )
-                }
+                repaired = Self.inserting(into: node)
                 return
             }
-            let range = argument.expression.positionAfterSkippingLeadingTrivia.utf8Offset..<argument.expression.endPositionBeforeTrailingTrivia.utf8Offset
-            edit = (range, manifestPlatformFloorCanonical(keeping: []))
             guard let array = argument.expression.as(ArrayExprSyntax.self) else {
                 unmeasured = "`platforms:` is not an array literal"
                 return
@@ -126,8 +116,54 @@
                 platforms[name] = version
                 if !manifestPlatformFloorPlatforms.contains(name) { extras.append(element.expression.trimmedDescription) }
             }
-            edit = (range, manifestPlatformFloorCanonical(keeping: extras))
+            repaired = Self.replacing(argument, keeping: extras, in: node)
             declared = platforms
+        }
+
+        private static func replacing(
+            _ platforms: LabeledExprSyntax,
+            keeping extras: [Swift::String],
+            in node: FunctionCallExprSyntax
+        ) -> FunctionCallExprSyntax {
+            let canonical = manifestExpression(manifestPlatformFloorCanonical(keeping: extras))
+                .with(\.leadingTrivia, platforms.expression.leadingTrivia)
+                .with(\.trailingTrivia, platforms.expression.trailingTrivia)
+            let arguments = node.arguments.map { $0 == platforms ? platforms.with(\.expression, canonical) : $0 }
+            return node.with(\.arguments, LabeledExprListSyntax(arguments))
+        }
+
+        private static func inserting(into node: FunctionCallExprSyntax) -> FunctionCallExprSyntax? {
+            let labels = ["defaultLocalization", "name"]
+            guard let label = labels.first(where: { label in node.arguments.contains { $0.label?.text == label } }) else { return nil }
+            let arguments = node.arguments.flatMap { argument in
+                guard argument.label?.text == label else { return [argument] }
+                let platforms = LabeledExprSyntax(
+                    leadingTrivia: [.newlines(1), .spaces(4)],
+                    label: .identifier("platforms"),
+                    colon: .colonToken(trailingTrivia: .space),
+                    expression: manifestExpression(manifestPlatformFloorCanonical(keeping: []))
+                        .with(\.trailingTrivia, argument.expression.trailingTrivia),
+                    trailingComma: argument.trailingComma
+                )
+                let before = argument.with(\.expression, argument.expression.with(\.trailingTrivia, []))
+                return [before.with(\.trailingComma, .commaToken()), platforms]
+            }
+            return node.with(\.arguments, LabeledExprListSyntax(arguments))
+        }
+    }
+
+    private final class ManifestPackageCallRewriter: SyntaxRewriter {
+        let package: AbsolutePosition
+        let repaired: FunctionCallExprSyntax
+
+        init(package: AbsolutePosition, repaired: FunctionCallExprSyntax) {
+            self.package = package
+            self.repaired = repaired
+            super.init(viewMode: .sourceAccurate)
+        }
+
+        override func visit(_ node: FunctionCallExprSyntax) -> ExprSyntax {
+            node.positionAfterSkippingLeadingTrivia == package ? ExprSyntax(repaired) : super.visit(node)
         }
     }
 #endif

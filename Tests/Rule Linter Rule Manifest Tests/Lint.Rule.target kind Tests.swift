@@ -156,4 +156,72 @@
             #expect(observation.applicability == .inapplicable)
         }
     }
+
+    extension `Lint.Rule Tests`.`target kind Tests`.`Edge Case` {
+        @Test
+        func `a package that depends on the one above it is passed over`() {
+            let observation = `Lint.Rule Tests`.`target kind Tests`.observation(
+                """
+                let package = Package(
+                    name: "swift-owner",
+                    products: [.library(name: "Owner", type: .dynamic, targets: ["Owner"])],
+                    dependencies: [.package(path: "..")],
+                    targets: [.target(name: "Owner")]
+                )
+                """
+            )
+            #expect(observation.findings.isEmpty)
+            #expect(observation.applicability == .inapplicable)
+        }
+
+        @Test
+        func `a target with a folder of headers on disk is a C target`() throws {
+            let fixture = try Lint.Source.Fixture(files: [
+                "Package.swift": """
+                let package = Package(
+                    name: "swift-owner",
+                    products: [.library(name: "Owner", targets: ["Owner"])],
+                    targets: [.target(name: "Owner"), .target(name: "Owner C"), .target(name: "Owner Shims"), .target(name: "Bad\u{0}Name")]
+                )
+                """,
+                "Sources/Owner/Owner.swift": "",
+                "Sources/Owner C/include/owner.h": "",
+                "Sources/Owner Shims/include/owner.h": "",
+            ])
+            let findings = Lint.Rule.`target kind`.observe(fixture.parsed("Package.swift"), .warning).findings
+            #expect(findings.count == 1)
+            #expect(findings.first?.message.contains("`Owner C` is a C target") == true)
+        }
+
+        @Test
+        func `a command that reaches a target twice, and a product that names no target, are read once`() {
+            func findings(_ command: Swift::String) -> [Swift::String] {
+                `Lint.Rule Tests`.`target kind Tests`.observation(
+                    """
+                    let package = Package(
+                        name: "swift-owner",
+                        products: [
+                            .library(name: "Owner", targets: ["Owner", "Ghost"]),
+                            .executable(name: "owner", targets: [\(command)]),
+                        ],
+                        traits: ["Command"],
+                        targets: [
+                            .target(name: "Owner"),
+                            .target(name: "Owner A", dependencies: ["Owner B"]),
+                            .target(name: "Owner B", dependencies: [
+                                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
+                            ]),
+                            .executableTarget(name: "Owner CLI", dependencies: [
+                                "Owner A", "Owner B", .target(name: "Owner", condition: .when(traits: ["Command"])),
+                            ]),
+                        ]
+                    )
+                    """
+                ).findings.map(\.message)
+            }
+            #expect(findings("\"Owner CLI\"").isEmpty)
+            #expect(findings("\"Owner CLI\", \"Ghost\"").count == 1)
+            #expect(findings("").count == 1)
+        }
+    }
 #endif

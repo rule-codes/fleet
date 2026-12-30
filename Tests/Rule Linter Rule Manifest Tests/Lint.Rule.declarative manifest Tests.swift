@@ -176,4 +176,44 @@
             for outcome in Lint.Rule.`declarative manifest`.outcomes() { #expect(outcome.holds, "\(outcome)") }
         }
     }
+
+    extension `Lint.Rule Tests`.`declarative manifest Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("func make() -> [Target] { [] }", "a function"),
+            ("extension Package { }", "an extension"),
+            ("make()", "top-level control flow or a computed statement"),
+            ("struct Kit {}", "a declaration other than `let`"),
+            ("package.name += \"a\" + \"b\"", "top-level control flow or a computed statement"),
+            ("package.targets - extra", "top-level control flow or a computed statement"),
+            ("targets += extra", "top-level control flow or a computed statement"),
+            ("make().targets += extra", "top-level control flow or a computed statement"),
+            ("targets.append(extra)", "top-level control flow or a computed statement"),
+            ("for target in extra.targets {}", "a loop other than the settings tail"),
+            ("for target in package.products {}", "a loop other than the settings tail"),
+            ("for target in targets {}", "a loop other than the settings tail"),
+            ("while true {}", "a loop other than the settings tail"),
+            ("repeat {} while true", "a loop other than the settings tail"),
+        ])
+        func `a statement that is no declaration of the package is a program, named by what it is`(
+            statement: Swift::String,
+            construct: Swift::String
+        ) {
+            let source = `Lint.Rule Tests`.`declarative manifest Tests`.package + statement + "\n"
+            let findings = `Lint.Rule Tests`.`declarative manifest Tests`.observation(source).findings
+            #expect(findings.count == 1)
+            #expect(findings.first?.message.hasPrefix("[declarative manifest]: \(construct)") == true, "\(findings.map(\.message))")
+        }
+
+        @Test
+        func `a constant and an append to a part of the package are declarations, but for the closures in them`() {
+            func findings(_ statement: Swift::String) -> Swift::Int {
+                `Lint.Rule Tests`.`declarative manifest Tests`.observation(
+                    `Lint.Rule Tests`.`declarative manifest Tests`.package + statement + "\n"
+                ).findings.count
+            }
+            #expect(findings("package.targets += extra") == 0)
+            #expect(findings("package.targets.append(extra)") == 0)
+            #expect(findings("let extra = names.map { $0 }") == 1)
+        }
+    }
 #endif

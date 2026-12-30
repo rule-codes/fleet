@@ -1,6 +1,6 @@
 #if Command
-    package import Path
     internal import File_System
+    package import Path
     package import Lint
     package import Lint_Place
     internal import Lint_Rule_Scope
@@ -18,8 +18,9 @@
             self.graph = graph
             self.facts = facts
             var owners: [Swift::String: Swift::String] = [:]
-            for target in graph.targets.sorted(by: { ($0.directory?.path.count ?? 0) < ($1.directory?.path.count ?? 0) }) {
-                for file in files[target.name] ?? [] { owners[file] = target.name }
+            let folders = graph.targets.compactMap { target in target.directory.map { (target: target.name, depth: $0.path.count) } }
+            for folder in folders.sorted(by: { $0.depth < $1.depth }) {
+                for file in files[folder.target] ?? [] { owners[file] = folder.target }
             }
             self.owners = owners
             self.paths = owners.keys.sorted()
@@ -37,7 +38,7 @@
 
         package static func of(_ source: borrowing Lint.Source.Parsed) -> Self? {
             if let root = Lint.Rule.Scope.File.root(of: source) { return of(root: root) }
-            let file = Swift::String(source.file.name.id.map { $0 == "\\" ? "/" : $0 })
+            let file = manifestPortable(source.file.name.id)
             let relative = relative(source)
             guard file.hasPrefix("./"), !relative.isEmpty, file.hasSuffix("/" + relative) else { return nil }
             let root = Swift::String(file.dropLast(relative.count + 1))
@@ -52,16 +53,10 @@
             var files: [Swift::String: [Swift::String]] = [:]
             var facts: [Swift::String: Manifest.Facts] = [:]
             for target in graph.targets where target.kind != .test && target.kind != .other {
-                let directory: File.Directory
-                guard let folder = target.directory?.path.portable else { continue }
-                do { directory = try File.Directory(validating: root + "/" + folder) } catch { continue }
-                let paths = Lint.Rule.Scope.File.sources(under: directory).map { path in
-                    Swift::String(Swift::String(path.map { $0 == "\\" ? "/" : $0 }).dropFirst(root.count + 1))
-                }
-                files[target.name] = paths
-                for path in paths where facts[path] == nil {
-                    guard let text = Lint.Rule.Scope.File.text(at: root + "/" + path) else { continue }
-                    facts[path] = Manifest.Facts(tree: Parser.parse(source: text))
+                for (file, text) in target.swiftFiles(in: root) {
+                    let path = Swift::String(file.dropFirst(root.count + 1))
+                    files[target.name, default: []].append(path)
+                    if facts[path] == nil { facts[path] = Manifest.Facts(tree: Parser.parse(source: text)) }
                 }
             }
             let sources = Self(graph: graph, files: files, facts: facts)

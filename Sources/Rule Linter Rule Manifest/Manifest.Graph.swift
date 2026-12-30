@@ -39,7 +39,7 @@
 
     extension Manifest.Graph {
         package func support(giving product: Package::Package.Product.Name, of package: Swift::String, root: Swift::String) -> Swift::String? {
-            let named = dependencies.first { package.lowercased() == $0.identity || package.lowercased() == $0.name }
+            let named = dependencies.first { $0.names.contains(package.lowercased()) }
             guard let named, let checkout = manifestCheckout(of: named, root: root),
                 let upstream = ManifestPackageSources.graph(root: checkout),
                 let asked = upstream.products.first(where: { $0.name == product.underlying }), !asked.targets.isEmpty
@@ -51,16 +51,14 @@
         }
 
         private func given(by members: [Swift::String], checkout: Swift::String) -> Swift::Set<Swift::String> {
-            let owners = Swift::Dictionary(targets.map { (Package::Package.Module(of: $0.name).name, $0) }) { first, _ in first }
+            let owners = Swift::Dictionary(grouping: targets) { Package::Package.Module(of: $0.name).name }
             var given: Swift::Set<Swift::String> = []
             var stack = members.map { Package::Package.Module(of: $0).name }
             while let module = stack.popLast() {
-                guard given.insert(module).inserted, let folder = owners[module]?.directory?.path.portable else { continue }
-                let directory: File.Directory
-                do { directory = try File.Directory(validating: checkout + "/" + folder) } catch { continue }
-                for path in Lint.Rule.Scope.File.sources(under: directory) {
-                    let file = Swift::String(path.map { $0 == "\\" ? "/" : $0 })
-                    guard let text = Lint.Rule.Scope.File.text(at: file) else { continue }
+                guard given.insert(module).inserted,
+                    let owner = owners[module]?.first
+                else { continue }
+                for (_, text) in owner.swiftFiles(in: checkout) {
                     stack += Lint.Syntax.collect(ImportDeclSyntax.self, in: Parser.parse(source: text)).filter { node in
                         node.importKindSpecifier == nil
                             && node.attributes.contains {

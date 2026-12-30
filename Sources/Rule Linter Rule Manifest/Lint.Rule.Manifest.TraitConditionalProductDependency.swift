@@ -13,7 +13,7 @@
         declared: Swift::Set<Swift::String>
     ) -> Swift::Set<Swift::String> {
         guard let sources, let files = sources.files[target] else { return [] }
-        return Package.Trait.Gate.traits(of: files.map { sources.facts[$0]?.gate ?? .open }, declared: declared)
+        return Package.Trait.Gate.traits(of: files.compactMap { sources.facts[$0]?.gate }, declared: declared)
     }
 
     internal func manifestTraitConditionalProductDependencyFindings(
@@ -23,7 +23,7 @@
         let definition = Guidance.Rule<Lint.Place>.`trait conditional product dependency`
         let implied = Swift::Set(graph.enabled.values.joined())
         var findings: [(position: AbsolutePosition, message: Swift::String)] = []
-        for target in graph.targets where target.kind == .regular || target.kind == .macro {
+        for target in graph.targets where [.regular, .macro].contains(target.kind) {
             let products = target.edges.filter { edge in
                 guard case .product = edge.reference else { return false }
                 return true
@@ -82,7 +82,7 @@
             let sourceGate = gate(target.name)
             for edge in target.edges {
                 guard case .product = edge.reference, !edge.gated,
-                    target.kind == .regular || target.kind == .macro,
+                    [.regular, .macro].contains(target.kind),
                     let traits = manifestTraitConditionalProductDependencyMissing(sourceGate, implied: implied)
                 else {
                     shared.insert(edge.position)
@@ -106,7 +106,7 @@
         return rewritten.description
     }
 
-    private func manifestExpression(_ text: Swift::String) -> ExprSyntax {
+    internal func manifestExpression(_ text: Swift::String) -> ExprSyntax {
         var parser = Parser(text)
         return ExprSyntax.parse(from: &parser)
     }
@@ -133,8 +133,7 @@
                     !when.arguments.contains(where: { $0.label?.text == "traits" }),
                     let inner = when.arguments.last
                 else { return super.visit(node) }
-                var members = Swift::Array(when.arguments)
-                members.removeLast()
+                var members = Swift::Array(when.arguments.dropLast())
                 members.append(inner.with(\.trailingComma, .commaToken(trailingTrivia: .space)))
                 members.append(
                     LabeledExprSyntax(
@@ -149,11 +148,8 @@
                     ExprSyntax(when.with(\.arguments, LabeledExprListSyntax(members)))
                 )
             } else {
-                let multiline = last.leadingTrivia.contains { piece in
-                    if case .newlines = piece { return true }
-                    return false
-                }
-                arguments.removeLast()
+                let multiline = last.leadingTrivia.contains(where: \.isNewline)
+                arguments = arguments.dropLast()
                 arguments.append(last.with(\.trailingComma, .commaToken(trailingTrivia: multiline ? [] : .space)))
                 arguments.append(
                     LabeledExprSyntax(

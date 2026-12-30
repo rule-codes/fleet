@@ -95,4 +95,100 @@
             #expect(observation.findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`trait consistency Tests`.`Edge Case` {
+        static func observation(
+            _ target: Swift::String,
+            traits: Swift::String = "[.trait(name: \"Kit\")]",
+            source: Swift::String = "import Clock",
+            at path: Swift::String = "Sources/Owner/A.swift",
+            manifest: Swift::String = "Package.swift"
+        ) -> Lint.Rule.Observation {
+            let text = "let package = Package(name: \"owner\", traits: \(traits), targets: [\(target)])"
+            let index = Lint.Source.Index.collect(from: Parser.parse(source: source), path: Path::Path(stringLiteral: path))
+            return Lint.Rule.`trait consistency`.observe(Lint.Source.parsed(from: text, file: Lint.Source.Name(manifest), index: index), .warning)
+        }
+
+        static let gated = "[.product(name: \"Clock\", package: \"clock\", condition: .when(traits: [\"Kit\"]))]"
+
+        @Test
+        func `a target is read where its path or its kind puts it, below a nested manifest too`() {
+            #expect(Self.observation(".target(name: \"Owner\", dependencies: \(Self.gated))").findings.count == 1)
+            #expect(Self.observation(".target(name: \"Owner\", dependencies: \(Self.gated), path: \"./Kit\")", at: "Kit/A.swift").findings.count == 1)
+            #expect(Self.observation(".testTarget(name: \"Owner\", dependencies: \(Self.gated))", at: "Tests/Owner/A.swift").findings.count == 1)
+            #expect(
+                Self.observation(".target(name: \"Owner\", dependencies: \(Self.gated))", at: "Leaf/Sources/Owner/A.swift", manifest: "Leaf/Package.swift")
+                    .findings.count == 1
+            )
+        }
+
+        @Test
+        func `a dependency by name takes its condition too, and a target of the package takes none`() {
+            let named = "[.byName(name: \"Clock\", condition: .when(traits: [\"Kit\"]))]"
+            #expect(Self.observation(".target(name: \"Owner\", dependencies: \(named))").findings.count == 1)
+            #expect(Self.observation(".target(name: \"Clock\"), .target(name: \"Owner\", dependencies: \(named))").findings.isEmpty)
+            #expect(Self.observation(".target(name: \"Owner\", dependencies: [\"Clock\"])").findings.isEmpty)
+            #expect(Self.observation(".target(name: \"Owner\", dependencies: [.target(name: \"Clock\")])").coverage == .measured)
+        }
+
+        @Test
+        func `a package without traits, and a condition on a trait it lacks, are told apart`() {
+            #expect(Self.observation(".target(name: \"Owner\", dependencies: \(Self.gated))", traits: "[]").findings.isEmpty)
+            #expect(
+                Self.observation(".target(name: \"Owner\", dependencies: \(Self.gated))", traits: "[.trait(name: \"Other\")]", source: "#if Other\nimport Clock\n#endif")
+                    .findings.count == 1
+            )
+        }
+
+        @Test
+        func `traits that enable each other are read once`() {
+            let traits = "[.trait(name: \"Kit\", enabledTraits: [\"Other\"]), .trait(name: \"Other\", enabledTraits: [\"Kit\", \"Gone\"])]"
+            #expect(Self.observation(".target(name: \"Owner\", dependencies: \(Self.gated))", traits: traits, source: "#if Other\nimport Clock\n#endif").findings.isEmpty)
+        }
+
+        @Test
+        func `a name a trait defines guards as the trait does`() {
+            func findings(_ setting: Swift::String, targets: Swift::String = "") -> Swift::Int {
+                Self.observation(
+                    ".target(name: \"Owner\", dependencies: \(Self.gated), swiftSettings: [\(setting)])\(targets)",
+                    source: "#if KIT\nimport Clock\n#endif"
+                ).findings.count
+            }
+            #expect(findings(".define(\"KIT\", .when(traits: [\"Kit\"]))") == 0)
+            #expect(findings(".define(\"KIT\", to: \"1\", .when(traits: [\"Kit\"]))") == 0)
+            #expect(findings(".define(\"KIT\", .when(traits: [\"Kit\"]))", targets: ", .target(name: \"B\", swiftSettings: [.define(\"KIT\", .when(traits: [\"Other\"]))])") == 0)
+            #expect(findings(".define(\"KIT\", .when(traits: [\"Other\"]))") == 1)
+            #expect(findings(".define(\"KIT\", .when(platforms: [.linux]))") == 1)
+        }
+
+        @Test(arguments: [
+            ("shared", "computed target dependencies of 'Owner'"),
+            ("[kit]", "unhandled target dependency 'kit'"),
+        ])
+        func `a dependency the file does not spell out is unmeasured and named`(dependencies: Swift::String, shape: Swift::String) {
+            let observation = Self.observation(".target(name: \"Owner\", dependencies: \(dependencies)), .target(name: \"B\", dependencies: other)")
+            #expect(observation.coverage == .unmeasured(.unsupportedSourceShape(shape)))
+        }
+    }
+
+    extension `Lint.Rule Tests`.`trait consistency Tests`.`Edge Case` {
+        @Test
+        func `the finding names the traits of the condition, and where the import stands`() {
+            let observation = Self.observation(".target(name: \"Owner\", dependencies: \(Self.gated))")
+            #expect(observation.findings.first?.message.contains("[\"Kit\"]") == true)
+            #expect(observation.findings.first?.message.contains("Sources/Owner/A.swift:1") == true)
+        }
+
+        @Test
+        func `a trait of a dependency is no trait of the package, and a dependency no target of it`() {
+            func findings(_ package: Swift::String) -> Swift::Int {
+                let index = Lint.Source.Index.collect(from: Parser.parse(source: "import Clock"), path: "Sources/Owner/A.swift")
+                return Lint.Rule.`trait consistency`.observe(Lint.Source.parsed(from: package, file: "Package.swift", index: index), .warning).findings.count
+            }
+            let owner = ".target(name: \"Owner\", dependencies: \(Self.gated))"
+            #expect(findings("let package = Package(name: \"owner\", dependencies: [.package(path: \"../clock\", traits: [.trait(name: \"Kit\")])], targets: [\(owner)])") == 0)
+            #expect(findings("let package = Package(name: \"owner\", traits: [.trait(name: \"Kit\")], targets: [.target(name: \"B\", dependencies: [.target(name: \"Clock\")]), \(owner)])") == 1)
+            #expect(findings("let package = Package(name: \"owner\", traits: [.trait(name: \"Kit\")])\npackage.targets.append(\(owner))") == 1)
+        }
+    }
 #endif

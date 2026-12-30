@@ -35,15 +35,9 @@
         {
             return manifestDeclarativeIsPackageProperty(member.base)
         }
-        if let infix = expression.as(InfixOperatorExprSyntax.self),
-            let operation = infix.operator.as(BinaryOperatorExprSyntax.self),
-            operation.operator.text == "+="
-        {
-            return manifestDeclarativeIsPackageProperty(infix.leftOperand)
-        }
-        if let sequence = expression.as(SequenceExprSyntax.self), sequence.elements.count == 3 {
+        if let sequence = expression.as(SequenceExprSyntax.self) {
             let elements = Swift::Array(sequence.elements)
-            guard let operation = elements[1].as(BinaryOperatorExprSyntax.self), operation.operator.text == "+="
+            guard elements.count == 3, let operation = elements[1].as(BinaryOperatorExprSyntax.self), operation.operator.text == "+="
             else { return false }
             return manifestDeclarativeIsPackageProperty(elements[0])
         }

@@ -21,9 +21,9 @@
             let declaring = types[concept]?.first { $0 != target.name } ?? types[concept]?.first
             guard peer != nil || isPackage || declaring != nil else { continue }
             let into: Swift::String =
-                if let peer { "`\(peer.name)`" } else if isPackage, let primary = graph.primaryTarget {
-                    "`\(primary.name)`"
-                } else if let declaring, !declaring.isEmpty, declaring != target.name {
+                if let peer {
+                    "`\(peer.name)`"
+                } else if let declaring, declaring != target.name {
                     "`\(declaring)`, which declares `\(stem)`"
                 } else {
                     "the target that holds `\(stem)`"

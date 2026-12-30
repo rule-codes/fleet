@@ -25,18 +25,22 @@
                         coverage: .unmeasured(.unsupportedSourceShape(shape))
                     )
                 }
-                let visitor = ManifestBareStringDependencyVisitor(
-                    source: source.file,
-                    severity: severity,
-                    converter: source.converter
-                )
+                let visitor = ManifestBareStringDependencyVisitor()
                 visitor.collectFileScopeBindings(source.tree)
                 visitor.read(source.tree)
                 let coverage: Lint.Rule.Coverage =
                     visitor.unhandledSourceShape.map {
                         .unmeasured(.unsupportedSourceShape($0))
                     } ?? .measured
-                return Lint.Rule.Observation(findings: visitor.matches, coverage: coverage)
+                let findings = visitor.matches.map { position in
+                    return source.record(
+                        at: position,
+                        severity: severity,
+                        identifier: "bare string dependency",
+                        message: Guidance.Rule<Lint.Place>.`bare string dependency`.message()
+                    )
+                }
+                return Lint.Rule.Observation(findings: findings, coverage: coverage)
             }
         )
     }

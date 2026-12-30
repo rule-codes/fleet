@@ -355,4 +355,15 @@
             #expect(observation.findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`path dependency Tests`.`Edge Case` {
+        @Test
+        func `a path that is computed is a path dependency`() {
+            let observation = `Lint.Rule Tests`.`path dependency Tests`.observation(
+                "let package = Package(name: \"Fixture\", dependencies: [.package(path: parent)])",
+                file: "Tests/Package.swift"
+            )
+            #expect(observation.findings.count == 1)
+        }
+    }
 #endif

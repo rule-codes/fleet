@@ -54,4 +54,21 @@
             #expect(stray == ["census-film/LICENSE.md", "census-server/Docs/LICENSE.md"])
         }
     }
+
+    extension `Lint.Rule Tests`.`markdown file Tests`.Unit {
+        @Test
+        func `the innermost package above a document holds it`() {
+            let packages: Swift::Set<Swift::String> = ["leaf", "leaf/inner"]
+            #expect(Fleet::Fleet.Markdown.admits("leaf/inner/README.md", packages: packages))
+            #expect(!Fleet::Fleet.Markdown.admits("leaf/inner/README.md", packages: ["leaf"]))
+        }
+
+        @Test
+        func `a document of a catalog or among the fixtures of the tests is admitted`() {
+            #expect(Fleet::Fleet.Markdown.admits("Sources/Kit/Kit.docc/Start.md", packages: []))
+            #expect(Fleet::Fleet.Markdown.admits("Tests/Kit Tests/Fixtures/case.md", packages: []))
+            #expect(!Fleet::Fleet.Markdown.admits("Fixtures/Tests/case.md", packages: []))
+            #expect(!Fleet::Fleet.Markdown.admits("Tests/Kit Tests/case.md", packages: []))
+        }
+    }
 #endif

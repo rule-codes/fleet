@@ -1,5 +1,4 @@
 #if Command
-    internal import File_System
     public import Lint
     public import Lint_Place
     internal import Lint_Rule_Scope
@@ -27,8 +26,7 @@
         var macros: Swift::Set<Swift::String> = []
         var packages: [Swift::String: (root: Swift::String, targets: [Manifest.Target])] = [:]
         let manifests = onDisk ? packageTargetImportEdgeDependencyManifests(root: root, manifest: manifest).paths : []
-        for path in manifests {
-            guard let text = Lint.Rule.Scope.File.text(at: path) else { continue }
+        for (path, text) in manifests.compactMap({ path in Lint.Rule.Scope.File.text(at: path).map { (path, $0) } }) {
             let dependency = PackageTargetImportEdgeManifestVisitor(tree: Parser.parse(source: text)).manifest
             for (product, targets) in dependency.products { members[product, default: []].formUnion(targets) }
             let package = (root: Swift::String(path.dropLast("/Package.swift".count)), targets: dependency.targets)
@@ -43,26 +41,18 @@
             var imported: Swift::Set<Swift::String> = []
             var texts: [Swift::String] = []
             if onDisk {
-                let directory =
-                    target.explicitPath.map { root + "/" + $0.portable }
-                    ?? root + "/" + (target.kind == .testTarget ? "Tests/" : "Sources/") + target.name
-                guard Lint.Rule.Scope.File.isDirectory(directory), let folder = try? File.Directory(validating: directory) else {
-                    continue
-                }
-                let files = Lint.Rule.Scope.File.sources(under: folder)
+                let files = manifestSwiftFiles(under: root + "/" + target.folder)
                 guard !files.isEmpty else { continue }
-                for path in files {
-                    guard let text = Lint.Rule.Scope.File.text(at: path) else { continue }
+                for (path, text) in files {
                     texts.append(text)
                     let tree = Parser.parse(source: text)
                     let converter = SourceLocationConverter(fileName: path, tree: tree)
                     imported.formUnion(PackageTargetImportEdgeImportVisitor(tree: tree, converter: converter).imports.keys)
                 }
             } else {
-                let base = (target.kind == .testTarget ? "Tests/" : "Sources/") + target.name + "/"
-                let paths = source.index.imports.keys.filter { $0.portable.hasPrefix(base) }
-                guard !paths.isEmpty else { continue }
-                for path in paths { imported.formUnion((source.index.imports[path] ?? []).map(\.module)) }
+                let files = source.index.imports.filter { $0.key.portable.hasPrefix(target.folder + "/") }
+                guard !files.isEmpty else { continue }
+                imported.formUnion(files.values.joined().map(\.module))
             }
             var seen: Swift::Set<Swift::String> = []
             for dependency in target.dependencies {
@@ -104,13 +94,8 @@
     ) -> Swift::Bool {
         let mangled = "\"$s\(module.utf8.count)\(module)"
         for target in targets where target.kind != .testTarget {
-            let directory = root + "/" + (target.explicitPath?.portable ?? "Sources/" + target.name)
-            guard Lint.Rule.Scope.File.isDirectory(directory) else { continue }
-            let folder: File.Directory
-            do { folder = try File.Directory(validating: directory) } catch { continue }
             let own = Package::Package.Module(of: target.name).name == module
-            for path in Lint.Rule.Scope.File.sources(under: folder) {
-                guard let text = Lint.Rule.Scope.File.text(at: path) else { continue }
+            for (_, text) in manifestSwiftFiles(under: root + "/" + target.folder) {
                 if text.contains(mangled) { return true }
                 guard own, text.contains("@c") || text.contains("@_cdecl") else { continue }
                 let attributes = Lint.Syntax.collect(AttributeSyntax.self, in: Parser.parse(source: text))

@@ -1,27 +1,15 @@
 #if Command
-    internal import Byte
     internal import Lint
     internal import Lint_Place
     internal import Lint_Rule_Scope
-    internal import Package_Manager_Model
-    internal import Rule_Definitions
     internal import SwiftSyntax
 
     internal final class ManifestBareStringDependencyVisitor {
-        let source: Source.File
-        let severity: Diagnostic.Severity
-        let converter: SourceLocationConverter
-        private(set) var matches: [Diagnostic.Record] = []
+        private(set) var matches: [AbsolutePosition] = []
         private(set) var unhandledSourceShape: Swift::String?
 
         private var fileScopeBindings: [Swift::String: ExprSyntax] = [:]
         private var dependencyAccessorBodies: [Swift::String: ExprSyntax] = [:]
-
-        init(source: Source.File, severity: Diagnostic.Severity, converter: SourceLocationConverter) {
-            self.source = source
-            self.severity = severity
-            self.converter = converter
-        }
     }
 
     extension ManifestBareStringDependencyVisitor {
@@ -132,28 +120,8 @@
 
         private func read(target node: FunctionCallExprSyntax) {
             for argument in node.arguments where argument.label?.text == "dependencies" {
-                for element in resolvedElements(of: argument.expression) {
-                    guard let position = flaggedPosition(of: element) else { continue }
-                    emit(at: position)
-                }
+                matches += resolvedElements(of: argument.expression).compactMap { flaggedPosition(of: $0) }
             }
-        }
-
-        private func emit(at position: AbsolutePosition) {
-            let location = converter.location(for: position)
-            matches.append(
-                Diagnostic.Record(
-                    location: Source.Location(
-                        fileID: source.name.id,
-                        filePath: source.name.path,
-                        line: Text.Line.Number(UInt(location.line)),
-                        column: Text.Line.Column(_unchecked: Cardinal(UInt(location.column)))
-                    ),
-                    severity: severity,
-                    identifier: "bare string dependency",
-                    message: Guidance.Rule<Lint.Place>.`bare string dependency`.message()
-                )
-            )
         }
     }
 #endif

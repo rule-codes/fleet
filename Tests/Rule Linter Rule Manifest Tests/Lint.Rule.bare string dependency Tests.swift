@@ -311,4 +311,60 @@
             #expect(clean.findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`bare string dependency Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("[other]", "unresolved target dependency reference 'other'"),
+            ("shared", "unresolved dependency array reference 'shared'"),
+            ("[total]", "computed target dependency 'first + second'"),
+            ("[.kit]", "unresolved target dependency accessor 'kit'"),
+            ("[make()]", "unhandled target dependency 'make()'"),
+            ("[Target.make()]", "unhandled target dependency 'Target.make()'"),
+            ("[.odd]", "unhandled target dependency 'make()'"),
+            ("[.far]", "unhandled target dependency 'Kit.make()'"),
+            ("[.loop]", "unresolved target dependency accessor 'loop'"),
+        ])
+        func `a dependency the file does not spell out is unmeasured and named`(dependencies: Swift::String, shape: Swift::String) {
+            let observation = `Lint.Rule Tests`.`bare string dependency Tests`.observation(
+                source: """
+                    import PackageDescription
+                    let (one, two) = (1, 2)
+                    let total = first + second
+                    extension Target.Dependency {
+                        static var odd: Self { make() }
+                        static var far: Self { Kit.make() }
+                        static var loop: Self { .loop }
+                    }
+                    let package = Package(name: "a", targets: [.target(name: "A", dependencies: \(dependencies))])
+                    """
+            )
+            #expect(observation.findings.isEmpty)
+            #expect(observation.coverage == .unmeasured(.unsupportedSourceShape(shape)))
+        }
+
+        @Test
+        func `an accessor is judged by the dependency it stands for`() {
+            let observation = `Lint.Rule Tests`.`bare string dependency Tests`.observation(
+                source: """
+                    extension Target.Dependency {
+                        static var text: Self { "Kit" }
+                        static var named: Self { .byName(name: "Kit") }
+                        static var product: Self { .product(name: "Kit", package: "kit") }
+                        static var again: Self { .text }
+                    }
+                    let package = Package(name: "a", targets: [
+                        .target(name: "A", dependencies: [.product]),
+                        .target(name: "B", dependencies: [
+                            .text,
+                            .named,
+                            .again,
+                        ]),
+                    ])
+                    """
+            )
+            #expect(observation.coverage == .measured)
+            #expect(observation.findings.map(\.location.line) == [10, 11, 12])
+            #expect(observation.findings.map(\.location.column) == [9, 9, 9])
+        }
+    }
 #endif

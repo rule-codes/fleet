@@ -144,4 +144,99 @@
             for outcome in outcomes { #expect(outcome.holds, "\(outcome)") }
         }
     }
+
+    extension `Lint.Rule Tests`.`unimported product Tests`.Unit {
+        static func messages(_ files: [Swift::String: Swift::String]) throws -> [Swift::String] {
+            let fixture = try Lint.Source.Fixture(files: files)
+            return Lint.Rule.`unimported product`.observe(fixture.parsed("Package.swift"), .warning).findings.map(\.message)
+        }
+
+        static func manifest(_ targets: Swift::String) -> Swift::String {
+            "let package = Package(name: \"owner\", dependencies: [.package(url: \"https://github.com/rule-codes/time\", branch: \"main\")], "
+                + "targets: [\(targets)])"
+        }
+
+        @Test
+        func `each target is read where its path or its kind puts it, and a product it names twice is found once`() throws {
+            let product = ".product(name: \"Time\", package: \"time\")"
+            let messages = try Self.messages([
+                "Package.swift": Self.manifest(
+                    ".target(name: \"Kit\", dependencies: [\(product), \(product)], path: \"Kit\"), "
+                        + ".testTarget(name: \"Kit Tests\", dependencies: [\"Kit\", .target(name: \"Kit\"), \"Clock\"]), "
+                        + ".target(name: \"Gone\", dependencies: [\(product)])"
+                ),
+                "Kit/Kit.swift": "import Foundation", "Tests/Kit Tests/Tests.swift": "import Testing",
+            ])
+            #expect(messages.count == 2)
+            #expect(messages.first?.contains("`Time`") == true)
+            #expect(messages.last?.contains("`Clock`") == true)
+        }
+
+        @Test
+        func `a product that expands a macro is used without an import`() throws {
+            let files = [
+                "Package.swift": Self.manifest(".target(name: \"Kit\", dependencies: [.product(name: \"Time\", package: \"time\")])"),
+                "Sources/Kit/Kit.swift": "",
+                ".build/checkouts/time/Package.swift":
+                    "let package = Package(name: \"time\", products: [.library(name: \"Time\", targets: [\"Time\"])], targets: [.macro(name: \"Time\")])",
+            ]
+            #expect(try Self.messages(files).isEmpty)
+            for (name, count) in [("Time Macros", 0), ("Time Macro", 0), ("Time", 1)] {
+                #expect(
+                    try Self.messages([
+                        "Package.swift": Self.manifest(".target(name: \"Kit\", dependencies: [.product(name: \"\(name)\", package: \"time\")])"),
+                        "Sources/Kit/Kit.swift": "",
+                    ]).count == count
+                )
+            }
+        }
+
+        @Test
+        func `a manifest that is not on disk is judged by the imports the run read`() {
+            let product = ".product(name: \"Time\", package: \"time\")"
+            let manifest = Self.manifest(
+                ".target(name: \"Kit\", dependencies: [\(product)]), .testTarget(name: \"Kit Tests\", dependencies: [\(product)]), "
+                    + ".target(name: \"Unread\", dependencies: [\(product)])"
+            )
+            let index = Lint.Source.Index(imports: ["Sources/Kit/Kit.swift": [], "Tests/Kit Tests/Tests.swift": [.init(module: "Time", clauses: [], line: 1)]])
+            let findings = Lint.Rule.`unimported product`.observe(Lint.Source.parsed(from: manifest, file: "Package.swift", index: index), .warning)
+                .findings
+            #expect(findings.count == 1)
+            #expect(findings.first?.message.contains("`Kit`") == true)
+        }
+
+        @Test
+        func `a symbol under an attribute is found only where the attribute is written`() throws {
+            #expect(try `Lint.Rule Tests`.`unimported product Tests`.findings(source: "@_cdecl(\"now\") func now() {}") == 0)
+            #expect(try `Lint.Rule Tests`.`unimported product Tests`.findings(source: "// @c is not written here\npublic func now() {}") == 1)
+            #expect(try `Lint.Rule Tests`.`unimported product Tests`.findings(source: "", caller: "@c(now) func now() {}") == 1)
+        }
+    }
+
+    extension `Lint.Rule Tests`.`unimported product Tests`.Integration {
+        @Test(arguments: [Lint.Rule.`unimported product`, .`target import edge`])
+        func `a manifest for one version of the tools is left to the one for all`(rule: Lint.Rule) {
+            let source = "let package = Package(name: \"kit\", targets: [.target(name: \"Kit\", dependencies: [\"Time\"])])"
+            let index = Lint.Source.Index(imports: ["Sources/Kit/Kit.swift": [.init(module: "Rogue", clauses: [], line: 1)]])
+            let versioned = rule.observe(Lint.Source.parsed(from: source, file: "Package@swift-6.4.swift", index: index), .warning)
+            #expect(versioned.findings.isEmpty)
+            let plain = rule.observe(Lint.Source.parsed(from: source, file: "Package.swift", index: index), .warning)
+            #expect(plain.findings.count == 1)
+        }
+
+        @Test
+        func `a product is imported by the modules it holds, not by its own name`() throws {
+            func count(_ module: Swift::String) throws -> Swift::Int {
+                let fixture = try Lint.Source.Fixture(files: [
+                    "Package.swift": "let package = Package(name: \"kit\", dependencies: [.package(path: \"time\")], targets: ["
+                        + ".target(name: \"Kit\", dependencies: [.product(name: \"Time\", package: \"time\")])])",
+                    "Sources/Kit/Kit.swift": "import \(module)",
+                    "time/Package.swift": "let package = Package(name: \"time\", products: [.library(name: \"Time\", targets: [\"Clock Core\"])])",
+                ])
+                return Lint.Rule.`unimported product`.observe(fixture.parsed("Package.swift"), .warning).findings.count
+            }
+            #expect(try count("Clock_Core") == 0)
+            #expect(try count("Time") == 1)
+        }
+    }
 #endif

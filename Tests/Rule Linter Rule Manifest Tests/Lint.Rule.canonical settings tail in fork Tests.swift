@@ -119,4 +119,46 @@
             #expect(`Lint.Rule Tests`.`canonical settings tail in fork Tests`.repair(source) == .unchanged)
         }
     }
+
+    extension `Lint.Rule Tests`.`canonical settings tail in fork Tests`.`Edge Case` {
+        static func contents(_ source: Swift::String) -> Swift::String? {
+            guard case .edits(let edits) = `Lint.Rule Tests`.`canonical settings tail in fork Tests`.repair(source),
+                case .rewrite(_, let contents) = edits.first
+            else { return nil }
+            return contents
+        }
+
+        @Test
+        func `repair appends the tail to a fork without one, and replaces a tail that stands alone`() {
+            let package = `Lint.Rule Tests`.`canonical settings tail in fork Tests`.package
+            #expect(Self.contents(package + "\n\n") == package + manifestCanonicalSettingsTailFork)
+            let drifted = manifestCanonicalSettingsTailFork.replacing("        .treatAllWarnings(as: .error),\n", with: "")
+            #expect(Self.contents(package + drifted) == package + manifestCanonicalSettingsTailFork)
+        }
+
+        @Test
+        func `a loop that does not end, and a second loop that is no upstream's, are drift and are not repaired`() {
+            let package = `Lint.Rule Tests`.`canonical settings tail in fork Tests`.package
+            let refused = Lint.Rule.Repair.Proposal.refused(
+                .ambiguousRepair("code follows the settings loop, or the loop is unbalanced")
+            )
+            for tail in ["for target in package.targets {\n", manifestCanonicalSettingsTailFork + "\nlet extra = 1\n"] {
+                #expect(`Lint.Rule Tests`.`canonical settings tail in fork Tests`.observation(package + tail).findings.count == 1)
+                #expect(`Lint.Rule Tests`.`canonical settings tail in fork Tests`.repair(package + tail) == refused)
+            }
+        }
+
+        @Test(arguments: [
+            ("target.type == .test", "target.type == .macro"), (".enableUpcomingFeature(\"ExistentialAny\")", "target.name"),
+            ("+ [", "+ extra + ["), ("target.swiftSettings =", "let a = 1; target.swiftSettings ="),
+            ("        ]\n}", "        ]\n    print()\n}"),
+        ])
+        func `an upstream's loop only adds settings to its tests`(part: Swift::String, replacement: Swift::String) {
+            let upstream = `Lint.Rule Tests`.`canonical settings tail in fork Tests`.upstream
+            let changed = upstream.replacing(part, with: replacement)
+            #expect(changed != upstream)
+            #expect(manifestUpstreamTestLoopHolds(upstream))
+            #expect(!manifestUpstreamTestLoopHolds(changed))
+        }
+    }
 #endif

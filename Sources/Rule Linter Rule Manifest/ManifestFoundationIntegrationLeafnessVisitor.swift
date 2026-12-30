@@ -17,14 +17,17 @@
                         applicability: .inapplicable
                     )
                 }
-                let visitor = ManifestFoundationIntegrationLeafnessVisitor(
-                    source: source.file,
-                    severity: severity,
-                    converter: source.converter
-                )
+                let visitor = ManifestFoundationIntegrationLeafnessVisitor()
                 visitor.collectManifestAccessors(source.tree)
                 visitor.read(source.tree)
-                let findings = visitor.resolvedMatches()
+                let findings = visitor.exposed().map { position in
+                    return source.record(
+                        at: position,
+                        severity: severity,
+                        identifier: "foundation integration leaf target",
+                        message: Guidance.Rule<Lint.Place>.`foundation integration leaf target`.message()
+                    )
+                }
                 let coverage: Lint.Rule.Coverage =
                     visitor.unhandledSourceShape.map {
                         .unmeasured(.unsupportedSourceShape($0))
@@ -41,10 +44,6 @@
     private let manifestFoundationIntegrationSuffix = " Foundation Integration"
 
     internal final class ManifestFoundationIntegrationLeafnessVisitor {
-        let source: Source.File
-        let severity: Diagnostic.Severity
-        let converter: SourceLocationConverter
-        private var matches: [Diagnostic.Record] = []
         private var foundationIntegrationTargets: [FoundationIntegrationTarget] = []
 
         private var dependencyEdgesByDepender: [Swift::String: Swift::Set<Swift::String>] = [:]
@@ -54,12 +53,6 @@
         private var stringStaticAccessorBodies: [Swift::String: ExprSyntax] = [:]
         private var stringInstanceAccessorBodies: [Swift::String: ExprSyntax] = [:]
         private var dependencyAccessorBodies: [Swift::String: ExprSyntax] = [:]
-
-        init(source: Source.File, severity: Diagnostic.Severity, converter: SourceLocationConverter) {
-            self.source = source
-            self.severity = severity
-            self.converter = converter
-        }
     }
 
     private func manifestFoundationIntegrationDependency(
@@ -244,32 +237,16 @@
             dependencyEdgesByDepender[name, default: []].formUnion(referenced)
         }
 
-        internal func resolvedMatches() -> [Diagnostic.Record] {
+        internal func exposed() -> [AbsolutePosition] {
             let leafProductTargets = Swift::Set(leafProductTargetLists.compactMap { $0.count == 1 ? $0.first : nil })
             var dependers: [Swift::String: Swift::Set<Swift::String>] = [:]
             for (depender, referenced) in dependencyEdgesByDepender {
                 for name in referenced { dependers[name, default: []].insert(depender) }
             }
-            for target in foundationIntegrationTargets {
-                let isLeafProduct = leafProductTargets.contains(target.name)
-                let hasIncomingEdge = !(dependers[target.name] ?? []).subtracting([target.name]).isEmpty
-                guard !isLeafProduct || hasIncomingEdge else { continue }
-                let location = converter.location(for: target.position)
-                matches.append(
-                    Diagnostic.Record(
-                        location: Source.Location(
-                            fileID: source.name.id,
-                            filePath: source.name.path,
-                            line: Text.Line.Number(UInt(location.line)),
-                            column: Text.Line.Column(_unchecked: Cardinal(UInt(location.column)))
-                        ),
-                        severity: severity,
-                        identifier: "foundation integration leaf target",
-                        message: Guidance.Rule<Lint.Place>.`foundation integration leaf target`.message()
-                    )
-                )
-            }
-            return matches
+            return foundationIntegrationTargets.filter { target in
+                !leafProductTargets.contains(target.name)
+                    || !(dependers[target.name] ?? []).subtracting([target.name]).isEmpty
+            }.map(\.position)
         }
     }
 #endif

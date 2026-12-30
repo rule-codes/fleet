@@ -117,17 +117,19 @@
                     .with(\.trailingTrivia, name.expression.trailingTrivia)
             )
             if !arguments.contains(where: { $0.label?.text == "path" }) {
-                let after = arguments.lastIndex(where: { $0.label?.text == "dependencies" }) ?? index
-                let separator = arguments[after].trailingComma?.trailingTrivia ?? .space
-                let path = LabeledExprSyntax(
-                    leadingTrivia: arguments[after].leadingTrivia,
-                    label: .identifier("path"),
-                    colon: .colonToken(trailingTrivia: .space),
-                    expression: manifestStringLiteral("Tests/" + old),
-                    trailingComma: arguments[after].trailingComma
-                )
-                arguments[after] = arguments[after].with(\.trailingComma, .commaToken(trailingTrivia: separator))
-                arguments.insert(path, at: after + 1)
+                let anchor = arguments.contains { $0.label?.text == "dependencies" } ? "dependencies" : "name"
+                arguments = arguments.flatMap { argument in
+                    guard argument.label?.text == anchor else { return [argument] }
+                    let path = LabeledExprSyntax(
+                        leadingTrivia: argument.leadingTrivia,
+                        label: .identifier("path"),
+                        colon: .colonToken(trailingTrivia: .space),
+                        expression: manifestStringLiteral("Tests/" + old),
+                        trailingComma: argument.trailingComma
+                    )
+                    let separator = argument.trailingComma?.trailingTrivia ?? .space
+                    return [argument.with(\.trailingComma, .commaToken(trailingTrivia: separator)), path]
+                }
             }
             changed = true
             return ExprSyntax(call.with(\.arguments, LabeledExprListSyntax(arguments)))

@@ -1,7 +1,7 @@
 #if Command
     internal func manifestSettingsWarningIssueNamed(_ comment: Swift::Substring) -> Swift::Bool {
         ["rule-codes/toolchain-issues#", "rule-codes/toolchain-issues/issues/"].contains { name in
-            comment.ranges(of: name).contains { comment[$0.upperBound...].first?.isNumber == true }
+            comment.split(separator: name, omittingEmptySubsequences: false).dropFirst().contains { $0.first?.isNumber == true }
         }
     }
 
@@ -34,7 +34,7 @@
             && (closing == "\",as:.warning)]" || closing == "\",as:.warning),]")
     }
 
-    internal func manifestSettingsWarningBlockEnd(_ text: Swift::Substring) -> Swift::String.Index? {
+    internal func manifestSettingsAfterWarningBlock(_ text: Swift::Substring) -> Swift::Substring? {
         var rest = text.drop(while: \.isWhitespace)
         var comment = ""
         while rest.hasPrefix("//") {
@@ -44,28 +44,29 @@
         }
         let prefix = manifestCanonicalSettingsTailHead + " where "
         guard manifestSettingsWarningIssueNamed(comment[...]), rest.hasPrefix(prefix),
-            let open = rest.firstIndex(of: "{"),
-            let end = manifestSettingsLoopEnd(rest[open...]),
-            manifestSettingsWarningCondition(rest[rest.index(rest.startIndex, offsetBy: prefix.count)..<open]),
-            manifestSettingsWarningBody(rest[rest.index(after: open)..<rest.index(before: end)])
+            let loop = Manifest.Loop(rest),
+            manifestSettingsWarningCondition(loop.head.dropFirst(prefix.count)),
+            manifestSettingsWarningBody(loop.body)
         else { return nil }
-        return end
+        return loop.rest
     }
 
     internal func manifestSettingsWarningBlocksOnly(_ text: Swift::Substring) -> Swift::Bool {
         var rest = text
         while !rest.allSatisfy(\.isWhitespace) {
-            guard let end = manifestSettingsWarningBlockEnd(rest) else { return false }
-            rest = rest[end...]
+            guard let after = manifestSettingsAfterWarningBlock(rest) else { return false }
+            rest = after
         }
         return true
     }
 
     internal func manifestSettingsWithoutWarningBlocks(_ tail: Swift::String) -> Swift::String {
-        var position = tail.startIndex
-        while let end = manifestSettingsLoopEnd(tail[position...]) {
-            if manifestSettingsWarningBlocksOnly(tail[end...]) { return Swift::String(tail[..<end]) + "\n" }
-            position = end
+        var kept = ""
+        var rest = tail[...]
+        while let loop = Manifest.Loop(rest) {
+            kept += loop.text
+            if manifestSettingsWarningBlocksOnly(loop.rest) { return kept + "\n" }
+            rest = loop.rest
         }
         return tail
     }

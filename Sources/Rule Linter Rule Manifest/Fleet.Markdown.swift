@@ -28,8 +28,7 @@
             let directories = relative.split(separator: "/").dropLast()
             if directories.contains(where: { $0.hasSuffix(".docc") }) { return true }
             let lowered = directories.map { $0.lowercased() }
-            guard let tests = lowered.firstIndex(of: "tests") else { return false }
-            return lowered[(tests + 1)...].contains("fixtures")
+            return lowered.drop { $0 != "tests" }.contains("fixtures")
         }
     }
 #endif

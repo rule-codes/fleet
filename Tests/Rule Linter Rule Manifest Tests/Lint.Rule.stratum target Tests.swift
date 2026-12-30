@@ -106,4 +106,46 @@
             #expect(messages.first?.contains("fold it into `Sigma`, which declares `Dublin`") == true)
         }
     }
+
+    extension `Lint.Rule Tests`.`stratum target Tests`.`Edge Case` {
+        @Test
+        func `a stratum of a package without a primary target is folded into the one that holds the concept`() {
+            let messages = `Lint.Rule Tests`.`stratum target Tests`.messages(
+                "let package = Package(name: \"swift-sigma\", targets: [.target(name: \"Sigma Core\")])"
+            )
+            #expect(messages.count == 1)
+            #expect(messages.first?.contains("fold it into the target that holds `Sigma`") == true)
+        }
+
+        @Test
+        func `a target named by a stratum's word alone is not found`() {
+            #expect(`Lint.Rule Tests`.`stratum target Tests`.messages("let package = Package(name: \"swift-sigma\", targets: [.target(name: \" Core\")])").isEmpty)
+        }
+
+        @Test
+        func `a target that alone declares the type it is named for is folded into the target that will hold it`() throws {
+            let fixture = try Lint.Source.Fixture(files: [
+                "Package.swift": "let package = Package(name: \"swift-sigma\", targets: [.target(name: \"Sigma\"), .target(name: \"Dublin Core\")])",
+                "Sources/Sigma/Sigma.swift": "public enum Sigma {}\n@freestanding(expression) public macro Quill() = #externalMacro(module: \"A\", type: \"B\")",
+                "Sources/Dublin Core/Dublin.swift": "public enum Dublin {}",
+            ])
+            let messages = Lint.Rule.`stratum target`.observe(fixture.parsed("Package.swift"), .warning).findings.map(\.message)
+            #expect(messages.count == 1)
+            #expect(messages.first?.contains("fold it into the target that holds `Dublin`") == true)
+        }
+    }
+
+    extension `Lint.Rule Tests`.`stratum target Tests`.Integration {
+        @Test
+        func `a type that another target declares too is folded into that one`() throws {
+            let fixture = try Lint.Source.Fixture(files: [
+                "Package.swift": "let package = Package(name: \"swift-sigma\", targets: [.target(name: \"Sigma\"), .target(name: \"Dublin Core\")])",
+                "Sources/Sigma/Sigma.swift": "#if A\npublic enum Dublin {}\n#endif",
+                "Sources/Dublin Core/Dublin.swift": "#if !A\npublic enum Dublin {}\n#endif",
+            ])
+            let messages = Lint.Rule.`stratum target`.observe(fixture.parsed("Package.swift"), .warning).findings.map(\.message)
+            #expect(messages.count == 1)
+            #expect(messages.first?.contains("fold it into `Sigma`, which declares `Dublin`") == true)
+        }
+    }
 #endif

@@ -10,10 +10,7 @@
         for call in Lint.Syntax.collect(FunctionCallExprSyntax.self, in: node) {
             guard call.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "define",
                 let name = call.arguments.first?.expression.as(StringLiteralExprSyntax.self).flatMap(\.content),
-                let condition = call.arguments.dropFirst().first(where: {
-                    $0.label == nil || $0.label?.text == "condition" || $0.label?.text == "to"
-                })?.expression.as(FunctionCallExprSyntax.self)
-                    ?? call.arguments.last?.expression.as(FunctionCallExprSyntax.self),
+                let condition = call.arguments.lazy.compactMap({ $0.expression.as(FunctionCallExprSyntax.self) }).first,
                 let traits = condition.arguments.first(where: { $0.label?.text == "traits" })?.expression.as(ArrayExprSyntax.self)
             else { continue }
             let names = traits.elements.compactMap {

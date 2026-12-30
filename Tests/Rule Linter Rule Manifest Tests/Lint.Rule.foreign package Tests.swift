@@ -133,4 +133,18 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`foreign package Tests`.`Edge Case` {
+        @Test
+        func `an address that is no location of a repository is foreign`() {
+            let source = "let package = Package(name: \"Fixture\", dependencies: [.package(url: \"\", branch: \"main\")])"
+            let observation = Lint.Rule.`foreign package`.observe(Lint.Source.parsed(from: source, file: "Package.swift"), .error)
+            #expect(observation.findings.count == 1)
+        }
+
+        @Test
+        func `an address without a host and a path has no coordinate`() {
+            #expect(Manifest.Foreign.coordinate("github.com") == nil)
+        }
+    }
 #endif

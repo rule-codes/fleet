@@ -328,4 +328,32 @@
             #expect(observation.coverage != .measured)
         }
     }
+
+    extension `Lint.Rule Tests`.`package policy revision 1 Tests`.`Edge Case` {
+        @Test(arguments: [
+            ("[.v6]", "modes", "computed or noncanonical swiftLanguageModes"),
+            ("[.v6]", "[.v6, other]", "computed or noncanonical swiftLanguageModes"),
+            ("[.macOS(.v27), .iOS(.v27)]", "platforms", "computed or noncanonical Apple platform declaration"),
+            ("[.macOS(.v27), .iOS(.v27)]", "[.macOS(.v27), other]", "computed or noncanonical Apple platform declaration"),
+            ("[.macOS(.v27), .iOS(.v27)]", "[.macOS(\"27.0\")]", "computed or noncanonical Apple platform declaration"),
+            ("let package = Package(", "let other = Package(name: \"b\")\nlet package = Package(", "expected exactly one Package initializer; found 2"),
+        ])
+        func `a shape the rule cannot read is unmeasured and named`(part: Swift::String, replacement: Swift::String, reason: Swift::String) {
+            let clean = `Lint.Rule Tests`.`package policy revision 1 Tests`.clean
+            let changed = clean.replacing(part, with: replacement)
+            #expect(changed != clean)
+            let observation = `Lint.Rule Tests`.`package policy revision 1 Tests`.observation(changed)
+            #expect(observation.coverage == .unmeasured(.unsupportedSourceShape(reason)))
+        }
+
+        @Test
+        func `a platform outside Apple's is not judged, and a second language mode is a finding`() {
+            let clean = `Lint.Rule Tests`.`package policy revision 1 Tests`.clean
+            let linux = clean.replacing(".iOS(.v27)]", with: ".custom(\"linux\", versionString: \"1\")]")
+            #expect(`Lint.Rule Tests`.`package policy revision 1 Tests`.observation(linux).coverage == .measured)
+            #expect(`Lint.Rule Tests`.`package policy revision 1 Tests`.observation(linux).findings.isEmpty)
+            let modes = clean.replacing("[.v6]", with: "[.v5, .v6]")
+            #expect(`Lint.Rule Tests`.`package policy revision 1 Tests`.observation(modes).findings.count == 1)
+        }
+    }
 #endif

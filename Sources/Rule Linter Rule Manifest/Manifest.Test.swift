@@ -70,7 +70,7 @@
                     let components = path.dropFirst(base.count + 1).split(separator: "/").map(Swift::String.init)
                     return Source(
                         folders: Swift::Array(components.dropLast()),
-                        stem: plain(Swift::String((components.last ?? "").dropLast(".swift".count)))
+                        stem: plain(Swift::String(components.suffix(1).joined().dropLast(".swift".count)))
                     )
                 }
             }

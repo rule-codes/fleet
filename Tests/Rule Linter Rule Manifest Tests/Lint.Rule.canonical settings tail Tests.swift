@@ -226,4 +226,95 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`canonical settings tail Tests`.`Edge Case` {
+        @Test
+        func `a drifted tail is found at the line it begins, and a missing one at the first`() {
+            func line(_ source: Swift::String) -> Text.Line.Number? {
+                `Lint.Rule Tests`.`canonical settings tail Tests`.observation(source).findings.first?.location.line
+            }
+            #expect(line("let a = 1\nlet package = Package(name: \"Fixture\")\n\nfor target in package.targets {}\n") == 4)
+            #expect(line("let a = 1\nlet package = Package(name: \"Fixture\")\n") == 1)
+        }
+
+        @Test
+        func `the first block of a loop ends at its own brace`() {
+            let loop = Manifest.Loop("for a { b { c } d { } } e { f }")
+            #expect(loop?.head == "for a ")
+            #expect(loop?.body == " b { c } d { } ")
+            #expect(loop?.rest == " e { f }")
+            #expect(loop?.text == "for a { b { c } d { } }")
+            #expect(Manifest.Loop("for a { b { c }") == nil)
+            #expect(Manifest.Loop("for a") == nil)
+            #expect(Manifest.Loop("for a {}")?.rest.isEmpty == true)
+        }
+
+        @Test
+        func `repair refuses a loop that does not end`() {
+            let source = "let package = Package(name: \"Fixture\")\n\nfor target in package.targets {\n"
+            let proposal = Lint.Rule.`canonical settings tail`.repair(Lint.Source.parsed(from: source, file: "Package.swift"))
+            #expect(proposal == .refused(.ambiguousRepair("code follows the settings loop, or the loop is unbalanced")))
+        }
+
+        @Test(arguments: [
+            ("Group2", true), ("DeprecatedDeclaration", true), ("", false), ("Group-2", false),
+        ])
+        func `a warning block names one group of diagnostics`(group: Swift::String, holds: Swift::Bool) {
+            #expect(
+                manifestSettingsWarningBody("target.swiftSettings = (target.swiftSettings ?? []) + [.treatWarning(\"\(group)\", as: .warning)]") == holds
+            )
+        }
+
+        @Test(arguments: [
+            ("target.name == \"Kit\"", true), ("target.name == \"Kit\" || target.name  ==  \"Kit Tests\"", true),
+            ("[\"Kit\", \"Kit Tests\"].contains(target.name)", true), ("[\"Kit\", kit].contains(target.name)", false),
+            ("[].contains(target.name)", false), ("target.name == \"\"", false), ("target.name == \"Kit\" ||", false),
+            ("target.name == \"Kit\" || true", false), ("target.name != \"Kit\"", false), ("target.name == \"K\"it\"", false), ("", false),
+        ])
+        func `a warning block names its targets in words`(condition: Swift::String, holds: Swift::Bool) {
+            #expect(manifestSettingsWarningCondition(condition[...]) == holds)
+        }
+
+        @Test(arguments: [
+            ("// rule-codes/toolchain-issues#104", true), ("// https://github.com/rule-codes/toolchain-issues/issues/104", true),
+            ("// rule-codes/toolchain-issues# and rule-codes/toolchain-issues#7", true), ("// rule-codes/toolchain-issues#", false),
+            ("// rule-codes/toolchain-issues#x1", false), ("// 104", false),
+        ])
+        func `a warning block names an issue by its number`(comment: Swift::String, named: Swift::Bool) {
+            #expect(manifestSettingsWarningIssueNamed(comment[...]) == named)
+        }
+
+        @Test
+        func `a setting the canonical tail lacks is named without its comma`() {
+            #expect(manifestCanonicalSettingsTailDropped("for {\n    .define(\"A\"),\n}") == "`.define(\"A\")`")
+            #expect(manifestCanonicalSettingsTailDropped("for {\n    .define(\"A\") ") == "`.define(\"A\")`")
+            #expect(manifestCanonicalSettingsTailDropped(".define(\"A\")") == nil)
+            #expect(manifestCanonicalSettingsTailDropped(manifestCanonicalSettingsTail) == nil)
+        }
+    }
+
+    extension `Lint.Rule Tests`.`canonical settings tail Tests`.`Edge Case` {
+        @Test
+        func `a tail without warning blocks is kept whole`() {
+            #expect(manifestSettingsWithoutWarningBlocks("for a {}\nlet b = 1\n") == "for a {}\nlet b = 1\n")
+            #expect(manifestSettingsWithoutWarningBlocks("for a {}\n\n") == "for a {}\n")
+        }
+
+        @Test
+        func `repair looks for a lost setting in the package's own loop of a fork, and in every loop elsewhere`() {
+            let drifted = manifestCanonicalSettingsTailFork.replacing("        .treatAllWarnings(as: .error),\n", with: "")
+            let upstream = "\nfor target in package.targets where target.type == .test {\n    target.swiftSettings = (target.swiftSettings ?? []) + [\n"
+                + "        .define(\"UPSTREAM\"),\n    ]\n}\n"
+            let source = "let package = Package(name: \"Fixture\")\n\n" + drifted + upstream
+            let fork = Lint.Rule.`canonical settings tail in fork`.repair(Lint.Source.parsed(from: source, file: "Package.swift"))
+            guard case .edits = fork else {
+                Issue.record("expected a repair, got \(fork)")
+                return
+            }
+            let own = Lint.Rule.`canonical settings tail`.repair(Lint.Source.parsed(from: source, file: "Package.swift"))
+            #expect(
+                own == .refused(.ambiguousRepair("the tail holds `.define(\"UPSTREAM\")`, which the canonical tail drops; it can change what the package's code is"))
+            )
+        }
+    }
 #endif

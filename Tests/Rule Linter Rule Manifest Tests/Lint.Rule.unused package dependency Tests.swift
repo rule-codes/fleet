@@ -89,4 +89,17 @@
             #expect(observation.coverage == .measured)
         }
     }
+
+    extension `Lint.Rule Tests`.`unused package dependency Tests`.`Edge Case` {
+        @Test
+        func `a declaration without traits is flagged in its own words, and a nested package is passed over`() {
+            let source = "let package = Package(name: \"owner\", dependencies: [.package(url: \"https://github.com/rule-codes/motion\", branch: \"main\")])"
+            let findings = `Lint.Rule Tests`.`unused package dependency Tests`.findings(source)
+            #expect(findings.count == 1)
+            #expect(findings.first?.message.contains("toolchain-issues#51") == false)
+            let nested = Lint.Rule.`unused package dependency`.observe(Lint.Source.parsed(from: source, file: "Tests/Package.swift"), .warning)
+            #expect(nested.findings.isEmpty)
+            #expect(nested.applicability == .inapplicable)
+        }
+    }
 #endif

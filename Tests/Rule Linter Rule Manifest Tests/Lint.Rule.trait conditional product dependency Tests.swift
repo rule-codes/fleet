@@ -12,6 +12,7 @@
         @Suite
         struct `trait conditional product dependency Tests` {
             @Suite struct Unit {}
+            @Suite struct `Edge Case` {}
         }
     }
 
@@ -264,6 +265,95 @@
                 gates: ["Owner Glob": ["Pattern"], "Owner Pattern": ["Glob"]]
             )
             #expect(fixed == nil)
+        }
+    }
+
+    extension `Lint.Rule Tests`.`trait conditional product dependency Tests`.`Edge Case` {
+        static let gated = """
+            let package = Package(
+                name: "owner",
+                traits: [.trait(name: "Pattern")],
+                targets: [
+                    .target(name: "Owner", dependencies: [.product(name: "Path", package: "path")]),
+                    .macro(name: "Owner Glob", dependencies: [.product(name: "Glob", package: "glob")]),
+                ]
+            )
+            """
+
+        static func fixture() throws -> Lint.Source.Fixture {
+            try Lint.Source.Fixture(files: [
+                "Package.swift": gated,
+                "Sources/Owner/Owner.swift": "public enum Owner {}",
+                "Sources/Owner Glob/Glob.swift": "#if Pattern\npublic enum Glob {}\n#endif",
+                "Sources/Owner Glob/Imports.swift": "import Glob",
+            ])
+        }
+
+        @Test
+        func `a target on disk whose every file is behind a trait is found and repaired`() throws {
+            let fixture = try Self.fixture()
+            let findings = Lint.Rule.`trait conditional product dependency`.observe(fixture.parsed("Package.swift"), .warning).findings
+            #expect(findings.count == 1)
+            #expect(findings.first?.message.contains("`Owner Glob`") == true)
+            guard case .edits(let edits) = Lint.Rule.`trait conditional product dependency`.repair(fixture.parsed("Package.swift")),
+                case .rewrite(_, let contents) = edits.first
+            else {
+                Issue.record("no repair")
+                return
+            }
+            #expect(contents == Self.gated.replacing("package: \"glob\")", with: "package: \"glob\", condition: .when(traits: [\"Pattern\"]))"))
+        }
+
+        @Test
+        func `a manifest whose dependencies are computed, or whose sources are not on disk, is not repaired`() {
+            for source in [Self.gated.replacing("[.product(name: \"Path\", package: \"path\")]", with: "shared"), Self.gated] {
+                let proposal = Lint.Rule.`trait conditional product dependency`.repair(Lint.Source.parsed(from: source, file: "Package.swift"))
+                #expect(proposal == .unchanged)
+            }
+        }
+
+        static func shared(_ second: Swift::String, body: Swift::String = ".product(name: \"Glob\", package: \"glob\")") -> Swift::String {
+            """
+            extension Target.Dependency { static var glob: Self { \(body) } }
+            let package = Package(name: "owner", traits: ["A", "B"], targets: [
+                .target(name: "First", dependencies: [.glob]),
+                .\(second)(name: "Second", dependencies: [.glob]),
+            ])
+            """
+        }
+
+        @Test
+        func `a dependency two targets share is repaired only where both want the same`() {
+            func fixed(_ source: Swift::String, _ gates: [Swift::String: Swift::Set<Swift::String>]) -> Swift::String? {
+                `Lint.Rule Tests`.`trait conditional product dependency Tests`.fixed(source, gates: gates)
+            }
+            #expect(fixed(Self.shared("target"), ["First": ["A"], "Second": ["A"]])?.contains("condition: .when(traits: [\"A\"])") == true)
+            #expect(fixed(Self.shared("target"), ["First": ["A"], "Second": ["B"]]) == nil)
+            #expect(fixed(Self.shared("target"), ["First": ["A"]]) == nil)
+            #expect(fixed(Self.shared("testTarget"), ["First": ["A"], "Second": ["A"]]) == nil)
+        }
+
+        @Test(arguments: [
+            "\"Glob\"",
+            ".product(name: \"Glob\", package: \"glob\", condition: other)",
+            ".product(name: \"Glob\", package: \"glob\", condition: .unless(platforms: [.linux]))",
+            ".product(name: \"Glob\", package: \"glob\", condition: .when(traits: shared))",
+            ".product(name: \"Glob\", package: \"glob\", condition: .when())",
+        ])
+        func `a dependency the repair cannot give a condition is left as it is`(dependency: Swift::String) {
+            let source = "let package = Package(name: \"owner\", traits: [\"A\"], targets: [.target(name: \"First\", dependencies: [\(dependency)])])"
+            #expect(`Lint.Rule Tests`.`trait conditional product dependency Tests`.fixed(source, gates: ["First": ["A"]]) == nil)
+        }
+
+        @Test
+        func `the repair keeps the comma after the last platform`() {
+            let source =
+                "let package = Package(name: \"owner\", traits: [\"A\"], targets: [.target(name: \"First\", dependencies: ["
+                + ".product(name: \"Glob\", package: \"glob\", condition: .when(platforms: [.linux],))])])"
+            #expect(
+                `Lint.Rule Tests`.`trait conditional product dependency Tests`.fixed(source, gates: ["First": ["A"]])
+                    == source.replacing("[.linux],", with: "[.linux], traits: [\"A\"],")
+            )
         }
     }
 #endif

@@ -162,4 +162,52 @@
             #expect(fixture.observation().findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`unnamed product trait Tests`.`Edge Case` {
+        static func findings(_ files: [Swift::String: Swift::String]) throws -> [Swift::String] {
+            let fixture = try Lint.Source.Fixture(files: files)
+            return Lint.Rule.`unnamed product trait`.observe(fixture.parsed("Package.swift"), .warning).findings.map(\.message)
+        }
+
+        @Test
+        func `a dependency by path is read there, under its own name`() throws {
+            let messages = try Self.findings([
+                "Package.swift": """
+                let package = Package(name: "owner", dependencies: [
+                    .package(name: "Router", path: "Vendor/checkout"), .package(path: "Vendor/none"),
+                ], targets: [
+                    .target(name: "Owner", dependencies: [
+                        "Local", .product(name: "Gone", package: "Router"), .product(name: "Reply", package: "Router"),
+                    ]),
+                    .target(name: "Local", dependencies: [.product(name: "Reply", package: "Router")]),
+                ])
+                """,
+                "Vendor/checkout/Package.swift": """
+                let package = Package(name: "router", products: [.library(name: "Reply", targets: ["Ghost", "Bad\u{0}Name", "Reply"])],
+                    traits: ["Either"], targets: [.target(name: "Reply"), .target(name: "Bad\u{0}Name")])
+                """,
+                "Vendor/checkout/Sources/Reply/Reply.swift": `Lint.Rule Tests`.`unnamed product trait Tests`.gated,
+            ])
+            #expect(messages.count == 1)
+            #expect(messages.first?.contains("`Owner` takes `Reply` of `checkout`, whose target `Reply` is behind the trait `Either`") == true)
+        }
+
+        @Test
+        func `a manifest that is not on disk names no trait`() {
+            let source = "let package = Package(name: \"owner\", dependencies: [.package(path: \"../router\")])"
+            let observation = Lint.Rule.`unnamed product trait`.observe(Lint.Source.parsed(from: source, file: "Package.swift"), .warning)
+            #expect(observation.findings.isEmpty)
+        }
+
+        @Test
+        func `the root of a package is the folder its manifest is read from`() {
+            func root(_ file: Lint.Source.Name, _ path: Path::Path = "Package.swift") -> Swift::String? {
+                manifestPackageRoot(Lint.Source.parsed(from: "", file: file, path: path))
+            }
+            #expect(root("./Package.swift") == ".")
+            #expect(root(".\\Package.swift") == ".")
+            #expect(root("Package.swift") == nil)
+            #expect(root("/no such folder/Package.swift") == nil)
+        }
+    }
 #endif

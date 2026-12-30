@@ -17,82 +17,48 @@
 
     extension Lint.Rule {
         public static let `no primary target` = Lint.Rule(.`no primary target`) { source, severity in
-            guard isPackageManifest(source) else {
-                return Lint.Rule.Observation(findings: [], coverage: .measured, applicability: .inapplicable)
+            Lint.Rule.observation(manifest: source, severity: severity, identifier: "no primary target") { graph in
+                guard !graph.products.isEmpty, let name = graph.name, let position = graph.position else { return nil }
+                return manifestNoPrimaryTargetMessage(graph, package: name).map { [(position: position, message: $0)] } ?? []
             }
-            let graph = Manifest.Graph(tree: source.tree)
-            let coverage: Lint.Rule.Coverage =
-                graph.unhandledSourceShape.map { .unmeasured(.unsupportedSourceShape($0)) } ?? .measured
-            guard !graph.products.isEmpty, let name = graph.name, let position = graph.position else {
-                return Lint.Rule.Observation(findings: [], coverage: coverage, applicability: .inapplicable)
-            }
-            guard let message = manifestNoPrimaryTargetMessage(graph, package: name) else {
-                return Lint.Rule.Observation(findings: [], coverage: coverage)
-            }
-            let finding = source.record(
-                at: position,
-                severity: severity,
-                identifier: "no primary target",
-                message: message
-            )
-            return Lint.Rule.Observation(findings: [finding], coverage: coverage)
         }
     }
 
     extension Lint.Rule {
         public static let `product name` = Lint.Rule(.`product name`) { source, severity in
-            guard isPackageManifest(source) else {
-                return Lint.Rule.Observation(findings: [], coverage: .measured, applicability: .inapplicable)
-            }
-            let graph = Manifest.Graph(tree: source.tree)
-            let coverage: Lint.Rule.Coverage =
-                graph.unhandledSourceShape.map { .unmeasured(.unsupportedSourceShape($0)) } ?? .measured
-            guard let primary = graph.primaryProduct else {
-                return Lint.Rule.Observation(findings: [], coverage: coverage, applicability: .inapplicable)
-            }
-            let findings = graph.products.filter { product in
-                product.name != primary.name && !(product.name.hasPrefix(primary.name + " ") && product.name.count > primary.name.count + 1)
-            }.map { product in
-                return source.record(
-                    at: product.position,
-                    severity: severity,
-                    identifier: "product name",
-                    message: Guidance.Rule<Lint.Place>.`product name`.message(
-                        here: "`\(product.name)` does not begin with `\(primary.name) `; name it `\(primary.name)` and its role in words."
+            Lint.Rule.observation(manifest: source, severity: severity, definition: .`product name`) { graph in
+                guard let primary = graph.primaryProduct?.name else { return nil }
+                return graph.products.filter { product in
+                    product.name != primary && !(product.name.hasPrefix(primary + " ") && product.name != primary + " ")
+                }.map { product in
+                    Lint.Rule.Site(
+                        at: product.position,
+                        here: "`\(product.name)` does not begin with `\(primary) `; name it `\(primary)` and its role in words."
                     )
-                )
+                }
             }
-            return Lint.Rule.Observation(findings: findings, coverage: coverage)
         }
     }
 
     extension Lint.Rule {
         public static let `stratum target` = Lint.Rule(.`stratum target`) { source, severity in
-            guard isPackageManifest(source) else {
-                return Lint.Rule.Observation(findings: [], coverage: .measured, applicability: .inapplicable)
+            let sources = ManifestPackageSources.of(source)
+            return Lint.Rule.observation(manifest: source, severity: severity, definition: .`stratum target`) { graph in
+                manifestStratumTargetFindings(graph, types: sources.map(manifestPublicTypes) ?? [:])
+                    .map { Lint.Rule.Site(at: $0.position, here: $0.here) }
             }
-            let graph = Manifest.Graph(tree: source.tree)
-            let coverage: Lint.Rule.Coverage =
-                graph.unhandledSourceShape.map { .unmeasured(.unsupportedSourceShape($0)) } ?? .measured
-            var types: [Package.Concept: [Swift::String]] = [:]
-            if let sources = ManifestPackageSources.of(source) {
-                for (path, facts) in sources.facts {
-                    for declaration in facts.declarations where declaration.isPublic && declaration.kind != .macro {
-                        let owner = sources.target(containing: Path::Path(checking: path))?.name ?? ""
-                        types[Package.Concept(type: declaration.path), default: []].append(owner)
-                    }
-                }
-            }
-            let findings = manifestStratumTargetFindings(graph, types: types).map { finding in
-                return source.record(
-                    at: finding.position,
-                    severity: severity,
-                    identifier: "stratum target",
-                    message: Guidance.Rule<Lint.Place>.`stratum target`.message(here: finding.here)
-                )
-            }
-            return Lint.Rule.Observation(findings: findings, coverage: coverage)
         }
+    }
+
+    internal func manifestPublicTypes(_ sources: ManifestPackageSources) -> [Package.Concept: [Swift::String]] {
+        var types: [Package.Concept: [Swift::String]] = [:]
+        for (target, files) in sources.files.sorted(by: { $0.key < $1.key }) {
+            for declaration in files.compactMap({ sources.facts[$0] }).flatMap(\.declarations)
+            where declaration.isPublic && declaration.kind != .macro {
+                types[Package.Concept(type: declaration.path), default: []].append(target)
+            }
+        }
+        return types
     }
 
     extension Lint.Rule {
@@ -305,26 +271,49 @@
         var unread: [Swift::String] = []
         for relative in manifest.pathDependencies {
             let candidate = root + "/" + relative + "/Package.swift"
-            if Lint.Rule.Scope.File.isFile(candidate) { paths.append(candidate) } else { unread.append(relative) }
+            guard Lint.Rule.Scope.File.isFile(candidate) else {
+                unread.append(relative)
+                continue
+            }
+            paths.append(candidate)
         }
         for url in manifest.urlDependencies {
-            var trimmed = url
-            while trimmed.hasSuffix("/") { trimmed.removeLast() }
-            let parts = trimmed.split(separator: "/").map(Swift::String.init)
-            let tail = parts.suffix(2)
-            guard tail.count == 2, let organization = tail.first, var name = tail.last else {
+            let tail = url.split(separator: "/").suffix(2)
+            guard tail.count == 2, let organization = tail.first, let last = tail.last else {
                 unread.append(url)
                 continue
             }
-            if name.hasSuffix(".git") { name = Swift::String(name.dropLast(4)) }
+            let name = Swift::String(last.hasSuffix(".git") ? last.dropLast(4) : last)
             let candidates = [
                 root + "/../../" + organization + "/" + name + "/Package.swift",
                 root + "/.build/checkouts/" + name + "/Package.swift",
                 root + "/.build/checkouts/" + name.lowercased() + "/Package.swift",
             ]
-            if let found = candidates.first(where: Lint.Rule.Scope.File.isFile) { paths.append(found) } else { unread.append(name) }
+            guard let found = candidates.first(where: Lint.Rule.Scope.File.isFile) else {
+                unread.append(name)
+                continue
+            }
+            paths.append(found)
         }
         return (paths, unread)
+    }
+
+    internal func manifestPortable(_ path: Swift::String) -> Swift::String {
+        path.split(separator: "\\", omittingEmptySubsequences: false).joined(separator: "/")
+    }
+
+    internal func manifestSwiftFiles(under folder: Swift::String) -> [(path: Swift::String, text: Swift::String)] {
+        let directory: File.Directory
+        do { directory = try File.Directory(validating: folder) } catch { return [] }
+        return Lint.Rule.Scope.File.sources(under: directory).compactMap { path in
+            Lint.Rule.Scope.File.text(at: path).map { (manifestPortable(path), $0) }
+        }
+    }
+
+    internal func manifestEntries(of folder: Swift::String) -> [Swift::String] {
+        let directory: File.Directory
+        do { directory = try File.Directory(validating: folder) } catch { return [] }
+        return Lint.Rule.Scope.File.entries(in: directory)
     }
 
     internal func packageTargetImportEdgeUnreadLine(root: Swift::String, unread: [Swift::String]) -> Swift::String {
@@ -335,9 +324,8 @@
     // SAFETY: guards the roots whose unread dependencies the run said already, shared by lint checks running in parallel.
     private let packageTargetImportEdgeSaid = Mutex<Swift::Set<Swift::String>>([])
 
-    internal func packageTargetImportEdgeSayUnread(root: Swift::String, unread: [Swift::String]) {
-        guard packageTargetImportEdgeSaid.withLock({ $0.insert(root).inserted }) else { return }
-        Console.Output.error(packageTargetImportEdgeUnreadLine(root: root, unread: unread))
+    internal func packageTargetImportEdgeUnsaid(_ root: Swift::String) -> Swift::Bool {
+        packageTargetImportEdgeSaid.withLock { $0.insert(root).inserted }
     }
 
     internal func packageTargetImportEdgeSites(source: borrowing Lint.Source.Parsed) -> [Lint.Rule.Site] {
@@ -351,20 +339,18 @@
             return packageTargetImportEdgeIndexSites(source: source)
         }
 
-        let visitor = PackageTargetImportEdgeManifestVisitor(tree: source.tree)
-        let manifest = visitor.manifest
-
+        let manifest = PackageTargetImportEdgeManifestVisitor(tree: source.tree).manifest
         let reading = packageTargetImportEdgeDependencyManifests(root: root, manifest: manifest)
-        let dependencyManifestPaths = reading.paths
-        let unresolvableDependencies = !reading.unread.isEmpty
-        if unresolvableDependencies { packageTargetImportEdgeSayUnread(root: root, unread: reading.unread) }
+        guard reading.unread.isEmpty else {
+            if packageTargetImportEdgeUnsaid(root) {
+                Console.Output.error(packageTargetImportEdgeUnreadLine(root: root, unread: reading.unread))
+            }
+            return []
+        }
 
         var dependencyProducts: [Swift::String: Swift::Set<Swift::String>] = [:]
-        for manifestPath in dependencyManifestPaths {
-            guard let text = Lint.Rule.Scope.File.text(at: manifestPath) else { continue }
-            let tree = Parser.parse(source: text)
-            let dependencyVisitor = PackageTargetImportEdgeManifestVisitor(tree: tree)
-            for (product, members) in dependencyVisitor.manifest.products {
+        for text in reading.paths.compactMap(Lint.Rule.Scope.File.text(at:)) {
+            for (product, members) in PackageTargetImportEdgeManifestVisitor(tree: Parser.parse(source: text)).manifest.products {
                 dependencyProducts[product, default: []].formUnion(members)
             }
         }
@@ -373,15 +359,6 @@
         var sites: [Lint.Rule.Site] = []
 
         for target in manifest.targets {
-            let sourceDirectory: Swift::String
-            if let explicit = target.explicitPath?.portable {
-                sourceDirectory = root + "/" + explicit
-            } else {
-                let base = target.kind == .testTarget ? "Tests" : "Sources"
-                sourceDirectory = root + "/" + base + "/" + target.name
-            }
-            guard Lint.Rule.Scope.File.isDirectory(sourceDirectory) else { continue }
-
             var allowed: Swift::Set<Swift::String> = [Package::Package.Module(of: target.name).name]
             for dependency in target.dependencies {
                 switch dependency {
@@ -389,66 +366,48 @@
                     allowed.insert(Package::Package.Module(of: name).name)
 
                 case .product(let name):
-                    if let members = dependencyProducts[name] {
-                        allowed.formUnion(members)
-                    } else {
-
-                        allowed.insert(Package::Package.Module(of: name).name)
-                    }
+                    allowed.formUnion(dependencyProducts[name] ?? [Package::Package.Module(of: name).name])
 
                 case .byName(let name):
-                    if samePackageTargets.contains(name) {
-                        allowed.insert(Package::Package.Module(of: name).name)
-                    } else {
-                        if let members = dependencyProducts[name] {
-                            allowed.formUnion(members)
-                        }
-                        allowed.insert(Package::Package.Module(of: name).name)
-                    }
+                    allowed.insert(Package::Package.Module(of: name).name)
+                    if !samePackageTargets.contains(name), let members = dependencyProducts[name] { allowed.formUnion(members) }
                 }
             }
 
-            var sightings: [Swift::String: (Swift::String, Swift::Int)] = [:]
-            let sources: File.Directory
-            do throws(File.Path.Error) {
-                sources = try File.Directory(validating: sourceDirectory)
-            } catch {
-                continue
-            }
-            let skipped = target.uncompiled.map { sources.path.string + "/" + $0 }
-            for swiftFile in Lint.Rule.Scope.File.sources(under: sources)
-            where !skipped.contains(where: { swiftFile == $0 || swiftFile.hasPrefix($0 + "/") }) {
-                guard let text = Lint.Rule.Scope.File.text(at: swiftFile) else { continue }
+            let folder = manifestPortable(root + "/" + target.folder)
+            let skipped = target.uncompiled.map { folder + "/" + $0 }
+            var sightings: [Swift::String: (file: Swift::String, line: Swift::Int)] = [:]
+            for (path, text) in manifestSwiftFiles(under: folder)
+            where !skipped.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) {
                 let tree = Parser.parse(source: text)
-                let converter = SourceLocationConverter(fileName: swiftFile, tree: tree)
-                let importVisitor = PackageTargetImportEdgeImportVisitor(tree: tree, converter: converter)
-                let inside: File.Path?
-                do throws(File.Path.Error) {
-                    inside = try File.Path(swiftFile).relative(to: try File.Path(root))
-                } catch {
-                    inside = nil
-                }
-                let relative = inside?.string ?? swiftFile
-                for (module, line) in importVisitor.imports where sightings[module] == nil {
+                let converter = SourceLocationConverter(fileName: path, tree: tree)
+                let relative = Swift::String(path.dropFirst(root.count + 1))
+                for (module, line) in PackageTargetImportEdgeImportVisitor(tree: tree, converter: converter).imports
+                where sightings[module] == nil {
                     sightings[module] = (relative, line)
                 }
             }
 
-            for module in sightings.keys.sorted() {
-                guard let (relative, line) = sightings[module] else { continue }
-                if packageTargetImportEdgeToolchainModules.contains(module) { continue }
-                if module.hasPrefix("_") { continue }
-                if allowed.contains(module) { continue }
-                if unresolvableDependencies { continue }
+            for (module, sighting) in sightings.sorted(by: { $0.key < $1.key })
+            where packageTargetImportEdgeIsForeign(module, allowed: allowed) {
                 sites.append(
                     Lint.Rule.Site(
                         at: target.position,
-                        here: packageTargetImportEdgeDetail(relative: relative, line: line, target: target.name, module: module)
+                        here: packageTargetImportEdgeDetail(
+                            relative: sighting.file,
+                            line: sighting.line.magnitude,
+                            target: target.name,
+                            module: module
+                        )
                     )
                 )
             }
         }
         return sites
+    }
+
+    private func packageTargetImportEdgeIsForeign(_ module: Swift::String, allowed: Swift::Set<Swift::String>) -> Swift::Bool {
+        !allowed.contains(module) && !packageTargetImportEdgeToolchainModules.contains(module) && !module.hasPrefix("_")
     }
 
     extension Lint.Rule {
@@ -528,7 +487,7 @@
                 repair: { source in
                     guard isPackageManifest(source) else { return .unchanged }
                     let text = source.tree.description
-                    let tail = text.range(of: manifestCanonicalSettingsTailHead).map { Swift::String(text[$0.lowerBound...]) }
+                    let tail = manifestSplitAtSettingsTail(text)?.tail
                     let own = fork ? tail.flatMap { manifestSettingsLoops($0)?.own } : tail
                     return
                         if manifestCanonicalSettingsTailHolds(tail, fork: fork)
@@ -552,23 +511,20 @@
                             applicability: .inapplicable
                         )
                     }
-                    let text = source.tree.description
-                    let tail = text.range(of: manifestCanonicalSettingsTailHead).map { Swift::String(text[$0.lowerBound...]) }
-                    guard !manifestCanonicalSettingsTailHolds(tail, fork: fork) else {
+                    let split = manifestSplitAtSettingsTail(source.tree.description)
+                    guard !manifestCanonicalSettingsTailHolds(split?.tail, fork: fork) else {
                         return Lint.Rule.Observation(findings: [], coverage: .measured)
                     }
-                    let line =
-                        text.range(of: manifestCanonicalSettingsTailHead)
-                        .map { text[..<$0.lowerBound].count(where: { $0 == "\n" }) + 1 } ?? 1
-                    let found = tail == nil ? "missing" : "drifted"
+                    let lines = split?.before.split(separator: "\n", omittingEmptySubsequences: false).count
+                    let found = split == nil ? "missing" : "drifted"
                     return Lint.Rule.Observation(
                         findings: [
                             Diagnostic.Record(
                                 location: Source.Location(
                                     fileID: source.file.name.id,
                                     filePath: source.file.name.path,
-                                    line: Text.Line.Number(UInt(line)),
-                                    column: Text.Line.Column(_unchecked: Cardinal(UInt(1)))
+                                    line: lines.map { Text.Line.Number($0.magnitude) } ?? 1,
+                                    column: 1
                                 ),
                                 severity: severity,
                                 identifier: "canonical settings tail",
@@ -587,46 +543,40 @@
 
     internal let manifestCanonicalSettingsTail: Swift::String = canonicalSettingsTailText
 
-    internal func manifestCanonicalSettingsTailNormalized(_ text: Swift::String?) -> Swift::String? {
-        text.map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+    internal func manifestCanonicalSettingsTailNormalized(_ text: Swift::String) -> Swift::String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    internal func manifestSplitAtSettingsTail(_ text: Swift::String) -> (before: Swift::String, tail: Swift::String)? {
+        let parts = text.split(separator: manifestCanonicalSettingsTailHead, maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count > 1, let before = parts.first, let after = parts.last else { return nil }
+        return (Swift::String(before), manifestCanonicalSettingsTailHead + after)
+    }
+
+    internal func manifestTrimmingEnd(_ text: Swift::String) -> Swift::String {
+        Swift::String(text.reversed().drop(while: \.isWhitespace).reversed())
+    }
+
+    internal func manifestAppendingSettingsTail(_ tail: Swift::String, to text: Swift::String) -> Swift::String {
+        manifestTrimmingEnd(text) + "\n\n" + tail
     }
 
     internal func manifestCanonicalSettingsTailRewrite(_ text: Swift::String) -> Swift::String? {
-        guard let head = text.range(of: manifestCanonicalSettingsTailHead) else {
-            return Swift::String(text.reversed().drop(while: \.isWhitespace).reversed())
-                + "\n\n" + manifestCanonicalSettingsTail
+        guard let (before, tail) = manifestSplitAtSettingsTail(text) else {
+            return manifestAppendingSettingsTail(manifestCanonicalSettingsTail, to: text)
         }
-        var depth = 0
-        for index in text[head.lowerBound...].indices {
-            switch text[index] {
-            case "{":
-                depth += 1
-
-            case "}":
-                depth -= 1
-                if depth == 0 {
-                    return text[text.index(after: index)...].allSatisfy(\.isWhitespace)
-                        ? Swift::String(text[..<head.lowerBound]) + manifestCanonicalSettingsTail
-                        : nil
-                }
-
-            default:
-                break
-            }
-        }
-        return nil
+        guard let loop = Manifest.Loop(tail[...]), loop.rest.allSatisfy(\.isWhitespace) else { return nil }
+        return before + manifestCanonicalSettingsTail
     }
 
     internal func manifestCanonicalSettingsTailDropped(_ tail: Swift::String) -> Swift::String? {
-        let canonical = manifestCanonicalSettingsTailNormalized(manifestCanonicalSettingsTail) ?? ""
+        let canonical = manifestCanonicalSettingsTailNormalized(manifestCanonicalSettingsTail)
         let harmless = [".enableUpcomingFeature(", ".strictMemorySafety(", ".treatAllWarnings("]
-        var rest = Swift::Substring(tail)
-        while let start = rest.range(of: "\n") {
-            rest = rest[start.upperBound...]
-            let line = rest.prefix { $0 != "\n" }.trimmingPrefix(while: \.isWhitespace)
+        for line in tail.split(separator: "\n", omittingEmptySubsequences: false).dropFirst() {
+            let line = line.drop(while: \.isWhitespace)
             guard line.hasPrefix("."), !harmless.contains(where: { line.hasPrefix($0) }) else { continue }
             let setting = Swift::String(line.reversed().drop { $0 == "," || $0.isWhitespace }.reversed())
-            guard !canonical.contains(manifestCanonicalSettingsTailNormalized(setting) ?? setting) else { continue }
+            guard !canonical.contains(manifestCanonicalSettingsTailNormalized(setting)) else { continue }
             return "`\(setting)`"
         }
         return nil
@@ -692,13 +642,12 @@
         else { return false }
         let library = manifestReached(from: graph.products.flatMap(\.targets), in: graph)
         let shared = Swift::Set(
-            library.flatMap { graph.target(named: $0)?.edges ?? [] }.compactMap(manifestPackage)
+            library.compactMap(graph.target(named:)).flatMap(\.edges).compactMap(manifestPackage)
         )
-        return manifestReached(from: product.targets, in: graph).subtracting(library).allSatisfy { name in
-            (graph.target(named: name)?.edges ?? []).allSatisfy { edge in
+        return manifestReached(from: product.targets, in: graph).subtracting(library).compactMap(graph.target(named:))
+            .flatMap(\.edges).allSatisfy { edge in
                 edge.gated || manifestPackage(edge).map(shared.contains) ?? true
             }
-        }
     }
 
     internal func manifestIsFixture(_ name: Swift::String) -> Swift::Bool {
@@ -715,8 +664,8 @@
         var stack = targets
         while let name = stack.popLast() {
             guard seen.insert(name).inserted else { continue }
-            for edge in graph.target(named: name)?.edges ?? [] {
-                if case .target(let next) = edge.reference { stack.append(next) }
+            stack += [graph.target(named: name)].compactMap(\.self).flatMap(\.edges).compactMap { edge in
+                if case .target(let next) = edge.reference { next } else { nil }
             }
         }
         return seen
@@ -806,14 +755,7 @@
         in graph: Manifest.Graph,
         checkout: Swift::String
     ) -> Swift::Set<Swift::String> {
-        guard let folder = target.directory?.path.portable else { return [] }
-        let directory: File.Directory
-        do { directory = try File.Directory(validating: checkout + "/" + folder) } catch { return [] }
-        var gates: [Package.Trait.Gate] = []
-        for path in Lint.Rule.Scope.File.sources(under: directory) {
-            guard let text = Lint.Rule.Scope.File.text(at: Swift::String(path.map { $0 == "\\" ? "/" : $0 })) else { return [] }
-            gates.append(Package.Trait.Gate(source: text))
-        }
+        let gates = target.swiftFiles(in: checkout).map { Package.Trait.Gate(source: $0.text) }
         return Package.Trait.Gate.traits(of: gates, declared: Swift::Set(graph.traits))
     }
 
@@ -827,25 +769,24 @@
                 let upstream = ManifestPackageSources.graph(root: checkout)
             else { continue }
             var judged: Swift::Set<Swift::String> = []
-            let products = Swift::Dictionary(upstream.products.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+            let products = Swift::Dictionary(grouping: upstream.products, by: \.name)
             for target in graph.targets {
                 for edge in target.edges {
                     guard case .product(let product, let package) = edge.reference,
-                        package.lowercased() == dependency.identity || package.lowercased() == dependency.name,
+                        dependency.names.contains(package.lowercased()),
                         judged.insert(product).inserted,
-                        let declared = products[product]
+                        let declared = products[product]?.first
                     else { continue }
-                    for name in declared.targets {
-                        guard let owner = upstream.target(named: name) else { continue }
+                    for owner in declared.targets.compactMap(upstream.target(named:)) {
                         let gate = manifestTargetTraitGate(of: owner, in: upstream, checkout: checkout)
-                        let requirement = Manifest.Traits.Requirement(product: .init(_unchecked: product), target: name, traits: gate, isNamed: false)
+                        let requirement = Manifest.Traits.Requirement(product: .init(_unchecked: product), target: owner.name, traits: gate, isNamed: false)
                         guard !gate.isEmpty, !requirement.isMet(by: dependency.requested) else { continue }
                         let traits = requirement.traits.sorted().map { "`\($0)`" }.joined(separator: " or ")
                         sites.append(
                             Lint.Rule.Site(
                                 at: edge.position,
                                 here: "`\(target.name)` takes `\(product)` of "
-                                    + "`\(dependency.identity)`, whose target `\(name)` is behind the trait \(traits), and "
+                                    + "`\(dependency.identity)`, whose target `\(owner.name)` is behind the trait \(traits), and "
                                     + "the declaration of `\(dependency.identity)` does not name it: without the trait "
                                     + "the module is empty, and its names are not found."
                             )
@@ -876,9 +817,7 @@
                 if case .product(_, let package) = edge.reference { used.insert(package.lowercased()) }
             }
         }
-        return graph.dependencies.filter { dependency in
-            !used.contains(dependency.identity) && !(dependency.name.map(used.contains) ?? false)
-        }.map { dependency in
+        return graph.dependencies.filter { used.isDisjoint(with: $0.names) }.map { dependency in
             Lint.Rule.Site(
                 at: dependency.position,
                 case: dependency.traits ? "unused with traits" : "unused",
@@ -889,7 +828,7 @@
 
     internal func manifestPackageRoot(_ source: borrowing Lint.Source.Parsed) -> Swift::String? {
         if let root = Lint.Rule.Scope.File.root(of: source) { return root }
-        let file = Swift::String(source.file.name.id.map { $0 == "\\" ? "/" : $0 })
+        let file = manifestPortable(source.file.name.id)
         let relative = ManifestPackageSources.relative(source)
         guard !relative.isEmpty, file == "./" + relative else { return nil }
         return "."
@@ -921,7 +860,7 @@
 
     internal func packageTargetImportEdgeDetail(
         relative: Swift::String,
-        line: Swift::Int,
+        line: Swift::UInt,
         target: Swift::String,
         module: Swift::String
     ) -> Swift::String {
@@ -934,7 +873,7 @@
         guard manifest.pathDependencies.isEmpty, manifest.urlDependencies.isEmpty else { return [] }
         var sites: [Lint.Rule.Site] = []
         for target in manifest.targets {
-            let base = (target.kind == .testTarget ? "Tests/" : "Sources/") + target.name + "/"
+            let base = target.folder + "/"
             var allowed: Swift::Set<Swift::String> = [Package::Package.Module(of: target.name).name]
             for dependency in target.dependencies {
                 switch dependency {
@@ -943,23 +882,19 @@
                 }
             }
             let skipped = target.uncompiled.map { base + $0 }
-            for path in source.index.imports.keys.sorted(by: { $0.portable < $1.portable })
-            where path.portable.hasPrefix(base)
-                && !skipped.contains(where: { path.portable == $0 || path.portable.hasPrefix($0 + "/") })
+            for files in source.index.imports.sorted(by: { $0.key.portable < $1.key.portable })
+            where files.key.portable.hasPrefix(base)
+                && !skipped.contains(where: { files.key.portable == $0 || files.key.portable.hasPrefix($0 + "/") })
             {
-                for site in source.index.imports[path] ?? [] {
-                    let module = site.module
-                    guard !allowed.contains(module), !packageTargetImportEdgeToolchainModules.contains(module),
-                        !module.hasPrefix("_")
-                    else { continue }
+                for site in files.value where packageTargetImportEdgeIsForeign(site.module, allowed: allowed) {
                     sites.append(
                         Lint.Rule.Site(
                             at: target.position,
                             here: packageTargetImportEdgeDetail(
-                                relative: path.portable,
-                                line: Swift::Int(site.line.underlying),
+                                relative: files.key.portable,
+                                line: site.line.underlying,
                                 target: target.name,
-                                module: module
+                                module: site.module
                             )
                         )
                     )
@@ -977,7 +912,7 @@
                     return nil
                 }
                 let identity = root.flatMap { $0.split(separator: "/").last.map { Swift::String($0).lowercased() } }
-                let own = Swift::Set([name] + (identity.map { [$0] } ?? []))
+                let own = Swift::Set([name, identity].compactMap(\.self))
                 return graph.dependencies.compactMap { dependency in
                     let back: Swift::Bool
                     if own.contains(dependency.identity) {
@@ -985,7 +920,7 @@
                     } else if let root {
                         let places = [root + "/.build/checkouts/", root + "/../"]
                         let other = places.lazy.compactMap { ManifestPackageSources.graph(root: $0 + dependency.identity) }.first
-                        back = other?.dependencies.contains { own.contains($0.identity) || own.contains($0.name ?? "") } ?? false
+                        back = other?.dependencies.contains { !own.isDisjoint(with: $0.names) } ?? false
                     } else {
                         back = false
                     }
@@ -1007,7 +942,7 @@
                 guard Manifest.isRoot(path: source.path), let name = graph.name,
                     let position = graph.position
                 else { return nil }
-                let lowercase = name.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" }
+                let lowercase = name.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber) || $0 == "-" }
                 let spelled = standardNameSpelled(name)
                 var sites: [Lint.Rule.Site] = []
                 if !lowercase || !standardNameHasPrimary(graph, named: name) {
@@ -1116,10 +1051,8 @@
 
     private func fileKindFiles(under root: Swift::String, relative: Swift::String) -> [Swift::String] {
         let folder = relative.isEmpty ? root : root + "/" + relative
-        let directory: File.Directory
-        do { directory = try File.Directory(validating: folder) } catch { return [] }
         var files: [Swift::String] = []
-        for name in Lint.Rule.Scope.File.entries(in: directory) {
+        for name in manifestEntries(of: folder) {
             let path = relative.isEmpty ? name : relative + "/" + name
             if Lint.Rule.Scope.File.isDirectory(root + "/" + path) {
                 guard !Lint.Rule.Scope.File.skipped.contains(name), !name.hasPrefix(".") else { continue }

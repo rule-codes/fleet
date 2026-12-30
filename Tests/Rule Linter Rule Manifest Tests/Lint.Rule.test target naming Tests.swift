@@ -228,4 +228,50 @@
             )
         }
     }
+
+    extension `Lint.Rule Tests`.`test target naming Tests`.`Edge Case` {
+        @Test
+        func `journeys, and the tests across targets, are named after what they cross`() {
+            func broken(_ tests: Swift::String...) -> Swift::Int {
+                let targets = tests.map { ".testTarget(name: \"\($0)\")" }.joined(separator: ", ")
+                return `Lint.Rule Tests`.`test target naming Tests`.observation(
+                    "let package = Package(name: \"Kit\", targets: [.target(name: \"Kit\"), \(targets)])"
+                ).findings.count
+            }
+            #expect(broken("Kit Journeys") == 0)
+            #expect(broken("Kit Journeys", "Kit Journeys") == 1)
+            #expect(broken("Other Journeys") == 1)
+            #expect(broken("Integration Tests", "Conformance Tests", "Performance Tests") == 0)
+            #expect(broken("Live Tests") == 1)
+            #expect(broken("Kit Live Tests", "Kit Integration Tests") == 0)
+            #expect(broken("Other Live Tests") == 1)
+        }
+
+        @Test
+        func `a test target without a name is passed over, and a computed target's name is no gap`() {
+            let observation = `Lint.Rule Tests`.`test target naming Tests`.observation(
+                "let package = Package(name: \"Kit\", targets: [.target(name: kit), .testTarget(path: \"Tests\")])"
+            )
+            #expect(observation.findings.isEmpty)
+            #expect(observation.coverage == .measured)
+        }
+
+        @Test
+        func `repair gives a target without dependencies its path after its name`() {
+            let source = "let package = Package(name: \"Kit\", targets: [.target(name: \"Kit Core\"), .testTarget(name: \"KitCoreTests\", swiftSettings: [])])"
+            #expect(
+                `Lint.Rule Tests`.`test target naming Tests`.Integration.repaired(source)
+                    == source.replacing("\"KitCoreTests\"", with: "\"Kit Core Tests\", path: \"Tests/KitCoreTests\"")
+            )
+        }
+    }
+
+    extension `Lint.Rule Tests`.`test target naming Tests`.`Edge Case` {
+        @Test
+        func `repair gives a name to one test target alone`() {
+            let source = "let package = Package(name: \"Kit\", targets: [.target(name: \"Kit Core\"), .testTarget(name: \"KitCoreTests\"), .testTarget(name: \"KitCoreTests\")])"
+            let repaired = `Lint.Rule Tests`.`test target naming Tests`.Integration.repaired(source)
+            #expect(repaired?.contains(".testTarget(name: \"Kit Core Tests\", path: \"Tests/KitCoreTests\"), .testTarget(name: \"KitCoreTests\")") == true)
+        }
+    }
 #endif

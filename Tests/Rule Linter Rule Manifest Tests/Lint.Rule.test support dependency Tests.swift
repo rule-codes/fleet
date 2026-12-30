@@ -142,4 +142,62 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`test support dependency Tests`.`Edge Case` {
+        static func findings(_ files: [Swift::String: Swift::String]) throws -> [Swift::String] {
+            let fixture = try Lint.Source.Fixture(files: files)
+            return Lint.Rule.`test support dependency`.observe(fixture.parsed("Package.swift"), .warning).findings.map(\.message)
+        }
+
+        static func manifest(_ dependencies: Swift::String, takes package: Swift::String = "glob") -> Swift::String {
+            "let package = Package(name: \"owner\", dependencies: [\(dependencies)], targets: [.target(name: \"Owner Test Support\", "
+                + "dependencies: [.product(name: \"Glob\", package: \"\(package)\")])])"
+        }
+
+        static let glob = """
+            let package = Package(name: "glob", products: [
+                .library(name: "Glob", targets: ["Glob"]), .library(name: "Glob Test Support", targets: ["Glob Test Support"]),
+            ], targets: [.target(name: "Glob"), .target(name: "Glob Test Support"), .target(name: "Between")])
+            """
+
+        @Test
+        func `a module given through another target is found, in a package named by its own name`() throws {
+            let messages = try Self.findings([
+                "Package.swift": Self.manifest(".package(name: \"Pattern\", path: \"Vendor/glob\")", takes: "Pattern"),
+                "Vendor/glob/Package.swift": Self.glob,
+                "Vendor/glob/Sources/Glob Test Support/exports.swift":
+                    "import Other\n@_exported public import Between\n@_exported import struct Kit.Part\n@testable @_exported import Outside",
+                "Vendor/glob/Sources/Between/exports.swift": "@_exported public import Glob\n@_exported public import Glob_Test_Support",
+            ])
+            #expect(messages.count == 1)
+            #expect(messages.first?.contains("take `Glob Test Support` of `Pattern`") == true)
+        }
+
+        @Test
+        func `a dependency not declared, not on disk or without that product is passed over`() throws {
+            let url = ".package(url: \"https://github.com/rule-codes/glob\", branch: \"main\")"
+            #expect(try Self.findings(["Package.swift": Self.manifest("")]).isEmpty)
+            #expect(try Self.findings(["Package.swift": Self.manifest(url)]).isEmpty)
+            #expect(
+                try Self.findings([
+                    "Package.swift": Self.manifest(url),
+                    ".build/checkouts/glob/Package.swift": "let package = Package(name: \"glob\", products: [.library(name: \"Glob\", targets: [])])",
+                ]).isEmpty
+            )
+        }
+    }
+
+    extension `Lint.Rule Tests`.`test support dependency Tests`.`Edge Case` {
+        @Test
+        func `only an executable is the package's embedded tests`() {
+            func findings(_ target: Swift::String) -> Swift::Int {
+                `Lint.Rule Tests`.`test support dependency Tests`.findings(
+                    "let package = Package(name: \"owner\", targets: [.target(name: \"Owner Test Support\"), \(target)])"
+                ).count
+            }
+            #expect(findings(".executableTarget(name: \"Owner Embedded Tests\", dependencies: [\"Owner Test Support\"])") == 0)
+            #expect(findings(".executableTarget(name: \"Embedded Tests\", dependencies: [\"Owner Test Support\"])") == 0)
+            #expect(findings(".target(name: \"Owner Embedded Tests\", dependencies: [\"Owner Test Support\"])") == 1)
+        }
+    }
 #endif

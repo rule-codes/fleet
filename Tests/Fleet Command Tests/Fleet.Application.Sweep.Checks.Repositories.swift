@@ -116,6 +116,8 @@
                 asked.append(program.map { $0.replacing(work, with: "WORK") } + [directory?.replacing(work, with: "WORK") ?? "-"])
                 let name = program[0] == "rule" ? program[2] : program[1]
                 try await effect(name)
+                if program.dropLast().last == "--product", let answer = answers["product"] { return answer }
+                if name == "build", !holds("hiddenbuild/workspace-state.json"), let answer = answers["clean build"] { return answer }
                 return answers[name] ?? (0, "", "", false)
             }
             var lines: [Swift.String: JSON] = [:]

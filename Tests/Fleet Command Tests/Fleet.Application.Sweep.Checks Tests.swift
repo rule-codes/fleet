@@ -284,6 +284,59 @@
                 #expect(!fleet.asked.contains { $0[2] == "secrets" })
             }
 
+            @Test(.hang)
+            func `a package of which only the libraries compile is counted on them, and its lines say so with the first error`() async throws {
+                var fleet = try await Repositories()
+                defer { fleet.remove() }
+                fleet.answers["build"] = (1, "", "warned\n/w/checkfleet/core/Sources/Benchmarks/B.swift:3:18: error: module 'Core' was not compiled for testing\n", false)
+                fleet.answers["product"] = (0, "built\n", "", false)
+                let lines = try await fleet.check(hidden: true)
+                let note = "of its library products alone, as the whole package is not built in release: "
+                #expect(Repositories.said(lines["hops"]).hasPrefix("green: 2 of 4 functions can change executor; \(note)"))
+                for kind in ["hidden", "hops"] {
+                    let said = Repositories.said(lines[kind])
+                    #expect(said.hasPrefix("green: "), "\(kind)")
+                    #expect(said.contains(note), "\(kind)")
+                    #expect(said.hasSuffix("B.swift:3:18: error: module 'Core' was not compiled for testing"), "\(kind)")
+                }
+                let build = ["swift", "build", "-c", "release", "--build-path", "WORK/hiddenbuild"]
+                #expect(fleet.asked.prefix(2) == [build + ["WORK/checkfleet/core"], build + ["--product", "core_module", "WORK/checkfleet/core"]])
+                #expect(try fleet.text("checklogs/core.build.txt").hasSuffix("for testing\nbuilt\n"))
+            }
+
+            @Test(.hang)
+            func `a build that fails on the dependencies resolved for the package before it is made again without them`() async throws {
+                var fleet = try await Repositories()
+                defer { fleet.remove() }
+                try Fleet.Application.Compose.make("\(fleet.work)/hiddenbuild/checkouts/leaf")
+                try Fleet.Application.Compose.make("\(fleet.work)/hiddenbuild/out")
+                try fleet.write("{}", at: "hiddenbuild/workspace-state.json")
+                fleet.answers["build"] = (1, "error: Traits [A] have been enabled on package 'leaf' that declares no traits.\n", "", false)
+                fleet.answers["clean build"] = (0, "built\n", "", false)
+                let lines = try await fleet.check(hidden: true)
+                #expect(Repositories.said(lines["hops"]) == "green: 2 of 4 functions can change executor")
+                #expect(fleet.asked.filter { $0[1] == "build" }.count == 2)
+                #expect(try fleet.text("checklogs/core.build.txt") == "built\n")
+                #expect(!fleet.holds("hiddenbuild/checkouts"))
+                #expect(fleet.holds("hiddenbuild/out"))
+            }
+
+            @Test(.hang, arguments: [(1, false, "core/A.swift:1:2: error: no"), (124, true, Checks.cut)])
+            func `a library that does not compile, or that the time stops, leaves the package uncounted`(
+                _ code: Swift.Int,
+                _ late: Swift.Bool,
+                _ said: Swift.String
+            ) async throws {
+                var fleet = try await Repositories()
+                defer { fleet.remove() }
+                fleet.answers["build"] = (1, "core/A.swift:1:2: error: no\n", "", false)
+                fleet.answers["product"] = (code, "", "", late)
+                let lines = try await fleet.check(hidden: true)
+                let detail = late ? said : "not built in release: \(said)"
+                for kind in ["hidden", "hops"] { #expect(Repositories.said(lines[kind]) == "notrun: \(detail)", "\(kind)") }
+                #expect(!fleet.asked.contains { $0[2] == "hops" })
+            }
+
             @Test(.timeLimit(.minutes(5)))
             func `secrets that the time stops, an unreadable repository and one not fetched are notrun in the counts`() async throws {
                 var fleet = try await Repositories()

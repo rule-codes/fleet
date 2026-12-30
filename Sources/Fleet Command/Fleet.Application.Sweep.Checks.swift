@@ -396,6 +396,7 @@
                     try listed?.keep(said, as: kind, of: name, owner: head.owner, check: check(kind))
                     try write(said, kind, of: name)
                 }
+                var partial: Swift.String?
                 func line(
                     _ kind: Swift.String,
                     status: Swift.Int,
@@ -413,7 +414,8 @@
                         status: status,
                         output: output,
                         error: error,
-                        secrets: secrets
+                        secrets: secrets,
+                        partial: partial
                     )
                 }
                 if Swift.ContinuousClock.now >= end {
@@ -429,12 +431,10 @@
                     try await Fleet.Application.Sweep.fetch(name, at: head, into: fleet)
                     try await pinned.pin(root, to: [name])
                     try Fleet.Application.Sweep.Form.apply(to: root, renames: pinned.renames)
-                    let built = try await step(["swift", "build", "-c", "release", "--build-path", build], root, end)
-                    try Fleet.Application.Compose.write(built.out + built.err, at: "\(logs)/\(name).build.txt")
-                    if built.late {
-                        unbuilt = Self.cut
-                    } else if built.code != 0 {
-                        unbuilt = "not built in release"
+                    let built = try await release(of: root, into: build, log: "\(logs)/\(name).build.txt", until: end, by: step)
+                    partial = built.partial
+                    if let failure = built.failure {
+                        unbuilt = failure
                     } else if let moved = try Fleet.Application.Sweep.Pinned.mismatch(in: "\(build)/checkouts", at: heads, mirrors: pinned.directory) {
                         unbuilt = Self.unpinned + moved
                     }
@@ -478,6 +478,7 @@
 
         static let unpinned = "a dependency did not resolve at the sweep's head: "
         static let late = "the shard's time ran out before this repository"
+        static let unbuilt = "not built in release"
         static let cut = "the shard's time ran out while this repository was checked"
 
         private static func line(
@@ -490,8 +491,10 @@
             status: Swift.Int,
             output: Swift.String,
             error: Swift.String,
-            secrets: (status: Swift.Int, output: Swift.String, error: Swift.String)?
+            secrets: (status: Swift.Int, output: Swift.String, error: Swift.String)?,
+            partial: Swift.String?
         ) -> JSON {
+            let note = partial.map { "; \($0)" } ?? ""
             if kind == "hidden" {
                 var counted = Fleet::Fleet.Sweep.Checks.hidden(name: name, owner: owner, sha: sha, key: key, status: status, output: output, error: error)
                 if let secrets {
@@ -504,11 +507,55 @@
                     )
                 }
                 counted.check.measurement = measurement
+                counted.check.detail += note
                 return counted.json
             }
             var counted = Fleet::Fleet.Sweep.Checks.hops(name: name, owner: owner, sha: sha, key: key, status: status, output: output, error: error)
             counted.check.measurement = measurement
+            counted.check.detail += note
             return counted.json
+        }
+
+        private func release(
+            of root: Swift.String,
+            into build: Swift.String,
+            log: Swift.String,
+            until end: Swift.ContinuousClock.Instant,
+            by step: Step
+        ) async throws(Fleet::Fleet.Error) -> (failure: Swift.String?, partial: Swift.String?) {
+            let command = ["swift", "build", "-c", "release", "--build-path", build]
+            let state = "\(build)/workspace-state.json"
+            let follows = File.System.Stat.exists(at: try Fleet.Application.Compose.path(state))
+            var whole = try await step(command, root, end)
+            if follows, !whole.late, whole.code != 0 {
+                for left in [state, "\(build)/checkouts"] { Fleet.Application.Sweep.remove(left) }
+                whole = try await step(command, root, end)
+            }
+            var text = whole.out + whole.err
+            try Fleet.Application.Compose.write(text, at: log)
+            guard !whole.late else { return (Self.cut, nil) }
+            guard whole.code != 0 else { return (nil, nil) }
+            let error = Fleet.Application.Sweep.Package.Run.firstError(in: text).map { ": \($0)" } ?? ""
+            let failure = "\(Self.unbuilt)\(error)"
+            let member: Fleet::Fleet.Composition.Member
+            do throws(Fleet::Fleet.Error) {
+                member = try .init(checkout: File.Directory(try Fleet.Application.Compose.path(root)))
+            } catch {
+                return (failure, nil)
+            }
+            let libraries = member.manifest.products.filter { product in
+                if case .library = product.kind { return true }
+                return false
+            }
+            guard !libraries.isEmpty else { return (failure, nil) }
+            for library in libraries {
+                let built = try await step(command + ["--product", "\(library.name)"], root, end)
+                text += built.out + built.err
+                try Fleet.Application.Compose.write(text, at: log)
+                guard !built.late else { return (Self.cut, nil) }
+                guard built.code == 0 else { return (failure, nil) }
+            }
+            return (nil, "of its library products alone, as the whole package is \(failure)")
         }
     }
 #endif

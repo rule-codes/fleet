@@ -17,6 +17,7 @@
             case .differs: "README-GENERATED"
             case .foreign, .handwritten: "README-HANDWRITTEN"
             case .interfaceStale: "README-INTERFACE-STALE"
+            case .lost(.start): "README-START"
             case .lost(.leftOut): "README-LEFT-OUT"
             case .lost(.notice): "README-NOTICE"
             }
@@ -33,7 +34,7 @@
 
             case .handwritten(let lines):
                 "README.md holds text the generator does not write, so --write leaves the file as it is: "
-                    + "\(Self.shown(lines)). Move what must stay to `## Left out`, `## Notice`, the description rule.codes holds "
+                    + "\(Self.shown(lines)). Move what must stay to `## Start`, `## Left out`, `## Notice`, the description rule.codes holds "
                     + "or the code, and delete the rest; then the generator writes the README again."
 
             case .interfaceStale:

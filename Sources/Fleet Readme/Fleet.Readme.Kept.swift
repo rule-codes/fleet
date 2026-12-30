@@ -3,6 +3,7 @@
 
     extension Fleet.Readme {
         package enum Kept: Swift.String, Sendable, Hashable, CaseIterable {
+            case start = "## Start"
             case leftOut = "## Left out"
             case notice = "## Notice"
         }
@@ -11,6 +12,7 @@
     extension Fleet.Readme.Kept {
         var reason: Swift.String {
             switch self {
+            case .start: "how a newcomer starts stays stated"
             case .leftOut: "what a package leaves out stays stated"
             case .notice: "a third-party licence notice stays"
             }

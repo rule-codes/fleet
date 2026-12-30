@@ -46,6 +46,11 @@
             for clash in clashes + carried where said.insert(clash).inserted {
                 lines += beside(clash, repository: repository, package: name, manifest: manifest)
             }
+            func keep(_ kept: Kept) {
+                guard let text = kept.section(in: existing) ?? kept.section(in: earlier) else { return }
+                lines += [text, ""]
+            }
+            keep(.start)
             section(.products, manifest.products.map { "\(code($0.name)) (\($0.kind))" })
             section(.traits, manifest.traits.map { code($0) })
             section(.platforms, manifest.platforms)
@@ -80,14 +85,13 @@
             }
             section(.laws, laws.names.map(code))
             section(.later, (row?.later ?? []).map(answer))
-            for kept in Kept.allCases {
-                if kept == .leftOut, let standard {
-                    let items = omissions(of: standard)
-                    if !items.isEmpty { lines += [kept.rawValue, ""] + items.map { "- \($0)" } + [""] }
-                } else if let text = kept.section(in: existing) ?? kept.section(in: earlier) {
-                    lines += [text, ""]
-                }
+            if let standard {
+                let items = omissions(of: standard)
+                if !items.isEmpty { lines += [Kept.leftOut.rawValue, ""] + items.map { "- \($0)" } + [""] }
+            } else {
+                keep(.leftOut)
             }
+            keep(.notice)
             return lines.trimmingSuffix(while: \.isEmpty).joined(separator: "\n") + "\n"
         }
     }

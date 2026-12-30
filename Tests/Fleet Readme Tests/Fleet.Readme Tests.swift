@@ -1057,6 +1057,51 @@
             #expect(Fleet.Readme.Kept.leftOut.section(in: restored) == Self.leftOut)
         }
 
+        static let start = """
+            ## Start
+
+            Put this in `Lint.swift`:
+
+            ```swift
+            // swift-linter-tools-version: 0.1
+            ## no heading
+            ```
+            """
+
+        static func started(existing: Swift.String?, earlier: Swift.String? = nil) -> Swift.String {
+            let manifest = Fleet.Readme.Manifest(
+                "let package = Package(name: \"clock\", platforms: [.macOS(.v27)], products: [.library(name: \"Clock\", targets: [\"Clock\"])])"
+            )
+            return Fleet.Readme.render(
+                repository: .init(owner: "rule-codes", name: "clock"),
+                row: nil,
+                manifest: manifest,
+                interface: nil,
+                laws: .init(),
+                existing: existing,
+                earlier: earlier
+            )
+        }
+
+        @Test
+        func `rendering keeps a Start section word for word under the install lines`() {
+            let readme = Self.started(existing: "# clock\n\n" + Self.notice + "\n\n" + Self.start + "\n")
+            #expect(readme.contains("`\n\n" + Self.start + "\n\n## Products\n"))
+            #expect(readme.hasSuffix("\n\n" + Self.notice + "\n"))
+            #expect(Self.started(existing: readme) == readme)
+            #expect(Fleet.Readme.handwritten(in: readme).isEmpty)
+        }
+
+        @Test
+        func `a Start section a README lost comes back and is reported`() {
+            let present = Self.started(existing: nil)
+            let earlier = "# clock\n\n" + Self.start + "\n"
+            let findings = Fleet.Readme.findings(existing: present, generated: present, earlier: earlier)
+            #expect(findings == [.lost(.start)])
+            #expect(findings.map(\.code) == ["README-START"])
+            #expect(Fleet.Readme.Kept.start.section(in: Self.started(existing: present, earlier: earlier)) == Self.start)
+        }
+
         static func render(_ standard: Fleet.Standard?, existing: Swift.String) -> Swift.String {
             Fleet.Readme.render(
                 repository: .init(owner: "rule-codes", name: "clock"),

@@ -223,7 +223,7 @@
                     let counted = try await stage.run(["readme", "--repository", "rule-codes/pair", "--check", "--json"] + Self.files, exit: 1, in: "pair")
                     #expect(
                         counted.out
-                            == #"{"package":"rule-codes/pair","state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-LEFT-OUT":0,"README-HANDWRITTEN":1,"handwritten":"`By hand.`","law functions":0,"law bullets":0}"#
+                            == #"{"package":"rule-codes/pair","state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-START":0,"README-LEFT-OUT":0,"README-HANDWRITTEN":1,"handwritten":"`By hand.`","law functions":0,"law bullets":0}"#
                             + "\n"
                     )
                 }

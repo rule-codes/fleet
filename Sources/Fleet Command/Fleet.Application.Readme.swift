@@ -51,7 +51,7 @@
                     Laws. The Laws section lists the law functions only, and a package with none has no Laws \
                     section. --write writes the generated README to README.md, \
                     which it reads first; a shell redirect to README.md empties the file before it can be read, \
-                    so its `## Left out` and `## Notice` sections would be lost. A README.md that holds other text the \
+                    so its `## Start`, `## Left out` and `## Notice` sections would be lost. A README.md that holds other text the \
                     generator does not write (a section, a paragraph or a remark on an item) is left as it is: --write \
                     stops and names that text, and --check names it as README-HANDWRITTEN beside README-GENERATED. The README \
                     of a repository of rule-forks is made otherwise, of the title, an opening that says whose work the original is, \
@@ -63,8 +63,10 @@
                     original's code: the opening says that it is not finished, and the README it had follows whole under \
                     `\(Fleet::Fleet.Readme.Fork.Page.original)`. An original whose address leads to the fork was transferred, and is \
                     named as maintained there. A repository of rule-forks without an original in the inventory has nothing to judge \
-                    (state empty). In every other README `## Left out` and `## Notice` \
-                    stay word for word at the end of the generated README, `## Left out` first: it lists what the \
+                    (state empty). In every other README `## Start`, `## Left out` and \
+                    `## Notice` stay word for word. `## Start` stands under the install lines: it is the package's own \
+                    words on how a newcomer begins, such as a first file and the command that runs it. The other two \
+                    stand at the end of the generated README, `## Left out` first: it lists what the \
                     package leaves out of what it implements, with the reason (written from \(Fleet::Fleet.Standard.file) where the package has \
                     that file, in place of by hand), and `## Notice` holds the licence \
                     notices of third-party code. Where README.md has one of them no more, the section of the newest \
@@ -98,9 +100,9 @@
                     stated with the signed-in tool census_state, never written in README.md. --check prints \
                     README-GENERATED when README.md is not the generated text, README-INTERFACE-STALE in its place when \
                     Sources or Package.swift changed since the commit of rule.codes' interface record (without --check \
-                    the command then stops and writes nothing), and README-LEFT-OUT or \
-                    README-NOTICE when README.md has no `## Left out` or `## Notice` section but an earlier commit \
-                    of it had one. The install line names main, because main is what a reader of main can build; in the commit a \
+                    the command then stops and writes nothing), and README-START, README-LEFT-OUT or \
+                    README-NOTICE when README.md has no `## Start`, `## Left out` or `## Notice` section but an earlier \
+                    commit of it had one. The install line names main, because main is what a reader of main can build; in the commit a \
                     tag points at it names the package's version, as --released writes and checks it, and each of the \
                     two is refused in the place of the other. A repository the public inventory has no entry for, such as a private \
                     one, is named on the standard error, for its README then lacks the lines the inventory gives. --check --json prints instead one JSON \
@@ -176,7 +178,7 @@
                 Command::Command.Flag(
                     \.write,
                     name: .long(.literal("write")),
-                    help: .init(abstract: "Write the generated README to README.md, keeping its Left out and Notice sections.")
+                    help: .init(abstract: "Write the generated README to README.md, keeping its Start, Left out and Notice sections.")
                 )
                 Command::Command.Flag(
                     \.json,
@@ -298,6 +300,7 @@
                         ("README-GENERATED", count("README-GENERATED")),
                         ("README-INTERFACE-STALE", count("README-INTERFACE-STALE")),
                         ("README-NOTICE", count("README-NOTICE")),
+                        ("README-START", count("README-START")),
                         ("README-LEFT-OUT", count("README-LEFT-OUT")),
                         ("README-HANDWRITTEN", count("README-HANDWRITTEN")),
                         ("handwritten", handwritten.first.map(JSON.string) ?? .null),

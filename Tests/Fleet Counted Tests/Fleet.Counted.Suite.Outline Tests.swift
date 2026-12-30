@@ -37,5 +37,18 @@
             #expect(!lines.contains { $0.contains("Counted_Count") || $0.contains("least") })
             #expect(lines.last == "}")
         }
+
+        @Test func `a generic function keeps its parameters and what it asks of them`() {
+            let suite = "struct \(Fleet.Counted.Suite.name) { static func a<Value>(_ make: () -> Value) -> Value where Value: Equatable { make() }; static func b() {} }"
+            #expect(
+                Fleet.Counted.Suite.Outline.text(of: suite) == """
+                    struct \(Fleet.Counted.Suite.name) {
+                        static func a<Value>(_ make: () -> Value) -> Value where Value: Equatable { fatalError() }
+                        static func b() { fatalError() }
+                    }
+
+                    """
+            )
+        }
     }
 #endif

@@ -25,7 +25,9 @@ extension Fleet.Repository.Slug {
 
     public var title: Swift.String? {
         guard owner == Fleet.interfaces else { return nil }
-        var words = name.lowercased().split(separator: "-").dropFirst()
+        let named = name.lowercased().split(separator: "-")
+        if named.count == 2, named[1] == "api" { return Swift.String(named[0]) }
+        var words = named.dropFirst()
         if words.last == "api" { words = words.dropLast() }
         return words.count > 1 ? words.joined() : nil
     }

@@ -56,5 +56,15 @@
             #expect(Interval(-9, 4).applying("%", Interval(1, 8)) == .init(-7, 7))
             #expect(Interval(-9, 4).applying("%", Interval(-8, -2)) == .init(-7, 7))
         }
+
+        @Test func `a division by all but zero gives no more than the number, and a remainder less than the divisor`() {
+            #expect(Interval(3, 9).divided("/", by: Interval(-4, 4)) == .init(-9, 9))
+            #expect(Interval(3, 9).divided("/", by: Interval(0, 4)) == .init(0, 9))
+            #expect(Interval(-9, 4).divided("/", by: Interval(0, 4)) == .init(-9, 9))
+            #expect(Interval(3, 9).divided("%", by: Interval(-4, 2)) == .init(0, 3))
+            #expect(Interval(-9, 2).divided("%", by: Interval(-20, 20)) == .init(-9, 9))
+            #expect(Interval(-9, -2).divided("%", by: Interval(-4, 4)) == .init(-3, 0))
+            #expect(Interval(3, 9).divided("%", by: .exactly(0)) == .init(0, 0))
+        }
     }
 #endif

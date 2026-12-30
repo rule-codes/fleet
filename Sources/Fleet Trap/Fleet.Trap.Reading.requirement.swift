@@ -178,10 +178,15 @@
         ) -> Swift.Set<Swift.String>? {
             let keys = mentions(left, facts).union(mentions(right, facts))
             let second = reach(right, facts)
-            if sign == "/" || sign == "%" { return second.flatMap { $0.low != nil && $0.high != nil && $0.holds(0) ? $0.roots : nil } }
+            let divides = sign == "/" || sign == "%"
+            if divides, !differs(right, from: 0, facts) { return second.flatMap { $0.low != nil && $0.high != nil && $0.holds(0) ? $0.roots : nil } }
             guard let type, !keys.contains(where: { limit($0, facts).step }) else { return nil }
             let first = reach(left, facts)
             guard let first, let second else { return nil }
+            if divides {
+                guard type.low < 0, first.holds(type.low), second.holds(-1), !differs(right, from: -1, facts), first.roots.isDisjoint(with: second.roots) else { return nil }
+                return first.roots.union(second.roots)
+            }
             if first.covers(type), first.roots.isDisjoint(with: second.roots), sign == "+" || sign == "-", second.high.map({ $0 > 0 }) == true || second.low.map({ $0 < 0 }) == true {
                 return first.roots.union(second.roots)
             }

@@ -4,6 +4,7 @@
     extension Fleet.Trap {
         struct Facts {
             var ranges: [Swift.String: Interval] = [:]
+            var other: [Swift.String: Swift.Set<Swift.Int128>] = [:]
             var below: [Swift.String: Swift.Set<Swift.String>] = [:]
             var atMost: [Swift.String: Swift.Set<Swift.String>] = [:]
             var present: Swift.Set<Swift.String> = []
@@ -54,6 +55,16 @@
             atMost[resolved(key), default: []].insert(resolved(bound))
         }
 
+        mutating func set(_ key: Swift.String, isNot value: Swift.Int128) {
+            let key = resolved(key)
+            guard !key.contains("+"), !key.contains("-") else { return }
+            other[key, default: []].insert(value)
+        }
+
+        func isNot(_ key: Swift.String, _ value: Swift.Int128) -> Swift.Bool {
+            other[resolved(key)]?.contains(value) == true
+        }
+
         static func uses(_ node: Fleet.Trap.Node, _ name: Swift.String) -> Swift.Bool {
             node.kind == "declref_expr" && node.reference?.name == name || node.children.contains { uses($0, name) }
         }
@@ -61,6 +72,7 @@
         mutating func shadow(_ names: Swift.Set<Swift.String>) {
             touched.formUnion(names)
             near.subtract(names)
+            other = other.filter { one in !names.contains { one.key == $0 || one.key.hasPrefix("\($0).") } }
             for name in names {
                 open[name] = nil
                 reaches[name] = nil
@@ -76,6 +88,7 @@
                 !fresh && key.contains("()") || changed.contains { key == $0 || key.hasPrefix("\($0).") || key.hasPrefix("\($0)+") || key.hasPrefix("\($0)-") }
             }
             ranges = ranges.filter { !gone($0.key) }
+            other = other.filter { !gone($0.key) }
             present = present.filter { !gone($0) }
             aliases = aliases.filter { !gone($0.key) && !gone($0.value) }
             below = below.filter { !gone($0.key) }.mapValues { $0.filter { !gone($0) } }

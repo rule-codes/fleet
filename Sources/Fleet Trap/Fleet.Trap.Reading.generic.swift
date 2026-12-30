@@ -213,8 +213,10 @@
             }
             if name == "quotientAndRemainder", labels == ["dividingBy"], let dividend = receivers.first, let given = arguments.first {
                 if let divisor = values.first.flatMap(\.self), divisor.low > 0 || divisor.high < -1 { return nil }
-                let shown = overflow("/", dividend, given, Fleet.Trap.Interval.of(type: dividend.type), facts)
-                add(.arithmetic, node, "the divisor may be zero", shown: shown)
+                let whole = Fleet.Trap.Interval.of(type: dividend.type)
+                if let whole, let number = interval(dividend, facts), divides(number, whole, by: given, facts) { return nil }
+                let shown = overflow("/", dividend, given, whole, facts)
+                add(.arithmetic, node, differs(given, from: 0, facts) ? "the result may not fit" : "the divisor may be zero", shown: shown)
                 for argument in arguments { test(argument, &facts) }
                 return nil
             }
@@ -232,6 +234,7 @@
             }
             if name == "stride" {
                 if let known = values.last.flatMap(\.self), known.low > 0 || known.high < 0 { return nil }
+                if let step = arguments.last, differs(step, from: 0, facts) { return nil }
                 let step = arguments.last.flatMap { reach($0, facts) }
                 add(.precondition, node, "the step may be zero", shown: step.flatMap { $0.holds(0) ? $0.roots : nil })
                 return nil
@@ -391,6 +394,10 @@
             let right = values.last.flatMap(\.self)
             var result: Fleet.Trap.Interval?
             if whole != nil, let left, let right { result = left.applying(sign, right) }
+            let divided = sign == "/" || sign == "%"
+            if divided, result == nil, let whole, let left, let right, divides(left, whole, by: arguments[1], facts) {
+                result = left.divided(sign, by: right).clipped(whole)
+            }
             if compound { store(first, result.flatMap { known in whole.map { known.clipped($0) } }) }
             if sign == "-", whole?.low == 0, let left, let low = target, let high = key(arguments[1], facts), facts.isAtMost(high, low) { result = .init(0, left.high) }
             if compound, sign == "+" || sign == "-", let whole, whole.high > Swift.Int128(Swift.Int32.max), Self.literal(arguments[1]) != nil,
@@ -408,7 +415,13 @@
                 return inside
             }
             let shown = compound ? writing(first) { $0.overflow(sign, first, arguments[1], whole, facts) } : overflow(sign, first, arguments[1], whole, facts)
-            add(.arithmetic, node, sign == "/" || sign == "%" ? "the divisor may be zero" : "the result may not fit", shown: shown, needs: room(sign, first, arguments[1], whole, facts))
+            add(
+                .arithmetic,
+                node,
+                divided && !differs(arguments[1], from: 0, facts) ? "the divisor may be zero" : "the result may not fit",
+                shown: shown,
+                needs: room(sign, first, arguments[1], whole, facts)
+            )
             for key in mentions(first, facts).union(mentions(arguments[1], facts)) { facts.limits[key, default: .init()].step = true }
             if compound, let target { move(target, sign, arguments[1], &facts) }
             return result.flatMap { known in whole.map { known.clipped($0) } } ?? whole

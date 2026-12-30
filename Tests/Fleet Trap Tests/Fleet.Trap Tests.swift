@@ -864,6 +864,65 @@
             return (listing.places.map(\.code), listing.undecided.map(\.code))
         }
 
+        @Test func `a divisor that a test shows is not zero divides, whichever way the test is written`() throws {
+            let places = try Self.places(
+                """
+                public func unequal(_ a: Int) -> Int { if a != 0 { return 11 / a }; return 0 }
+                public func other(_ a: Int) -> Int { if a == 0 { return 0 } else { return 12 % a } }
+                public func early(_ a: Int) -> Int { guard a != 0 else { return 0 }; return 13 / a }
+                public func both(_ a: Int) -> Bool { a != 0 && 14 / a > 1 }
+                public func either(_ a: Int) -> Bool { a == 0 || 15 / a > 1 }
+                public func negated(_ a: Int) -> Int { if !(a == 0) { return 16 / a }; return 0 }
+                public func parts(_ a: Int) -> Int { a == 0 ? 0 : 17.quotientAndRemainder(dividingBy: a).quotient }
+                public func steps(_ a: Int) { if a != 0 { for _ in stride(from: 0, to: 10, by: a) {} } }
+                public func compound(_ a: Int) -> Int { var b = 18; if a != 0 { b /= a; b %= a }; return b }
+                """
+            )
+            #expect(places == [])
+        }
+
+        @Test func `a divisor that is written after the test, or named again, may be zero`() throws {
+            let places = try Self.places(
+                """
+                public func written(_ a: Int, _ c: Int) -> Int { var b = a; guard b != 0 else { return 0 }; b = c; return 11 / b }
+                public func stepped(_ a: Int) -> Int { var b = a; guard b != 0 else { return 0 }; b &+= 1; return 12 / b }
+                public func looped(_ a: Int) { var b = a; while b != 0 { b &-= 1; _ = 13 / b } }
+                public func named(_ a: Int, _ c: Int) -> Int { guard a != 0 else { return 0 }; switch c { case let a: return 14 / a } }
+                public func moved(_ a: Int, _ c: Int) -> Int { var b = a; guard c &- b != 0 else { return 0 }; b = c; return 15 / (c &- b) }
+                public func untrue(_ a: Int) -> Int { if a != 0 { return 1 }; return 16 / a }
+                public func unsure(_ a: Int, _ c: Bool) -> Int { if a != 0 || c { return 17 / a }; return 0 }
+                public func one(_ a: Int) -> Int { a != 1 ? 18 / a : 0 }
+                """
+            )
+            #expect(places == ["11 / b", "12 / b", "13 / b", "14 / a", "15 / (c &- b)", "16 / a", "17 / a", "18 / a"].map { "arithmetic \($0)" })
+        }
+
+        @Test func `the smallest value divided by -1 stays a place where the divisor is not zero`() throws {
+            let listing = try Fleet.Trap.Listing.of([
+                Self.module(
+                    """
+                    public func f(_ x: Int, _ a: Int) -> Int { a != 0 ? x / a : 0 }
+                    public func g(_ x: Int, _ a: Int) -> Int { a != 0 ? x.quotientAndRemainder(dividingBy: a).quotient : 0 }
+                    public func h(_ x: Int, _ a: Int) -> Int { a != 0 && a != -1 ? x / a : 0 }
+                    public func i(_ x: Int, _ a: Int) -> Int { a != 0 && x > 0 ? x % a : 0 }
+                    public func j(_ x: Int, _ a: Int) -> Int { x / a }
+                    """
+                )
+            ])
+            #expect(listing.undecided.map(\.code) == [])
+            #expect(listing.places.map { "\($0.line) \($0.reason)" } == ["1 the result may not fit", "2 the result may not fit", "5 the divisor may be zero"])
+        }
+
+        @Test func `what a division by a value that is not zero gives is known`() throws {
+            let places = try Self.places(
+                """
+                public func f(_ x: Int8, _ a: Int8) -> Int8 { a != 0 && x > 0 ? x / a + 1 : 0 }
+                public func g(_ x: Int8, _ a: Int8) -> Int8 { a != 0 && x > 0 && x < 100 ? x / a + 1 : 0 }
+                """
+            )
+            #expect(places == ["arithmetic x / a + 1"])
+        }
+
         @Test func `a call that reaches a division through many others is a finding only where the caller hands over the divisor`() throws {
             let steps = (1...20).map { "public func step\($0)(_ a: Int, _ b: Int) -> Int { step\($0 - 1)(a, b) }" }
             let low = """

@@ -146,13 +146,23 @@
             default:
                 if let a, let b { facts.take(.apart(a, b)) }
                 for (name, own, other) in [(a, x, y), (b, y, x)] {
-                    guard let name, let own, let other, other.low == other.high else { continue }
-                    if own.low == other.low {
+                    guard let name, let other, other.low == other.high else { continue }
+                    facts.set(name, isNot: other.low)
+                    if let own, own.low == other.low {
                         let next = Fleet.Trap.Interval.sum(own.low, 1)
                         facts.ranges[name] = .init(next, Swift.max(own.high, next))
                     }
                 }
             }
+        }
+
+        func differs(_ node: Fleet.Trap.Node, from value: Swift.Int128, _ facts: Fleet.Trap.Facts) -> Swift.Bool {
+            if let known = interval(node, facts), known.low > value || known.high < value { return true }
+            return key(node, facts).map { facts.isNot($0, value) } == true
+        }
+
+        func divides(_ number: Fleet.Trap.Interval, _ type: Fleet.Trap.Interval, by divisor: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Bool {
+            differs(divisor, from: 0, facts) && (type.low == 0 || number.low > type.low || differs(divisor, from: -1, facts))
         }
 
         static func ranged(_ node: Fleet.Trap.Node) -> Fleet.Trap.Node? {

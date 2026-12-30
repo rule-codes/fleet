@@ -77,6 +77,13 @@
             .init(Swift.min(low, other.low), Swift.max(high, other.high))
         }
 
+        func divided(_ sign: Swift.String, by other: Self) -> Self {
+            let most = Swift.max(high, Self.opposite(low))
+            if sign == "/" { return .init(low >= 0 && other.low >= 0 ? 0 : Self.opposite(most), most) }
+            let least = Swift.min(most, Swift.max(other.high, Self.opposite(other.low), 1) &- 1)
+            return .init(low >= 0 ? 0 : Self.opposite(least), high <= 0 ? 0 : least)
+        }
+
         func applying(_ sign: Swift.String, _ other: Self) -> Self? {
             let pairs = [(low, other.low), (low, other.high), (high, other.low), (high, other.high)]
             func over(_ operation: (Swift.Int128, Swift.Int128) -> (partialValue: Swift.Int128, overflow: Swift.Bool)) -> Self? {

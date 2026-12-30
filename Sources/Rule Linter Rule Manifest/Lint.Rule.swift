@@ -1045,7 +1045,6 @@
         }
     }
 
-    /// A word of letters may be written apart, as `edge grid` for `edgegrid`; a number never is.
     private func standardNameMatches(_ words: [Swift::Substring], spelled: [Swift::Substring]) -> Swift::Bool {
         var rest = words[...]
         for word in spelled {

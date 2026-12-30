@@ -306,5 +306,24 @@
             #expect(Self.expression(plan, "render(_:)") == "(render(Self.value1) as Swift.Int)")
             #expect(plan.values.first?.type == "Square")
         }
+
+        @Test
+        func `an initializer generic only in what its function throws gives a value`() throws {
+            let plan = Self.plan(
+                """
+                public struct Text<Value> {
+                    public init<Failure: Swift.Error>(_ text: String, read: (String) throws(Failure) -> Value) {}
+                }
+                public struct Price { public init(value: Text<Int>) {} }
+                public struct Shop {
+                    public init() {}
+                    public func offer(_ price: Price) {}
+                }
+                """
+            )
+            let offer = try #require(plan.calls.first { $0.declaration == "Shop.offer(_:)" }, "\(plan.refusals)")
+            #expect(plan.values.contains { $0.expression.hasPrefix("Text<Int>(") })
+            #expect(offer.uses.count > 1)
+        }
     }
 #endif

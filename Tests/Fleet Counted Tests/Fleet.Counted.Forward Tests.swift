@@ -79,6 +79,94 @@
             }
             """
 
+        static let graph = """
+            public enum GraphQL {}
+            extension GraphQL {
+                public struct Fields<Object> { public init() {} }
+                public struct Choice<Object, Value> { public init() {} }
+                public struct Reply<Value> {}
+            }
+
+            public enum Shop {}
+            extension Shop {
+                public enum Query {}
+                public enum Item {}
+                public struct Failure: Error {}
+                public struct API: API.Interface, Sendable { public protocol Interface {} }
+                public struct Path: Sendable {
+                    package let contract: Shop.API
+                    public init(_ api: Shop.API) { contract = api }
+                }
+            }
+            extension Shop.API: HTTP.Interface {}
+
+            extension GraphQL.Fields<Shop.Item> {
+                public func label(language: String) -> GraphQL.Choice<Shop.Item, String> {
+                    .init("label", [.init("language", language)])
+                }
+                public func on<Value>(
+                    _: Shop.Item.Type,
+                    _ choose: (GraphQL.Fields<Shop.Item>) -> GraphQL.Choice<Shop.Item, Value>
+                ) -> GraphQL.Choice<Shop.Item, Value?> {
+                    .init(on: "Item", choose(.init()))
+                }
+            }
+
+            extension GraphQL.Fields<Shop.Query> {
+                public func item<Value>(
+                    _ choose: (GraphQL.Fields<Shop.Item>) -> GraphQL.Choice<Shop.Item, Value>
+                ) -> GraphQL.Choice<Shop.Query, Value?> {
+                    .init("item", choosing: choose(.init())) { $0.optional }
+                }
+            }
+
+            extension Shop.Path {
+                public struct Query: Sendable { package let contract: Shop.API }
+                public var query: Shop.Path.Query { .init(contract: contract) }
+            }
+
+            extension Shop.Path.Query {
+                public func item<Value>(
+                    _ choose: (GraphQL.Fields<Shop.Item>) -> GraphQL.Choice<Shop.Item, Value>
+                ) async throws(Shop.Failure) -> GraphQL.Reply<Value?> {
+                    try await self.asked(GraphQL.Fields<Shop.Query>().item(choose), named: "item")
+                }
+
+                private func asked<Value>(_ choice: GraphQL.Choice<Shop.Query, Value>, named name: String) async throws(Shop.Failure) -> GraphQL.Reply<Value> {
+                    try await choice.send(named: name) { (request: GraphQL.Request) async throws(Shop.Failure) in
+                        try await self.contract.create(request.query)
+                    }
+                }
+            }
+            """
+
+        @Test
+        func `a field that returns a choice is held to the initializer it calls`() throws {
+            let plan = Self.plan(Self.graph)
+            let calls = Dictionary(plan.calls.map { ($0.declaration, $0) }) { first, _ in first }
+            let label = try #require(calls["GraphQL.Fields<Shop.Item>.label(language:)"], "\(plan.calls.map(\.declaration)) \(plan.refusals)")
+            #expect(try #require(label.forwarded).hasPrefix("Self.apart { GraphQL.Choice<Shop.Item, Swift.String>.init("))
+            #expect(label.allowed == 0)
+            let on = try #require(calls["GraphQL.Fields<Shop.Item>.on(_:_:)"])
+            #expect(try #require(on.forwarded).contains(".init(on: \"Item\", Self."))
+            #expect(on.allowed == 1)
+            let item = try #require(calls["GraphQL.Fields<Shop.Query>.item(_:)"])
+            #expect(try #require(item.forwarded).contains("choosing: Self."))
+            #expect(try #require(item.forwarded).hasSuffix("{ $0.optional } }"))
+            #expect(item.allowed == 1)
+        }
+
+        @Test
+        func `a method that sends a choice is held to the same choice sent`() throws {
+            let plan = Self.plan(Self.graph)
+            let item = try #require(plan.calls.first { $0.declaration == "Shop.Path.Query.item(_:)" }, "\(plan.refusals)")
+            let sent = try #require(item.forwarded)
+            #expect(sent.hasPrefix("try? await GraphQL.Fields<Shop.Query>().item({ _ in Self."))
+            #expect(sent.contains(".send(named: \"item\") { (request: GraphQL.Request) async throws(Shop.Failure) in"))
+            #expect(sent.contains("try await Self."))
+            #expect(item.allowed == 1)
+        }
+
         static func plan(_ source: String) -> Fleet.Counted.Plan {
             Fleet.Counted.plan(Fleet.Counted.declarations(in: source), types: Fleet.Counted.types(in: source))
         }

@@ -135,6 +135,7 @@
         var expected: Swift.Int
         var setup: [Swift.String]
         var forwarded: Swift.String? = nil
+        var allowed = 0
         var owner = ""
     }
 
@@ -321,7 +322,8 @@
                 case .success(let written):
                     let (expression, expected) = (written.expression, written.expected)
                     expressions[written.key] = declaration
-                    let bound = written.forwarded == nil ? Fleet.Counted.bound(expected) : "no more allocations than the call it forwards to"
+                    let more = written.allowed == 0 ? "" : " and one more"
+                    let bound = written.forwarded == nil ? Fleet.Counted.bound(expected) : "no more allocations than the call it forwards to\(more)"
                     let base = "\(declaration.spelled.replacing("`", with: "")) makes \(bound)"
                     var test = base
                     var index = 2
@@ -338,6 +340,7 @@
                             declaration: entry(declaration),
                             setup: written.setup,
                             forwarded: written.forwarded,
+                            allowed: written.allowed,
                             identity: declaration.identity,
                             labels: declaration.labels,
                             values: ([Fleet.Counted.unqualified(written.owner)] + written.uses.map { text(of: $0) }).joined(separator: "; ")
@@ -502,23 +505,32 @@
                 expression = declaration.throwing || declaration.failable ? "((\(expression)) as \(result)?)" : "(\(expression) as \(result))"
             }
             var forwarded: Swift.String?
-            if let sent = forwarding(declaration, as: opened.parameters, passing: arguments, rewrite: rewrite) {
+            var allowed = 0
+            if let sent = forwarding(declaration, as: opened.parameters, passing: arguments, result: result, rewrite: rewrite) {
                 forwarded = attempt + sent.expression
                 uses += sent.uses
+                if declaration.forward?.takesFunction == true, !declaration.generics.isEmpty { allowed = 1 }
             }
-            return .success(.init(expression: expression, uses: uses, expected: expected, setup: setup, forwarded: forwarded, owner: owner))
+            return .success(.init(expression: expression, uses: uses, expected: expected, setup: setup, forwarded: forwarded, allowed: allowed, owner: owner))
         }
 
         mutating func forwarding(
             _ declaration: Fleet.Counted.Declaration,
             as parameters: [Fleet.Counted.Parameter],
             passing arguments: [Swift.String],
+            result: Swift.String?,
             rewrite: (Swift.String) -> Swift.String
         ) -> (expression: Swift.String, uses: [Swift.String])? {
-            guard let forward = declaration.forward, let owner = declaration.owner,
-                let fields = shapes[types.canonical(Planner.key(of: owner))]?.fields,
-                let receiver = fields[forward.receiver].map(rewrite), isInterface(expanded(receiver) ?? receiver)
-            else { return nil }
+            guard let forward = declaration.forward, let owner = declaration.owner else { return nil }
+            var fields: [Swift.String: Swift.String] = [:]
+            if let name = forward.receiver {
+                guard let stored = shapes[types.canonical(Planner.key(of: owner))]?.fields,
+                    let receiver = stored[name].map(rewrite), isInterface(expanded(receiver) ?? receiver)
+                else { return nil }
+                fields = stored
+            } else {
+                guard Planner.key(of: owner) == "GraphQL.Fields" else { return nil }
+            }
             let places = parameters.indices.filter { !parameters[$0].defaulted || Self.isPassed(at: $0, of: parameters) }
             let passed = Swift.Dictionary(Swift.zip(places, arguments)) { first, _ in first }
             var uses: [Swift.String] = []
@@ -537,9 +549,18 @@
                     let label = parameters[place].label.map { "\($0): " } ?? ""
                     guard let given = passed[place].map({ Swift.String($0.dropFirst(label.count)) }) ?? fallback else { return nil }
                     expression += given
+
+                case .produced(let place):
+                    guard let closure = parameters[place].closure, let value = value(of: rewrite(closure.result), depth: 1) else { return nil }
+                    uses.append(value)
+                    expression += "Self.\(value)"
+
+                case .result:
+                    guard let result else { return nil }
+                    expression += Fleet.Counted.qualified(result)
                 }
             }
-            return (expression, uses)
+            return (forward.receiver == nil ? "Self.apart { \(expression) }" : expression, uses)
         }
 
         func isInterface(_ type: Swift.String) -> Swift.Bool {
@@ -1605,7 +1626,7 @@
             }
             let fitting = types.shared.ordered(sources[full] ?? []).filter { declaration in
                 guard let owner = declaration.owner, types.canonical(Planner.key(of: owner)) == full, !declaration.isAsync,
-                    !declaration.failable, declaration.unpacked || declaration.refusal == nil && declaration.generics.isEmpty,
+                    !declaration.failable, declaration.unpacked || declaration.refusal == nil && Planner.isBound(declaration),
                     !declaration.parameters.contains(where: { ["IntegerLiteralType", "FloatLiteralType"].contains($0.type) })
                 else { return false }
                 return Planner.fits(owner, parameters: parameters, binding: binding)
@@ -1911,6 +1932,15 @@
                 return nil
             }
             return paths
+        }
+
+        static func isBound(_ declaration: Fleet.Counted.Declaration) -> Swift.Bool {
+            declaration.generics.allSatisfy { generic in
+                let named = { (type: Swift.String) in paths(in: type).contains(generic) }
+                let written = declaration.parameters.map { $0.type.replacing("throws(\(generic))", with: "throws") }
+                return declaration.parameters.contains { $0.type.contains("throws(\(generic))") }
+                    && !written.contains(where: named) && declaration.result.map(named) != true
+            }
         }
 
         static func key(of type: Swift.String) -> Swift.String {

@@ -1,4 +1,5 @@
 #if Command
+    internal import Cardinal
     package import Command
     import Console
     import File_System
@@ -14,6 +15,7 @@
             package var text: Swift.String
             package var build: Swift.String
             package var json: Swift.Bool
+            package var list: Swift.Bool
             package var repository: Swift.String
             package var inventory: Swift.String
 
@@ -21,12 +23,14 @@
                 text: Swift.String = "",
                 build: Swift.String = ".build",
                 json: Swift.Bool = false,
+                list: Swift.Bool = false,
                 repository: Swift.String = "",
                 inventory: Swift.String = ""
             ) {
                 self.text = text
                 self.build = build
                 self.json = json
+                self.list = list
                 self.repository = repository
                 self.inventory = inventory
             }
@@ -55,6 +59,11 @@
                     What the package leaves out, and why, is stated in rule.codes' inventory with the signed-in tool \
                     census_state, under excludes: what (the clauses), reason (obsolete, another package, advice or not done \
                     yet) and detail (why, the package, or the open issue as owner/name#number).
+
+                    A package may also ask for the sentences of an RFC that say MUST, SHOULD or REQUIRED: it names one, \
+                    and from then on each of them is a clause beside the sections and rules. A sentence is named as \
+                    sentence, its section and the first eight digits of the SHA-256 of its words, such as \
+                    sentence 4.2-1a2b3c4d; --list gives the names.
 
                     The document is the RFC the repository is named after. Its clauses are read from its text at \
                     rfc-editor.org: every numbered section and appendix with text of its own, and every rule of its grammar. \
@@ -100,6 +109,11 @@
                     help: .init(abstract: "The build directory (default: .build).")
                 )
                 Command::Command.Flag(
+                    \.list,
+                    name: .long(.literal("list")),
+                    help: .init(abstract: "Print every clause the document can hold, sentences too, and judge nothing.")
+                )
+                Command::Command.Flag(
                     \.json,
                     name: .long(.literal("json")),
                     help: .init(abstract: "Print one JSON object per finding, and one with the totals.")
@@ -119,6 +133,7 @@
         }
 
         private func judged() async throws(Fleet::Fleet.Error) -> Swift.Int32 {
+            if list { return try await listed() }
             let file = try Fleet.Application.Compose.path(Fleet::Fleet.Standard.file)
             let trial: Trial
             let standard: Fleet::Fleet.Standard
@@ -139,6 +154,47 @@
             let verdict = Fleet::Fleet.Standard.Verdict(standard, text: try await document(standard), evidence: try await trial.evidence(for: standard))
             for line in Self.lines(verdict, document: standard.document, json: json) { print(line) }
             return verdict.isGreen ? 0 : 1
+        }
+
+        private func listed() async throws(Fleet::Fleet.Error) -> Swift.Int32 {
+            let file = try Fleet.Application.Compose.path(Fleet::Fleet.Standard.file)
+            let standard: Fleet::Fleet.Standard
+            if File.System.Stat.exists(at: file) {
+                standard = try Fleet::Fleet.Standard(parsing: Fleet.Application.Rename.text(at: file))
+            } else {
+                let name = try await row().repository.name
+                guard let document = Fleet::Fleet.Standard.document(of: name) else {
+                    throw .configuration("\(name) is named after no RFC, whose text would give the clauses")
+                }
+                standard = .init(document: document)
+            }
+            let text = try await document(standard)
+            let clauses = standard.clauses(in: text)
+            let sentences = standard.asksSentences ? [] : text.map { Fleet::Fleet.Standard.Text($0).sentences } ?? []
+            for line in Self.lines(clauses + sentences, document: standard.document, json: json) { print(line) }
+            return 0
+        }
+
+        package static func lines(_ clauses: [Fleet::Fleet.Standard.Clause], document: Swift.String, json: Swift.Bool) -> [Swift.String] {
+            var sections = Cardinal.zero
+            var rules = Cardinal.zero
+            var sentences = Cardinal.zero
+            for clause in clauses {
+                switch clause.id {
+                case .section: sections = sections.add.saturating(.one)
+                case .rule: rules = rules.add.saturating(.one)
+                case .sentence: sentences = sentences.add.saturating(.one)
+                }
+            }
+            guard json else {
+                return clauses.map { "\($0.id): \($0.title)" } + ["\(document) has \(sections) sections, \(rules) rules and \(sentences) sentences"]
+            }
+            return clauses.map { JSON.object([("clause", .string($0.id.description)), ("says", .string($0.title))]).serialize() } + [
+                JSON.object([
+                    ("document", .string(document)), ("sections", .number(Swift.Int(clamping: sections.underlying))),
+                    ("rules", .number(Swift.Int(clamping: rules.underlying))), ("sentences", .number(Swift.Int(clamping: sentences.underlying))),
+                ]).serialize()
+            ]
         }
 
         static func isTagged(in root: Swift.String) throws(Fleet::Fleet.Error) -> Swift.Bool {

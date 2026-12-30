@@ -7,7 +7,7 @@
             let lines: [Swift.Substring]
 
             package init(_ text: Swift.String) {
-                self.lines = text.split(omittingEmptySubsequences: false) { $0.isNewline }.filter { !Self.isMargin($0) }
+                self.lines = text.split(omittingEmptySubsequences: false) { $0.isNewline }
             }
         }
     }
@@ -15,7 +15,10 @@
     extension Fleet.Standard.Text {
         typealias Heading = (number: Swift.String, title: Swift.String)
 
-        package var clauses: [Fleet.Standard.Clause] {
+        package var clauses: [Fleet.Standard.Clause] { read().clauses }
+
+        func read() -> (clauses: [Fleet.Standard.Clause], bodies: [(section: Swift.String, body: Body)]) {
+            var bodies: [Swift.String: Body] = [:]
             var sections: [Heading] = []
             var filled: Swift.Set<Swift.String> = []
             var rules: [Fleet.Standard.Clause] = []
@@ -24,6 +27,10 @@
             var isContents = false
             var chapter = Cardinal.zero
             for line in lines {
+                if Self.isMargin(line) {
+                    if let last = sections.last { bodies[last.number, default: .init()].interrupt() }
+                    continue
+                }
                 if line.lowercased().contains(/^\s*table of contents/) { isContents = sections.isEmpty }
                 if let heading = Self.heading(line), let next = Self.chapter(of: heading, after: chapter) {
                     isContents = false
@@ -35,14 +42,20 @@
                     if let listed = Self.listed(line) { contents.append(listed) }
                     continue
                 }
-                if let last = sections.last, line.contains(where: { !$0.isWhitespace }) { filled.insert(last.number) }
+                if let last = sections.last {
+                    if line.contains(where: { !$0.isWhitespace }) { filled.insert(last.number) }
+                    bodies[last.number, default: .init()].add(line)
+                }
                 if let name = Self.rule(line), seen.insert(.rule(name.lowercased())).inserted {
                     rules.append(.init(id: .rule(name), title: line.split(whereSeparator: \.isWhitespace).joined(separator: " ")))
                 }
             }
             let counted = sections.filter { filled.contains($0.number) && !Self.isBackMatter($0.title) }
             let missed = contents.filter { !Self.isBackMatter($0.title) && seen.insert(.section($0.number)).inserted }
-            return (counted + missed).map { .init(id: .section($0.number), title: $0.title) } + rules
+            return (
+                (counted + missed).map { .init(id: .section($0.number), title: $0.title) } + rules,
+                counted.map { ($0.number, bodies[$0.number] ?? .init()) }
+            )
         }
 
         static func match<Output>(_ text: Swift.Substring, _ pattern: Regex<Output>) -> Output? {
@@ -54,7 +67,7 @@
         }
 
         private static func isBackMatter(_ title: Swift.String) -> Swift.Bool {
-            title.lowercased().contains(/references|acknowledg|contributors|authors?'s? address|authors? information|^index$/)
+            title.lowercased().contains(/^(?:normative |informative |informational )?references$|acknowledg|contributors|authors?'s? address|authors? information|^index$/)
         }
 
         private static func heading(_ line: Swift.Substring) -> Heading? {
@@ -81,7 +94,7 @@
         private static func rule(_ line: Swift.Substring) -> Swift.String? {
             guard let found = match(line, /\s*<?(?<name>[A-Za-z][A-Za-z0-9\-]*)>?\s*=\/?\s+(?<body>\S.*)/) else { return nil }
             let isGrammar =
-                found.body.contains(/^(?:["%(\[*<]|\d*\*)/)
+                found.body.contains(/^(?:["%(\[*<]|\d*\*|\d+[(<])/)
                 || found.body.contains(/^[A-Za-z][\w\-]*(?:\s*(?:$|[\/;(\["*<%0-9])|\s+[A-Za-z][\w\-]*\s*(?:$|[\/;(\["*%]))/)
             return isGrammar ? Swift.String(found.name) : nil
         }

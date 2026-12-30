@@ -23,10 +23,18 @@
             document.hasPrefix("RFC ") ? Swift.Int(document.dropFirst(4)) : nil
         }
 
+        package var asksSentences: Swift.Bool {
+            (shown.flatMap(\.clauses) + omissions.flatMap(\.clauses)).contains { id in
+                if case .sentence = id { true } else { false }
+            }
+        }
+
         package func clauses(in text: Swift.String?) -> [Clause] {
             guard let text else { return list }
-            let read = Text(text).clauses
-            return read.isEmpty ? list : read
+            let document = Text(text)
+            let read = document.clauses
+            guard !read.isEmpty else { return list }
+            return asksSentences ? read + document.sentences : read
         }
     }
 

@@ -21,17 +21,21 @@
             var sections: [Swift.String] = []
             var appendices: [Swift.String] = []
             var rules: [Swift.String] = []
+            var sentences: [Swift.String] = []
             for clause in clauses {
                 switch clause {
                 case .section(let number) where number.first?.isLetter == true: appendices.append(number)
                 case .section(let number): sections.append(number)
                 case .rule(let name): rules.append(code(name))
+                case .sentence(let name): sentences.append(code(name))
                 }
             }
             return joined(
-                [("section", "sections", sections), ("appendix", "appendices", appendices), ("the rule", "the rules", rules)].compactMap { one, more, names in
-                    names.isEmpty ? nil : "\(names.count == 1 ? one : more) \(joined(names))"
-                }
+                [
+                    ("section", "sections", sections), ("appendix", "appendices", appendices), ("the rule", "the rules", rules),
+                    ("the sentence", "the sentences", sentences),
+                ]
+                .compactMap { one, more, names in names.isEmpty ? nil : "\(names.count == 1 ? one : more) \(joined(names))" }
             )
         }
 

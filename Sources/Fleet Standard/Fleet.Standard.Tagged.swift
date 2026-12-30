@@ -11,7 +11,7 @@
         }
 
         package static func isTagged(_ source: Swift.String) -> Swift.Bool {
-            source.contains("@Tag") && source.contains(/@Tag\s+static\s+var\s+`(?:section|rule) [^`\s]+`/)
+            source.contains("@Tag") && source.contains(/@Tag\s+static\s+var\s+`(?:section|rule|sentence) [^`\s]+`/)
         }
 
         package init(document: Swift.String, tests: [Tagged], excludes: [Fleet.Inventory.Row.Exclusion]) {

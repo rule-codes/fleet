@@ -84,7 +84,9 @@
                     target declare, test support targets included; \
                     the description and class come from the inventory all the same. The public inventory holds no private \
                     repository: for one, save what the signed-in tool census_placement answers for it in a file outside the \
-                    checkout, and give that file with --inventory. The licence line stands above the install lines, in the \
+                    checkout, and give that file with --inventory. Above the install lines, one sentence says which public test \
+                    programs and public test data cover the package, or that only its own tests do: every standard has it, and \
+                    any other package whose Tests or workflows name one that the generator knows. The licence line stands above the install lines, in the \
                     README of every repository that is not private: AGPL 3.0 only, or the commercial licence with its \
                     lowest yearly price and the link to https://rule.codes/licence. The price is the lowest yearly \
                     figure of the published offer, https://rule.codes/licence.json, or of the local copy --offer \
@@ -281,6 +283,7 @@
                 clashes: try Fleet::Fleet.Readme.Clash.stated(row?.clash, of: slug),
                 carried: carried,
                 standard: standard,
+                suites: try Self.suites(),
                 existing: existing,
                 earlier: earlier,
                 released: version
@@ -299,6 +302,18 @@
             }
             let findings = Fleet::Fleet.Readme.findings(existing: existing, generated: generated, earlier: earlier, stale: stale != nil)
             return report(findings, laws: laws.names.count, bullets: Fleet::Fleet.Readme.bullets(in: existing ?? "").count)
+        }
+
+        static func suites(in root: Swift.String = ".") throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Readme.Suite] {
+            var texts: [Swift.String] = []
+            for directory in ["Tests", ".github/workflows"] where File(try Fleet.Application.Compose.path("\(root)/\(directory)")).stat.isDirectory {
+                let base = "\(try Fleet.Application.Compose.path("\(root)/\(directory)"))"
+                for file in try Fleet.Application.Allocations.files(under: "\(root)/\(directory)", where: { _ in true }) {
+                    texts.append(Swift.String(file.dropFirst(base.count)))
+                    if directory != "Tests" { texts.append(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))) }
+                }
+            }
+            return Fleet::Fleet.Readme.Suite.found(in: texts)
         }
 
         private func newest(of repository: Fleet::Fleet.Repository.Slug) async throws(Fleet::Fleet.Error) -> Version.Semantic? {

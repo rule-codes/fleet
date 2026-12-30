@@ -27,6 +27,7 @@
             clashes: [Clash] = [],
             carried: [Clash] = [],
             standard: Fleet.Standard? = nil,
+            suites: [Suite] = [],
             existing: Swift.String? = nil,
             earlier: Swift.String? = nil,
             released version: Version.Semantic? = nil
@@ -41,6 +42,7 @@
                 lines += [section.rawValue, ""] + items.map { "- \($0)" } + [""]
             }
             if row?.visibility != "private" { lines += [licence(offer), ""] }
+            if let coverage = coverage(of: row, suites: suites) { lines += [coverage, ""] }
             section(.install, install(repository: repository, package: name, manifest: manifest, released: version))
             var said: Swift.Set<Clash> = []
             for clash in clashes + carried where said.insert(clash).inserted {

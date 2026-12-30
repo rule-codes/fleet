@@ -326,7 +326,8 @@
             var runners: [Runner] = []
             for directory in try directories {
                 let limits = Fleet.Application.Test.Limits(root: copy, json: false, runaway: 0)
-                runners += try limits.runners(in: directory, configuration).map { ($0.path, "\(copy)/\(directory)", [], Fleet::Fleet.Limits.runaway, false) }
+                let built = try limits.runners(in: directory, configuration).filter { part?.tests.contains($0.target) ?? true }
+                runners += built.map { ($0.path, "\(copy)/\(directory)", [], Fleet::Fleet.Limits.runaway, false) }
             }
             guard !runners.isEmpty else { throw .unmeasured("the build wrote no test runner; breaks are tried on Linux") }
             return runners

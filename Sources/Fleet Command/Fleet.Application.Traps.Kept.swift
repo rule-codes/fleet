@@ -1,8 +1,10 @@
 #if Command
     import Async_Fanout
+    import Byte
     import Cardinal
     import File_System
     import Fleet
+    import NIST_FIPS_180
 
     extension Fleet.Application.Traps {
         struct Kept {
@@ -37,7 +39,29 @@
             }
             let invocations = kept.invocations
             guard !invocations.isEmpty else { throw .unmeasured("the build printed no call of the compiler") }
-            return invocations
+            return try Self.stamped(invocations, by: kept)
+        }
+
+        private static func stamped(_ invocations: [Invocation], by log: Log) throws(Fleet::Fleet.Error) -> [Invocation] {
+            var written: [Log.Target: Swift.String] = [:]
+            var stamped: [Invocation] = []
+            for var invocation in invocations {
+                var parts: [Swift.String] = []
+                for source in try invocation.sources() ?? [] { parts += [source, try text(source) ?? ""] }
+                invocation.stamp = digest(parts)
+                if let target = invocation.target { written[target] = invocation.stamp }
+                stamped.append(invocation)
+            }
+            return stamped.map { invocation in
+                var invocation = invocation
+                let lower = invocation.target.map(log.below) ?? []
+                invocation.stamp = digest([invocation.stamp] + lower.compactMap { written[$0] }.sorted())
+                return invocation
+            }
+        }
+
+        private static func digest(_ parts: [Swift.String]) -> Swift.String {
+            Swift.String(NIST.FIPS.`180`.SHA256.digest(parts.joined(separator: "\u{0}").utf8.map(Byte.init(_:))).hex)
         }
 
         func build(_ root: Swift.String, targets: [Swift.String] = []) async throws(Fleet::Fleet.Error) {
@@ -82,7 +106,7 @@
         }
 
         func holds(_ invocation: Invocation) throws(Fleet::Fleet.Error) -> Swift.Bool {
-            try Self.text(call(invocation.module)) == invocation.program.joined(separator: "\n")
+            try Self.text(call(invocation.module)) == invocation.state
         }
 
         func documents(of invocation: Invocation) throws(Fleet::Fleet.Error) -> [Swift.String]? {
@@ -131,7 +155,7 @@
             Fleet.Application.Sweep.remove(call(invocation.module))
             if !documents.isEmpty {
                 try Fleet.Application.Compose.write(documents.joined(separator: "\n"), at: tree(invocation.module))
-                try Fleet.Application.Compose.write(invocation.program.joined(separator: "\n"), at: call(invocation.module))
+                try Fleet.Application.Compose.write(invocation.state, at: call(invocation.module))
             }
             return (documents, failure)
         }

@@ -252,6 +252,22 @@
                 #expect(Self.places(later) != Self.places(first))
             }
 
+            @Test(.hang, arguments: ["kit/Sources/Kit/Whole.swift", "low/Sources/Low/Low.swift"])
+            func `after another build compiled what changed in the kept folder the answer is that of a run from nothing`(file: Swift.String) async throws {
+                let stage = try Self.built()
+                let first = try await stage.run(["traps", "--json"], in: "kit")
+                try stage.write("// moved\n\(try stage.text(file))", to: file)
+                let kit = "\(stage.root)/kit"
+                let built = try await Fleet.Application.Sweep.Lint.run([
+                    "swift", "build", "--package-path", kit, "--scratch-path", "\(kit)/.build/traps", "--enable-all-traits",
+                ])
+                #expect(built.code == 0, "\(built.err)")
+                let later = try await stage.run(["traps", "--json"], in: "kit")
+                let nothing = try await stage.run(["traps", "--json", "--build", "\(stage.root)/new"], in: "kit")
+                #expect(Self.places(later) == Self.places(nothing))
+                if file.hasPrefix("kit/") { #expect(Self.places(later) != Self.places(first)) }
+            }
+
             private static func listed(_ ended: Fleet.Application.Stage.Ended, under folder: Swift.String = "Sources/") -> [Swift.Substring] {
                 places(ended).filter { $0.contains("\"file\":\"\(folder)") }
             }

@@ -65,7 +65,8 @@
                     of its own; one that still has none is named on standard error, and under unread in the totals of \
                     --json. The build and the trees are kept under the build directory. A later run builds what changed and \
                     reads again only the modules that the build compiled again, for their sources, their arguments or a \
-                    module they use changed; the answer is that of a run from nothing. Delete the folder traps to start from nothing.
+                    module they use changed, and those whose sources, or the sources of a module they use, are no longer \
+                    the ones the kept tree was made from, as after another build in that folder; the answer is that of a run from nothing. Delete the folder traps to start from nothing.
 
                     --target lists only the places of the target it names, and builds and reads only that target and what \
                     it uses, so its time follows them and not the package; repeat it for several. Another target of the \

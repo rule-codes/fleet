@@ -232,6 +232,12 @@
                 "Sources/Large/Large.swift": "public func large(_ a: Int) -> Bool { a > 1 }\n",
                 "Tests/Fixtures/Reasons.json": #"[{"place": "Sources/Large/Large.swift large", "digest": "0000000000000000", "claim": "unnoticeable", "reason": "none", "writer": 1}]"#,
             ])
+            for configuration in ["Release", "Debug"] {
+                let old = ".build/break/kit/.build/out/Products/\(configuration)/Large Tests-test-runner"
+                try scene.write([old: "#!/bin/bash\n[ -z \"$RULE_BREAK\" ]\n"])
+                let marked = try await Fleet.Application.Sweep.Lint.run(["chmod", "+x", "\(scene.checkout)/\(old)"])
+                #expect(marked.code == 0)
+            }
             let (lines, said) = try await Self.run(.init(targets: ["Kit"]), in: scene, exits: 0)
             #expect(said.contains("rule codes break: only Kit, with the tests of Kit Tests\n"))
             #expect(lines.contains { $0.hasPrefix("unrun\tSources/Kit/Kit.swift:4:38-4:43\t") }, "\(lines)")

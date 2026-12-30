@@ -24,7 +24,7 @@
                 } else if line.hasPrefix(Self.dependency) {
                     if let current, let lower = Target(quoted: line) { targets[current, default: []].append(lower) }
                 } else if line.contains("builtin-SwiftDriver -- "), let invocation = Fleet.Application.Traps.Invocation.read(Swift.String(line)).first {
-                    let target = invocation.list.flatMap(Target.init(list:))
+                    let target = invocation.target
                     if seen.insert(target?.spelled ?? invocation.module).inserted {
                         calls.append(.init(target: target, line: Swift.String(line), invocation: invocation))
                     }
@@ -47,6 +47,15 @@
                 if reached.insert(next).inserted { waiting += targets[next] ?? [] }
             }
             return .init(targets: targets.filter { reached.contains($0.key) }, calls: calls.filter { call in call.target.map(reached.contains) ?? true })
+        }
+
+        func below(_ target: Target) -> Swift.Set<Target> {
+            var below: Swift.Set<Target> = []
+            var waiting = targets[target] ?? []
+            while let next = waiting.popLast() {
+                if below.insert(next).inserted { waiting += targets[next] ?? [] }
+            }
+            return below.subtracting([target])
         }
 
         func merged(onto kept: Self, partly: Swift.Bool = false) -> Self {

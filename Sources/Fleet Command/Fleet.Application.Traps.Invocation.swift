@@ -5,6 +5,7 @@
         struct Invocation {
             let module: Swift.String
             let program: [Swift.String]
+            var stamp = ""
         }
     }
 
@@ -24,6 +25,10 @@
         var list: Swift.String? {
             program.first { $0.hasPrefix("@") && $0.hasSuffix(".SwiftFileList") }.map { Swift.String($0.dropFirst()) }
         }
+
+        var target: Fleet.Application.Traps.Log.Target? { list.flatMap(Fleet.Application.Traps.Log.Target.init(list:)) }
+
+        var state: Swift.String { (program + [stamp]).joined(separator: "\n") }
 
         func sources() throws(Fleet::Fleet.Error) -> [Swift.String]? {
             guard let list else { return nil }

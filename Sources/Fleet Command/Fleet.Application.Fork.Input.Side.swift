@@ -161,7 +161,7 @@
             return (answers, nil)
         }
 
-        private var left: Swift.Int64 { (end - Swift.ContinuousClock.now).components.seconds }
+        private var left: Swift.Int { (end - Swift.ContinuousClock.now).whole }
 
         private func run(_ arguments: [Swift.String]) async throws(Fleet::Fleet.Error) -> (out: Swift.String, code: Swift.Int) {
             let left = left

@@ -28,7 +28,7 @@
                 if let next = times.filter({ $0 > own }).min() { replaced.append(next) }
             }
             guard let first = replaced.min(), let last = landed.max() else { return nil }
-            return .init(secondsSinceUnixEpoch: Swift.Int64(first > last ? first.advanced(by: -1) : last))
+            return .init(secondsSinceUnixEpoch: Swift.Int64(first > last ? first - 1 : last))
         }
     }
 #endif

@@ -9,12 +9,13 @@
                 reason: "Return the expression directly: `return <expr>`. The binding is justified only when the name "
                     + "communicates domain knowledge the expression doesn't, or when the value is consumed more than once "
                     + "— neither applies here. (An explicitly-typed binding, `let <name>: T = <expr>`, is exempt — the "
-                    + "annotation itself is a domain/intent signal.)",
+                    + "annotation itself is a domain/intent signal. So is a binding with a modifier or an attribute, such as "
+                    + "`nonisolated(unsafe)`: the expression alone would lose what it says.)",
                 basis: .judgement("IMPL-EXPR-001"),
                 fix: nil,
                 applies: .always,
                 check: .detector(
-                    sees: "a `let` without a written type that the next statement returns by name; a `let` with a type is passed over",
+                    sees: "a `let` without a written type, modifier or attribute that the next statement returns by name",
                     repair: .cheap
                 ),
                 examples: [
@@ -27,6 +28,11 @@
                         "annotated",
                         at: "Sources/Idiom Core/AnnotatedReturn.swift",
                         "func value() -> Int { let result: Int = compute(); return result }"
+                    ),
+                    .passes(
+                        "modified",
+                        at: "Sources/Idiom Core/ModifiedReturn.swift",
+                        "func value() -> sending Box { nonisolated(unsafe) let result = compute(); return result }"
                     ),
                     .passes(
                         "direct",

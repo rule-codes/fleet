@@ -743,8 +743,10 @@
         }
 
         static func short(_ test: Swift.String) -> Swift.String {
-            guard test.hasSuffix(")"), let slash = test.prefix(while: { $0 != "`" }).lastIndex(of: "/") else { return test }
-            return Swift.String(test[test.index(after: slash)...])
+            guard test.hasSuffix(")") else { return test }
+            let plain = test.prefix { $0 != "`" }
+            let name = plain.reversed().prefix { $0 != "/" }
+            return Swift.String(test.dropFirst(plain.dropLast(name.count).count))
         }
 
         static func started(in text: Swift.String) -> Swift.String? {
@@ -820,7 +822,7 @@
         }
 
         static func seconds(from now: Swift.ContinuousClock.Instant = .now, until end: Swift.ContinuousClock.Instant) -> Swift.Int {
-            Swift.max(1, Swift.Int((end - now).components.seconds))
+            Swift.max(1, (end - now).whole)
         }
 
         mutating func say(
@@ -972,7 +974,7 @@
             let seconds = Swift.Int((Swift.ContinuousClock.now - tests).components.seconds)
             print("tests: \(seconds) s")
             try time(built, tests: seconds)
-            if let alone { took(built.seconds + seconds, alone) }
+            if let alone { took(built.seconds &+ seconds, alone) }
             guard !apart.isEmpty, remaining > least else {
                 notrun("\(Fleet.Application.Compose.apart), and the part's time ran out before it was built apart", of: apart)
                 return []

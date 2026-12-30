@@ -17,7 +17,6 @@
     }
 
     extension Fleet.Coverage.Uncounted {
-        typealias Span = Swift.Range<Fleet.Coverage.Position>
         typealias Loop = (start: Fleet.Coverage.Position, body: Span, counted: [Span])
 
         func loop(of position: Fleet.Coverage.Position) -> Loop? {
@@ -28,7 +27,7 @@
         func counted(_ regions: [Fleet.Coverage.Region]) -> [Fleet.Coverage.Region] {
             let starts = Swift.Set(regions.map(\.start))
             func count(at position: Fleet.Coverage.Position, _ read: Swift.Int) -> Swift.Int {
-                guard read == 0, let loop = loop(of: position), starts.contains(loop.body.lowerBound) else { return read }
+                guard read == 0, let loop = loop(of: position), starts.contains(loop.body.start) else { return read }
                 return count(at: loop.start, Fleet.Coverage.Region.innermost(at: loop.start, in: regions)?.count ?? 0)
             }
             return regions.map { .init(file: $0.file, start: $0.start, end: $0.end, count: count(at: $0.start, $0.count)) }
@@ -53,13 +52,13 @@
                     (
                         position(node.forKeyword.positionAfterSkippingLeadingTrivia),
                         span(node.body.positionAfterSkippingLeadingTrivia, node.body.endPositionBeforeTrailingTrivia),
-                        counters.spans.map { span($0.lowerBound, $0.upperBound) }
+                        counters.spans.map { span($0.start, $0.end) }
                     )
                 )
                 return .visitChildren
             }
 
-            private func span(_ start: AbsolutePosition, _ end: AbsolutePosition) -> Span { position(start)..<position(end) }
+            private func span(_ start: AbsolutePosition, _ end: AbsolutePosition) -> Span { .init(start: position(start), end: position(end)) }
 
             private func position(_ position: AbsolutePosition) -> Fleet.Coverage.Position {
                 let place = converter.location(for: position)
@@ -68,10 +67,10 @@
         }
 
         private final class Counters: SyntaxVisitor {
-            var spans: [Swift.Range<AbsolutePosition>] = []
+            var spans: [(start: AbsolutePosition, end: AbsolutePosition)] = []
 
             private func counted(_ node: some SyntaxProtocol) -> SyntaxVisitorContinueKind {
-                spans.append(node.positionAfterSkippingLeadingTrivia..<node.endPositionBeforeTrailingTrivia)
+                spans.append((node.positionAfterSkippingLeadingTrivia, node.endPositionBeforeTrailingTrivia))
                 return .skipChildren
             }
 
@@ -92,7 +91,7 @@
 
             override func visit(_ node: CodeBlockItemListSyntax) -> SyntaxVisitorContinueKind {
                 let first = node.first { $0.item.as(ExpressionStmtSyntax.self)?.expression.is(SwitchExprSyntax.self) == true }
-                if let first { spans.append(first.endPositionBeforeTrailingTrivia..<node.endPosition) }
+                if let first { spans.append((first.endPositionBeforeTrailingTrivia, node.endPosition)) }
                 return .visitChildren
             }
         }

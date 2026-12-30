@@ -25,7 +25,9 @@ extension Fleet.Repository.Slug {
 
     public var title: Swift.String? {
         guard owner == Fleet.interfaces else { return nil }
-        var words = name.lowercased().split(separator: "-").dropFirst()
+        let named = name.lowercased().split(separator: "-")
+        if named.count == 2, named[1] == "api" { return Swift.String(named[0]) }
+        var words = named.dropFirst()
         if words.last == "api" { words = words.dropLast() }
         return words.count > 1 ? words.joined() : nil
     }
@@ -47,9 +49,8 @@ extension Fleet.Repository.Slug {
     public init?(remote: Swift.String) {
         var path = Swift.Substring(remote)
         var isHosted = false
-        let separator = "://"
-        if let start = path.indices.first(where: { path[$0...].starts(with: separator) }) {
-            path = path[start...].dropFirst(separator.count)
+        if let address = path.split(separator: "://", maxSplits: 1, omittingEmptySubsequences: false).dropFirst().first {
+            path = address
             isHosted = true
         }
         while path.hasSuffix("/") { path = path.dropLast() }

@@ -133,13 +133,13 @@
                 let package = File.Directory(try Self.path("\(directory.path)/\(Fleet::Fleet.Composition.packages)/\(member.name)"))
                 for product in member.manifest.products {
                     guard case .library = product.kind else { continue }
+                    build.runs += 1
                     let run = try await rerunning(
                         ["build", "--enable-all-traits", "--product", "\(product.name)", "--scratch-path", "\(directory.path)/every-trait/\(member.name)"]
-                            + configurationArguments + jobsArguments + tracing(build.runs + 1, in: directory),
+                            + configurationArguments + jobsArguments + tracing(build.runs, in: directory),
                         in: package,
                         log: "\(logs)/every-trait-\(member.name).log"
                     )
-                    build.runs += 1
                     guard run.status != .exited(code: 0) else { continue }
                     let error = Self.first(error: run.text) ?? "\(run.status)"
                     build.say(member.name, .red, "its product \(product.name) does not build with every trait on: \(error)")
@@ -255,15 +255,15 @@
             in directory: File.Directory,
             log: Swift.String
         ) async throws(Fleet::Fleet.Error) -> (status: Process.Status, text: Swift.String) {
+            build.runs += 1
             let run =
                 try await xcodebuild
                 ? self.xcode(in: directory, log: log)
                 : rerunning(
-                    ["build"] + part + configurationArguments + jobsArguments + weighing(in: directory) + tracing(build.runs + 1, in: directory),
+                    ["build"] + part + configurationArguments + jobsArguments + weighing(in: directory) + tracing(build.runs, in: directory),
                     in: directory,
                     log: log
                 )
-            build.runs += 1
             if weighed { build.weigh(await weights(in: directory, into: &build)) }
             return run
         }

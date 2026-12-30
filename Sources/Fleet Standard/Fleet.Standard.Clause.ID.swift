@@ -5,6 +5,7 @@
         package enum ID: Hashable {
             case section(Swift.String)
             case rule(Swift.String)
+            case sentence(Swift.String)
         }
     }
 
@@ -15,6 +16,7 @@
             switch words[0] {
             case "section": self = .section(words[1])
             case "rule": self = .rule(words[1])
+            case "sentence": self = .sentence(words[1])
             default: return nil
             }
         }
@@ -23,6 +25,7 @@
             switch self {
             case .section(let number): "section \(number)"
             case .rule(let name): "rule \(name)"
+            case .sentence(let name): "sentence \(name)"
             }
         }
     }

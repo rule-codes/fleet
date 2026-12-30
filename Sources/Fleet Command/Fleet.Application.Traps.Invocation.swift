@@ -41,10 +41,10 @@
 
         static func file(of document: Swift.String) -> Swift.String? {
             let marker = "\"filename\":\""
-            guard let start = document.firstRange(of: marker)?.upperBound else { return nil }
+            guard let rest = document.split(separator: marker, maxSplits: 1, omittingEmptySubsequences: false).dropFirst().first else { return nil }
             var file = ""
             var escaped = false
-            for character in document[start...] {
+            for character in rest {
                 if escaped {
                     file.append(character)
                     escaped = false

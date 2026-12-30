@@ -9,8 +9,10 @@
 
     extension Fleet.Application.Traps.Log.Target {
         init?(quoted line: Swift.Substring) {
-            guard let first = line.firstIndex(of: "'"), let last = line.lastIndex(of: "'"), first < last else { return nil }
-            self.init(spelled: Swift.String(line[first...last]))
+            let opened = line.drop { $0 != "'" }
+            let quoted = opened.dropLast(opened.reversed().prefix { $0 != "'" }.count)
+            guard !quoted.dropFirst().isEmpty else { return nil }
+            self.init(spelled: Swift.String(quoted))
         }
 
         init?(list path: Swift.String) {

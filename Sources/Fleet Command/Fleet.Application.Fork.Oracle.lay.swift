@@ -12,7 +12,7 @@
             guard !files.isEmpty else { return }
             let marker = ".xctest/Contents/MacOS/"
             let executables = try Fleet.Application.Allocations.files(under: "\(package)/.build") { $0.contains(marker) }
-            let bundles = Swift.Set(executables.compactMap { file in file.firstRange(of: marker).map { "\(file[..<$0.lowerBound]).xctest" } })
+            let bundles = Swift.Set(executables.compactMap { file in file.split(separator: marker, maxSplits: 1, omittingEmptySubsequences: false).first.map { "\($0).xctest" } })
             for bundle in bundles.sorted() {
                 let resources = "\(bundle)/Contents/Resources"
                 try Fleet.Application.Allocations.create(resources)

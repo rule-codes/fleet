@@ -26,7 +26,7 @@
                 return
             }
             if Fleet.Trap.Standard.removing.contains(name), labels == [""], let receiver, let collection = key(receiver, facts),
-                fits(arguments[0], in: "\(collection).count", facts)
+                let operand = arguments.first, fits(operand, in: "\(collection).count", facts)
             {
                 return
             }

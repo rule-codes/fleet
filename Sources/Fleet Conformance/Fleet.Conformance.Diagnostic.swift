@@ -79,7 +79,7 @@
                 while let last = trimmed.last, last == "." || last == ":" { trimmed = trimmed.dropLast() }
                 guard trimmed.contains(".") || trimmed.contains("::") else { continue }
                 let parts = Fleet.Conformance.key(Swift.String(trimmed)).split(separator: ".")
-                let tails = parts.indices.lazy.map { parts[$0...].joined(separator: ".") }
+                let tails = sequence(first: Swift.ArraySlice(parts)) { $0.count > 1 ? $0.dropFirst() : nil }.lazy.map { $0.joined(separator: ".") }
                 if let key = tails.first(where: keys.contains) { found.insert(key) }
             }
             return found

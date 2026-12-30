@@ -18,6 +18,7 @@
         for (first, second) in Swift::zip(node, node.dropFirst()) {
             guard let varDecl = first.item.as(VariableDeclSyntax.self) else { continue }
             guard case .keyword(.let) = varDecl.bindingSpecifier.tokenKind else { continue }
+            guard varDecl.modifiers.isEmpty, varDecl.attributes.isEmpty else { continue }
             guard varDecl.bindings.count == 1,
                 let binding = varDecl.bindings.first,
                 let pattern = binding.pattern.as(IdentifierPatternSyntax.self),

@@ -47,6 +47,11 @@
                 #expect(Fleet.Repository.Slug(remote: remote)?.description == expected)
             }
 
+            @Test(arguments: [("langsmith-api", "langsmith"), ("pagerduty-api", "pagerduty"), ("docusign-api", "docusign")])
+            func `a vendor of one word before api is titled by that word`(name: Swift.String, title: Swift.String) {
+                #expect(Fleet.Repository.Slug(owner: Fleet.interfaces, name: name).title == title)
+            }
+
             @Test(arguments: ["", "swift-geometry", "https://github.com/swift-geometry", "https://github.com", "git@github.com:"])
             func `a URL that names no owner and name gives no repository`(remote: Swift.String) {
                 #expect(Fleet.Repository.Slug(remote: remote) == nil)

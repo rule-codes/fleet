@@ -930,11 +930,11 @@
             #else
                 try Self.write(command, at: log)
                 let program = Self.unnested + program
-                let total = timeout.map { "\($0.components.seconds)" } ?? "0"
+                let total = timeout.map { "\($0.whole)" } ?? "0"
                 let arguments =
-                    silence.map { ["-c", Self.watchdog, log, "\($0.components.seconds)", total, watching] + program }
+                    silence.map { ["-c", Self.watchdog, log, "\($0.whole)", total, watching] + program }
                     ?? ["-c", "exec \"$@\" >> \"$0\" 2>&1", log] + program
-                let limit = silence == nil ? timeout : timeout.map { .seconds(Swift.min($0.components.seconds, 1_000_000_000) + 60) }
+                let limit = silence == nil ? timeout : timeout.map { .seconds(Swift.min($0.whole, 1_000_000_000) + 60) }
                 let status = try await Self.blocking { () throws(Fleet::Fleet.Error) -> Process.Status in
                     try Fleet::Fleet.Error.naming("cannot run \(shown)", as: Fleet::Fleet.Error.process) { () throws(Process.Error) in
                         try Process.Spawn.run(

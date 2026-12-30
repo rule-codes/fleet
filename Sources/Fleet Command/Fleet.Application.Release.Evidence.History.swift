@@ -31,7 +31,7 @@
         }
 
         init(log: Swift.String, released: Swift.String) {
-            var authors: [Swift.String: Swift.Int] = [:]
+            var names: [Swift.String] = []
             var named = 0
             var commits = 0
             var first = ""
@@ -39,13 +39,14 @@
                 let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
                 guard fields.count >= 2 else { continue }
                 commits += 1
-                authors[Swift.String(fields[0]), default: 0] += 1
+                names.append(Swift.String(fields[0]))
                 first = Swift.String(fields[1])
                 let together = fields.count > 2 ? fields[2].lowercased() : ""
                 let generated = fields.count > 3 && !fields[3].isEmpty
                 let isAuthor = fields[0].lowercased() == "claude"
                 if isAuthor || generated || Self.tools.contains(where: together.contains) { named += 1 }
             }
+            let authors = Swift.Dictionary(grouping: names, by: \.self).mapValues(\.count)
             self.init(commits: commits, authors: authors, named: named, first: first, released: released)
         }
 

@@ -241,7 +241,7 @@
                         log: "\(logs)/\(name).test.log",
                         timeout: limit(600)
                     )
-                    seconds &+= Swift.Int((now() - started).components.seconds)
+                    seconds &+= (now() - started).whole
                     guard run.status == .exited(code: 0) else {
                         judge(name, step: "the Embedded test program \(program)", run: run, since: t0)
                         return nil
@@ -275,7 +275,7 @@
                 return
             }
             let prepared = now()
-            print("\(name) was resolved and listed in \((prepared - t0).components.seconds) seconds")
+            print("\(name) was resolved and listed in \((prepared - t0).whole) seconds")
             let every = platforms
             let earlier = attempts
             defer { platforms = every }
@@ -372,20 +372,20 @@
             if !Fleet.Application.Sweep.Released.runs(measuring?.compiler ?? "") {
                 swift = "\(root)/usr/bin/swift"
                 let archive = "\(root)/toolchain.tar.gz"
-                for program in [
-                    ["curl", "-sSfL", "--retry", "5", "--retry-all-errors", "-o", archive, Fleet::Fleet.Shader.toolchain],
-                    ["tar", "-xzf", archive, "-C", root, "--strip-components=1"],
-                    ["rm", archive],
+                for (program, arguments) in [
+                    ("curl", ["-sSfL", "--retry", "5", "--retry-all-errors", "-o", archive, Fleet::Fleet.Shader.toolchain]),
+                    ("tar", ["-xzf", archive, "-C", root, "--strip-components=1"]),
+                    ("rm", [archive]),
                 ] {
                     let ran = try await tool.run(
-                        [Package.Manager.launcher] + program,
-                        shown: program.joined(separator: " "),
+                        [Package.Manager.launcher, program] + arguments,
+                        shown: ([program] + arguments).joined(separator: " "),
                         in: directory,
                         log: log,
                         timeout: limit(900)
                     )
                     guard ran.status == .exited(code: 0) else {
-                        unequipped = Self.ending(of: program[0], with: ran.status, in: ran.text)
+                        unequipped = Self.ending(of: program, with: ran.status, in: ran.text)
                         return
                     }
                 }
@@ -614,7 +614,7 @@
             if let kind = kind ?? (state == .green ? .passed : nil) {
                 attempts.append(.init(kind: kind, detail: kind == .passed ? "" : Swift.String(detail.prefix(300)), tests: tests))
             }
-            let seconds = started.map { Swift.Int((now() - $0).components.seconds) }
+            let seconds = started.map { (now() - $0).whole }
             let detail = kit.isEmpty ? detail : "\(kit): \(detail)"
             for platform in platforms {
                 let result = Sweep::Sweep.Result(
@@ -772,7 +772,7 @@
                     if let platform = result.platform { try shard.keep(result, platform: platform, check: check(on: platform)) }
                 }
             }
-            let seconds = Swift.Int((now() - started).components.seconds)
+            let seconds = (now() - started).whole
             let timing = try Sweep::Sweep.Timing(part: plan.id, seconds: Cardinal(UInt(clamping: seconds))).written().serialize() + "\n"
             let measured = Swift.Dictionary(grouping: results, by: \.platform)
             for folder in try folders() {

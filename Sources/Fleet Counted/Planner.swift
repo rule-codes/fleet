@@ -1680,7 +1680,10 @@
                 + usable.filter { $0.kind == .staticFunction && $0.result.map { own(Planner.key(of: $0)) == full } == true }
             let shared = inherited
             let preferred = ordered.partitioned { $0.kind != .enumCase || !$0.parameters.isEmpty || !shared.contains($0.name) }
-            for declaration in preferred.partitioned(first: types.shared.contains).partitioned(first: { !$0.isGated }).partitioned(first: { $0.condition == nil }) {
+            let bare = Fleet.Counted.Plan.Value.bare(full)
+            let isBareSpent = spent.contains(bare)
+            let sorted = preferred.partitioned(first: types.shared.contains).partitioned(first: { !$0.isGated }).partitioned(first: { $0.condition == nil })
+            for declaration in sorted.partitioned(first: { !isBareSpent || !Planner.passed($0.parameters).isEmpty }) {
                 let rewrite = rewriting(declaration, binding: binding)
                 guard let (list, uses, _) = self.arguments(for: declaration.parameters, rewrite: rewrite, depth: depth.next, avoiding: full) else { continue }
                 let joined = list.joined(separator: ", ")
@@ -1692,7 +1695,7 @@
                 default: expression = "\(written)(\(joined))"
                 }
                 if let module = declaration.module { imports.insert(module) }
-                return made(normalized, type: written, expression: expression, uses: uses)
+                return made(normalized, type: written, expression: expression, uses: uses, bare: list.isEmpty ? bare : nil)
             }
             guard parameters.isEmpty, let literal = literal(of: full) else {
                 return lent(of: full, as: normalized, written: written, depth: depth)
@@ -1941,13 +1944,14 @@
             type written: Swift.String,
             expression: Swift.String,
             uses: [Swift.String],
-            maker: Swift.String? = nil
+            maker: Swift.String? = nil,
+            bare: Swift.String? = nil
         ) -> Swift.String {
             for path in Planner.paths(in: written) {
                 if let module = types.modules[Fleet.Counted.plain(path)] { imports.insert(module) }
             }
             let name = "value\(values.count + 1)"
-            values.append(.init(name: name, type: written, expression: expression, uses: uses, maker: maker))
+            values.append(.init(name: name, type: written, expression: expression, uses: uses, maker: maker, bare: bare))
             made[key] = name
             return name
         }

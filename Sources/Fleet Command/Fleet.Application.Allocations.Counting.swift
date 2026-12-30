@@ -304,6 +304,15 @@
             return true
         }
 
+        /// Plans again with other values where `test`, which stopped the run, was given one built from no
+        /// argument, such as a zero that is then a divisor.
+        mutating func take(again test: Swift.String) -> Swift.Bool {
+            let fresh = plan.bare(under: test).filter { !spent.contains($0) }
+            guard !fresh.isEmpty else { return false }
+            for entry in fresh { replan(without: entry) }
+            return true
+        }
+
         mutating func take(stopped test: Swift.String) -> Swift.Bool {
             if keep(measured: test) { return true }
             let growth = plan.growth.filter { $0.test == test }

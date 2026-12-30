@@ -1158,6 +1158,22 @@
         }
 
         @Test
+        func `a value built from no argument names what asks for another, and is then built from an argument`() {
+            let source = """
+                public struct Big { public init() {}; public init(_ value: Int) {} }
+                public func divide(by divisor: Big) {}
+                """
+            let declarations = Fleet.Counted.declarations(in: source)
+            let types = Fleet.Counted.types(in: source)
+            let first = Fleet.Counted.plan(declarations, types: types)
+            #expect(first.values.map(\.expression) == ["Big()"])
+            let again = Fleet.Counted.plan(declarations, types: types, spent: Swift.Set(first.values.compactMap(\.bare)))
+            let call = again.calls.first { $0.expression.hasPrefix("divide(") }
+            #expect(again.values.filter { call?.uses.contains($0.name) == true }.map(\.type) == ["Big"])
+            #expect(again.values.filter { call?.uses.contains($0.name) == true }.allSatisfy { $0.expression != "Big()" && $0.bare == nil })
+        }
+
+        @Test
         func `a generic type written with nothing but a variadic function of it has no value`() {
             let source = "public struct Box<T> { public init(_ t: T) {} }\npublic func a(_ p: (Int, (Box<Int>...) -> Int)) {}"
             #expect(Self.told(source).last == "✗ a(_:): no value for a parameter of type (Int, (Box<Int>...) -> Int)")

@@ -70,6 +70,38 @@
     }
 
     @Test
+    func `--count gives a call that stopped the run another value in place of one built from no argument, once`() {
+        let manifest = """
+            let package = Package(name: "kit", products: [.library(name: "Kit", targets: ["Kit"])], targets: [.target(name: "Kit")])
+            """
+        guard let library = Fleet::Fleet.Counted.Manifest(manifest).libraries.first else {
+            Issue.record("no library")
+            return
+        }
+        let source = """
+            public struct Big { public init() {}; public init(_ value: Int) {} }
+            public func divide(by divisor: Big) {}
+            """
+        var counting = Fleet.Application.Allocations.Counting(
+            library: library,
+            declarations: Fleet::Fleet.Counted.declarations(in: source),
+            types: Fleet::Fleet.Counted.types(in: source),
+            written: [],
+            recorded: []
+        )
+        guard let test = counting.plan.calls.first(where: { $0.expression.hasPrefix("divide(") })?.test else {
+            Issue.record("no call")
+            return
+        }
+        #expect(counting.plan.bare(under: test) == ["bare Big"])
+        #expect(counting.take(again: test))
+        #expect(counting.spent == ["bare Big"])
+        #expect(counting.plan.calls.contains { $0.test == test })
+        #expect(counting.plan.bare(under: test).isEmpty)
+        #expect(!counting.take(again: test))
+    }
+
+    @Test
     func `--count excepts a package with no public call or only macros, and a hand-written call covers its declaration`() {
         let manifest = """
             let package = Package(name: "kit", products: [.library(name: "Kit", targets: ["Kit"])], targets: [.target(name: "Kit")])

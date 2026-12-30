@@ -686,6 +686,8 @@
                     return .ran
                 }
                 var found = false
+                for index in countings.indices where countings[index].take(again: crashed) { found = true }
+                if found { continue }
                 for index in countings.indices where countings[index].plan.calls.contains(where: { $0.test == crashed }) {
                     found = true
                     countings[index].stopped += countings[index].plan.calls.filter { $0.test == crashed }.map(\.declaration)

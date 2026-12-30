@@ -15,6 +15,13 @@
     }
 
     extension Fleet.Counted.Plan {
+        /// The values built from no argument that the call or growth count of `test` is made from.
+        package func bare(under test: Swift.String) -> [Swift.String] {
+            var named = Swift.Set(calls.filter { $0.test == test }.flatMap(\.uses) + growth.filter { $0.test == test }.flatMap(\.uses))
+            for value in values.reversed() where named.contains(value.name) { named.formUnion(value.uses) }
+            return values.filter { named.contains($0.name) }.compactMap(\.bare)
+        }
+
         package func removing(values removed: Swift.Set<Swift.String>, calls failed: Swift.Set<Swift.String>) -> Self {
             var gone = removed
             var changed = true

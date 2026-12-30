@@ -273,8 +273,9 @@
                 @Test(.tested, .hang)
                 func `a program's code is its exit status, or 128 and the signal that ended it`() async throws {
                     let exited = try await Fleet.Application.Sweep.Lint.run(["sh", "-c", "echo out; echo err >&2; exit 3"])
-                    #expect(exited == (3, "out\n", "err\n"))
-                    #expect(try await Fleet.Application.Sweep.Lint.run(["sh", "-c", "kill -9 $$"]).code == 137)
+                    #expect(exited.code == 3 && exited.out == "out\n" && exited.err == "err\n" && exited.signal == nil)
+                    let killed = try await Fleet.Application.Sweep.Lint.run(["sh", "-c", "kill -9 $$"])
+                    #expect(killed.code == 137 && killed.signal == 9)
                 }
             #endif
 

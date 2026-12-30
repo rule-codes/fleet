@@ -1894,14 +1894,15 @@
             let libraries = read.libraries
             #expect(
                 libraries.first?.settings == [
-                    ".strictMemorySafety()", ".enableUpcomingFeature(\"NonisolatedNonsendingByDefault\")",
+                    ".enableUpcomingFeature(\"NonisolatedNonsendingByDefault\")",
                     ".enableExperimentalFeature(\"Lifetimes\")", ".define(\"KIT\")",
                 ]
             )
             let scratch = Fleet.Counted.Scratch.manifest(package: "kit", libraries: libraries, traits: read.traits)
             #expect(scratch.contains(".package(url: \"https://github.com/rule-codes/kit\", branch: \"main\", traits: [\"Token\", \"Parser\"]),"))
             #expect(scratch.contains(".package(url: \"https://github.com/rule-codes/benchmark\", branch: \"main\"),"))
-            #expect(scratch.contains("            swiftSettings: [\n                .strictMemorySafety(),\n"))
+            #expect(scratch.contains("            swiftSettings: [\n                .enableUpcomingFeature(\"NonisolatedNonsendingByDefault\"),\n"))
+            #expect(!scratch.contains("strictMemorySafety"))
             #expect(scratch.contains("                .define(\"KIT\"),\n            ],\n        ),"))
             #expect(!scratch.contains("treatAllWarnings"))
             #expect(!scratch.contains("unsafeFlags"))

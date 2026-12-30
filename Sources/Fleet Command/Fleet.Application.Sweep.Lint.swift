@@ -246,14 +246,20 @@
             text.split(separator: "\n").first { !$0.allSatisfy(\.isWhitespace) }.map(Swift.String.init) ?? ""
         }
 
-        static func run(_ program: [Swift.String]) async throws(Fleet::Fleet.Error) -> (code: Swift.Int, out: Swift.String, err: Swift.String) {
+        static func run(_ program: [Swift.String]) async throws(Fleet::Fleet.Error) -> (code: Swift.Int, out: Swift.String, err: Swift.String, signal: Swift.Int?) {
             let output = try await ended(program)
             let code: Swift.Int
+            var signal: Swift.Int?
             switch output.status {
             case .exited(let value): code = Swift.Int(value)
-            case .signaled(let signal), .stopped(let signal): code = 128 + Swift.Int(signal)
+
+            case .signaled(let value):
+                code = 128 + Swift.Int(value)
+                signal = Swift.Int(value)
+
+            case .stopped(let value): code = 128 + Swift.Int(value)
             }
-            return (code, output.output, output.error)
+            return (code, output.output, output.error, signal)
         }
 
         static func ended(_ program: [Swift.String]) async throws(Fleet::Fleet.Error) -> Process.Output {

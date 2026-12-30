@@ -172,11 +172,13 @@
                     products: [.library(name: "Kit", targets: ["Kit"])],
                     targets: [.target(name: "Kit", swiftSettings: shared + [.define("OWN")])]
                 )
-                for target in package.targets { target.swiftSettings = [.strictMemorySafety()] }
+                for target in package.targets { target.swiftSettings = [.enableUpcomingFeature("ExistentialAny")] }
                 for target in others { target.swiftSettings = [.define("OTHER")] }
                 """
             )
-            #expect(manifest.libraries.first?.settings == [".strictMemorySafety()", ".define(\"OWN\")", ".define(\"SHARED\")"])
+            #expect(
+                manifest.libraries.first?.settings == [".enableUpcomingFeature(\"ExistentialAny\")", ".define(\"OWN\")", ".define(\"SHARED\")"]
+            )
         }
 
         @Test(arguments: [

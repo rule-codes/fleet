@@ -105,6 +105,11 @@
             return lines.isEmpty ? all.filter { !$0.allSatisfy(\.isWhitespace) }.suffix(20).map { $0 } : lines
         }
 
+        package static func reasons(_ output: Swift.String, signal: Swift.Int?) -> [Swift.String] {
+            if let signal { return ["the build was stopped by signal \(signal), as when memory runs out"] }
+            return errors(output)
+        }
+
         package static func cause(_ lines: [Swift.String]) -> Swift.String? {
             lines.first { $0.contains(": error: ") } ?? lines.first
         }

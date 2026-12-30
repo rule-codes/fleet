@@ -75,7 +75,7 @@
                     It resolves with the package's SwiftPM mirrors (.swiftpm/configuration/mirrors.json), when it has them, and at the versions of \
                     .swiftpm/configuration/versions.json, a Package.resolved that a sweep of a list writes. \
                     It enables every trait the package declares, and each scratch test target takes the Swift settings of its library target \
-                    (all but MemberImportVisibility and those that turn warnings into errors or pass flags); nothing \
+                    (all but MemberImportVisibility, strictMemorySafety, whose warnings can exhaust the memory of a large package, and those that turn warnings into errors or pass flags); nothing \
                     is written into this package. A hand-written call may count an async declaration: `Self.record` also takes an async \
                     body, which it runs to its end on the counting thread. A count holds the allocations of every thread of the process \
                     while the call runs, until no thread allocates any more, and is the least of up to \(Fleet::Fleet.Counted.Suite.samples) counts in each of \(Fleet::Fleet.Counted.Suite.runs) runs of the suite. A call is expected to make no allocation, or at most one when it returns a string or \
@@ -626,7 +626,7 @@
                         }
                     }
                     guard removed else {
-                        let errors = Fleet::Fleet.Counted.Outcome.errors(build.err + "\n" + build.out)
+                        let errors = Fleet::Fleet.Counted.Outcome.reasons(build.err + "\n" + build.out, signal: build.signal)
                         let broken = Fleet::Fleet.Counted.Outcome.dependencies(build.err + "\n" + build.out, package: package)
                         return broken.isEmpty ? .failed(errors) : .notbuilt(broken, errors)
                     }

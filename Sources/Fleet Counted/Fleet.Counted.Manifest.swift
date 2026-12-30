@@ -216,7 +216,7 @@
         }
 
         static let kept: Swift.Set<Swift.String> = [
-            "enableUpcomingFeature", "enableExperimentalFeature", "strictMemorySafety", "define", "defaultIsolation",
+            "enableUpcomingFeature", "enableExperimentalFeature", "define", "defaultIsolation",
             "interoperabilityMode", "swiftLanguageMode",
         ]
 

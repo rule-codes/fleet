@@ -26,7 +26,7 @@
             return batches
         }
 
-        private func result(_ arguments: [Swift.String]) async throws(Fleet::Fleet.Error) -> (code: Swift.Int, out: Swift.String, err: Swift.String) {
+        private func result(_ arguments: [Swift.String]) async throws(Fleet::Fleet.Error) -> (code: Swift.Int, out: Swift.String, err: Swift.String, signal: Swift.Int?) {
             try await Fleet.Application.Sweep.Lint.run(["GIT_INDEX_FILE=\(index)", "git", "-C", root] + arguments)
         }
 

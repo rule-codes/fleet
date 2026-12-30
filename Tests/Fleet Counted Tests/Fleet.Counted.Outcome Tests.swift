@@ -23,6 +23,13 @@
         }
 
         @Test
+        func `a build stopped by a signal says so in place of its error lines`() {
+            let output = "/tmp/Tests/Kit Allocations/Kit Allocations.swift:3:9: error: expression uses unsafe constructs"
+            #expect(Fleet.Counted.Outcome.reasons(output, signal: 9) == ["the build was stopped by signal 9, as when memory runs out"])
+            #expect(Fleet.Counted.Outcome.reasons(output, signal: nil) == Fleet.Counted.Outcome.errors(output))
+        }
+
+        @Test
         func `an error inside a macro's expansion is its call's, in either style of the compiler`() throws {
             let (suite, test, line) = try Self.placed()
             let message = "'nil' is not compatible with expected argument type 'any Actor'"

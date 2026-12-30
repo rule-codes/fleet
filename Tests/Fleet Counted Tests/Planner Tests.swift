@@ -28,9 +28,14 @@
                         public init<S: StringProtocol>(_ string: S) throws {}
                     }
                 }
+                public enum IETF { public enum RFC { public enum `1123` {
+                    public struct Domain {
+                        public init(labels: [String]) throws {}
+                        public init(_ string: some StringProtocol) throws {}
+                    }
+                } } }
                 public struct Domain {
-                    public init(labels: [String]) throws {}
-                    public init<S: StringProtocol>(_ string: S) throws {}
+                    public init(rfc1123: IETF.RFC.`1123`.Domain) {}
                 }
                 public struct Name {
                     public init(_ bytes: [UInt8]) throws {}
@@ -45,7 +50,7 @@
             #expect(
                 Self.told(source).filter { $0.hasPrefix("Kit.") } == [
                     #"Kit.send(_:) makes no allocation => Kit.send(‹try! Email.Address("a@example.com")›)"#,
-                    #"Kit.find(_:) makes no allocation => Kit.find(‹try! Domain("example.com")›)"#,
+                    #"Kit.find(_:) makes no allocation => Kit.find(‹Domain(rfc1123: ‹try! IETF.RFC.`1123`.Domain("example.com")›)›)"#,
                     #"Kit.call(_:) makes no allocation => Kit.call(‹try! Name(‹[1, 2, 3]›)›)"#,
                 ]
             )

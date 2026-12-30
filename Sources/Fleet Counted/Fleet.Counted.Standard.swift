@@ -111,7 +111,7 @@
 
         static let texts: [Swift.String: Swift.String] = [
             "Email.Address": "a@example.com", "IETF.RFC.6531.Mailbox": "a@example.com",
-            "IETF.RFC.3339.FullDate": "2026-01-01", "Domain": "example.com",
+            "IETF.RFC.3339.FullDate": "2026-01-01", "IETF.RFC.1123.Domain": "example.com",
         ]
 
         static let empty = "Counted_Sequence"

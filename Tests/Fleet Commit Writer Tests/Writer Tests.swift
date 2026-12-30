@@ -1,3 +1,4 @@
+import File_System
 import Foundation
 import Testing
 
@@ -100,13 +101,13 @@ import Testing
         #expect(folder.text("built.swift")?.contains("commit: \"\"") == true)
     }
 
-    #if os(Linux)
-        @Test func `pins that cannot be read say so, and are none`() {
-            var said: [Swift.String] = []
-            #expect(Writer.text(at: "/proc/self/mem") { said.append($0) } == "")
-            #expect(said.count == 1 && said[0].hasPrefix("Fleet Commit Writer: cannot read /proc/self/mem: "))
-        }
-    #endif
+    struct Refusal: Swift.Error {}
+
+    @Test func `pins that cannot be read say so, and are none`() {
+        var said: [Swift.String] = []
+        #expect(Writer.told(of: "/p/Package.resolved") { said.append($0) } reading: { () throws(Refusal) in throw Refusal() } == "")
+        #expect(said == ["Fleet Commit Writer: cannot read /p/Package.resolved: Refusal()"])
+    }
 
     @Test func `what is no path or cannot be written ends with 1, and says which`() throws {
         let folder = try Folder()

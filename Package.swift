@@ -1234,7 +1234,8 @@ let package = Package(
         .testTarget(
             name: "Fleet Commit Writer Tests",
             dependencies: [
-                .target(name: "Fleet Commit Writer")
+                .target(name: "Fleet Commit Writer"),
+                .product(name: "File System", package: "file-system"),
             ]
         ),
         .plugin(

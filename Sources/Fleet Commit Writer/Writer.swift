@@ -87,10 +87,20 @@ extension Writer {
             return ""
         }
         guard File(path).stat.isFile else { return "" }
-        do {
-            return try File(path).read.full { view in
+        return told(of: path, saying: say) { () throws(Either<File.System.Read.Full.Error, Never>) in
+            try File(path).read.full { view in
                 Swift.String(decoding: view.indices.map { Swift.UInt8(bitPattern: view[$0]) }, as: Swift.UTF8.self)
             }
+        }
+    }
+
+    static func told<Refusal: Swift.Error>(
+        of path: File.Path,
+        saying say: (Swift.String) -> Swift.Void,
+        reading read: () throws(Refusal) -> Swift.String
+    ) -> Swift.String {
+        do throws(Refusal) {
+            return try read()
         } catch {
             say("Fleet Commit Writer: cannot read \(path): \(error)")
             return ""

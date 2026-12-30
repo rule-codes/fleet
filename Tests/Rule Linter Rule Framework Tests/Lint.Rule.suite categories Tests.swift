@@ -285,4 +285,20 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`suite categories Tests` {
+        @Test
+        func `an attribute behind a condition is no suite, and one of a module is`() {
+            let source = """
+                #if A
+                @Suite
+                #endif
+                struct A {}
+                @Testing.Suite struct B {}
+                @MainActor struct C {}
+                """
+            let observation = Lint.Rule.`suite categories`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [5])
+        }
+    }
 #endif

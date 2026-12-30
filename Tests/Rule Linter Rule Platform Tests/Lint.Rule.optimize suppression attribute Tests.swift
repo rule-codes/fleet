@@ -131,4 +131,24 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`optimize suppression attribute Tests` {
+        @Test
+        func `only the known marks of the optimizer are flagged`() {
+            let source = #"""
+                @_optimize(none) func a() {}
+                @_optimize(size) func b() {}
+                @_optimize(speed) func c() {}
+                @_optimize func d() {}
+                @_semantics("optimize.no.crossmodule") func e() {}
+                @_semantics("other") func f() {}
+                @_semantics(name) func g() {}
+                @_semantics("optimize.no.\(x)") func h() {}
+                @_semantics func i() {}
+                @inlinable func j() {}
+                """#
+            let observation = Lint.Rule.`optimize suppression attribute`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 2, 5])
+        }
+    }
 #endif

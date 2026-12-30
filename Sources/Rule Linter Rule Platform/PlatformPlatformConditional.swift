@@ -93,10 +93,6 @@
                     roots += platformModules(in: element)
                 }
             }
-            if let infix = expression.as(InfixOperatorExprSyntax.self) {
-                roots += platformModules(in: infix.leftOperand)
-                roots += platformModules(in: infix.rightOperand)
-            }
             if let prefix = expression.as(PrefixOperatorExprSyntax.self) {
                 roots += platformModules(in: prefix.expression)
             }

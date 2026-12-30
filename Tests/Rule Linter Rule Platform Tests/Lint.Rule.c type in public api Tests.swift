@@ -185,4 +185,37 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`c type in public api Tests` {
+        @Test
+        func `a type of C is found behind each type that can hold it`() {
+            let source = """
+                public func a(_ x: Box<Int, pid_t>) {}
+                public func b(_ x: Box<Int>) {}
+                public func c(_ x: pid_t?) {}
+                public func d(_ x: pid_t!) {}
+                public func e(_ x: inout pid_t) {}
+                public func f(_ x: some Sequence<pid_t>) {}
+                public func g(_ x: pid_t.Type) {}
+                public func h(_ x: (Int, pid_t)) {}
+                public func i(_ x: (Int, Int)) {}
+                public func j(_ x: (pid_t) -> Int) {}
+                public func k(_ x: (Int) -> pid_t) {}
+                public func l(_ x: Glibc.pid_t) {}
+                public func m(_ x: Kit.Box<pid_t>) {}
+                public func n(_ x: Kit.Box<Int>) {}
+                public func o(_ x: A & B) {}
+                public func p(_ x: [pid_t]) {}
+                public func q(_ x: [Int: pid_t]) {}
+                public func r(_ x: [pid_t: Int]) {}
+                public func s() -> pid_t { 0 }
+                public func t() -> Int { 0 }
+                public func u() {}
+                public struct S { public init(_ x: pid_t) {}; public init(a: Int) {} }
+                func v(_ x: pid_t) {}
+                """
+            let observation = Lint.Rule.`c type in public api`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 16, 17, 18, 19, 22])
+        }
+    }
 #endif

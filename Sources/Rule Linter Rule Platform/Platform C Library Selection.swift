@@ -35,9 +35,10 @@
                 branches.allSatisfy({ $0.tokens == first.tokens })
             else { return nil }
 
-            let imported = Self.imports(of: first.clause)
+            let items = first.clause.elements?.as(CodeBlockItemListSyntax.self)?.map(\.item) ?? []
+            let imported = items.compactMap { $0.as(ImportDeclSyntax.self) }
             guard !imported.contains(where: Self.exports) else { return nil }
-            let imports = imported.count == 1 && Self.count(of: first.clause) == 1
+            let imports = imported.count == 1 && items.count == 1
             guard imports || Self.whole(Swift::Set(branches.map(\.module)), around: node) else { return nil }
             self.init(node: node, branch: first.clause, module: first.module, imports: imports)
         }
@@ -55,26 +56,18 @@
         }
 
         private static func tokens(of clause: IfConfigClauseSyntax, module: Swift::String) -> [Swift::String] {
-            guard let elements = clause.elements else { return [] }
-            return elements.tokens(viewMode: .sourceAccurate).map { $0.text == module ? "" : $0.text }
+            written(in: clause).map { $0.text == module ? "" : $0.text }
+        }
+
+        private static func written(in clause: IfConfigClauseSyntax) -> [TokenSyntax] {
+            [clause.elements].compactMap { $0 }.flatMap { Swift::Array($0.tokens(viewMode: .sourceAccurate)) }
         }
 
         private static func refuses(_ clause: IfConfigClauseSyntax) -> Swift::Bool {
             guard case .statements(let items)? = clause.elements, items.count == 1,
                 let macro = items.first?.item.as(MacroExpansionExprSyntax.self)?.macroName.text
-                    ?? items.first?.item.as(MacroExpansionDeclSyntax.self)?.macroName.text
             else { return false }
             return macro == "error"
-        }
-
-        private static func count(of clause: IfConfigClauseSyntax) -> Swift::Int {
-            guard case .statements(let items)? = clause.elements else { return 0 }
-            return items.count
-        }
-
-        private static func imports(of clause: IfConfigClauseSyntax) -> [ImportDeclSyntax] {
-            guard case .statements(let items)? = clause.elements else { return [] }
-            return items.compactMap { $0.item.as(ImportDeclSyntax.self) }
         }
 
         private static func exports(_ declaration: ImportDeclSyntax) -> Swift::Bool {
@@ -101,13 +94,14 @@
         internal static let suffix = " C Library"
 
         internal static func library(of source: borrowing Lint.Source.Parsed) -> Swift::String? {
-            guard let path = try? Path::Path(validating: ManifestPackageSources.relative(source)) else { return nil }
-            return ManifestPackageSources.of(source).flatMap { library(at: path, in: $0.graph) }
+            let sources = ManifestPackageSources.of(source)
+            return Path::Path(checking: ManifestPackageSources.relative(source)).flatMap { path in
+                sources.flatMap { library(at: path, in: $0.graph) }
+            }
         }
 
         internal static func library(at path: Path::Path, in graph: Manifest.Graph) -> Swift::String? {
-            let target = graph.target(at: path)
-            for edge in target?.edges ?? [] {
+            for edge in [graph.target(at: path)].compactMap({ $0 }).flatMap(\.edges) {
                 let name =
                     switch edge.reference {
                     case .target(let name): name
@@ -123,24 +117,30 @@
             var imported = Lint.Syntax.collect(ImportDeclSyntax.self, in: tree).contains { $0.path.trimmedDescription == library }
             guard !selections.isEmpty, imported || selections.contains(where: \.imports) else { return nil }
 
-            var bytes = Swift::Array(tree.description.utf8)
-            var edits: [(range: Swift::Range<Swift::Int>, text: Swift::String)] = []
+            var edits: [(start: Swift::Int, end: Swift::Int, text: Swift::String)] = []
             for selection in selections {
                 let start = selection.node.positionAfterSkippingLeadingTrivia.utf8Offset
                 let end = selection.node.endPositionBeforeTrailingTrivia.utf8Offset
-                if let last = edits.last, start < last.range.upperBound { continue }
+                if let last = edits.last, start < last.end { continue }
                 let text = selection.imports && imported ? "" : selection.text(library: library)
                 imported = imported || selection.imports
-                edits.append((start..<end, text))
+                edits.append((start, end, text))
             }
-            for edit in edits.reversed() { bytes.replaceSubrange(edit.range, with: Swift::Array(edit.text.utf8)) }
-            return Swift::String(decoding: bytes, as: Swift::UTF8.self)
+            let bytes = Swift::Array(tree.description.utf8.enumerated())
+            var written: [Swift::UInt8] = []
+            var read = 0
+            for edit in edits {
+                written += bytes.filter { $0.offset >= read && $0.offset < edit.start }.map(\.element)
+                written += Swift::Array(edit.text.utf8)
+                read = edit.end
+            }
+            written += bytes.filter { $0.offset >= read }.map(\.element)
+            return Swift::String(decoding: written, as: Swift::UTF8.self)
         }
 
         private func text(library: Swift::String) -> Swift::String {
-            guard let elements = branch.elements else { return "" }
             var text = ""
-            for token in elements.tokens(viewMode: .sourceAccurate) {
+            for token in Self.written(in: branch) {
                 text += token.leadingTrivia.description + (token.text == module ? library : token.text) + token.trailingTrivia.description
             }
             return Swift::String(text.drop { $0.isWhitespace })

@@ -188,4 +188,63 @@
             #expect(result.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`uint8 forwarder missing disfavored Tests` {
+        @Test
+        func `a forwarder is found behind each type that can hold the octet`() {
+            let source = """
+                extension [Byte] {
+                    func a(_ x: Swift.UInt8) {}
+                    func b(_ x: Kit.Box<UInt8>) {}
+                    func c(_ x: Kit.Box<Int>) {}
+                    func d(_ x: [Int: UInt8]) {}
+                    func e(_ x: [UInt8: Int]) {}
+                    func f(_ x: UInt8!) {}
+                    func g(_ x: inout UInt8) {}
+                    func h(_ x: UInt8?) {}
+                    func i(_ x: some Sequence<UInt8>) {}
+                    func j(_ x: (Int, UInt8)) {}
+                    func k(_ x: (Int, Int)) {}
+                    func l(_ x: (UInt8) -> Int) {}
+                    func m(_ x: (Int) -> UInt8) {}
+                    func n(_ x: Int.Type) {}
+                    func o() -> UInt8 { 0 }
+                    func p() -> Int { 0 }
+                    func q() {}
+                    func r(_ x: Box<Int>) {}
+                    init(_ x: UInt8) {}
+                    init(_ x: Int) {}
+                    init() {}
+                    @_disfavoredOverload func s(_ x: UInt8) {}
+                    @_disfavoredOverload init(s: UInt8) {}
+                }
+                """
+            let observation = Lint.Rule.`uint8 forwarder missing disfavored`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [2, 3, 5, 6, 7, 8, 9, 10, 11, 13, 14, 16, 20])
+        }
+
+        @Test
+        func `only a collection of bytes is the domain of the byte`() {
+            let source = """
+                extension Array<Byte> { func a(_ x: UInt8) {} }
+                extension Array<Int> { func a(_ x: UInt8) {} }
+                extension [Kit.Byte] { func a(_ x: UInt8) {} }
+                extension [Int] { func a(_ x: UInt8) {} }
+                extension [[Byte]] { func a(_ x: UInt8) {} }
+                extension Kite<Byte> { func a(_ x: UInt8) {} }
+                extension Swift.Array { func a(_ x: UInt8) {} }
+                extension Array { func a(_ x: UInt8) {} }
+                extension Array where Element == Byte { func a(_ x: UInt8) {} }
+                extension Array where Byte == Element { func a(_ x: UInt8) {} }
+                extension Array where Self.Element == Kit.Byte { init(_ x: UInt8) {} }
+                extension Array where Element == Int { func a(_ x: UInt8) {} }
+                extension Array where Index == Byte { func a(_ x: UInt8) {} }
+                extension Array where Element: C { func a(_ x: UInt8) {} }
+                extension Kite where Element == Byte { func a(_ x: UInt8) {} }
+                struct Kite { func a(_ x: UInt8) {}; init(_ x: UInt8) {} }
+                """
+            let observation = Lint.Rule.`uint8 forwarder missing disfavored`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 3, 9, 10, 11])
+        }
+    }
 #endif

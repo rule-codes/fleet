@@ -320,4 +320,44 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`platform layer import Tests` {
+        @Test
+        func `a part of a module of the layer is flagged once, and members of the two known namespaces are allowed with their module`() {
+            let source = """
+                import ISO_9945.Something
+                import ISO_9945
+                import ISO_9945_Glob
+                let a = ISO_9945.Glob.match
+                let b: ISO_9945.Glob
+                """
+            let observation = Lint.Rule.`platform layer import`.observe(Lint.Source.parsed(from: source, file: "Sources/Kit/A.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [])
+        }
+
+        @Test
+        func `another member of the namespace is not allowed`() {
+            let source = """
+                import ISO_9945.Something
+                import ISO_9945
+                import ISO_9945_Glob
+                let a = ISO_9945.Glob.match
+                let b: ISO_9945.Kernel
+                let c: Other.Kernel
+                let d = Other.Kernel
+                """
+            let observation = Lint.Rule.`platform layer import`.observe(Lint.Source.parsed(from: source, file: "Sources/Kit/A.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1])
+        }
+
+        @Test
+        func `a known namespace without its own module is not allowed`() {
+            let source = """
+                import ISO_9945
+                let a = ISO_9945.Glob.match
+                """
+            let observation = Lint.Rule.`platform layer import`.observe(Lint.Source.parsed(from: source, file: "Sources/Kit/A.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1])
+        }
+    }
 #endif

@@ -198,4 +198,22 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`swift protocol qualification Tests` {
+        @Test
+        func `a bare name is found behind each form of its type`() {
+            let source = """
+                struct A: @unchecked Sequence {}
+                func b<T: Sequence?>(_ x: T) {}
+                func c<T: Sequence!>(_ x: T) {}
+                func d<T: some Sequence>(_ x: T) {}
+                func e(_ x: any Sequence & Error) {}
+                func f(_ x: any [Int]) {}
+                func g(_ x: any Swift::Sequence) {}
+                func h<T>(_ x: T) where T: Collection {}
+                """
+            let observation = Lint.Rule.`swift protocol qualification`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 2, 3, 4, 4, 5, 5, 8])
+        }
+    }
 #endif

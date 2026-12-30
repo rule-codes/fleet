@@ -258,4 +258,35 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`canimport conditional Tests` {
+        @Test
+        func `only a module of a platform outside a question about the system is flagged`() {
+            let source = """
+                #if canImport(Linux_Kernel)
+                #endif
+                #if canImport(Darwin)
+                #endif
+                #if canImport(Linux.Something)
+                #endif
+                #if canImport(.Linux)
+                #endif
+                #if canImport("Linux")
+                #endif
+                #if !canImport(Darwin_Kernel) && canImport(Windows_Other) || canImport(Foundation)
+                #endif
+                #if os(Linux)
+                #if canImport(Linux)
+                #endif
+                #else
+                #if canImport(Linux)
+                #endif
+                #endif
+                #if other(Linux)
+                #endif
+                """
+            let observation = Lint.Rule.`canimport conditional`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 5, 11, 11, 17])
+        }
+    }
 #endif

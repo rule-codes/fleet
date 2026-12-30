@@ -22,10 +22,7 @@
     }
 
     internal func platformIsLibrarySource(_ file: Path::Path) -> Swift::Bool {
-        let path = file.portable
-        let components = path.split(separator: "/", omittingEmptySubsequences: true)
-        guard let name = components.last else { return false }
-        if name == "Package.swift" || (name.hasPrefix("Package@swift-") && name.hasSuffix(".swift")) { return false }
-        return !components.contains { $0 == "Tests" || $0 == "Experiments" || $0 == "Examples" || $0.hasPrefix(".") }
+        !Lint.Rule.Scope.File.isManifest(file)
+            && !file.portable.split(separator: "/", omittingEmptySubsequences: true).contains { $0 == "Tests" || $0 == "Experiments" || $0 == "Examples" || $0.hasPrefix(".") }
     }
 #endif

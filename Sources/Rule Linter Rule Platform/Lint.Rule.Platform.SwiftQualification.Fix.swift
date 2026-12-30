@@ -63,20 +63,16 @@
             return TypeSyntax(attributed.with(\.baseType, inner))
         }
         if let composition = type.as(CompositionTypeSyntax.self) {
-            var elements = composition.elements
-            var changed = false
-            for index in elements.indices {
-                guard
-                    let inner = platformSwiftQualificationQualified(
-                        elements[index].type,
-                        declared: declared
-                    )
-                else { continue }
-                elements[index] = elements[index].with(\.type, inner)
-                changed = true
+            let elements = composition.elements.map { element in
+                (element: element, inner: platformSwiftQualificationQualified(element.type, declared: declared))
             }
-            guard changed else { return nil }
-            return TypeSyntax(composition.with(\.elements, elements))
+            guard elements.contains(where: { $0.inner != nil }) else { return nil }
+            return TypeSyntax(
+                composition.with(
+                    \.elements,
+                    CompositionTypeElementListSyntax(elements.map { pair in pair.inner.map { pair.element.with(\.type, $0) } ?? pair.element })
+                )
+            )
         }
         if let someAny = type.as(SomeOrAnyTypeSyntax.self) {
             guard

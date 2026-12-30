@@ -96,4 +96,22 @@
             )
         }
     }
+
+    extension `Lint.Rule Tests`.`platform framework import Tests` {
+        @Test
+        func `an import is found behind each condition, and the first word names the owner`() {
+            let source = """
+                func a() {}
+                #if os(macOS)
+                import AppKit
+                #if X
+                #endif
+                #else
+                import Foundation
+                #endif
+                """
+            let observation = Lint.Rule.`platform framework import`.observe(Lint.Source.parsed(from: source, file: "Sources/Census/A.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [3])
+        }
+    }
 #endif

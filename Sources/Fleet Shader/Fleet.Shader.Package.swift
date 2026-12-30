@@ -29,7 +29,9 @@
             var modules: [Swift.String: W3C.WebAssembly.Module] = [:]
             var equipped = false
             var generated: [Fleet.Shader.Generated] = []
-            for path in paths.sorted() where path.hasPrefix("Sources/") && path.hasSuffix(".swift") {
+            for tracked in paths.sorted().compactMap(Git.Path.init(rawValue:)) {
+                let path = tracked.description
+                guard path.hasPrefix("Sources/"), path.hasSuffix(".swift") else { continue }
                 guard File(try self.path(path)).stat.isFile else { continue }
                 let current = Swift.String(decoding: try bytes(at: path), as: Swift.UTF8.self)
                 guard let file = Shader_Compiler::Shader.Compiler.File(reading: current) else { continue }
@@ -44,7 +46,6 @@
                     module = try self.module(of: file.target)
                     modules[file.target] = module
                 }
-                guard let tracked = Git.Path(rawValue: path) else { throw .repository("Git lists a path it cannot hold: \(path)") }
                 generated.append(.init(path: tracked, current: current, wanted: try contents(of: file, from: module)))
             }
             return generated
@@ -146,12 +147,15 @@
             } catch {
                 throw .process("cannot \(step): \(program) did not start: \(error)")
             }
-            let printed = Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self)
+            let printed = Self.text(output.stdout)
             guard output.status == .exited(code: 0) else {
-                let said = Swift.String(decoding: output.stderr ?? [], as: Swift.UTF8.self)
-                throw .process("cannot \(step):\n\(printed)\(said)")
+                throw .process("cannot \(step):\n\(printed)\(Self.text(output.stderr))")
             }
             return printed
+        }
+
+        private static func text(_ bytes: [Swift.UInt8]?) -> Swift.String {
+            Swift.String(decoding: [bytes].compactMap { $0 }.joined(), as: Swift.UTF8.self)
         }
     }
 #endif

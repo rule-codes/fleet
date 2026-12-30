@@ -224,4 +224,31 @@
             #expect(Self.repaired("let a = Cardinal(2)\nlet b = Ordinal(0)\nlet c = Cardinal(count: 0)\n") == nil)
         }
     }
+
+    extension `Lint.Rule Tests`.`zero or one literal Tests` {
+        @Test
+        func `a call of what has no name makes no count`() {
+            let source = """
+                let a = { Cardinal }()(1)
+                let b = Cardinal(1)
+                let c = Kit.Cardinal(0)
+                let d = Cardinal.init(1)
+                let e = Cardinal(2)
+                """
+            let observation = Lint.Rule.`zero or one literal`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [2, 3, 4])
+        }
+    }
+
+    extension `Lint.Rule Tests`.`zero or one literal Tests` {
+        @Test
+        func `the package that declares the count keeps its own calls`() {
+            let source = Lint.Source.parsed(from: "struct Cardinal { static let zero = Cardinal(0) }", types: ["Cardinal"])
+            #expect(Lint.Rule.`zero or one literal`.observe(source, .warning).findings.isEmpty)
+            guard case .unchanged = Lint.Rule.`zero or one literal`.repair(source) else {
+                Issue.record("its own call is rewritten")
+                return
+            }
+        }
+    }
 #endif

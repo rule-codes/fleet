@@ -197,4 +197,30 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`optionset shell pattern Tests` {
+        @Test
+        func `a member is flagged by each way it can make itself from a raw value`() {
+            let source = """
+                struct A: Sendable, OptionSet { static let a = Self(rawValue: 1) }
+                struct B: Swift.OptionSet { static let a = B(rawValue: 1) }
+                struct C: Kit.OptionSet { static let a = Self(rawValue: 1) }
+                struct D: OptionSet { let a = Self(rawValue: 1) }
+                struct E: OptionSet { public static let a = Self.init(rawValue: 1) }
+                struct F: OptionSet { static let a: Self = .init(rawValue: 1) }
+                struct G: OptionSet { static let a = G.init(rawValue: 1) }
+                struct H: OptionSet { static let a = Kit.H.init(rawValue: 1) }
+                struct I: OptionSet { static let a = Other(rawValue: 1) }
+                struct J: OptionSet { static let a: J }
+                struct K: OptionSet { static let a = 1 }
+                struct L: OptionSet { static let a = Self(value: 1) }
+                struct M: OptionSet { static let a = Self.make(rawValue: 1) }
+                struct N: OptionSet { static let a = { Self }()(rawValue: 1) }
+                struct O: OptionSet { static let a = Other.init(rawValue: 1); func f() {} }
+                struct P { static let a = Self(rawValue: 1) }
+                """
+            let observation = Lint.Rule.`optionset shell pattern`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 2, 5, 6, 7])
+        }
+    }
 #endif

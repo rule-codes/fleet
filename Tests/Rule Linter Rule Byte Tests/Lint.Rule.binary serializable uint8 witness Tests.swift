@@ -249,4 +249,42 @@
             #expect(result.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`binary serializable uint8 witness Tests` {
+        @Test
+        func `a witness is flagged only in an extension of the protocol and with the octet as its element`() {
+            let source = """
+                extension A: Sendable, Binary.Serializable { static func serialize<Buffer: C>(into: Buffer) where Buffer: D, Buffer.Element == UInt8 {} }
+                extension Binary.Serializable { static func parse<Source: C>(_ s: Source) where Source.Element == Swift.UInt8 {} }
+                extension RFC.Binary.Parseable { init<Bytes: C>(_ b: Bytes) where Bytes.Element == UInt8 {} }
+                extension A: Serializable { static func parse<Source: C>(_ s: Source) where Source.Element == UInt8 {} }
+                extension Other.Serializable { static func parse<Source: C>(_ s: Source) where Source.Element == UInt8 {} }
+                extension [Int].Serializable { static func parse<Source: C>(_ s: Source) where Source.Element == UInt8 {} }
+                extension Binary.Serializable { static func parse<Source: C>(_ s: Source) where Element == UInt8 {} }
+                extension Binary.Serializable { static func parse<Source: C>(_ s: Source) where Source.Index == UInt8 {} }
+                extension Binary.Serializable { static func parse<Other: C>(_ s: Other) where Other.Element == UInt8 {} }
+                extension Binary.Serializable { static func parse<Source: C>(_ s: Source) where Source.Element == Byte {} }
+                extension Binary.Serializable { @_disfavoredOverload static func parse<Source: C>(_ s: Source) where Source.Element == UInt8 {} }
+                extension Binary.Serializable { @Kit.Marked @inlinable static func parse<Source: C>(_ s: Source) where Source.Element == UInt8 {} }
+                extension Binary.Serializable { static func other<Source: C>(_ s: Source) where Source.Element == UInt8 {} }
+                extension Binary.Codable { static func parse<Source: C>(_ s: Source) where Source.Element == UInt8 {} }
+                """
+            let observation = Lint.Rule.`binary serializable uint8 witness`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 2, 12])
+        }
+
+        @Test
+        func `an attribute behind a condition does not mark a witness`() {
+            let source = """
+                extension Binary.Serializable {
+                    #if A
+                    @_disfavoredOverload
+                    #endif
+                    static func parse<Source: C>(_ s: Source) where Source.Element == UInt8 {}
+                }
+                """
+            let observation = Lint.Rule.`binary serializable uint8 witness`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [5])
+        }
+    }
 #endif

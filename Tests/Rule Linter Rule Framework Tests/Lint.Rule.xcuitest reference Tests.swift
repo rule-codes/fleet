@@ -96,4 +96,34 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`xcuitest reference Tests` {
+        @Test
+        func `only the target that follows the last folder of tests counts`() {
+            let source = """
+                import XCTest
+                let a = XCUIApplication()
+                """
+            let observation = Lint.Rule.`xcuitest reference`.observe(Lint.Source.parsed(from: source, file: "Tests/Kit UI Tests/A.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 2])
+        }
+
+        @Test
+        func `a file directly in the tests is in no target`() {
+            let source = """
+                let a = XCUIApplication()
+                """
+            let observation = Lint.Rule.`xcuitest reference`.observe(Lint.Source.parsed(from: source, file: "Kit UI Tests/Tests"), .warning)
+            #expect(observation.findings.map(\.location.line) == [])
+        }
+
+        @Test
+        func `a file outside the tests is in no target of tests`() {
+            let source = """
+                let a = XCUIApplication()
+                """
+            let observation = Lint.Rule.`xcuitest reference`.observe(Lint.Source.parsed(from: source, file: "Sources/Kit UI Tests/A.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [])
+        }
+    }
 #endif

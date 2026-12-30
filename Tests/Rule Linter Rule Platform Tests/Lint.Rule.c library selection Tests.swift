@@ -1,5 +1,6 @@
 #if Command
     import Lint
+    import Lint_Rule
     import Lint_Place
     import Lint_Rule_Test_Support
     import Fleet
@@ -145,6 +146,93 @@
                 """
             #expect(`Lint.Rule Tests`.`c library selection Tests`.observation(source).findings.isEmpty)
             #expect(`Lint.Rule Tests`.`c library selection Tests`.observation("#if os(Linux)\n\(source)\n#endif").findings.count == 1)
+        }
+    }
+
+    extension `Lint.Rule Tests`.`c library selection Tests` {
+        static func proposal(_ source: Swift::String, layer: Fleet.Repository.Layer? = .system) -> Lint.Rule.Repair.Proposal {
+            Lint.Rule.`c library selection`(in: Fleet.Repository.Standing(layer: layer))
+                .repair(Lint.Source.parsed(from: source, file: "Sources/Linux Kernel/Descriptor.swift"))
+        }
+
+        static let selection = "#if canImport(Glibc)\nimport Glibc\n#elseif canImport(Musl)\nimport Musl\n#endif"
+
+        @Test
+        func `the repair is only for a platform package with a selection, and needs the library`() {
+            guard case .unchanged = Self.proposal(Self.selection, layer: nil) else {
+                Issue.record("another package is left")
+                return
+            }
+            guard case .unchanged = Self.proposal("import Glibc") else {
+                Issue.record("no selection is left")
+                return
+            }
+            guard case .refused = Self.proposal(Self.selection) else {
+                Issue.record("a target without the library is refused")
+                return
+            }
+        }
+
+        @Test
+        func `a branch for another system, or one that does not refuse, is no selection`() {
+            let branches = "#if canImport(Glibc)\nimport Glibc\n#elseif canImport(Musl)\nimport Musl\n"
+            #expect(Self.observation(branches + "#else\n#error(\"none\")\n#endif").findings.count == 1)
+            #expect(Self.observation(branches + "#else\n#warning(\"none\")\n#endif").findings.isEmpty)
+            #expect(Self.observation(branches + "#else\nimport Kit\n#endif").findings.isEmpty)
+            #expect(Self.observation(branches + "#else\n#error(\"none\")\nimport Kit\n#endif").findings.isEmpty)
+            #expect(Self.observation(branches + "#elseif os(Linux)\nimport Kit\n#endif").findings.isEmpty)
+            #expect(Self.observation("#if canImport(Glibc)\n@_exported import Glibc\n#elseif canImport(Musl)\n@_exported import Musl\n#endif").findings.isEmpty)
+        }
+
+        @Test
+        func `a selection among members is found, and rewritten where the library is imported`() {
+            let source = "import L\nstruct A {\n#if canImport(Darwin)\nvar a: Darwin.b\n#elseif canImport(Glibc)\nvar a: Glibc.b\n#elseif canImport(Musl)\nvar a: Musl.b\n#endif\n}\n"
+            #expect(Self.observation(source).findings.count == 1)
+            #expect(`Platform C Library Selection`.repaired(Parser.parse(source: source), library: "L") == "import L\nstruct A {\nvar a: L.b\n}\n")
+        }
+
+        @Test
+        func `a selection inside another goes with it, and the text between two stays`() {
+            let inner = "#if canImport(Darwin)\nimport Darwin\n#elseif canImport(Bionic)\nimport Bionic\n#endif"
+            let source = "import L\n#if os(Linux)\n#if canImport(Glibc)\n\(inner)\n#elseif canImport(Musl)\n\(inner)\n#endif\n#endif\nlet é = 1\n\(Self.selection)\nlet b = 2\n"
+            #expect(Self.observation(source).findings.count == 4)
+            #expect(
+                `Platform C Library Selection`.repaired(Parser.parse(source: source), library: "L")
+                    == "import L\n#if os(Linux)\n\(inner)\n#endif\nlet é = 1\n\nlet b = 2\n"
+            )
+        }
+
+        @Test
+        func `a file outside every target has no library`() {
+            let graph = Manifest.Graph(tree: Parser.parse(source: "let package = Package(name: \"a\", targets: [.target(name: \"A\")])"))
+            #expect(`Platform C Library Selection`.library(at: Path::Path(stringLiteral: "Sources/B/B.swift"), in: graph) == nil)
+        }
+
+        @Test
+        func `the repair takes the library of the target from its manifest, and is refused where the file does not import it`() throws {
+            let manifest = "let package = Package(name: \"a\", targets: [.target(name: \"A\", dependencies: [.target(name: \"B C Library\")]), .target(name: \"B C Library\")])"
+            let call = "func a() {\n#if canImport(Darwin)\nDarwin.b()\n#elseif canImport(Glibc)\nGlibc.b()\n#elseif canImport(Musl)\nMusl.b()\n#endif\n}\n"
+            let fixture = try Lint.Source.Fixture(files: ["Package.swift": manifest])
+            let rule = Lint.Rule.`c library selection`(in: Fleet.Repository.Standing(layer: .system))
+            func repair(_ source: Swift::String) -> Lint.Rule.Repair.Proposal {
+                rule.repair(
+                    Lint.Source.parsed(
+                        from: source,
+                        file: Lint.Source.Name(fixture.root + "/Sources/A/A.swift"),
+                        path: Path::Path(stringLiteral: "Sources/A/A.swift")
+                    )
+                )
+            }
+            guard case .edits(let edits) = repair(Self.selection), case .rewrite(_, let contents) = edits.first else {
+                Issue.record("a target with the library is repaired")
+                return
+            }
+            #expect(contents == "import B_C_Library")
+            guard case .refused(.other(let code, _)) = repair(call) else {
+                Issue.record("a file without the import is refused")
+                return
+            }
+            #expect(code == "c-library-import")
         }
     }
 #endif

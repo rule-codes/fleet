@@ -50,7 +50,7 @@
     }
 
     private func xctestImportIsXCTestModule(_ pathText: Swift::String) -> Swift::Bool {
-        let firstComponent = pathText.split(separator: ".").first.map(Swift::String.init) ?? pathText
+        let firstComponent = pathText.prefix { $0 != "." }
         return firstComponent == "XCTest"
     }
 
@@ -146,9 +146,7 @@
     private func frameworkXCUITestIsUITestTarget(_ file: Path::Path) -> Swift::Bool {
         let filePath = file.portable
         let components = filePath.split(whereSeparator: { $0 == "/" || $0 == "\\" })
-        guard let tests = components.lastIndex(of: "Tests") else { return false }
-        let target = components.index(after: tests)
-        guard target < components.endIndex else { return false }
-        return components[target].hasSuffix(" UI Tests")
+        let below = components.reversed().prefix { $0 != "Tests" }
+        return below.count < components.count && below.last?.hasSuffix(" UI Tests") == true
     }
 #endif

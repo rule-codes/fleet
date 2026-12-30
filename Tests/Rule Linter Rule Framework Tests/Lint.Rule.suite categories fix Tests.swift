@@ -264,4 +264,29 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`suite categories fix Tests` {
+        @Test
+        func `a suite that holds a missing name in any form, or a test, is left`() {
+            for member in [
+                "typealias Unit = Int", "func Unit() {}", "var Unit = 1", "enum Unit {}", "case Unit", "@Test func a() {}", "@Testing.Test func a() {}",
+                "#if A\nvar a = 1\n#endif",
+            ] {
+                Self.declines("@Suite struct Kit {\n\(member)\n}")
+            }
+        }
+
+        @Test
+        func `a suite with members of other names gets what is missing`() {
+            for member in ["typealias A = Int", "func a() {}", "var (Unit, b) = (1, 2)", "case a", "@inlinable func a() {}", "init() {}", "#if A\n@Test\n#endif\nfunc a() {}"] {
+                Self.roundTrips("@Suite struct Kit {\n\(member)\n}")
+            }
+        }
+
+        @Test
+        func `only a suite at the top that lacks a name is rewritten`() {
+            #expect(Self.fixed("struct Kit {}\nenum Outer { @Suite struct Inner {} }\n") == nil)
+            #expect(Self.fixed("@Suite struct Kit { @Suite struct Unit {}; @Suite struct `Edge Case` {}; @Suite struct Integration {} }\n") == nil)
+        }
+    }
 #endif

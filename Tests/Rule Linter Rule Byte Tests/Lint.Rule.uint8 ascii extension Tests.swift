@@ -160,4 +160,31 @@
             #expect(result.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`uint8 ascii extension Tests` {
+        @Test
+        func `a namespace of ASCII on the octet is flagged in each form it can have`() {
+            let source = """
+                extension UInt8.ASCII {}
+                extension Swift.UInt8.ASCII {}
+                extension Kit.UInt8.ASCII {}
+                extension Kit.Swift.UInt8.ASCII {}
+                extension Swift.Int.ASCII {}
+                extension Int.ASCII {}
+                extension [Int].ASCII {}
+                extension UInt8.Other {}
+                extension UInt8 { func ascii() {} }
+                extension UInt8 { typealias ASCII = Int }
+                extension UInt8 { enum ASCII {} }
+                extension UInt8 { typealias Other = Int; func other() {}; enum Else {}; static var (ascii, b) = (1, 2); init(a: Int) {} }
+                extension Swift.UInt8 { static var ascii: Int { 1 } }
+                extension Kit.UInt8 { static var ascii: Int { 1 } }
+                extension Kit.Swift.UInt8 { static var ascii: Int { 1 } }
+                extension Swift.Int { static var ascii: Int { 1 } }
+                extension [UInt8] { static var ascii: Int { 1 } }
+                """
+            let observation = Lint.Rule.`uint8 ascii extension`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 2, 9, 10, 11, 13])
+        }
+    }
 #endif

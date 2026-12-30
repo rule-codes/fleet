@@ -111,4 +111,14 @@
             #expect(`Lint.Rule Tests`.`platform namespace Tests`.findings(in: "let a = POSIX.Kernel.self", file: "Package.swift").isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`platform namespace Tests` {
+        @Test
+        func `a manifest is not judged, also one for a toolchain, and a file that is named alike is`() {
+            let source = "let a = Linux.Kernel.open"
+            #expect(Self.findings(in: source, file: "Package.swift").isEmpty)
+            #expect(Self.findings(in: source, file: "Package@swift-6.0.swift").isEmpty)
+            #expect(Self.findings(in: source, file: "Sources/Kit/Package@swift.swift").count == 1)
+        }
+    }
 #endif

@@ -242,4 +242,29 @@
             #expect(output?.contains("Swift.Error") == false)
         }
     }
+
+    extension `Lint.Rule Tests`.`swift protocol qualification fix Tests` {
+        @Test
+        func `the name is qualified in each form of its type`() {
+            let cases = [
+                "struct A: @unchecked Sequence {}": "struct A: @unchecked Swift.Sequence {}",
+                "func b<T: Sequence?>(_ x: T) {}": "func b<T: Swift.Sequence?>(_ x: T) {}",
+                "func c<T: Sequence!>(_ x: T) {}": "func c<T: Swift.Sequence!>(_ x: T) {}",
+                "func d<T: some Sequence>(_ x: T) {}": "func d<T: some Swift.Sequence>(_ x: T) {}",
+                "func e(_ x: any Sequence<Int> & Kit & Error) {}": "func e(_ x: any Swift.Sequence<Int> & Kit & Swift.Error) {}",
+                "func f<T>(_ x: T) where T: Collection {}": "func f<T>(_ x: T) where T: Swift.Collection {}",
+            ]
+            for (source, fixed) in cases { #expect(Self.fixed(source) == fixed) }
+        }
+
+        @Test
+        func `a type without the name is left in each form`() {
+            for source in [
+                "struct A: @unchecked Kit {}", "func b<T: Kit?>(_ x: T) {}", "func c<T: Kit!>(_ x: T) {}", "func d<T: some Kit>(_ x: T) {}",
+                "func e(_ x: any Kit & Other) {}", "func f<T>(_ x: T) where T: Kit {}", "func g<T>(_ x: T) {}", "extension Array where Element: Error {}",
+            ] {
+                #expect(Self.fixed(source) == nil, "\(source)")
+            }
+        }
+    }
 #endif

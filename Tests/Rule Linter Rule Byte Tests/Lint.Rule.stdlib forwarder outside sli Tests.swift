@@ -331,4 +331,106 @@
             #expect(result.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`stdlib forwarder outside sli Tests` {
+        @Test
+        func `a forwarder is found behind each type that can hold the octet`() {
+            let source = """
+                extension Array {
+                    @_disfavoredOverload func a(_ x: Swift.UInt8) {}
+                    @_disfavoredOverload func b(_ x: Kit.Box<UInt8>) {}
+                    @_disfavoredOverload func c(_ x: Kit.Box<Int>) {}
+                    @_disfavoredOverload func d(_ x: [Int: UInt8]) {}
+                    @_disfavoredOverload func e(_ x: [UInt8: Int]) {}
+                    @_disfavoredOverload func f(_ x: UInt8!) {}
+                    @_disfavoredOverload func g(_ x: inout UInt8) {}
+                    @_disfavoredOverload func h(_ x: UInt8?) {}
+                    @_disfavoredOverload func i(_ x: some Sequence<UInt8>) {}
+                    @_disfavoredOverload func j(_ x: (Int, UInt8)) {}
+                    @_disfavoredOverload func k(_ x: (Int, Int)) {}
+                    @_disfavoredOverload func l(_ x: (UInt8) -> Int) {}
+                    @_disfavoredOverload func m(_ x: (Int) -> UInt8) {}
+                    @_disfavoredOverload func n(_ x: Int.Type) {}
+                    @_disfavoredOverload func o() -> UInt8 { 0 }
+                    @_disfavoredOverload func p<T>(_ x: T) where T == UInt8 {}
+                    @_disfavoredOverload func q<T>(_ x: T) where UInt8 == T {}
+                    @_disfavoredOverload func r<T>(_ x: T) where T: C, T == Int {}
+                    @_disfavoredOverload init<T>(_ x: T) where T == UInt8 {}
+                    @_disfavoredOverload init<T>(_ x: T) where T == Int {}
+                    @_disfavoredOverload init(_ x: Int) {}
+                    @inlinable @_disfavoredOverload func s(_ x: Box<Int, UInt8>) {}
+                    @inlinable func t(_ x: UInt8) {}
+                    @_disfavoredOverload func u() {}
+                    @_disfavoredOverload func v() -> Int { 0 }
+                }
+                """
+            let observation = Lint.Rule.`stdlib forwarder outside sli`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [2, 3, 5, 6, 7, 8, 9, 10, 11, 13, 14, 16, 17, 18, 20, 23])
+        }
+
+        @Test
+        func `only an extension of a standard type is a place for a forwarder`() {
+            let source = """
+                extension Swift.Array { @_disfavoredOverload func a(_ x: UInt8) {} }
+                extension Kit.Array { @_disfavoredOverload func a(_ x: UInt8) {} }
+                extension Kit.Swift.Array { @_disfavoredOverload func a(_ x: UInt8) {} }
+                extension [Int] { @_disfavoredOverload func a(_ x: UInt8) {} }
+                extension Kite { @_disfavoredOverload func a(_ x: UInt8) {} }
+                extension Array<Int> { @_disfavoredOverload func a(_ x: UInt8) {} }
+                extension Array<Swift.Int> { @_disfavoredOverload func a(_ x: UInt8) {} }
+                extension Array<Kit.Int> { @_disfavoredOverload func a(_ x: UInt8) {} }
+                extension Array<Kite> { @_disfavoredOverload func a(_ x: UInt8) {} }
+                extension Array<(Int, Int)> { @_disfavoredOverload func a(_ x: UInt8) {} }
+                extension Array<Array<UInt8>> { @_disfavoredOverload func a() {} }
+                extension Array<3> { @_disfavoredOverload func a(_ x: UInt8) {} }
+                extension Array where Element == UInt8 { @_disfavoredOverload func a() {} }
+                extension Array where Element == UInt8 { @_disfavoredOverload init() {} }
+                extension Array where Element: C { @_disfavoredOverload func a() {} }
+                struct Kite { @_disfavoredOverload func a(_ x: UInt8) {} }
+                """
+            let observation = Lint.Rule.`stdlib forwarder outside sli`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 6, 7, 11, 12, 13, 14])
+        }
+
+        @Test
+        func `an attribute behind a condition marks no forwarder`() {
+            let source = """
+                extension Array {
+                    #if A
+                    @_disfavoredOverload
+                    #endif
+                    func a(_ x: UInt8) {}
+                }
+                """
+            let observation = Lint.Rule.`stdlib forwarder outside sli`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [])
+        }
+
+        @Test
+        func `the integration of the standard library may hold forwarders`() {
+            let source = """
+                extension Array { @_disfavoredOverload func a(_ x: UInt8) {} }
+                """
+            let observation = Lint.Rule.`stdlib forwarder outside sli`.observe(Lint.Source.parsed(from: source, file: "Kit/Sources/Kit Standard Library Integration/A.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [])
+        }
+
+        @Test
+        func `the target after the last folder of sources decides`() {
+            let source = """
+                extension Array { @_disfavoredOverload func a(_ x: UInt8) {} }
+                """
+            let observation = Lint.Rule.`stdlib forwarder outside sli`.observe(Lint.Source.parsed(from: source, file: "Kit Standard Library Integration/Sources/Kit/A.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1])
+        }
+
+        @Test
+        func `a folder outside the sources is no integration`() {
+            let source = """
+                extension Array { @_disfavoredOverload func a(_ x: UInt8) {} }
+                """
+            let observation = Lint.Rule.`stdlib forwarder outside sli`.observe(Lint.Source.parsed(from: source, file: "Kit Standard Library Integration/A.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1])
+        }
+    }
 #endif

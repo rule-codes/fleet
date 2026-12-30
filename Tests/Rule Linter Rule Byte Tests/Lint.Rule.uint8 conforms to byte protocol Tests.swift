@@ -111,4 +111,22 @@
             #expect(result.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`uint8 conforms to byte protocol Tests` {
+        @Test
+        func `only the protocol of the byte itself is flagged`() {
+            let source = """
+                extension UInt8: Sendable, Byte.`Protocol` {}
+                extension UInt8: Kit.Byte.`Protocol` {}
+                extension UInt8: Other.`Protocol` {}
+                extension UInt8: Kit.Other.`Protocol` {}
+                extension UInt8: [Int].`Protocol` {}
+                extension UInt8: Byte.Other {}
+                extension Int: Byte.`Protocol` {}
+                extension UInt8 {}
+                """
+            let observation = Lint.Rule.`uint8 conforms to byte protocol`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 2])
+        }
+    }
 #endif

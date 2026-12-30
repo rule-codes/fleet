@@ -177,4 +177,24 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`dead case per platform Tests` {
+        @Test
+        func `a vocabulary that is open, has one case or names no pair is not flagged`() {
+            let source = """
+                public enum A { case posix, windows; func f() {} }
+                public enum B: RawRepresentable { case posix, windows; case other(String); var a: Int { 1 } }
+                public enum C: RawRepresentable { case posix, windows; case other(Int) }
+                public enum D: RawRepresentable { case posix, windows; case other(name: String); func f() {} }
+                public enum E: String { case posix, windows }
+                public enum F { case posix }
+                public enum G { case posix, other }
+                public enum H: Sendable { case posix; case Windows }
+                enum I { case posix, windows }
+                public enum J { }
+                """
+            let observation = Lint.Rule.`dead case per platform`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 3, 4, 8])
+        }
+    }
 #endif

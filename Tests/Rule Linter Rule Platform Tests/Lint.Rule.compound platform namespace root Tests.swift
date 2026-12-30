@@ -124,4 +124,21 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`compound platform namespace root Tests` {
+        @Test
+        func `a name of a platform and a part of its kernel is compound, and another word is not`() {
+            let source = """
+                enum LinuxKernel {}
+                enum LinuxFoo {}
+                enum KqueueSet {}
+                enum Kqueue {}
+                enum Kqueues {}
+                enum KernelSet {}
+                enum Other { enum LinuxKernel {} }
+                """
+            let observation = Lint.Rule.`compound platform namespace root`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 3])
+        }
+    }
 #endif

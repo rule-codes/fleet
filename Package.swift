@@ -711,6 +711,16 @@ let package = Package(
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
             ]
         ),
+        .testTarget(
+            name: "Fleet Shader Tests",
+            dependencies: [
+                .target(name: "Fleet"),
+                .target(name: "Fleet Shader"),
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
+                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
+                .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
+            ]
+        ),
         .target(
             name: "Fleet Composition",
             dependencies: [

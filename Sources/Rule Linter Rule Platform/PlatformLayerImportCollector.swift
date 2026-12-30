@@ -126,7 +126,7 @@
             Lint.Syntax.walk(in: tree) { node in
                 if let node = node.as(ImportDeclSyntax.self) {
                     let pathText = node.path.trimmedDescription
-                    modules.insert(pathText.split(separator: ".").first.map(Swift::String.init) ?? pathText)
+                    modules.insert(Swift::String(pathText.prefix { $0 != "." }))
                     return .skipChildren
                 }
                 if let node = node.as(MemberTypeSyntax.self),
@@ -143,10 +143,5 @@
             }
             return (modules, namespaceMembers)
         }
-    }
-
-    internal func platformLayerImportForbiddenPackage(_ pathText: Swift::String) -> Swift::String? {
-        let firstComponent = pathText.split(separator: ".").first.map(Swift::String.init) ?? pathText
-        return platformLayerImportForbiddenModules[firstComponent]
     }
 #endif

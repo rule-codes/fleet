@@ -145,7 +145,7 @@
         return false
     }
 
-    private func byteTypeMentionsUInt8(_ type: TypeSyntax) -> Swift::Bool {
+    internal func byteTypeMentionsUInt8(_ type: TypeSyntax) -> Swift::Bool {
         if let identifier = type.as(IdentifierTypeSyntax.self) {
             if Lint.Syntax.Identifier.unescaped(identifier.name.text) == "UInt8" {
                 return true

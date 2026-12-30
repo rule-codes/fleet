@@ -54,21 +54,6 @@
             return lit.literal.text == "1"
         }
 
-        static func isComparisonOperator(_ text: Swift::String) -> Bool {
-            switch text {
-            case "<", "<=", "==", "!=", ">=", ">": return true
-            default: return false
-            }
-        }
-
-        static func isPlusOne(_ expr: ExprSyntax) -> Bool {
-            guard let infix = expr.as(InfixOperatorExprSyntax.self),
-                let binOp = infix.operator.as(BinaryOperatorExprSyntax.self),
-                binOp.operator.text == "+"
-            else { return false }
-            return isLiteralOne(infix.leftOperand) || isLiteralOne(infix.rightOperand)
-        }
-
         static func isIndexPlusOne(_ expr: ExprSyntax) -> Bool {
             guard let infix = expr.as(InfixOperatorExprSyntax.self),
                 let binOp = infix.operator.as(BinaryOperatorExprSyntax.self),

@@ -298,4 +298,23 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`count minus one Tests` {
+        @Test
+        func `the sum beside a count is one step past an index, and an operator without a rank is passed over`() {
+            let source = """
+                let a = i + 2 == x.count
+                let b = 1 + i == x.count
+                let c = x.count != i + 1
+                let d = i ~~~ j - x.count
+                let e = i + 1 == x.size
+                let f = 1 + 1 == x.count
+                let g = (x.count) - 1
+                let h = x.count - 2
+                let i = i - 1 == x.count
+                """
+            let observation = Lint.Rule.`count minus one`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [2, 3, 7])
+        }
+    }
 #endif

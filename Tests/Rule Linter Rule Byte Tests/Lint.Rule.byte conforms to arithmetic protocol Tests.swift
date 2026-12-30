@@ -156,4 +156,24 @@
             #expect(result.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`byte conforms to arithmetic protocol Tests` {
+        @Test
+        func `the byte is flagged under its own name and its namespace, for an arithmetic protocol under any module`() {
+            let source = """
+                extension Byte: Swift.Numeric {}
+                extension Byte.Byte: Numeric {}
+                extension Byte.Other: Numeric {}
+                extension Kit.Byte: Numeric {}
+                extension A.B.Byte: Numeric {}
+                extension [Byte]: Numeric {}
+                extension Byte: Swift.Sendable, Sendable, [Int].Numeric, (A & B) {}
+                extension Byte {}
+                struct Byte: Strideable {}
+                struct Bit: Strideable {}
+                """
+            let observation = Lint.Rule.`byte conforms to arithmetic protocol`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 2, 7, 9])
+        }
+    }
 #endif

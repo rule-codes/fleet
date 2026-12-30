@@ -147,4 +147,20 @@
             #expect(`Lint.Rule Tests`.`xctest import Tests`.findingsInFork(in: "import XCTest").count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`xctest import Tests` {
+        @Test
+        func `a module under the test library and a disabled rule are flagged`() {
+            let source = """
+                import XCTest.Something
+                import XCTestSupport
+                let a = 1 // swiftlint:disable no_xctest_import
+                let b = 1 // swiftlint:enable no_xctest_import
+                let c = 1 // swiftlint:disable:next no_xctest_import
+                let d = 1 // swiftlint:disable other
+                """
+            let observation = Lint.Rule.`xctest import`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 3, 5])
+        }
+    }
 #endif

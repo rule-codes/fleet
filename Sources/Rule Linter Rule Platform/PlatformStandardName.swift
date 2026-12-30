@@ -30,7 +30,6 @@
         ) -> Swift::Bool {
             let name = token.text
             guard platformIsCName(name), !platformStandardNames.contains(name) else { return false }
-            guard token.nextToken(viewMode: .sourceAccurate)?.text != "::" else { return false }
             guard !shims.contains(where: { name.hasPrefix($0) }) else { return false }
             return !platformSourced(node)
         }

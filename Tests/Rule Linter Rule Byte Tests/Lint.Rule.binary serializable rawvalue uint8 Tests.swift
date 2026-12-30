@@ -121,4 +121,28 @@
             #expect(result.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`binary serializable rawvalue uint8 Tests` {
+        @Test
+        func `a raw value is flagged only where its written type is the octet`() {
+            let source = """
+                struct A: Binary.Serializable { let rawValue: UInt8 }
+                struct B: RFC.Binary.Parseable { let rawValue: Swift.UInt8 }
+                struct C: Binary.Serializable { let rawValue: Other.UInt8 }
+                struct D: Binary.Serializable { let rawValue: Swift.Int }
+                struct E: Binary.Serializable { let rawValue: Kit.Swift.UInt8 }
+                struct F: Binary.Serializable { let rawValue: [UInt8]; func f() {} }
+                struct G: Serializable { let rawValue: UInt8 }
+                struct H: Binary.Codable { let rawValue: UInt8 }
+                struct I: Other.Serializable, [Int].Serializable { let rawValue: UInt8 }
+                struct J { let rawValue: UInt8 }
+                extension [J]: Binary.Serializable {}
+                struct K { let rawValue: UInt8 }
+                extension K: Binary.Serializable {}
+                struct L: Kit.Other.Serializable { let rawValue: UInt8 }
+                """
+            let observation = Lint.Rule.`binary serializable rawvalue uint8`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 2, 12])
+        }
+    }
 #endif

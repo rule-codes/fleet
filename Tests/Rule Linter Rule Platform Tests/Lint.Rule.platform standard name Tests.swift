@@ -87,4 +87,14 @@
             #expect(`Lint.Rule Tests`.`platform standard name Tests`.findings(in: "import ISO_9945_Shims").isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`platform standard name Tests` {
+        @Test
+        func `a name of a module, a shim and one that starts with an underscore is not read`() {
+            #expect(Self.findings(in: "let a = my_module::value").isEmpty)
+            #expect(Self.findings(in: "let a = swift_retain\nlet b = iso9945_open").isEmpty)
+            #expect(Self.findings(in: "let a = _my_name").isEmpty)
+            #expect(Self.findings(in: "let a = my_name\nlet b: MY_TYPE2").map(\.location.line) == [1, 2])
+        }
+    }
 #endif

@@ -48,4 +48,30 @@
             #expect(`Lint.Rule Tests`.`xctest case Tests`.findings(in: source).isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`xctest case Tests` {
+        @Test
+        func `a case is flagged under its own name and that of its module`() {
+            let source = """
+                class A: XCTestCase {}
+                class B: XCTest.XCTestCase {}
+                class C: Kit.XCTestCase {}
+                class D: XCTest.Other {}
+                class E: [Int] {}
+                class F: Other, XCTestCase {}
+                class G {}
+                """
+            let observation = Lint.Rule.`xctest case`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1, 2, 6])
+        }
+
+        @Test
+        func `a fork is told of its cases too`() {
+            let source = """
+                class A: XCTestCase {}
+                """
+            let observation = Lint.Rule.`xctest case in fork`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
+            #expect(observation.findings.map(\.location.line) == [1])
+        }
+    }
 #endif

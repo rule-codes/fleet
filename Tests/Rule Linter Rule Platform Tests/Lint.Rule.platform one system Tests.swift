@@ -128,4 +128,60 @@
             #expect(`Lint.Rule Tests`.`platform one system Tests`.findings(in: source, file: "Tests/ISO 9945 Tests/Helper.swift").isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`platform one system Tests` {
+        @Test
+        func `each kind of declaration on one system is named`() {
+            let source = """
+                #if os(Linux)
+                import Glibc
+                public func a(b: Int, _ c: Int) {}
+                public var d: Int, e: Int
+                public typealias F = Int
+                public struct G { init() {} }
+                public enum H {}
+                public class I {}
+                public protocol J {}
+                extension K {
+                    public init(l: Int) {}
+                    public init?(m: Int) {}
+                    public subscript(n: Int) -> Int { 0 }
+                    private func o() {}
+                    fileprivate func p() {}
+                    internal func q() {}
+                    package func r() {}
+                    func s() {}
+                }
+                #endif
+                """
+            let findings = Self.findings(in: source)
+            #expect(findings.map(\.location.line) == [3, 4, 5, 6, 7, 8, 11, 12, 13])
+            for (finding, name) in zip(findings, ["`a(b:_:)`", "`d, e`", "`F`", "`G`", "`H`", "`I`", "`init(l:)`", "`init?(m:)`", "`subscript(n:)`"]) {
+                #expect(finding.message.contains(name), "\(finding.message)")
+            }
+        }
+
+        @Test
+        func `a case, a member and a declaration with its source are read, and a condition of no one system is not`() {
+            #expect(Self.findings(in: "public enum A {\n#if os(Linux)\ncase b, c\npublic static var d: Int { 1 }\n#endif\n}").map(\.location.line) == [4])
+            #expect(Self.findings(in: "#if os(Kite)\npublic func a() {}\n#elseif !os(Linux)\npublic func b() {}\n#elseif os(Linux) || os(Windows)\npublic func c() {}\n#endif").isEmpty)
+            #expect(Self.findings(in: "#if os(Linux)\n/// told\n// SOURCE: a page\npublic func a() {}\n#endif").isEmpty)
+            #expect(Self.findings(in: "#if os(Linux)\n// told\n// SOURCE:\npublic func a() {}\n#endif").count == 1)
+            #expect(Self.findings(in: "#if os(Linux)\n/* told */ public func a() {}\n#endif").count == 1)
+            #expect(Self.findings(in: "#if os(Linux)\npublic func a() {}\n#else\npublic func a() {}\n#endif").isEmpty)
+            #expect(Self.findings(in: "switch x {\n#if os(Linux)\ncase 1: break\n#endif\ndefault: break\n}").isEmpty)
+        }
+
+        @Test
+        func `only the sources of a library are judged`() {
+            let source = "#if os(Linux)\npublic func a() {}\n#endif"
+            #expect(Self.findings(in: source, file: "Package.swift").isEmpty)
+            #expect(Self.findings(in: source, file: "Package@swift-6.0.swift").isEmpty)
+            #expect(Self.findings(in: source, file: "Tests/Kit Tests/A.swift").isEmpty)
+            #expect(Self.findings(in: source, file: "Experiments/Kit/A.swift").isEmpty)
+            #expect(Self.findings(in: source, file: "Examples/Kit/A.swift").isEmpty)
+            #expect(Self.findings(in: source, file: ".build/Kit/A.swift").isEmpty)
+            #expect(Self.findings(in: source, file: "Sources/Kit/Package@swift.swift").count == 1)
+        }
+    }
 #endif

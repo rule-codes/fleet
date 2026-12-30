@@ -164,13 +164,6 @@
         }
     }
 
-    extension Naming {
-        @inlinable
-        package static func isBackticked(_ token: TokenSyntax) -> Swift::Bool {
-            token.trimmedDescription.hasPrefix("`")
-        }
-    }
-
     internal func namingIsShorthandGetterAccessorBlock(_ node: Syntax) -> Swift::Bool {
         node.as(AccessorBlockSyntax.self)?.accessors.is(CodeBlockItemListSyntax.self) == true
     }

@@ -352,16 +352,16 @@
         }
 
         private func isInsidePropertyWrapper(_ node: Syntax) -> Swift::Bool {
-            node.parent.map { candidate in
-                if let decl = candidate.as(ExtensionDeclSyntax.self) {
-                    let name = decl.extendedType.trimmedDescription.split(separator: ".").suffix(1).joined()
-                    return Lint.Syntax.collect(DeclSyntax.self, in: candidate.root).contains { declaration in
-                        Lint.Scope.Declaration.nominal(declaration).map { $0.name.text == name && namingCompoundIsPropertyWrapper($0) } == true
-                    }
+            let holder = node.ancestorOrSelf { ancestor in
+                ancestor.is(ExtensionDeclSyntax.self) || Lint.Scope.Declaration.type(ancestor) != nil ? ancestor : nil
+            }
+            if let decl = holder?.as(ExtensionDeclSyntax.self) {
+                let name = decl.extendedType.trimmedDescription.split(separator: ".").suffix(1).joined()
+                return Lint.Syntax.collect(DeclSyntax.self, in: decl.root).contains { declaration in
+                    Lint.Scope.Declaration.nominal(declaration).map { $0.name.text == name && namingCompoundIsPropertyWrapper($0) } == true
                 }
-                if let type = Lint.Scope.Declaration.type(candidate) { return namingCompoundIsPropertyWrapper(type) }
-                return isInsidePropertyWrapper(candidate)
-            } == true
+            }
+            return holder.flatMap { Lint.Scope.Declaration.type($0) }.map { namingCompoundIsPropertyWrapper($0) } == true
         }
 
         private func conformsToStandard(_ node: Syntax) -> Swift::Bool {

@@ -168,7 +168,6 @@
             let syntax = Syntax(declaration)
             guard !named.modifiers.contains(where: { $0.name.tokenKind == .keyword(.package) }),
                 !Naming.hasFileprivateOrPrivateEffective(syntax, modifiers: named.modifiers),
-                !Naming.isBackticked(named.name),
                 named.name.text != "CodingKeys",
                 !isLocal(syntax),
                 namingWordIsCompound(named.name.text, words: words)

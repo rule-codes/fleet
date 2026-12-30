@@ -104,6 +104,12 @@
                 public func label(language: String) -> GraphQL.Choice<Shop.Item, String> {
                     .init("label", [.init("language", language)])
                 }
+                public func related<Value>(
+                    after cursor: String? = nil,
+                    _ choose: (GraphQL.Fields<Shop.Item>) -> GraphQL.Choice<Shop.Item, Value>
+                ) -> GraphQL.Choice<Shop.Item, Value> {
+                    .init("related", [.init("after", cursor)], choosing: choose(.init())) { $0 }
+                }
                 public func on<Value>(
                     _: Shop.Item.Type,
                     _ choose: (GraphQL.Fields<Shop.Item>) -> GraphQL.Choice<Shop.Item, Value>
@@ -154,6 +160,13 @@
             #expect(try #require(item.forwarded).contains("choosing: Self."))
             #expect(try #require(item.forwarded).hasSuffix("{ $0.optional } }"))
             #expect(item.allowed == 1)
+        }
+
+        @Test
+        func `a default the forwarded initializer leaves out is written with its type`() throws {
+            let plan = Self.plan(Self.graph)
+            let related = try #require(plan.calls.first { $0.declaration == "GraphQL.Fields<Shop.Item>.related(after:_:)" }, "\(plan.refusals)")
+            #expect(try #require(related.forwarded).contains("(nil as Swift.String?)"))
         }
 
         @Test

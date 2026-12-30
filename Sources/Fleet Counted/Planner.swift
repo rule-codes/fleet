@@ -539,7 +539,9 @@
                     expression += "Self.\(value)"
 
                 case .parameter(let place, let fallback):
-                    expression += [passed[place], fallback].compactMap { $0 }.prefix(1).joined()
+                    let type = forward.receiver == nil ? Fleet.Counted.qualified(rewrite(parameters[place].type)) : nil
+                    let typed = fallback.map { fallback in type.map { "(\(fallback) as \($0))" } ?? fallback }
+                    expression += [passed[place], typed].compactMap { $0 }.prefix(1).joined()
 
                 case .produced(let place):
                     let closure = parameters.enumerated().first { $0.offset == place }?.element.closure

@@ -99,6 +99,10 @@ import Testing
         let folder = try Folder()
         await #expect(processExitsWith: .success) { [path = folder.path as Swift.String] in Writer.main(["", path, "\(path)/built.swift"]) }
         #expect(folder.text("built.swift")?.contains("commit: \"\"") == true)
+        let failed = await #expect(processExitsWith: .exitCode(1), observing: [\.standardOutputContent]) { [path = folder.path as Swift.String] in
+            Writer.main(["", path, "\(path)/none/built.swift"])
+        }
+        #expect(Swift.String(decoding: try #require(failed).standardOutputContent, as: Swift.UTF8.self).hasPrefix("Fleet Commit Writer: cannot write "))
     }
 
     struct Refusal: Swift.Error {}

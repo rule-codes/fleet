@@ -10,7 +10,9 @@
                 guard node.name.text == Fleet.Counted.Suite.name else { return .skipChildren }
                 for member in node.memberBlock.members {
                     if let function = member.decl.as(FunctionDeclSyntax.self), Self.isShared(function.modifiers) {
-                        members.append("static func \(function.name.text)\(function.signature.trimmedDescription) { fatalError() }")
+                        let generic = function.genericParameterClause?.trimmedDescription ?? ""
+                        let clause = function.genericWhereClause.map { " \($0.trimmedDescription)" } ?? ""
+                        members.append("static func \(function.name.text)\(generic)\(function.signature.trimmedDescription)\(clause) { fatalError() }")
                     } else if let alias = member.decl.as(TypeAliasDeclSyntax.self), Self.isShared(alias.modifiers) {
                         members.append("typealias \(alias.name.text) \(alias.initializer.trimmedDescription)")
                     }

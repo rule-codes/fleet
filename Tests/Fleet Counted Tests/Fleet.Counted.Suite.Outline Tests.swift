@@ -14,6 +14,12 @@
             #expect(!text.contains("throwTyped"))
         }
 
+        @Test func `a generic function keeps its parameters and what they require`() {
+            #expect(Fleet.Counted.Suite.Outline.text.contains("static func apart<Value>(_ make: () -> Value) -> Value { fatalError() }"))
+            let suite = "struct Allocations { static func both<A, B>(_ a: A, _ b: B) where A: Equatable, B == Int {} }"
+            #expect(Fleet.Counted.Suite.Outline.text(of: suite).contains("static func both<A, B>(_ a: A, _ b: B) where A: Equatable, B == Int { fatalError() }"))
+        }
+
         @Test func `the settings of a target become the compiler's arguments`() {
             let settings = [
                 ".enableUpcomingFeature(\"ExistentialAny\")", ".enableExperimentalFeature(\"Lifetimes\")", ".strictMemorySafety()",

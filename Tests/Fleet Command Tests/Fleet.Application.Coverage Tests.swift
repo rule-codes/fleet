@@ -256,6 +256,15 @@
             }
 
             @Test
+            func `an error the compiler coloured is shown, and not only the last lines`() {
+                let red = "\u{1B}[1;31m"
+                let plain = "\u{1B}[0;0m"
+                let progress = (1...30).map { "[\($0) / 30] Kit" }.joined(separator: "\n")
+                let shown = Fleet.Application.Coverage.failures("/kit/Tests/T.swift:2:8: \(red)error: \(plain)no 'X'\n\(progress)")
+                #expect(shown.first == "/kit/Tests/T.swift:2:8: error: no 'X'")
+            }
+
+            @Test
             func `a package that declares no function is empty, and a generated one is not judged`() async throws {
                 let stage = try Self.stage(source: "public struct Kit {}\n", functions: nil)
                 let ended = try await Self.run(stage, exit: 0)

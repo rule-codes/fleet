@@ -68,6 +68,18 @@
 
             """
 
+        @Test(.hang) func `the compiler's errors are shown when a test does not compile`() async throws {
+            let stage = try Fleet.Application.Stage()
+            let folder = "\(stage.root)/kit"
+            try stage.write(Self.manifest, to: "kit/Package.swift")
+            try stage.write("public func once() -> Int { 1 }\n", to: "kit/Sources/Kit/Kit.swift")
+            try stage.write("import Testing\n@Test func counts() { #expect(once() == 1) }\n", to: "kit/Tests/Kit Tests/Kit Tests.swift")
+            let read = try await Fleet.Application.Coverage.exports(manifest: Self.manifest, root: folder, build: ".build")
+            #expect(read.failed != 0)
+            let shown = Fleet.Application.Coverage.failures(read.output)
+            #expect(shown.contains { $0.contains("Kit Tests.swift:2:") && $0.contains("error: cannot find 'once' in scope") }, "\(shown)")
+        }
+
         @Test(.hang) func `what many threads, an exit without handlers and a loop over a pack ran is counted, and a branch no test ran is not`() async throws {
             let stage = try Fleet.Application.Stage()
             let folder = "\(stage.root)/kit"

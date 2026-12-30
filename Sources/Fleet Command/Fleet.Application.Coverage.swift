@@ -215,8 +215,7 @@
                 Console.Output.error(
                     functions == nil ? "the tests gave no coverage record (\(ended))\n" : ending.isKilled ? "\(ended)\n" : "the tests failed (\(ended))\n"
                 )
-                let failures = Fleet.Application.Sweep.Failures.lines(output)
-                for line in failures.isEmpty ? output.split(separator: "\n").suffix(20).map(Swift.String.init) : failures { Console.Output.error(line + "\n") }
+                for line in Self.failures(output) { Console.Output.error(line + "\n") }
             }
             if json {
                 print(
@@ -272,6 +271,12 @@
             "-Xswiftc", "-Xllvm", "-Xswiftc", "-instrprof-atomic-counter-update-all",
             "-Xcc", "-fprofile-update=atomic",
         ]
+
+        static func failures(_ output: Swift.String) -> [Swift.String] {
+            let plain = Fleet::Fleet.Coverage.State.plain(output)
+            let found = Fleet.Application.Sweep.Failures.lines(plain)
+            return found.isEmpty ? plain.split(separator: "\n").suffix(20).map(Swift.String.init) : found
+        }
 
         static func exports(
             manifest: Swift.String,

@@ -33,14 +33,14 @@
                 name: "next",
                 abstract: "Say which packages need a new version, which version, and why.",
                 discussion: """
-                    A package that changed what others can use (its public interface, its traits, its lowest platform or \
+                    A package that changed what others can use (its public interface, its products, its traits, its lowest platform or \
                     its tools version) in a way that breaks them gets the next middle number, one that changed in any other way the next last \
                     number, and one whose content is that of its tag gets none. A package that takes a broken one gets the \
                     next middle number when it re-exports it or its own public interface shows a type of it, and the next \
                     last number when not, for its manifest must name the new version; and so on upward from there. From \
                     1.0.0 a break takes the next first number. One that takes several of them moves once. \
-                    What changed is census's comparison of each head with its tag (readiness, changes) and the traits of the two \
-                    manifests. What a public interface shows is read from census's interface records and the imports of the \
+                    What changed is census's comparison of each head with its tag (readiness, changes) and the products and traits \
+                    of the two manifests. What a public interface shows is read from census's interface records and the imports of the \
                     sources at the record's commit, and what a package takes from its manifest there, what a trait or a condition holds back included: a type can only show where its module is imported publicly. What cannot be decided is \
                     named with the reason, never guessed. --break and --change ask what would move if the packages they \
                     name broke, or changed without a break, and everything else stayed as it is, each package at --version or at its \
@@ -207,6 +207,9 @@
         }
 
         static func broken(_ before: Fleet::Fleet.Readme.Manifest, _ after: Fleet::Fleet.Readme.Manifest) -> Swift.String? {
+            let kept = Swift.Set(after.products.map(\.name))
+            let dropped = before.products.map(\.name).filter { !kept.contains($0) }
+            if !dropped.isEmpty { return "it has no product \(dropped.joined(separator: ", ")) any more" }
             let gone = before.traits.filter { !after.traits.contains($0) }
             if !gone.isEmpty { return "it has no trait \(gone.joined(separator: ", ")) any more" }
             let closed = before.enabled.filter { !after.enabled.contains($0) }

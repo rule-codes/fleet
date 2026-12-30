@@ -383,5 +383,72 @@
                 #expect(scene.calls.count { $0.hasPrefix("test ") } == 2)
             }
         }
+
+        @Test
+        func `a second placement writes only what changed and removes only what no longer belongs`() async throws {
+            let scene = try await Scene(Self.hand)
+            defer { scene.remove() }
+            await #expect(processExitsWith: .success) { [scene = scene as Scene] in
+                try scene.enter()
+                var (source, countings) = try Fleet.Application.Allocations(count: true, path: ".").gathered()
+                let tests = ".build/allocations/Tests/Kit Allocations"
+                try Fleet.Application.Allocations.place(countings, source: source, scratch: ".build/allocations")
+                try scene.write([".build/allocations/Tests/Gone Allocations/Gone.swift": "", ".build/allocations/Tests/Kit Allocations/Names.swift": ""])
+                let aged = try await Fleet.Application.Sweep.Lint.run(["find", ".build/allocations", "-type", "f", "-exec", "touch", "-d", "@1000", "{}", "+"])
+                #expect(aged.code == 0, "\(aged.err)")
+                countings[0].plan = countings[0].plan.removing(values: [], calls: Swift.Set(countings[0].plan.calls.prefix(1).map(\.test)))
+                try Fleet.Application.Allocations.place(countings, source: source, scratch: ".build/allocations")
+                func modified(_ file: Swift.String) async throws -> Swift.String {
+                    let found = try await Fleet.Application.Sweep.Lint.run(["stat", "-c", "%Y", file])
+                    return Swift.String(found.out.filter { !$0.isWhitespace })
+                }
+                #expect(try await modified("\(tests)/Kit Allocations.swift") != "1000")
+                #expect(try await modified("\(tests)/Written/Written Kit.size.swift") == "1000")
+                #expect(try await modified(".build/allocations/Package.swift") == "1000")
+                #expect(Fleet.CI.Command.text(atPath: "\(tests)/Names.swift") == nil)
+                #expect(Fleet.CI.Command.text(atPath: ".build/allocations/Tests/Gone Allocations/Gone.swift") == nil)
+            }
+        }
+
+        @Test
+        func `the repeats run only the calls whose count can still fall`() async throws {
+            let scene = try await Scene()
+            defer { scene.remove() }
+            let tests = try scene.tests()
+            let size = try #require(tests["Kit.size()"])
+            let sum = try #require(tests["Kit.sum(_:)"])
+            try scene.answer(["test": Scene.counted(size, 0) + "\n" + Scene.counted(sum, 2)])
+            await #expect(processExitsWith: .success) { [scene = scene as Scene, size = size as Swift.String, sum = sum as Swift.String] in
+                try scene.enter()
+                let command = Fleet.Application.Allocations(count: true, path: ".", repeats: 2)
+                var (source, countings) = try command.gathered()
+                _ = try await command.settled(&countings, source: &source, scratch: ".build/allocations")
+                let runs = scene.calls.filter { $0.hasPrefix("test ") }
+                #expect(runs.count == 3)
+                #expect(
+                    runs.dropFirst().allSatisfy {
+                        $0.contains("--filter") && $0.contains(Fleet.Application.Allocations.Halted.escaped(sum)) && !$0.contains(Fleet.Application.Allocations.Halted.escaped(size))
+                    },
+                    "\(runs)"
+                )
+            }
+        }
+
+        @Test
+        func `no repeat runs when no count can fall`() async throws {
+            let scene = try await Scene()
+            defer { scene.remove() }
+            let tests = try scene.tests()
+            let size = try #require(tests["Kit.size()"])
+            let sum = try #require(tests["Kit.sum(_:)"])
+            try scene.answer(["test": Scene.counted(size, 0) + "\n" + Scene.counted(sum, 0)])
+            await #expect(processExitsWith: .success) { [scene = scene as Scene] in
+                try scene.enter()
+                let command = Fleet.Application.Allocations(count: true, path: ".", repeats: 9)
+                var (source, countings) = try command.gathered()
+                _ = try await command.settled(&countings, source: &source, scratch: ".build/allocations")
+                #expect(scene.calls.count { $0.hasPrefix("test ") } == 1)
+            }
+        }
     }
 #endif

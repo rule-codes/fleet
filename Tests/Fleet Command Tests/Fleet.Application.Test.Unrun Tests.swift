@@ -1,0 +1,117 @@
+#if Command && !os(Windows)
+    import File_System
+    import Git
+    import Git_Client
+    import Process
+    import Fleet
+    import Fleet_Limits
+    import Testing
+
+    @testable import Fleet_Command
+
+    @Suite struct `Fleet.Application.Test.Unrun Tests` {
+        static let manifest = """
+            // swift-tools-version: 6.2
+            import PackageDescription
+            let package = Package(name: "kit", traits: ["Extra"], targets: [.testTarget(name: "Kit Tests")])
+            """
+
+        static let kit = """
+            import Testing
+            @Test func runs() {}
+            @Test(.enabled(if: false, "only when optimized")) func conditional() {}
+            #if Extra
+                @Test func traited() {}
+            #endif
+            #if NEVER
+                @Test
+                func never() {}
+            #endif
+            @Suite(.disabled("no database")) struct Store {
+                @Test func reads() {}
+            }
+            """
+
+        static let left = """
+            import Testing
+            @Test func outside() {}
+            """
+
+        static func git(_ arguments: [Swift.String], at directory: Swift.String) throws {
+            let output = try Process.Spawn.run(
+                .init(
+                    executable: Git.Client.installed,
+                    arguments: ["-c", "user.name=Rule Tests", "-c", "user.email=tests@example.com"] + arguments,
+                    stdout: .pipe,
+                    stderr: .pipe,
+                    directory: File.Path(directory)
+                )
+            )
+            #expect(output.status == .exited(code: 0), "git \(arguments)")
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `a changed file's tests that did not run are named, and each skipped one with its comment`() async throws {
+            let made = "/tmp/rule-test-unrun-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
+            defer { Fleet.Application.Sweep.remove(made) }
+            for directory in ["Tests/Kit Tests", "Tests/Left"] { try Fleet.Application.Compose.make("\(made)/\(directory)") }
+            let root = "\(try Fleet.Application.Rename.resolved(made))"
+            try Fleet.Application.Compose.write(Self.manifest, at: "\(root)/Package.swift")
+            try Self.git(["init", "--quiet"], at: root)
+            try Self.git(["add", "Package.swift"], at: root)
+            try Self.git(["commit", "--quiet", "--message", "package"], at: root)
+            try Self.git(["update-ref", "refs/remotes/origin/main", "HEAD"], at: root)
+            try Fleet.Application.Compose.write(Self.kit, at: "\(root)/Tests/Kit Tests/Kit Tests.swift")
+            try Fleet.Application.Compose.write(Self.left, at: "\(root)/Tests/Left/Left Tests.swift")
+            let built = try await Fleet.Application.Sweep.Lint.run(
+                ["swift", "build", "--build-tests", "-c", "release", "-Xswiftc", "-enable-testing", "--package-path", root]
+            )
+            try #require(built.code == 0, "\(built.out)\(built.err)")
+            let run = try await Fleet.Application.Test.Run.tests(["test", "-c", "release", "-Xswiftc", "-enable-testing", "--skip-build"], in: root)
+            try #require(run.code == 0, "\(run.log)")
+            var contained: Swift.Set<Fleet.Limits.Place> = []
+            var skipped: [Fleet.Limits.Place: Swift.String] = [:]
+            for program in run.programs {
+                contained.formUnion(program.stream.contained)
+                skipped.merge(program.stream.skipped) { first, _ in first }
+            }
+
+            let unrun = Fleet.Application.Test.Unrun(of: try Fleet.Application.Test.Unrun.declared(at: root), contained: contained, skipped: skipped)
+
+            #expect(unrun.absent.map(\.name) == ["traited", "never", "outside"])
+            #expect(unrun.skipped.map(\.test.name) == ["conditional", "reads"])
+            #expect(unrun.skipped.map(\.comment) == ["only when optimized", "no database"])
+            #expect(unrun.fails(forked: false))
+            #expect(!unrun.fails(forked: true))
+            #expect(unrun.lines(forked: true).filter { $0.hasSuffix("in a fork it is only named") }.count == 3)
+            #expect(unrun.lines(forked: false).contains("skipped: conditional (Tests/Kit Tests/Kit Tests.swift:3): only when optimized"))
+        }
+
+        @Test func `a skipped test alone fails nothing`() {
+            let place = Fleet.Limits.Place(source: "Tests/A Tests/A.swift", line: 1)
+            let unrun = Fleet.Application.Test.Unrun(of: [.init(name: "a", place: place)], contained: [place], skipped: [place: ""])
+            #expect(!unrun.fails(forked: false))
+            #expect(unrun.lines(forked: false) == ["skipped: a (Tests/A Tests/A.swift:1): its condition has no comment"])
+        }
+
+        @Test func `a part of the tests and the measuring of limits are not judged`() {
+            #expect(Fleet.Application.Test.Unrun.judges(part: "", limits: false))
+            #expect(!Fleet.Application.Test.Unrun.judges(part: "2/3", limits: false))
+            #expect(!Fleet.Application.Test.Unrun.judges(part: "", limits: true))
+        }
+
+        @Test func `the second package of tests states its places from its own folder`() {
+            let place = Fleet.Limits.Place(source: "A Tests/A.swift", line: 4)
+            #expect(Fleet.Application.Test.Unrun.placed(place, from: "Tests") == .init(source: "Tests/A Tests/A.swift", line: 4))
+            #expect(Fleet.Application.Test.Unrun.placed(place, from: ".") == place)
+        }
+
+        @Test func `the files of another nested package and of fixtures are not read`() {
+            let packages: Swift.Set<Swift.String> = ["Tests", "Leaf"]
+            func isRead(_ file: Swift.String) -> Swift.Bool { Fleet.Application.Test.Unrun.isRead(file, isPackage: packages.contains) }
+            #expect(isRead("Tests/A Tests/A.swift"))
+            #expect(!isRead("Leaf/Tests/A Tests/A.swift"))
+            #expect(!isRead("Tests/Fixtures/kit/A.swift"))
+        }
+    }
+#endif

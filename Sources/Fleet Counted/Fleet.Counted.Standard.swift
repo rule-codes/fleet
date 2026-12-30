@@ -176,6 +176,16 @@
     }
 
     extension Fleet.Counted.Standard {
+        static let upload = "HTTP.Body.Multipart.File"
+
+        static let uploaded = ["Byte", "HTTP", "HTTP_Router", "HTTP_Router_Multipart"]
+
+        static func uploading(_ type: Swift.String) -> Swift.String {
+            "\(type)(name: \"a\", content: [Byte(bitPattern: 0x61)])"
+        }
+    }
+
+    extension Fleet.Counted.Standard {
         static let atoms: [Swift.String: Swift.String] = [
             "Cardinal": "1", "Ordinal": "1", "Rational": "1", "ASCII.Code": "65",
         ]

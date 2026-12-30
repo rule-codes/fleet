@@ -23,9 +23,15 @@ extension Fleet.Repository.Name {
         "swift", "c", "cpp", "objc", "js", "javascript", "typescript", "python", "rust", "go", "kotlin", "java",
     ]
 
-    public static let publications: Swift.Set<Swift.String> = [
-        "meta-threads", "amazon-cloudwatch-logs", "google-sheets", "amazon-creators", "amazon-ads",
+    public static let usage: [Swift.String: Swift.String] = [
+        "meta-threads": "Threads API, https://developers.facebook.com/documentation/threads/overview",
+        "amazon-cloudwatch-logs": "Amazon CloudWatch Logs, https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/WhatIsCloudWatchLogs.html",
+        "google-sheets": "Google Sheets API, https://developers.google.com/workspace/sheets/api/guides/concepts",
+        "amazon-creators": "Creators API, https://affiliate-program.amazon.com/creatorsapi/docs/",
+        "amazon-ads": "Amazon Ads API, https://advertising.amazon.com/about-api",
     ]
+
+    public static let publications: Swift.Set<Swift.String> = Swift.Set(usage.keys)
 
     private static let singulars: Swift.Set<Swift.String> = ["windows", "dns", "dtls", "tls", "sts", "sqs", "kms", "ses", "atlas"]
 

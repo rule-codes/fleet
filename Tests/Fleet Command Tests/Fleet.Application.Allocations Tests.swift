@@ -63,6 +63,43 @@
         }
 
         @Test
+        func `a chain whose conformance names the module of the interface is counted`() throws {
+            let counting = Self.counting(
+                """
+                public struct API: Sendable {}
+                extension API: HTTP::HTTP.Interface {}
+                public struct Path: Sendable {
+                    package let contract: API
+                    public init(_ api: API) { contract = api }
+                    public func list() async throws(Failure) -> Reply { try await self.contract.list() }
+                }
+                public struct Failure: Error {}
+                public struct Reply: Sendable {}
+                """,
+                recorded: []
+            )
+            #expect(counting.plan.refusals.map(\.declaration) == [])
+            let list = try #require(counting.plan.calls.first { $0.declaration == "Path.list()" })
+            #expect(list.forwarded != nil)
+        }
+
+        @Test(arguments: ["HTTP.Body.Multipart.File", "HTTP::HTTP.Body.Multipart.File"])
+        func `a call that takes a file to upload is given one`(type: Swift.String) throws {
+            let counting = Self.counting(
+                """
+                public struct Path: Sendable {
+                    public init() {}
+                    public func create(file: \(type), others: [\(type)], named: [String: \(type)]) {}
+                }
+                """,
+                recorded: []
+            )
+            #expect(counting.plan.refusals.map(\.declaration) == [])
+            #expect(counting.plan.values.contains { $0.expression.hasPrefix("\(type)(name: ") })
+            #expect(counting.plan.imports.contains("HTTP_Router_Multipart"))
+        }
+
+        @Test
         func `two overloads of one name give two entries`() {
             let source = """
                 public struct Picker {

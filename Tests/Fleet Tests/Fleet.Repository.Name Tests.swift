@@ -48,6 +48,16 @@ import Testing
         #expect(Fleet.Repository.Name.plural("amazon-sockets") == "sockets")
     }
 
+    @Test func `a name is plural only where the publisher's own usage, kept with it, is plural`() {
+        #expect(Fleet.Repository.Name.plural("acme-widgets") == "widgets")
+        #expect(
+            Fleet.Repository.Name.publications.allSatisfy {
+                Fleet.Repository.Name.isFormed($0) && Fleet.Repository.Name.language($0) == nil && Fleet.Repository.Name.plural($0) == nil
+            }
+        )
+        #expect(Fleet.Repository.Name.usage.values.allSatisfy { $0.contains(", https://") })
+    }
+
     @Test func `a programming language in a name is found`() {
         #expect(Fleet.Repository.Name.language("swift-socket") == "swift")
         #expect(Fleet.Repository.Name.language("socket") == nil)

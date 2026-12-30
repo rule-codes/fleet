@@ -148,6 +148,22 @@
             }
             return runners
         }
+
+        static func clear(built scratch: Swift.String, _ configuration: Configuration) throws(Fleet::Fleet.Error) {
+            let products = "\(scratch)/out/Products"
+            guard File.System.Stat.exists(at: try Fleet.Application.Compose.path(products)) else { return }
+            let suffix = "-test-runner"
+            for kind in try Fleet.Application.Sweep.Graph.entries(of: products) where kind.hasPrefix(configuration.folder) {
+                for name in try Fleet.Application.Sweep.Graph.entries(of: "\(products)/\(kind)") {
+                    if name.hasSuffix(suffix) {
+                        Fleet.Application.Sweep.remove("\(products)/\(kind)/\(name.dropLast(suffix.count)).so")
+                    } else if !name.hasSuffix(".xctest") {
+                        continue
+                    }
+                    Fleet.Application.Sweep.remove("\(products)/\(kind)/\(name)")
+                }
+            }
+        }
     }
 
     extension Fleet.Application.Test.Limits {

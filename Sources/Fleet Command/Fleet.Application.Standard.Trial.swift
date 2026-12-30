@@ -39,13 +39,14 @@
             let nested = File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(root)/Tests/Package.swift"))
             var runners: [Runner] = []
             for suite in Fleet.Application.Coverage.suites(manifest: manifest, nested: nested, build: scratch) {
+                let place = suite.package == "." ? scratch : "\(scratch)/tests"
+                try Fleet.Application.Test.Limits.clear(built: place, .debug)
                 let built = try await Fleet.Application.Sweep.Lint.run(
                     ["env", "-C", root, "swift", "build"] + suite.arguments + ["--build-tests"] + Fleet.Application.Coverage.counting + ["--enable-all-traits"]
                 )
                 guard built.code == 0 else { throw .unmeasured("the tests do not build:\n\(built.out.suffix(4000))\(built.err.suffix(4000))") }
                 let own = suite.package == "." ? manifest : try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(root)/\(suite.package)/Package.swift"))
                 let targets = Fleet::Fleet.Counted.Manifest(own).tests
-                let place = suite.package == "." ? scratch : "\(scratch)/tests"
                 for runner in try Fleet.Application.Test.Limits.runners(built: place, .debug) where targets.isEmpty || targets.contains(runner.target) {
                     let listed = try await Fleet.Application.Sweep.Lint.run(
                         ["env", "LLVM_PROFILE_FILE=/dev/null", runner.path, "--testing-library", "swift-testing", "--list-tests"]

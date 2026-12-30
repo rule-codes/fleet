@@ -312,6 +312,7 @@
             var processor = Fleet.Application.Break.Spent.zero
             for directory in try directories {
                 let command = ["swift"] + configuration.build + ["--package-path", "\(copy)/\(directory)"]
+                try Fleet.Application.Test.Limits.clear(built: "\(copy)/\(directory)/.build", configuration)
                 let built = try await Fleet.Application.Break.Timed.run(command, times: "\(copy)/times")
                 processor += built.processor
                 guard built.code == 0 else { return (built.code, built.output, processor) }

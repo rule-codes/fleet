@@ -3,6 +3,8 @@
     import Package_Manager
     import Package_Manager_Model
     import Fleet
+    import Fleet_Break
+    import Fleet_Coverage
     import Fleet_Reason
     import Standard_Library_Extensions_Test_Support
     import Testing
@@ -101,6 +103,73 @@
             #expect(Ending(code: 134, output: "Test Suite 'All tests' started").said == "swift test was killed by signal 6 while the tests ran")
             #expect(Ending(code: 1, output: "error: a.swift\nerror: Build failed\n").said == "the package does not build")
             #expect([1, 128, 193].map { Ending(code: $0, output: "").said } == ["the tests fail", "the tests fail", "the tests fail"])
+        }
+
+        static let stacked = """
+            // swift-tools-version: 6.4
+            import PackageDescription
+
+            let package = Package(
+                name: "kit",
+                products: [.library(name: "Low", targets: ["Low"]), .library(name: "High", targets: ["High"])],
+                targets: [
+                    .target(name: "Low"), .target(name: "High", dependencies: ["Low"]),
+                    .testTarget(name: "Low Tests", dependencies: ["Low"]), .testTarget(name: "High Tests", dependencies: ["High"]),
+                ]
+            )
+
+            """
+
+        static let before = """
+            public func low(_ value: Int) -> Int {
+                if value > 0 {
+                    return 1
+                }
+                return 2
+            }
+
+            """
+
+        static let after = """
+            public func other(_ value: Int) -> Int {
+                value > 5 ? value : 0
+            }
+
+            public func low(_ value: Int) -> Int {
+                if value > 0 {
+                    return other(value) + 1
+                }
+                if value < -10 {
+                    return 3
+                }
+                return 2
+            }
+
+            """
+
+        static func unrun(_ target: Swift.String, in root: Swift.String, build: Swift.String) async throws -> [Swift.String] {
+            let trial = try await Fleet.Application.Break.Trial(root: root, build: build, bodies: false).narrowed(to: [target])
+            return trial.unrun(try await trial.regions()).found.map { stretch in
+                "\(stretch.region.file):\(stretch.region.start.line):\(stretch.region.start.column) \(stretch.text)"
+            }
+        }
+
+        @Test(.hang)
+        func `the list of a target does not change with what another target left in the build folder`() async throws {
+            let scene = try Scene()
+            defer { scene.remove() }
+            try scene.write(Self.stacked, at: "kit/Package.swift")
+            try scene.write(Self.before, at: "kit/Sources/Low/Low.swift")
+            try scene.write("import Low\n\npublic func high() -> Int { low(1) }\n", at: "kit/Sources/High/High.swift")
+            try scene.write("import Low\nimport Testing\n\n@Test func one() { #expect(low(1) > 0) }\n", at: "kit/Tests/Low Tests/Low.swift")
+            try scene.write("import High\nimport Testing\n\n@Test func two() { #expect(high() > 0) }\n", at: "kit/Tests/High Tests/High.swift")
+            let root = "\(scene.root)/kit"
+            _ = try await Self.unrun("High", in: root, build: "\(scene.root)/used")
+            try scene.write(Self.after, at: "kit/Sources/Low/Low.swift")
+            let used = try await Self.unrun("Low", in: root, build: "\(scene.root)/used")
+            let empty = try await Self.unrun("Low", in: root, build: "\(scene.root)/empty")
+            #expect(!empty.isEmpty)
+            #expect(used == empty)
         }
     }
 #endif

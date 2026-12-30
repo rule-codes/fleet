@@ -303,6 +303,7 @@
                 if running {
                     Fleet.Application.Sweep.remove(record)
                     Fleet.Application.Sweep.remove(raw)
+                    try Fleet.Application.Test.Limits.clear(built: suite.package == "." ? scratch : "\(scratch)/tests", .debug)
                     let build = ["env", "-C", root, "swift", "build"] + suite.arguments + traits
                     let times = "\(scratch)/coverage/times"
                     var ended = try await Fleet.Application.Break.Timed.run(

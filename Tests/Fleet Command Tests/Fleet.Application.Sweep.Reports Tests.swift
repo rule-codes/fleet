@@ -536,8 +536,8 @@
             #expect(said.last == "rule codes sweep reports: heads.json gives no commit of app")
         }
 
-        @Test func `the conformances get the time that is left, from half an hour to two hours`() {
-            #expect([-5, 1800, 1801, 7200, 7201].map { Reports.conforming(left: .seconds($0)) } == [1800, 1800, 1801, 7200, 7200].map { .seconds($0) })
+        @Test func `the interface and the conformances get the time that is left, from half an hour to two hours`() {
+            #expect([-5, 1800, 1801, 7200, 7201].map { Reports.bounded(left: .seconds($0)) } == [1800, 1800, 1801, 7200, 7200].map { .seconds($0) })
         }
 
         @Test func `a command ended by a signal has its number after 128, and one that cannot start is an error`() async throws {

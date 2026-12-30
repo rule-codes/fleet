@@ -210,6 +210,44 @@
         }
 
         @Test
+        func `a generated module that no library product names is counted, not listed`() throws {
+            let manifest = Fleet.Readme.Manifest(
+                """
+                let package = Package(
+                    name: "api",
+                    products: [.library(name: "Vendor API", targets: ["Vendor API"])],
+                    targets: [.target(name: "Vendor API"), .target(name: "Vendor Types 1"), .target(name: "Vendor Words")]
+                )
+                """
+            )
+            func files(_ folder: Swift.String) -> [Swift.String] {
+                ["\(folder)/exports.swift", "\(folder)/Generated/A.swift", "\(folder)/Generated/B.swift"]
+            }
+            #expect(manifest.counted("Sources/Vendor Types 1", files: files("Sources/Vendor Types 1")) == "Vendor_Types_1")
+            #expect(manifest.counted("Sources/Vendor API", files: files("Sources/Vendor API")) == nil)
+            #expect(manifest.counted("Sources/Vendor Words", files: ["Sources/Vendor Words/A.swift", "Sources/Vendor Words/Generated/B.swift"]) == nil)
+
+            let record = """
+                {"head":"ad81bb0","symbols":[
+                {"module":"Vendor_API","kind":"struct","name":"Vendor.API"},
+                {"module":"Vendor_Types_1","kind":"struct","name":"Vendor.User"},
+                {"module":"Vendor_Types_1","kind":"enum","name":"Vendor.Role"}]}
+                """
+            let readme = Fleet.Readme.render(
+                repository: .init(owner: "rule-interfaces", name: "api"),
+                row: nil,
+                manifest: manifest,
+                interface: try .init(json: record),
+                counted: ["Vendor_Types_1"],
+                laws: .init()
+            )
+            #expect(readme.contains("### Vendor_API\n\n- `Vendor.API` (struct)\n"))
+            #expect(readme.contains("### Vendor_Types_1\n\n- `2` (generated declarations)\n"))
+            #expect(!readme.contains("Vendor.User"))
+            #expect(Fleet.Readme.handwritten(in: readme).isEmpty)
+        }
+
+        @Test
         func `with no interface record the README has no Interface section`() {
             let laws = Fleet.Laws()
             let readme = Fleet.Readme.render(repository: .init(owner: "rule-codes", name: "buffer"), row: nil, manifest: .init(), interface: nil, laws: laws)

@@ -20,6 +20,7 @@
             row: Fleet.Inventory.Row?,
             manifest: Manifest,
             interface: Interface?,
+            counted: Swift.Set<Swift.String> = [],
             contracts: [Contract] = [],
             offer: Offer? = nil,
             laws: Fleet.Laws,
@@ -56,7 +57,11 @@
                 if !modules.isEmpty {
                     lines += [Section.interface.rawValue, ""]
                     for (module, symbols) in modules {
-                        lines += ["### \(module)", ""] + symbols.map { "- \(code($0.name)) (\($0.kind))" } + [""]
+                        let items =
+                            counted.contains(module)
+                            ? ["- \(code(Swift.String(symbols.count))) (generated \(symbols.count == 1 ? "declaration" : "declarations"))"]
+                            : symbols.map { "- \(code($0.name)) (\($0.kind))" }
+                        lines += ["### \(module)", ""] + items + [""]
                     }
                 }
             }

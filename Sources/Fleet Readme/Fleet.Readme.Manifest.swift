@@ -20,6 +20,9 @@
             package let supports: [Swift.String]
             @Default([])
             package let sources: [Swift.String]
+            /// The name of each regular and executable target, by its folder.
+            @Default([:])
+            package let targets: [Swift.String: Swift.String]
         }
     }
 
@@ -74,6 +77,7 @@
             }
             var supports: [Swift.String] = []
             var sources: [Swift.String] = []
+            var targets: [Swift.String: Swift.String] = [:]
             for element in elements("targets") {
                 guard let call = element.as(FunctionCallExprSyntax.self), let kind = Self.member(call),
                     kind == "target" || kind == "executableTarget",
@@ -81,9 +85,10 @@
                 else { continue }
                 let path = Self.argument(call, "path").flatMap(Self.literal) ?? "Sources/\(name)"
                 sources.append(path)
+                targets[path] = name
                 if kind == "target", name.hasSuffix("Test Support") { supports.append(path) }
             }
-            self.init(products: products, traits: traits, enabled: enabled, platforms: platforms, supports: supports, sources: sources)
+            self.init(products: products, traits: traits, enabled: enabled, platforms: platforms, supports: supports, sources: sources, targets: targets)
         }
 
         package func trait(of library: Swift.String) -> Swift.String? {
@@ -98,6 +103,14 @@
         }
 
         package var libraries: [Swift.String] { products.filter { $0.kind == "library" }.map(\.name) }
+
+        /// The module of the target in `folder`, where the README counts its declarations and does not list them: no
+        /// library product has its name, and most of its Swift `files` stand in a folder named Generated.
+        package func counted(_ folder: Swift.String, files: [Swift.String]) -> Swift.String? {
+            guard let name = targets[folder], !libraries.contains(name) else { return nil }
+            guard files.count(where: { $0.contains("/Generated/") }) * 2 > files.count else { return nil }
+            return Package::Package.Module(of: name).name
+        }
 
         package var module: Swift.String? {
             libraries.first.map { Package::Package.Module(of: $0).name }

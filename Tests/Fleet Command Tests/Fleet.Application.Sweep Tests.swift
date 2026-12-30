@@ -20,10 +20,10 @@
     extension Fleet.Application.Sweep {
         @Suite struct Test {
             @Test
-            func `the conformances check has what the shard has left, from thirty minutes to two hours`() {
-                #expect(Fleet.Application.Sweep.Reports.conforming(left: .seconds(16200)) == .seconds(7200))
-                #expect(Fleet.Application.Sweep.Reports.conforming(left: .seconds(4000)) == .seconds(4000))
-                #expect(Fleet.Application.Sweep.Reports.conforming(left: .seconds(10)) == .seconds(1800))
+            func `a long check has what the shard has left, from thirty minutes to two hours`() {
+                #expect(Fleet.Application.Sweep.Reports.bounded(left: .seconds(16200)) == .seconds(7200))
+                #expect(Fleet.Application.Sweep.Reports.bounded(left: .seconds(4000)) == .seconds(4000))
+                #expect(Fleet.Application.Sweep.Reports.bounded(left: .seconds(10)) == .seconds(1800))
             }
 
             @Test func `the help lists each step once, by the name the step gives itself`() {

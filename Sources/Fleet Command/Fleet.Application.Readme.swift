@@ -69,7 +69,9 @@
                     that file, in place of by hand), and `## Notice` holds the licence \
                     notices of third-party code. Where README.md has one of them no more, the section of the newest \
                     commit of README.md that held it comes back; a package that never had one gets none. A repository \
-                    with no interface record gets no Interface section. --local makes both \
+                    with no interface record gets no Interface section. A module that no library product \
+                    names, of a target whose Swift files mostly stand in a folder named Generated, is not listed: under its \
+                    name stands the count of its declarations. --local makes both \
                     from the checkout instead, for a repository rule.codes does not hold, such as a private one: the \
                     inventory statement from .github/metadata.yaml (its description and class lines) and the platforms \
                     of Package.swift, and the interface record from the symbol graphs `swift package \
@@ -231,8 +233,11 @@
             }
             let laws = Fleet::Fleet.Laws(supports: try Fleet.Application.Laws.sources(under: manifest.supports))
             var declarations: [Swift.String] = []
+            var counted: Swift.Set<Swift.String> = []
             for directory in manifest.sources {
-                for file in try Fleet.Application.Allocations.swiftFiles(under: directory) {
+                let files = try Fleet.Application.Allocations.swiftFiles(under: directory)
+                if let module = manifest.counted(directory, files: files) { counted.insert(module) }
+                for file in files {
                     declarations.append(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)))
                 }
             }
@@ -250,6 +255,7 @@
                 row: row,
                 manifest: manifest,
                 interface: interface,
+                counted: counted,
                 contracts: Fleet::Fleet.Readme.contracts(in: declarations),
                 offer: terms,
                 laws: laws,

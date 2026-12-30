@@ -43,11 +43,12 @@
                     The work directory holds checks.json ({"shards": [[names]]}, which `rule codes sweep choose \
                     --checks` writes) and heads.json (rule-codes/Issues#134). Each repository of the shard is fetched \
                     into <work>/reportfleet, its dependencies are taken at their commits of heads.json (fetched into \
-                    <work>/reportpinned and given to SwiftPM as mirrors), and six commands run in it, each for at most 30 minutes: census \
+                    <work>/reportpinned and given to SwiftPM as mirrors), and six commands run in it, census \
                     interface with --census, rule codes readme --check --json against the interface census just read \
                     (against the record rule.codes holds where it could not be read), rule codes coverage --json, \
                     rule codes laws --built --json on the record coverage made, \
-                    rule codes conformances --json and rule codes standard --json, the last four with one build directory for the shard at \
+                    rule codes conformances --json and rule codes standard --json, each for at most 30 minutes, but census interface and \
+                    conformances for what is left until --deadline, from 30 minutes to two hours; the last four with one build directory for the shard at \
                     <work>/reportbuild. The last runs only for a repository with \(Fleet::Fleet.Standard.file); one without it is empty. Nor does it run where \
                     Package.swift, Sources, Tests, the compiler and the check's revision are those of the line that <work>/last.json, \
                     the platform's state, keeps under standard: that line counts again at the new head. With --full it runs all the same. It writes one line for each repository to \
@@ -215,7 +216,7 @@
                     for (each, line) in zip(checks, Self.json(lines)) { try listed?.keep(line, as: each.kind, of: name, owner: head.owner, check: each.check) }
                     if !census.isEmpty, !run.isEmpty, listed == nil, !head.isUnreadable {
                         do throws(Fleet::Fleet.Error) {
-                            try await tagged(name, owner: head.owner, held: tags["\(head.owner)/\(name)".lowercased()], census: census, fleet: fleet, logs: logs, records: records)
+                            try await tagged(name, owner: head.owner, held: tags["\(head.owner)/\(name)".lowercased()], census: census, fleet: fleet, logs: logs, records: records, until: end)
                         } catch {
                             print("\(name): the interface at its version tag is not read: \(error)")
                         }
@@ -278,7 +279,8 @@
             } else {
                 let read = try await Self.run(
                     [census, "interface", "--repository", repository, "--run", run, "--platform", "linux", "--out", record, root],
-                    in: root
+                    in: root,
+                    timeout: Self.bounded(left: end - Swift.ContinuousClock.now)
                 )
                 try Fleet.Application.Compose.write(read.err, at: "\(logs)/\(name).interface.txt")
                 interface = Fleet::Fleet.Sweep.Reports.interface(name: name, owner: head.owner, sha: commit, status: read.code, error: read.err)
@@ -329,7 +331,7 @@
             let conformed = try await Self.run(
                 [rule, "codes", "conformances", "--json", "--build", build],
                 in: root,
-                timeout: Self.conforming(left: end - Swift.ContinuousClock.now)
+                timeout: Self.bounded(left: end - Swift.ContinuousClock.now)
             )
             try Fleet.Application.Compose.write(conformed.out, at: "\(logs)/\(name).conformances.jsonl")
             try Fleet.Application.Compose.write(conformed.err, at: "\(logs)/\(name).conformances.txt")
@@ -488,7 +490,8 @@
             census: Swift.String,
             fleet: Swift.String,
             logs: Swift.String,
-            records: Swift.String
+            records: Swift.String,
+            until end: Swift.ContinuousClock.Instant
         ) async throws(Fleet::Fleet.Error) {
             let listed = try await Self.run(["git", "ls-remote", "--tags", "https://github.com/\(owner)/\(name)"], in: fleet)
             guard listed.code == 0 else { throw .repository("its tags could not be listed: \(listed.err)") }
@@ -502,7 +505,8 @@
                     census, "interface", "--repository", "\(owner)/\(name)", "--run", run, "--platform", "linux", "--tag", tag.name,
                     "--out", "\(records)/interface/\(name).tag.json", root,
                 ],
-                in: root
+                in: root,
+                timeout: Self.bounded(left: end - Swift.ContinuousClock.now)
             )
             try Fleet.Application.Compose.write(read.err, at: "\(logs)/\(name).tag.txt")
             guard read.code == 0 else { throw .process("census interface ended with \(read.code) at the tag \(tag.name)") }
@@ -546,7 +550,7 @@
             if made.code != 0 { try Fleet.Application.Compose.write(made.err, at: "\(logs)/\(name).tests.report.txt") }
         }
 
-        static func conforming(left: Swift.Duration) -> Swift.Duration {
+        static func bounded(left: Swift.Duration) -> Swift.Duration {
             Swift.max(.seconds(1800), Swift.min(.seconds(7200), left))
         }
 

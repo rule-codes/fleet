@@ -66,7 +66,8 @@
             settable: Swift.Bool = false,
             failable: Swift.Bool = false,
             construction: Fleet.Required.Construction? = nil,
-            delegation: Fleet.Required.Delegation? = nil
+            delegation: Fleet.Required.Delegation? = nil,
+            handed: [Swift.String]? = nil
         ) {
             facts.append(
                 .init(
@@ -76,7 +77,8 @@
                     isSettable: settable,
                     isFailable: failable,
                     construction: construction,
-                    delegation: delegation
+                    delegation: delegation,
+                    handed: handed
                 )
             )
         }
@@ -118,9 +120,8 @@
 
         override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
             record(node, name: node.initKeyword, attributes: node.attributes)
-            let names = Swift.Set(node.signature.parameterClause.parameters.map { ($0.secondName ?? $0.firstName).text })
             let body: Fleet.Required.Fact.Body =
-                node.body.map { $0.statements.allSatisfy { Self.assigns($0, from: names) } ? .assigning : .written } ?? .absent
+                node.body.map { Self.stores($0.statements, taking: node.signature.parameterClause.parameters) ? .assigning : .written } ?? .absent
             let delegation = node.body.flatMap { Self.delegation($0.statements, taking: node.signature.parameterClause.parameters) }
             add(node.initKeyword, body, failable: node.optionalMark != nil, delegation: delegation)
             return .skipChildren
@@ -154,7 +155,8 @@
                 }
                 let getter = accessors.settable ? nil : Self.getter(binding.accessorBlock)
                 let construction = getter.flatMap { Self.construction($0, returning: binding.typeAnnotation?.type, taking: []) }
-                add(pattern.identifier, body, settable: accessors.settable, construction: construction)
+                let value = binding.accessorBlock == nil ? binding.initializer.map { Self.bare($0.value) } : getter.flatMap(Self.only)
+                add(pattern.identifier, body, settable: accessors.settable, construction: construction, handed: value.flatMap(Self.handed))
             }
             return .skipChildren
         }
@@ -308,16 +310,31 @@
             return expression
         }
 
-        static func assigns(_ item: CodeBlockItemSyntax, from names: Swift.Set<Swift.String>) -> Swift.Bool {
-            guard case .expr(let expression) = item.item, let sequence = bare(expression).as(SequenceExprSyntax.self),
-                case let elements = Swift.Array(sequence.elements), elements.count == 3
-            else { return false }
-            guard elements[1].is(AssignmentExprSyntax.self),
-                let target = bare(elements[0]).as(MemberAccessExprSyntax.self), target.base?.trimmedDescription == "self",
-                let value = bare(elements[2]).as(DeclReferenceExprSyntax.self)
-            else { return false }
-            let name = value.baseName.text
-            return names.contains(name) && target.declName.baseName.text.filter { $0 != "`" } == name.filter { $0 != "`" }
+        static func stores(_ statements: CodeBlockItemListSyntax, taking parameters: FunctionParameterListSyntax) -> Swift.Bool {
+            let names = Swift.Set(parameters.map { ($0.secondName ?? $0.firstName).text })
+            var isRenamed = false
+            for item in statements {
+                guard case .expr(let expression) = item.item, let sequence = bare(expression).as(SequenceExprSyntax.self),
+                    case let elements = Swift.Array(sequence.elements), elements.count == 3, elements[1].is(AssignmentExprSyntax.self),
+                    let target = bare(elements[0]).as(MemberAccessExprSyntax.self), target.base?.trimmedDescription == "self",
+                    let value = bare(elements[2]).as(DeclReferenceExprSyntax.self), names.contains(value.baseName.text)
+                else { return false }
+                if plain(target.declName.baseName) != plain(value.baseName) { isRenamed = true }
+            }
+            guard isRenamed else { return true }
+            return Swift.Set(parameters.map(taken)).count == parameters.count
+        }
+
+        static func taken(_ parameter: FunctionParameterSyntax) -> Swift.String {
+            let type = parameter.type.as(AttributedTypeSyntax.self)?.baseType ?? parameter.type
+            return type.trimmedDescription + (parameter.ellipsis?.text ?? "")
+        }
+
+        static func handed(_ expression: ExprSyntax) -> [Swift.String]? {
+            guard let member = expression.as(MemberAccessExprSyntax.self), member.declName.baseName.text == "self", let base = member.base,
+                isType(base), let path = path(base), path != ["Self"]
+            else { return nil }
+            return path
         }
 
         static func isBare(_ expression: ExprSyntax) -> Swift.Bool {

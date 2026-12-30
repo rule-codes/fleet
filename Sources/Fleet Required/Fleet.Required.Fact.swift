@@ -16,6 +16,8 @@
             package let construction: Fleet.Required.Construction?
             @Default(nil)
             package let delegation: Fleet.Required.Delegation?
+            @Default(nil)
+            package let handed: [Swift.String]?
         }
     }
 #endif

@@ -131,7 +131,13 @@
             return facts[entry.file.description]?[entry.line]?.first { $0.name == name }
         }
 
+        func handsOverLower(_ fact: Fleet.Required.Fact) -> Swift.Bool {
+            guard let handed = fact.handed else { return false }
+            return !constructible.contains(handed.joined(separator: "."))
+        }
+
         func isThin(_ fact: Fleet.Required.Fact) -> Swift.Bool {
+            if handsOverLower(fact) { return true }
             guard let construction = fact.construction else { return false }
             if construction.isOfDeclaredType { return true }
             return construction.isOfOpaqueType && !constructible.contains(construction.built.joined(separator: "."))
@@ -261,7 +267,7 @@
                     case .absent, .stored, .assigning: continue
 
                     case .constant where conformance(of: symbol).isEmpty:
-                        guard witnesses[symbol.identifier] == nil else { continue }
+                        guard witnesses[symbol.identifier] == nil, !handsOverLower(fact) else { continue }
                         constants["\(parent ?? "")\n\(entry.file)", default: []].append(entry)
 
                     case .written, .constant:

@@ -62,5 +62,20 @@
             #expect(said("struct") == ["a | example | "])
             #expect(said("typealias") == [])
         }
+
+        @Test(arguments: [
+            ("var a: C.Type { C.self }", []), ("static let a = C.self", []), ("var a: B.Type { B.self }", ["a | example | "]),
+            ("var a: Any.Type { c ? B.self : C.self }", ["a | example | "]),
+        ])
+        func `a type of a lower package that is only handed over owes nothing`(member: Swift.String, owed: [Swift.String]) {
+            typealias Kit = `Fleet.Required.Package Tests`
+            let said = Kit.said(
+                Kit.report(
+                    [Kit.file: "struct B {}\n\(member)"],
+                    [Kit.symbol("s:3Kit1BV", "struct", "Kit.B", line: 1), Kit.symbol("s:3Kit1a", "var", "a", line: 2)]
+                )
+            )
+            #expect(said == owed)
+        }
     }
 #endif

@@ -12,8 +12,39 @@
             #expect(Self.bodies("struct A { init(x: Int, for y: Int) { self.x = x; self.y = y } }") == ["init": .assigning])
             #expect(Self.bodies("struct A { init(x: consuming B) { unsafe self.x = consume x } }") == ["init": .assigning])
             #expect(Self.bodies("struct A { init(x: Int) { self.x = x + 1 } }") == ["init": .written])
-            #expect(Self.bodies("struct A { init(x: Int) { self.y = x } }") == ["init": .written])
+            #expect(Self.bodies("struct A { init(x: Int) { self.y = x } }") == ["init": .assigning])
             #expect(Self.bodies("struct A { init() {} }") == ["init": .assigning])
+        }
+
+        @Test(arguments: [
+            ("x: Int, y: B", "self.a = x; self.b = y"), ("x: Int, y: Int?", "self.a = x; self.b = y"), ("x: Int, y: Int...", "self.a = x; self.b = y"),
+            ("stringLiteral value: B", "self.rawValue = value"), ("x: Int, y: Int", "self.x = x; self.y = y"),
+        ])
+        func `an initializer that stores under other names assigns, where no two parameters share a type`(parameters: Swift.String, body: Swift.String) {
+            #expect(Self.bodies("struct A { init(\(parameters)) { \(body) } }") == ["init": .assigning])
+        }
+
+        @Test(arguments: [
+            ("x: Int, y: Int", "self.y = x; self.x = y"), ("x: Int, y: Int", "self.a = x; self.b = y"), ("x: Int, y: consuming Int", "self.x = x; self.b = y"),
+            ("x: Int, y: B, z: Int", "self.a = x"),
+        ])
+        func `an initializer that stores under other names two parameters of one type could cross`(parameters: Swift.String, body: Swift.String) {
+            #expect(Self.bodies("struct A { init(\(parameters)) { \(body) } }") == ["init": .written])
+        }
+
+        @Test(arguments: [
+            ("var a: B.Type { B.self }", ["B"]), ("static var a: B.C.Type { get { B.C<Int>.self } }", ["B", "C"]), ("static let a = B.self", ["B"]),
+        ])
+        func `a property that only gives a type hands it over`(text: Swift.String, handed: [Swift.String]) {
+            #expect(Fleet.Required.facts(in: text).map(\.handed) == [handed])
+        }
+
+        @Test(arguments: [
+            "var a: B.Type { c ? B.self : C.self }", "var a: B.Type { if c { B.self } else { C.self } }", "var a: B.Type { f(); return B.self }",
+            "var a: Self.Type { Self.self }", "var a: B { b.self }", "var a: B { B.c }", "var a: B.Type { get { B.self } set {} }",
+        ])
+        func `a property that does more, or gives no type, hands over none`(text: Swift.String) {
+            #expect(Fleet.Required.facts(in: text).map(\.handed) == [nil])
         }
 
         @Test func `a static value is a constant when it is written with literals only`() {

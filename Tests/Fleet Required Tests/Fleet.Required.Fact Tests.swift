@@ -67,6 +67,23 @@
             )
         }
 
+        @Test(arguments: [
+            "var a: B { \"time\" }", "var a: B { get { \"time\" } }", "var a: B { return \"yes\" }", "var a: B { -1 }", "var a: B { true }", "func a() -> B { \"inert\" }",
+            "static let a: B = .extension(\"pptx\")", "static var a: B { .extension(\"pptx\") }", "static let a = B(rawValue: 1)", "static let a: B = .init(\"pptx\")",
+        ])
+        func `a declaration that only gives one literal is told`(text: Swift.String) {
+            #expect(Fleet.Required.facts(in: text).map(\.isLiteral) == [true])
+        }
+
+        @Test(arguments: [
+            "static let a: B = [.flow, .phrasing]", "var a: B { [\"flow\"] }", "static let a: B = .init(model: .categories([.phrasing]))",
+            "static let a = B(code: 1, name: \"b\")", "static let a: B = .make(c)", "static let a = B.encode(\"b\")", "static let a = make(\"b\")",
+            "var a: B { \"\\(c)\" }", "var a: B { .c }", "var a: B { \"b\" + c }", "var a: B { f(); return \"b\" }", "var a: B { get { \"b\" } set {} }",
+        ])
+        func `a table, a computed value and a settable property are not a literal`(text: Swift.String) {
+            #expect(Fleet.Required.facts(in: text).map(\.isLiteral) == [false])
+        }
+
         @Test func `a stored property has no body, one that observes its changes has`() {
             #expect(Self.bodies("struct A { var a = 1; var b: Int { didSet { log() } }; var c: Int { 1 } }") == ["a": .stored, "b": .written, "c": .written])
             #expect(Self.bodies("protocol P { var a: Int { get }; func f() }") == ["a": .absent, "f": .absent])

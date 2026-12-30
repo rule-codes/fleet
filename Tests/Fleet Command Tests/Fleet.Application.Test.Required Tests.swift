@@ -76,8 +76,8 @@
                             public func map<New>(_ change: (Value) -> New) -> Box<New> { Box<New>(value: change(value)) }
                             public func add(_ other: Int) -> Int { other }
                             public func add(_ other: String) -> String { other }
-                            public func _hidden() -> Int { 1 }
-                            package func inner() -> Int { 1 }
+                            public func _hidden() -> Int { 0 + 1 }
+                            package func inner() -> Int { 0 + 1 }
                         }
                         extension Box: Equatable where Value: Equatable {
                             public static func == (left: Self, right: Self) -> Bool { left.value == right.value }
@@ -95,7 +95,7 @@
                         "Box+Text": """
                         extension Box { public var text: String { "\\(value)" } }
                         extension Box where Value == Int { public func only() -> Int { value } }
-                        extension Box where Value == String { public func only() -> Int { 0 } }
+                        extension Box where Value == String { public func only() -> Int { 0 + 0 } }
                         """,
                     ],
                     tests: [
@@ -347,10 +347,10 @@
                     "Sources/Kit/Box.swift": """
                     public struct Box: Sendable {
                         public init() {}
-                        public func one() -> Int { 1 }
-                        public func two() -> Int { 2 }
-                        public func three() -> Int { 3 }
-                        package func inner() -> Int { 4 }
+                        public func one() -> Int { 0 + 1 }
+                        public func two() -> Int { 1 + 1 }
+                        public func three() -> Int { 2 + 1 }
+                        package func inner() -> Int { 3 + 1 }
                     }
 
                     """,

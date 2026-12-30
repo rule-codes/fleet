@@ -120,7 +120,10 @@
                     runs nothing else, and judged by the middle of \(Self.processes) such counts, so what other calls left in the \
                     process does not count. A call the original lacks, or one that cannot be counted there on the same \
                     values, is held as above and named. A call's line then ends with what the original gave, and \
-                    its expected number is the original's count.
+                    its expected number is the original's count. A call the README lists under what differs as \
+                    "- allocates `Module.name`: <held> against <original>: <cause>" holds at <held> allocations and is over \
+                    above it; the check is red when such an item names no counted call, or its call makes no more than the \
+                    original.
 
                     A call that takes a string or a collection is also counted at \(Fleet::Fleet.Counted.Growth.size) and twice as many \
                     elements: its growth line has the allocation calls and the bytes at both sizes and, on Linux where valgrind is \
@@ -350,6 +353,7 @@
                 at: Swift.Set(countings.flatMap { $0.places.values })
             )
             let run = settled.isRun ? countings : []
+            var allowance = Allowance(of: source.folder, isFork: upstream != nil)
             tally.absent = run.flatMap(\.absent).count
             tally.counted = run.flatMap(\.results).count
             for counting in run {
@@ -368,7 +372,8 @@
                 }
                 for result in results {
                     let original = baseline?.original(of: result.named, alone: alone, on: result.values)
-                    let holds = Fleet::Fleet.Counted.Original.holds(count: result.count, expected: result.expected, original: original)
+                    let stated = allowance.stated(target: counting.library.target, call: result.call, count: result.count, original: original)
+                    let holds = Fleet::Fleet.Counted.Original.holds(count: result.count, expected: result.expected, original: original, stated: stated)
                     if !holds { tally.over += 1 }
                     tally.take(original)
                     if json {
@@ -380,12 +385,14 @@
                                 expected: result.expected,
                                 byHand: result.byHand,
                                 original: original,
+                                stated: stated,
                                 revision: revision
                             )
                         )
                     } else {
                         var expected = result.expected
                         if case .counted(let before) = original { expected = before }
+                        if let stated { expected = stated }
                         let compared = original.map { "\t\($0.text)" } ?? ""
                         print("    \(holds ? "held" : "over")\t\(result.call)\t\(result.count)\t\(expected)\(compared)")
                     }
@@ -416,6 +423,7 @@
                     }
                 }
             }
+            if case .ran = settled { tally.unwritten += allowance.failures }
             switch settled {
             case .failed(let reasons):
                 for reason in reasons { Console.Output.error(reason + "\n") }
@@ -492,9 +500,10 @@
             expected: Swift.Int,
             byHand: Swift.Bool,
             original: Fleet::Fleet.Counted.Original? = nil,
+            stated: Swift.Int? = nil,
             revision: Revision? = nil
         ) -> Swift.String {
-            let holds = Fleet::Fleet.Counted.Original.holds(count: count, expected: expected, original: original)
+            let holds = Fleet::Fleet.Counted.Original.holds(count: count, expected: expected, original: original, stated: stated)
             var limit = expected
             var compared: [(Swift.String, JSON)] = []
             if case .counted(let before) = original {
@@ -503,6 +512,7 @@
             } else if let original {
                 compared = [("comparison", .string(original.text))]
             }
+            if let stated { limit = stated }
             return JSON.object(
                 [
                     ("target", .string(target)), ("call", .string(call)), ("count", .number(count)), ("expected", .number(limit)),

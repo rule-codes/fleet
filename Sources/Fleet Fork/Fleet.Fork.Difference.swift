@@ -12,6 +12,7 @@
             package var text: Swift.String
             package var platform: Platform?
             package var fault: Fault?
+            package var held: Swift.Int?
 
             package init(
                 kind: Kind?,
@@ -50,11 +51,34 @@
             }
             self.kind = kind
             self.subject = subject
+            var stated = after
             if after.hasPrefix(" on ") {
                 let name = Swift.String(after.dropFirst(4).prefix { $0.isLetter || $0.isNumber })
                 platform = Platform(name)
                 if platform == nil { fault = .platform(name) }
+                stated = after.dropFirst(4 + name.count)
             }
+            guard kind == .allocates, fault == nil else { return }
+            held = Self.held(stated)
+            if held == nil { fault = .counts }
+        }
+
+        private static func held(_ text: Swift.Substring) -> Swift.Int? {
+            var rest = text
+            func take(_ word: Swift.String) -> Swift.Bool {
+                guard rest.hasPrefix(word) else { return false }
+                rest = rest.dropFirst(word.count)
+                return true
+            }
+            func number() -> Swift.Int? {
+                let digits = rest.prefix { $0.isNumber }
+                rest = rest.dropFirst(digits.count)
+                return Swift.Int(digits)
+            }
+            guard take(": "), let held = number(), take(" against "), number() != nil, take(": "), !rest.allSatisfy(\.isWhitespace) else {
+                return nil
+            }
+            return held
         }
 
         package func holds(on platform: Platform) -> Swift.Bool {

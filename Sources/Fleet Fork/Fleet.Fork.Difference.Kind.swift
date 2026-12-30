@@ -16,6 +16,7 @@
             case input
             case behaviour
             case slower
+            case allocates
         }
     }
 
@@ -42,14 +43,14 @@
         package var oracle: Swift.Bool {
             switch self {
             case .target, .compile, .test, .run: true
-            case .missing, .different, .relationship, .added, .spi, .fallback, .input, .behaviour, .slower: false
+            case .missing, .different, .relationship, .added, .spi, .fallback, .input, .behaviour, .slower, .allocates: false
             }
         }
 
         package var surface: Swift.Bool {
             switch self {
             case .missing, .different, .relationship, .added, .spi: true
-            case .target, .compile, .test, .run, .fallback, .input, .behaviour, .slower: false
+            case .target, .compile, .test, .run, .fallback, .input, .behaviour, .slower, .allocates: false
             }
         }
     }

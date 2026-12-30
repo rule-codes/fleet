@@ -11,7 +11,8 @@
     }
 
     extension Fleet.Counted.Original {
-        package static func holds(count: Swift.Int, expected: Swift.Int, original: Fleet.Counted.Original?) -> Swift.Bool {
+        package static func holds(count: Swift.Int, expected: Swift.Int, original: Fleet.Counted.Original?, stated: Swift.Int? = nil) -> Swift.Bool {
+            if let stated { return count <= stated }
             if case .counted(let before) = original { return count <= before }
             return expected == 0 ? count == 0 : count <= expected
         }

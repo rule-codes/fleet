@@ -63,8 +63,7 @@
                     let allowedTraits = dependency.traits.reduce(into: Swift::Set<Swift::String>()) { $0.formUnion(enablers[$1] ?? []) }
                     let allowedDefines = allowedTraits.reduce(into: Swift::Set<Swift::String>()) { $0.formUnion(definers[$1] ?? []) }
                     let allowed = allowedTraits.union(allowedDefines)
-                    let guardNames = names.union(collector.defines.keys)
-                    for use in imports[module] ?? [] where !use.import.isGuarded(by: allowed, among: guardNames) {
+                    for use in imports[module] ?? [] where !use.import.isGuarded(by: allowed) {
                         issues.append(
                             Issue(
                                 position: dependency.position,

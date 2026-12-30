@@ -37,7 +37,7 @@
         }
 
         package static func isDebug(_ entry: Lint.Source.Index.Import) -> Swift::Bool {
-            entry.clauses.contains { $0.isConjunction && $0.identifiers.contains("DEBUG") }
+            entry.clauses.contains { $0.implies(["DEBUG"]) }
         }
     }
 #endif

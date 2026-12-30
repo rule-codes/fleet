@@ -4,6 +4,7 @@
     import Git
     import JSON
     import Product_Macro
+    import Version
     package import Fleet
     import Fleet_Sweep
 
@@ -15,6 +16,8 @@
             package var ready: Swift.String = ""
             package var into: Swift.String = "release"
             package var site: Swift.String = "https://github.com"
+            package var catalogue: Swift.String = ""
+            package var interfaces: Swift.String = ""
         }
     }
 
@@ -28,7 +31,9 @@
                     lists/<digest>.json of the branch sweeps. The release may not start, and the command writes no plan and \
                     names every reason, when census does not call a row ready at the very commit of the list, when the two \
                     lists differ in a row, a commit, a version or a package from outside the fleet, when a row takes a \
-                    package of rule-codes the list does not release, or when rule codes release check refuses a row. \
+                    package of rule-codes the list does not release, when rule codes release check refuses a row, when a row that was \
+                    released before gets a lower version than rule codes release next computes for it, or that version cannot be \
+                    decided, or when a row gets a breaking version and a package that takes it, by census's catalogue, is no row. \
                     Otherwise it writes <into>/plan.json: the package, its version, its commit and its release commit, \
                     each package after everything it takes. The command makes no tag. The exit status is 0 when the plan \
                     was written, 1 when the release may not start, 2 when the command could not do its work.
@@ -52,6 +57,18 @@
                     name: .long(.literal("site")),
                     placeholder: "address",
                     help: .init(abstract: "Where the repositories are, as <site>/<owner>/<name> (default: https://github.com).")
+                )
+                Command::Command.Option(
+                    \.catalogue,
+                    name: .long(.literal("catalogue")),
+                    placeholder: "file",
+                    help: .init(abstract: "A local copy of census's catalogue, for a breaking version (default: fetched from rule.codes).")
+                )
+                Command::Command.Option(
+                    \.interfaces,
+                    name: .long(.literal("interfaces")),
+                    placeholder: "directory",
+                    help: .init(abstract: "Local copies of the interface records, as <owner>/<name>/interface.json (default: fetched from rule.codes).")
                 )
             }
         }
@@ -77,6 +94,7 @@
             guard refusals.isEmpty else { return Self.refused(refusals) }
             let derived = try await Fleet.Application.Release.Derived(list, in: root, site: site)
             for (name, reasons) in derived.refusals.sorted(by: { $0.key < $1.key }) { refusals += reasons.map { "\(name): \($0)" } }
+            refusals += try await versions(list, in: root)
             guard refusals.isEmpty else { return Self.refused(refusals) }
             try Fleet.Application.Compose.write(Fleet.Application.Release.Step.text(derived.steps), at: plan)
             for (number, step) in zip(1..., derived.steps) { print("\(number)\t\(step.name)\t\(step.version)\t\(step.sha)") }
@@ -100,6 +118,42 @@
                 guard let other = held[name] else { return "\(name): the list names it, and the sweeps did not measure it" }
                 return entry == other ? nil : "\(name): the list has \(entry.json.serialize()), and the sweeps measured \(other.json.serialize())"
             }
+        }
+    }
+
+    extension Fleet.Application.Release.Plan {
+        func versions(_ list: Fleet::Fleet.Sweep.List, in root: Swift.String) async throws(Fleet::Fleet.Error) -> [Swift.String] {
+            var tags: [Swift.String: Fleet::Fleet.Sweep.Tag] = [:]
+            var versions: [Swift.String: Version.Semantic] = [:]
+            var pins: [Fleet.Application.Tag.Pin] = []
+            for entry in list.repositories where entry.role == .row {
+                let name = "\(entry.owner)/\(entry.repository)".lowercased()
+                let listed = try await Fleet.Application.Release.Derived.git(["ls-remote", "\(site)/\(entry.owner)/\(entry.repository)", "refs/tags/*"])
+                let tag = Fleet::Fleet.Sweep.Tag.latest(in: listed)
+                tags[name] = tag
+                versions[name] = entry.version
+                pins.append(.init(name: entry.repository, sha: entry.sha.description, version: entry.version, earlier: tag?.version))
+            }
+            guard !tags.isEmpty else { return [] }
+
+            let next = Fleet.Application.Release.Next(ready: ready, interfaces: interfaces, into: root, site: site)
+            var refusals: [Swift.String] = []
+            for answer in try await next.answers(of: .init(tags: tags, versions: versions)) {
+                guard let listed = versions[answer.name] else { continue }
+                if answer.step == .unread {
+                    refusals.append("\(answer.name): its next version cannot be decided: \(answer.reason)")
+                } else if let computed = answer.version, listed < computed {
+                    refusals.append("\(answer.name): the list gives it \(listed), and it needs \(computed) or higher: \(answer.reason)")
+                }
+            }
+
+            guard !Fleet.Application.Tag.Takers.breaking(in: pins).isEmpty else { return refusals }
+            let takers = try Fleet.Application.Tag.Takers(
+                try await Fleet.Inventory.text(catalogue, from: Fleet.Inventory.catalogue, as: "census's catalogue", option: "--catalogue")
+            )
+            for note in takers.notes(on: pins) { print(note) }
+            for (name, reasons) in takers.reasons(of: pins).sorted(by: { $0.key < $1.key }) { refusals += reasons.map { "\(name): \($0)" } }
+            return refusals
         }
     }
 #endif

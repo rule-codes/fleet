@@ -18,7 +18,10 @@
                 name: "make",
                 abstract: "Make the tags of a plan, lowest package first, in bare repositories on this machine.",
                 discussion: """
-                    The command reads <into>/plan.json, which rule codes release plan wrote, and for each step, in order, \
+                    The command reads <into>/plan.json, which rule codes release plan wrote. Before the first tag it copies the \
+                    repositories of <remote> into <into>/before, tags the copies as the plan says, and builds a new project that \
+                    takes every package of the plan by version from the lines of its README; when that fails, no tag is made. Then \
+                    for each step, in order, \
                     pushes the release commit as the tag of its version to <remote>/rule-codes/<name>. It reads the tag back \
                     and writes the step to <into>/made.json before it goes on, so a run that was stopped is continued by the \
                     same command: a step recorded, or whose tag is already there at the plan's commit, is not made again. A \
@@ -62,6 +65,15 @@
             var made: [Fleet.Application.Release.Step] =
                 File.System.Stat.exists(at: try Fleet.Application.Compose.path(record)) ? try Fleet.Application.Release.Step.steps(at: record) : []
             guard made.allSatisfy(steps.contains) else { throw .configuration("\(record) is of another plan") }
+            if made.isEmpty {
+                var absent = false
+                for step in steps {
+                    let there = try await Self.tag(step.version, at: "\(base)/\(Fleet.organization)/\(step.name)")
+                    if let there, there != step.release { throw Self.moved(step, to: there) }
+                    absent = absent || there == nil
+                }
+                if absent { try await Self.proven(steps, in: root, beside: base) }
+            }
             var new = 0
             for step in steps where !made.contains(step) {
                 let address = "\(base)/\(Fleet.organization)/\(step.name)"
@@ -77,12 +89,16 @@
                     new += 1
 
                 case let other?:
-                    throw .repository("\(step.name) \(step.version) is there at \(other), and the plan has \(step.release): a version is never moved")
+                    throw Self.moved(step, to: other)
                 }
                 made.append(step)
                 try Fleet.Application.Compose.write(Fleet.Application.Release.Step.text(made), at: record)
             }
             return (new, steps.count - new)
+        }
+
+        private static func moved(_ step: Fleet.Application.Release.Step, to other: Swift.String) -> Fleet::Fleet.Error {
+            .repository("\(step.name) \(step.version) is there at \(other), and the plan has \(step.release): a version is never moved")
         }
 
         static func local(_ remote: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.String {

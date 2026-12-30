@@ -9,6 +9,7 @@
     import Fleet_Composition
     import Fleet_Readme
     import Fleet_Sweep
+    import Sweep
     import Version
 
     extension Fleet.Application.Release {
@@ -109,12 +110,17 @@
             }
         }
 
-        func answers() async throws(Fleet::Fleet.Error) -> [Fleet.Application.Release.Answer] {
+        func answers(of release: Fleet.Application.Release.Listed? = nil) async throws(Fleet::Fleet.Error) -> [Fleet.Application.Release.Answer] {
             let root = try Fleet.Application.Tag.root(into)
-            let taken = try Fleet.Application.Readme.takes(
-                try await Fleet.Inventory.text(catalogue, from: Fleet.Inventory.catalogue, as: "census's catalogue", option: "--catalogue")
-            )
-            let names = taken.keys.map { $0.lowercased() }.sorted()
+            let names: [Swift.String]
+            if let release {
+                names = release.tags.keys.sorted()
+            } else {
+                let taken = try Fleet.Application.Readme.takes(
+                    try await Fleet.Inventory.text(catalogue, from: Fleet.Inventory.catalogue, as: "census's catalogue", option: "--catalogue")
+                )
+                names = taken.keys.map { $0.lowercased() }.sorted()
+            }
             let readiness = try await Fleet.Inventory.text(ready, from: Fleet.Application.Tag.Readiness.location, as: "census's readiness", option: "--ready")
             let rows = try Self.rows(readiness)
             let records = try await records(of: names)
@@ -132,7 +138,7 @@
             let takes = try await takes(at: heads, in: fleet)
             let packages =
                 broken.isEmpty && changed.isEmpty
-                ? try await released(rows, takes: takes, in: fleet, tags: Fleet::Fleet.Sweep.Tag.held(in: readiness))
+                ? try await released(rows, takes: takes, in: fleet, tags: release?.tags ?? Fleet::Fleet.Sweep.Tag.held(in: readiness), listed: release?.versions ?? [:])
                 : try supposed(takes: takes)
             var moved = Swift.Set(packages.filter { $0.change != .none }.map(\.name))
             var next = Swift.Array(moved)
@@ -164,20 +170,18 @@
             _ rows: [Swift.String: JSON],
             takes: [Swift.String: Swift.Set<Swift.String>],
             in fleet: Swift.String,
-            tags: [Swift.String: Fleet::Fleet.Sweep.Tag]
+            tags: [Swift.String: Fleet::Fleet.Sweep.Tag],
+            listed: [Swift.String: Version.Semantic]
         ) async throws(Fleet::Fleet.Error) -> [Fleet.Application.Release.Candidate] {
             var packages: [Fleet.Application.Release.Candidate] = []
             for (name, tag) in tags.sorted(by: { $0.key < $1.key }) {
                 guard let version = tag.version, let row = rows[name], let head = Swift.String(row["head"] as JSON?) else { continue }
                 let root = try await fetch(name, at: head, in: fleet)
-                packages.append(
-                    .init(
-                        name: name,
-                        version: version,
-                        takes: (takes[name] ?? []).filter { tags[$0] != nil },
-                        change: try await change(of: name, in: root, since: tag, by: row["changes"].array)
-                    )
-                )
+                var change = try await change(of: name, in: root, since: tag, by: row["changes"].array)
+                if let next = listed[name], Sweep::Sweep.Release.breaks(version, in: next) {
+                    change = .breaking("the list releases it as \(next), which breaks \(version)")
+                }
+                packages.append(.init(name: name, version: version, takes: (takes[name] ?? []).filter { tags[$0] != nil }, change: change))
             }
             return packages
         }

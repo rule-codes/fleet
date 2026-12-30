@@ -94,7 +94,7 @@
                     let step = try Fleet::Fleet.Readme.Step(readme: try await Self.readme(of: "\(place)/\(name)"))
                     guard step.takesVersion else { throw .configuration("the README's line names no version: \(step.package)") }
                     steps.append(step)
-                    failure = try await build(step, of: name, in: root)
+                    failure = try await build([step], of: [name], as: name, in: root)
                 } catch {
                     failure = "\(error)"
                 }
@@ -118,6 +118,23 @@
             return failed == 0
         }
 
+        func whole(_ steps: [Fleet.Application.Release.Step]) async throws(Fleet::Fleet.Error) -> Swift.String? {
+            let copies = try Fleet.Application.Tag.root(copies)
+            Fleet.Application.Sweep.remove(into)
+            let root = try Fleet.Application.Tag.root(into)
+            let place = "\(copies)/\(Fleet.organization)"
+            try Fleet.Application.Compose.write(Self.redirect(to: place), at: "\(root)/gitconfig")
+            var lines: [Fleet::Fleet.Readme.Step] = []
+            for step in steps {
+                let readme = try await Fleet.Application.Release.Derived.git(["-C", "\(place)/\(step.name)", "show", "refs/tags/\(step.version):README.md"])
+                let line: Fleet::Fleet.Readme.Step
+                do throws(Fleet::Fleet.Error) { line = try .init(readme: readme) } catch { return "\(step.name): \(error)" }
+                guard line.takesVersion else { return "\(step.name): the README's line names no version: \(line.package)" }
+                lines.append(line)
+            }
+            return try await build(lines, of: steps.map(\.name), as: "all at once", in: root)
+        }
+
         static func project(of name: Swift.String, in root: Swift.String) -> Swift.String { "\(root)/\(name).project" }
 
         static func redirect(to place: Swift.String) -> Swift.String {
@@ -130,17 +147,24 @@
             return try await Fleet.Application.Release.Derived.git(["-C", copy, "show", "refs/tags/\(version):README.md"])
         }
 
-        private func build(_ step: Fleet::Fleet.Readme.Step, of name: Swift.String, in root: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.String? {
-            if let failure = try await resolve([step], as: name, in: root) { return failure }
+        private func build(
+            _ steps: [Fleet::Fleet.Readme.Step],
+            of names: [Swift.String],
+            as name: Swift.String,
+            in root: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> Swift.String? {
+            if let failure = try await resolve(steps, as: name, in: root) { return failure }
             let project = Self.project(of: name, in: root)
-            let checkout = File.Directory(try Fleet.Application.Compose.path("\(project)/.build/checkouts/\(name)"))
-            let products = try Fleet::Fleet.Composition.Member(checkout: checkout).manifest.products
             var modules: [Swift.String] = []
-            for product in products where step.products.contains(where: { $0.contains("name: \"\(product.name)\"") }) {
-                let named = product.targets.filter { "\($0)" == "\(product.name)" }
-                for target in named.isEmpty ? product.targets : named {
-                    let module = Package::Package.Module(of: "\(target)").name
-                    if !modules.contains(module) { modules.append(module) }
+            for (step, package) in zip(steps, names) {
+                let checkout = File.Directory(try Fleet.Application.Compose.path("\(project)/.build/checkouts/\(package)"))
+                let products = try Fleet::Fleet.Composition.Member(checkout: checkout).manifest.products
+                for product in products where step.products.contains(where: { $0.contains("name: \"\(product.name)\"") }) {
+                    let named = product.targets.filter { "\($0)" == "\(product.name)" }
+                    for target in named.isEmpty ? product.targets : named {
+                        let module = Package::Package.Module(of: "\(target)").name
+                        if !modules.contains(module) { modules.append(module) }
+                    }
                 }
             }
             try Fleet.Application.Compose.write(modules.map { "import \($0)\n" }.joined() + "\nprint(\"built\")\n", at: "\(project)/Sources/First/main.swift")

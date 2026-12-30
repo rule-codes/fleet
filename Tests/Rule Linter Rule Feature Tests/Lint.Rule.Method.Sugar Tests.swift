@@ -117,6 +117,24 @@
         }
 
         @Test
+        func `a marker asks for nothing, and an unknown protocol further up may ask for anything`() {
+            let rows = "func rows() -> Int { all.count }"
+            #expect(Self.count(rows, in: "struct Table: Sendable, Equatable") == 1)
+            #expect(Self.count(rows, in: "struct Table: Vendor.Root") == 0)
+            func table(_ root: Swift::String) -> Swift::Int {
+                let protocols = """
+                    enum A { protocol Interface: B.Interface, Base.Desk {} }
+                    enum B { protocol Interface { func b() } }
+                    enum Base { protocol Desk: \(root) { func d() } }
+                    enum Own { protocol Root { func o() } }
+                    """
+                return Self.count(rows, in: "struct Table: A.Interface", with: protocols)
+            }
+            #expect(table("Own.Root") == 1)
+            #expect(table("Vendor.Root") == 0)
+        }
+
+        @Test
         func `a subscript, a closure and a function inside a function are not members`() {
             #expect(Self.count("subscript(a: Int) -> Int { func b() -> Int { rows.count }; return b() }") == 0)
             #expect(Self.count("static func a() -> Int { func b() -> Int { rows.count }; return b() }") == 0)

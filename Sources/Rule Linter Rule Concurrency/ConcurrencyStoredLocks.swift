@@ -55,7 +55,8 @@
         }
 
         private static func holds(_ types: [TypeSyntax], _ parameters: [Swift::String]) -> Swift::Bool {
-            types.contains { type in parameters.contains { concurrencyTypePath(type) == [$0] } }
+            let paths = Swift::Set(parameters.map { [$0] })
+            return types.contains { concurrencyTypePath($0).map(paths.contains) == true }
         }
     }
 #endif

@@ -196,9 +196,9 @@
             .init(status: 0, output: "Other.app\nXcode-a.app\nXcode-b.app\n", diagnostics: "")
         }
         let tools = try File.Directory(validating: Fixture.join(root, "tools"))
-        let acquisition = Fleet.Source.Acquisition(process: listing)
-        #expect(try await acquisition.application(for: pinned, given: nil, in: try File.Directory(validating: root), under: tools) == Fixture.join(root, "Xcode-b.app"))
-        #expect(try await acquisition.application(for: pinned, given: "/Applications/Named.app", in: try File.Directory(validating: root), under: tools) == "/Applications/Named.app")
+        let acquisition = Fleet.Source.Acquisition(process: listing, search: [], applications: try File.Directory(validating: root))
+        #expect(try await acquisition.application(for: pinned, given: nil, under: tools) == Fixture.join(root, "Xcode-b.app"))
+        #expect(try await acquisition.application(for: pinned, given: "/Applications/Named.app", under: tools) == "/Applications/Named.app")
         Fixture.discard(root)
     }
 #endif

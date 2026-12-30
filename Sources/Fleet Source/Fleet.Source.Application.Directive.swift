@@ -62,10 +62,11 @@
         ) -> Swift.String {
             var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(Swift.String.init)
             var removed: Swift.Set<Swift.Int> = []
-            for disable in disables {
-                let index = disable.line - 1
+            for (number, rule) in disables {
+                guard number > 0 else { continue }
+                let index = number - 1
                 guard lines.indices.contains(index), !removed.contains(index),
-                    let edit = Self.directive(lines[index], without: disable.rule, command: "swiftlint:disable")
+                    let edit = Self.directive(lines[index], without: rule, command: "swiftlint:disable")
                 else { continue }
                 switch edit {
                 case .kept(let line):
@@ -76,17 +77,14 @@
                         lines[index] = line
                     } else {
                         removed.insert(index)
-                        var next = index + 1
-                        while lines.indices.contains(next),
-                            lines[next].trimmingPrefix(while: \.isWhitespace).hasPrefix("// REASON:")
-                        {
-                            removed.insert(next)
-                            next += 1
+                        for follower in lines.indices where follower > index {
+                            guard lines[follower].drop(while: \.isWhitespace).hasPrefix("// REASON:") else { break }
+                            removed.insert(follower)
                         }
                     }
                     guard region else { continue }
                     enabling: for later in lines.indices where later > index && !removed.contains(later) {
-                        guard let enable = Self.directive(lines[later], without: disable.rule, command: "swiftlint:enable")
+                        guard let enable = Self.directive(lines[later], without: rule, command: "swiftlint:enable")
                         else { continue }
                         switch enable {
                         case .kept(let line): lines[later] = line
@@ -107,8 +105,9 @@
         }
 
         private static func directive(_ line: Swift.String, without rule: Swift.String, command: Swift.String) -> Directive? {
-            guard let comment = line.firstRange(of: "//"), let start = line[comment.upperBound...].firstRange(of: command)
-            else { return nil }
+            guard let start = line.firstRange(of: command) else { return nil }
+            let lead = line[..<start.lowerBound].split(separator: "//", omittingEmptySubsequences: false)
+            guard lead.count > 1 else { return nil }
             let rest = line[start.upperBound...]
             let modifier = rest.prefix { !$0.isWhitespace }
             guard modifier.isEmpty || [":next", ":this", ":previous"].contains(modifier) else { return nil }
@@ -118,7 +117,7 @@
             if !others.isEmpty {
                 return .kept(Swift.String(line[..<start.upperBound]) + modifier + " " + others.joined(separator: " "))
             }
-            let before = line[..<comment.lowerBound]
+            let before = lead.dropLast().joined(separator: "//")
             let region = modifier.isEmpty
             if before.allSatisfy(\.isWhitespace) { return .gone(nil, region: region) }
             return .gone(Swift.String(before.reversed().drop(while: \.isWhitespace).reversed()), region: region)

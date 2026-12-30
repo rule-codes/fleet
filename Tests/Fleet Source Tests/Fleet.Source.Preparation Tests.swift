@@ -11,6 +11,7 @@
     import Source_Repair
     import Source_Report
     import Synchronization
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Source
@@ -330,8 +331,8 @@
         }
     }
 
-    @Test(.tested)
-    func `Local source linter snapshot is content addressed and omits its input path from receipt`() throws {
+    @Test(.tested, .hang)
+    func `Local source linter snapshot is content addressed and omits its input path from receipt`() async throws {
         let root = Fixture.temporaryPath(Fixture.uniqueName())
         let tools = Fixture.join(root, "tools")
         let input = Fixture.join(root, "developer-build")
@@ -344,7 +345,7 @@
             .init(status: 0, output: "", diagnostics: "")
         }
         let acquisition = Fleet.Source.Acquisition(process: process)
-        let snapshot = try acquisition.snapshot(
+        let snapshot = try await acquisition.snapshot(
             executable: try File.Path(input),
             name: "swift-linter",
             into: try File.Directory(validating: tools)
@@ -378,8 +379,8 @@
         #expect(decoded.linter.executable == snapshot.file.description)
     }
 
-    @Test(.tested)
-    func `Local source linter snapshot refuses missing non-file and non-executable inputs`() throws {
+    @Test(.tested, .hang)
+    func `Local source linter snapshot refuses missing non-file and non-executable inputs`() async throws {
         let root = Fixture.temporaryPath(Fixture.uniqueName())
         let tools = Fixture.join(root, "tools")
         let directoryInput = Fixture.join(root, "directory")
@@ -396,30 +397,30 @@
         let acquisition = Fleet.Source.Acquisition(process: process)
         let destination = try File.Directory(validating: tools)
 
-        #expect(throws: Fleet.Error.self) {
-            _ = try acquisition.snapshot(
+        await #expect(throws: Fleet.Error.self) {
+            _ = try await acquisition.snapshot(
                 executable: try File.Path(Fixture.join(root, "missing")),
                 name: "swift-linter",
                 into: destination
             )
         }
-        #expect(throws: Fleet.Error.self) {
-            _ = try acquisition.snapshot(
+        await #expect(throws: Fleet.Error.self) {
+            _ = try await acquisition.snapshot(
                 executable: try File.Path(directoryInput),
                 name: "swift-linter",
                 into: destination
             )
         }
         #if os(Windows)
-            let accepted = try acquisition.snapshot(
+            let accepted = try await acquisition.snapshot(
                 executable: try File.Path(nonExecutable),
                 name: "swift-linter",
                 into: destination
             )
             #expect(accepted.file.stat.isFile)
         #else
-            #expect(throws: Fleet.Error.self) {
-                _ = try acquisition.snapshot(
+            await #expect(throws: Fleet.Error.self) {
+                _ = try await acquisition.snapshot(
                     executable: try File.Path(nonExecutable),
                     name: "swift-linter",
                     into: destination
@@ -428,8 +429,8 @@
         #endif
     }
 
-    @Test(.tested)
-    func `Different local source linter bytes change tool and profile identity`() throws {
+    @Test(.tested, .hang)
+    func `Different local source linter bytes change tool and profile identity`() async throws {
         let root = Fixture.temporaryPath(Fixture.uniqueName())
         let tools = Fixture.join(root, "tools")
         let first = Fixture.join(root, "first")
@@ -446,12 +447,12 @@
         }
         let acquisition = Fleet.Source.Acquisition(process: process)
         let destination = try File.Directory(validating: tools)
-        let firstSnapshot = try acquisition.snapshot(
+        let firstSnapshot = try await acquisition.snapshot(
             executable: try File.Path(first),
             name: "swift-linter",
             into: destination
         )
-        let secondSnapshot = try acquisition.snapshot(
+        let secondSnapshot = try await acquisition.snapshot(
             executable: try File.Path(second),
             name: "swift-linter",
             into: destination

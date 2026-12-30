@@ -641,13 +641,13 @@
 
     @Test(.tested)
     func `an edit is refused when it lands on a file, leaves the package, or names no Swift source`() {
-        let state: [Swift.String: [Swift.UInt8]] = [
+        let state: [Git.Path: [Swift.UInt8]] = [
             "Sources/A.swift": Swift.Array("a".utf8),
             "Sources/B.swift": Swift.Array("b".utf8),
         ]
         func changes(
             _ edits: [Fleet.Source.Repair.Evidence.Edit]
-        ) -> Result<[Swift.String: [Swift.UInt8]?], Fleet.Source.Repaired.Refusal> {
+        ) -> Result<[Git.Path: [Swift.UInt8]?], Fleet.Source.Repaired.Refusal> {
             Fleet.Source.Application.changes(of: edits, prefix: "/scratch/", in: state)
         }
 
@@ -672,11 +672,19 @@
         #expect(throws: Fleet.Source.Repaired.Refusal.self) {
             try changes([.delete(path: "Sources/Missing.swift")]).get()
         }
+        func refusal(_ edit: Fleet.Source.Repair.Evidence.Edit) -> Swift.String? {
+            if case .failure(let refusal) = changes([edit]) { refusal.description } else { nil }
+        }
+        #expect(refusal(.rewrite(path: "Sources/Missing.swift", contents: "x")) == "Sources/Missing.swift is not there to rewrite")
+        #expect(refusal(.move(from: "Sources/Missing.swift", to: "Sources/C.swift")) == "Sources/Missing.swift is not there to move")
+        #expect(refusal(.move(from: "Sources/A.swift", to: "README.md")) == "Sources/A.swift or README.md is no source file of the package")
+        #expect(refusal(.move(from: "README.md", to: "Sources/C.swift")) == "README.md or Sources/C.swift is no source file of the package")
+        #expect(refusal(.delete(path: "README.md")) == "README.md is no source file of the package")
     }
 
     @Test(.tested)
     func `a move is refused onto a name another file of the same target has`() throws {
-        let state: [Swift.String: [Swift.UInt8]] = [
+        let state: [Git.Path: [Swift.UInt8]] = [
             "Sources/Coder/Map/Coding+map.swift": Swift.Array("a".utf8),
             "Sources/Coder/Optic/Coding+Optic.swift": Swift.Array("b".utf8),
             "Sources/Other/Coding where Self is Copyable.swift": Swift.Array("c".utf8),
@@ -703,7 +711,7 @@
 
     @Test(.tested)
     func `an edit's changes name each file it writes, moves or removes`() throws {
-        let state: [Swift.String: [Swift.UInt8]] = [
+        let state: [Git.Path: [Swift.UInt8]] = [
             "Sources/A.swift": Swift.Array("a".utf8),
             "Sources/B.swift": Swift.Array("b".utf8),
         ]

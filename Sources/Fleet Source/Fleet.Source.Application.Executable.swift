@@ -7,7 +7,6 @@
     internal import Fleet_Source_Profile
     package import Source_Profile
     import Source_Repair
-    import Thread
 
     extension Fleet.Source.Application {
         package enum Executable: Sendable, Equatable {
@@ -19,155 +18,103 @@
             subject: Fleet::Fleet.Source.Subject,
             xcodeApplication: Swift.String? = nil,
             tools: File.Directory? = nil,
-            swiftLint swiftLintSelection: Executable = .published,
-            linter linterSelection: Executable
+            swiftLint: Executable = .published,
+            linter: Executable
         ) async throws(Fleet.Error) -> Fleet.Source.Preparation {
             try await prepare(
-                directory: try Self.directory(artifactsIn: subject.root),
-                tools: tools,
-                binding: .package(subject.binding),
-                repository: subject.repository.flatMap { Fleet.Repository.Coordinate($0) },
+                subject: subject,
                 xcodeApplication: xcodeApplication,
-                swiftLint: swiftLintSelection,
-                linter: linterSelection
+                tools: tools,
+                pinned: (
+                    swiftFormat: try Self.asset("swift-format", policy: .current),
+                    swiftLint: try Self.asset("swiftlint", policy: .current)
+                ),
+                swiftLint: swiftLint,
+                linter: linter
             )
         }
 
-        private func prepare(
-            directory: File.Directory,
-            tools shared: File.Directory?,
-            binding: Fleet.Source.Preparation.Binding,
-            repository: Fleet.Repository.Coordinate?,
+        func prepare(
+            subject: Fleet::Fleet.Source.Subject,
             xcodeApplication: Swift.String?,
+            tools shared: File.Directory?,
+            pinned: (swiftFormat: Fleet.Source.Policy.Asset, swiftLint: Fleet.Source.Policy.Asset),
             swiftLint swiftLintSelection: Executable,
             linter linterSelection: Executable
         ) async throws(Fleet.Error) -> Fleet.Source.Preparation {
             let policy = Fleet.Source.Policy.current
-            do throws(Either<Thread::Thread.Pool.Error, File.System.Create.Directory.Error>) {
-                try await directory.create.recursive(on: .shared)
-            } catch {
-                throw .filesystem("cannot create source profile directory \(directory): \(error)")
+            let directory = try Self.directory(artifactsIn: subject.root)
+            try Fleet.Error.naming("cannot create source profile directory \(directory)") { () throws(File.System.Create.Directory.Error) in
+                try directory.create.recursive()
             }
 
             let tools = shared ?? directory[directory: File.Path.Component(unchecked: "tools")]
             Fleet.Source.Digests.shared.keep(in: tools)
             let acquisition = Fleet.Source.Acquisition(process: process)
-            let swiftFormatAsset = try Self.engine("swift-format", policy: policy).executable
-            let swiftFormatXcode = try await acquisition.application(for: swiftFormatAsset, given: xcodeApplication, under: tools)
+            let xcode = try await acquisition.application(for: pinned.swiftFormat, given: xcodeApplication, under: tools)
             let swiftFormat = try await acquisition.acquire(
-                swiftFormatAsset,
+                pinned.swiftFormat,
                 executable: true,
-                xcodeApplication: swiftFormatXcode,
+                xcodeApplication: xcode,
                 into: tools
             )
-            let swiftFormatXcodeBuild = try await acquisition.observedXcodeBuild(
-                of: swiftFormatAsset,
-                xcodeApplication: swiftFormatXcode,
-                under: tools
+            let format = Fleet.Source.Preparation.Format(
+                executable: swiftFormat.description,
+                tool: pinned.swiftFormat.digest,
+                xcode: try await acquisition.observedXcodeBuild(of: pinned.swiftFormat, xcodeApplication: xcode, under: tools)
             )
-            let swiftLintToolFile: File
-            let swiftLint: Fleet.Source.Preparation.Tool
-            switch swiftLintSelection {
-            case .published:
-                let asset = try Self.engine("swiftlint", policy: policy).executable
-                swiftLintToolFile = try await acquisition.acquire(asset, executable: true, into: tools)
-                swiftLint = .init(origin: .published(asset: asset.name), digest: asset.digest)
-
-            case .local(let executable):
-                guard let path = File.Path(checking: executable) else {
-                    throw .configuration("invalid local source tool path")
-                }
-                let snapshot = try acquisition.snapshot(
-                    executable: path,
-                    name: "swiftlint",
-                    into: tools
-                )
-                swiftLintToolFile = snapshot.file
-                swiftLint = .init(origin: .local, digest: snapshot.digest)
+            let lint = try await acquisition.install(swiftLintSelection, named: "swiftlint", published: pinned.swiftLint, into: tools)
+            let linter = try await acquisition.install(linterSelection, named: Executable.runner, published: nil, into: tools)
+            for document in [policy.format.document, policy.format.repair, policy.lint.document] {
+                try Self.render(document, as: document.path.description, in: directory)
             }
-            let linterToolFile: File
-            let linter: Fleet.Source.Preparation.Tool
-            switch linterSelection {
-            case .published:
-                throw .configuration("the source policy pins no linter runner; the rule executable is the runner")
 
-            case .local(let executable):
-                guard let path = File.Path(checking: executable) else {
-                    throw .configuration("invalid local source tool path")
-                }
-                let snapshot = try acquisition.snapshot(
-                    executable: path,
-                    name: Executable.runner,
-                    into: tools
-                )
-                linterToolFile = snapshot.file
-                linter = .init(origin: .local, digest: snapshot.digest)
-            }
-            let swiftFormatExecutable = swiftFormat.description
-            let swiftLintExecutable = swiftLintToolFile.description
-            let linterExecutable = linterToolFile.description
-            let swiftFormatTool = swiftFormatAsset.digest
-            let swiftLintTool = swiftLint.digest
-            let linterTool = linter.digest
-            let format = directory[file: try Self.component(policy.format.document.path.description)]
-            do throws(Either<Thread::Thread.Pool.Error, File.System.Write.Atomic.Error>) {
-                try await format.write.atomic(policy.format.document.contents, on: .shared)
-            } catch { throw .filesystem("cannot render \(format): \(error)") }
-            let formatRepair = directory[file: try Self.component(policy.format.repair.path.description)]
-            do throws(Either<Thread::Thread.Pool.Error, File.System.Write.Atomic.Error>) {
-                try await formatRepair.write.atomic(policy.format.repair.contents, on: .shared)
-            } catch { throw .filesystem("cannot render \(formatRepair): \(error)") }
-            let swiftLintConfiguration = directory[file: try Self.component(policy.lint.document.path.description)]
-            do throws(Either<Thread::Thread.Pool.Error, File.System.Write.Atomic.Error>) {
-                try await swiftLintConfiguration.write.atomic(policy.lint.document.contents, on: .shared)
-            } catch { throw .filesystem("cannot render \(swiftLintConfiguration): \(error)") }
-
-            var profiles: [Swift.String: Fleet::Fleet.Source.Profile.Digest] = [:]
-            var verifiedProfiles: [Swift.String] = []
-            for bundle in policy.bundles {
-                let rules = bundle.rules
-                let artifact = policy.linter(bundle: bundle, rules: rules)
-                let linter = directory[
-                    file: try Self.component("\(bundle.token)-\(artifact.path)")
-                ]
-                do throws(Either<Thread::Thread.Pool.Error, File.System.Write.Atomic.Error>) {
-                    try await linter.write.atomic(artifact.contents, on: .shared)
-                } catch { throw .filesystem("cannot render \(linter): \(error)") }
-                try await Self.verify(
-                    profile: linter.description,
-                    bundle: bundle,
-                    linterExecutable: linterExecutable,
+            func preparation(_ profiles: [Swift.String: Fleet::Fleet.Source.Profile.Digest]) -> Fleet.Source.Preparation {
+                .init(
+                    policyRevision: policy.revision,
+                    binding: .package(subject.binding),
+                    format: format,
+                    lint: lint,
+                    linter: linter,
                     directory: directory,
-                    environment: Self.runtime(swiftFormat: swiftFormatExecutable),
+                    profiles: profiles,
+                    verifiedProfiles: profiles.keys.sorted()
+                )
+            }
+            let unprofiled = preparation([:])
+            var profiles: [Swift.String: Fleet::Fleet.Source.Profile.Digest] = [:]
+            for bundle in policy.bundles {
+                let artifact = policy.linter(bundle: bundle, rules: bundle.rules)
+                let rendered = try Self.render(artifact, as: "\(bundle.token)-\(artifact.path)", in: directory)
+                try await Self.verify(
+                    profile: rendered.description,
+                    bundle: bundle,
+                    linterExecutable: linter.executable,
+                    directory: directory,
+                    environment: Self.runtime(swiftFormat: format.executable),
                     process: process
                 )
-                verifiedProfiles.append(bundle.token)
-                profiles[bundle.token] =
-                    policy.profile(
-                        format: (executable: swiftFormatExecutable, tool: swiftFormatTool, configuration: format.path),
-                        lint: (executable: swiftLintExecutable, tool: swiftLintTool, configuration: swiftLintConfiguration.path),
-                        linter: (executable: linterExecutable, tool: linterTool, configuration: linter.path),
-                        bundle: bundle,
-                        linterRules: rules,
-                        repository: repository,
-                        linterEnvironment: linterEnvironment(swiftFormat: swiftFormatExecutable)
-                    ).digest
+                profiles[bundle.token] = profile(of: bundle, for: subject, with: unprofiled).digest
             }
-            let preparation = Fleet.Source.Preparation(
-                policyRevision: policy.revision,
-                binding: binding,
-                format: .init(executable: swiftFormatExecutable, tool: swiftFormatTool, xcode: swiftFormatXcodeBuild),
-                lint: .init(executable: swiftLintExecutable, tool: swiftLint),
-                linter: .init(executable: linterExecutable, tool: linter),
-                directory: directory,
-                profiles: profiles,
-                verifiedProfiles: verifiedProfiles.sorted()
-            )
+            let prepared = preparation(profiles)
             let receipt = directory[file: File.Path.Component(unchecked: "receipt.json")]
-            do throws(Either<Thread::Thread.Pool.Error, File.System.Write.Atomic.Error>) {
-                try await receipt.write.atomic(Swift.type(of: preparation).serialize(preparation).serialize(keys: true ? .sorted : .preserved) + "\n", on: .shared)
-            } catch { throw .filesystem("cannot write source preparation receipt \(receipt): \(error)") }
-            return preparation
+            try Self.write(Fleet.Source.Preparation.serialize(prepared).serialize(keys: .sorted) + "\n", to: receipt)
+            return prepared
+        }
+
+        @discardableResult
+        private static func render(
+            _ document: Fleet.Source.Policy.Document,
+            as name: Swift.String,
+            in directory: File.Directory
+        ) throws(Fleet.Error) -> File {
+            let file = directory[file: try Fleet.Source.Acquisition.component(name)]
+            try write(document.contents, to: file)
+            return file
+        }
+
+        private static func write(_ text: Swift.String, to file: File) throws(Fleet.Error) {
+            try Fleet.Error.naming("cannot write \(file)") { () throws(File.System.Write.Atomic.Error) in try file.write.atomic(text) }
         }
 
         static func verify(
@@ -192,11 +139,12 @@
             }
         }
 
-        private static func engine(
+        static func asset(
             _ token: Swift.String,
-            policy: Fleet.Source.Policy
-        ) throws(Fleet.Error) -> Fleet.Source.Policy.Engine {
-            guard let platform = Fleet.Source.Policy.Platform.host else {
+            policy: Fleet.Source.Policy,
+            on platform: Fleet.Source.Policy.Platform? = .host
+        ) throws(Fleet.Error) -> Fleet.Source.Policy.Asset {
+            guard let platform else {
                 throw .configuration(
                     "the source policy pins tools for "
                         + Fleet.Source.Policy.Platform.allCases.map(\.token).joined(separator: " and ")
@@ -206,7 +154,7 @@
             guard let engine = policy.engine(.init(token), on: platform) else {
                 throw .configuration("source policy must declare exactly one \(platform.token) \(token) engine")
             }
-            return engine
+            return engine.executable
         }
 
         static func runtime(
@@ -222,7 +170,9 @@
         }
 
         func linterEnvironment(swiftFormat executable: Swift.String) -> [Swift.String: Swift.String] {
-            Self.runtime(swiftFormat: executable).merging(standing?.environment ?? [:]) { runtime, _ in runtime }
+            var environment = Self.runtime(swiftFormat: executable)
+            for (name, value) in standing?.environment ?? [:] { environment[name] = value }
+            return environment
         }
 
         package static func directory(
@@ -230,8 +180,7 @@
         ) throws(Fleet.Error)
             -> File.Directory
         {
-            let path: File.Path
-            do throws(File.Path.Error) { path = try .init(packageRoot) } catch {
+            guard let path = File.Path(checking: packageRoot) else {
                 throw .configuration("invalid source package path \(packageRoot)")
             }
             let root = File.Directory(path)
@@ -254,16 +203,14 @@
         ) throws(Fleet.Error)
             -> Fleet::Fleet.Source.Profile.Digest
         {
-            let file = File(path)
-            let bytes: [Byte]
-            do throws(Either<File.System.Read.Full.Error, Never>) {
-                bytes = try File.System.Read.Full.read(from: file.path) { span in
+            let bytes = try Fleet.Error.naming("cannot read source tool \(path)") { () throws(Either<File.System.Read.Full.Error, Never>) in
+                try File.System.Read.Full.read(from: path) { span in
                     var result: [Byte] = []
                     result.reserveCapacity(span.count)
                     for index in span.indices { result.append(span[index]) }
                     return result
                 }
-            } catch { throw .filesystem("cannot read source tool \(path): \(error)") }
+            }
             return .init(NIST.FIPS.`180`.SHA256.digest(bytes).hex)
         }
 
@@ -275,14 +222,29 @@
                 return false
             }
         }
+    }
 
-        private static func component(
-            _ name: Swift.String
-        ) throws(Fleet.Error)
-            -> File.Path.Component
-        {
-            do throws(File.Path.Component.Error) { return try .init(name) } catch {
-                throw .configuration("invalid source preparation artifact name \(name): \(error)")
+    extension Fleet.Source.Acquisition {
+        func install(
+            _ selection: Fleet.Source.Application.Executable,
+            named name: Swift.String,
+            published: Fleet.Source.Policy.Asset?,
+            into tools: File.Directory
+        ) async throws(Fleet.Error) -> Fleet.Source.Preparation.Installation {
+            switch selection {
+            case .published:
+                guard let published else {
+                    throw .configuration("the source policy pins no \(name); the rule executable is the runner")
+                }
+                let file = try await acquire(published, executable: true, into: tools)
+                return .init(executable: file.description, tool: .init(origin: .published(asset: published.name), digest: published.digest))
+
+            case .local(let executable):
+                guard let path = File.Path(checking: executable) else {
+                    throw .configuration("invalid local source tool path")
+                }
+                let snapshot = try await snapshot(executable: path, name: name, into: tools)
+                return .init(executable: snapshot.file.description, tool: .init(origin: .local, digest: snapshot.digest))
             }
         }
     }

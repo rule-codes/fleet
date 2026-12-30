@@ -315,6 +315,12 @@
         } throws: { error in
             "\(error)".contains("unknown option '--catalog'") && "\(error)".contains("published with --catalog")
         }
+        let silent = Fleet.Source.Engine.Process { _, _, _, _ in .init(status: 1, output: "said on\nstandard output\n", diagnostics: "") }
+        await #expect {
+            _ = try await Fleet.Source.Application(process: silent).rules(subject: package.subject, bundle: .rule, preparation: package.preparation)
+        } throws: { error in
+            "\(error)".contains("(exit 1): said on standard output; ")
+        }
         package.remove()
     }
 

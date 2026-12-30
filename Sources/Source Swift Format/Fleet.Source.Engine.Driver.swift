@@ -58,8 +58,8 @@
                         guard repair.status == 0, repair.diagnostics.isEmpty else {
                             refusals.append(
                                 .init(
-                                    code: "repair-engine-status",
-                                    detail: "status \(repair.status)" + (repair.diagnostics.isEmpty ? "" : "; stderr: \(repair.diagnostics)")
+                                    code: "status \(repair.status)" + (repair.diagnostics.isEmpty ? "" : "; stderr: \(repair.diagnostics)"),
+                                    detail: file
                                 )
                             )
                             continue

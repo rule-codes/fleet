@@ -14,7 +14,6 @@
     import Source_Repair
     import SwiftParser
     import SwiftSyntax
-    import Thread
 
     extension Fleet.Source.Application {
         package func unlist(
@@ -47,94 +46,41 @@
             guard unknown.isEmpty else {
                 throw .configuration("no rule of the \(bundle.token) bundle is named \(unknown.joined(separator: ", "))")
             }
-            guard preparation.binding == .package(subject.binding) else {
-                throw .configuration("source preparation is for another subject than \(subject.identity)")
-            }
-            if let reason = Self.staleness(of: preparation) {
-                throw .configuration("source preparation is stale: \(reason.code): \(reason.detail)")
-            }
-            let changed = only
-            let paths = paths.map(\.description)
-            let only = only.map { Swift.Set($0.map(\.description)) }
-            let policy = Fleet.Source.Policy.current
+            try Self.accept(preparation, for: subject)
             let linter = Fleet::Fleet.Source.Engine.ID("swift-linter")
-            let swiftLint = Fleet::Fleet.Source.Engine.ID("swiftlint")
-            let profile = policy.profile(
-                format: (
-                    executable: preparation.format.executable, tool: preparation.format.tool,
-                    configuration: preparation.location(of: policy.format.document.path.description)
-                ),
-                lint: (
-                    executable: preparation.lint.executable, tool: preparation.lint.tool.digest,
-                    configuration: preparation.location(of: policy.lint.document.path.description)
-                ),
-                linter: (
-                    executable: preparation.linter.executable, tool: preparation.linter.tool.digest,
-                    configuration: preparation.location(of: "\(bundle.token)-source-linter-profile.json")
-                ),
-                bundle: bundle,
-                linterRules: bundle.rules,
-                repository: subject.repository.flatMap { Fleet.Repository.Coordinate($0) },
-                linterEnvironment: linterEnvironment(swiftFormat: preparation.format.executable)
-            )
-            let execution: Fleet::Fleet.Source.Execution
-            do throws(Fleet::Fleet.Source.Execution.Error) {
-                execution = try .init(drivers: [self.linter])
-            } catch {
-                throw .configuration("cannot register the swift-linter engine: \(error)")
-            }
+            let profile = profile(of: bundle, for: subject, with: preparation)
+            let execution = try Self.execution { () throws(Fleet::Fleet.Source.Execution.Error) in try .init(drivers: [self.linter]) }
 
             let files = Self.files(root: subject.root)
-            let anchor: File.Path
-            do throws(File.Path.Error) {
-                anchor = try File.Path.Temporary.deterministic(prefix: "rule-source-repair", key: "", suffix: "")
-            } catch {
-                throw .filesystem("cannot resolve a temporary directory: \(error)")
-            }
-            let holder: File.Directory
-            do throws(File.Path.Temporary.Error) {
-                holder = File.Directory(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-source-repair-"))
-            } catch {
-                throw .filesystem("cannot mint a directory for the copy to repair: \(error)")
-            }
-            defer {
-                do throws(File.System.Delete.Error) {
-                    if holder.stat.exists { try holder.delete.recursive() }
-                } catch {}
-            }
-            let named = subject.root.split(separator: "/").last.map(Swift.String.init) ?? "package"
-            let scratch: File.Directory
-            do throws(File.Path.Error) {
-                scratch = File.Directory(
-                    try File.Path(holder.description + "/" + (named.hasPrefix(".") ? "package" : named))
-                )
-            } catch {
-                throw .filesystem("cannot name the directory for the copy to repair: \(error)")
-            }
-            let staged = Self.files(root: scratch.description)
-            let prefix = scratch.description.hasSuffix("/") ? scratch.description : scratch.description + "/"
-            let root = subject.root.hasSuffix("/") ? subject.root : subject.root + "/"
-            let kept =
-                preparation.directory.description.hasPrefix(root)
-                ? Swift.String(preparation.directory.description.dropFirst(root.count)) + "/" : nil
-
-            var originals: [Swift.String: [Swift.UInt8]] = [:]
-            for path in paths {
-                if let kept, path.hasPrefix(kept) { continue }
-                guard case .success(let contents) = files.read(path) else { continue }
-                originals[path] = contents
-                if case .failure(let reason) = staged.write(path, contents) {
-                    throw .filesystem("cannot stage \(path): \(reason.detail)")
+            let holder = File.Directory(
+                try Fleet.Error.naming("cannot name a temporary directory") { () throws(File.Path.Temporary.Error) in
+                    try File.Path.Temporary.unique(prefix: "rule-source-repair-")
                 }
+            )
+            defer { Fleet.Source.Acquisition.discard(holder.path) }
+            let named = subject.root.split(separator: "/").suffix(1).first { !$0.hasPrefix(".") } ?? "package"
+            let scratch = holder[directory: try Fleet.Source.Acquisition.component(Swift.String(named))]
+            let staged = Self.files(root: scratch.description)
+            let prefix = Self.prefix(of: scratch.description)
+            let artifacts = Self.path(of: preparation.directory.description, under: Self.prefix(of: subject.root))
+
+            var originals: [Git.Path: [Swift.UInt8]] = [:]
+            for path in paths where artifacts.map({ path.isWithin($0) }) != true {
+                guard case .success(let contents) = files.read(path.description) else { continue }
+                originals[path] = contents
+                try Self.stage(contents, at: path, in: staged)
             }
-            for path in subject.paths(of: .swift) where originals[path.description] == nil {
+            for path in subject.paths(of: .swift) where originals[path] == nil {
                 throw .filesystem("cannot read \(path)")
             }
 
             func selected(_ path: Git.Path) -> Swift.Bool {
                 if upstream?.kept.contains(path.description) == true || Self.isGenerated(path) { return false }
                 guard let only else { return true }
-                return only.contains(path.description) || originals[path.description] == nil
+                return only.contains(path) || originals[path] == nil
+            }
+            func chosen(_ rule: Fleet::Fleet.Source.Check.ID) -> Swift.Bool {
+                wanted.isEmpty ? !Fleet.Source.Bundle.asked.contains(rule.token) : wanted.contains(rule.token)
             }
 
             var state = originals
@@ -142,235 +88,164 @@
             var refused: Swift.Set<Swift.String> = []
             var declined: [Swift.String: Swift.String] = [:]
             var seen: Swift.Set<Swift.String> = []
-            var round = 0
-            var governed: [Swift.String] = []
+            var remaining = rounds
+            var governed: [Git.Path] = []
             var repairs: [Fleet.Source.Repaired.Repair] = []
-            var narrow: Fleet::Fleet.Source.Execution?
-            if let changed {
-                do throws(Fleet::Fleet.Source.Execution.Error) {
-                    narrow = try .init(drivers: [self.linter(only: changed)])
-                } catch {
-                    throw .configuration("cannot register the swift-linter engine: \(error)")
-                }
+            var narrow = try only.map { only throws(Fleet.Error) in
+                try Self.execution { () throws(Fleet::Fleet.Source.Execution.Error) in try .init(drivers: [self.linter(only: only)]) }
             }
             while true {
                 let copy = try Fleet.Source.Workspace.subject(
                     identity: subject.identity,
                     root: scratch,
-                    paths: state.keys.sorted()
+                    paths: state.keys.sorted().map(\.description)
                 )
-                governed = copy.governed.paths(of: .swift).map(\.description)
-                let measurements = await (narrow ?? execution).measure(copy, profile: profile, engines: [linter])
-                guard let measurement = measurements.first(where: { $0.engine == linter }) else {
-                    throw .process("swift-linter returned no measurement of the staged repair")
-                }
-                let findings: [Fleet::Fleet.Source.Finding]
-                switch passing([measurement], root: prefix).first?.verdict ?? measurement.verdict {
-                case .clean, .notRequested: findings = []
-                case .findings(let found): findings = found
+                governed = copy.governed.paths(of: .swift)
+                let measurement = try Self.only(await (narrow ?? execution).measure(copy, profile: profile, engines: [linter]), of: linter)
+                var found: [Git.Path: [Fleet::Fleet.Source.Check.ID]] = [:]
+                for verdict in passing([measurement], root: prefix).map(\.verdict) {
+                    switch verdict {
+                    case .clean, .notRequested: break
 
-                case .unmeasured(let reasons):
-                    throw .process("swift-linter did not measure the staged repair: \(Self.reasons(reasons))")
+                    case .findings(let findings):
+                        for finding in findings {
+                            if let path = Self.path(of: finding, under: prefix) { found[path, default: []].append(finding.rule) }
+                        }
+
+                    case .unmeasured(let reasons):
+                        throw .process("swift-linter did not measure the staged repair: \(Self.text(reasons))")
+                    }
                 }
-                var counts: [Swift.String: Swift.Int] = [:]
-                var rules: [Swift.String: [Swift.String: Swift.Int]] = [:]
-                for finding in findings {
-                    guard let file = finding.diagnostic.location.file.path?.string, file.hasPrefix(prefix) else { continue }
-                    guard let path = Git.Path(rawValue: Swift.String(file.dropFirst(prefix.count))) else { continue }
-                    counts[Self.key(finding.rule, path), default: 0] += 1
-                    rules[path.description, default: [:]][finding.rule.token, default: 0] += 1
-                }
-                var excused: Swift.Set<Swift.String> = []
-                for finding in measurement.suppressions {
-                    guard let file = finding.diagnostic.location.file.path?.string, file.hasPrefix(prefix) else { continue }
-                    guard let path = Git.Path(rawValue: Swift.String(file.dropFirst(prefix.count))) else { continue }
-                    excused.insert(Self.key(finding.rule, path))
-                }
+                func rules(in paths: [Git.Path]) -> [Fleet::Fleet.Source.Check.ID] { paths.flatMap { found[$0] ?? [] } }
+                let excused = Swift.Set(
+                    measurement.suppressions.compactMap { finding in
+                        Self.path(of: finding, under: prefix).map { Self.key(finding.rule, $0) }
+                    }
+                )
+                let proposals = measurement.repairs.filter { chosen($0.rule) }
+                    .compactMap { evidence -> Proposal? in
+                        guard case .edits(let edits) = evidence.disposition, let file = Self.path(of: evidence.file, under: prefix),
+                            selected(file), rules(in: [file]).contains(evidence.rule)
+                        else { return nil }
+                        return .init(rule: evidence.rule, file: file, edits: edits)
+                    }
+                    .sorted { ($0.file, $0.rule.token) < ($1.file, $1.rule.token) }
 
                 if narrow != nil {
-                    let repairable = measurement.repairs.contains { evidence in
-                        guard case .edits = evidence.disposition, evidence.file.hasPrefix(prefix),
-                            wanted.isEmpty ? !Fleet.Source.Bundle.asked.contains(evidence.rule.token) : wanted.contains(evidence.rule.token)
-                        else { return false }
-                        guard let file = Git.Path(rawValue: Swift.String(evidence.file.dropFirst(prefix.count))) else { return false }
-                        return selected(file) && (counts[Self.key(evidence.rule, file)] ?? 0) > 0
-                    }
-                    guard repairable else { break }
+                    if proposals.isEmpty { break }
                     narrow = nil
                     continue
                 }
 
                 var reverted = false
                 for edit in pending {
-                    let after = edit.changes.keys.compactMap(Git.Path.init(rawValue:)).reduce(0) { $0 + (counts[Self.key(edit.rule, $1)] ?? 0) }
-                    var others: [Swift.String: Swift.Int] = [:]
-                    for path in edit.changes.keys {
-                        for (rule, count) in rules[path] ?? [:] { others[rule, default: 0] += count }
-                    }
-                    let traded = others.contains { $0.value > (edit.others[$0.key] ?? 0) }
-                    guard after >= edit.before || traded else {
-                        for path in edit.changes.keys.sorted() {
-                            let original = edit.snapshot[path].flatMap { $0 }
-                            let replacement = edit.changes[path].flatMap { $0 }
+                    let now = rules(in: edit.changes.map(\.path))
+                    let cleared = now.count { $0 == edit.rule } < edit.found.count { $0 == edit.rule }
+                    let traded = Swift.Set(now).contains { rule in now.count { $0 == rule } > edit.found.count { $0 == rule } }
+                    guard !cleared || traded else {
+                        for change in edit.changes {
                             repairs.append(
                                 .init(
                                     rule: edit.rule.token,
-                                    file: try Self.tracked(path),
-                                    lines: Fleet.Source.Repaired.Repair.lines(before: original, after: replacement)
+                                    file: change.path,
+                                    lines: Fleet.Source.Repaired.Repair.lines(before: change.before, after: change.after)
                                 )
                             )
                         }
                         continue
                     }
-                    for (path, contents) in edit.snapshot {
-                        try Self.stage(contents, at: try Self.tracked(path), in: staged)
-                        state[path] = contents
+                    for change in edit.changes {
+                        try Self.stage(change.before, at: change.path, in: staged)
+                        state[change.path] = change.before
                     }
                     refused.insert(edit.identity)
                     declined[edit.file.description] =
-                        after >= edit.before
-                        ? "the repair of '\(edit.rule.token)' cleared no finding and was taken back"
-                        : "the repair of '\(edit.rule.token)' made a finding of another rule and was taken back"
+                        cleared
+                        ? "the repair of '\(edit.rule.token)' made a finding of another rule and was taken back"
+                        : "the repair of '\(edit.rule.token)' cleared no finding and was taken back"
                     reverted = true
                 }
                 pending = []
                 if reverted { continue }
-                guard round < rounds, seen.insert(Self.digest(of: state)).inserted else { break }
-                round += 1
+                guard remaining > 0, seen.insert("\(refused.count) \(Self.digest(of: state))").inserted else { break }
+                remaining -= 1
 
-                var touched: Swift.Set<Swift.String> = []
-                let proposals = measurement.repairs.filter { evidence in
-                    wanted.isEmpty ? !Fleet.Source.Bundle.asked.contains(evidence.rule.token) : wanted.contains(evidence.rule.token)
-                }
-                .sorted { ($0.file, $0.rule.token) < ($1.file, $1.rule.token) }
-                for evidence in proposals {
-                    guard case .edits(let edits) = evidence.disposition, evidence.file.hasPrefix(prefix) else {
-                        continue
-                    }
-                    let file = Swift.String(evidence.file.dropFirst(prefix.count))
-                    guard let tracked = Git.Path(rawValue: file), selected(tracked) else { continue }
-                    let key = Self.key(evidence.rule, tracked)
-                    guard let before = counts[key], before > 0, let contents = state[file] else { continue }
+                var touched: Swift.Set<Git.Path> = []
+                for proposal in proposals {
+                    guard let contents = state[proposal.file] else { continue }
+                    let key = Self.key(proposal.rule, proposal.file)
                     guard !excused.contains(key) else {
-                        declined[file] = "a finding of '\(evidence.rule.token)' is suppressed there, so its repair is a person's"
+                        declined[proposal.file.description] = "a finding of '\(proposal.rule.token)' is suppressed there, so its repair is a person's"
                         continue
                     }
                     let identity = key + "\u{0}" + Self.digest(contents)
                     guard !refused.contains(identity) else { continue }
-                    let changes: [Swift.String: [Swift.UInt8]?]
-                    switch Self.changes(of: edits, prefix: prefix, in: state) {
-                    case .failure(let reason):
-                        refused.insert(identity)
-                        declined[file] = "the repair of '\(evidence.rule.token)' cannot be applied: \(reason)"
-                        continue
+                    let changes: [Change]
+                    switch Self.changes(of: proposal.edits, prefix: prefix, in: state) {
+                    case .success(let proposed):
+                        changes = proposed.sorted { $0.key < $1.key }.map { .init(path: $0.key, before: state[$0.key], after: $0.value) }
+                        if let reason = refusal(of: changes, rule: proposal.rule.token) {
+                            declined[proposal.file.description] = reason
+                            continue
+                        }
 
-                    case .success(let staged): changes = staged
-                    }
-                    let unparsed = changes.keys.filter { path in
-                        guard let replacement = changes[path].flatMap({ $0 }) else { return false }
-                        return !Self.parses(replacement) && (state[path].map(Self.parses) ?? true)
-                    }
-                    if let broken = unparsed.min() {
-                        refused.insert(identity)
-                        declined[file] = Self.unparsed(rule: evidence.rule.token, file: try Self.tracked(broken))
+                    case .failure(let reason):
+                        declined[proposal.file.description] = "the repair of '\(proposal.rule.token)' cannot be applied: \(reason)"
                         continue
                     }
-                    if let reason = refusal(of: changes, in: state, rule: evidence.rule.token) {
-                        refused.insert(identity)
-                        declined[file] = reason
-                        continue
+                    let paths = changes.map(\.path)
+                    guard touched.isDisjoint(with: paths) else { continue }
+                    touched.formUnion(paths)
+                    for change in changes {
+                        try Self.stage(change.after, at: change.path, in: staged)
+                        state[change.path] = change.after
                     }
-                    guard touched.isDisjoint(with: changes.keys) else { continue }
-                    touched.formUnion(changes.keys)
-                    var snapshot: [Swift.String: [Swift.UInt8]?] = [:]
-                    for (path, contents) in changes {
-                        snapshot[path] = .some(state[path])
-                        try Self.stage(contents, at: try Self.tracked(path), in: staged)
-                        state[path] = contents
-                    }
-                    pending.append(
-                        .init(
-                            rule: evidence.rule,
-                            file: tracked,
-                            identity: identity,
-                            before: changes.keys.compactMap(Git.Path.init(rawValue:)).reduce(0) { $0 + (counts[Self.key(evidence.rule, $1)] ?? 0) },
-                            others: changes.keys.reduce(into: [:]) { sum, path in
-                                for (rule, count) in rules[path] ?? [:] { sum[rule, default: 0] += count }
-                            },
-                            changes: changes,
-                            snapshot: snapshot
-                        )
-                    )
+                    pending.append(.init(rule: proposal.rule, file: proposal.file, identity: identity, found: rules(in: paths), changes: changes))
                 }
                 if pending.isEmpty { break }
             }
 
-            governed = governed.filter { Git.Path(rawValue: $0).map(selected) ?? false }
-            if wanted.isEmpty, let engine = profile.engines.first(where: { $0.id == swiftLint }), !governed.isEmpty {
-                let correctable = engine.rules.filter { policy.lint.correctable.contains($0) }
-                let found = await process.run(
-                    engine.executable,
-                    [
-                        "lint", "--quiet", "--no-cache", "--silence-deprecation-warnings", "--reporter", "json",
-                        "--config", engine.configuration.path.description,
-                    ]
-                        + correctable.flatMap { ["--only-rule", $0.token] }
-                        + governed.map { prefix + $0 },
-                    scratch.description,
-                    engine.environment
-                )
-                let correcting = Self.rules(in: found.output, prefix: prefix)
-                for path in governed where correcting[path]?.contains("invisible_character") == true {
-                    guard let contents = state[path] else { continue }
-                    let escaped = Fleet.Source.Literals.escaped(contents)
-                    guard escaped != contents, !changes(contents, to: escaped) else { continue }
-                    try Self.stage(escaped, at: try Self.tracked(path), in: staged)
+            governed = governed.filter(selected)
+            if wanted.isEmpty, !governed.isEmpty {
+                let engine = try Self.engine(.init("swiftlint"), of: profile)
+                let correctable = Fleet.Source.Policy.current.lint.correctable.map(\.token)
+                let names = governed.map { prefix + $0.description }
+                let correcting = Self.rules(in: await lint(correctable, in: names, under: scratch, with: engine), prefix: prefix)
+                for path in governed where correcting[path.description]?.contains("invisible_character") == true {
+                    guard let contents = state[path], case let escaped = Fleet.Source.Literals.escaped(contents), escaped != contents,
+                        !changes(contents, to: escaped)
+                    else { continue }
+                    try Self.stage(escaped, at: path, in: staged)
                     repairs.append(
                         .init(
                             rule: "invisible_character",
-                            file: try Self.tracked(path),
+                            file: path,
                             lines: Fleet.Source.Repaired.Repair.lines(before: contents, after: escaped)
                         )
                     )
                     state[path] = escaped
                 }
-                let corrected = await correct(correctable.map(\.token), in: governed.map { prefix + $0 }, under: scratch, with: engine)
+                let corrected = await correct(correctable, in: names, under: scratch, with: engine)
                 if corrected.status == 0 {
                     for path in governed {
-                        guard case .success(var contents) = staged.read(path), state[path] != contents else {
-                            continue
-                        }
-                        var tokens = correcting[path] ?? []
-                        if let objection = objection(to: contents, in: state[path] ?? []) {
-                            let single = try await correct(
-                                tokens,
-                                from: state[path] ?? [],
-                                at: try Self.tracked(path),
-                                staged: staged,
-                                prefix: prefix,
-                                under: scratch,
-                                with: engine
-                            )
-                            let dropped = tokens.filter { !single.tokens.contains($0) }.joined(separator: ", ")
-                            declined[path] = objection(dropped)
+                        guard let before = state[path], case .success(var contents) = staged.read(path.description), before != contents
+                        else { continue }
+                        var tokens = correcting[path.description] ?? []
+                        if let objection = objection(to: contents, in: before) {
+                            let single = try await correct(tokens, from: before, at: path, staged: staged, prefix: prefix, under: scratch, with: engine)
+                            declined[path.description] = objection(tokens.filter { !single.tokens.contains($0) }.joined(separator: ", "))
                             contents = single.contents
                             tokens = single.tokens
-                            guard state[path] != contents else { continue }
+                            guard before != contents else { continue }
                         }
-                        if !Self.parses(contents), state[path].map(Self.parses) ?? true {
-                            try Self.stage(state[path], at: try Self.tracked(path), in: staged)
-                            declined[path] = Self.unparsed(
-                                rule: tokens.isEmpty ? "swiftlint" : tokens.joined(separator: ", "),
-                                file: try Self.tracked(path)
-                            )
+                        let rule = tokens.isEmpty ? "swiftlint" : tokens.joined(separator: ", ")
+                        if !Self.parses(contents), Self.parses(before) {
+                            try Self.stage(before, at: path, in: staged)
+                            declined[path.description] = Self.unparsed(rule: rule, file: path)
                             continue
                         }
                         repairs.append(
-                            .init(
-                                rule: tokens.isEmpty ? "swiftlint" : tokens.joined(separator: ", "),
-                                file: try Self.tracked(path),
-                                lines: Fleet.Source.Repaired.Repair.lines(before: state[path], after: contents)
-                            )
+                            .init(rule: rule, file: path, lines: Fleet.Source.Repaired.Repair.lines(before: before, after: contents))
                         )
                         state[path] = contents
                     }
@@ -378,109 +253,80 @@
                     declined["swiftlint --fix"] =
                         "SwiftLint corrected nothing: status \(corrected.status): \(corrected.diagnostics)"
                 }
-                let linted = await process.run(
-                    engine.executable,
-                    [
-                        "lint", "--quiet", "--no-cache", "--silence-deprecation-warnings", "--reporter", "json",
-                        "--config", engine.configuration.path.description,
-                    ]
-                        + engine.rules.flatMap { ["--only-rule", $0.token] }
-                        + governed.map { prefix + $0 },
-                    scratch.description,
-                    engine.environment
-                )
-                for (path, disables) in Self.superfluousDisables(in: linted.output, prefix: prefix) {
-                    guard let tracked = Git.Path(rawValue: path), selected(tracked), let contents = state[path] else { continue }
+                let linted = await lint(engine.rules.map(\.token), in: names, under: scratch, with: engine)
+                for (name, disables) in Self.superfluousDisables(in: linted, prefix: prefix) {
+                    guard let path = Git.Path(rawValue: name), selected(path), let contents = state[path] else { continue }
                     let text = Swift.String(decoding: contents, as: Swift.UTF8.self)
                     let mended = Swift.Array(Self.withoutSuperfluousDisables(text, disables).utf8)
                     guard mended != contents else { continue }
                     guard Self.parses(mended) || !Self.parses(contents) else {
-                        declined[path] = Self.unparsed(rule: "superfluous_disable_command", file: tracked)
+                        declined[name] = Self.unparsed(rule: "superfluous_disable_command", file: path)
                         continue
                     }
                     repairs.append(
                         .init(
                             rule: "superfluous_disable_command",
-                            file: tracked,
+                            file: path,
                             lines: Fleet.Source.Repaired.Repair.lines(before: contents, after: mended)
                         )
                     )
-                    try Self.stage(mended, at: tracked, in: staged)
                     state[path] = mended
                 }
             }
 
-            var operations: [Fleet::Fleet.Source.Repair.Operation] = []
-            var postconditions: [Fleet::Fleet.Source.Repair.Postcondition] = []
-            var rewritten: [Swift.String] = []
-            var deleted: [Swift.String] = []
-            var moved: [Fleet.Source.Repaired.Moved] = []
-            var created = state.keys.filter { originals[$0] == nil }.sorted()
-            var createdByContents = Swift.Dictionary(grouping: created) { state[$0] }.mapValues { $0[...] }
-            for path in originals.keys.sorted() {
-                guard let original = originals[path] else { continue }
-                let tracked = try Self.tracked(path)
-                guard let contents = state[path] else {
-                    postconditions.append(.absent(path: path))
-                    if let destination = createdByContents[original]?.popFirst() {
-                        created.removeAll { $0 == destination }
-                        operations.append(.move(from: tracked, to: try Self.tracked(destination), expected: Self.digest(original)))
-                        postconditions.append(.file(path: destination, digest: Self.digest(original)))
-                        moved.append(.init(from: path, to: destination))
-                    } else {
-                        operations.append(.delete(path: tracked, expected: Self.digest(original)))
-                        deleted.append(path)
-                    }
-                    continue
-                }
-                guard contents != original else { continue }
-                operations.append(.rewrite(path: tracked, expected: Self.digest(original), replacement: contents))
-                postconditions.append(.file(path: path, digest: Self.digest(contents)))
-                rewritten.append(path)
-            }
-            for path in created {
-                guard let contents = state[path] else { continue }
-                operations.append(.create(path: try Self.tracked(path), contents: contents))
-                postconditions.append(.file(path: path, digest: Self.digest(contents)))
-            }
+            let outcome = Outcome(from: originals, to: state)
             let refusals = declined.map { Fleet.Source.Repaired.Declined(file: $0.key, reason: $0.value) }
-            guard !operations.isEmpty else { return .init(rewritten: [], declined: refusals) }
-            let written = Swift.Set(rewritten + created + deleted + moved.flatMap { [$0.from, $0.to] })
+            guard !outcome.operations.isEmpty else { return .init(rewritten: [], declined: refusals) }
+            let written = Swift.Set(outcome.rewritten + outcome.added + outcome.deleted + outcome.moved.flatMap { [$0.from, $0.to] })
 
             let sources = Fleet::Fleet.Source.Files.digest(
-                subject.paths(of: .swift).map { .init(path: $0, contents: originals[$0.description] ?? []) }
+                subject.paths(of: .swift).compactMap { path in originals[path].map { .init(path: path, contents: $0) } }
             )
-            let applied = Fleet::Fleet.Source.Repair.Transaction().apply([
+            try Self.apply(
                 .init(
-                    plan: .init(
-                        subject: subject.binding,
-                        profile: profile.digest,
-                        sources: sources,
-                        operations: operations,
-                        refusals: [],
-                        postconditions: postconditions
-                    ),
                     subject: subject.binding,
                     profile: profile.digest,
                     sources: sources,
-                    files: files
-                )
-            ])
-            if case .failure(let reason) = applied {
-                throw .filesystem("source repair was not applied: \(reason.code): \(reason.detail)")
-            }
+                    operations: outcome.operations,
+                    refusals: [],
+                    postconditions: outcome.postconditions
+                ),
+                to: subject,
+                profile: profile.digest,
+                sources: sources,
+                files: files
+            )
             return .init(
-                rewritten: rewritten,
-                added: created,
-                deleted: deleted,
-                moved: moved,
+                rewritten: outcome.rewritten.map(\.description),
+                added: outcome.added.map(\.description),
+                deleted: outcome.deleted.map(\.description),
+                moved: outcome.moved.map { .init(from: $0.from.description, to: $0.to.description) },
                 declined: refusals,
-                repairs: repairs.filter { written.contains($0.file.description) }
+                repairs: repairs.filter { written.contains($0.file) }
             )
         }
     }
 
     extension Fleet.Source.Application {
+        private func lint(
+            _ rules: [Swift.String],
+            in files: [Swift.String],
+            under scratch: File.Directory,
+            with engine: Fleet::Fleet.Source.Profile.Engine
+        ) async -> Swift.String {
+            await process.run(
+                engine.executable,
+                [
+                    "lint", "--quiet", "--no-cache", "--silence-deprecation-warnings", "--reporter", "json",
+                    "--config", engine.configuration.path.description,
+                ]
+                    + rules.flatMap { ["--only-rule", $0] }
+                    + files,
+                scratch.description,
+                engine.environment
+            ).output
+        }
+
         private func correct(
             _ rules: [Swift.String],
             in files: [Swift.String],
@@ -533,25 +379,26 @@
             return Self.kept(rule:)
         }
 
-        private func refusal(
-            of changes: [Swift.String: [Swift.UInt8]?],
-            in state: [Swift.String: [Swift.UInt8]],
-            rule: Swift.String
-        ) -> Swift.String? {
-            if let generated = changes.keys.sorted().first(where: { Git.Path(rawValue: $0).map(Self.isGenerated) == true }) {
-                return "the repair of '\(rule)' would change \(generated), which a generator writes, and was not applied"
+        private func refusal(of changes: [Change], rule: Swift.String) -> Swift.String? {
+            if let broken = changes.first(where: { change in
+                change.after.map { !Self.parses($0) } == true && change.before.map(Self.parses) != false
+            }) {
+                return Self.unparsed(rule: rule, file: broken.path)
+            }
+            if let generated = changes.first(where: { Self.isGenerated($0.path) }) {
+                return "the repair of '\(rule)' would change \(generated.path), which a generator writes, and was not applied"
             }
             guard let upstream else { return nil }
-            if let gone = changes.filter({ $0.value == nil }).keys.sorted().first(where: upstream.files.contains) {
-                return "the repair of '\(rule)' would take \(gone) away, a file of the fork's upstream, and was not applied"
+            if let gone = changes.first(where: { $0.after == nil && upstream.files.contains($0.path.description) }) {
+                return "the repair of '\(rule)' would take \(gone.path) away, a file of the fork's upstream, and was not applied"
             }
-            if let kept = changes.keys.sorted().first(where: upstream.kept.contains) {
-                return "the repair of '\(rule)' would change \(kept), which the fork keeps as its upstream has it, and was not applied"
+            if let kept = changes.first(where: { upstream.kept.contains($0.path.description) }) {
+                return "the repair of '\(rule)' would change \(kept.path), which the fork keeps as its upstream has it, and was not applied"
             }
             func text(_ bytes: [Swift.UInt8]) -> Swift.String { Swift.String(decoding: bytes, as: Swift.UTF8.self) }
             let lost = Fleet.Source.Surface.lost(
-                from: changes.keys.compactMap { state[$0].map(text) },
-                to: changes.values.compactMap { $0.map(text) },
+                from: changes.compactMap { $0.before.map(text) },
+                to: changes.compactMap { $0.after.map(text) },
                 in: upstream
             )
             return lost.isEmpty ? nil : Self.kept(rule: rule)
@@ -559,34 +406,37 @@
     }
 
     extension Fleet.Source.Application {
+        private struct Proposal {
+            let rule: Fleet::Fleet.Source.Check.ID
+            let file: Git.Path
+            let edits: [Fleet::Fleet.Source.Repair.Evidence.Edit]
+        }
+
+        private struct Change {
+            let path: Git.Path
+            let before: [Swift.UInt8]?
+            let after: [Swift.UInt8]?
+        }
+
         private struct Edit {
             let rule: Fleet::Fleet.Source.Check.ID
             let file: Git.Path
             let identity: Swift.String
-            let before: Swift.Int
-            let others: [Swift.String: Swift.Int]
-            let changes: [Swift.String: [Swift.UInt8]?]
-            let snapshot: [Swift.String: [Swift.UInt8]?]
+            let found: [Fleet::Fleet.Source.Check.ID]
+            let changes: [Change]
         }
 
         private static func key(_ rule: Fleet::Fleet.Source.Check.ID, _ file: Git.Path) -> Swift.String {
             rule.token + "\u{0}" + file.description
         }
 
-        private static func reasons(_ reasons: [Fleet::Fleet.Source.Reason]) -> Swift.String {
-            reasons.map { "\($0.code): \($0.detail)" }.joined(separator: "; ")
-        }
-
-        private static func digest(_ contents: [Swift.UInt8]) -> Swift.String {
+        static func digest(_ contents: [Swift.UInt8]) -> Swift.String {
             NIST.FIPS.`180`.SHA256.digest(contents.map(Byte.init(_:))).hex
         }
 
-        private static func digest(of state: [Swift.String: [Swift.UInt8]]) -> Swift.String {
-            var text = ""
-            for path in state.keys.sorted() {
-                text += path + "\u{0}" + digest(state[path] ?? []) + "\n"
-            }
-            return digest(Swift.Array(text.utf8))
+        private static func digest(of state: [Git.Path: [Swift.UInt8]]) -> Swift.String {
+            let lines = state.sorted { $0.key < $1.key }.map { "\($0.key)\u{0}\(digest($0.value))\n" }
+            return digest(Swift.Array(lines.joined().utf8))
         }
 
         static func altering(rule: Swift.String) -> Swift.String {
@@ -609,89 +459,73 @@
             "the repair of '\(rule)' left \(file) with Swift that does not parse and was taken back"
         }
 
-        private static func stage(
+        static func stage(
             _ contents: [Swift.UInt8]?,
             at path: Git.Path,
             in staged: Fleet::Fleet.Source.Repair.Disk
         ) throws(Fleet.Error) {
-            let file = path.description
-            let result: Result<Void, Fleet::Fleet.Source.Reason> =
+            try Fleet.Error.naming("cannot stage \(path)") { () throws(Fleet::Fleet.Source.Reason) in
                 if let contents {
-                    staged.write(file, contents)
-                } else if staged.exists(file) {
-                    staged.delete(file)
-                } else {
-                    .success(())
+                    try staged.write(path.description, contents).get()
+                } else if staged.exists(path.description) {
+                    try staged.delete(path.description).get()
                 }
-            if case .failure(let reason) = result {
-                throw .filesystem("cannot stage \(path): \(reason.detail)")
             }
         }
 
         static func changes(
             of edits: [Fleet::Fleet.Source.Repair.Evidence.Edit],
             prefix: Swift.String,
-            in state: [Swift.String: [Swift.UInt8]]
-        ) -> Result<[Swift.String: [Swift.UInt8]?], Fleet.Source.Repaired.Refusal> {
-            var changes: [Swift.String: [Swift.UInt8]?] = [:]
+            in state: [Git.Path: [Swift.UInt8]]
+        ) -> Result<[Git.Path: [Swift.UInt8]?], Fleet.Source.Repaired.Refusal> {
+            var changes: [Git.Path: [Swift.UInt8]?] = [:]
             func current(_ path: Git.Path) -> [Swift.UInt8]? {
-                if let change = changes[path.description] { return change }
-                return state[path.description]
+                if let change = changes[path] { return change }
+                return state[path]
             }
-            func relative(_ text: Swift.String) -> Git.Path? {
-                let relative = text.hasPrefix(prefix) ? Swift.String(text.dropFirst(prefix.count)) : text
-                guard relative.hasSuffix(".swift") else { return nil }
-                return Git.Path(rawValue: relative)
+            func source(_ text: Swift.String) -> Git.Path? {
+                text.hasSuffix(".swift") ? Git.Path(rawValue: relative(text, to: prefix)) : nil
             }
             func free(_ path: Git.Path) -> Swift.Bool {
                 guard current(path) == nil else { return false }
                 let folded = path.description.lowercased().split(separator: "/")
-                func clashes(_ other: Swift.String) -> Swift.Bool {
-                    let components = other.lowercased().split(separator: "/")
+                func clashes(_ other: Git.Path) -> Swift.Bool {
+                    let components = other.description.lowercased().split(separator: "/")
                     guard components != folded else { return true }
                     return folded.count > 2 && components.count > 2 && components.last == folded.last
                         && components.prefix(2).elementsEqual(folded.prefix(2))
                 }
-                return !state.keys.contains { Git.Path(rawValue: $0).flatMap(current) != nil && clashes($0) }
+                return !state.keys.contains { current($0) != nil && clashes($0) }
                     && !changes.contains { $0.value != nil && clashes($0.key) }
             }
             for edit in edits {
                 switch edit {
                 case .rewrite(let path, let contents):
-                    guard let path = relative(path) else { return .failure(.init("\(path) is no source file of the package")) }
+                    guard let path = source(path) else { return .failure(.init("\(path) is no source file of the package")) }
                     guard current(path) != nil else { return .failure(.init("\(path) is not there to rewrite")) }
-                    changes[path.description] = .some(Swift.Array(contents.utf8))
+                    changes[path] = .some(Swift.Array(contents.utf8))
 
                 case .create(let path, let contents):
-                    guard let path = relative(path) else { return .failure(.init("\(path) is no source file of the package")) }
+                    guard let path = source(path) else { return .failure(.init("\(path) is no source file of the package")) }
                     guard free(path) else { return .failure(.init("\(path) is there already")) }
-                    changes[path.description] = .some(Swift.Array(contents.utf8))
+                    changes[path] = .some(Swift.Array(contents.utf8))
 
                 case .move(let from, let to):
-                    guard let from = relative(from), let to = relative(to) else {
+                    guard let from = source(from), let to = source(to) else {
                         return .failure(.init("\(from) or \(to) is no source file of the package"))
                     }
                     guard let contents = current(from) else { return .failure(.init("\(from) is not there to move")) }
-                    changes[from.description] = .some(nil)
+                    changes[from] = .some(nil)
                     guard free(to) else { return .failure(.init("\(to) is there already")) }
-                    changes[to.description] = .some(contents)
+                    changes[to] = .some(contents)
 
                 case .delete(let path):
-                    guard let path = relative(path) else { return .failure(.init("\(path) is no source file of the package")) }
+                    guard let path = source(path) else { return .failure(.init("\(path) is no source file of the package")) }
                     guard current(path) != nil else { return .failure(.init("\(path) is not there to remove")) }
-                    changes[path.description] = .some(nil)
+                    changes[path] = .some(nil)
                 }
             }
             return .success(changes)
-        }
-    }
-
-    extension Fleet.Source.Application {
-        fileprivate static func tracked(_ text: Swift.String) throws(Fleet.Error) -> Git.Path {
-            guard let tracked = Git.Path(rawValue: text) else {
-                throw .filesystem("a repaired file is not a path Git can track: \(text)")
-            }
-            return tracked
         }
     }
 #endif

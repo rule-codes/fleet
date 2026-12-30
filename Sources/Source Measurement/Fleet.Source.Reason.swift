@@ -10,4 +10,8 @@
             package let detail: Swift.String
         }
     }
+
+    extension Fleet.Source.Reason: CustomStringConvertible {
+        package var description: Swift.String { "\(code): \(detail)" }
+    }
 #endif

@@ -104,12 +104,12 @@
             }
             let failed = await driver.repair(try Support.subject(), Self.profile)
             #expect(failed.edits.map(\.path) == ["/w/p/Sources/B.swift"])
-            #expect(failed.refusals == [.init(code: "repair-engine-status", detail: "status 1")])
+            #expect(failed.refusals == [.init(code: "status 1", detail: "/w/p/Sources/A.swift")])
 
             let warned = await Self.driver(.init(), lint: Self.found) { _ in .init(status: 0, output: "x", diagnostics: "odd") }
                 .repair(try Support.subject(), Self.profile)
             #expect(warned.edits.isEmpty)
-            #expect(warned.refusals.map(\.detail) == ["status 0; stderr: odd", "status 0; stderr: odd"])
+            #expect(warned.refusals.map(\.description) == ["status 0; stderr: odd: /w/p/Sources/A.swift", "status 0; stderr: odd: /w/p/Sources/B.swift"])
         }
 
         @Test(.timeLimit(.minutes(1)), arguments: [Swift::Int32(0), 3])

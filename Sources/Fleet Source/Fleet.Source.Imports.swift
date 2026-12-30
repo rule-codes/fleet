@@ -21,9 +21,11 @@
         }
 
         package func repeats(line: Swift.Int) -> Swift.Bool {
-            found.indices.contains { index in
-                found[index].lines.contains(line)
-                    && found.indices.contains { $0 != index && (found[$0].covers(found[index]) || found[index].covers(found[$0])) }
+            found.enumerated().contains { one in
+                one.element.lines.contains(line)
+                    && found.enumerated().contains { other in
+                        other.offset != one.offset && (other.element.covers(one.element) || one.element.covers(other.element))
+                    }
             }
         }
 
@@ -68,7 +70,9 @@
 
             private static func conditions(of node: Syntax) -> Swift.Set<Swift.String> {
                 var conditions: Swift.Set<Swift.String> = []
-                for ancestor in sequence(first: node, next: \.parent) {
+                var next: Syntax? = node
+                while let ancestor = next {
+                    next = ancestor.parent
                     guard let clause = ancestor.as(IfConfigClauseSyntax.self), let clauses = clause.parent?.as(IfConfigClauseListSyntax.self)
                     else { continue }
                     for earlier in clauses.prefix(while: { $0.id != clause.id }) {

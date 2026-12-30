@@ -17,7 +17,6 @@
     import Source_Repair
     package import Source_Report
     import Source_Swift_Format
-    import Thread
 
     extension Fleet.Source {
         package struct Application: Sendable {
@@ -44,16 +43,11 @@
                 self.linter = Self.baked
                 self.narrows = true
                 self.process = .init { executable, arguments, directory, environment in
-                    let workingDirectory: File.Path
-                    do throws(File.Path.Error) {
-                        workingDirectory = try File.Path(directory)
-                    } catch {
-                        return .init(
-                            status: 127,
-                            output: "",
-                            diagnostics: "cannot execute \(executable): \(error)"
-                        )
+                    func refused(_ error: any Swift.Error) -> Fleet::Fleet.Source.Engine.Process.Result {
+                        .init(status: 127, output: "", diagnostics: "cannot execute \(executable): \(error)")
                     }
+                    let folder: File.Path
+                    do throws(File.Path.Error) { folder = try File.Path(directory) } catch { return refused(error) }
                     do throws(Process.Error) {
                         let output = try Process.Spawn.run(
                             .init(
@@ -63,29 +57,17 @@
                                 stdin: .inherit,
                                 stdout: .pipe,
                                 stderr: .pipe,
-                                directory: workingDirectory,
+                                directory: folder,
                                 timeout: timeout
                             )
                         )
-                        let status: Swift.Int32
-                        switch output.status {
-                        case .exited(let code): status = code
-                        case .signaled(let signal), .stopped(let signal): status = 128 + signal
-                        }
                         return .init(
-                            status: status,
-                            output: Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self),
-                            diagnostics: Swift.String(
-                                decoding: output.stderr ?? [],
-                                as: Swift.UTF8.self
-                            )
+                            status: Self.status(output.status),
+                            output: Self.text(captured: output.stdout),
+                            diagnostics: Self.text(captured: output.stderr)
                         )
                     } catch {
-                        return .init(
-                            status: 127,
-                            output: "",
-                            diagnostics: "cannot execute \(executable): \(error)"
-                        )
+                        return refused(error)
                     }
                 }
             }
@@ -93,24 +75,58 @@
     }
 
     extension Fleet.Source.Application {
-        package func repair(
-            subject: Fleet::Fleet.Source.Subject,
-            bundle: Fleet.Source.Bundle,
-            only: Swift.Set<Git.Path>? = nil,
-            preparation: Fleet.Source.Preparation
-        ) async throws(Fleet.Error) -> Fleet.Source.Repaired {
+        static func status(_ status: Process.Status) -> Swift.Int32 {
+            switch status {
+            case .exited(let code): code
+            case .signaled(let signal), .stopped(let signal): 128 &+ signal
+            }
+        }
+
+        static func text(captured bytes: [Swift.UInt8]?) -> Swift.String {
+            Swift.String(decoding: bytes ?? [], as: Swift.UTF8.self)
+        }
+
+        static func prefix(of root: Swift.String) -> Swift.String {
+            root.hasSuffix("/") ? root : root + "/"
+        }
+
+        static func relative(_ text: Swift.String, to prefix: Swift.String) -> Swift.String {
+            text.hasPrefix(prefix) ? Swift.String(text.dropFirst(prefix.count)) : text
+        }
+
+        static func path(of text: Swift.String, under prefix: Swift.String) -> Git.Path? {
+            text.hasPrefix(prefix) ? Git.Path(rawValue: relative(text, to: prefix)) : nil
+        }
+
+        static func file(of finding: Fleet::Fleet.Source.Finding) -> Swift.String {
+            finding.diagnostic.location.file.path?.string ?? finding.diagnostic.location.file.id
+        }
+
+        static func path(of finding: Fleet::Fleet.Source.Finding, under prefix: Swift.String) -> Git.Path? {
+            finding.diagnostic.location.file.path.flatMap { path(of: $0.string, under: prefix) }
+        }
+
+        static func accept(_ preparation: Fleet.Source.Preparation, for subject: Fleet::Fleet.Source.Subject) throws(Fleet.Error) {
             guard preparation.binding == .package(subject.binding) else {
                 throw .configuration("source preparation is for another subject than \(subject.identity)")
             }
-            if let reason = Self.staleness(of: preparation) {
-                throw .configuration("source preparation is stale: \(reason.code): \(reason.detail)")
+            if let reason = staleness(of: preparation) {
+                throw .configuration("source preparation is stale: \(reason)")
             }
+        }
+
+        func profile(
+            of bundle: Fleet.Source.Bundle,
+            for subject: Fleet::Fleet.Source.Subject,
+            with preparation: Fleet.Source.Preparation,
+            repair: Swift.Bool = false
+        ) -> Fleet::Fleet.Source.Profile {
             let policy = Fleet.Source.Policy.current
-            let format = Fleet::Fleet.Source.Engine.ID("swift-format")
-            let profile = policy.profile(
+            let format = repair ? policy.format.repair : policy.format.document
+            return policy.profile(
                 format: (
                     executable: preparation.format.executable, tool: preparation.format.tool,
-                    configuration: preparation.location(of: policy.format.repair.path.description)
+                    configuration: preparation.location(of: format.path.description)
                 ),
                 lint: (
                     executable: preparation.lint.executable, tool: preparation.lint.tool.digest,
@@ -123,21 +139,43 @@
                 bundle: bundle,
                 linterRules: bundle.rules,
                 repository: subject.repository.flatMap { Fleet.Repository.Coordinate($0) },
-                repair: true,
+                repair: repair,
                 linterEnvironment: linterEnvironment(swiftFormat: preparation.format.executable)
             )
-            guard let engine = profile.engines.first(where: { $0.id == format }) else {
-                throw .configuration("the repair profile has no swift-format engine")
-            }
-            let driver = Fleet::Fleet.Source.Engine.Driver.format(process: process)
-            let execution: Fleet::Fleet.Source.Execution
-            do throws(Fleet::Fleet.Source.Execution.Error) {
-                execution = try .init(drivers: [driver])
-            } catch {
-                throw .configuration("cannot register the swift-format engine: \(error)")
-            }
+        }
 
-            let measured = try Self.only(await execution.measure(subject, profile: profile, engines: [format]))
+        static func engine(
+            _ id: Fleet::Fleet.Source.Engine.ID,
+            of profile: Fleet::Fleet.Source.Profile
+        ) throws(Fleet.Error) -> Fleet::Fleet.Source.Profile.Engine {
+            guard let engine = profile.engines.first(where: { $0.id == id }) else {
+                throw .configuration("the source profile has no \(id.token) engine")
+            }
+            return engine
+        }
+
+        static func execution(
+            _ register: () throws(Fleet::Fleet.Source.Execution.Error) -> Fleet::Fleet.Source.Execution
+        ) throws(Fleet.Error) -> Fleet::Fleet.Source.Execution {
+            try Fleet.Error.naming("cannot register source engines", as: Fleet.Error.configuration, trying: register)
+        }
+    }
+
+    extension Fleet.Source.Application {
+        package func repair(
+            subject: Fleet::Fleet.Source.Subject,
+            bundle: Fleet.Source.Bundle,
+            only: Swift.Set<Git.Path>? = nil,
+            preparation: Fleet.Source.Preparation
+        ) async throws(Fleet.Error) -> Fleet.Source.Repaired {
+            try Self.accept(preparation, for: subject)
+            let format = Fleet::Fleet.Source.Engine.ID("swift-format")
+            let profile = profile(of: bundle, for: subject, with: preparation, repair: true)
+            let engine = try Self.engine(format, of: profile)
+            let driver = Fleet::Fleet.Source.Engine.Driver.format(process: process)
+            let execution = try Self.execution { () throws(Fleet::Fleet.Source.Execution.Error) in try .init(drivers: [driver]) }
+
+            let measured = try Self.only(await execution.measure(subject, profile: profile, engines: [format]), of: format)
             let findings: [Fleet::Fleet.Source.Finding]
             switch measured.verdict {
             case .clean, .notRequested: return .init(rewritten: [], declined: [])
@@ -145,86 +183,58 @@
             case .findings(let found): findings = found
             }
 
-            let prefix = subject.root.hasSuffix("/") ? subject.root : subject.root + "/"
-            let proposal = await driver.repair(subject.governed, engine)
-            var proposed: [Git.Path: [Swift.UInt8]] = [:]
-            for edit in proposal.edits where edit.path.hasPrefix(prefix) {
-                guard let path = Git.Path(rawValue: Swift.String(edit.path.dropFirst(prefix.count))),
-                    only?.contains(path) ?? true
-                else { continue }
-                proposed[path] = edit.replacement
-            }
-            var declined: [Swift.String: Swift.String] = [:]
-            for refusal in proposal.refusals {
-                let file = refusal.detail.hasPrefix(prefix) ? Swift.String(refusal.detail.dropFirst(prefix.count)) : refusal.detail
-                guard only.map({ only in Git.Path(rawValue: file).map(only.contains) ?? false }) ?? true else { continue }
-                declined[file] = "swift-format could not rewrite it: \(refusal.code)"
-            }
-
+            let prefix = Self.prefix(of: subject.root)
             let files = Self.files(root: subject.root)
             var originals: [Git.Path: [Swift.UInt8]] = [:]
             for path in subject.paths(of: .swift) {
-                switch files.read(path.description) {
-                case .success(let contents): originals[path] = contents
-                case .failure(let reason): throw .filesystem("cannot read \(path): \(reason.detail)")
+                originals[path] = try Fleet.Error.naming("cannot read \(path)") { () throws(Fleet::Fleet.Source.Reason) in
+                    try files.read(path.description).get()
                 }
             }
-            for path in proposed.keys where upstream?.kept.contains(path.description) == true || Self.isGenerated(path) {
-                proposed[path] = nil
+            let proposal = await driver.repair(subject.governed, engine)
+            var proposed: [Git.Path: [Swift.UInt8]] = [:]
+            var declined: [Git.Path: Swift.String] = [:]
+            for refusal in proposal.refusals {
+                guard let path = Self.path(of: refusal.detail, under: prefix), only?.contains(path) ?? true else { continue }
+                declined[path] = "swift-format could not rewrite it: \(refusal.code)"
             }
-            for (path, replacement) in proposed where originals[path] == replacement {
-                proposed[path] = nil
-            }
-            for (path, replacement) in proposed
-            where !Self.parses(replacement) && (originals[path].map(Self.parses) ?? true) {
-                proposed[path] = nil
-                declined[path.description] = Self.unparsed(rule: "swift-format", file: path)
-            }
-            for (path, replacement) in proposed
-            where Fleet.Source.Literals.altered(originals[path] ?? [], to: replacement) {
-                proposed[path] = nil
-                declined[path.description] = Self.altering(rule: "swift-format")
-            }
-            for (path, replacement) in proposed where changes(originals[path], to: replacement) {
-                proposed[path] = nil
-                declined[path.description] = Self.kept(rule: "swift-format")
-            }
-            guard !proposed.isEmpty else {
-                return .init(rewritten: [], declined: declined.map { .init(file: $0.key, reason: $0.value) })
+            for edit in proposal.edits {
+                guard let path = Self.path(of: edit.path, under: prefix), only?.contains(path) ?? true,
+                    let original = originals[path], original != edit.replacement,
+                    upstream?.kept.contains(path.description) != true, !Self.isGenerated(path)
+                else { continue }
+                if !Self.parses(edit.replacement), Self.parses(original) {
+                    declined[path] = Self.unparsed(rule: "swift-format", file: path)
+                } else if Fleet.Source.Literals.altered(original, to: edit.replacement) {
+                    declined[path] = Self.altering(rule: "swift-format")
+                } else if changes(original, to: edit.replacement) {
+                    declined[path] = Self.kept(rule: "swift-format")
+                } else {
+                    proposed[path] = edit.replacement
+                }
             }
 
             let scratch = preparation.directory[directory: File.Path.Component(unchecked: "repair")]
-            defer {
-                do throws(File.System.Delete.Error) {
-                    if scratch.stat.exists { try scratch.delete.recursive() }
-                } catch {}
-            }
-            var staged = originals.merging(proposed, uniquingKeysWith: { _, replacement in replacement })
-            var remeasured = try await Self.measure(
-                staged,
-                in: scratch,
-                as: subject,
-                profile: profile,
-                execution: execution
-            )
-            let leftover = Self.unrepaired(in: remeasured, prefix: prefix).intersection(proposed.keys)
-            if !leftover.isEmpty {
-                for path in leftover {
-                    proposed[path] = nil
-                    staged[path] = originals[path]
-                    declined[path.description] = "its rewrite still has findings under the repair configuration"
-                }
-                guard !proposed.isEmpty else {
-                    return .init(rewritten: [], declined: declined.map { .init(file: $0.key, reason: $0.value) })
-                }
-                remeasured = try await Self.measure(
-                    staged,
+            defer { Fleet.Source.Acquisition.discard(scratch.path) }
+            var remeasured: Fleet::Fleet.Source.Measurement?
+            while !proposed.isEmpty {
+                let staged = try await Self.measure(
+                    originals.merging(proposed) { _, replacement in replacement },
                     in: scratch,
                     as: subject,
                     profile: profile,
                     execution: execution
                 )
+                let leftover = Self.unrepaired(in: staged, prefix: prefix).intersection(proposed.keys)
+                remeasured = staged
+                if leftover.isEmpty { break }
+                for path in leftover {
+                    proposed[path] = nil
+                    declined[path] = "its rewrite still has findings under the repair configuration"
+                }
             }
+            let refusals = declined.map { Fleet.Source.Repaired.Declined(file: $0.key.description, reason: $0.value) }
+            guard let remeasured, !proposed.isEmpty else { return .init(rewritten: [], declined: refusals) }
 
             let rule = Fleet::Fleet.Source.Check.ID(engine: format, token: "format")
             let planned = Fleet::Fleet.Source.Measurement(
@@ -234,14 +244,14 @@
                 files: measured.files,
                 observations: measured.observations,
                 suppressions: measured.suppressions,
-                repairs: proposed.keys.map { path in
+                repairs: proposed.map { path, replacement in
                     .init(
                         file: prefix + path.description,
                         rule: rule,
                         disposition: .edits([
                             .rewrite(
                                 path: prefix + path.description,
-                                contents: Swift.String(decoding: proposed[path] ?? [], as: Swift.UTF8.self)
+                                contents: Swift.String(decoding: replacement, as: Swift.UTF8.self)
                             )
                         ])
                     )
@@ -249,9 +259,7 @@
                 controls: measured.controls,
                 verdict: .findings(
                     findings.map { finding in
-                        guard let file = finding.diagnostic.location.file.path?.string, file.hasPrefix(prefix),
-                            Git.Path(rawValue: Swift.String(file.dropFirst(prefix.count))).flatMap({ proposed[$0] }) != nil
-                        else { return finding }
+                        guard let path = Self.path(of: finding, under: prefix), proposed[path] != nil else { return finding }
                         return .init(rule: finding.rule, diagnostic: finding.diagnostic, repair: .automatic)
                     }
                 )
@@ -259,38 +267,40 @@
             let sources = Fleet::Fleet.Source.Files.digest(
                 originals.map { path, contents in .init(path: path, contents: contents) }
             )
-            let plan: Fleet::Fleet.Source.Repair.Plan
-            do throws(Fleet::Fleet.Source.Reason) {
-                plan = try Fleet::Fleet.Source.Repair.Staging(
+            let plan = try Fleet.Error.naming("source repair could not be staged", as: Fleet.Error.process) { () throws(Fleet::Fleet.Source.Reason) in
+                try Fleet::Fleet.Source.Repair.Staging(
                     subject: subject,
                     profile: profile.digest,
                     sources: sources,
                     measurements: [planned],
                     fileSystem: files
                 ).finish(remeasured: [remeasured])
-            } catch {
-                throw .process("source repair could not be staged: \(error.code): \(error.detail)")
             }
-            guard plan.refusals.isEmpty else {
-                throw .process("source repair refused: \(Self.text(plan.refusals.map(\.reason)))")
-            }
-            let applied = Fleet::Fleet.Source.Repair.Transaction().apply([
-                .init(plan: plan, subject: subject.binding, profile: profile.digest, sources: sources, files: files)
-            ])
-            if case .failure(let reason) = applied {
-                throw .filesystem("source repair was not applied: \(reason.code): \(reason.detail)")
-            }
+            try Self.apply(plan, to: subject, profile: profile.digest, sources: sources, files: files)
             return .init(
                 rewritten: proposed.keys.map(\.description),
-                declined: declined.map { .init(file: $0.key, reason: $0.value) },
-                repairs: proposed.keys.sorted().map { path in
+                declined: refusals,
+                repairs: proposed.sorted { $0.key < $1.key }.map { path, replacement in
                     .init(
                         rule: "swift-format",
                         file: path,
-                        lines: Fleet.Source.Repaired.Repair.lines(before: originals[path], after: proposed[path])
+                        lines: Fleet.Source.Repaired.Repair.lines(before: originals[path], after: replacement)
                     )
                 }
             )
+        }
+
+        static func apply(
+            _ plan: Fleet::Fleet.Source.Repair.Plan,
+            to subject: Fleet::Fleet.Source.Subject,
+            profile: Fleet::Fleet.Source.Profile.Digest,
+            sources: Fleet::Fleet.Source.Files.Digest,
+            files: Fleet::Fleet.Source.Repair.Disk
+        ) throws(Fleet.Error) {
+            let applied = Fleet::Fleet.Source.Repair.Transaction().apply([
+                .init(plan: plan, subject: subject.binding, profile: profile, sources: sources, files: files)
+            ])
+            try Fleet.Error.naming("source repair was not applied") { () throws(Fleet::Fleet.Source.Reason) in try applied.get() }
         }
     }
 
@@ -302,34 +312,25 @@
             profile: Fleet::Fleet.Source.Profile,
             execution: Fleet::Fleet.Source.Execution
         ) async throws(Fleet.Error) -> Fleet::Fleet.Source.Measurement {
-            do throws(Either<Thread::Thread.Pool.Error, File.System.Delete.Error>) {
-                if scratch.stat.exists { try await scratch.delete.recursive(on: .shared) }
-            } catch { throw .filesystem("cannot clear \(scratch): \(error)") }
             let files = files(root: scratch.description)
-            for (path, bytes) in contents {
-                if case .failure(let reason) = files.write(path.description, bytes) {
-                    throw .filesystem("cannot stage \(path): \(reason.detail)")
-                }
-            }
+            for (path, bytes) in contents { try stage(bytes, at: path, in: files) }
             let copy = Fleet::Fleet.Source.Subject(
                 identity: subject.identity,
                 root: scratch.description,
-                artifacts: subject.artifacts.map { artifact in
-                    .init(
-                        path: artifact.path,
-                        kind: artifact.kind,
-                        purpose: artifact.purpose,
-                        provenance: artifact.provenance,
-                        digest: .init(
-                            NIST.FIPS.`180`.SHA256.digest((contents[artifact.path] ?? []).map(Byte.init(_:))).hex
+                artifacts: subject.artifacts.compactMap { artifact in
+                    contents[artifact.path].map { bytes in
+                        .init(
+                            path: artifact.path,
+                            kind: artifact.kind,
+                            purpose: artifact.purpose,
+                            provenance: artifact.provenance,
+                            digest: .init(NIST.FIPS.`180`.SHA256.digest(bytes.map(Byte.init(_:))).hex)
                         )
-                    )
+                    }
                 }
             )
-            let measured = try only(
-                await execution.measure(copy, profile: profile, engines: Swift.Set(profile.engines.map(\.id)))
-                    .filter { $0.engine.token == "swift-format" }
-            )
+            let format = Fleet::Fleet.Source.Engine.ID("swift-format")
+            let measured = try only(await execution.measure(copy, profile: profile, engines: [format]), of: format)
             if case .unmeasured(let reasons) = measured.verdict {
                 throw .process("swift-format did not measure the staged repair: \(text(reasons))")
             }
@@ -341,14 +342,12 @@
             from scratch: Swift.String,
             to subject: Fleet::Fleet.Source.Subject
         ) -> Fleet::Fleet.Source.Measurement {
-            let from = scratch.hasSuffix("/") ? scratch : scratch + "/"
-            let to = subject.root.hasSuffix("/") ? subject.root : subject.root + "/"
+            let from = prefix(of: scratch)
+            let to = prefix(of: subject.root)
             func moved(_ text: Swift.String) -> Swift.String {
-                text.hasPrefix(from) ? to + text.dropFirst(from.count) : text
+                text.hasPrefix(from) ? to + relative(text, to: from) : text
             }
-            func moved(_ path: File.Path) -> File.Path? {
-                do throws(File.Path.Error) { return try File.Path(moved(path.string)) } catch { return nil }
-            }
+            func moved(_ path: File.Path) -> File.Path? { File.Path(checking: moved(path.string)) }
             func moved(_ finding: Fleet::Fleet.Source.Finding) -> Fleet::Fleet.Source.Finding {
                 let location = finding.diagnostic.location
                 let repair: Fleet::Fleet.Source.Repair.Capability =
@@ -407,25 +406,21 @@
             prefix: Swift.String
         ) -> Swift.Set<Git.Path> {
             guard case .findings(let findings) = measurement.verdict else { return [] }
-            return Swift.Set(
-                findings.compactMap { finding in
-                    guard let file = finding.diagnostic.location.file.path?.string, file.hasPrefix(prefix) else { return nil }
-                    return Git.Path(rawValue: Swift.String(file.dropFirst(prefix.count)))
-                }
-            )
+            return Swift.Set(findings.compactMap { path(of: $0, under: prefix) })
         }
 
-        private static func only(
-            _ measurements: [Fleet::Fleet.Source.Measurement]
+        static func only(
+            _ measurements: [Fleet::Fleet.Source.Measurement],
+            of engine: Fleet::Fleet.Source.Engine.ID
         ) throws(Fleet.Error) -> Fleet::Fleet.Source.Measurement {
             guard measurements.count == 1, let measurement = measurements.first else {
-                throw .process("swift-format returned \(measurements.count) measurements, expected one")
+                throw .process("\(engine.token) returned \(measurements.count) measurements, expected one")
             }
             return measurement
         }
 
-        private static func text(_ reasons: [Fleet::Fleet.Source.Reason]) -> Swift.String {
-            reasons.map { "\($0.code): \($0.detail)" }.joined(separator: "; ")
+        static func text(_ reasons: [Fleet::Fleet.Source.Reason]) -> Swift.String {
+            reasons.map(\.description).joined(separator: "; ")
         }
 
         static func files(root: Swift.String) -> Fleet::Fleet.Source.Repair.Disk {
@@ -433,30 +428,23 @@
                 guard !text.isEmpty, !text.hasPrefix("/"), !text.split(separator: "/").contains("..") else {
                     return .failure(.init(code: "path-escape", detail: text))
                 }
-                do throws(File.Path.Error) {
-                    return .success(File(try File.Path(root) / File.Path(text)))
-                } catch {
+                guard let folder = File.Path(checking: root), let path = File.Path(checking: text) else {
                     return .failure(.init(code: "invalid-path", detail: text))
                 }
+                return .success(File(folder / path))
             }
-            @Sendable func write(_ text: Swift.String, _ contents: [Swift.UInt8]) -> Result<Void, Fleet::Fleet.Source.Reason> {
-                switch file(text) {
-                case .failure(let reason): return .failure(reason)
-
-                case .success(let file):
-                    do throws(File.System.Create.Directory.Error) {
-                        if let parent = file.path.parent {
-                            try File.System.Create.Directory.create(at: parent, intermediates: true ? .created : .required)
-                        }
-                    } catch {
-                        return .failure(.init(code: "write", detail: "\(text): \(error)"))
-                    }
-                    do throws(File.System.Write.Atomic.Error) {
-                        try file.write.atomic(contentsOf: contents.map(Byte.init(_:)))
-                        return .success(())
-                    } catch {
-                        return .failure(.init(code: "write", detail: "\(text): \(error)"))
-                    }
+            @Sendable func attempt<Value, Failure: Swift.Error>(
+                _ code: Swift.String,
+                _ text: Swift.String,
+                _ body: () throws(Failure) -> Value
+            ) -> Result<Value, Fleet::Fleet.Source.Reason> {
+                do throws(Failure) { return .success(try body()) } catch {
+                    return .failure(.init(code: code, detail: "\(text): \(error)"))
+                }
+            }
+            @Sendable func made(_ code: Swift.String, _ text: Swift.String, for file: File) -> Result<Void, Fleet::Fleet.Source.Reason> {
+                attempt(code, text) { () throws(File.System.Create.Directory.Error) in
+                    if let parent = file.path.parent { try File.Directory(parent).create.recursive() }
                 }
             }
             return .init(
@@ -465,56 +453,40 @@
                     return false
                 },
                 read: { path in
-                    switch file(path) {
-                    case .failure(let reason): return .failure(reason)
-
-                    case .success(let file):
-                        do throws(Either<File.System.Read.Full.Error, Never>) {
-                            return .success(
-                                try File.System.Read.Full.read(from: file.path) { span in
-                                    var result: [Swift.UInt8] = []
-                                    result.reserveCapacity(span.count)
-                                    for index in span.indices { result.append(span[index].bitPattern) }
-                                    return result
-                                }
-                            )
-                        } catch {
-                            return .failure(.init(code: "read", detail: "\(path): \(error)"))
+                    file(path).flatMap { file in
+                        attempt("read", path) { () throws(Either<File.System.Read.Full.Error, Never>) in
+                            try File.System.Read.Full.read(from: file.path) { span in
+                                var result: [Swift.UInt8] = []
+                                result.reserveCapacity(span.count)
+                                for index in span.indices { result.append(span[index].bitPattern) }
+                                return result
+                            }
                         }
                     }
                 },
-                write: write,
-                move: { from, to in
-                    switch (file(from), file(to)) {
-                    case (.failure(let reason), _), (_, .failure(let reason)): return .failure(reason)
-
-                    case (.success(let source), .success(let destination)):
-                        do throws(File.System.Create.Directory.Error) {
-                            if let parent = destination.path.parent {
-                                try File.System.Create.Directory.create(at: parent, intermediates: true ? .created : .required)
+                write: { path, contents in
+                    file(path).flatMap { file in
+                        made("write", path, for: file).flatMap {
+                            attempt("write", path) { () throws(File.System.Write.Atomic.Error) in
+                                try file.write.atomic(contentsOf: contents.map(Byte.init(_:)))
                             }
-                        } catch {
-                            return .failure(.init(code: "move", detail: "\(to): \(error)"))
                         }
-                        do throws(File.System.Move.Error) {
-                            try File.System.Move.move(from: source.path, to: destination.path)
-                            return .success(())
-                        } catch {
-                            return .failure(.init(code: "move", detail: "\(from): \(error)"))
+                    }
+                },
+                move: { from, to in
+                    file(from).flatMap { source in
+                        file(to).flatMap { destination in
+                            made("move", to, for: destination).flatMap {
+                                attempt("move", from) { () throws(File.System.Move.Error) in
+                                    try File.System.Move.move(from: source.path, to: destination.path)
+                                }
+                            }
                         }
                     }
                 },
                 delete: { path in
-                    switch file(path) {
-                    case .failure(let reason): return .failure(reason)
-
-                    case .success(let file):
-                        do throws(File.System.Delete.Error) {
-                            try File.System.Delete.delete(at: file.path)
-                            return .success(())
-                        } catch {
-                            return .failure(.init(code: "delete", detail: "\(path): \(error)"))
-                        }
+                    file(path).flatMap { file in
+                        attempt("delete", path) { () throws(File.System.Delete.Error) in try File.System.Delete.delete(at: file.path) }
                     }
                 }
             )
@@ -530,13 +502,8 @@
         }
 
         private static func absolute(_ text: Swift.String?) -> File.Path? {
-            guard let text else { return nil }
-            do throws(File.Path.Error) {
-                let path = try File.Path(text)
-                return path.isAbsolute ? path : nil
-            } catch {
-                return nil
-            }
+            guard let text, let path = File.Path(checking: text), path.isAbsolute else { return nil }
+            return path
         }
     }
 
@@ -548,12 +515,7 @@
             brief: Swift.Bool = false,
             preparation: Fleet.Source.Preparation
         ) async throws(Fleet.Error) -> Swift.String {
-            guard preparation.binding == .package(subject.binding) else {
-                throw .configuration("source preparation is for another subject than \(subject.identity)")
-            }
-            if let reason = Self.staleness(of: preparation) {
-                throw .configuration("source preparation is stale: \(reason.code): \(reason.detail)")
-            }
+            try Self.accept(preparation, for: subject)
             var environment = linterEnvironment(swiftFormat: preparation.format.executable)
             if let repository = subject.repository.flatMap({ Fleet.Repository.Coordinate($0) }) {
                 environment[Fleet.Repository.Coordinate.variable] = repository.description
@@ -608,11 +570,7 @@
             for entry in declared {
                 let declaration = entry.artifact
                 let path = entry.path
-                let component: File.Path.Component
-                do throws(File.Path.Component.Error) { component = try .init(path.description) } catch {
-                    throw .configuration("invalid source configuration artifact path \(path): \(error)")
-                }
-                let file = directory[file: component]
+                let file = directory[file: try Fleet.Source.Acquisition.component(path.description)]
                 let actual: Fleet.Source.Profile.Digest
                 let readReason: Fleet.Source.Reason?
                 do throws(Fleet.Error) {
@@ -692,33 +650,16 @@
             } catch {
                 return ("unreadable", .init(code: "configuration-read", detail: file.description))
             }
-            if expected.hasPrefix("swiftlint:") {
-                return (expected, nil)
-            }
-            let document: JSON
-            do throws(JSON.Error) { document = try JSON.parse(contents) } catch {
+            if expected.hasPrefix("swiftlint:") { return (expected, nil) }
+            let (prefix, key) = expected.hasPrefix("swift-format:") ? ("swift-format:", "version") : ("swift-linter-profile:", "schema")
+            do throws(JSON.Error) {
+                guard let value = try JSON.parse(contents).dictionary?[key] else {
+                    return ("malformed", .init(code: "configuration-schema", detail: "\(file) has no \(key)"))
+                }
+                return (prefix + "\(try Swift.Int(json: value))", nil)
+            } catch {
                 return ("malformed", .init(code: "configuration-schema", detail: "\(error)"))
             }
-            guard let object = document.dictionary else {
-                return ("malformed", .init(code: "configuration-schema", detail: file.description))
-            }
-            let prefix: Swift.String
-            let key: Swift.String
-            if expected.hasPrefix("swift-format:") {
-                prefix = "swift-format:"
-                key = "version"
-            } else {
-                prefix = "swift-linter-profile:"
-                key = "schema"
-            }
-            guard let value = object[key] else {
-                return ("malformed", .init(code: "configuration-schema", detail: file.description))
-            }
-            let version: Swift.Int
-            do throws(JSON.Error) { version = try Swift.Int(json: value) } catch {
-                return ("malformed", .init(code: "configuration-schema", detail: "\(error)"))
-            }
-            return (prefix + version.description, nil)
         }
     }
 
@@ -738,8 +679,7 @@
         package static func unlinted(in subject: Fleet::Fleet.Source.Subject, only: Swift.Set<Git.Path>) -> Swift.Set<Git.Path> {
             Swift.Set(
                 subject.governed.paths(of: .swift).filter { path in
-                    let name = path.components.last ?? ""
-                    return !only.contains(path) && !(name.hasPrefix("Package") && name.hasSuffix(".swift"))
+                    !only.contains(path) && !path.components.suffix(1).contains { $0.hasPrefix("Package") && $0.hasSuffix(".swift") }
                 }
             )
         }
@@ -747,23 +687,13 @@
 
     extension Fleet.Source.Application {
         package static func generated(in subject: Fleet::Fleet.Source.Subject) -> Swift.Set<Git.Path> {
-            var generated: Swift.Set<Git.Path> = []
-            for path in subject.paths(of: .swift) {
-                let absolute = subject.root.hasSuffix("/") ? subject.root + path.description : subject.root + "/" + path.description
-                let parsed: File.Path
-                do { parsed = try File.Path(absolute) } catch { continue }
-                let bytes: [Swift.UInt8]
-                do throws(Either<File.System.Read.Full.Error, Never>) {
-                    bytes = try File.System.Read.Full.read(from: parsed) { span in
-                        var result: [Swift.UInt8] = []
-                        result.reserveCapacity(span.count)
-                        for index in span.indices { result.append(Swift.UInt8(bitPattern: span[index])) }
-                        return result
-                    }
-                } catch { continue }
-                if Fleet::Fleet.Source.Subject.isGenerated(bytes) { generated.insert(path) }
-            }
-            return generated
+            let files = files(root: subject.root)
+            return Swift.Set(
+                subject.paths(of: .swift).filter { path in
+                    guard case .success(let bytes) = files.read(path.description) else { return false }
+                    return Fleet::Fleet.Source.Subject.isGenerated(bytes)
+                }
+            )
         }
     }
 
@@ -794,210 +724,32 @@
                     reason: .init(code: "stale-subject", detail: subject.identity)
                 )
             }
-            return try await measure(
-                entries: [(bundle: bundle, subject: subject)],
-                scope: scope,
-                engines: engines,
-                jobs: jobs,
-                references: [],
-                only: only,
-                preparation: preparation
-            )
-        }
-
-        private func measure(
-            entries: [(bundle: Fleet.Source.Bundle, subject: Fleet::Fleet.Source.Subject)],
-            scope: Fleet::Fleet.Source.Report.Scope,
-            engines: Set<Fleet::Fleet.Source.Engine.ID>?,
-            jobs: Swift.Int?,
-            references: [Fleet::Fleet.Source.Reason],
-            only: Swift.Set<Git.Path>? = nil,
-            preparation: Fleet.Source.Preparation
-        ) async throws(Fleet.Error) -> Fleet::Fleet.Source.Report {
-            let policy = Fleet.Source.Policy.current
             if let reason = Self.staleness(of: preparation) {
                 return Self.unmeasuredReport(scope: scope, reason: reason)
             }
-
-            let execution: Fleet::Fleet.Source.Execution
-            do throws(Fleet::Fleet.Source.Execution.Error) {
-                execution = try .init(process: process, linter: linter(only: only))
-            } catch {
-                throw .configuration("cannot register source engines: \(error)")
+            let policy = Fleet.Source.Policy.current
+            let execution = try Self.execution { () throws(Fleet::Fleet.Source.Execution.Error) in
+                try .init(process: process, linter: linter(only: only))
             }
-            var subjects = entries.map(\.subject)
             let configuration = try Self.configuration(policy: policy, preparation: preparation)
-            subjects.append(configuration.subject)
-            var requirements: [Fleet::Fleet.Source.Report.Commitment.Requirement] = []
-            for entry in entries {
-                let bundle = entry.bundle
-                let artifacts = entry.subject.governed.paths(of: .swift)
-                let skipped = only.map { Self.unlinted(in: entry.subject, only: $0) } ?? []
-                let linted = entry.subject.governed.linted(generated: Self.generated(in: entry.subject).union(skipped))
-                for engine in policy.requiredEngines where engines?.contains(engine) ?? true {
-                    let rules: [Fleet::Fleet.Source.Check.ID]
-                    switch engine.token {
-                    case "swift-format":
-                        rules = [.init(engine: engine, token: "format")]
-
-                    case "swiftlint":
-                        rules = policy.lint.rules
-
-                    case "swift-linter":
-                        rules = bundle.rules
-
-                    default:
-                        rules = []
-                    }
-                    requirements.append(
-                        .init(
-                            subject: entry.subject.identity,
-                            engine: engine,
-                            artifacts: engine.token == "swift-linter" ? linted : artifacts,
-                            rules: rules
-                        )
-                    )
-                }
-            }
-            let measuredBySubject: [[Fleet::Fleet.Source.Measurement]] = await Async.Fanout(
-                jobs: Cardinal(Swift.UInt(clamping: jobs ?? 1))
-            ).map(entries) { entry in
-                let subject = entry.subject
-                let bundle = entry.bundle
-                let rules = bundle.rules
-                let linterConfiguration =
-                    preparation.location(of: "\(bundle.rawValue)-source-linter-profile.json")
-                let linterArtifact = policy.linter(bundle: bundle, rules: rules)
-                guard preparation.verifiedProfiles.contains(bundle.rawValue) else {
-                    return policy.requiredEngines.map {
-                        .init(
-                            engine: $0,
-                            subject: subject,
-                            rules: .init(active: [], applicable: []),
-                            files: subject.governed.paths(of: .swift).map(\.description),
-                            verdict: .unmeasured([
-                                .init(code: "unverified-profile", detail: bundle.rawValue)
-                            ])
-                        )
-                    }
-                }
-                guard Self.matches(file: linterConfiguration, digest: linterArtifact.digest) else {
-                    return policy.requiredEngines.map {
-                        .init(
-                            engine: $0,
-                            subject: subject,
-                            rules: .init(active: [], applicable: []),
-                            files: subject.governed.paths(of: .swift).map(\.description),
-                            verdict: .unmeasured([
-                                .init(code: "stale-configuration", detail: linterConfiguration.description)
-                            ])
-                        )
-                    }
-                }
-                let profile = policy.profile(
-                    format: (executable: preparation.format.executable, tool: preparation.format.tool, configuration: preparation.location(of: ".swift-format")),
-                    lint: (executable: preparation.lint.executable, tool: preparation.lint.tool.digest, configuration: preparation.location(of: ".swiftlint.yml")),
-                    linter: (executable: preparation.linter.executable, tool: preparation.linter.tool.digest, configuration: linterConfiguration),
-                    bundle: bundle,
-                    linterRules: rules,
-                    repository: subject.repository.flatMap { Fleet.Repository.Coordinate($0) },
-                    linterEnvironment: linterEnvironment(swiftFormat: preparation.format.executable)
-                )
-                guard preparation.profiles[bundle.rawValue] == profile.digest else {
-                    return profile.engines.map {
-                        .init(
-                            engine: $0.id,
-                            subject: subject,
-                            rules: .init(active: $0.rules, applicable: []),
-                            files: subject.governed.paths(of: .swift).map(\.description),
-                            verdict: .unmeasured([.init(code: "stale-profile", detail: bundle.rawValue)]
-                            )
-                        )
-                    }
-                }
-                let sources = Self.files(root: subject.root)
-                let root = subject.root.hasSuffix("/") ? subject.root : subject.root + "/"
-                let found = await execution.measure(subject, profile: profile, engines: engines)
-                let measured = Self.following(passing(found, root: root), root: root)
-                    .map { measurement in
-                        guard measurement.engine.token == "swift-format" else { return measurement }
-                        return measurement.admitting { path in
-                            let relative = path.hasPrefix(root) ? Swift.String(path.dropFirst(root.count)) : path
-                            guard case .success(let bytes) = sources.read(relative) else { return nil }
-                            return Swift.String(decoding: bytes, as: Swift.UTF8.self)
-                        }
-                    }
-                    .map { measurement in
-                        measurement.demoting { finding in
-                            policy.reports(
-                                warning: finding.diagnostic.identifier,
-                                path: finding.diagnostic.location.file.path?.string ?? finding.diagnostic.location.file.id,
-                                root: subject.root
-                            )
-                        }
-                    }
-                let current: Fleet::Fleet.Source.Subject
-                do throws(Fleet.Error) {
-                    current = try Fleet.Source.Workspace.subject(
-                        identity: subject.identity,
-                        root: subject.root
-                    )
-                } catch {
-                    return profile.engines.map {
-                        .init(
-                            engine: $0.id,
-                            subject: subject,
-                            rules: .init(active: $0.rules, applicable: []),
-                            files: subject.governed.paths(of: .swift).map(\.description),
-                            verdict: .unmeasured([
-                                .init(code: "source-changed", detail: "\(error)")
-                            ])
-                        )
-                    }
-                }
-                guard current == subject else {
-                    return profile.engines.map {
-                        .init(
-                            engine: $0.id,
-                            subject: subject,
-                            rules: .init(active: $0.rules, applicable: []),
-                            files: subject.governed.paths(of: .swift).map(\.description),
-                            verdict: .unmeasured([
-                                .init(code: "source-changed", detail: subject.identity)
-                            ])
-                        )
-                    }
-                }
-                return measured
-            }
-            let measurements = measuredBySubject.flatMap { $0 }
-            var controlIdentities: Swift.Set<Swift.String> = []
-            let controlEvidence = measurements.flatMap(\.controls).filter {
-                controlIdentities.insert($0.identity).inserted
-            }
-            let controlsByRule = Swift.Dictionary(grouping: controlEvidence, by: \.rule)
-            let profileBytes = preparation.profiles.keys.sorted()
-                .compactMap { preparation.profiles[$0]?.hex }
-                .joined(separator: ":").utf8.map(Byte.init(_:))
-            let digest = Fleet::Fleet.Source.Profile.Digest(NIST.FIPS.`180`.SHA256.digest(profileBytes).hex)
+            let requirements = Self.requirements(of: subject, bundle: bundle, engines: engines, only: only)
+            let measurements = await Async.Fanout(jobs: Cardinal(Swift.UInt(clamping: jobs ?? 1))).map([subject]) { subject in
+                await measured(subject, bundle: bundle, engines: engines, by: execution, with: preparation)
+            }.flatMap(\.self)
+            var identities: Swift.Set<Swift.String> = []
+            let controls = measurements.flatMap(\.controls).filter { identities.insert($0.identity).inserted }
+            let controlsByRule = Swift.Dictionary(grouping: controls, by: \.rule)
+            let digests = preparation.profiles.sorted { $0.key < $1.key }.map(\.value.hex).joined(separator: ":")
             return .init(
                 scope: scope,
-                profile: digest,
+                profile: .init(NIST.FIPS.`180`.SHA256.digest(digests.utf8.map(Byte.init(_:))).hex),
                 commitment: .init(
-                    subjects: subjects,
+                    subjects: [subject, configuration.subject],
                     engines: policy.requiredEngines.map {
-                        let controlPolicy: Fleet::Fleet.Source.Report.Commitment.Engine.Controls =
-                            switch $0.token {
-                            case "swift-format", "swiftlint":
-                                .transitionalExternal
-
-                            default:
-                                .required
-                            }
-                        return .init(
+                        .init(
                             id: $0,
                             artifactKinds: [.swift],
-                            controlPolicy: controlPolicy
+                            controlPolicy: $0.token == "swift-linter" ? .required : .transitionalExternal
                         )
                     } + [
                         .init(id: policy.configuration.engine, artifactKinds: [.configuration])
@@ -1025,12 +777,88 @@
                         )
                     ]
                 ),
-                subjects: subjects,
-                references: references,
+                subjects: [subject, configuration.subject],
+                references: [],
                 measurements: measurements,
                 artifacts: configuration.evidence,
-                controls: controlEvidence
+                controls: controls
             )
+        }
+
+        private static func requirements(
+            of subject: Fleet::Fleet.Source.Subject,
+            bundle: Fleet.Source.Bundle,
+            engines: Set<Fleet::Fleet.Source.Engine.ID>?,
+            only: Swift.Set<Git.Path>?
+        ) -> [Fleet::Fleet.Source.Report.Commitment.Requirement] {
+            let format = Fleet::Fleet.Source.Engine.ID("swift-format")
+            let artifacts = subject.governed.paths(of: .swift)
+            let skipped = only.map { unlinted(in: subject, only: $0) } ?? []
+            let linted = subject.governed.linted(generated: generated(in: subject).union(skipped))
+            let required: [(engine: Fleet::Fleet.Source.Engine.ID, artifacts: [Git.Path], rules: [Fleet::Fleet.Source.Check.ID])] = [
+                (format, artifacts, [.init(engine: format, token: "format")]),
+                (.init("swiftlint"), artifacts, Fleet.Source.Policy.current.lint.rules),
+                (.init("swift-linter"), linted, bundle.rules),
+            ]
+            return required.filter { engines?.contains($0.engine) ?? true }.map {
+                .init(subject: subject.identity, engine: $0.engine, artifacts: $0.artifacts, rules: $0.rules)
+            }
+        }
+
+        private func measured(
+            _ subject: Fleet::Fleet.Source.Subject,
+            bundle: Fleet.Source.Bundle,
+            engines: Set<Fleet::Fleet.Source.Engine.ID>?,
+            by execution: Fleet::Fleet.Source.Execution,
+            with preparation: Fleet.Source.Preparation
+        ) async -> [Fleet::Fleet.Source.Measurement] {
+            let policy = Fleet.Source.Policy.current
+            let profile = profile(of: bundle, for: subject, with: preparation)
+            func unmeasured(_ code: Swift.String, _ detail: Swift.String) -> [Fleet::Fleet.Source.Measurement] {
+                profile.engines.map {
+                    .init(
+                        engine: $0.id,
+                        subject: subject,
+                        rules: .init(active: $0.rules, applicable: []),
+                        files: subject.governed.paths(of: .swift).map(\.description),
+                        verdict: .unmeasured([.init(code: code, detail: detail)])
+                    )
+                }
+            }
+            guard preparation.verifiedProfiles.contains(bundle.token) else {
+                return unmeasured("unverified-profile", bundle.token)
+            }
+            let configuration = preparation.location(of: "\(bundle.token)-source-linter-profile.json")
+            guard Self.matches(file: configuration, digest: policy.linter(bundle: bundle, rules: bundle.rules).digest) else {
+                return unmeasured("stale-configuration", configuration.description)
+            }
+            guard preparation.profiles[bundle.token] == profile.digest else {
+                return unmeasured("stale-profile", bundle.token)
+            }
+            let sources = Self.files(root: subject.root)
+            let root = Self.prefix(of: subject.root)
+            let found = await execution.measure(subject, profile: profile, engines: engines)
+            let measurements = Self.following(passing(found, root: root), root: root).map { measurement in
+                let admitted =
+                    measurement.engine.token == "swift-format"
+                    ? measurement.admitting { path in
+                        guard case .success(let bytes) = sources.read(Self.relative(path, to: root)) else { return nil }
+                        return Swift.String(decoding: bytes, as: Swift.UTF8.self)
+                    } : measurement
+                return admitted.demoting { finding in
+                    policy.reports(
+                        warning: finding.diagnostic.identifier,
+                        path: Self.file(of: finding),
+                        root: subject.root
+                    )
+                }
+            }
+            do throws(Fleet.Error) {
+                let current = try Fleet.Source.Workspace.subject(identity: subject.identity, root: subject.root)
+                return current == subject ? measurements : unmeasured("source-changed", subject.identity)
+            } catch {
+                return unmeasured("source-changed", "\(error)")
+            }
         }
 
         package static func staleness(
@@ -1117,9 +945,7 @@
         ) -> [Fleet::Fleet.Source.Measurement] {
             func place(_ finding: Fleet::Fleet.Source.Finding, rule: Swift.String) -> Swift.String {
                 let location = finding.diagnostic.location
-                let path = location.file.path?.string ?? location.file.id
-                let relative = path.hasPrefix(root) ? Swift.String(path.dropFirst(root.count)) : path
-                return relative + "\u{0}" + "\(location.line.underlying)" + "\u{0}" + rule
+                return relative(file(of: finding), to: root) + "\u{0}" + "\(location.line.underlying)" + "\u{0}" + rule
             }
             let suppressed = Swift.Set(
                 measured.filter { $0.engine.token == "swift-linter" }.flatMap(\.suppressions).map {
@@ -1143,8 +969,8 @@
             return standing.upstream
         }
 
-        func changes(_ before: [Swift.UInt8]?, to after: [Swift.UInt8]) -> Swift.Bool {
-            guard let upstream, let before else { return false }
+        func changes(_ before: [Swift.UInt8], to after: [Swift.UInt8]) -> Swift.Bool {
+            guard let upstream else { return false }
             return !Fleet.Source.Surface.lost(
                 from: [Swift.String(decoding: before, as: Swift.UTF8.self)],
                 to: [Swift.String(decoding: after, as: Swift.UTF8.self)],
@@ -1165,8 +991,7 @@
                 let own = measurement.engine.token == "swift-linter"
                 return measurement.suppressing { finding in
                     let location = finding.diagnostic.location
-                    let path = location.file.path?.string ?? location.file.id
-                    let relative = path.hasPrefix(root) ? Swift.String(path.dropFirst(root.count)) : path
+                    let relative = Self.relative(Self.file(of: finding), to: root)
                     if let upstream, upstream.kept.contains(relative) { return true }
                     let rule = measurement.engine.token == "swift-format" ? finding.diagnostic.identifier : finding.rule.token
                     if rule == "inclusive_language", Git.Path(rawValue: relative).map(Self.isGenerated) == true { return true }
@@ -1178,7 +1003,7 @@
                     guard sugared || repeated || (upstream != nil && judged) else { return false }
                     guard let page = pages[relative] ?? Git.Path(rawValue: relative).flatMap({ Fleet.Source.Surface.Page.read($0, at: root) }) else { return false }
                     pages[relative] = page
-                    let line = Swift.Int(location.line.underlying)
+                    let line = Swift.Int(clamping: location.line.underlying)
                     let column = Swift.Int(clamping: location.column.underlying)
                     if repeated, !page.imports.repeats(line: line) { return true }
                     if sugared, page.namesakes(line: line, column: column) { return true }

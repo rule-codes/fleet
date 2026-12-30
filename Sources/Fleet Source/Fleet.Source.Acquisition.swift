@@ -4,24 +4,29 @@
     package import Fleet
     import Fleet_Source_Policy
     package import Source_Profile
-    import Thread
     import Version
 
     extension Fleet.Source {
         package struct Acquisition: Sendable {
             let process: Fleet::Fleet.Source.Engine.Process
             let search: [Swift.String]
+            let applications: File.Directory
 
             package init(process: Fleet::Fleet.Source.Engine.Process) {
                 self.init(
                     process: process,
-                    search: (Environment.read("PATH") ?? "").split(separator: ":").map(Swift.String.init)
+                    search: [Environment.read("PATH")].compactMap(\.self).flatMap { $0.split(separator: ":").map(Swift.String.init) }
                 )
             }
 
-            init(process: Fleet::Fleet.Source.Engine.Process, search: [Swift.String]) {
+            init(
+                process: Fleet::Fleet.Source.Engine.Process,
+                search: [Swift.String],
+                applications: File.Directory = File.Directory("/Applications")
+            ) {
                 self.process = process
                 self.search = search
+                self.applications = applications
             }
         }
     }
@@ -31,7 +36,7 @@
             executable path: File.Path,
             name: Swift.String,
             into directory: File.Directory
-        ) throws(Fleet.Error) -> (
+        ) async throws(Fleet.Error) -> (
             file: File,
             digest: Fleet::Fleet.Source.Profile.Digest
         ) {
@@ -40,71 +45,27 @@
                 throw .configuration("local source tool is not a regular file")
             }
             #if !os(Windows)
-                let sourcePermissions: File.System.Metadata.Permissions
-                do throws(Kernel.File.Stats.Error) { sourcePermissions = try source.stat.permissions } catch {
-                    throw .filesystem("cannot inspect local source tool permissions: \(error)")
+                let permissions = try Fleet.Error.naming("cannot inspect local source tool permissions") { () throws(Kernel.File.Stats.Error) in
+                    try source.stat.permissions
                 }
-                guard
-                    sourcePermissions.contains(.owner.execute)
-                        || sourcePermissions.contains(.group.execute)
-                        || sourcePermissions.contains(.other.execute)
-                else {
+                let executing: [File.System.Metadata.Permissions] = [.owner.execute, .group.execute, .other.execute]
+                guard executing.contains(where: permissions.contains) else {
                     throw .configuration("local source tool is not executable")
                 }
             #endif
 
             let digest = try Fleet.Source.Application.digest(file: source.path)
-            let destination = directory[
-                file: try Self.component("\(name)-local-\(digest.hex)")
-            ]
-            if destination.stat.isFile,
-                try Fleet.Source.Application.digest(file: destination.path) == digest
-            {
+            let destination = directory[file: try Self.component("\(name)-local-\(digest.hex)")]
+            if Fleet.Source.Application.matches(file: destination.path, digest: digest) {
                 try Self.permissions(executable: true, file: destination)
                 return (destination, digest)
             }
-
-            do throws(File.System.Create.Directory.Error) {
-                try File.System.Create.Directory.create(at: directory.path, intermediates: true ? .created : .required)
-            } catch {
-                throw .filesystem("cannot create source asset directory \(directory): \(error)")
+            let file = try await staged(name, as: destination, expecting: digest, executable: true, in: directory) { staging throws(Fleet.Error) in
+                try Fleet.Error.naming("cannot snapshot local source tool") { () throws(File.System.Copy.Error) in
+                    try File.System.Copy.copy(from: source.path, to: staging.path)
+                }
             }
-            let stagingPath: File.Path
-            do throws(File.Path.Temporary.Error) {
-                stagingPath = try File.Path.Temporary.sibling(
-                    of: destination.path,
-                    prefix: ".source-local-linter-",
-                    suffix: ".staging"
-                )
-            } catch {
-                throw .filesystem("cannot allocate local source tool staging path: \(error)")
-            }
-            let staging = File(stagingPath)
-            defer {
-                do throws(File.System.Delete.Error) {
-                    if staging.stat.exists { try staging.delete() }
-                } catch {}
-            }
-            do throws(File.System.Copy.Error) {
-                try File.System.Copy.copy(from: source.path, to: staging.path)
-            } catch {
-                throw .filesystem("cannot snapshot local source tool: \(error)")
-            }
-            let copied = try Fleet.Source.Application.hash(file: staging.path)
-            guard copied == digest else {
-                throw .configuration("local source tool changed while being snapshotted")
-            }
-            try Self.permissions(executable: true, file: staging)
-            do throws(File.System.Move.Error) {
-                try File.System.Move.move(
-                    from: staging.path,
-                    to: destination.path,
-                    options: .init(overwrite: true)
-                )
-            } catch {
-                throw .filesystem("cannot publish local source tool snapshot: \(error)")
-            }
-            return (destination, digest)
+            return (file, digest)
         }
 
         func acquire(
@@ -113,106 +74,85 @@
             xcodeApplication: Swift.String? = nil,
             into directory: File.Directory
         ) async throws(Fleet.Error) -> File {
-            let component = try Self.component(asset.name)
-            let destination = directory[file: component]
-            if case .toolchain(let release, let distribution, let executable) = asset.origin {
-                guard xcodeApplication == nil else {
-                    throw .configuration("Xcode selection supplied for a toolchain source asset")
+            let destination = directory[file: try Self.component(asset.name)]
+            if case .xcode(let application, let version, let member) = asset.origin {
+                return try await staged(asset.name, as: destination, expecting: asset.digest, executable: executable, in: directory) { staging throws(Fleet.Error) in
+                    try await copyXcode(
+                        application: xcodeApplication ?? application,
+                        version: .init(version),
+                        member: member,
+                        to: staging,
+                        under: directory
+                    )
                 }
-                return try locate(
-                    asset,
-                    release: release,
-                    distribution: distribution,
-                    executable: executable
-                )
             }
-            let reuse =
-                switch asset.origin {
-                case .xcode, .toolchain: false
-                case .release, .releaseArchive: xcodeApplication == nil
-                }
-            if reuse, destination.stat.isFile,
-                try Fleet.Source.Application.digest(file: destination.path) == asset.digest
-            {
+            guard xcodeApplication == nil else {
+                throw .configuration("Xcode selection supplied for \(asset.name), which is no Xcode source asset")
+            }
+            if case .toolchain(let release, let distribution, let tool) = asset.origin {
+                return try locate(asset, release: release, distribution: distribution, executable: tool)
+            }
+            if Fleet.Source.Application.matches(file: destination.path, digest: asset.digest) {
                 try Self.permissions(executable: executable, file: destination)
                 return destination
             }
-
-            do throws(File.System.Create.Directory.Error) {
-                try File.System.Create.Directory.create(at: directory.path, intermediates: true ? .created : .required)
-            } catch {
-                throw .filesystem("cannot create source asset directory \(directory): \(error)")
-            }
-            let stagingPath: File.Path
-            do throws(File.Path.Temporary.Error) {
-                stagingPath = try File.Path.Temporary.sibling(
-                    of: destination.path,
-                    prefix: ".source-asset-",
-                    suffix: ".staging"
-                )
-            } catch {
-                throw .filesystem("cannot allocate source asset staging path: \(error)")
-            }
-            let staging = File(stagingPath)
-            defer {
-                do throws(File.System.Delete.Error) {
-                    if staging.stat.exists { try staging.delete() }
-                } catch {}
-            }
-
-            switch asset.origin {
-            case .release(let base):
-                guard xcodeApplication == nil else {
-                    throw .configuration("Xcode selection supplied for a release source asset")
+            return try await staged(asset.name, as: destination, expecting: asset.digest, executable: executable, in: directory) { staging throws(Fleet.Error) in
+                if case .release(let base) = asset.origin {
+                    try await download(asset.name, base: base, to: staging, under: directory)
                 }
-                try await download(asset: asset, base: base, to: staging, under: directory)
-
-            case .releaseArchive(let base, let archive, let digest, let member):
-                guard xcodeApplication == nil else {
-                    throw .configuration("Xcode selection supplied for an archive source asset")
+                if case .releaseArchive(let base, let archive, let digest, let member) = asset.origin {
+                    try await extract(member, of: archive, base: base, digest: digest, to: staging, under: directory)
                 }
-                try await extract(
-                    asset: asset,
-                    base: base,
-                    archive: archive,
-                    archiveDigest: digest,
-                    member: member,
-                    to: staging,
-                    under: directory
-                )
+            }
+        }
 
-            case .xcode(let application, let version, let relativePath):
-                guard let member = File.Path(checking: relativePath) else {
-                    throw .configuration("invalid pinned Xcode source asset path")
-                }
-                try await copyXcode(
-                    application: xcodeApplication ?? application,
-                    version: .init(version),
-                    relativePath: member,
-                    to: staging,
-                    under: directory
-                )
-
-            case .toolchain:
-                throw .configuration("a toolchain source asset is run in place, not staged")
-            }
-            let actual = try Fleet.Source.Application.hash(file: staging.path)
-            guard actual == asset.digest else {
-                throw .configuration(
-                    "source asset \(asset.name) hashes to \(actual.hex), expected \(asset.digest.hex)"
-                )
-            }
-            try Self.permissions(executable: executable, file: staging)
-            do throws(File.System.Move.Error) {
-                try File.System.Move.move(
-                    from: staging.path,
-                    to: destination.path,
-                    options: .init(overwrite: true)
-                )
-            } catch {
-                throw .filesystem("cannot publish verified source asset \(destination): \(error)")
-            }
+        private func staged(
+            _ name: Swift.String,
+            as destination: File,
+            expecting digest: Fleet::Fleet.Source.Profile.Digest,
+            executable: Swift.Bool,
+            in directory: File.Directory,
+            fill: (File) async throws(Fleet.Error) -> Swift.Void
+        ) async throws(Fleet.Error) -> File {
+            let staging = try Self.staging(for: destination, in: directory)
+            defer { Self.discard(staging.path) }
+            try await fill(staging)
+            try Self.publish(staging, as: destination, expecting: digest, named: name, executable: executable)
             return destination
+        }
+
+        static func staging(for destination: File, in directory: File.Directory) throws(Fleet.Error) -> File {
+            try Fleet.Error.naming("cannot create source asset directory \(directory)") { () throws(File.System.Create.Directory.Error) in
+                try directory.create.recursive()
+            }
+            return File(try sibling(of: destination, prefix: ".source-asset-"))
+        }
+
+        private static func sibling(of file: File, prefix: Swift.String) throws(Fleet.Error) -> File.Path {
+            try Fleet.Error.naming("cannot allocate a staging path beside \(file)") { () throws(File.Path.Temporary.Error) in
+                try File.Path.Temporary.sibling(of: file.path, prefix: prefix, suffix: ".staging")
+            }
+        }
+
+        static func publish(
+            _ staging: File,
+            as destination: File,
+            expecting digest: Fleet::Fleet.Source.Profile.Digest,
+            named name: Swift.String,
+            executable: Swift.Bool
+        ) throws(Fleet.Error) {
+            let actual = try Fleet.Source.Application.hash(file: staging.path)
+            guard actual == digest else {
+                throw .configuration("source asset \(name) hashes to \(actual.hex), expected \(digest.hex)")
+            }
+            try permissions(executable: executable, file: staging)
+            try Fleet.Error.naming("cannot publish verified source asset \(destination)") { () throws(File.System.Move.Error) in
+                try File.System.Move.move(from: staging.path, to: destination.path, options: .init(overwrite: true))
+            }
+        }
+
+        static func discard(_ path: File.Path) {
+            do throws(File.System.Delete.Error) { try File.System.Delete.delete(at: path, contents: .deleted) } catch {}
         }
     }
 
@@ -226,16 +166,11 @@
             let component = try Self.component(executable)
             let pinned = "the source policy pins \(asset.digest.hex), the \(executable) of \(release) for \(distribution) from swift.org"
             for entry in search {
-                let directory: File.Path
-                do throws(File.Path.Error) { directory = try .init(entry) } catch { continue }
-                guard directory.isAbsolute else { continue }
+                guard let directory = File.Path(checking: entry), directory.isAbsolute else { continue }
                 let candidate = File.Directory(directory)[file: component]
                 guard candidate.stat.isFile else { continue }
-                let resolved: File
-                do throws(File.System.Canonical.Error) {
-                    resolved = File(try File.System.Canonical.resolve(candidate.path))
-                } catch {
-                    throw .filesystem("cannot resolve \(candidate): \(error)")
+                let resolved = try Fleet.Error.naming("cannot resolve \(candidate)") { () throws(File.System.Canonical.Error) in
+                    File(try File.System.Canonical.resolve(candidate.path))
                 }
                 let actual = try Fleet.Source.Application.digest(file: resolved.path)
                 guard actual == asset.digest else {
@@ -264,74 +199,45 @@
         }
 
         private func extract(
-            asset: Fleet.Source.Policy.Asset,
+            _ member: Swift.String,
+            of archive: Swift.String,
             base: Swift.String,
-            archive: Swift.String,
-            archiveDigest: Fleet::Fleet.Source.Profile.Digest,
-            member: Swift.String,
+            digest: Fleet::Fleet.Source.Profile.Digest,
             to destination: File,
             under directory: File.Directory
         ) async throws(Fleet.Error) {
-            guard !archive.isEmpty, !archive.contains("/"), !member.isEmpty, !member.contains("/")
-            else { throw .configuration("source archive identity is not canonical") }
-            let temporaryPath: File.Path
-            do throws(File.Path.Temporary.Error) {
-                temporaryPath = try File.Path.Temporary.sibling(
-                    of: destination.path,
-                    prefix: ".source-archive-",
-                    suffix: ".staged"
-                )
-            } catch { throw .filesystem("cannot allocate source archive directory: \(error)") }
-            let temporary = File.Directory(temporaryPath)
-            do throws(Either<Thread::Thread.Pool.Error, File.System.Create.Directory.Error>) {
-                try await temporary.create.recursive(on: .shared)
-            } catch {
-                throw .filesystem("cannot create source archive directory: \(error)")
-            }
-            defer {
-                do throws(File.System.Delete.Error) {
-                    if temporary.stat.exists { try temporary.delete.recursive() }
-                } catch {}
-            }
-            let archiveFile = temporary[file: try Self.component(archive)]
-            let archiveAsset = Fleet.Source.Policy.Asset(
-                name: archive,
-                digest: archiveDigest,
-                origin: .release(base: base)
-            )
-            try await download(asset: archiveAsset, base: base, to: archiveFile, under: directory)
-            let actualArchive = try Fleet.Source.Application.digest(file: archiveFile.path)
-            guard actualArchive == archiveDigest else {
-                throw .configuration(
-                    "source archive \(archive) hashes to \(actualArchive.hex), expected \(archiveDigest.hex)"
-                )
-            }
+            let memberName = try Self.component(member)
+            let archiveName = try Self.component(archive)
+            let temporary = File.Directory(try Self.sibling(of: destination, prefix: ".source-archive-"))
             let extracted = temporary[directory: File.Path.Component(unchecked: "contents")]
-            do throws(Either<Thread::Thread.Pool.Error, File.System.Create.Directory.Error>) {
-                try await extracted.create.recursive(on: .shared)
-            } catch {
-                throw .filesystem("cannot create source archive extraction directory: \(error)")
+            try Fleet.Error.naming("cannot create source archive directory \(extracted)") { () throws(File.System.Create.Directory.Error) in
+                try extracted.create.recursive()
             }
-            let unarchive = Self.unarchive(archiveFile.description, member: member, into: extracted)
+            defer { Self.discard(temporary.path) }
+            let file = temporary[file: archiveName]
+            try await download(archive, base: base, to: file, under: directory)
+            let actual = try Fleet.Source.Application.hash(file: file.path)
+            guard actual == digest else {
+                throw .configuration("source archive \(archive) hashes to \(actual.hex), expected \(digest.hex)")
+            }
+            let unarchive = Self.unarchive(file.description, member: member, into: extracted)
             let result = await process.run(
                 unarchive.executable,
                 unarchive.arguments,
                 directory.description,
                 [:]
             )
-            let source = extracted[file: try Self.component(member)]
+            let source = extracted[file: memberName]
             guard result.status == 0, source.stat.isFile else {
-                throw .process("cannot extract source asset \(asset.name): \(result.diagnostics)")
+                throw .process("cannot extract \(member) from source archive \(archive): \(result.diagnostics)")
             }
-            do throws(File.System.Copy.Error) {
+            try Fleet.Error.naming("cannot stage source archive member \(member)") { () throws(File.System.Copy.Error) in
                 try File.System.Copy.copy(from: source.path, to: destination.path)
-            } catch {
-                throw .filesystem("cannot stage source archive member \(member): \(error)")
             }
         }
 
         private func download(
-            asset: Fleet.Source.Policy.Asset,
+            _ name: Swift.String,
             base: Swift.String,
             to destination: File,
             under directory: File.Directory
@@ -343,32 +249,30 @@
                 "/usr/bin/curl",
                 [
                     "--fail", "--silent", "--show-error", "--location", "--retry", "10",
-                    "--retry-max-time", "600", "--output", destination.description, "\(base)/\(asset.name)",
+                    "--retry-max-time", "600", "--output", destination.description, "\(base)/\(name)",
                 ],
                 directory.description,
                 [:]
             )
             guard result.status == 0, destination.stat.isFile else {
-                throw .process(
-                    "cannot acquire source asset \(asset.name): \(result.diagnostics)"
-                )
+                throw .process("cannot acquire source asset \(name): \(result.diagnostics)")
             }
         }
 
         private func copyXcode(
             application: Swift.String,
             version: Version.Opaque,
-            relativePath: File.Path,
+            member: Swift.String,
             to destination: File,
             under directory: File.Directory
         ) async throws(Fleet.Error) {
-            guard application.hasPrefix("/Applications/"), application.hasSuffix(".app"),
-                !relativePath.description.hasPrefix("/"), !relativePath.description.split(separator: "/").contains("..")
+            guard application.hasPrefix("\(applications)/"), application.hasSuffix(".app"),
+                !member.hasPrefix("/"), !member.split(separator: "/").contains(".."),
+                let path = Self.path(of: member, in: application)
             else { throw .configuration("invalid pinned Xcode source asset path") }
-            let plist = "\(application)/Contents/version.plist"
             let observed = try await readPlist(
                 key: "CFBundleShortVersionString",
-                plist: plist,
+                plist: "\(application)/Contents/version.plist",
                 under: directory
             )
             guard observed == version.value else {
@@ -376,40 +280,38 @@
                     "pinned Xcode identity mismatch for CFBundleShortVersionString: expected \(version), observed \(observed)"
                 )
             }
-            let source: File
-            do throws(File.Path.Error) {
-                source = File(try File.Path(application) / relativePath)
-            } catch { throw .configuration("invalid pinned Xcode source asset: \(error)") }
+            let source = File(path)
             guard source.stat.isFile else {
                 throw .configuration("pinned Xcode source asset is missing: \(source)")
             }
-            do throws(File.System.Copy.Error) {
+            try Fleet.Error.naming("cannot stage pinned Xcode source asset \(source)") { () throws(File.System.Copy.Error) in
                 try File.System.Copy.copy(from: source.path, to: destination.path)
-            } catch {
-                throw .filesystem("cannot stage pinned Xcode source asset \(source): \(error)")
             }
         }
 
         func application(
             for asset: Fleet.Source.Policy.Asset,
             given: Swift.String?,
-            in folder: File.Directory = File.Directory("/Applications"),
             under directory: File.Directory
         ) async throws(Fleet.Error) -> Swift.String? {
-            guard case .xcode(let pinned, _, let relativePath) = asset.origin, given == nil else { return given }
-            if let file = File.Path(checking: "\(pinned)/\(relativePath)"), Self.isFile(file) { return nil }
-            let listing = await process.run("/bin/ls", ["-1", folder.description], directory.description, [:])
+            guard case .xcode(let pinned, _, let member) = asset.origin, given == nil else { return given }
+            if Self.file(of: member, in: pinned) != nil { return nil }
+            let listing = await process.run("/bin/ls", ["-1", applications.description], directory.description, [:])
             guard listing.status == 0 else { return nil }
             for name in listing.output.split(separator: "\n") where name.hasPrefix("Xcode") && name.hasSuffix(".app") {
-                let candidate = "\(folder.description)/\(name)"
-                guard let file = File.Path(checking: "\(candidate)/\(relativePath)"), Self.isFile(file) else { continue }
+                let candidate = "\(applications)/\(name)"
+                guard let file = Self.file(of: member, in: candidate) else { continue }
                 if try Fleet.Source.Application.digest(file: file) == asset.digest { return candidate }
             }
             return nil
         }
 
-        private static func isFile(_ path: File.Path) -> Swift.Bool {
-            File(path).stat.isFile
+        private static func path(of member: Swift.String, in application: Swift.String) -> File.Path? {
+            File.Path(checking: "\(application)/\(member)")
+        }
+
+        private static func file(of member: Swift.String, in application: Swift.String) -> File.Path? {
+            path(of: member, in: application).flatMap { File($0).stat.isFile ? $0 : nil }
         }
 
         func observedXcodeBuild(
@@ -450,7 +352,7 @@
             return Swift.String(values[0])
         }
 
-        private static func component(
+        static func component(
             _ name: Swift.String
         ) throws(Fleet.Error)
             -> File.Path.Component
@@ -458,16 +360,16 @@
             guard !name.isEmpty, !name.contains("/"), name != ".", name != ".." else {
                 throw .configuration("invalid source asset name \(name)")
             }
-            do throws(File.Path.Component.Error) { return try .init(name) } catch {
-                throw .configuration("invalid source asset name \(name): \(error)")
+            return try Fleet.Error.naming("invalid source asset name \(name)", as: Fleet.Error.configuration) { () throws(File.Path.Component.Error) in
+                try .init(name)
             }
         }
 
-        private static func permissions(executable: Swift.Bool, file: File) throws(Fleet.Error) {
+        static func permissions(executable: Swift.Bool, file: File) throws(Fleet.Error) {
             let permissions: File.System.Metadata.Permissions = executable ? .executable : .default.file
-            do throws(File.System.Metadata.Permissions.Error) {
+            try Fleet.Error.naming("cannot set source asset permissions for \(file)") { () throws(File.System.Metadata.Permissions.Error) in
                 try File.System.Metadata.Permissions.set(permissions, at: file.path)
-            } catch { throw .filesystem("cannot set source asset permissions for \(file): \(error)") }
+            }
         }
     }
 #endif

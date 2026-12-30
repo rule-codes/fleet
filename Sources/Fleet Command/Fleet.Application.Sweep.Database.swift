@@ -27,7 +27,8 @@
                 abstract: "Start a PostgreSQL server in Docker on the runner's network, and wait until it answers.",
                 discussion: """
                     The server is the container `database`. Its user, password and database are POSTGRES_USER, \
-                    POSTGRES_PASSWORD and POSTGRES_DB; without a password it trusts every connection. With --tls, the \
+                    POSTGRES_PASSWORD and POSTGRES_DB; with a password it asks every client on the network for it, one on \
+                    the same host too, and without one it trusts every connection. With --tls, the \
                     server takes TLS: a key and a certificate for localhost, valid for one day, are made in that folder, \
                     and POSTGRES_TLS_CA, the certificate's file, goes to GITHUB_ENV for the steps after this one. The exit \
                     status is 0 when the server answers, and 1 with the server's log when it does not within a minute, or 2 when it could not be started.
@@ -49,7 +50,7 @@
 
         package static func docker(image: Swift.String, tls: Swift.String, hasPassword: Swift.Bool) -> [Swift.String] {
             ["docker", "run", "-d", "--name", "database", "--network", "host", "-e", "POSTGRES_USER", "-e", "POSTGRES_DB", "-e"]
-                + [hasPassword ? "POSTGRES_PASSWORD" : "POSTGRES_HOST_AUTH_METHOD=trust"]
+                + (hasPassword ? ["POSTGRES_PASSWORD", "-e", "POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256"] : ["POSTGRES_HOST_AUTH_METHOD=trust"])
                 + (tls.isEmpty ? [] : ["-v", "\(tls):/tls:ro"]) + [image]
                 + (tls.isEmpty ? [] : ["-c", "ssl=on", "-c", "ssl_cert_file=/tls/server.crt", "-c", "ssl_key_file=/tls/server.key"])
         }

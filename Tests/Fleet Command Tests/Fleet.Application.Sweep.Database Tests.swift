@@ -17,6 +17,7 @@
                 #expect(!open.contains("POSTGRES_PASSWORD"))
                 let closed = Fleet.Application.Sweep.Database.docker(image: "postgres:18", tls: "", hasPassword: true)
                 #expect(closed.contains("POSTGRES_PASSWORD"))
+                #expect(closed.contains("POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256"))
                 #expect(!closed.contains("POSTGRES_HOST_AUTH_METHOD=trust"))
             }
 
@@ -51,7 +52,7 @@
                         #expect(try await stage.run("sweep", "database", "--image", "i", "--tls", "tls", environment: set).out == "The database answers\n")
                         #expect(try stage.text("env") == expected)
                     }
-                    #expect(try stage.calls.contains { $0.contains("-e POSTGRES_PASSWORD -v ") })
+                    #expect(try stage.calls.contains { $0.contains("-e POSTGRES_PASSWORD -e POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 -v ") })
                 }
 
                 @Test(.timeLimit(.minutes(5)), arguments: [false, true])

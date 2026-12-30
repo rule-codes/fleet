@@ -19,7 +19,7 @@
                     Swift.String(build["before"]["untested"] as JSON?) == nil
                 else { return nil }
                 let failed = unpassed.filter { Swift.String($0["outcome"]) == "failed" }
-                self.init(failing: Swift.Set(failed.map { Swift.String($0["test"]).replacing("/", with: ".") }))
+                self.init(failing: Swift.Set(failed.map { Fleet.Fork.Oracle.Listing.dotted(Swift.String($0["test"])) }))
             }
         }
     }
@@ -46,7 +46,7 @@
         }
 
         private static func build(in comparison: JSON, on platform: Swift.String) -> JSON? {
-            (comparison["builds"].array ?? []).first { Swift.String($0["platform"]) == platform }
+            comparison["builds"].array?.first { Swift.String($0["platform"]) == platform }
         }
 
         package static func location(of repository: Fleet.Repository.Slug) -> Swift.String {

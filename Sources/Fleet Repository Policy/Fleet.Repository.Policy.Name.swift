@@ -61,14 +61,13 @@
             guard !name.hasSuffix(".swift") else {
                 return "Mend the design, so that the two things they hold become one or read differently."
             }
-            var parts = name.split(separator: ".", omittingEmptySubsequences: false).map { Swift.String($0) }
-            let end = parts.count > 1 ? parts.popLast().map { ".\($0)" } ?? "" : ""
-            return "Rename one, such as `\(parts.joined(separator: ".")) 2\(end)`."
+            guard let dot = name.lastIndex(of: ".") else { return "Rename one, such as `\(name) 2`." }
+            return "Rename one, such as `\(name[..<dot]) 2\(name[dot...])`."
         }
 
         static func allowed(_ name: Swift.Substring) -> Swift.String {
             var kept = Swift.String(name.map { "<>:\"\\|?*".contains($0) ? "-" : $0 })
-            while kept.hasSuffix(" ") || kept.hasSuffix(".") { kept.removeLast() }
+            while kept.hasSuffix(" ") || kept.hasSuffix(".") { _ = kept.popLast() }
             return kept.isEmpty || Fleet.Repository.Name.refusal(kept[...]) != nil ? "file-\(kept)" : kept
         }
     }

@@ -5,6 +5,7 @@
     import JSON
     import Fleet
     import Testing
+    import Text
 
     @testable import Fleet_Fork
 
@@ -94,6 +95,29 @@
             #expect(Surface.gaps(upstream: upstream, fork: completed).map(\.symbol) == ["S.lost()"])
         }
 
+        @Test func `the module of a type is read from its identifier, and an identifier without one has none`() {
+            #expect(Surface.home(of: "s:3BoxAAV") == "Box")
+            #expect(Surface.home(of: "s:3Box") == "Box")
+            for identifier in ["c:3Box", "s:Sa", "s:4Box", "s:0Box", "s:99999999999999999999Box"] { #expect(Surface.home(of: identifier) == nil) }
+        }
+
+        @Test func `members that name each other as parent are added once, as the first module writes them`() {
+            func symbol(_ identifier: Swift.String, _ declaration: Swift.String) -> Symbol {
+                Symbol(identifier: identifier, kind: "struct", components: [identifier], declaration: declaration)
+            }
+            let type = symbol("s:1A1SV", "struct S")
+            let member = Symbol.Relationship(kind: "memberOf", source: "s:1A1SV1TV", target: type.identifier)
+            let circle = Symbol.Relationship(kind: "memberOf", source: type.identifier, target: "s:1A1SV1TV")
+            let gone = Symbol.Relationship(kind: "memberOf", source: "s:1A1SV1UV", target: type.identifier)
+            let homes = [
+                Self.graph([type, symbol("s:1A1SV1TV", "struct T")], [member, circle, gone], module: "A"),
+                Self.graph([symbol("s:1A1SV1TV", "struct Other")], module: "A"),
+            ]
+            let graphs = [Self.graph([type], module: "M"), Self.graph([Self.box], [Self.sendable])]
+            let completed = Surface.completed(graphs, from: homes)
+            #expect(completed == [Self.graph([type, symbol("s:1A1SV1TV", "struct T")], [member], module: "M"), graphs[1]])
+        }
+
         @Test func `a symbol with the same identifier and another declaration or access is different`() {
             let gaps = Surface.gaps(
                 upstream: [Self.graph([Self.value("var value: Int { get set }", access: "open")])],
@@ -120,6 +144,13 @@
             )
             #expect(gaps.map(\.kind) == [.different])
             #expect(gaps.first?.message == "the module is Other, upstream Box")
+        }
+
+        @Test func `of two symbols of one name under other identifiers, the one that means the same is the symbol`() {
+            func value(_ identifier: Swift.String, _ type: Swift.String) -> Symbol { Self.value("var value: \(type) { get }", identifier: identifier) }
+            let gaps = Surface.gaps(upstream: [Self.graph([value("s:u", "Int")])], fork: [Self.graph([value("s:a", "Bool"), value("s:b", "Int")])])
+            #expect(gaps.map(\.message) == ["the compiler's identifier is s:b, upstream s:u", "the upstream declares no property Box.value"])
+            #expect(gaps.map(\.fork) == ["var value: Int { get }", "var value: Bool { get }"])
         }
 
         @Test func `a conformance the fork lacks is a relationship gap, and one it adds is added`() {
@@ -474,6 +505,236 @@
             #expect(Surface.gaps(upstream: inside, fork: moved).isEmpty)
             #expect(Surface.gaps(upstream: moved, fork: inside).isEmpty)
             #expect(Surface.gaps(upstream: inside, fork: narrowed).map(\.message) == ["its extension requires Time: Sendable, upstream nothing"])
+        }
+
+        static func interface(_ value: Symbol, line: Text.Line.Number = 0) -> Symbol {
+            Symbol(
+                identifier: value.identifier,
+                kind: value.kind,
+                components: value.components,
+                declaration: value.declaration,
+                location: "file:///box/Sources/Box.swift",
+                line: line,
+                signature: value.signature,
+                spi: true
+            )
+        }
+
+        @Test func `a symbol for some importers only is a gap of its own kind, with its group`() {
+            let hidden = Self.interface(Self.value("var value: Int"))
+            let upstream = [Self.graph([Self.box, hidden])]
+            let lacking = [Self.graph([Self.box])]
+            let sides = (upstream: Surface.Side(groups: [hidden.identifier: "Internals"]), fork: Surface.Side())
+            let named = Surface.gaps(upstream: upstream, fork: lacking, sides: sides)
+            #expect(named.map(\.kind) == [.spi])
+            #expect(named.map(\.message) == ["the fork declares no property Box.value (SPI Internals)"])
+            #expect(named.map(\.group) == ["Internals"])
+            #expect(Surface.gaps(upstream: upstream, fork: lacking).map(\.message) == ["the fork declares no property Box.value (SPI)"])
+            let open = [Self.graph([Self.box, Self.value("var value: Int")])]
+            #expect(Surface.gaps(upstream: upstream, fork: open).map(\.message) == ["it is not SPI, upstream is"])
+            #expect(Surface.gaps(upstream: open, fork: upstream).map(\.message) == ["it is SPI, upstream not"])
+            #expect(Surface.gaps(upstream: upstream, fork: open).map(\.kind) == [.spi])
+            let moved = [Self.graph([Self.box, Self.value("var value: Int", identifier: "s:moved")])]
+            #expect(Surface.gaps(upstream: upstream, fork: moved).map(\.kind) == [.spi])
+        }
+
+        @Test func `a relationship of a symbol for some importers only is a gap of that kind`() {
+            let box = Self.interface(Self.box)
+            let sides = (upstream: Surface.Side(groups: [box.identifier: "Internals"]), fork: Surface.Side())
+            let gaps = Surface.gaps(upstream: [Self.graph([box], [Self.sendable])], fork: [Self.graph([box])], sides: sides)
+            #expect(gaps.map(\.kind) == [.spi])
+            #expect(gaps.map(\.group) == ["Internals"])
+        }
+
+        @Test func `a relationship of a type that only the other side declares is named by the type's identifier`() {
+            let bare = [Self.graph([], [Symbol.Relationship(kind: "conformsTo", source: "s:3BoxAAV", target: "s:SQ")])]
+            let declared = [Self.graph([Self.box])]
+            let lacking = Surface.gaps(upstream: bare, fork: declared)
+            #expect(lacking.map(\.symbol) == ["Box", "s:3BoxAAV"] || lacking.map(\.symbol) == ["s:3BoxAAV", "Box"])
+            #expect(lacking.contains { $0.kind == .relationship && $0.module.isEmpty && $0.message == "the fork lacks: s:3BoxAAV conformsTo s:SQ" })
+            let added = Surface.gaps(upstream: declared, fork: bare)
+            #expect(added.contains { $0.kind == .added && $0.module.isEmpty && $0.symbol == "s:3BoxAAV" })
+        }
+
+        @Test func `a conformance to a protocol of C is no gap where the other side passes C's names through`() {
+            func imported(_ name: Swift.String) -> Symbol {
+                Symbol(identifier: "c:objc(pl)\(name)", kind: "protocol", components: [name], declaration: "protocol \(name)", location: "file:///usr/include/a.h")
+            }
+            func side(_ protocols: [Swift.String], conforming: [Swift.String]) -> [Symbol.Graph] {
+                let relationships = conforming.map { Symbol.Relationship(kind: "conformsTo", source: "s:3BoxAAV", target: "c:objc(pl)\($0)") }
+                return [Self.graph([Self.box] + protocols.map(imported), relationships)]
+            }
+            #expect(Surface.gaps(upstream: side(["A"], conforming: ["A"]), fork: side(["B"], conforming: ["B"])).isEmpty)
+            #expect(Surface.gaps(upstream: side([], conforming: []), fork: side(["B"], conforming: ["B"])).map(\.kind) == [.added, .added])
+            #expect(Surface.gaps(upstream: side(["A"], conforming: ["A"]), fork: side([], conforming: [])).map(\.kind) == [.missing, .relationship])
+            #expect(Surface.gaps(upstream: side(["A"], conforming: []), fork: side(["A"], conforming: ["A"])).map(\.kind) == [.added])
+            #expect(Surface.gaps(upstream: side(["A"], conforming: ["A"]), fork: side(["A"], conforming: [])).map(\.kind) == [.relationship])
+        }
+
+        @Test func `gaps in relationships come in one order, whatever order the compiler wrote them in`() {
+            let equatable = Symbol.Relationship(kind: "conformsTo", source: "s:3BoxAAV", target: "s:SQ", fallback: "Swift.Equatable", requirements: "T : Equatable")
+            let expected = [
+                "the fork lacks: Box conformsTo Swift.Equatable where T : Equatable", "the fork lacks: Box conformsTo Swift.Sendable",
+            ]
+            for relationships in [[equatable, Self.sendable], [Self.sendable, equatable]] {
+                #expect(Surface.gaps(upstream: [Self.graph([Self.box], relationships)], fork: [Self.graph([Self.box])]).map(\.message) == expected)
+            }
+        }
+
+        @Test func `another kind or another requirement of the extension differs`() {
+            func box(_ kind: Swift.String, _ requirements: [Swift.String]) -> [Symbol.Graph] {
+                [Self.graph([Symbol(identifier: "s:3BoxAAV", kind: kind, components: ["Box"], declaration: "Box", requirements: requirements)])]
+            }
+            #expect(Surface.gaps(upstream: box("struct", []), fork: box("class", [])).map(\.message) == ["the kind is class, upstream struct"])
+            #expect(
+                Surface.gaps(upstream: box("struct", ["T : any P", "U : Q"]), fork: box("struct", ["U : Q", "T : R"])).map(\.message)
+                    == ["its extension requires U : Q, T : R, upstream T : any P, U : Q"]
+            )
+            #expect(Surface.gaps(upstream: box("struct", ["T : any P", "U : Q"]), fork: box("struct", ["U : Q", "T : P"])).isEmpty)
+        }
+
+        @Test func `an extension is known by the type it extends, not by another relationship, and without one by its name`() {
+            func block(_ target: Swift.String) -> [Symbol.Graph] {
+                let block = Symbol(identifier: "s:e:x", kind: "extension", components: ["Box"], declaration: "extension Box")
+                return [
+                    Self.graph(
+                        [block],
+                        [
+                            Symbol.Relationship(kind: "conformsTo", source: "s:e:x", target: target),
+                            Symbol.Relationship(kind: "extensionTo", source: "s:e:x", target: "s:3BoxAAV"),
+                        ]
+                    )
+                ]
+            }
+            let gaps = Surface.gaps(upstream: block("s:SQ"), fork: block("s:SH"))
+            #expect(gaps.map(\.kind) == [.relationship, .added])
+            #expect(gaps.map(\.message) == ["the fork lacks: Box conformsTo s:SQ", "the upstream lacks: Box conformsTo s:SH"])
+            func alone(_ identifier: Swift.String) -> [Symbol.Graph] {
+                [Self.graph([Symbol(identifier: identifier, kind: "extension", components: ["Box"], declaration: "extension Box")])]
+            }
+            #expect(Surface.gaps(upstream: alone("s:e:x"), fork: alone("s:e:y")).isEmpty)
+        }
+
+        @Test func `an async initializer has the default of its package as an async function has`() {
+            let made = [Self.graph([Self.function("init() async")])]
+            #expect(Surface.gaps(upstream: made, fork: made, sides: Self.mixed).map(\.message) == ["the declaration differs"])
+            let read = [Self.graph([Self.function("var value: Int { get async }")])]
+            #expect(Surface.gaps(upstream: read, fork: read, sides: Self.mixed).isEmpty)
+        }
+
+        @Test func `types that refine each other, and a default implementation without its protocol's name, are no actor`() {
+            func type(_ identifier: Swift.String) -> Symbol {
+                Symbol(identifier: identifier, kind: "protocol", components: [identifier], declaration: "protocol", signature: "protocol")
+            }
+            let sleep = Self.function("func sleep() async")
+            func gaps(_ relationships: [Symbol.Relationship]) -> [Swift.String] {
+                let graphs = [Self.graph([type("s:one"), type("s:two"), sleep], relationships)]
+                return Surface.gaps(upstream: graphs, fork: graphs, sides: Self.mixed).map(\.message)
+            }
+            let circle = [
+                Symbol.Relationship(kind: "conformsTo", source: "s:one", target: "s:two"), Symbol.Relationship(kind: "conformsTo", source: "s:two", target: "s:one"),
+            ]
+            #expect(gaps([Symbol.Relationship(kind: "requirementOf", source: sleep.identifier, target: "s:one")] + circle) == ["the declaration differs"])
+            let implementation = [
+                Symbol.Relationship(kind: "defaultImplementationOf", source: sleep.identifier, target: "s:needed"),
+                Symbol.Relationship(kind: "requirementOf", source: "s:needed", target: "s:one"),
+            ]
+            #expect(gaps(implementation) == ["the declaration differs"])
+            #expect(gaps(implementation + [Symbol.Relationship(kind: "conformsTo", source: "s:one", target: "s:ScA")]).isEmpty)
+        }
+
+        @Test func `a type's own parameters are read past the brackets and commas inside them`() {
+            func arguments(_ declaration: Swift.String) -> Swift.String {
+                Surface.Index.arguments(of: Symbol(identifier: "s:3BoxC", kind: "class", components: ["Box"], declaration: declaration))
+            }
+            #expect(arguments("class Box<Element : Keyed<Int, (Int, Int)>, each Rest, let count : Int> where Element : P<Int>") == "<Element,repeateachRest,count>")
+            #expect(arguments("class Box").isEmpty)
+        }
+
+        @Test func `a word any is dropped only where it stands before a type`() {
+            #expect(Surface.existential("any P") == "P")
+            #expect(Surface.existential("anyany P") == "anyany P")
+            #expect(Surface.existential("[any (P & Q)]") == "[(P & Q)]")
+            #expect(Surface.existential("any & P") == "any & P")
+            #expect(Surface.existential("many P, _any P, 1any P") == "many P, _any P, 1any P")
+        }
+
+        @Test func `the brackets of an optional go only around one whole type`() {
+            #expect(Surface.unwrapped("((A.B_1)?)!(<s:Si>)?") == "(A.B_1?)!<s:Si>?")
+            for text in ["(<s:Si)?", "(<a<b>>)?", "()?", "(A)", "(A)x", "(A B)?", "(é)?", "(", "(A"] { #expect(Surface.unwrapped(text) == text) }
+        }
+
+        @Test func `a warning's mark is dropped to its own closing bracket, and an open one stays`() {
+            #expect(Surface.undiagnosed(#"@diagnose(A, "\") \\") var a @diagnose(B)  let b"#) == "var a let b")
+            #expect(Surface.undiagnosed("var a @diagnose(A, \"b)") == "var a @diagnose(A, \"b)")
+        }
+
+        @Test func `only the bare word #file takes the place`() {
+            #expect(Surface.located("a(#file,#fileID,#filePath,#file2,#file", as: "#here") == "a(#here,#fileID,#filePath,#here2,#here")
+        }
+
+        @Test func `an identifier of C is without its module's extension only where it names one`() {
+            #expect(Surface.placeless("c:@CM@A@objc(cs)B") == "c:@M@A@objc(cs)B")
+            for identifier in ["s:3Box", "c:@CM@@objc(cs)B", "c:@CM@A@@objc(cs)B", "c:@CM@A"] { #expect(Surface.placeless(identifier) == identifier) }
+        }
+
+        @Test func `a manifest's modes are read under either name and past a word that is no argument`() {
+            #expect(Surface.Side.concise(manifest: "// swift-tools-version:5.9\nPackage(swiftLanguageVersions : [.v5, .version(\"6\")])"))
+            #expect(!Surface.Side.concise(manifest: "// swift-tools-version:6.0\n// swiftLanguageModes\nPackage(swiftLanguageModes: [.v5], a: 6)"))
+            #expect(Surface.Side.concise(manifest: "// swift-tools-version:6.0\nPackage(swiftLanguageModes: modes)"))
+            #expect(!Surface.Side.concise(manifest: "let package = Package(name: \"Box\")"))
+        }
+
+        @Test func `a side declares what stands below its roots, and nothing it built or that only begins alike`() {
+            func symbol(_ location: Swift.String) -> Symbol {
+                Symbol(identifier: "s:a", kind: "func", components: ["a"], declaration: "func a()", location: location)
+            }
+            for root in ["/box", "/box/"] {
+                let side = Surface.Side(roots: [root])
+                #expect(side.declares(symbol("file:///box/A.swift")))
+                #expect(!side.declares(symbol("file:///boxer/A.swift")))
+                #expect(!side.declares(symbol("file:///box/.build/checkouts/a/A.swift")))
+                #expect(!side.declares(symbol("/box/A.swift")))
+            }
+        }
+
+        @Test func `the colours and links of a terminal are no part of its text, nor is the sequence of one letter`() {
+            #expect(Surface.plain("a\u{1B}[31;1mb\u{1B}cd\u{1B}]8;;x\u{7}e") == "abde")
+            #expect(Surface.plain("a\u{1B}") == "a")
+        }
+
+        @Test func `the group of a symbol is read from its source once, and a source that is gone gives none`() {
+            let source = "@available(macOS 27, *)\n@_spi(Internals) public func a() {}\n@_spi public func b() {}\npublic func c() {}\n"
+            #expect(Surface.group(at: 1, in: source) == "Internals")
+            #expect(Surface.group(at: 2, in: source) == "Internals")
+            #expect(Surface.group(at: 3, in: source).isEmpty)
+            #expect(Surface.group(at: 4, in: source).isEmpty)
+            #expect(Surface.group(at: 9, in: source).isEmpty)
+            func symbol(_ identifier: Swift.String, line: Text.Line.Number) -> Symbol {
+                Self.interface(Symbol(identifier: identifier, kind: "func", components: [identifier], declaration: "func"), line: line)
+            }
+            var asked: [Swift.String] = []
+            let graphs = [Self.graph([symbol("a", line: 2), symbol("b", line: 3), symbol("c", line: 1), symbol("d", line: 0), Self.box])]
+            let groups = Surface.groups(of: graphs) { path in
+                asked.append(path)
+                return source
+            }
+            #expect(groups == ["a": "Internals", "c": "Internals"])
+            #expect(asked == ["/box/Sources/Box.swift"])
+            #expect(Surface.groups(of: graphs) { _ in nil }.isEmpty)
+        }
+
+        @Test func `the open part leaves out what only some importers see, and the other part holds that alone`() {
+            let hidden = Self.interface(Self.value("var value: Int"))
+            let member = Symbol.Relationship(kind: "memberOf", source: hidden.identifier, target: Self.box.identifier)
+            let graphs = [Self.graph([Self.box, hidden], [member, Self.sendable]), Self.graph([Self.box], module: "Other")]
+            #expect(Surface.open(of: graphs) == [Self.graph([Self.box], [Self.sendable]), Self.graph([Self.box], module: "Other")])
+            #expect(Surface.spi(of: graphs, on: Surface.Side(roots: ["/box"])) == [Self.graph([hidden], [member])])
+            #expect(Surface.spi(of: graphs, on: Surface.Side(roots: ["/other"])).isEmpty)
+        }
+
+        @Test func `why a comparison did not happen is one line`() {
+            #expect(Surface.line(unmeasured: "x", reason: "no manifest") == "rule codes fork surface: x: not compared: no manifest")
         }
     }
 

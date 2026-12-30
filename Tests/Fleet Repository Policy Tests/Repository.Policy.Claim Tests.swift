@@ -26,6 +26,14 @@
             func `what says no claim holds`(text: Swift.String) {
                 #expect(Fleet.Repository.Policy.Claim.found(in: text).isEmpty)
             }
+
+            @Test
+            func `a claim reaches three words to either side, and names the first body there`() {
+                #expect(Fleet.Repository.Policy.Claim.found(in: "official a b ISO") == ["official beside ISO"])
+                #expect(Fleet.Repository.Policy.Claim.found(in: "official a b c ISO").isEmpty)
+                #expect(Fleet.Repository.Policy.Claim.found(in: "NIST a b official ISO") == ["official beside NIST"])
+                #expect(Fleet.Repository.Policy.Claim.found(in: "NIST a b c official").isEmpty)
+            }
         }
     }
 #endif

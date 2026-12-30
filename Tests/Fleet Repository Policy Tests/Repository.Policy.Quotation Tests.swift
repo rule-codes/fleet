@@ -38,6 +38,19 @@
                 let comments = Fleet.Repository.Policy.Quotation.comments(of: "let a = \"\(Self.long)\"\n/// \"\(Self.long)\"")
                 #expect(Fleet.Repository.Policy.Quotation.found(in: comments).count == 1)
             }
+
+            @Test
+            func `a quotation between curly marks or over lines that begin with a mark is read whole`() {
+                #expect(Self.codes("iso-3166-1", readme: "It says “\(Self.long)” here.") == ["QUOTE-001"])
+                #expect(Self.codes("iso-3166-1", readme: "It says “\(Self.long)").isEmpty)
+                #expect(Self.codes("iso-3166-1", readme: "> one two three four five six\n> seven eight nine ten eleven") == ["QUOTE-001"])
+                #expect(Self.codes("iso-3166-1", readme: "> one two three four five six\n> seven eight nine ten").isEmpty)
+            }
+
+            @Test(arguments: ["iso", "-", "isolation-kit"])
+            func `a name that is a body's alone, or only begins like one, is no package of it`(name: Swift.String) {
+                #expect(!Fleet.Repository.Policy.Quotation.covers(.init(owner: "rule-codes", name: .init(name))))
+            }
         }
     }
 #endif

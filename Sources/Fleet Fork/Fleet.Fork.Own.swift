@@ -18,8 +18,8 @@
         package init(files: [(path: Swift.String, text: Swift.String)]) {
             var declarations: [Fleet.Fork.Own.Declaration] = []
             for file in files.sorted(by: { $0.path < $1.path }) {
-                let tree = Parser.parse(source: file.text)
                 guard let path = Path::Path(checking: file.path) else { continue }
+                let tree = Parser.parse(source: file.text)
                 var walker = Fleet.Fork.Own.Walker(
                     path: path,
                     converter: SourceLocationConverter(fileName: file.path, tree: tree)
@@ -30,7 +30,7 @@
             self.init(declarations: declarations)
         }
 
-        package var lines: Swift.Int { declarations.reduce(0) { $0 + $1.lines } }
+        package var lines: Swift.Int { declarations.reduce(0) { $0 &+ $1.lines } }
 
         package func measure(of subject: Swift.String) -> Swift.String {
             "rule codes lint: \(subject): measure: the fork's own code is \(declarations.count) "

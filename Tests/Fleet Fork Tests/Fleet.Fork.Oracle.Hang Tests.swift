@@ -75,5 +75,51 @@
         static func event(_ kind: Swift.String, _ test: Swift.String) -> Swift.String {
             "{\"kind\":\"event\",\"payload\":{\"kind\":\"\(kind)\",\"testID\":\"\(test)\"},\"version\":0}"
         }
+
+        @Test
+        func `the message names twenty tests and counts the rest`() {
+            func message(_ count: Swift.Int) -> Swift.String {
+                let log = (1...count).map { "◇ Test t\($0)() started." }.joined(separator: "\n")
+                return Fleet.Fork.Oracle.Hang(limit: "l", events: "", running: "", log: log).message
+            }
+            #expect(message(20).hasSuffix("started and not ended: \((1...20).map { "t\($0)()" }.joined(separator: ", "))"))
+            #expect(message(22).hasSuffix("t20() and 2 more"))
+        }
+
+        @Test
+        func `a case that is under way twice runs until both ended, and one that ends before it started runs`() {
+            let test = "M.S/first()/A.swift:1:2"
+            func running(_ kinds: Swift.String...) -> [Swift.String] {
+                let events = [Self.event("testStarted", test), Self.event("testStarted", "M.S/other()/A.swift:3:4")]
+                return Fleet.Fork.Oracle.Hang.running(in: (events + kinds.map { Self.event($0, test) }).joined(separator: "\n"))
+            }
+            #expect(running("testCaseStarted", "testCaseStarted", "testCaseEnded") == ["M.S/first()"])
+            #expect(running("testCaseStarted", "testCaseCancelled") == ["M.S/first()", "M.S/other()"])
+            #expect(running("testCaseEnded", "testCaseStarted") == ["M.S/first()"])
+            #expect(running("testCaseSkipped") == ["M.S/first()", "M.S/other()"])
+        }
+
+        @Test
+        func `a line that is no event, or an event of no test, says nothing of what runs`() {
+            let events = [
+                "{\"testCase", "{\"payload\":{\"kind\":\"testCaseStarted\",\"testID\":\"M.S\"}}", Self.event("testStarted", "M.S/first()/A.swift:1:2"),
+            ]
+            #expect(Fleet.Fork.Oracle.Hang.running(in: events.joined(separator: "\n")) == ["M.S/first()"])
+        }
+
+        @Test
+        func `a log's end takes away the longest name that fits, and one of two tests of one name`() {
+            let log = """
+                ◇ Test a started.
+                ◇ Test a b started.
+                ◇ Test a b c started.
+                ◇ Test done() started.
+                ◇ Test done() started.
+                ✔ Test a b passed after 1 seconds.
+                ✔ Test done() passed after 1 seconds.
+                ✔ Test unknown() passed after 1 seconds.
+                """
+            #expect(Fleet.Fork.Oracle.Hang.logged(in: log).unended == ["a", "a b c", "done()"])
+        }
     }
 #endif

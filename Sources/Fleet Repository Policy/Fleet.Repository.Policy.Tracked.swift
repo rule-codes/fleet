@@ -19,13 +19,13 @@
 
         public static func counts(of findings: [Git.Path]) -> [Swift.String: Swift.Int] {
             var counts: [Swift.String: Swift.Int] = [:]
-            for path in findings { counts[kind(of: path), default: 0] += 1 }
+            for path in findings { counts[kind(of: path), default: 0] &+= 1 }
             return counts
         }
 
         public static func kind(of path: Git.Path) -> Swift.String {
             let components = path.components
-            let name = components.last.map(Swift.String.init) ?? path.description
+            let name = components.suffix(1).joined()
             if Admitted.c.contains(`extension`(of: name)) { return "C outside a Shims target" }
             if components.contains(where: { $0 == "__Snapshots__" }) { return "snapshot" }
             if components.dropLast().contains(where: { $0.hasSuffix(".docc") }) { return "DocC catalog" }
@@ -54,8 +54,7 @@
 
         static func isAdmitted(_ path: Git.Path) -> Swift.Bool {
             let components = path.components
-            guard let last = components.last else { return true }
-            let name = Swift.String(last)
+            let name = components.suffix(1).joined()
             let suffix = `extension`(of: name)
             if suffix == "swift" { return true }
             if Admitted.names.contains(name) { return true }

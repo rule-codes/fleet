@@ -165,48 +165,86 @@
             return differences
         }
 
-        static let marks = ["@concurrent", "nonisolated(nonsending)"]
+        static let concurrent = "@concurrent"
+
+        static let nonsending = "nonisolated(nonsending)"
 
         static func meaning(of symbol: Compiler.Symbol, in index: Index, on side: Side) -> Swift.String {
-            let signature = Self.undiagnosed(symbol.signature).replacing("@frozen", with: "")
+            let signature = Fleet.Fork.replacing("@frozen", in: Self.undiagnosed(symbol.signature), with: "")
             var text = index.implicit(Self.voided(Self.existential(signature)), of: symbol)
             let words = Self.undiagnosed(symbol.declaration).split { !($0.isLetter || $0.isNumber || $0 == "_" || $0 == "@") }
             if words.contains("var"), !text.contains("{") { text += "{getset}" }
             if words.contains("let"), !text.contains("{"), let range = text.firstRange(of: "staticlet") {
                 text = text[..<range.lowerBound] + "staticvar" + text[range.upperBound...] + "{get}"
             }
-            if side.declares(symbol) { text = text.replacing(/#file(?![A-Za-z])/, with: side.concise ? "#fileID" : "#filePath") }
+            if side.declares(symbol) { text = Self.located(text, as: side.concise ? "#fileID" : "#filePath") }
             guard Self.isAsynchronous(symbol.declaration), words.contains("func") || words.contains("init") else { return text }
-            var mark = Self.marks.first(where: { text.contains($0) }) ?? ""
-            for explicit in Self.marks { text = text.replacing(explicit, with: "") }
+            let marks = [Self.concurrent, Self.nonsending]
+            var mark = marks.first(where: { text.contains($0) }) ?? ""
+            for explicit in marks { text = Fleet.Fork.replacing(explicit, in: text, with: "") }
             let isolated =
                 words.contains("isolated") || words.contains(where: { $0.hasPrefix("@") && $0.hasSuffix("Actor") })
                 || index.isIsolatedToItsActor(symbol)
             guard side.declares(symbol) else { return text }
-            if mark.isEmpty, !isolated { mark = side.nonsending ? Self.marks[1] : Self.marks[0] }
+            if mark.isEmpty, !isolated { mark = side.nonsending ? Self.nonsending : Self.concurrent }
             return mark + text
         }
 
         static func isAsynchronous(_ declaration: Swift.String) -> Swift.Bool {
-            var depth = 0
+            var open: [Swift.Character] = []
             var own = ""
             for character in declaration {
-                if character == "(" { depth += 1 }
-                if depth == 0 { own.append(character) }
-                if character == ")" { depth -= 1 }
+                if character == "(" { open.append(character) }
+                if open.isEmpty { own.append(character) }
+                if character == ")" { _ = open.popLast() }
             }
-            let effects = own.firstRange(of: "->").map { own[..<$0.lowerBound] } ?? own[...]
-            var words = effects.split { !$0.isLetter }
-            if let function = words.firstIndex(of: "func"), function + 1 < words.count { words.remove(at: function + 1) }
-            return words.contains("async")
+            if let arrow = own.firstRange(of: "->") { own = Swift.String(own[..<arrow.lowerBound]) }
+            let words = own.split { !$0.isLetter }
+            return words.prefix { $0 != "func" }.contains("async") || words.drop { $0 != "func" }.dropFirst(2).contains("async")
+        }
+
+        static func located(_ text: Swift.String, as place: Swift.String) -> Swift.String {
+            var result = ""
+            var rest = text[...]
+            while let range = rest.firstRange(of: "#file") {
+                result += rest[..<range.lowerBound]
+                rest = rest[range.upperBound...]
+                result += rest.first.map { $0.isASCII && $0.isLetter } == true ? "#file" : place
+            }
+            return result + rest
         }
 
         static func undiagnosed(_ declaration: Swift.String) -> Swift.String {
-            declaration.replacing(/@diagnose\((?:"(?:\\.|[^"\\])*"|[^")])*\)\s*/, with: "")
+            var result = ""
+            var rest = declaration[...]
+            while let range = rest.firstRange(of: "@diagnose(") {
+                result += rest[..<range.lowerBound]
+                rest = rest[range.upperBound...]
+                if let after = Self.closed(rest) { rest = after.drop(while: \.isWhitespace) } else { result += "@diagnose(" }
+            }
+            return result + rest
+        }
+
+        private static func closed(_ text: Swift.Substring) -> Swift.Substring? {
+            var isQuoted = false
+            var isEscaped = false
+            var rest = text
+            while let character = rest.popFirst() {
+                if isEscaped {
+                    isEscaped = false
+                } else if character == "\"" {
+                    isQuoted = !isQuoted
+                } else if isQuoted {
+                    isEscaped = character == "\\"
+                } else if character == ")" {
+                    return rest
+                }
+            }
+            return nil
         }
 
         static func voided(_ text: Swift.String) -> Swift.String {
-            text.replacing("<s:s4Voida>", with: "()")
+            Fleet.Fork.replacing("<s:s4Voida>", in: text, with: "()")
         }
 
         static func existential(_ text: Swift.String) -> Swift.String {
@@ -227,19 +265,46 @@
         }
 
         static func unwrapped(_ text: Swift.String) -> Swift.String {
-            text.replacing(/\((?<type><[^<>]*>|[A-Za-z0-9_.]+)\)(?<mark>[?!])/) { "\($0.type)\($0.mark)" }
+            var result = ""
+            var rest = text[...]
+            while let range = rest.firstRange(of: "(") {
+                result += rest[..<range.lowerBound]
+                rest = rest[range.upperBound...]
+                if let (type, after) = Self.type(in: rest), after.hasPrefix(")?") || after.hasPrefix(")!") {
+                    result += type
+                    rest = after.dropFirst()
+                } else {
+                    result += "("
+                }
+            }
+            return result + rest
+        }
+
+        private static func type(in text: Swift.Substring) -> (name: Swift.String, after: Swift.Substring)? {
+            guard text.first == "<" else {
+                let name = text.prefix { $0.isASCII && ($0.isLetter || $0.isNumber) || $0 == "_" || $0 == "." }
+                return name.isEmpty ? nil : (Swift.String(name), text.dropFirst(name.count))
+            }
+            let name = text.dropFirst().prefix { $0 != "<" && $0 != ">" }
+            let after = text.dropFirst().dropFirst(name.count)
+            return after.first == ">" ? ("<\(name)>", after.dropFirst()) : nil
         }
 
         static func lasting(_ availability: Swift.String) -> Swift.String {
             availability.split(separator: "; ").compactMap { entry -> Swift.String? in
-                var words = entry.split(separator: " ").map { Swift.String($0) }
-                if let index = words.firstIndex(of: "introduced"), index + 1 < words.count { words.removeSubrange(index...(index + 1)) }
+                let stated = entry.split(separator: " ")
+                let words = stated.prefix { $0 != "introduced" } + stated.drop { $0 != "introduced" }.dropFirst(2)
                 return words.count > 1 ? words.joined(separator: " ") : nil
             }.joined(separator: "; ")
         }
 
         static func placeless(_ identifier: Swift.String) -> Swift.String {
-            identifier.replacing(/^c:@CM@(?<module>[^@]+)@objc\(/) { "c:@M@\($0.module)@objc(" }
+            let mark = "c:@CM@"
+            guard identifier.hasPrefix(mark) else { return identifier }
+            let rest = identifier.dropFirst(mark.count)
+            let module = rest.prefix { $0 != "@" }
+            let isObjectiveC = !module.isEmpty && rest.dropFirst(module.count).hasPrefix("@objc(")
+            return isObjectiveC ? "c:@M@\(rest)" : identifier
         }
 
         static func shown(_ text: Swift.String) -> Swift.String {
@@ -269,7 +334,7 @@
                 let place = line[..<range.lowerBound].split(separator: ":", omittingEmptySubsequences: false)
                 return place.count >= 3 && place.suffix(2).allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
             }
-            return Swift.String((diagnostic ?? errors.first ?? "").trimmingPrefix(while: \.isWhitespace))
+            return Swift.String((diagnostic ?? errors.first ?? "").drop(while: \.isWhitespace))
         }
 
         package static func cause(in output: Swift.String, ended status: Swift.String) -> Swift.String {
@@ -312,14 +377,14 @@
             of graphs: [Compiler.Symbol.Graph],
             text: (Swift.String) -> Swift.String?
         ) -> [Swift.String: Swift.String] {
-            var sources: [Swift.String: Swift.String?] = [:]
+            var sources: [Swift.String: Swift.String] = [:]
             var groups: [Swift.String: Swift.String] = [:]
             for graph in graphs {
                 for symbol in graph.symbols where symbol.spi && symbol.line > 0 && symbol.location.hasPrefix("file://") {
                     let path = Swift.String(symbol.location.dropFirst(7))
-                    if sources[path] == nil { sources[path] = .some(text(path)) }
-                    guard case .some(.some(let source)) = sources[path] else { continue }
-                    let group = Self.group(at: Swift.Int(symbol.line.underlying), in: source)
+                    let source = sources[path] ?? text(path) ?? ""
+                    sources[path] = source
+                    let group = Self.group(at: Swift.Int(clamping: symbol.line.underlying), in: source)
                     if !group.isEmpty { groups[symbol.identifier] = group }
                 }
             }
@@ -335,12 +400,8 @@
             var node = token.map(Syntax.init)
             while let current = node {
                 if let attributes = current.asProtocol((any WithAttributesSyntax).self)?.attributes {
-                    for element in attributes {
-                        guard let attribute = element.as(AttributeSyntax.self),
-                            attribute.attributeName.trimmedDescription == "_spi"
-                        else { continue }
-                        return attribute.arguments?.trimmedDescription ?? ""
-                    }
+                    let named = attributes.compactMap { $0.as(AttributeSyntax.self) }.first { $0.attributeName.trimmedDescription == "_spi" }
+                    if let named { return named.arguments?.trimmedDescription ?? "" }
                 }
                 node = current.parent
             }
@@ -354,8 +415,8 @@
         static func home(of identifier: Swift.String) -> Swift.String? {
             guard identifier.hasPrefix("s:") else { return nil }
             let digits = identifier.dropFirst(2).prefix(while: \.isNumber)
-            guard let length = Swift.Int(digits) else { return nil }
-            let name = identifier.dropFirst(2 + digits.count).prefix(length)
+            guard let length = Swift.Int(digits), length > 0 else { return nil }
+            let name = identifier.dropFirst(2).dropFirst(digits.count).prefix(length)
             return name.count == length ? Swift.String(name) : nil
         }
 
@@ -377,20 +438,20 @@
             let written = Swift.Dictionary(grouping: relationships, by: \.source)
             return graphs.map { graph in
                 var pending = Self.reexported(in: graph).map(\.identifier)
+                var visited = Swift.Set(pending)
                 var seen = Swift.Set(graph.symbols.map(\.identifier))
                 var added: [Compiler.Symbol] = []
                 while let type = pending.popLast() {
-                    for member in members[type] ?? [] {
+                    for member in members[type] ?? [] where visited.insert(member.source).inserted {
                         pending.append(member.source)
-                        guard let symbol = symbols[member.source], seen.insert(member.source).inserted else { continue }
-                        added.append(symbol)
+                        if let symbol = symbols[member.source], seen.insert(symbol.identifier).inserted { added.append(symbol) }
                     }
                 }
                 guard !added.isEmpty else { return graph }
                 return Compiler.Symbol.Graph(
                     module: graph.module,
                     symbols: graph.symbols + added,
-                    relationships: graph.relationships + added.flatMap { written[$0.identifier] ?? [] }
+                    relationships: graph.relationships + added.compactMap { written[$0.identifier] }.flatMap(\.self)
                 )
             }
         }

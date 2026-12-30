@@ -94,5 +94,27 @@
             #expect(Oracle.errors(of: failure, in: [""]) == ["failure"])
             #expect(Oracle.explained(failure, in: [""]) == failure)
         }
+
+        @Test func `any number of further runs has a sum, and so has any time`() {
+            var original = Oracle.Load(tests)
+            original.take(reports: Self.report())
+            #expect(!original.isOver(for: tests, more: .max))
+            #expect(original.isOver(for: tests, more: -2))
+            #expect(!original.isOver(for: tests, more: -1))
+            #expect(Oracle.Load.isLate(spent: .init(attoseconds: .max), last: .seconds(1)))
+        }
+
+        @Test func `a test that never failed is counted as one failure of the run before`() {
+            let fork = Oracle.Load(tests)
+            var original = Oracle.Load(tests)
+            original.take(reports: Self.report())
+            #expect(Oracle.Load.counts(of: "M.T/testA", fork: fork, original: original) == "the fork failed 1 of 1 runs, the original 0 of 1")
+        }
+
+        @Test func `a line of another shape states no error of a test`() {
+            let failure = Fleet.Sweep.XUnit.Failure(suite: "M.T", name: "testA", message: "failure")
+            let log = "Build complete!\n/a/T.swift:4: error: cannot find 'a'\n/a/T.swift:4: error: T.testA : XCTAssertTrue failed\n"
+            #expect(Oracle.errors(of: failure, in: [log]) == ["/a/T.swift:4: error: T.testA : XCTAssertTrue failed"])
+        }
     }
 #endif

@@ -94,6 +94,29 @@
                 #expect(read.map(\.name) == ["Unicode", "IETF", "WHATWG", "Ecma International", "NIST", "Adobe"])
                 #expect(read.allSatisfy { $0.notice?.contains($0.marker) == true })
             }
+
+            @Test
+            func `a source belongs to the innermost package that holds it, and one path twice is one file`() {
+                let tracked: [Git.Path] = [
+                    "a/Package.swift", "a/deep/Package.swift", "a/deep/Sources/Core/Font.Courier.swift", "a/deep/Sources/Core/Font.Courier.swift",
+                ]
+                let found = Fleet.Repository.Policy.Notices.findings(in: tracked, repository: .init(owner: "rule-codes", name: "core")) { _ in nil }
+                #expect(found.count == 1)
+                #expect(found.first?.message.hasPrefix("`a/deep/NOTICE.md` does not hold the notice of Adobe (`Adobe`), read at ") == true)
+            }
+
+            @Test
+            func `a test that names a body's material asks for its notice, and a file outside sources and tests does not`() {
+                let source = "// SOURCE: RFC 9110"
+                #expect(Self.codes("core", source: source, tracked: ["Tests/Core Tests/A.swift"]) == ["NOTICE-001"])
+                #expect(Self.codes("core", source: source, tracked: ["Benchmarks/A.swift"]).isEmpty)
+            }
+
+            @Test
+            func `a package of the IETF without a number of an RFC asks for none`() {
+                #expect(Self.codes("ietf-rfc-index").isEmpty)
+                #expect(Self.codes("core", source: "// SOURCE: RFC index").isEmpty)
+            }
         }
     }
 #endif

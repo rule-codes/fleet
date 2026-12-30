@@ -136,6 +136,73 @@
                     try manifest.findings(identityOf: .init(owner: "owner", name: "swift-other"))
                 }
             }
+
+            static func app(at paths: [String]) -> String {
+                """
+                // swift-tools-version: 6.0
+                import PackageDescription
+                let package = Package(
+                    name: "app",
+                    dependencies: [
+                        \(paths.map { ".package(path: \"\($0)\")," }.joined(separator: "\n        "))
+                    ]
+                )
+                """
+            }
+
+            static func write(_ text: String, in folder: String, below root: URL) throws {
+                let directory = root.appending(path: folder)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try Data(text.utf8).write(to: directory.appending(path: "Package.swift"))
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `path dependencies are followed through each folder, once, from the manifest that names them`() throws {
+                let root = try Self.checkout(["Package.swift": Self.app(at: ["./One", "Missing", "/One"])])
+                defer { try? FileManager.default.removeItem(at: root) }
+                try Self.write(Self.app(at: ["../Two/Deep", "."]), in: "One", below: root)
+                try Self.write(Self.app(at: ["../../One", "../../../\(root.lastPathComponent)/One"]), in: "Two/Deep", below: root)
+
+                let graph = try Fleet.Repository.Policy.Manifest.read(at: root.path).graph.map(\.name)
+
+                let outside = "../\(root.lastPathComponent)"
+                #expect(graph == ["\(outside)/One/Package.swift", "\(outside)/Two/Deep/Package.swift", "One/Package.swift", "Two/Deep/Package.swift"])
+            }
+
+            @Test(.timeLimit(.minutes(1)))
+            func `of the checkouts only the folders are read, in the order of their names`() throws {
+                let root = try Self.checkout(["Package.swift": Self.app(at: [])])
+                defer { try? FileManager.default.removeItem(at: root) }
+                try Self.write(Self.app(at: ["Never"]), in: ".build/checkouts/b", below: root)
+                try Self.write(Self.app(at: []), in: ".build/checkouts/a", below: root)
+                try Self.write(Self.app(at: []), in: ".build/checkouts/b/Never", below: root)
+                try Self.write(Self.app(at: []), in: ".build/checkouts/a\u{1}b", below: root)
+                try Data().write(to: root.appending(path: ".build/checkouts/file"))
+
+                let graph = try Fleet.Repository.Policy.Manifest.read(at: root.path).graph.map(\.name)
+
+                #expect(graph == [".build/checkouts/a/Package.swift", ".build/checkouts/b/Package.swift"])
+            }
+
+            @Test(arguments: ["", "a\u{0}b"])
+            func `a root that is no path is refused`(root: String) {
+                #expect(throws: Fleet.Repository.Policy.Manifest.Error.unreadableRoot(root)) {
+                    try Fleet.Repository.Policy.Manifest.read(at: root)
+                }
+            }
+
+            @Test
+            func `a pin at another address than the manifest's is a conflict`() throws {
+                func manifest(_ address: String) -> Fleet.Repository.Policy.Manifest {
+                    .init(
+                        documents: [.init(name: "Package.swift", source: Self.manifest(depending: "https://github.com/a/swift-x.git"))],
+                        resolved: "{\"pins\": [{\"identity\": \"swift-x\", \"location\": \"\(address)\"}]}"
+                    )
+                }
+                let slug = Fleet::Fleet.Repository.Slug(owner: "owner", name: "swift-other")
+                #expect(try manifest("https://github.com/a/swift-x.git").findings(identityOf: slug).isEmpty)
+                #expect(try manifest("https://github.com/b/swift-x.git").findings(identityOf: slug).count == 1)
+            }
         }
     }
 #endif

@@ -12,7 +12,7 @@
 
         public static func covers(_ repository: Fleet::Fleet.Repository.Slug) -> Swift.Bool {
             let name = repository.name
-            return name.split(separator: "-").first.map { bodies.contains(Swift.String($0)) && name.contains("-") } ?? false
+            return name.contains("-") && bodies.contains(Swift.String(name.prefix { $0 != "-" }))
         }
 
         public static func found(in text: Swift.String) -> [Swift.String] {
@@ -22,7 +22,8 @@
                 let straight = pieces.dropLast().enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element)
                 let opened: [Swift.Substring] = paragraph.split(separator: "“", omittingEmptySubsequences: false)
                 let curly = opened.dropFirst().compactMap { after -> Swift.Substring? in
-                    after.firstIndex(of: "”").map { after[..<$0] }
+                    let quoted = after.prefix { $0 != "”" }
+                    return quoted.endIndex == after.endIndex ? nil : quoted
                 }
                 return straight + curly
             }

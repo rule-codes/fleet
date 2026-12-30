@@ -1,9 +1,7 @@
 #if Command
-    import Byte
     import Package_Manager
     import Package_Manager_Model
     import Fleet
-    import Fleet_Command
     import Fleet_Repository_Policy
     import Testing
 
@@ -53,6 +51,17 @@
                             ]
                         )
                     ]
+                )
+
+                #expect(Fleet.Repository.Policy.Support.findings(in: evaluation).isEmpty)
+            }
+
+            @Test
+            func `a target that supports no test may depend on what no product holds`() {
+                let evaluation = Package.Manifest.Evaluation(
+                    name: "Example",
+                    toolsVersion: .init(major: 6, minor: 3, patch: 0),
+                    targets: [.init(name: "Example", kind: .regular, dependencies: [.target(name: "Example Internal")])]
                 )
 
                 #expect(Fleet.Repository.Policy.Support.findings(in: evaluation).isEmpty)

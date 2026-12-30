@@ -23,8 +23,7 @@
         }
 
         public func named(by path: Git.Path) -> Swift.Bool {
-            let file = path.description.split(separator: "/").last ?? ""
-            return files.contains { file.contains($0) }
+            path.components.suffix(1).contains { file in files.contains { file.contains($0) } }
         }
 
         static func isLicensed(_ number: Swift.Substring) -> Swift.Bool {

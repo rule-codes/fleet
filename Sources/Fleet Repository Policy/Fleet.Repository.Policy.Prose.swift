@@ -37,8 +37,7 @@
 
         static func isFixture(_ components: [Swift.Substring]) -> Swift.Bool {
             let directories = components.dropLast().map { $0.lowercased() }
-            guard let tests = directories.firstIndex(of: "tests") else { return false }
-            return directories[(tests + 1)...].contains("fixtures")
+            return directories.drop { $0 != "tests" }.contains("fixtures")
         }
 
         static func isAdmitted(_ path: Git.Path, communityHealth: Swift.Bool) -> Swift.Bool {

@@ -260,5 +260,47 @@
             )
             #expect(Oracle.Original.uncompiled(in: "error: the network is down", under: "/work/upstream") == nil)
         }
+
+        @Test func `a failed build whose output names no error, or only a file of no root, stops with what there is`() {
+            #expect(
+                Oracle.Round(output: "Building\n", succeeded: false, roots: roots, number: 1) == .stopped("the build failed and its output names no error")
+            )
+            let elsewhere = "/usr/include/a.h:1:2: error: unknown type"
+            #expect(Oracle.Round(output: elsewhere, succeeded: false, roots: roots, number: 1) == .stopped(elsewhere))
+        }
+
+        @Test(arguments: [
+            ("/a/b:c.swift:3:8: error: no 'X': error: twice", "/a/b:c.swift", 3, 8, "no 'X': error: twice"),
+            ("error: /a/12:b.swift:3:8 unable to find 'X'", "/a/12:b.swift", 3, 8, "unable to find 'X'"),
+        ])
+        func `the place of an error is its path, line and column`(
+            line: Swift.Substring,
+            path: Swift.String,
+            row: Swift.Int,
+            column: Swift.Int,
+            message: Swift.String
+        ) throws {
+            let place = try #require(Oracle.Round.place(inError: line))
+            #expect(place == (path, row, column, message))
+        }
+
+        @Test(arguments: [
+            "a.swift:3:8: error: x", "/a.swift: error: x", "/a.swift:3: error: x", "/a.swift:3:8: warning: x", "error: a.swift:3:8 x",
+            "/a.swift:99999999999999999999:8: error: x", "/a.swift:3:99999999999999999999: error: x", "error: /a.swift:3:8",
+        ])
+        func `a line without a whole place has none`(line: Swift.Substring) {
+            #expect(Oracle.Round.place(inError: line) == nil)
+        }
+
+        @Test func `the symbol of a message is what it quotes first`() {
+            #expect(Oracle.Round.symbol(in: "no type 'A' in 'B'") == "A")
+            #expect(Oracle.Round.symbol(in: "no quote").isEmpty)
+            #expect(Oracle.Round.symbol(in: "it's open").isEmpty)
+        }
+
+        @Test func `a comparison without builds has no list, and it is read at the package's page`() throws {
+            #expect(Oracle.Original(comparison: try JSON.parse("{}"), on: "linux") == nil)
+            #expect(Oracle.Original.location(of: .init(owner: "rule-forks", name: "Yams")) == "https://rule.codes/packages/rule-forks/yams/comparison.json")
+        }
     }
 #endif

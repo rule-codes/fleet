@@ -28,7 +28,7 @@
         package mutating func take(reports: [Swift.String], spread: Swift.Set<Swift.String> = []) {
             rounds += 1
             let found = Fleet.Sweep.XUnit.failures(in: reports).filter { !Fleet.Fork.Oracle.isNamed($0, in: spread) }
-            for test in tests.failed(found).tests { failed[test, default: 0] += 1 }
+            for test in tests.failed(found).tests { failed[test, default: 0] &+= 1 }
         }
     }
 #endif

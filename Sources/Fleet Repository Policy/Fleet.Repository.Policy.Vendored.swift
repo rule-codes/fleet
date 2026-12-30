@@ -22,14 +22,13 @@
         public static func folders(in tracked: [Git.Path]) -> [Swift.String] {
             var found: Swift.Set<Swift.String> = []
             for path in tracked {
-                let parts = path.description.split(separator: "/")
-                guard let name = parts.last else { continue }
-                let directories = parts.dropLast()
+                let name = path.components.suffix(1).joined()
+                let directories = path.components.dropLast()
                 if let suite = directories.firstIndex(where: { suites.contains(Swift.String($0)) }) {
                     found.insert(directories[...suite].joined(separator: "/"))
                 } else if let holder = directories.firstIndex(where: { holders.contains($0.lowercased()) }), holder + 1 < directories.endIndex {
                     found.insert(directories[...(holder + 1)].joined(separator: "/"))
-                } else if !directories.isEmpty, origins.contains(Swift.String(name)) || isFont(name) {
+                } else if !directories.isEmpty, origins.contains(name) || isFont(name) {
                     found.insert(directories.joined(separator: "/"))
                 }
             }
@@ -57,8 +56,8 @@
             }
         }
 
-        static func isFont(_ name: Swift.Substring) -> Swift.Bool {
-            name.split(separator: ".").last.map { fonts.contains($0.lowercased()) } ?? false
+        static func isFont(_ name: Swift.String) -> Swift.Bool {
+            fonts.contains(name.split(separator: ".").suffix(1).joined().lowercased())
         }
     }
 #endif

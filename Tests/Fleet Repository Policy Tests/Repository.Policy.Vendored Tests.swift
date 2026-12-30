@@ -29,6 +29,14 @@
                 let tracked = try paths.map { try Git.Path($0) }
                 #expect(Fleet.Repository.Policy.Vendored.findings(in: tracked).isEmpty)
             }
+
+            @Test
+            func `a licence counts for the folder it stands in or is named after, and for no other`() {
+                let licence = Fleet.Repository.Policy.Vendored.self
+                #expect(licence.findings(in: ["suite/COMMIT", "suite LICENSE"]).isEmpty)
+                #expect(licence.findings(in: ["suite/COMMIT", "LICENSE", "other/LICENSE", "suite/README"]).count == 1)
+                #expect(licence.folders(in: ["vendor/a.c", "COMMIT", "third_party/zlib/a.c", "third_party/zlib/b/c.c", "fonts/a.WOFF2", "a/plain"]) == ["fonts", "third_party/zlib"])
+            }
         }
     }
 #endif

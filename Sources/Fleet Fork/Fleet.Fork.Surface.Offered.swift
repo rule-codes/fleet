@@ -18,7 +18,7 @@
                 ) { first, _ in first }
                 let gone = Swift.Set(
                     symbols.keys.filter { identifier in
-                        sequence(first: identifier) { parents[$0] }.contains { symbols[$0].map { Self.isWithdrawn($0, at: version) } ?? false }
+                        Self.lineage(of: identifier, in: parents).contains { symbols[$0].map { Self.isWithdrawn($0, at: version) } ?? false }
                     }
                 )
                 let blocks = Self.emptied(in: upstream, without: gone)
@@ -46,12 +46,18 @@
                 + withdrawn.joined(separator: ", ")
         }
 
+        private static func lineage(of identifier: Swift.String, in parents: [Swift.String: Swift.String]) -> Swift.Set<Swift.String> {
+            var lineage: Swift.Set<Swift.String> = []
+            var next: Swift.String? = identifier
+            while let current = next, lineage.insert(current).inserted { next = parents[current] }
+            return lineage
+        }
+
         static func isWithdrawn(_ symbol: Compiler.Symbol, at version: Version::Version.Tools) -> Swift.Bool {
             symbol.availability.split(separator: "; ").contains { entry in
                 let words = entry.split(separator: " ")
                 guard let domain = words.first, ["macOS", "anyAppleOS"].contains(domain),
-                    let index = words.firstIndex(of: "obsoleted"), index + 1 < words.count,
-                    let obsoleted = Self.version(words[index + 1])
+                    let obsoleted = words.drop(while: { $0 != "obsoleted" }).dropFirst().first.flatMap(Self.version)
                 else { return false }
                 return obsoleted <= version
             }

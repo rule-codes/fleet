@@ -31,11 +31,8 @@
             if decl.is(ImportDeclSyntax.self) || decl.is(TypeAliasDeclSyntax.self) { return }
             if let conditional = decl.as(IfConfigDeclSyntax.self) {
                 for clause in conditional.clauses {
-                    switch clause.elements {
-                    case .statements(let items): walk(items, in: scope)
-                    case .decls(let items): walk(items, in: scope)
-                    default: break
-                    }
+                    if case .statements(let items) = clause.elements { walk(items, in: scope) }
+                    if case .decls(let items) = clause.elements { walk(items, in: scope) }
                 }
                 return
             }
@@ -48,13 +45,13 @@
                 let start = line(decl.positionAfterSkippingLeadingTrivia)
                 let open = line(type.memberBlock.leftBrace.positionAfterSkippingLeadingTrivia)
                 let close = line(type.memberBlock.rightBrace.positionAfterSkippingLeadingTrivia)
-                keep(name, at: start, lines: open - start + 1 + (close > open ? 1 : 0))
+                keep(name, at: start, lines: open &- start &+ (close > open ? 2 : 1))
                 walk(type.memberBlock.members, in: Self.qualified(Self.identifier(of: decl), in: scope))
                 return
             }
             if Self.forwards(decl) { return }
             let start = line(decl.positionAfterSkippingLeadingTrivia)
-            keep(Self.name(of: decl, in: scope), at: start, lines: line(decl.endPositionBeforeTrailingTrivia) - start + 1)
+            keep(Self.name(of: decl, in: scope), at: start, lines: line(decl.endPositionBeforeTrailingTrivia) &- start &+ 1)
         }
 
         private mutating func keep(_ name: Swift.String, at start: Swift.Int, lines: Swift.Int) {
@@ -87,7 +84,8 @@
         }
 
         static func keyword(of decl: DeclSyntax) -> Swift.String {
-            switch decl.kind {
+            if let variable = decl.as(VariableDeclSyntax.self) { return variable.bindingSpecifier.text }
+            return switch decl.kind {
             case .structDecl: "struct"
             case .classDecl: "class"
             case .enumDecl: "enum"
@@ -103,7 +101,6 @@
             case .macroExpansionDecl: "macro expansion"
             case .operatorDecl: "operator"
             case .precedenceGroupDecl: "precedencegroup"
-            case .variableDecl: decl.as(VariableDeclSyntax.self)?.bindingSpecifier.text ?? "var"
             default: "declaration"
             }
         }
@@ -150,7 +147,6 @@
             guard statements.count == 1, let item = statements.first?.item else { return false }
             if let expression = item.as(ExprSyntax.self) { return forwards(expression) }
             if let returned = item.as(ReturnStmtSyntax.self) { return returned.expression.map(forwards) ?? true }
-            if let statement = item.as(ExpressionStmtSyntax.self) { return forwards(statement.expression) }
             return false
         }
 

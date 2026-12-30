@@ -103,6 +103,13 @@
                 let tracked: [Git.Path] = ["Core Shims/core.c", "Sources/Shims Core/core.h"]
                 #expect(Fleet.Repository.Policy.Tracked.findings(in: tracked, class: "atom") == ["Core Shims/core.c", "Sources/Shims Core/core.h"])
             }
+
+            @Test(arguments: [
+                ("Tests/Core Tests/__Snapshots__/value.1.txt", "snapshot"), ("Notes.MD", "Notes.MD"), ("Makefile", "Makefile"), (".env", ".env"), ("a/b.JSON", "*.json"),
+            ])
+            func `a kind is the ending of the file, or its name where that says more`(path: Swift.String, kind: Swift.String) throws {
+                #expect(Fleet.Repository.Policy.Tracked.kind(of: try Git.Path(path)) == kind)
+            }
         }
     }
 #endif

@@ -65,6 +65,13 @@
                 #expect(Self.messages("\(folder)/b.md").isEmpty)
                 #expect(Self.messages("\(folder)/bcd.md").count == 1)
             }
+
+            @Test
+            func `a refused folder is one finding, whatever it holds, and a file beside it that clashes is renamed before its ending`() {
+                #expect(Self.messages("aux/a.md", "aux/b.md").count == 1)
+                #expect(Self.messages("Resources/Logo.min.png", "Resources/logo.min.png").first?.hasSuffix("Rename one, such as `logo.min 2.png`.") == true)
+                #expect(Self.messages("Resources/Logo", "Resources/logo").first?.hasSuffix("Rename one, such as `logo 2`.") == true)
+            }
         }
     }
 #endif

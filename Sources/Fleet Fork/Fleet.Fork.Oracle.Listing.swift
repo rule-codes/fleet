@@ -60,7 +60,7 @@
         package var halves: [Self] {
             guard tests.count > 1 else { return tests.isEmpty ? [] : [self] }
             let middle = tests.count / 2
-            return [.init(tests: .init(tests[..<middle])), .init(tests: .init(tests[middle...]))]
+            return [.init(tests: .init(tests.prefix(middle))), .init(tests: .init(tests.dropFirst(middle)))]
         }
 
         package var filters: [Swift.String] {
@@ -93,13 +93,13 @@
             let counted = Fleet.Sweep.XUnit(reports: reports) { Self.key(of: Swift.String($0), among: suites) }.modules
                 .filter { theirs.contains($0.key) }.values
             let lost = ended.count { isTheirs($0.suite) }
-            let ran = counted.reduce(lost) { $0 + $1.tests }
+            let ran = counted.reduce(lost) { $0 &+ $1.tests }
             let recovered = alone.tests.count(where: holds)
-            let unpassed = counted.reduce(lost) { $0 + $1.failed } - recovered
+            let unpassed = counted.reduce(lost) { $0 &+ $1.failed } &- recovered
             let failed = failures.count { isTheirs($0.suite) }
-            let skipped = counted.reduce(0) { $0 + $1.skipped }
+            let skipped = counted.reduce(0) { $0 &+ $1.skipped }
             let listed = tests.count(where: holds)
-            return "\(listed) listed, \(ran) ran, \(ran - unpassed - skipped) passed, \(failed) failed, \(skipped) skipped, \(unpassed - failed) not measured"
+            return "\(listed) listed, \(ran) ran, \(ran &- unpassed &- skipped) passed, \(failed) failed, \(skipped) skipped, \(unpassed &- failed) not measured"
         }
 
         static func names(test line: Swift.String) -> Swift.Bool {
@@ -129,7 +129,7 @@
         }
 
         static func dotted(_ test: Swift.String) -> Swift.String {
-            test.replacing("/", with: ".")
+            Swift.String(test.map { $0 == "/" ? "." : $0 })
         }
 
         static func dotted(_ failure: Fleet.Sweep.XUnit.Failure) -> Swift.String {
@@ -145,13 +145,20 @@
 
         static func parts(of test: Swift.String) -> (suite: Swift.String, name: Swift.String) {
             var quoted = false
-            var last: Swift.String.Index?
-            for index in test.indices {
-                if test[index] == "`" { quoted.toggle() }
-                if test[index] == "/", !quoted { last = index }
+            var suite: Swift.String?
+            var name = ""
+            for character in test {
+                if character == "`" { quoted = !quoted }
+                if character == "/", !quoted {
+                    suite = (suite.map { "\($0)/" } ?? "") + name
+                    name = ""
+                } else {
+                    name.append(character)
+                }
             }
-            guard let cut = last ?? test.firstIndex(of: ".") else { return ("", test) }
-            return (dotted(Swift.String(test[..<cut])), Swift.String(test[test.index(after: cut)...]))
+            if let suite { return (dotted(suite), name) }
+            guard let dot = test.firstIndex(of: ".") else { return ("", test) }
+            return (dotted(Swift.String(test[..<dot])), Swift.String(test[test.index(after: dot)...]))
         }
     }
 #endif

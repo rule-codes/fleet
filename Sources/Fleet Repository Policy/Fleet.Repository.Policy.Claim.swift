@@ -17,16 +17,15 @@
             "Upstash", "W3C", "WHATWG",
         ]
 
-        static let reach = 3
-
         public static func found(in text: Swift.String) -> [Swift.String] {
-            Fleet.Repository.Policy.Prose.paragraphs(of: text).flatMap { paragraph in
+            let reach = 3
+            return Fleet.Repository.Policy.Prose.paragraphs(of: text).flatMap { paragraph in
                 paragraph.split { ".!?;".contains($0) }.compactMap { sentence -> Swift.String? in
                     let words = sentence.split { !($0.isLetter || $0.isNumber) }.map(Swift.String.init)
                     for (place, word) in words.enumerated() where claims.contains(word.lowercased()) {
-                        guard !words[..<place].contains(where: { negations.contains($0.lowercased()) }) else { continue }
-                        let near = words.indices.filter { $0 != place && $0 >= place - reach && $0 <= place + reach }
-                        if let name = near.first(where: { names.contains(words[$0]) }) { return "\(word) beside \(words[name])" }
+                        guard !words.prefix(place).contains(where: { negations.contains($0.lowercased()) }) else { continue }
+                        let near = words.prefix(place).suffix(reach) + words.dropFirst(place).dropFirst().prefix(reach)
+                        if let name = near.first(where: names.contains) { return "\(word) beside \(name)" }
                     }
                     return nil
                 }

@@ -111,29 +111,29 @@
             var result = text
             for (depth, outer) in ancestors.enumerated() where !outer.arguments.isEmpty {
                 for inner in ancestors[..<depth] {
-                    result = result.replacing(outer.reference + outer.arguments + inner.reference, with: inner.reference)
+                    result = Fleet.Fork.replacing(outer.reference + outer.arguments + inner.reference, in: result, with: inner.reference)
                 }
             }
             for type in ancestors where !type.arguments.isEmpty {
-                result = result.replacing(type.reference + type.arguments, with: type.reference)
+                result = Fleet.Fork.replacing(type.reference + type.arguments, in: result, with: type.reference)
             }
             return result
         }
 
         static func arguments(of type: Compiler.Symbol) -> Swift.String {
             guard let name = type.components.last, let start = type.declaration.firstRange(of: name + "<") else { return "" }
-            var depth = 0
+            var open: [Swift.Character] = []
             var parameters: [Swift.String] = []
             var parameter = ""
             for character in type.declaration[start.upperBound...] {
-                if depth == 0, character == ">" { break }
-                if depth == 0, character == "," {
+                if open.isEmpty, character == ">" { break }
+                if open.isEmpty, character == "," {
                     parameters.append(parameter)
                     parameter = ""
                     continue
                 }
-                if character == "<" || character == "(" { depth += 1 }
-                if character == ">" || character == ")" { depth -= 1 }
+                if character == "<" || character == "(" { open.append(character) }
+                if character == ">" || character == ")" { _ = open.popLast() }
                 parameter.append(character)
             }
             parameters.append(parameter)
@@ -168,10 +168,12 @@
         }
 
         private func extended(by identifier: Swift.String) -> Swift.String? {
-            identifier.indices.reversed().lazy
-                .filter { identifier[$0] == "P" }
-                .map { Swift.String(identifier[...$0]) }
-                .first { symbols[$0]?.symbol.kind == "protocol" }
+            var rest = identifier[...]
+            while let last = rest.popLast() {
+                let ending = Swift.String(rest) + "P"
+                if last == "P", symbols[ending]?.symbol.kind == "protocol" { return ending }
+            }
+            return nil
         }
 
         func isActor(_ identifier: Swift.String) -> Swift.Bool {

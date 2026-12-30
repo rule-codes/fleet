@@ -39,11 +39,20 @@
         }
 
         func linkBrokenToMissing() throws(Fault) {
+            try linkBroken(at: "broken")
+        }
+
+        func createFolder(_ path: Swift.String) throws(Fault) {
             do {
-                try FileManager.default.createSymbolicLink(
-                    atPath: root.appending(path: "broken").path,
-                    withDestinationPath: "missing"
-                )
+                try FileManager.default.createDirectory(at: root.appending(path: path), withIntermediateDirectories: true)
+            } catch {
+                throw Fault(error)
+            }
+        }
+
+        func linkBroken(at path: Swift.String) throws(Fault) {
+            do {
+                try FileManager.default.createSymbolicLink(atPath: root.appending(path: path).path, withDestinationPath: "missing")
             } catch {
                 throw Fault(error)
             }

@@ -1,10 +1,8 @@
 #if Command
-    import Byte
     import Git
     import Package_Manager
     import Package_Manager_Model
     import Fleet
-    import Fleet_Command
     import Fleet_Repository_Policy
     import Testing
 
@@ -16,6 +14,25 @@
                 #expect(Fleet.Repository.Coordinate(.init(owner: "rule-codes", name: "buffer"))?.description == "rule-codes/buffer")
                 #expect(Fleet.Repository.Coordinate(.init(owner: "coenttb", name: "bool")) == nil)
                 #expect(Fleet.Repository.Coordinate(.init(owner: "apple", name: "swift-syntax")) == nil)
+            }
+
+            @Test
+            func `findings come in the order of their documents and addresses, and an address without an owner is none`() throws {
+                func dependency(_ address: Swift.String, in document: Swift.String) throws -> Package.Manifest.Dependency.Repository {
+                    .init(url: try #require(Package.Manifest.Dependency.Location(address)), branch: "feature/x", document: document)
+                }
+                let findings = Fleet.Repository.Policy.Branch.findings(
+                    in: [
+                        try dependency("https://github.com/rule-forks/beta", in: "b/Package.swift"),
+                        try dependency("git@github.com:Rule-Forks/gamma", in: "a/Package.swift"),
+                        try dependency("https://github.com/rule-forks/alpha", in: "b/Package.swift"),
+                        try dependency("https://rule-forks", in: "a/Package.swift"),
+                    ],
+                    organizations: ["rule-forks"]
+                )
+
+                #expect(findings.map(\.document) == ["a/Package.swift", "b/Package.swift", "b/Package.swift"])
+                #expect(findings.map { $0.url.text.split(separator: "/").last } == ["gamma", "alpha", "beta"])
             }
 
             @Test

@@ -70,5 +70,35 @@
             #expect(Surface.Offered(of: original([]), beside: [], at: Self.version).graphs.flatMap(\.symbols).isEmpty)
             #expect(Surface.Offered(of: original([last]), beside: [], at: Self.version).graphs.flatMap(\.symbols).map(\.identifier) == ["s:e:s:first", "s:last"])
         }
+
+        @Test(arguments: ["macOS obsoleted 27", "macOS obsoleted 27.0.0", "anyAppleOS obsoleted 26.3.1"])
+        func `a type obsoleted at or below the fork's version is withdrawn, and one symbol is named as one`(availability: Swift.String) {
+            let upstream = [Symbol.Graph(module: "Core", symbols: [Self.bindable(availability)], relationships: [])]
+            #expect(Surface.Offered(of: upstream, beside: [], at: Self.version).line?.contains("has 1 symbol only below macOS 27.0") == true)
+        }
+
+        @Test(arguments: ["macOS obsoleted 27.0.1", "macOS obsoleted", "macOS obsoleted never", "macOS introduced 13 deprecated 14"])
+        func `a type obsoleted later, or at no version, is offered`(availability: Swift.String) {
+            #expect(!Surface.Offered.isWithdrawn(Self.bindable(availability), at: Self.version))
+        }
+
+        @Test func `a symbol two modules list is read as the first lists it, and so is its parent`() {
+            let again = Symbol.Graph(
+                module: "Again",
+                symbols: [Self.bindable(""), Self.wrapped, Self.registrar],
+                relationships: [Symbol.Relationship(kind: "memberOf", source: "s:8Bindable5value", target: "s:9Registrar")]
+            )
+            let offered = Surface.Offered(of: Self.original("macOS obsoleted 14") + [again], beside: [], at: Self.version)
+            #expect(offered.withdrawn == ["Core.Bindable", "Core.Bindable.value"])
+        }
+
+        @Test func `symbols that name each other as parent are read once`() {
+            let circle = [
+                Symbol.Relationship(kind: "memberOf", source: "s:9Registrar", target: "s:8Bindable5value"),
+                Symbol.Relationship(kind: "memberOf", source: "s:8Bindable5value", target: "s:9Registrar"),
+            ]
+            let upstream = [Symbol.Graph(module: "Core", symbols: [Self.wrapped, Self.registrar], relationships: circle)]
+            #expect(Surface.Offered(of: upstream, beside: [], at: Self.version).withdrawn.isEmpty)
+        }
     }
 #endif

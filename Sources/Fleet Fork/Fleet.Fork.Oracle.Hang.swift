@@ -49,17 +49,17 @@
         }
 
         package static func running(in events: Swift.String) -> [Swift.String] {
-            var open: [Swift.String: Swift.Int] = [:]
+            var open: [Swift.String: [Swift.Substring]] = [:]
             for line in events.split(whereSeparator: \.isNewline) where line.contains("\"testCase") {
                 guard let record = Self.record(Swift.String(line)), let test = Self.function(Swift.String(record["payload"]["testID"])) else { continue }
                 switch Swift.String(record["payload"]["kind"]) {
-                case "testCaseStarted": open[test, default: 0] += 1
-                case "testCaseEnded", "testCaseCancelled": open[test, default: 0] -= 1
+                case "testCaseStarted": open[test, default: []].append(line)
+                case "testCaseEnded", "testCaseCancelled": _ = open[test]?.popLast()
                 default: continue
                 }
             }
             let unended = Self.unended(in: events)
-            let running = unended.filter { open[$0, default: 0] > 0 }
+            let running = unended.filter { open[$0]?.isEmpty == false }
             return running.isEmpty ? unended : running
         }
 
@@ -75,8 +75,8 @@
                     started = true
                     open.append(Swift.String(rest.dropLast(" started.".count)))
                 } else if !rest.contains(" recorded "), [" passed after ", " failed after ", " skipped"].contains(where: rest.contains) {
-                    let ended = open.indices.filter { rest.hasPrefix(open[$0] + " ") }.max { open[$0].count < open[$1].count }
-                    if let ended { open.remove(at: ended) }
+                    let ended = open.filter { rest.hasPrefix($0 + " ") }.max { $0.count < $1.count }
+                    if let ended { open = open.split(separator: ended, maxSplits: 1, omittingEmptySubsequences: false).flatMap(\.self) }
                 }
             }
             return (started, open)

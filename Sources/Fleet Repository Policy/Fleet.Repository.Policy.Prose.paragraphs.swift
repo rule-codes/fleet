@@ -13,7 +13,7 @@
             for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
                 let body = line.drop { $0 == " " || $0 == "\t" }
                 if body.hasPrefix("```") {
-                    fenced.toggle()
+                    fenced = !fenced
                     close()
                     continue
                 }

@@ -35,7 +35,7 @@
             for text in texts {
                 for line in Fleet.Composition.Log.plain(text).split(separator: "\n") {
                     guard let stated = Fleet.Composition.Log.stated(by: line) else { continue }
-                    let test = stated.test.hasPrefix("-[") ? Swift.String(stated.test.dropFirst(2).dropLast()).replacing(" ", with: ".") : stated.test
+                    let test = stated.test.hasPrefix("-[") ? Swift.String(stated.test.dropFirst(2).dropLast().map { $0 == " " ? "." : $0 }) : stated.test
                     let error = Swift.String(line)
                     if Self.isNamed(failure, in: [test]), !errors.contains(error) { errors.append(error) }
                 }

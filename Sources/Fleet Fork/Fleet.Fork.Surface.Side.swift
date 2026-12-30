@@ -26,11 +26,23 @@
 
     extension Fleet.Fork.Surface.Side {
         package static func concise(manifest: Swift.String) -> Swift.Bool {
-            if let modes = manifest.firstMatch(of: /swiftLanguage(?:Modes|Versions)\s*:\s*\[([^\]]*)\]/) {
-                return modes.output.1.contains("6")
+            let modes = Self.values(of: "swiftLanguageModes", in: manifest) + Self.values(of: "swiftLanguageVersions", in: manifest)
+            if let modes = modes.first(where: { $0.hasPrefix("[") && $0.contains("]") }) {
+                return modes.prefix { $0 != "]" }.contains("6")
             }
-            let version = manifest.firstMatch(of: /swift-tools-version\s*:\s*([0-9]+)/)
-            return version.flatMap { Swift.Int($0.output.1) }.map { $0 >= 6 } ?? false
+            let versions = Self.values(of: "swift-tools-version", in: manifest).map { $0.prefix { $0.isASCII && $0.isNumber } }
+            return versions.compactMap { Swift.Int($0) }.first.map { $0 >= 6 } ?? false
+        }
+
+        private static func values(of name: Swift.String, in manifest: Swift.String) -> [Swift.Substring] {
+            var values: [Swift.Substring] = []
+            var rest = manifest[...]
+            while let range = rest.firstRange(of: name) {
+                rest = rest[range.upperBound...]
+                let colon = rest.drop(while: \.isWhitespace)
+                if colon.hasPrefix(":") { values.append(colon.dropFirst().drop(while: \.isWhitespace)) }
+            }
+            return values
         }
 
         package func declares(_ symbol: Compiler.Symbol) -> Swift.Bool {

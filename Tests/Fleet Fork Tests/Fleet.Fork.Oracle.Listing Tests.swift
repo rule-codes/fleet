@@ -135,5 +135,24 @@
             let failure = Oracle.Listing(tests: [test]).failures(message: "trap")
             #expect(failure == [.init(suite: suite, name: name, message: "trap")])
         }
+
+        @Test func `a name is known by its dotted form, whichever way it is written`() {
+            let listing = Oracle.Listing(tests: ["ATests.Old/testA"])
+            #expect(listing.known(among: ["ATests.Old.testA", "ATests.Old/testA", "ATests.Old/testB"]) == ["ATests.Old.testA", "ATests.Old/testA"])
+        }
+
+        @Test func `one test is its own half, and three part into one and two`() {
+            let one = Oracle.Listing(tests: ["ATests.a()"])
+            #expect(one.halves == [one])
+            #expect(Oracle.Listing(tests: ["ATests.a()", "ATests.b()", "ATests.c()"]).halves.map(\.tests) == [["ATests.a()"], ["ATests.b()", "ATests.c()"]])
+        }
+
+        @Test func `an implementation without a name gives no class`() {
+            #expect(Oracle.Listing.classes(inObjectiveC: "@implementation\n@end").isEmpty)
+        }
+
+        @Test func `a test without a module has no suite`() {
+            #expect(Oracle.Listing(tests: ["alone"]).failures(message: "trap") == [.init(suite: "", name: "alone", message: "trap")])
+        }
     }
 #endif

@@ -25,7 +25,7 @@
             var outside: Swift.String?
             var first: Swift.String?
             for reported in Fleet.Composition.Log.plain(output).split(separator: "\n") {
-                let line = Swift.Substring(reported.replacing(": fatal error: ", with: ": error: "))
+                let line = Swift.Substring(Fleet.Fork.replacing(": fatal error: ", in: Swift.String(reported), with: ": error: "))
                 guard line.contains(": error: ") || line.hasPrefix("error: ") else { continue }
                 if first == nil { first = Swift.String(line) }
                 guard let place = Self.place(inError: line),
@@ -79,25 +79,27 @@
         static func place(
             inError line: Swift.Substring
         ) -> (path: Swift.String, line: Swift.Int, column: Swift.Int, message: Swift.String)? {
-            if let path = Fleet.Composition.path(inError: line) {
-                let rest = line.dropFirst(path.count + 1)
-                let numbers = rest.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
-                guard numbers.count > 2, let marker = rest.firstRange(of: ": error: ") else { return nil }
-                return (path, Swift.Int(numbers[0]) ?? 0, Swift.Int(numbers[1]) ?? 0, Swift.String(rest[marker.upperBound...]))
-            }
-            guard line.hasPrefix("error: /") else { return nil }
-            let rest = line.dropFirst("error: ".count)
-            var search = rest.startIndex
-            while let colon = rest[search...].firstIndex(of: ":") {
-                let after = rest[rest.index(after: colon)...]
-                let first = after.prefix { $0.isASCII && $0.isNumber }
-                let tail = after.dropFirst(first.count)
-                let second = tail.dropFirst().prefix { $0.isASCII && $0.isNumber }
-                if !first.isEmpty, tail.hasPrefix(":"), !second.isEmpty, tail.dropFirst(1 + second.count).hasPrefix(" ") {
-                    let message = tail.dropFirst(2 + second.count)
-                    return (Swift.String(rest[..<colon]), Swift.Int(first) ?? 0, Swift.Int(second) ?? 0, Swift.String(message))
+            line.hasPrefix("error: ") ? place(in: line.dropFirst("error: ".count), before: " ") : place(in: line, before: ": error: ")
+        }
+
+        private static func place(
+            in text: Swift.Substring,
+            before mark: Swift.String
+        ) -> (path: Swift.String, line: Swift.Int, column: Swift.Int, message: Swift.String)? {
+            guard text.hasPrefix("/") else { return nil }
+            var path = ""
+            var rest = text
+            while let colon = rest.firstRange(of: ":") {
+                path += rest[..<colon.lowerBound]
+                rest = rest[colon.upperBound...]
+                let line = rest.prefix { $0.isASCII && $0.isNumber }
+                let after = rest.dropFirst(line.count)
+                let column = after.dropFirst().prefix { $0.isASCII && $0.isNumber }
+                let message = after.dropFirst().dropFirst(column.count)
+                if after.hasPrefix(":"), message.hasPrefix(mark), let line = Swift.Int(line), let column = Swift.Int(column) {
+                    return (path, line, column, Swift.String(message.dropFirst(mark.count)))
                 }
-                search = rest.index(after: colon)
+                path += ":"
             }
             return nil
         }

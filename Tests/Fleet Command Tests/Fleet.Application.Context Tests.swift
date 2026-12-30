@@ -24,7 +24,7 @@
             )
 
             static func stand(in root: Swift.String) throws -> Swift.String {
-                let bytes = Self.answer.json.serialize(as: [Swift.UInt8].self)
+                let bytes = try Self.answer.json.serialize(as: [Swift.UInt8].self)
                 let text = "{\"release\":\"2026.12.20\"," + Swift.String(decoding: bytes.dropFirst(), as: Swift.UTF8.self)
                 try Fleet.Application.Rename.write(text, to: Fleet.Application.Compose.path("\(root)/guidance.json"))
                 return "file://\(root)/guidance.json"

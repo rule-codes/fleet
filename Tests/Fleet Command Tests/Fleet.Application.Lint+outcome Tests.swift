@@ -6,7 +6,6 @@
     import Git_Client
     import NIST_FIPS_180
     import Fleet
-    import Fleet_Source
     import Fleet_Source_Policy
     import Fleet_Source_Profile
     import Source_Repair
@@ -16,6 +15,7 @@
     import Testing
 
     @testable import Fleet_Command
+    @testable import Fleet_Source
 
     extension Fleet.Application.Lint {
         @Suite(.tested, .timeLimit(.minutes(5))) struct `Outcome Test` {
@@ -80,7 +80,7 @@
                     let tool = Fleet.Source.Preparation.Tool(origin: .local, digest: .init(`Policy Report`.digest))
                     let preparation = Fleet.Source.Preparation(
                         policyRevision: Fleet.Source.Policy.current.revision,
-                        binding: .package(.init(identity: "another subject", digest: subject.binding.digest)),
+                        binding: .package(.init(identity: "another subject", digest: try Fleet.Source.Application.binding(of: subject).digest)),
                         format: .init(executable: "/no/swift-format", tool: tool.digest),
                         lint: .init(executable: "/no/swiftlint", tool: tool),
                         linter: .init(executable: "/no/linter", tool: tool),
@@ -413,7 +413,7 @@
                         { subject, _, _, _, _ throws(Fleet.Error) in
                             .init(
                                 policyRevision: policy.revision,
-                                binding: .package(subject.binding),
+                                binding: .package(try Fleet.Source.Application.binding(of: subject)),
                                 format: .init(executable: "\(folder)/swift-format", tool: format.digest),
                                 lint: .init(executable: "\(folder)/swiftlint", tool: lint),
                                 linter: .init(executable: "\(folder)/linter", tool: linter),

@@ -50,15 +50,15 @@
             }
 
             @Test func `a report read back from its JSON is the same report`() throws {
-                let text = Fleet::Fleet.Source.Report.serialize(Self.mixed.report).serialize()
+                let text = try Fleet::Fleet.Source.Report.serialize(Self.mixed.report).serialize()
                 let read = try Fleet::Fleet.Source.Report(jsonString: text)
-                #expect(Fleet::Fleet.Source.Report.serialize(read).serialize() == text)
+                #expect(try Fleet::Fleet.Source.Report.serialize(read).serialize() == text)
                 #expect(read.commitment == Self.mixed.commitment)
                 #expect(read.human == Self.mixed.report.human)
             }
 
             @Test func `a report of another schema is not read`() throws {
-                let text = Fleet::Fleet.Source.Report.serialize(Self.mixed.report).serialize()
+                let text = try Fleet::Fleet.Source.Report.serialize(Self.mixed.report).serialize()
                 let older = text.replacing("\"schema\":10", with: "\"schema\":9")
                 #expect(older != text)
                 #expect(throws: JSON.Error.self) { try Fleet::Fleet.Source.Report(jsonString: older) }

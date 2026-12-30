@@ -214,7 +214,7 @@
                         readmes: readmes,
                         until: end
                     )
-                    for (each, line) in zip(checks, Self.json(lines)) { try listed?.keep(line, as: each.kind, of: name, owner: head.owner, check: each.check) }
+                    for (each, line) in zip(checks, try Self.json(lines)) { try listed?.keep(line, as: each.kind, of: name, owner: head.owner, check: each.check) }
                     if !census.isEmpty, !run.isEmpty, listed == nil, !head.isUnreadable {
                         do throws(Fleet::Fleet.Error) {
                             try await tagged(name, owner: head.owner, held: tags["\(head.owner)/\(name)".lowercased()], census: census, fleet: fleet, logs: logs, records: records, until: end)
@@ -223,12 +223,12 @@
                         }
                     }
                 }
-                written.interface += lines.interface.json.serialize() + "\n"
-                written.readme += lines.readme.json.serialize() + "\n"
-                written.coverage += lines.coverage.json.serialize() + "\n"
-                written.laws += lines.laws.json.serialize() + "\n"
-                written.conformances += lines.conformances.json.serialize() + "\n"
-                written.standard += lines.standard.json.serialize() + "\n"
+                written.interface += try lines.interface.written().serialize() + "\n"
+                written.readme += try lines.readme.written().serialize() + "\n"
+                written.coverage += try lines.coverage.written().serialize() + "\n"
+                written.laws += try lines.laws.written().serialize() + "\n"
+                written.conformances += try lines.conformances.written().serialize() + "\n"
+                written.standard += try lines.standard.written().serialize() + "\n"
                 try Fleet.Application.Compose.write(written.interface, at: files.interface)
                 try Fleet.Application.Compose.write(written.readme, at: files.readme)
                 try Fleet.Application.Compose.write(written.coverage, at: files.coverage)
@@ -441,8 +441,11 @@
 
         static let methods: [Fleet::Fleet.Sweep.Method] = [.interface, .readme, .coverage, .laws, .conformances, .standard]
 
-        static func json(_ lines: Lines) -> [JSON] {
-            [lines.interface.json, lines.readme.json, lines.coverage.json, lines.laws.json, lines.conformances.json, lines.standard.json]
+        static func json(_ lines: Lines) throws(Fleet::Fleet.Error) -> [JSON] {
+            [
+                try lines.interface.written(), try lines.readme.written(), try lines.coverage.written(),
+                try lines.laws.written(), try lines.conformances.written(), try lines.standard.written(),
+            ]
         }
 
         static func lines(_ kept: [JSON]) throws(Fleet::Fleet.Error) -> Lines {

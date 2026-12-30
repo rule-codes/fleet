@@ -321,7 +321,9 @@
                 jobs: jobs,
                 preparation: preparation
             )
-            let bytes = Swift.type(of: measured).serialize(measured).serialize(keys: .sorted)
+            let bytes = try Fleet::Fleet.Error.naming("source report is not written as JSON", as: Fleet::Fleet.Error.configuration) { () throws(JSON.Error) in
+                try Swift.type(of: measured).serialize(measured).serialize(keys: .sorted)
+            }
             let report = try Fleet.Application.Lint.parsed(bytes)
             let status = Fleet::Fleet.Source.Report.Status(report, expected: report.commitment)
             var ratchet: (failing: [Swift.String], notes: [Swift.String]) = ([], [])

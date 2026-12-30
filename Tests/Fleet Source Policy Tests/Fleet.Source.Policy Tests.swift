@@ -230,7 +230,7 @@
             }
 
             @Test
-            func `profile binds tool configuration and exact rules`() {
+            func `profile binds tool configuration and exact rules`() throws {
                 let policy = Fleet.Source.Policy.current
                 let linter = Fleet.Source.Engine.ID("swift-linter")
                 let rules = [Fleet.Source.Check.ID(engine: linter, token: "rule")]
@@ -252,7 +252,7 @@
                 #expect(engine("swiftlint")?.rules == policy.lint.rules)
                 #expect(engine("swift-linter")?.rules == rules)
                 #expect(
-                    profile.digest
+                    try profile.digest
                         == policy.profile(
                             format: (executable: "/swift-format", tool: .init("format-tool"), configuration: "/.swift-format"),
                             lint: (executable: "/swiftlint", tool: .init("swiftlint-tool"), configuration: "/.swiftlint.yml"),
@@ -264,7 +264,7 @@
             }
 
             @Test
-            func `repair profile binds the repair-scoped configuration`() {
+            func `repair profile binds the repair-scoped configuration`() throws {
                 let policy = Fleet.Source.Policy.current
                 let linter = Fleet.Source.Engine.ID("swift-linter")
                 let rules = [Fleet.Source.Check.ID(engine: linter, token: "rule")]
@@ -287,7 +287,9 @@
                 #expect(
                     format(profile(repair: true))?.configuration.digest == policy.format.repair.digest
                 )
-                #expect(profile(repair: false).digest != profile(repair: true).digest)
+                let measuring = try profile(repair: false).digest
+                let repairing = try profile(repair: true).digest
+                #expect(measuring != repairing)
             }
 
             private func rules(

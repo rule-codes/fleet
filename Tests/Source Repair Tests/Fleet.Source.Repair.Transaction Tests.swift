@@ -17,21 +17,22 @@
                 _ operations: [Operation],
                 _ postconditions: [Postcondition] = [],
                 refusals: [Fleet.Source.Repair.Refusal] = [],
-                subject: Fleet.Source.Subject.Binding = Fixture.subject.binding,
+                subject: Fleet.Source.Subject.Binding? = nil,
                 profile: Fleet.Source.Profile.Digest = Fixture.profile,
                 sources: Fleet.Source.Files.Digest = Fixture.sources,
                 on memory: Fixture.Memory
-            ) -> Fleet.Source.Repair.Transaction.Member {
-                .init(
+            ) throws -> Fleet.Source.Repair.Transaction.Member {
+                let fixture = try Fixture.subject.binding
+                return .init(
                     plan: .init(
-                        subject: Fixture.subject.binding,
+                        subject: fixture,
                         profile: Fixture.profile,
                         sources: Fixture.sources,
                         operations: operations,
                         refusals: refusals,
                         postconditions: postconditions
                     ),
-                    subject: subject,
+                    subject: subject ?? fixture,
                     profile: profile,
                     sources: sources,
                     files: memory.disk
@@ -44,9 +45,9 @@
 
             static let rewrite = Operation.rewrite(path: "A.swift", expected: Fixture.digest("a"), replacement: Fixture.bytes("new"))
 
-            @Test func `each kind of operation is carried out and its result is checked`() {
+            @Test func `each kind of operation is carried out and its result is checked`() throws {
                 let memory = Fixture.Memory(["A.swift": Fixture.bytes("a"), "B.swift": Fixture.bytes("b"), "C.swift": Fixture.bytes("c")])
-                let reason = Self.apply([
+                let reason = try Self.apply([
                     Self.member(
                         [
                             Self.rewrite,
@@ -83,17 +84,17 @@
                 _ operation: Operation,
                 _ code: Swift.String,
                 _ detail: Swift.String
-            ) {
+            ) throws {
                 let files = ["A.swift": Fixture.bytes("a"), "B.swift": Fixture.bytes("b"), "C.swift": Fixture.bytes("c")]
                 let memory = Fixture.Memory(
                     files,
                     refusing: ["write B.swift r", "write New.swift r", "move B.swift Refused.swift", "delete C.swift"]
                 )
-                #expect(Self.apply([Self.member([Self.rewrite, operation], on: memory)]) == .init(code: code, detail: detail))
+                #expect(try Self.apply([Self.member([Self.rewrite, operation], on: memory)]) == .init(code: code, detail: detail))
                 #expect(memory.files.withLock { $0 } == files)
             }
 
-            @Test func `a result that is not the promised one takes back every kind of operation`() {
+            @Test func `a result that is not the promised one takes back every kind of operation`() throws {
                 let operations: [Operation] = [
                     Self.rewrite, .create(path: "New.swift", contents: Fixture.bytes("n")),
                     .move(from: "B.swift", to: "Moved.swift", expected: Fixture.digest("b")),
@@ -104,50 +105,50 @@
                 ] {
                     let memory = Fixture.Memory()
                     #expect(
-                        Self.apply([Self.member(operations, [postcondition], on: memory)]) == .init(code: "postcondition", detail: detail)
+                        try Self.apply([Self.member(operations, [postcondition], on: memory)]) == .init(code: "postcondition", detail: detail)
                     )
                     #expect(memory.texts == ["A.swift": "a", "B.swift": "b"])
                 }
                 let memory = Fixture.Memory()
                 #expect(
-                    Self.apply([
+                    try Self.apply([
                         Self.member([.delete(path: "A.swift", expected: Fixture.digest("a"))], [.file(path: "A.swift", digest: "")], on: memory)
                     ]) == .init(code: "missing", detail: "A.swift")
                 )
                 #expect(memory.texts == ["A.swift": "a", "B.swift": "b"])
             }
 
-            @Test func `a way back that fails is said together with its cause`() {
+            @Test func `a way back that fails is said together with its cause`() throws {
                 let memory = Fixture.Memory(refusing: ["write A.swift a"])
                 #expect(
-                    Self.apply([Self.member([Self.rewrite, .create(path: "B.swift", contents: [])], on: memory)])
+                    try Self.apply([Self.member([Self.rewrite, .create(path: "B.swift", contents: [])], on: memory)])
                         == .init(code: "rollback", detail: "B.swift; rollback: write A.swift a")
                 )
             }
 
-            @Test func `a plan made for something else changes nothing`() {
+            @Test func `a plan made for something else changes nothing`() throws {
                 let memory = Fixture.Memory()
-                let other = Fleet.Source.Subject(identity: "other", root: "/", artifacts: []).binding
+                let other = try Fleet.Source.Subject(identity: "other", root: "/", artifacts: []).binding
                 #expect(Self.apply([]) == .init(code: "empty-transaction", detail: "no repair subjects"))
                 #expect(
-                    Self.apply([Self.member([Self.rewrite], subject: other, on: memory)]) == .init(code: "stale-subject", detail: "other")
+                    try Self.apply([Self.member([Self.rewrite], subject: other, on: memory)]) == .init(code: "stale-subject", detail: "other")
                 )
                 #expect(
-                    Self.apply([Self.member([Self.rewrite], profile: .init("p"), on: memory)]) == .init(code: "stale-profile", detail: "p")
+                    try Self.apply([Self.member([Self.rewrite], profile: .init("p"), on: memory)]) == .init(code: "stale-profile", detail: "p")
                 )
                 #expect(
-                    Self.apply([Self.member([Self.rewrite], sources: .init("s"), on: memory)]) == .init(code: "stale-sources", detail: "s")
+                    try Self.apply([Self.member([Self.rewrite], sources: .init("s"), on: memory)]) == .init(code: "stale-sources", detail: "s")
                 )
                 #expect(
-                    Self.apply([Self.member([Self.rewrite], refusals: [.init(.init(code: "c", detail: "d"))], on: memory)])
+                    try Self.apply([Self.member([Self.rewrite], refusals: [.init(.init(code: "c", detail: "d"))], on: memory)])
                         == .init(code: "repair-refusal", detail: "d")
                 )
                 #expect(
-                    Self.apply([Self.member([Self.rewrite, .create(path: "A.swift", contents: [])], on: memory)])
+                    try Self.apply([Self.member([Self.rewrite, .create(path: "A.swift", contents: [])], on: memory)])
                         == .init(code: "path-collision", detail: "A.swift")
                 )
                 #expect(
-                    Self.apply([Self.member([Self.rewrite], on: memory), Self.member([], on: memory)])
+                    try Self.apply([Self.member([Self.rewrite], on: memory), Self.member([], on: memory)])
                         == .init(code: "duplicate-subject", detail: "rule-codes/example")
                 )
                 #expect(memory.log.withLock { $0 }.isEmpty)

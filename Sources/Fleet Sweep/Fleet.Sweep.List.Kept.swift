@@ -25,7 +25,9 @@
             self.init(read)
         }
 
-        package var text: Swift.String { lines.map { $0.json.serialize() + "\n" }.joined() }
+        package var text: Swift.String {
+            get throws(JSON.Error) { try lines.map { line throws(JSON.Error) in try line.json.serialize() + "\n" }.joined() }
+        }
 
         package func line(_ key: Swift.String, of repository: Fleet.Repository.Slug) -> Line? {
             lines.last { $0.key == key && $0.repository == repository }

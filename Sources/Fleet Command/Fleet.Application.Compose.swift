@@ -286,7 +286,7 @@
                     tested: tested.isEmpty ? nil : Swift.Set(tested),
                     prefix: platform.isEmpty ? Self.platformName : platform
                 )
-                print(plan.json.json.serialize(layout: .indented, keys: .preserved))
+                print(plan.json.serialize(layout: .indented, keys: .preserved))
                 return false
             }
             let stated = members + unreadable.map(\.member)
@@ -819,7 +819,7 @@
         ) throws(Fleet::Fleet.Error) {
             var lines = ""
             for result in results {
-                lines += Fleet::Fleet.Composition.Result.serialize(result).serialize() + "\n"
+                lines += try result.written().serialize() + "\n"
                 guard shown(result) else { continue }
                 let tests = result.tests.map { ", \($0) tests" } ?? ""
                 print("\(result.name): \(result.state.rawValue)\(tests): \(result.detail)")

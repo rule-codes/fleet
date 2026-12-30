@@ -126,7 +126,11 @@
                     )
                 }
                 self.subject = subject
-                self.binding = subject.binding
+                do throws(JSON.Error) {
+                    self.binding = try subject.binding
+                } catch {
+                    throw .init(code: "unwritable-subject", detail: "\(subject.identity): \(error)")
+                }
                 self.profile = profile
                 self.sources = sources
                 self.files = staged.values.sorted(by: { $0.path < $1.path })

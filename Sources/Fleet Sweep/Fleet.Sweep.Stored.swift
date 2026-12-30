@@ -27,13 +27,18 @@
         }
 
         package var json: JSON {
-            let sorted = results.sorted { $0.key < $1.key }.flatMap(\.value)
-            return .object([("results", .array(sorted.map(\.json)))])
+            get throws(JSON.Error) {
+                let sorted = results.sorted { $0.key < $1.key }.flatMap(\.value)
+                return .object([("results", .array(try sorted.map { each throws(JSON.Error) in try each.json }))])
+            }
         }
 
         package var text: Swift.String {
-            let lines = results.sorted { $0.key < $1.key }.flatMap(\.value).map { $0.json.serialize() }
-            return "{\"results\":[\n\(lines.joined(separator: "\n,\n"))\n]}\n"
+            get throws(JSON.Error) {
+                let sorted = results.sorted { $0.key < $1.key }.flatMap(\.value)
+                let lines = try sorted.map { each throws(JSON.Error) in try each.json.serialize() }
+                return "{\"results\":[\n\(lines.joined(separator: "\n,\n"))\n]}\n"
+            }
         }
 
         package func result(

@@ -282,17 +282,18 @@
             let sources = Fleet::Fleet.Source.Files.digest(
                 subject.paths(of: .swift).compactMap { path in originals[path].map { .init(path: path, contents: $0) } }
             )
+            let digest = try Self.digest(of: profile)
             try Self.apply(
                 .init(
-                    subject: subject.binding,
-                    profile: profile.digest,
+                    subject: try Self.binding(of: subject),
+                    profile: digest,
                     sources: sources,
                     operations: outcome.operations,
                     refusals: [],
                     postconditions: outcome.postconditions
                 ),
                 to: subject,
-                profile: profile.digest,
+                profile: digest,
                 sources: sources,
                 files: files
             )

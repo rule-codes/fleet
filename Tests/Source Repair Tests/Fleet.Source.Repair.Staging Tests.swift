@@ -86,7 +86,8 @@
                 #expect(staging.files.map(\.contents) == [Fixture.bytes("new"), Fixture.bytes("b")])
                 let plan = staging.finish(remeasured: [Self.measurement(.clean)])
                 #expect(plan.refusals.isEmpty)
-                #expect(plan.subject == Fixture.subject.binding)
+                let binding = try Fixture.subject.binding
+                #expect(plan.subject == binding)
                 #expect(plan.profile == Fixture.profile)
                 #expect(plan.sources == Fixture.sources)
                 #expect(

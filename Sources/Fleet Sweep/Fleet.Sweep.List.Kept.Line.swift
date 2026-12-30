@@ -32,7 +32,9 @@
         }
 
         package var json: JSON {
-            .object([("key", .string(key)), ("repository", .string(repository.description)), ("origin", origin.json), ("line", line)])
+            get throws(JSON.Error) {
+                .object([("key", .string(key)), ("repository", .string(repository.description)), ("origin", try origin.json), ("line", line)])
+            }
         }
 
         package func reused(at commit: Git.Object.ID, count: Swift.String? = nil) -> JSON {

@@ -107,7 +107,7 @@
         }
 
         static func accept(_ preparation: Fleet.Source.Preparation, for subject: Fleet::Fleet.Source.Subject) throws(Fleet.Error) {
-            guard preparation.binding == .package(subject.binding) else {
+            guard preparation.binding == .package(try binding(of: subject)) else {
                 throw .configuration("source preparation is for another subject than \(subject.identity)")
             }
             if let reason = staleness(of: preparation) {
@@ -267,16 +267,17 @@
             let sources = Fleet::Fleet.Source.Files.digest(
                 originals.map { path, contents in .init(path: path, contents: contents) }
             )
+            let digest = try Self.digest(of: profile)
             let plan = try Fleet.Error.naming("source repair could not be staged", as: Fleet.Error.process) { () throws(Fleet::Fleet.Source.Reason) in
                 try Fleet::Fleet.Source.Repair.Staging(
                     subject: subject,
-                    profile: profile.digest,
+                    profile: digest,
                     sources: sources,
                     measurements: [planned],
                     fileSystem: files
                 ).finish(remeasured: [remeasured])
             }
-            try Self.apply(plan, to: subject, profile: profile.digest, sources: sources, files: files)
+            try Self.apply(plan, to: subject, profile: digest, sources: sources, files: files)
             return .init(
                 rewritten: proposed.keys.map(\.description),
                 declined: refusals,
@@ -298,13 +299,29 @@
             files: Fleet::Fleet.Source.Repair.Disk
         ) throws(Fleet.Error) {
             let applied = Fleet::Fleet.Source.Repair.Transaction().apply([
-                .init(plan: plan, subject: subject.binding, profile: profile, sources: sources, files: files)
+                .init(plan: plan, subject: try binding(of: subject), profile: profile, sources: sources, files: files)
             ])
             try Fleet.Error.naming("source repair was not applied") { () throws(Fleet::Fleet.Source.Reason) in try applied.get() }
         }
     }
 
     extension Fleet.Source.Application {
+        static func binding(
+            of subject: Fleet::Fleet.Source.Subject
+        ) throws(Fleet.Error) -> Fleet::Fleet.Source.Subject.Binding {
+            do throws(JSON.Error) { return try subject.binding } catch {
+                throw .configuration("source subject \(subject.identity) is not written as JSON: \(error)")
+            }
+        }
+
+        static func digest(
+            of profile: Fleet::Fleet.Source.Profile
+        ) throws(Fleet.Error) -> Fleet::Fleet.Source.Profile.Digest {
+            do throws(JSON.Error) { return try profile.digest } catch {
+                throw .configuration("the source profile is not written as JSON: \(error)")
+            }
+        }
+
         private static func measure(
             _ contents: [Git.Path: [Swift.UInt8]],
             in scratch: File.Directory,
@@ -718,7 +735,7 @@
             preparation: Fleet.Source.Preparation
         ) async throws(Fleet.Error) -> Fleet::Fleet.Source.Report {
             let scope: Fleet::Fleet.Source.Report.Scope = engines == nil ? .workspace : .partial
-            guard preparation.binding == .package(subject.binding) else {
+            guard preparation.binding == .package(try Self.binding(of: subject)) else {
                 return Self.unmeasuredReport(
                     scope: scope,
                     reason: .init(code: "stale-subject", detail: subject.identity)
@@ -832,7 +849,13 @@
             guard Self.matches(file: configuration, digest: policy.linter(bundle: bundle, rules: bundle.rules).digest) else {
                 return unmeasured("stale-configuration", configuration.description)
             }
-            guard preparation.profiles[bundle.token] == profile.digest else {
+            let digest: Fleet::Fleet.Source.Profile.Digest
+            do throws(JSON.Error) {
+                digest = try profile.digest
+            } catch {
+                return unmeasured("unwritable-profile", "\(bundle.token): \(error)")
+            }
+            guard preparation.profiles[bundle.token] == digest else {
                 return unmeasured("stale-profile", bundle.token)
             }
             let sources = Self.files(root: subject.root)

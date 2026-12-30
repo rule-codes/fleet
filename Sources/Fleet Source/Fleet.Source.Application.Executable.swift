@@ -69,10 +69,10 @@
                 try Self.render(document, as: document.path.description, in: directory)
             }
 
-            func preparation(_ profiles: [Swift.String: Fleet::Fleet.Source.Profile.Digest]) -> Fleet.Source.Preparation {
+            func preparation(_ profiles: [Swift.String: Fleet::Fleet.Source.Profile.Digest]) throws(Fleet.Error) -> Fleet.Source.Preparation {
                 .init(
                     policyRevision: policy.revision,
-                    binding: .package(subject.binding),
+                    binding: .package(try Self.binding(of: subject)),
                     format: format,
                     lint: lint,
                     linter: linter,
@@ -81,7 +81,7 @@
                     verifiedProfiles: profiles.keys.sorted()
                 )
             }
-            let unprofiled = preparation([:])
+            let unprofiled = try preparation([:])
             var profiles: [Swift.String: Fleet::Fleet.Source.Profile.Digest] = [:]
             for bundle in policy.bundles {
                 let artifact = policy.linter(bundle: bundle, rules: bundle.rules)
@@ -94,11 +94,14 @@
                     environment: Self.runtime(swiftFormat: format.executable),
                     process: process
                 )
-                profiles[bundle.token] = profile(of: bundle, for: subject, with: unprofiled).digest
+                profiles[bundle.token] = try Self.digest(of: profile(of: bundle, for: subject, with: unprofiled))
             }
-            let prepared = preparation(profiles)
+            let prepared = try preparation(profiles)
             let receipt = directory[file: File.Path.Component(unchecked: "receipt.json")]
-            try Self.write(Fleet.Source.Preparation.serialize(prepared).serialize(keys: .sorted) + "\n", to: receipt)
+            let document = try Fleet.Error.naming("the source preparation receipt is not written as JSON") { () throws(JSON.Error) in
+                try Fleet.Source.Preparation.serialize(prepared).serialize(keys: .sorted) + "\n"
+            }
+            try Self.write(document, to: receipt)
             return prepared
         }
 

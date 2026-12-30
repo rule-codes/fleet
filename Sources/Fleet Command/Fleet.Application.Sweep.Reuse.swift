@@ -123,7 +123,7 @@
                 let done = Swift.Set(reused.map(\.name))
                 let going = full || listing != nil ? [:] : try underway(heads: heads).filter { !done.contains($0.key) }
                 let left = names.filter { !done.contains($0) && going[$0] == nil }
-                try Fleet.Application.Compose.write(reused.map { $0.json.serialize() + "\n" }.joined(), at: "\(work)/results-reused.jsonl")
+                try Fleet.Application.Compose.write(try reused.map { result throws(Fleet::Fleet.Error) in try result.written().serialize() + "\n" }.joined(), at: "\(work)/results-reused.jsonl")
                 try Fleet.Application.Compose.write(left.joined(separator: "\n") + "\n", at: "\(work)/run.txt")
                 for result in reused { print("\(result.name): \(result.detail)") }
                 for (name, run) in going.sorted(by: { $0.key < $1.key }) where names.contains(name) { print("\(name): run \(run) still measures this commit") }

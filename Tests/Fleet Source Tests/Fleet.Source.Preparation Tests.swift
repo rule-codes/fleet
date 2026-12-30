@@ -360,7 +360,7 @@
             profiles: [:],
             verifiedProfiles: []
         )
-        let receipt = Fleet.Source.Preparation.serialize(preparation).serialize(keys: true ? .sorted : .preserved)
+        let receipt = try Fleet.Source.Preparation.serialize(preparation).serialize(keys: true ? .sorted : .preserved)
 
         #expect(snapshot.file.path.components.last?.string == "swift-linter-local-\(snapshot.digest.hex)")
         #expect(try Fixture.readBytes(snapshot.file.description) == Array("local-linter".utf8))
@@ -476,7 +476,9 @@
 
         #expect(firstSnapshot.digest != secondSnapshot.digest)
         #expect(firstSnapshot.file.description != secondSnapshot.file.description)
-        #expect(firstProfile.digest != secondProfile.digest)
+        let firstDigest = try firstProfile.digest
+        let secondDigest = try secondProfile.digest
+        #expect(firstDigest != secondDigest)
     }
 
     @Test(.tested, .timeLimit(.minutes(1)))
@@ -504,7 +506,7 @@
 
         let preparation = Fleet.Source.Preparation(
             policyRevision: Fleet.Source.Policy.current.revision,
-            binding: .package(subject.binding),
+            binding: .package(try subject.binding),
             format: .init(executable: format, tool: try Fleet.Source.Application.digest(file: "\(format)")),
             lint: .init(executable: swiftLint, tool: .init(origin: .local, digest: try Fleet.Source.Application.digest(file: "\(swiftLint)"))),
             linter: .init(executable: linter, tool: .init(origin: .local, digest: try Fleet.Source.Application.digest(file: "\(linter)"))),

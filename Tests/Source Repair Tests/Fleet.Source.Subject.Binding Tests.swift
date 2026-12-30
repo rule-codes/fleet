@@ -13,7 +13,7 @@
 
             @Test func `a binding is written as its identity and its digest, and read back`() throws {
                 let binding = Fleet.Source.Subject.Binding(identity: "a/b", digest: try #require(.init(hex: Self.hex)))
-                let json = Fleet.Source.Subject.Binding.serialize(binding).serialize(keys: .sorted)
+                let json = try Fleet.Source.Subject.Binding.serialize(binding).serialize(keys: .sorted)
                 #expect(json == #"{"digest":"\#(Self.hex)","identity":"a/b"}"#)
                 #expect(try Fleet.Source.Subject.Binding(json: JSON.parse(json)) == binding)
             }
@@ -33,10 +33,12 @@
                 }
             }
 
-            @Test func `a binding follows the contents of the subject`() {
+            @Test func `a binding follows the contents of the subject`() throws {
                 let other = Fleet.Source.Subject(identity: Fixture.subject.identity, root: "/repo", artifacts: [])
-                #expect(other.binding.identity == Fixture.subject.binding.identity)
-                #expect(other.binding != Fixture.subject.binding)
+                let followed = try other.binding
+                let fixture = try Fixture.subject.binding
+                #expect(followed.identity == fixture.identity)
+                #expect(followed != fixture)
             }
         }
     }

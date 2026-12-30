@@ -74,7 +74,7 @@
             let passed = try command.comparisons()[0]
             #expect(passed.passed)
             #expect(passed.name == "leaf")
-            let json = Fleet.Application.Sweep.Compare.json(passed)
+            let json = try Fleet.Application.Sweep.Compare.json(passed)
             #expect(Swift.Bool(json["passed"]) == true)
             #expect(json["dependents"].array?.count == 2)
 
@@ -105,7 +105,7 @@
             let comparisons = try command.comparisons()
             #expect(comparisons.map(\.name) == ["core", "leaf"])
             #expect(comparisons.map { $0.dependents.map(\.name).sorted() } == [["app", "core"], ["app", "core"]])
-            let json = Fleet.Application.Sweep.Compare.json(comparisons[0], together: comparisons)
+            let json = try Fleet.Application.Sweep.Compare.json(comparisons[0], together: comparisons)
             #expect(json["together"].array?.map { Swift.String($0["repository"]) } == ["rule-codes/core", "rule-codes/leaf"])
         }
 

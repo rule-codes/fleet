@@ -56,7 +56,7 @@
             }
             preparation = .init(
                 policyRevision: policy.revision,
-                binding: .package(subject.binding),
+                binding: .package(try Fleet.Source.Application.binding(of: subject)),
                 format: .init(executable: format.path, tool: format.digest),
                 lint: .init(executable: swiftLint.path, tool: .init(origin: .local, digest: swiftLint.digest)),
                 linter: .init(executable: linter.path, tool: .init(origin: .local, digest: linter.digest)),

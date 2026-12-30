@@ -286,7 +286,9 @@
                 lines += fixed.lines
             }
             let measured = try await steps.measure(setting)(prepared, report.isEmpty ? only : nil)
-            let bytes = Swift.type(of: measured).serialize(measured).serialize(keys: .sorted)
+            let bytes = try Fleet::Fleet.Error.naming("the source report is not written as JSON", as: Fleet::Fleet.Error.configuration) { () throws(JSON.Error) in
+                try Swift.type(of: measured).serialize(measured).serialize(keys: .sorted)
+            }
             let parsed = try Self.parsed(bytes)
             if !report.isEmpty { try Fleet.Application.Compose.write(bytes + "\n", at: report) }
             let status = Fleet::Fleet.Source.Report.Status(parsed, expected: parsed.commitment)

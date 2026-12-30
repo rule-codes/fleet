@@ -38,6 +38,14 @@
                     writes its output line by line, so a test that hangs leaves a line that names it. The exit status is \
                     that of the first step that fails, or 0.
 
+                    After a run without a failed step it names each test that is declared with @Test in a Swift file that \
+                    differs from origin/main and that did not run. A test the run did not contain at all (a trait left off, \
+                    a target or the second package of tests left out, an #if that is false) makes the exit status 1, except \
+                    in a fork, where it is only named. A test skipped by its own condition is named with that condition's \
+                    comment, and the exit status stays as it was. Files of a nested package other than Tests and of a folder \
+                    named Fixtures are not read. With --part or --limits it does not judge, and in a checkout without \
+                    origin/main it says so.
+
                     The tests of a package may take \(Fleet::Fleet.Limits.tests.components.seconds / 60) minutes, counted apart from the build. When that time ends, \
                     the test processes are stopped, each test that had begun and not ended is named, and the exit status is \
                     \(Run.late). A test program that ends before its tests did, by a signal for instance, is named with the \
@@ -189,6 +197,8 @@
             let started = Swift.ContinuousClock.now
             let forked = Fleet::Fleet.Repository.forked(at: ".")
             let part = Fleet::Fleet.Limits.Part(part)?.arguments ?? []
+            var contained: Swift.Set<Fleet::Fleet.Limits.Place> = []
+            var skipped: [Fleet::Fleet.Limits.Place: Swift.String] = [:]
             for step in Self.steps(manifest: manifest, tests: tests, limits: limits, forked: forked, part: part) {
                 if step.arguments.starts(with: Limits.build) {
                     let found = try await Fleet.Application.Errors.Found(in: step.directory, bound: .init(started: started))
@@ -198,30 +208,52 @@
                 }
                 let shown = (["swift"] + step.arguments).joined(separator: " ")
                 Console.Output.error("rule codes test: \(shown) in \(step.directory)\n")
-                let code = try await Self.code(of: step.arguments, in: step.directory)
+                let (code, programs) = try await Self.finished(step.arguments, in: step.directory)
+                for program in programs {
+                    contained.formUnion(program.stream.contained.map { place in Unrun.placed(place, from: step.directory) })
+                    for (place, comment) in program.stream.skipped { skipped[Unrun.placed(place, from: step.directory)] = comment }
+                }
                 if code != 0 {
                     Console.Output.error("rule codes test: \(shown) in \(step.directory) exited with \(code)\n")
                     Process.Exit.normal(code)
                 }
             }
             if limits { try await measure(directories: (manifest.contains("testTarget") ? ["."] : []) + (tests ? ["Tests"] : [])) }
-            guard required else { return }
-            await count()
+            if required { await count() }
+            guard Unrun.judges(part: self.part, limits: limits) else { return }
+            judge(contained: contained, skipped: skipped, forked: forked)
         }
 
-        static func code(of arguments: [Swift.String], in directory: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.Int32 {
+        static func finished(
+            _ arguments: [Swift.String],
+            in directory: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> (code: Swift.Int32, programs: [Fleet::Fleet.Limits.Program]) {
             if arguments.first == "test" {
                 let run = try await Run.tests(arguments, in: directory)
                 for line in run.lines { Console.Output.error("rule codes test: \(line)\n") }
-                return run.code
+                return (run.code, run.programs)
             }
             var code = try await Self.swift(arguments, in: directory)
-            guard arguments.starts(with: Self.resolve) else { return code }
+            guard arguments.starts(with: Self.resolve) else { return (code, []) }
             for attempt in 2...4 where Self.crashed(code) {
                 Console.Output.error("rule codes test: swift package resolve crashed (\(code)); attempt \(attempt)\n")
                 code = try await Self.swift(arguments, in: directory)
             }
-            return code
+            return (code, [])
+        }
+
+        private func judge(
+            contained: Swift.Set<Fleet::Fleet.Limits.Place>,
+            skipped: [Fleet::Fleet.Limits.Place: Swift.String],
+            forked: Swift.Bool
+        ) {
+            do throws(Fleet::Fleet.Error) {
+                let unrun = Unrun(of: try Unrun.declared(at: "."), contained: contained, skipped: skipped)
+                for line in unrun.lines(forked: forked) { Console.Output.error("rule codes test: \(line)\n") }
+                if unrun.fails(forked: forked) { Process.Exit.normal(1) }
+            } catch {
+                Console.Output.error("rule codes test: tests that did not run are not judged: \(error)\n")
+            }
         }
 
         private func count() async {

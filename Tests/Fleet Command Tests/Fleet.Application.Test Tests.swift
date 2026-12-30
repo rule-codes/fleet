@@ -137,7 +137,8 @@
                 #expect(try Self.verbs(stage) == ["--version", "package", "build", "test", "package", "build", "test"])
                 let named = ended.err.split(separator: "\n").filter { $0.hasPrefix("rule codes test: ") }
                 let test = "rule codes test: swift test -c release --enable-all-traits --skip-build --experimental-maximum-parallelization-width \(Fleet.Application.Test.width) in "
-                #expect(named == ["rule codes test: swift --version in .", Swift.Substring(test + "."), Swift.Substring(test + "Tests")])
+                #expect(named.dropLast() == ["rule codes test: swift --version in .", Swift.Substring(test + "."), Swift.Substring(test + "Tests")])
+                #expect(named.last?.hasPrefix("rule codes test: tests that did not run are not judged: ") == true, "a folder with no origin/main")
                 #expect(ended.err.contains("swift said --version"))
             }
 
@@ -183,8 +184,8 @@
                     let result = await #expect(processExitsWith: .exitCode(code), observing: [\.standardErrorContent]) {
                         [root = stage.root as Swift.String, last = last as Swift.String] in
                         try Fleet.Application.Stage.enter(root, ["LAST": last])
-                        let code = try await Fleet.Application.Test.code(of: ["package", "resolve", "--enable-all-traits"], in: "\(root)/kit")
-                        Process.Exit.normal(code)
+                        let finished = try await Fleet.Application.Test.finished(["package", "resolve", "--enable-all-traits"], in: "\(root)/kit")
+                        Process.Exit.normal(finished.code)
                     }
                     #expect(try stage.calls.count == runs)
                     let said = Swift.String(decoding: try #require(result).standardErrorContent, as: Swift.UTF8.self)

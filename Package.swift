@@ -1201,6 +1201,7 @@ let package = Package(
                 .product(name: "Lint Engine", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
+                .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
                 .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet CI Canon"),

@@ -9,6 +9,8 @@
             package let unended: [Test]
             package let isUnended: Swift.Bool
             package let failed: Swift.Set<Test>
+            package let contained: Swift.Set<Place>
+            package let skipped: [Place: Swift.String]
 
             package init(_ records: [JSON], root: Swift.String) {
                 var tests: [Swift.String: Test] = [:]
@@ -17,21 +19,26 @@
                 var last: Swift.String?
                 var failed: Swift.Set<Test> = []
                 var ended: [(test: Test, wall: Swift.Duration)] = []
+                var contained: Swift.Set<Place> = []
+                var skipped: [Place: Swift.String] = [:]
                 for record in records {
                     let payload = record["payload"]
                     if Self.text(record["kind"]) == "test" {
                         guard Self.text(payload["kind"]) == "function", let id = Self.text(payload["id"]) else { continue }
-                        tests[id] = Test(
-                            id: id,
-                            name: Self.text(payload["displayName"]) ?? Self.text(payload["name"]) ?? id,
-                            place: Self.place(payload["sourceLocation"], root: root)
-                        )
+                        let place = Self.place(payload["sourceLocation"], root: root)
+                        tests[id] = Test(id: id, name: Self.text(payload["displayName"]) ?? Self.text(payload["name"]) ?? id, place: place)
+                        if let place { contained.insert(place) }
                         continue
                     }
                     switch Self.text(payload["kind"]) {
                     case "runStarted": isUnended = true
                     case "runEnded": isUnended = false
                     default: break
+                    }
+                    if Self.text(payload["kind"]) == "testSkipped", let test = Self.text(payload["testID"]).flatMap({ tests[$0] }),
+                        let place = test.place
+                    {
+                        skipped[place] = Self.comment(of: payload)
                     }
                     if Self.isFailure(payload), let test = Self.text(payload["testID"]).flatMap({ tests[$0] }) { failed.insert(test) }
                     guard let id = Self.text(payload["testID"]), let test = tests[id], let instant = Swift.Double(payload["instant"]["absolute"])
@@ -52,6 +59,8 @@
                 }
                 self.ended = ended
                 self.failed = failed
+                self.contained = contained
+                self.skipped = skipped
                 self.running = last.flatMap { started[$0] == nil ? nil : tests[$0] }
                 self.unended = started.sorted { ($0.value, $0.key) < ($1.value, $1.key) }.compactMap { tests[$0.key] }
                 self.isUnended = isUnended
@@ -67,6 +76,14 @@
 
         private static func duration(_ seconds: Swift.Double) -> Swift.Duration? {
             Swift.Int64(exactly: (seconds * 1e9).rounded()).map { .nanoseconds($0) }
+        }
+
+        private static func comment(of payload: JSON) -> Swift.String {
+            let said = (payload["messages"].array ?? []).compactMap { message in Self.text(message["text"]) }.first ?? ""
+            guard let mark = said.firstRange(of: " skipped: ") else { return "" }
+            let comment = said[mark.upperBound...]
+            guard comment.count > 1, comment.hasPrefix("\""), comment.hasSuffix("\"") else { return Swift.String(comment) }
+            return Swift.String(comment.dropFirst().dropLast())
         }
 
         private static func text(_ json: JSON) -> Swift.String? { Swift.String(Optional(json)) }

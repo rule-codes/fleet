@@ -100,7 +100,7 @@
                         #expect(try await stage.run(["sweep", "build"] + options, exit: 2).err == refused)
                     }
                     let unknown = try await stage.run("sweep", "build", "--commit", "1", exit: 2)
-                    #expect(unknown.err.hasPrefix("rule codes sweep build: rule-codes/rule at 1 could not be fetched: "))
+                    #expect(unknown.err.hasPrefix("rule codes sweep build: acme/tool at 1 could not be fetched: "))
                 }
 
                 #if os(Linux)

@@ -17,38 +17,6 @@ let package = Package(
         .visionOS(.v27),
     ],
     products: [
-        .executable(
-            name: "rule",
-            targets: ["Fleet CLI"]
-        ),
-        .library(
-            name: "Linter Rule Rules",
-            targets: ["Linter Rule Rules"]
-        ),
-        .library(
-            name: "Linter Product Rules",
-            targets: ["Linter Product Rules"]
-        ),
-        .library(
-            name: "Rule Linter Rule Architecture",
-            targets: ["Rule Linter Rule Architecture"]
-        ),
-        .library(
-            name: "Rule Linter Rule Naming",
-            targets: ["Rule Linter Rule Naming"]
-        ),
-        .library(
-            name: "Rule Linter Rule Manifest",
-            targets: ["Rule Linter Rule Manifest"]
-        ),
-        .library(
-            name: "Rule Definitions",
-            targets: ["Rule Definitions"]
-        ),
-        .library(
-            name: "Rule Linter Rule SQL",
-            targets: ["Rule Linter Rule SQL"]
-        ),
         .library(
             name: "Fleet",
             targets: ["Fleet"]
@@ -97,7 +65,7 @@ let package = Package(
     traits: [
         .trait(
             name: "Command",
-            description: "The rule command, the linter's rules and all else beside the products Fleet, Fleet Checkout and Fleet Manifest.",
+            description: "The command as a library, the engines and all else beside the products Fleet, Fleet Checkout and Fleet Manifest.",
             enabledTraits: ["Manifest"]
         ),
         .trait(
@@ -151,7 +119,6 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/package-manager", branch: "main", traits: ["SwiftSyntax"]),
         .package(url: "https://github.com/rule-codes/package", branch: "main"),
         .package(url: "https://github.com/rule-codes/graph", branch: "main", traits: ["Algorithms"]),
-        .package(url: "https://github.com/rule-codes/package-graph", branch: "main", traits: ["SwiftSyntax"]),
         .package(url: "https://github.com/rule-codes/path", branch: "main"),
         .package(url: "https://github.com/rule-codes/time", branch: "main"),
         .package(url: "https://github.com/rule-codes/process", branch: "main"),
@@ -530,7 +497,6 @@ let package = Package(
                 .target(name: "Fleet"),
                 .target(name: "Fleet Policy"),
                 .target(name: "Fleet Policy Test Support"),
-                .target(name: "Rule Policy"),
                 .target(name: "Fleet Source Policy"),
                 .target(name: "Fleet Source Profile"),
                 .target(name: "Source Measurement"),
@@ -552,7 +518,6 @@ let package = Package(
                 .target(name: "Fleet Policy"),
                 .target(name: "Fleet Policy Test Support"),
                 .target(name: "Fleet Source"),
-                .target(name: "Rule Policy"),
                 .target(name: "Source Measurement"),
                 .target(name: "Source Report"),
                 .target(name: "Source Swift Format"),
@@ -577,7 +542,6 @@ let package = Package(
                 .target(name: "Fleet Source Policy"),
                 .target(name: "Fleet Source Profile"),
                 .target(name: "Fleet Source Workspace"),
-                .target(name: "Rule Policy"),
                 .target(name: "Source Execution"),
                 .target(name: "Source Linter"),
                 .target(name: "Source Measurement"),
@@ -668,7 +632,7 @@ let package = Package(
         .testTarget(
             name: "Fleet CI Canon Tests",
             dependencies: [
-                .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])), .target(name: "Fleet"), .target(name: "Fleet CI Canon"), .target(name: "Fleet Repository Policy"),
+                .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])), .target(name: "Fleet"), .target(name: "Fleet CI Canon"),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
             ]
         ),
@@ -697,7 +661,6 @@ let package = Package(
             dependencies: [
                 .target(name: "Fleet Policy"),
                 .target(name: "Fleet Policy Test Support"),
-                .target(name: "Rule Policy"),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
@@ -792,7 +755,6 @@ let package = Package(
             dependencies: [
                 .target(name: "Fleet Policy"),
                 .target(name: "Fleet Policy Test Support"),
-                .target(name: "Rule Policy"),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Composition"),
@@ -1271,16 +1233,6 @@ let package = Package(
             dependencies: [.target(name: "Fleet Commit Writer")],
             path: "Sources/Fleet Commit"
         ),
-        .executableTarget(
-            name: "Fleet CLI",
-            dependencies: [
-                .target(name: "Fleet Command"),
-                .target(name: "Fleet"),
-                .target(name: "Fleet Policy"),
-                .target(name: "Rule Policy"),
-            ],
-            plugins: [.plugin(name: "Fleet Commit")]
-        ),
         .target(
             name: "Fleet Policy",
             dependencies: [
@@ -1303,32 +1255,11 @@ let package = Package(
                 .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
             ]
         ),
-        .testTarget(
-            name: "Rule Policy Tests",
-            dependencies: [
-                .target(name: "Fleet"),
-                .target(name: "Fleet Policy"),
-                .target(name: "Rule Policy"),
-                .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
-                .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            ]
-        ),
         .target(
             name: "Fleet Policy Test Support",
             dependencies: [
                 .target(name: "Fleet"),
                 .target(name: "Fleet Policy"),
-            ]
-        ),
-        .target(
-            name: "Rule Policy",
-            dependencies: [
-                .target(name: "Fleet"),
-                .target(name: "Fleet Policy"),
-                .target(name: "Linter Product Rules"),
-                .target(name: "Linter Rule Rules"),
-                .target(name: "Rule Definitions"),
-                .target(name: "Rule Linter Rule Naming"),
                 .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
                 .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
@@ -1338,9 +1269,9 @@ let package = Package(
         .testTarget(
             name: "Fleet Command Tests",
             dependencies: [
+                .target(name: "Fleet Manifest"),
                 .target(name: "Fleet Policy"),
                 .target(name: "Fleet Policy Test Support"),
-                .target(name: "Rule Policy"),
                 .product(name: "Either", package: "either", condition: .when(traits: ["Command"])),
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .product(
@@ -1369,7 +1300,6 @@ let package = Package(
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Source"),
                 .target(name: "Fleet Standard"),
-                .target(name: "Rule Linter Rule Manifest"),
                 .target(name: "Fleet Composition"),
                 .target(name: "Fleet Index"),
                 .target(name: "Fleet Limits"),
@@ -1382,7 +1312,6 @@ let package = Package(
                 .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet CI Canon"),
                 .target(name: "Fleet CI Validation"),
-                .target(name: "Linter Rule Rules"),
                 .target(name: "Fleet Command"),
                 .target(name: "Fleet Counted"),
                 .target(name: "Fleet"),
@@ -1413,745 +1342,7 @@ let package = Package(
     swiftLanguageModes: [.v6]
 )
 
-let linterRuleTargets: [Target] = [
-    .target(
-        name: "Rule Linter Rule Architecture",
-        dependencies: [
-            .target(name: "Fleet Policy"),
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .target(name: "Rule Linter Rule Adapter"),
-            .target(name: "Fleet"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Manifest"),
-            .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Naming",
-        dependencies: [
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .target(name: "Fleet Policy"),
-            .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
-            .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
-            .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Foundation",
-        dependencies: [
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .target(name: "Rule Linter Rule Adapter"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Framework",
-        dependencies: [
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Byte",
-        dependencies: [
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Closure",
-        dependencies: [
-            .target(name: "Rule Definitions"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Idiom",
-        dependencies: [
-            .target(name: "Rule Definitions"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Manifest",
-        dependencies: [
-            .product(name: "Package Manager Syntax", package: "package-manager", condition: .when(traits: ["Command"])),
-            .target(name: "Fleet Manifest"),
-            .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Package", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .target(name: "Fleet"),
-            .target(name: "Fleet Repository Policy"),
-            .product(name: "Console", package: "console", condition: .when(traits: ["Command"])),
-            .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Package Manager Model", package: "package-manager", condition: .when(traits: ["Command"])),
-            .product(name: "Package Graph Syntax", package: "package-graph", condition: .when(traits: ["Command"])),
-            .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
-            .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Memory",
-        dependencies: [
-            .target(name: "Rule Definitions"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Concurrency",
-        dependencies: [
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Allocation",
-        dependencies: [
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .target(name: "Fleet"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Manifest"),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Platform",
-        dependencies: [
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .target(name: "Fleet"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Manifest"),
-            .target(name: "Rule Linter Rule Naming"),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Structure",
-        dependencies: [
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .target(name: "Fleet"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Manifest"),
-            .product(name: "Lint Rule Structure", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
-            .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
-            .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Testing",
-        dependencies: [
-            .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Manifest"),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Throws",
-        dependencies: [
-            .target(name: "Rule Definitions"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Try",
-        dependencies: [
-            .target(name: "Rule Definitions"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Unchecked",
-        dependencies: [
-            .target(name: "Rule Definitions"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Raw Value",
-        dependencies: [
-            .target(name: "Rule Definitions"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Cardinal",
-        dependencies: [
-            .target(name: "Rule Definitions"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftOperators", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Linter Rule Rules",
-        dependencies: [
-            .target(name: "Fleet Policy"),
-            .target(name: "Fleet"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Architecture"),
-            .target(name: "Rule Linter Rule Naming"),
-            .target(name: "Rule Linter Rule Foundation"),
-            .target(name: "Rule Linter Rule Framework"),
-            .target(name: "Rule Linter Rule Byte"),
-            .target(name: "Rule Linter Rule Closure"),
-            .target(name: "Rule Linter Rule Idiom"),
-            .target(name: "Rule Linter Rule Manifest"),
-            .target(name: "Rule Linter Rule Memory"),
-            .target(name: "Rule Linter Rule Concurrency"),
-            .target(name: "Rule Linter Rule Allocation"),
-            .target(name: "Rule Linter Rule Platform"),
-            .target(name: "Rule Linter Rule Product"),
-            .target(name: "Rule Linter Rule Seam"),
-            .target(name: "Rule Linter Rule Structure"),
-            .target(name: "Rule Linter Rule Testing"),
-            .target(name: "Rule Linter Rule Throws"),
-            .target(name: "Rule Linter Rule Try"),
-            .target(name: "Rule Linter Rule Unchecked"),
-            .target(name: "Rule Linter Rule Raw Value"),
-            .target(name: "Rule Linter Rule Cardinal"),
-            .product(name: "Lint Rule", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Architecture Tests",
-        dependencies: [
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .target(name: "Fleet"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Architecture"),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Naming Tests",
-        dependencies: [
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Naming"),
-            .product(name: "Lint Engine", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Foundation Tests",
-        dependencies: [
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Foundation"),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Framework Tests",
-        dependencies: [
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Framework"),
-            .product(name: "Lint Rule Testing", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Byte Tests",
-        dependencies: [
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Byte"),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Closure Tests",
-        dependencies: [
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Closure"),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Idiom Tests",
-        dependencies: [
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Idiom"),
-            .product(name: "Lint Engine", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Manifest Tests",
-        dependencies: [
-            .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Package", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Fleet"),
-            .target(name: "Rule Linter Rule Manifest"),
-            .product(name: "Lint Engine", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Memory Tests",
-        dependencies: [
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Memory"),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Concurrency Tests",
-        dependencies: [
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Concurrency"),
-            .product(name: "Lint Engine", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Platform Tests",
-        dependencies: [
-            .target(name: "Rule Linter Rule Manifest"),
-            .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .target(name: "Fleet"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Platform"),
-            .product(name: "Lint Rule Testing", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Allocation Tests",
-        dependencies: [
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Allocation"),
-            .target(name: "Fleet"),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Structure Tests",
-        dependencies: [
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Structure"),
-            .product(name: "Lint Rule Structure", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Testing", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Testing Tests",
-        dependencies: [
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Testing"),
-            .product(name: "Lint Rule Testing", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Throws Tests",
-        dependencies: [
-            .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Engine", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Throws"),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Try Tests",
-        dependencies: [
-            .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Try"),
-            .product(name: "Lint Engine", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Unchecked Tests",
-        dependencies: [
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Unchecked"),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Raw Value Tests",
-        dependencies: [
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Raw Value"),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Cardinal Tests",
-        dependencies: [
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Cardinal"),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Linter Rule Rules Tests",
-        dependencies: [
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Linter Rule Rules"),
-            .target(name: "Fleet"),
-            .target(name: "Rule Linter Rule Architecture"),
-            .target(name: "Rule Linter Rule Manifest"),
-            .target(name: "Rule Linter Rule Naming"),
-            .target(name: "Rule Linter Rule Raw Value"),
-            .target(name: "Rule Linter Rule Structure"),
-            .target(name: "Rule Linter Rule Testing"),
-            .product(name: "Lint Rule", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Seam",
-        dependencies: [
-            .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
-            .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .target(name: "Rule Linter Rule Manifest"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Seam Tests",
-        dependencies: [
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Seam"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Adapter",
-        dependencies: [
-            .target(name: "Rule Definitions"),
-            .target(name: "Rule Linter Rule Seam"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Adapter Tests",
-        dependencies: [
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Adapter"),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Definitions",
-        dependencies: [
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Fleet Policy"),
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .target(name: "Fleet"),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Definitions", package: "lint", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Definitions Tests",
-        dependencies: [
-            .target(name: "Rule Definitions"),
-            .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule SQL",
-        dependencies: [
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule SQL Tests",
-        dependencies: [
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .target(name: "Rule Linter Rule SQL"),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule View",
-        dependencies: [
-            .target(name: "Rule Definitions"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule View Tests",
-        dependencies: [
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule View"),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Feature",
-        dependencies: [
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .target(name: "Rule Linter Rule Seam"),
-            .target(name: "Rule Linter Rule View"),
-            .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Feature Tests",
-        dependencies: [
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Feature"),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Rule Linter Rule Product",
-        dependencies: [
-            .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Adapter"),
-            .target(name: "Rule Linter Rule Manifest"),
-            .target(name: "Rule Linter Rule Seam"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Rule Linter Rule Product Tests",
-        dependencies: [
-            .target(name: "Rule Linter Rule Manifest"),
-            .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Linter Rule Product"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule", package: "lint", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .target(
-        name: "Linter Product Rules",
-        dependencies: [
-            .target(name: "Rule Linter Rule Manifest"),
-            .target(name: "Rule Linter Rule Architecture"),
-            .target(name: "Rule Linter Rule Adapter"),
-            .target(name: "Rule Linter Rule Feature"),
-            .target(name: "Rule Linter Rule Naming"),
-            .target(name: "Rule Linter Rule Product"),
-            .target(name: "Rule Linter Rule Seam"),
-            .target(name: "Rule Linter Rule SQL"),
-            .target(name: "Rule Linter Rule View"),
-            .target(name: "Linter Rule Rules"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-        ]
-    ),
-    .testTarget(
-        name: "Linter Product Rules Tests",
-        dependencies: [
-            .product(name: "Lint Rule Structure", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Rule Definitions"),
-            .target(name: "Rule Linter Rule Closure"),
-            .target(name: "Rule Linter Rule Framework"),
-            .target(name: "Rule Linter Rule Structure"),
-            .target(name: "Rule Linter Rule Testing"),
-            .target(name: "Rule Linter Rule Throws"),
-            .target(name: "Linter Product Rules"),
-            .target(name: "Linter Rule Rules"),
-            .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "Lint Rule Test Support", package: "lint", condition: .when(traits: ["Command"])),
-            .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-        ]
-    ),
+let linterCatalogTargets: [Target] = [
     .target(
         name: "Fleet Linter Catalog",
         dependencies: [
@@ -2171,20 +1362,14 @@ let linterRuleTargets: [Target] = [
         dependencies: [
             .target(name: "Fleet Policy"),
             .target(name: "Fleet Policy Test Support"),
-            .target(name: "Rule Policy"),
             .target(name: "Fleet Linter Catalog"),
-            .target(name: "Rule Linter Rule Architecture"),
-            .target(name: "Rule Linter Rule Manifest"),
-            .target(name: "Rule Linter Rule Naming"),
-            .target(name: "Rule Linter Rule SQL"),
             .target(name: "Fleet"),
             .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
             .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-            .target(name: "Linter Rule Rules"),
         ]
     ),
 ]
-package.targets += linterRuleTargets
+package.targets += linterCatalogTargets
 for target in package.targets where ![.system, .binary, .plugin, .macro].contains(target.type) {
     target.swiftSettings =
         (target.swiftSettings ?? []) + [

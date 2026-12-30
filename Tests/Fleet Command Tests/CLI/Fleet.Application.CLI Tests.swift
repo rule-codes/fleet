@@ -52,7 +52,7 @@
                 let help = try await stage.run("--help").out.split(separator: "\n")
                 for verb in Self.verbs + ["fork", "release", "sweep"] { #expect(help.count { $0.hasPrefix("  \(verb) ") } == 1, "\(verb)") }
                 let ended = try await stage.run("words")
-                #expect(ended.out.contains("coder"))
+                #expect(ended.out.contains("`make()`"))
                 let refused = try await stage.run("sweep", "claim", "--kind", "linux", exit: 2)
                 #expect(refused.err == "rule codes sweep claim: --kind, --platform and a repository are needed\n")
             }

@@ -79,7 +79,7 @@
             }
 
             @Test func `classification authority order is assignment, org, manifest`() {
-                #expect(Class.of(repository: .init(owner: "rule-codes", name: "fleet"), manifest: nil) == .rule)
+                #expect(Class.of(repository: .init(owner: "rule-works", name: "rule-codes-rules"), manifest: nil) == .rule)
                 #expect(Class.of(repository: .init(owner: "rule-codes", name: ".github"), manifest: nil) == .profile)
                 #expect(Class.of(repository: .init(owner: "rule-codes", name: "x"), manifest: "…") == .package)
                 #expect(Class.of(repository: .init(owner: "rule-codes", name: "x"), manifest: nil) == .scaffold)

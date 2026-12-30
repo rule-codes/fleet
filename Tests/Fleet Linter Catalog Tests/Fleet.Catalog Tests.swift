@@ -1,12 +1,9 @@
 #if Command
     import Lint
     import Lint_Place
-    import Linter_Rule_Rules
+    import Fleet_Policy
+    import Fleet_Policy_Test_Support
     import Fleet
-    import Rule_Linter_Rule_Architecture
-    import Rule_Linter_Rule_Manifest
-    import Rule_Linter_Rule_Naming
-    import Rule_Linter_Rule_SQL
     import Testing
 
     @testable import Fleet_Linter_Catalog
@@ -20,39 +17,17 @@
     }
 
     extension Fleet.Catalog.Test {
-        static let layers: [Swift::String: Fleet.Kind] = [
-            "rule-codes/byte": .atom,
-            "rule-codes/lint": .atom,
-            "rule-codes/ietf-rfc-3339": .standard,
-            "rule-codes/json": .composition,
-            "rule-codes/rule": .control,
-        ]
+        static var bundle: [Lint.Rule.Configuration] { Fleet.Policy.tested.bundles { _ in nil }["rule"] ?? [] }
 
-        static let repositories: [Swift::String] = layers.keys.sorted()
-
-        static func bundle(for repository: Swift::String) -> [Lint.Rule.Configuration] {
-            let slug = Fleet.Repository.Slug(repository)
-            let coordinate = slug.flatMap { Fleet.Repository.Coordinate($0, kind: layers[repository]) }
-            let standing = Fleet.Repository.Standing(kind: layers[repository]?.name ?? "")
-            return Lint.Rule.Bundle.rule.located(in: coordinate, standing: standing)
-        }
-
-        static let unstated: Swift::Set<Swift::String> = []
-
-        static let unexampled: Swift::Set<Swift::String> = [
-            "malformed suppression directive", "redundant refinement", "unchecked sendable categorization",
-            "unchecked sendable noncopyable",
-        ]
-
-        static func entry(_ id: Swift::String, in repository: Swift::String = "rule-codes/byte") -> Fleet.Catalog.Entry? {
-            Fleet.Catalog(bundle(for: repository)).entries.first { $0.id.underlying == id }
+        static func entry(_ id: Swift::String) -> Fleet.Catalog.Entry? {
+            Fleet.Catalog(bundle).entries.first { $0.id.underlying == id }
         }
     }
 
     extension Fleet.Catalog.Test.Integration {
-        @Test(.tested, arguments: Fleet.Catalog.Test.repositories)
-        func `every rule of the bundle of a package of each layer is in the catalog once`(repository: Swift::String) {
-            let bundle = Fleet.Catalog.Test.bundle(for: repository)
+        @Test(.tested)
+        func `every rule of the bundle is in the catalog once`() {
+            let bundle = Fleet.Catalog.Test.bundle
             let catalog = Fleet.Catalog(bundle)
             let enabled = bundle.filter { $0.mode == .enabled }.map(\.rule.id.underlying)
             #expect(!enabled.isEmpty)
@@ -60,9 +35,9 @@
             #expect(Swift::Set(enabled).count == enabled.count)
         }
 
-        @Test(.tested, arguments: Fleet.Catalog.Test.repositories)
-        func `every rule of the bundle is printed with its id at the head of its lines`(repository: Swift::String) {
-            let bundle = Fleet.Catalog.Test.bundle(for: repository)
+        @Test(.tested)
+        func `every rule of the bundle is printed with its id at the head of its lines`() {
+            let bundle = Fleet.Catalog.Test.bundle
             let lines = Fleet.Catalog(bundle).lines()
             for configuration in bundle where configuration.mode == .enabled {
                 let id = configuration.rule.id.underlying
@@ -71,27 +46,21 @@
             }
         }
 
-        @Test(.tested, arguments: Fleet.Catalog.Test.repositories)
-        func `a rule that applies has a statement and an example unless it is known to carry none`(
-            repository: Swift::String
-        ) {
-            let catalog = Fleet.Catalog(Fleet.Catalog.Test.bundle(for: repository))
+        @Test(.tested)
+        func `a rule that applies has a statement, an example and a kind of file`() {
+            let catalog = Fleet.Catalog(Fleet.Catalog.Test.bundle)
             for entry in catalog.entries where entry.applies {
                 let id = entry.id.underlying
-                if entry.statement?.isEmpty ?? true {
-                    #expect(Fleet.Catalog.Test.unstated.contains(id), "\(id) has no statement")
-                }
-                if entry.examples.isEmpty {
-                    #expect(Fleet.Catalog.Test.unexampled.contains(id), "\(id) has no example")
-                }
+                #expect(entry.statement?.isEmpty == false, "\(id) has no statement")
+                #expect(!entry.examples.isEmpty, "\(id) has no example")
                 #expect(!entry.kinds.isEmpty, "\(id) names no kind of file")
                 #expect(entry.written.isSubset(of: entry.kinds), "\(id)")
             }
         }
 
-        @Test(.tested, arguments: Fleet.Catalog.Test.repositories)
-        func `a kind of file keeps the rules that give findings in it, its own first`(repository: Swift::String) {
-            let catalog = Fleet.Catalog(Fleet.Catalog.Test.bundle(for: repository))
+        @Test(.tested)
+        func `a kind of file keeps the rules that give findings in it, its own first`() {
+            let catalog = Fleet.Catalog(Fleet.Catalog.Test.bundle)
             for kind in Fleet.Source.Kind.allCases {
                 let kept = catalog.entries(for: kind)
                 #expect(!kept.isEmpty)
@@ -104,18 +73,17 @@
                 #expect(catalog.summary(of: "bundle", for: kind).contains("the \(own) written for one"))
             }
             let manifest = catalog.entries(for: .manifest).filter { $0.written.contains(.manifest) }.map(\.id.underlying)
-            #expect(manifest.contains("path dependency"))
-            #expect(!manifest.contains("variable named impl"))
+            #expect(manifest.contains("local package"))
+            #expect(!manifest.contains("temporary name"))
             let test = catalog.entries(for: .test).map(\.id.underlying)
-            #expect(test.contains("test file suffix"))
-            #expect(!test.contains("untyped throws"))
-            #expect(!test.contains("fatal error outside tests"))
-            #expect(!test.contains("path dependency"))
+            #expect(test.contains("sleeping test"))
+            #expect(!test.contains("kept output"))
+            #expect(!test.contains("local package"))
         }
 
-        @Test(.tested, arguments: Fleet.Catalog.Test.repositories)
-        func `the short form gives each rule of the kinds one line, those written for them first`(repository: Swift::String) {
-            let catalog = Fleet.Catalog(Fleet.Catalog.Test.bundle(for: repository))
+        @Test(.tested)
+        func `the short form gives each rule of the kinds one line, those written for them first`() {
+            let catalog = Fleet.Catalog(Fleet.Catalog.Test.bundle)
             for kinds in [[], [.source], [.source, .test]] as [[Fleet.Source.Kind]] {
                 let asked = kinds.isEmpty ? Fleet.Source.Kind.allCases : kinds
                 let kept = catalog.entries.filter { $0.applies && !$0.kinds.isDisjoint(with: asked) }
@@ -128,49 +96,40 @@
                 #expect(Swift::Set(rules.prefix(own.count)) == Swift::Set(own.map(\.brief)))
             }
         }
-
-        @Test(.tested)
-        func `a rule placed in a layer does not apply in a repository outside the layers`() {
-            #expect(Fleet.Catalog.Test.entry("libc import in composition", in: "rule-codes/rule")?.applies == false)
-            #expect(Fleet.Catalog.Test.entry("libc import in composition", in: "rule-codes/json")?.applies == true)
-            let lines = Fleet.Catalog(Fleet.Catalog.Test.bundle(for: "rule-codes/rule")).lines()
-            let head = lines.firstIndex { $0.hasPrefix("libc import in composition (") }
-            #expect(head.map { lines[$0 + 1].hasPrefix("  not in this repository") } == true)
-        }
     }
 
     extension Fleet.Catalog.Test.Unit {
         @Test(.tested)
         func `the statement is the first sentence of the rule's own message, and the citation its place`() {
-            let entry = Fleet.Catalog.Test.entry("variable named impl")
-            #expect(entry?.message?.hasPrefix("[variable named impl] [API-NAME-012]: do not bind") == true)
-            #expect(entry?.citation == "[API-NAME-012]")
-            #expect(entry?.statement == "do not bind a local as `impl` or `_impl` — it hides the type's identity.")
-            #expect(entry?.severity == .error)
+            let entry = Fleet.Catalog.Test.entry("temporary name")
+            #expect(entry?.message?.hasPrefix("[temporary name] [ACME-1]: do not bind") == true)
+            #expect(entry?.citation == "[ACME-1]")
+            #expect(entry?.statement == "do not bind a local as `tmp` or `_tmp` — it hides what the value is.")
+            #expect(entry?.severity == .warning)
         }
 
         @Test(.tested)
         func `the example is a control of the rule that it passes`() {
-            let entry = Fleet.Catalog.Test.entry("variable named impl")
+            let entry = Fleet.Catalog.Test.entry("temporary name")
             #expect(
                 entry?.examples.first
-                    == .init(path: "Sources/Naming Core/ImplementationBinding.swift", source: "let implementation = make()")
+                    == .init(path: "Sources/Kit Core/Value.swift", source: "let value = make()")
             )
-            let controls = Lint.Rule.`variable named impl`.controls.filter { $0.expectation == .clean }.map(\.source)
+            let controls = Lint.Rule.`temporary name`.controls.filter { $0.expectation == .clean }.map(\.source)
             #expect(entry?.examples.map(\.source) == controls)
         }
 
         @Test(.tested)
         func `the lines of a rule are its head, its kinds, its statement and its example`() {
-            let lines = Fleet.Catalog([.enable(.`variable named impl`)]).lines()
+            let lines = Fleet.Catalog([.enable(.`temporary name`)]).lines()
             #expect(
                 lines == [
-                    "variable named impl (warning) [API-NAME-012]",
+                    "temporary name (warning) [ACME-1]",
                     "  in: manifest, source, test",
-                    "  rule: do not bind a local as `impl` or `_impl` — it hides the type's identity.",
-                    "  seen: every variable bound as `impl` or `_impl`; parameters and longer names are passed over",
-                    "  passes, as Sources/Naming Core/ImplementationBinding.swift:",
-                    "      let implementation = make()",
+                    "  rule: do not bind a local as `tmp` or `_tmp` — it hides what the value is.",
+                    "  seen: every variable bound as `tmp` or `_tmp`; longer names are passed over",
+                    "  passes, as Sources/Kit Core/Value.swift:",
+                    "      let value = make()",
                     "",
                 ]
             )
@@ -178,18 +137,18 @@
 
         @Test(.tested)
         func `the summary of a list counts its rules`() {
-            #expect(Fleet.Catalog([.enable(.`variable named impl`), .enable(.`nested tag`)]).summary(of: "rule") == "bundle rule: 2 rules")
+            #expect(Fleet.Catalog([.enable(.`temporary name`), .enable(.`local package`)]).summary(of: "rule") == "bundle rule: 2 rules")
         }
 
         @Test(.tested)
         func `the short form of a rule is its id, its severity and its statement`() {
             #expect(
-                Fleet.Catalog([.enable(.`variable named impl`)]).brief(of: "rule", for: [.source, .test]) == [
+                Fleet.Catalog([.enable(.`temporary name`)]).brief(of: "rule", for: [.source, .test]) == [
                     "bundle rule: 1 of 1 rules give findings in a source or test file",
                     "",
                     "== 1 rules written for a source file",
                     "",
-                    "variable named impl (warning): do not bind a local as `impl` or `_impl` — it hides the type's identity.",
+                    "temporary name (warning): do not bind a local as `tmp` or `_tmp` — it hides what the value is.",
                 ]
             )
         }
@@ -251,31 +210,47 @@
     }
 
     extension Fleet.Catalog.Test.`Edge Case` {
+        func examples(_ controls: [(source: Swift::String, path: Path::Path)]) -> [Fleet.Catalog.Example] {
+            let rule = Lint.Rule(
+                id: "made up",
+                default: .warning,
+                controls: controls.map { .init(id: "made up", source: $0.source, path: $0.path, expectation: .clean) }
+                    + [.init(id: "made up", source: "let a = \"path\"", path: "Package.swift", expectation: .findings(1))],
+                observe: { (source: borrowing Lint.Source.Parsed, severity) in
+                    let isFlagged = "\(source.tree)".contains("path") && source.path.portable == "Package.swift"
+                    let place = Source.Location(fileID: source.path.portable, line: 1, column: 1)
+                    return .init(
+                        findings: isFlagged ? [Diagnostic.Record(location: place, severity: severity, identifier: "made up", message: "keep it")] : [],
+                        coverage: .measured
+                    )
+                }
+            )
+            return Fleet.Catalog([.enable(rule)]).entries.first?.examples ?? []
+        }
+
         @Test(.tested)
         func `a control that passes only for where it is comes after one that passes for what it is`() {
-            let entry = Fleet.Catalog.Test.entry("diagnostic message format")
-            #expect(entry?.examples.first?.source.contains("[try_optional] [API-ERR-001]: prefer typed throws") == true)
-            #expect(entry?.examples.last?.path == "Sources/Controls/Helper.swift")
+            let examples = examples([("let a = \"path\"", "Sources/Kit/Kit.swift"), ("let a = 1", "Package.swift")])
+            #expect(examples.map(\.path) == ["Package.swift", "Sources/Kit/Kit.swift"])
         }
 
         @Test(.tested)
         func `a rule's plain control comes before its exemption when the rule lists it first`() {
-            let entry = Fleet.Catalog.Test.entry("path dependency")
-            #expect(entry?.examples.first?.path == "Package.swift")
-            #expect(entry?.examples.first?.source.contains("path:") == false)
-            #expect(entry?.examples.dropFirst().contains { $0.path == "Tests/Package.swift" } == true)
+            let examples = examples([("let a = 1", "Package.swift"), ("let b = 2", "Package.swift")])
+            #expect(examples.map(\.source) == ["let a = 1", "let b = 2"])
         }
 
         @Test(.tested)
         func `a disabled rule is not in the catalog`() {
-            let catalog = Fleet.Catalog([.disable(.`variable named impl`), .enable(.`nested tag`)])
-            #expect(catalog.entries.map(\.id.underlying) == ["nested tag"])
+            let catalog = Fleet.Catalog([.disable(.`temporary name`), .enable(.`local package`)])
+            #expect(catalog.entries.map(\.id.underlying) == ["local package"])
         }
 
         @Test(.tested)
         func `a rule whose examples give no finding is listed with the statement of its definition`() {
-            let entry = Fleet.Catalog.Test.entry("unnamed product trait")
-            #expect(entry?.statement == Lint.Rule.`unnamed product trait`.definition?.statement)
+            let definition = Guidance.Rule<Lint.Place>.`local package`
+            let entry = Fleet.Catalog([.enable(.acme(definition, flags: ["nothing like it"]))]).entries.first
+            #expect(entry?.statement == definition.statement)
             #expect(entry?.kinds == [.manifest])
         }
 
@@ -299,17 +274,17 @@
 
     extension Fleet.Catalog.Test.Integration {
         @Test(.tested)
-        func `a rule with a definition is listed with its statement and what its detector sees, also behind a wrapper`() {
-            let rule = Lint.Rule.`reduced fetch`
-            let catalog = Fleet.Catalog([.enable(rule)].`skipping deprecated`)
+        func `a rule with a definition is listed with its statement and what its detector sees`() {
+            let rule = Lint.Rule.`kept output`
+            let catalog = Fleet.Catalog([.enable(rule)])
             #expect(catalog.entries.map(\.statement) == [rule.definition?.statement])
             #expect(catalog.lines().contains("  seen: " + (rule.definition?.check.sees ?? "nothing")))
         }
 
-        @Test(.tested, arguments: [("w3c-referrer-policy", "standard", true), ("byte", "atom", false)])
+        @Test(.tested, arguments: [("acme-1", "standard", true), ("byte", "atom", false)])
         func `a rule on one kind of repository applies in the list of that kind only`(name: Swift::String, kind: Swift::String, applies: Swift::Bool) {
             let repository = Lint.Place.Repository(name, kind: kind, namespaces: [])
-            let located = Fleet.Catalog([.enable(.`standard type path`)].`skipping deprecated`, in: repository)
+            let located = Fleet.Catalog([.enable(.`standard title`)], in: repository)
             #expect(located.entries.map(\.applies) == [applies])
             #expect(located.lines().contains { $0.contains("not in this repository") } == !applies)
         }

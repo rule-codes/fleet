@@ -136,7 +136,7 @@
             let strict = try await Self.measured(stage, revision: first, exits: 1)
             #expect(strict.out.hasPrefix("{\"artifactEvidence\":") && strict.out.hasSuffix("}\n"))
             #expect(strict.err.hasPrefix("rule codes ci source: findings (exit 1)\n"), "\(strict.err)")
-            #expect(strict.err.contains("lens.git/Package.swift:1:1: error: [swift-linter "))
+            #expect(strict.err.contains("lens.git/Package.swift:2:1: error: [swift-linter "))
             #expect(strict.err.hasSuffix("\nratchet: rule-codes/lens has no earlier commit to compare with\n"))
             #expect(try Fleet.Application.Sweep.Graph.entries(of: "\(stage.root)/cache/rule/source-tools/counts").count == 1)
             let advisory = try await Self.measured(stage, revision: first, policy: "advisory", exits: 0)

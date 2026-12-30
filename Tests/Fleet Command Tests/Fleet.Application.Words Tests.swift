@@ -2,7 +2,6 @@
     import Lint
     import Lint_Place
     import Fleet
-    import Rule_Linter_Rule_Naming
     import Standard_Library_Extensions_Test_Support
     import Testing
 
@@ -21,9 +20,9 @@
 
         #if !os(Windows)
             @Test(.tested, .hang)
-            func `rule codes words prints the fleet's words`() async throws {
+            func `rule codes words prints the policy's words`() async throws {
                 let printed = try await Fleet.Application.Stage().run("words").out
-                #expect(printed == Fleet.Application.Words.lines(of: Lint.Word.fleet).map { "\($0)\n" }.joined())
+                #expect(printed == Fleet.Application.Words.lines(of: Fleet.Policy.tested.words).map { "\($0)\n" }.joined())
             }
         #endif
     }

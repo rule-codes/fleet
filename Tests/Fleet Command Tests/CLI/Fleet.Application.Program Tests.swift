@@ -55,7 +55,7 @@
                     }
                 }
                 let printed = Swift.String(decoding: try #require(ended).standardOutputContent, as: Swift.UTF8.self)
-                #expect(printed.contains("`unshare()`"))
+                #expect(printed.contains("`make()`"))
             }
         #endif
     }

@@ -177,8 +177,8 @@
             @Test
             func `the check of another commit of rule is read from that commit`() async throws {
                 let stage = try Self.stage([Self.node("a")], stored: [])
-                try stage.write("", to: "origin/rule-codes/rule/Sources/Fleet/Fleet.swift")
-                let commit = try await stage.repository("origin/rule-codes/rule")
+                try stage.write("", to: "origin/acme/tool/Sources/Fleet/Fleet.swift")
+                let commit = try await stage.repository("origin/acme/tool")
                 await #expect(processExitsWith: .success) {
                     [root = stage.root as Swift.String, commit = commit as Swift.String, variables = stage.redirected as [Swift.String: Swift.String]] in
                     try await Fleet.Policy.$current.withValue(.tested) {
@@ -188,7 +188,7 @@
                         reuse.commit = commit
                         let check = try await reuse.check()
                         #expect(check.hasPrefix("linux debug tests:"))
-                        let listed = try await Fleet.Application.Sweep.Lint.run(["git", "-C", "origin/rule-codes/rule", "ls-tree", "-r", commit])
+                        let listed = try await Fleet.Application.Sweep.Lint.run(["git", "-C", "origin/acme/tool", "ls-tree", "-r", commit])
                         #expect(check == "linux debug \(Fleet::Fleet.Sweep.Method.tests.version(listing: listed.out, revisions: [:]))")
                         reuse.commit = Swift.String(repeating: "0", count: 40)
                         let error = await #expect(throws: Fleet::Fleet.Error.self) { try await reuse.check() }

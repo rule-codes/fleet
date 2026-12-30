@@ -1,6 +1,6 @@
 #if Command
     import Fleet
-    import Rule_Linter_Rule_Manifest
+    import Fleet_Manifest
     import Tagged
     import Testing
 

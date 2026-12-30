@@ -132,8 +132,8 @@
                             #expect(Release.head() == nil)
                         }
                     }
-                    #expect(try stage.calls.first?.hasSuffix("https://github.com/rule-codes/rule/releases/download/build/asset.commits") == true)
-                    #expect(try stage.calls.contains("git ls-remote https://github.com/rule-codes/rule refs/heads/main"))
+                    #expect(try stage.calls.first?.hasSuffix("https://github.com/acme/tool/releases/download/build/asset.commits") == true)
+                    #expect(try stage.calls.contains("git ls-remote https://github.com/acme/tool refs/heads/main"))
                 }
 
                 @Test(.hang)
@@ -204,7 +204,7 @@
                             try Fleet.Application.Compose.write("", at: "\(root)/answers/asset")
                             #expect(refusal(at: "\(root)/home/rule").contains("cannot expand \(root)/home/rule-"))
                             try Fleet.Application.Compose.write("", at: "\(root)/answers/offline")
-                            #expect(refusal(at: "\(root)/home/rule").contains("cannot download https://github.com/rule-codes/rule/releases/download/build/asset."))
+                            #expect(refusal(at: "\(root)/home/rule").contains("cannot download https://github.com/acme/tool/releases/download/build/asset."))
                         }
                     }
                     #expect(try stage.text("home/rule") == "old")

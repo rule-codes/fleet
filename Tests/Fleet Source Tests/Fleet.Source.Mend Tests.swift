@@ -258,7 +258,7 @@
                     )
                 }
                 if text.contains("CATEGORY") {
-                    let asked = Lint.Rule.ID("suite per file")
+                    let asked = Lint.Rule.ID("sleeping test")
                     findings.append(finding(asked, file))
                     let fixed = Fixture.replacingAll("CATEGORY", with: "SUITE", in: text)
                     repairs.append(.init(file: located, rule: asked, proposal: .edits([.rewrite(path: .init(stringLiteral: path), contents: fixed)])))
@@ -867,7 +867,7 @@
             "Sources/L.swift": "let l = LOOSE\n",
         ])
 
-        let repaired = try await package.mend(rules: ["suite per file"])
+        let repaired = try await package.mend(rules: ["sleeping test"])
 
         #expect(repaired.rewritten == ["Tests/T Tests/A Tests.swift"])
         #expect(package.text("Tests/T Tests/A Tests.swift") == "let suite = \"SUITE\"\n")

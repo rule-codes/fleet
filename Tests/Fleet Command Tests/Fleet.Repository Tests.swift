@@ -2,10 +2,6 @@
     import File_System
     import Git
     import Git_Client
-    import Lint
-    import Lint_Place
-    import Lint_Rule
-    import Linter_Rule_Rules
     import Process
     import Fleet
     import Standard_Library_Extensions_Test_Support
@@ -20,17 +16,6 @@
                 .init(repository: .init(owner: "rule-codes", name: "rule"), kind: "composition"),
             ])
 
-            static let manifest =
-                "let package = Package(name: \"coordination\", dependencies: ["
-                + ".package(url: \"https://github.com/rule-interfaces/sync\", branch: \"main\")])"
-
-            static func foreign(_ repository: Fleet.Repository.Slug, _ standing: Fleet.Repository.Standing) -> Swift.Int? {
-                let coordinate = Fleet.Repository.Coordinate(repository, kind: Fleet.Kind(name: standing.kind))
-                let rule = Lint.Rule.Bundle.rule.located(in: coordinate, standing: standing)
-                    .first { $0.rule.id.underlying == "foreign package" }?.rule
-                return rule?.observe(Lint.Source.parsed(from: Self.manifest, file: "Package.swift"), .error).findings.count
-            }
-
             @Test func `a checkout whose origin names the old owner lints under the owner the inventory holds`() throws {
                 let origin = try Fleet.Repository.origin("https://github.com/rule-codes/coordination.git")
                 let (repository, line) = try Fleet.Repository.present(origin, in: Self.moved)
@@ -38,9 +23,6 @@
                 #expect(line?.contains("under rule-works, so it lints as rule-works/coordination") == true)
                 let (standing, _) = Fleet.Application.Lint.standing(of: "\(repository)", in: Self.moved, stated: "")
                 #expect(standing.kind == "product")
-                #expect(Self.foreign(repository, standing) == 0)
-                let (old, _) = Fleet.Application.Lint.standing(of: "\(origin)", in: Self.moved, stated: "")
-                #expect(Self.foreign(origin, old) == 1)
             }
 
             @Test func `a repository the inventory holds under its origin's owner lints as it is, with no line`() throws {

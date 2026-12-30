@@ -482,7 +482,6 @@
             try Fleet.Application.Rename.write(Self.manifest(dependency: dependency, products: products, traits: traits), to: Fleet.Application.Compose.path("\(probe)/Package.swift"))
             var answers: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Answer] = [:]
             var remaining = questions
-            // Each round that goes on has answered a question of `remaining`.
             while true {
                 let source = Fleet::Fleet.Conformance.Probe(imports: modules, outside: outside, questions: remaining)
                 try Fleet.Application.Rename.write(source.text, to: Fleet.Application.Compose.path("\(directory)/Probe.swift"))
@@ -544,7 +543,6 @@
             }
             var failed: [Fleet::Fleet.Conformance.Addition: Swift.String] = [:]
             var remaining = additions
-            // Each round that goes on has taken an addition out of `remaining`.
             while !remaining.isEmpty {
                 var placed: [File.Path: [Swift.Int: Fleet::Fleet.Conformance.Addition]] = [:]
                 var byFile: [File.Path: [Fleet::Fleet.Conformance.Addition]] = [:]
@@ -615,7 +613,6 @@
             }
             var keys = Swift.Set(candidates.map(\.subject.key))
             var asked = candidates
-            // Each round that goes on has restored a declaration.
             while !keys.isEmpty {
                 for (file, original) in originals {
                     try Fleet.Application.Rename.write(

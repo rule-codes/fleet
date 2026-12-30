@@ -19,7 +19,6 @@
             }
             var nodes: Swift.Set<Fleet::Fleet.Conformance.Holding> = []
             var answered = nodes
-            // Each round that goes on has answered a stored type.
             while true {
                 var placed: [File.Path: [Swift.Int: Fleet::Fleet.Conformance.Holding]] = [:]
                 for (file, original) in originals {

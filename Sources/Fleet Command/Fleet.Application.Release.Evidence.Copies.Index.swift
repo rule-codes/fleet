@@ -10,15 +10,6 @@
     }
 
     extension Fleet.Application.Release.Evidence.Copies.Index {
-        struct Place: Swift.Sendable {
-            let source: (index: Swift.Int, name: Swift.String)
-            let file: (index: Swift.Int, path: Swift.String)
-            let at: Swift.Int
-            let line: Swift.Int
-        }
-    }
-
-    extension Fleet.Application.Release.Evidence.Copies.Index {
         init(_ sources: [Fleet.Application.Release.Evidence.Copies.Source]) {
             var places: [Swift.String: Place] = [:]
             for (source, held) in sources.enumerated() {

@@ -31,7 +31,7 @@
                     #expect(ended.err.isEmpty)
                     let calls = try stage.calls
                     #expect(calls.first == "docker pull -q swift:6.4")
-                    #expect(calls.contains { $0.hasPrefix("docker run --rm -e GH_TOKEN -v \(stage.root):\(stage.root) -w \(stage.root) -v \(stage.root)/cache:/c swift:6.4 bash -ec ") })
+                    #expect(calls.contains { $0.hasPrefix("docker run --rm -e GH_TOKEN -v \(stage.root):\(stage.root) -w \(stage.root) -v \(stage.root)/cache:/c -e CI=true swift:6.4 bash -ec ") })
                     #expect(calls.contains { $0.contains("install -y -qq libsqlite3-dev curl gh > /dev/null") })
                     #expect(try stage.exists("cache"))
                     #expect(calls.last?.hasSuffix(" \(stage.root)/tool a b") == true)

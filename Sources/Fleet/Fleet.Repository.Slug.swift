@@ -47,8 +47,9 @@ extension Fleet.Repository.Slug {
     public init?(remote: Swift.String) {
         var path = Swift.Substring(remote)
         var isHosted = false
-        if let scheme = path.firstRange(of: "://") {
-            path = path[scheme.upperBound...]
+        let separator = "://"
+        if let start = path.indices.first(where: { path[$0...].starts(with: separator) }) {
+            path = path[start...].dropFirst(separator.count)
             isHosted = true
         }
         while path.hasSuffix("/") { path = path.dropLast() }

@@ -1,4 +1,5 @@
 #if Command
+    import File_System
     import Fleet
     import Testing
 
@@ -20,6 +21,26 @@
             #expect(try !stage.exists(".build/out/Products/Debug/ATests.xctest/Contents/Resources/One.swift"))
             #expect(try !stage.exists(".build/out/Products/Debug/ATests.xctest/Contents/Resources/Info-macOS.plist"))
             #expect(try !stage.exists(".build/out/Products/Debug/ATests.xctest/Contents/Resources/.hidden"))
+        }
+
+        @Test func `test data that the fork's package holds as a link is laid as a file`() throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.write("{}", to: "upstream/Tests/Tes/Tests.json")
+            try stage.write("", to: "upstream/Tests/ATests/One.swift")
+            try stage.write("[]", to: "upstream/Tests/ATests/Data/Own.json")
+            try stage.write("", to: "package/.build/out/Products/Debug/ATests.xctest/Contents/MacOS/ATests")
+            _ = try Fleet.Application.Fork.Oracle.lay(
+                tests: "\(stage.root)/upstream/Tests",
+                beside: [],
+                of: "\(stage.root)/fork",
+                into: "\(stage.root)/package/Tests"
+            )
+            try Fleet.Application.Fork.Oracle.lay(fixtures: "\(stage.root)/package")
+            let resources = "package/.build/out/Products/Debug/ATests.xctest/Contents/Resources"
+            for (name, text) in [("Tests.json", "{}"), ("Own.json", "[]")] {
+                #expect(try stage.text("\(resources)/\(name)") == text)
+                #expect(!File(try Fleet.Application.Compose.path("\(stage.root)/\(resources)/\(name)")).stat.isSymlink)
+            }
         }
 
         @Test func `a package without test data or without bundles is left as it is`() throws {

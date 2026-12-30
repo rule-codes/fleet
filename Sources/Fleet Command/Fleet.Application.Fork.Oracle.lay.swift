@@ -5,16 +5,9 @@
     extension Fleet.Application.Fork.Oracle {
         static func lay(fixtures package: Swift.String) throws(Fleet::Fleet.Error) {
             var files: [Swift.String: Swift.String] = [:]
-            for entry in Fleet.Application.Fork.Surface.entries(of: "\(package)/Tests") {
-                let path = try Fleet.Application.Compose.canonical(try Fleet.Application.Compose.path("\(package)/Tests/\(entry)"))
-                let found =
-                    File(path).stat.isFile
-                    ? ["\(path)"].filter(Self.isFixture)
-                    : try Fleet.Application.Allocations.files(under: "\(path)", where: Self.isFixture)
-                for file in found {
-                    let name = Fleet.Application.Allocations.basename(file)
-                    if files[name] == nil { files[name] = file }
-                }
+            for file in try Self.fixtures(of: "\(package)/Tests") {
+                let name = Fleet.Application.Allocations.basename("\(file)")
+                if files[name] == nil { files[name] = "\(try Fleet.Application.Compose.canonical(file))" }
             }
             guard !files.isEmpty else { return }
             let marker = ".xctest/Contents/MacOS/"
@@ -33,6 +26,19 @@
                         throw .filesystem("cannot copy \(file) to \(target): \(error)")
                     }
                 }
+            }
+        }
+
+        private static func fixtures(of tests: Swift.String) throws(Fleet::Fleet.Error) -> [File.Path] {
+            let root = try Fleet.Application.Compose.path(tests)
+            guard File.System.Stat.exists(at: root) else { return [] }
+            do throws(File.Directory.Walk.Error) {
+                return try File.Directory(root).walk(options: .init(followSymlinks: true))
+                    .compactMap(\.validPath)
+                    .filter { Self.isFixture("\($0)") && File.System.Stat.isFile(at: $0) }
+                    .sorted { "\($0)" < "\($1)" }
+            } catch {
+                throw .filesystem("cannot list \(root): \(error)")
             }
         }
 

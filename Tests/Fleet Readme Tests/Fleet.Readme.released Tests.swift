@@ -66,6 +66,20 @@
         }
 
         @Test
+        func `main's README without a version names main, and one that shows an earlier version takes the release's`() throws {
+            #expect(Self.readme().contains("branch: \"main\")`\n- `.product"))
+            let later = Version.Semantic(major: 0, minor: 2, patch: 0)
+            let shown = Self.readme(released: Self.first)
+            #expect(try Fleet.Readme.released(shown, as: later, repository: Self.slug, manifest: Self.manifest) == Self.readme(released: later))
+        }
+
+        @Test
+        func `an earlier version in a line a person changed has no release form`() {
+            let changed = Self.readme(released: Self.first).replacing(".upToNextMinor(from: \"0.1.0\")", with: "exact: \"0.1.0\"")
+            #expect(throws: Fleet.Error.self) { try Self.released(changed) }
+        }
+
+        @Test
         func `install lines a person wrote have no release form`() {
             let written = Self.readme().replacing("- `.product(name: \"Store\", package: \"store\")`", with: "- Take Store.")
             #expect(throws: Fleet.Error.self) { try Self.released(written) }

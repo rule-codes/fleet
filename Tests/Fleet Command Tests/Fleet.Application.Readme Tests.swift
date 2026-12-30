@@ -340,6 +340,7 @@
                           */licence.json) cat ../offer.json; printf '\\n200';;
                           */interface.json) printf 'gone\\n404';;
                           */placement.json) cat ../inventory.json;;
+                          */ready.json) cat ../ready.json 2> /dev/null || echo '[]';;
                           *) cat ../catalogue.json;;
                         esac
                         """
@@ -351,6 +352,8 @@
                     let script = try stage.text("bin/curl.sh")
                     try stage.write(script.replacing("printf 'gone\\n404';;", with: "cat ../interface.json; printf '\\n200';;"), to: "bin/curl.sh")
                     #expect(try await Self.run(stage).out.hasSuffix("## Interface\n\n### Pair\n\n- `Pair` (struct)\n"))
+                    try stage.write(#"[{"repository": "rule-codes/pair", "tag": {"name": "0.2.0", "head": "0000000000000000000000000000000000000000"}}]"#, to: "ready.json")
+                    #expect(try await Self.run(stage).out.contains(".upToNextMinor(from: \"0.2.0\")"))
                     try stage.tool("curl", "printf 'gone\\n404'")
                     let unoffered = try await Self.run(stage, exit: 2)
                     #expect(unoffered.err.contains("licence.json answers 404"))

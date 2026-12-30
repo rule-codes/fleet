@@ -16,6 +16,8 @@
     import Fleet_Laws
     import Fleet_Readme
     import Fleet_Standard
+    import Fleet_Sweep
+    import Version
 
     extension Fleet.Application {
         @Memberwise
@@ -27,6 +29,7 @@
             package var original: Swift.String = ""
             package var catalogue: Swift.String = ""
             package var released: Swift.String = ""
+            package var ready: Swift.String = ""
             package var local: Swift.Bool = false
             package var check: Swift.Bool = false
             package var write: Swift.Bool = false
@@ -103,9 +106,10 @@
                     Sources or Package.swift changed since the commit of rule.codes' interface record (without --check \
                     the command then stops and writes nothing), and README-START, README-LEFT-OUT or \
                     README-NOTICE when README.md has no `## Start`, `## Left out` or `## Notice` section but an earlier \
-                    commit of it had one. The install line names main, because main is what a reader of main can build; in the commit a \
-                    tag points at it names the package's version, as --released writes and checks it, and each of the \
-                    two is refused in the place of the other. A repository the public inventory has no entry for, such as a private \
+                    commit of it had one. The install line names the package's newest version, as census's public record of \
+                    releases holds it (--ready names a local copy; with --inventory and without it, and with --local, \
+                    none is read), and main where the record holds none. In the commit a tag points at it names that \
+                    tag's version, as --released writes and checks it. A repository the public inventory has no entry for, such as a private \
                     one, is named on the standard error, for its README then lacks the lines the inventory gives. --check --json prints instead one JSON \
                     object, as coverage and conformances print theirs: package, state (green or red), the count of \
                     each finding under its code, and the counts of law functions and law bullets. The exit status is 0 when it printed the README or \
@@ -147,6 +151,12 @@
                     help: .init(abstract: "A local copy of census's catalogue of packages (default: fetched from rule.codes).")
                 )
                 Command::Command.Option(
+                    \.ready,
+                    name: .long(.literal("ready")),
+                    placeholder: "path",
+                    help: .init(abstract: "A local copy of census's readiness, which records each package's releases (default: fetched from rule.codes).")
+                )
+                Command::Command.Option(
                     \.offer,
                     name: .long(.literal("offer")),
                     placeholder: "path",
@@ -162,7 +172,7 @@
                     \.released,
                     name: .long(.literal("released")),
                     placeholder: "version",
-                    help: .init(abstract: "Make the README a release gets, whose install line names this version, such as 0.1.0 (default: that of main).")
+                    help: .init(abstract: "Make the README a release gets, whose install line names this version, such as 0.1.0 (default: the newest recorded).")
                 )
                 Command::Command.Flag(
                     \.local,
@@ -207,11 +217,12 @@
             if slug.owner.description == Fleet.forks { return try await fork(slug) }
             let package = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("Package.swift"))
             let manifest = Fleet::Fleet.Readme.Manifest(package)
-            let version = released.isEmpty ? nil : try Fleet.Application.Tag.Release.version(released)
+            let named = released.isEmpty ? nil : try Fleet.Application.Tag.Release.version(released)
             let row: Fleet::Fleet.Inventory.Row?
             let interface: Fleet::Fleet.Readme.Interface?
             var carried: [Fleet::Fleet.Readme.Clash] = []
             let terms = try await terms()
+            let version = if let named { named } else { try await newest(of: slug) }
             if local {
                 row = try await Fleet.Inventory.obtain(inventory)[repository]
                 guard row != nil else { throw .configuration(Self.unlisted(slug, in: inventory)) }
@@ -284,6 +295,17 @@
             }
             let findings = Fleet::Fleet.Readme.findings(existing: existing, generated: generated, earlier: earlier, stale: stale != nil)
             return report(findings, laws: laws.names.count, bullets: Fleet::Fleet.Readme.bullets(in: existing ?? "").count)
+        }
+
+        private func newest(of repository: Fleet::Fleet.Repository.Slug) async throws(Fleet::Fleet.Error) -> Version.Semantic? {
+            guard !ready.isEmpty || (inventory.isEmpty && !local) else { return nil }
+            let record = try await Fleet.Inventory.text(ready, from: Fleet.Application.Tag.Readiness.location, as: "census's readiness", option: "--ready")
+            return try Self.newest(of: repository, in: record)
+        }
+
+        static func newest(of repository: Fleet::Fleet.Repository.Slug, in record: Swift.String) throws(Fleet::Fleet.Error) -> Version.Semantic? {
+            _ = try Fleet.Application.Tag.Readiness(record)
+            return Fleet::Fleet.Sweep.Tag.held(in: record)[repository.description.lowercased()]?.version
         }
 
         func report(_ findings: [Fleet::Fleet.Readme.Finding], laws: Swift.Int = 0, bullets: Swift.Int = 0) -> Swift.Int32 {

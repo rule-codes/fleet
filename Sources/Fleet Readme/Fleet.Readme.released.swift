@@ -19,7 +19,11 @@
             let section = lines[heading...].dropFirst()
             let written = section.dropFirst().prefix(main.count)
             let rest = section.dropFirst().dropFirst(main.count)
-            guard section.first?.isEmpty == true, rest.first?.hasPrefix("- ") != true, written.elementsEqual(main) || written.elementsEqual(wanted) else {
+            let earlier = (written.first?.split(separator: "\"") ?? []).compactMap { Version.Semantic(parsing: Swift.String($0)) }
+            let forms =
+                [main, wanted]
+                + earlier.map { version in install(repository: repository, package: repository.name, manifest: manifest, released: version).map { "- \($0)" } }
+            guard section.first?.isEmpty == true, rest.first?.hasPrefix("- ") != true, forms.contains(where: written.elementsEqual) else {
                 throw .configuration("the install lines of the README of \(repository) are not those `rule codes readme` writes")
             }
             return (lines[...heading] + [""] + wanted + rest).joined(separator: "\n")

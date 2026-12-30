@@ -8,7 +8,6 @@
             var calls: [Found] = []
             var changing: Swift.Set<Swift.String> = []
             var unowned: Swift.Set<Swift.String> = []
-            var local: Swift.Set<Swift.String> = []
             var parameters: Swift.Set<Swift.String> = []
             var fractions: Swift.Set<Swift.String> = [Fleet.Trap.Handed.fraction]
             var once = false

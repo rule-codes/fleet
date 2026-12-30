@@ -343,6 +343,8 @@
             #expect(property("bitWidth", "s:s17FixedWidthIntegerP8bitWidthSivpZ")?.low == 1)
             #expect(property("capacity") == .count)
             #expect(property("size") == .count)
+            #expect(property("min") == Interval.of(type: Tree.int).map { .exactly($0.low) })
+            #expect(property("max") == Interval.of(type: Tree.int).map { .exactly($0.high) })
             #expect(property("stride") == .init(1, Interval.bound))
             #expect(property("alignment") == .init(1, Interval.bound))
             #expect(property("hashValue") == nil)
@@ -354,6 +356,108 @@
             #expect(Reading.size("$ss11InlineArrayVy$_SiGD") == 0)
             #expect(Reading.size("$ss11InlineArrayVy$2_SiGD") == 3)
             #expect(Reading.size(Tree.array) == nil)
+        }
+
+        @Test func `a fixed array of a size the caller gives is named for that size`() {
+            #expect(Reading.fixed("$ss11InlineArrayVyxq_GD") == "#x.count")
+            #expect(Reading.fixed("$ss11InlineArrayVyq_xGD") == "#q_.count")
+            #expect(Reading.fixed("$ss11InlineArrayVyqd__xGD") == "#qd__.count")
+            #expect(Reading.fixed("$ss11InlineArrayVyqd_0_xGD") == "#qd_0_.count")
+            #expect(Reading.fixed("$ss11InlineArrayVy$2_SiGD") == "#$2_.count")
+            for type in ["$ss11InlineArrayVySiGD", "$ss11InlineArrayVyq", Tree.array] { #expect(Reading.fixed(type) == nil) }
+        }
+
+        @Test func `the first position of a repeated value or a part of a buffer is not negative, and of another part it may be`() {
+            func start(_ type: Swift.String) -> Interval? {
+                Self.reading().property(Tree.member("startIndex", of: Tree.name("a", type), usr: "s:s"), "startIndex", "s:s")
+            }
+            #expect(start("$ss8RepeatedVySSGD") == .count)
+            #expect(start("$ss5SliceVySRySiGGD") == .count)
+            #expect(start("$ss5SliceVySaySiGGD") == Interval.of(type: Tree.int))
+        }
+
+        static func read(_ node: Fleet.Trap.Node, _ facts: inout Facts, _ index: Fleet.Trap.Index = .init()) -> (reading: Reading, value: Interval?) {
+            var reading = Self.reading(index)
+            let value = reading.value(node, &facts)
+            return (reading, value)
+        }
+
+        @Test func `where a function ends or an error can leave it, the type's bounds must hold`() {
+            let cap = Fleet.Trap.Index.Cap(owner: "s:1t1SV", name: "place", low: "low", high: "high", relation: .most("self.place", "self.row.count"))
+            func broken(_ kind: Swift.String) -> Swift.Set<Swift.String> {
+                var reading = Self.reading()
+                var facts = Facts()
+                reading.capped = [cap]
+                reading.value(Tree.node(kind, [("sub_expr", Tree.name("a"))]), &facts)
+                return reading.broken
+            }
+            for kind in ["return_stmt", "throw_stmt", "try_expr", "optional_try_expr", "optional_evaluation_expr"] { #expect(broken(kind) == ["place"], "\(kind)") }
+            #expect(broken("load_expr").isEmpty)
+        }
+
+        @Test func `a number keeps its value through a try, a cast and a place it is written to`() {
+            var facts = Facts()
+            for kind in ["try_expr", "force_try_expr", "optional_try_expr", "forced_checked_cast_expr", "inout_expr", "load_expr"] {
+                #expect(Self.read(Tree.node(kind, Tree.int, [("sub_expr", Tree.number(5))]), &facts).value == .exactly(5), "\(kind)")
+            }
+            facts.ranges["a"] = .init(2, 300)
+            #expect(Self.read(Tree.name("a"), &facts).value == .init(2, 300))
+            #expect(Self.read(Tree.name("a", "$ss5UInt8VD"), &facts).value == .init(2, 255))
+            #expect(Self.read(Tree.name("b", "$ss5UInt8VD"), &facts).value == .init(0, 255))
+        }
+
+        @Test func `a place inside another one is read too`() {
+            let place = Tree.node("force_value_expr", Tree.int, [("sub_expr", Tree.name("a", "$sSiSgD"))])
+            var facts = Facts()
+            #expect(Self.read(Tree.node("throw_stmt", [("sub_expr", place)]), &facts).reading.found.map(\.kind) == [.unwrap])
+            #expect(Self.read(Tree.member("n", of: place, usr: "s:1t1SV1nSivp"), &facts).reading.found.map(\.kind) == [.unwrap])
+            #expect(Self.read(Tree.node("force_value_expr", Tree.int, [("sub_expr", place)]), &facts).reading.found.map(\.kind) == [.unwrap, .unwrap])
+        }
+
+        @Test func `a value that went through a try, an unwrap or a subscript of our own counts as tested`() {
+            var index = Fleet.Trap.Index()
+            index.declarations["s:1t1SVys"] = .init(usr: "s:1t1SVys", name: "subscript", module: "t", own: true)
+            func tested(_ node: Fleet.Trap.Node) -> Swift.Bool? {
+                var facts = Self.open("a")
+                _ = Self.read(node, &facts, index)
+                return facts.limits["a"]?.tested
+            }
+            for kind in ["try_expr", "optional_try_expr", "force_value_expr"] { #expect(tested(Tree.node(kind, Tree.int, [("sub_expr", Tree.name("a"))])) == true, "\(kind)") }
+            #expect(tested(Tree.element(Tree.name("row"), Tree.name("a"), usr: "s:1t1SVys")) == true)
+            #expect(tested(Tree.node("optional_evaluation_expr", Tree.int, [("sub_expr", Tree.name("a"))])) == nil)
+        }
+
+        @Test func `an element once read is there the next time`() {
+            var facts = Facts()
+            let element = Tree.element(Tree.name("a", Tree.array), Tree.number(3))
+            #expect(Self.read(element, &facts).reading.found.map(\.kind) == [.index])
+            #expect(Self.read(element, &facts).reading.found.isEmpty)
+        }
+
+        @Test func `an initializer that hands over to another ends with what that one makes`() {
+            var facts = Facts()
+            #expect(Self.read(Tree.node("rebind_self_in_constructor_expr", [("sub_expr", Tree.number(3))]), &facts).reading.outcomes.map(\.range) == [.exactly(3)])
+        }
+
+        @Test func `a function of the module's own that is named and not called is remembered`() {
+            var index = Fleet.Trap.Index()
+            index.closed["s:1t1fyyF"] = []
+            var facts = Facts()
+            #expect(Self.read(Tree.name("f", usr: "s:1t1fyyF"), &facts, index).reading.referred == ["s:1t1fyyF"])
+            #expect(Self.read(Tree.name("g", usr: "s:1t1gyyF"), &facts, index).reading.referred.isEmpty)
+        }
+
+        @Test func `the end of a part may be the end of the whole only where the range leaves it out`() {
+            func within(_ sign: Swift.String, _ facts: Facts) -> Swift.Bool {
+                let range = Tree.node("prefix_unary_expr", [("fn", Tree.name(sign, "", usr: "s:s")), Tree.list([("", Tree.name("n"))])])
+                return Self.reading().within(range, nil, "a", slice: true, facts)
+            }
+            var facts = Facts()
+            facts.set("n", atMost: "a.endIndex")
+            #expect(within("..<", facts))
+            #expect(!within("...", facts))
+            facts.set("n", below: "a.endIndex")
+            #expect(within("...", facts))
         }
 
         @Test func `a comparison of numbers holds as it is written, and one the tool does not know never does`() {

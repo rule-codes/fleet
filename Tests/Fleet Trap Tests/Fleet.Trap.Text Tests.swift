@@ -32,6 +32,8 @@
             #expect(text.words(5, 12) == ["b", "c"])
             #expect(text.words(5, 11) == ["b"])
             #expect(text.words(at: 99).isEmpty)
+            #expect(Text("struct Row { let a = b }").words(at: 17) == ["a", "b"])
+            #expect(Text("struct `Row` {}").name(at: 8) == "Row")
         }
 
         @Test func `each declaration around a position is told by its head`() {

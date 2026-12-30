@@ -22,10 +22,9 @@
 
             case "return_stmt":
                 let before = facts
-                let read = descend(node, &facts)
+                descend(node, &facts)
                 if let result = node["result"] { conclude(result, facts, from: before) }
                 check(facts)
-                return read
 
             case "fail_stmt": if nested == 0 { outcomes.append(.init(absent: true, holds: facts.unless)) }
 
@@ -72,10 +71,7 @@
                 return read
 
             case "func_decl":
-                if let body = node["body"] {
-                    local.insert(node.name)
-                    closure(body, facts, Fleet.Trap.Index.parameters(node))
-                }
+                if let body = node["body"] { closure(body, facts, Fleet.Trap.Index.parameters(node)) }
 
             case "load_expr", "paren_expr", "coerce_expr", "inject_into_optional", "erasure_expr":
                 return descend(node, &facts)
@@ -125,11 +121,7 @@
                     if !stores { for relation in told(node, true, facts) where node.type != "$sSbD" && !node.type.hasSuffix("SgD") { facts.take(relation) } }
                 }
             }
-            if let key = key(node, facts), let known = facts.ranges[key] {
-                return Fleet.Trap.Interval.of(type: node.type).map { known.clipped($0) } ?? known
-            }
             if node.kind == "member_ref_expr", reference.usr.hasPrefix("s:s8DurationV10components"), let base = node["base"] { components(node, base, &facts) }
-            if node.kind == "member_ref_expr", let property = property(node, reference.name, reference.usr) { return property }
             return interval(node, facts)
         }
 

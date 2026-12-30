@@ -82,15 +82,7 @@
     }
 
     private func phantomWrapperBaseName(_ type: TypeSyntax) -> Swift::String? {
-        let leaf: Swift::String? =
-            if let identifier = type.as(IdentifierTypeSyntax.self) {
-                identifier.name.text
-            } else if let member = type.as(MemberTypeSyntax.self) {
-                member.name.text
-            } else {
-                nil
-            }
-        guard let leaf, leaf == "Tagged" || leaf == "Index" || leaf == "Property" else { return nil }
+        guard let leaf = Lint.Syntax.leaf(of: type), leaf == "Tagged" || leaf == "Index" || leaf == "Property" else { return nil }
         return leaf
     }
 
@@ -168,20 +160,12 @@
         in whereClause: GenericWhereClauseSyntax?
     ) -> Swift::Bool {
         guard let whereClause else { return false }
-        for requirement in whereClause.requirements {
-            guard case .sameTypeRequirement(let sameType) = requirement.requirement else { continue }
-            if let leftType = sameType.leftType.as(TypeSyntax.self),
-                usedAsGenericArgument(name, in: leftType)
-            {
-                return true
-            }
-            if let rightType = sameType.rightType.as(TypeSyntax.self),
-                usedAsGenericArgument(name, in: rightType)
-            {
-                return true
+        return whereClause.requirements.contains { requirement in
+            let sameType = requirement.requirement.as(SameTypeRequirementSyntax.self)
+            return [sameType?.leftType.as(TypeSyntax.self), sameType?.rightType.as(TypeSyntax.self)].contains { side in
+                side.map { usedAsGenericArgument(name, in: $0) } == true
             }
         }
-        return false
     }
 
     private func usedAsGenericArgument(_ name: Swift::String, in type: TypeSyntax) -> Swift::Bool {
@@ -195,9 +179,6 @@
         if let optional = type.as(OptionalTypeSyntax.self) {
             return usedAsGenericArgument(name, in: optional.wrappedType)
         }
-        if let attributed = type.as(AttributedTypeSyntax.self) {
-            return usedAsGenericArgument(name, in: attributed.baseType)
-        }
         return false
     }
 
@@ -205,14 +186,9 @@
         _ name: Swift::String,
         _ clause: GenericArgumentClauseSyntax?
     ) -> Swift::Bool {
-        guard let clause else { return false }
-        for argument in clause.arguments {
-            guard let argumentType = argument.argument.as(TypeSyntax.self) else { continue }
-            if let identifier = argumentType.as(IdentifierTypeSyntax.self), identifier.name.text == name {
-                return true
-            }
-            if usedAsGenericArgument(name, in: argumentType) { return true }
-        }
-        return false
+        clause?.arguments.contains { argument in
+            argument.argument.as(IdentifierTypeSyntax.self)?.name.text == name
+                || argument.argument.as(TypeSyntax.self).map { usedAsGenericArgument(name, in: $0) } == true
+        } == true
     }
 #endif

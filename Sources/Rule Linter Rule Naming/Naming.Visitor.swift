@@ -1,4 +1,7 @@
 #if Command
+    internal import Lint
+    internal import Lint_Place
+    internal import Lint_Rule_Scope
     internal import SwiftSyntax
 
     extension Naming {
@@ -11,36 +14,13 @@
         }
 
         internal static func extends(_ clause: InheritanceClauseSyntax?) -> Swift::Bool {
-            guard let clause else { return false }
-            for inherited in clause.inheritedTypes {
-                let type = inherited.type
-                let leaf: Swift::String? =
-                    if let identifier = type.as(IdentifierTypeSyntax.self) {
-                        identifier.name.text
-                    } else if let member = type.as(MemberTypeSyntax.self) {
-                        member.name.text
-                    } else {
-                        nil
-                    }
-                if let leaf, isFamily(leaf) {
-                    return true
-                }
-            }
-            return false
+            clause?.inheritedTypes.contains { Lint.Syntax.leaf(of: $0.type).map(isFamily) == true } == true
         }
 
         internal static func inheritanceLeaves(_ clause: InheritanceClauseSyntax?) -> [Swift::String] {
-            guard let clause else { return [] }
-            var names: [Swift::String] = []
-            for inherited in clause.inheritedTypes {
-                let type = inherited.type.as(AttributedTypeSyntax.self)?.baseType ?? inherited.type
-                if let identifier = type.as(IdentifierTypeSyntax.self) {
-                    names.append(identifier.name.text)
-                } else if let member = type.as(MemberTypeSyntax.self) {
-                    names.append(member.name.text)
-                }
-            }
-            return names
+            clause?.inheritedTypes.compactMap { inherited in
+                Lint.Syntax.leaf(of: inherited.type.as(AttributedTypeSyntax.self)?.baseType ?? inherited.type)
+            } ?? []
         }
     }
 #endif

@@ -21,7 +21,7 @@
             guard !conformances.isEmpty else { return [] }
             let converter = source.converter
             return Finder.spans(in: source.tree, conformances: conformances, known: known).map { span in
-                (converter.location(for: span.lowerBound), converter.location(for: span.upperBound))
+                (converter.location(for: span.start), converter.location(for: span.end))
             }
         }
     }
@@ -29,22 +29,19 @@
     extension Naming.Witness {
         internal static func path(_ text: Swift::String) -> Swift::String {
             var out = ""
-            var depth = 0
+            var open: [Swift::Character] = []
             for character in text where character != "`" && !character.isWhitespace {
                 if character == "<" {
-                    depth += 1
+                    open.append(character)
                     continue
                 }
                 if character == ">" {
-                    depth -= 1
+                    _ = open.popLast()
                     continue
                 }
-                if depth == 0 { out.append(character) }
+                if open.isEmpty { out.append(character) }
             }
-            return out.split(separator: ".").map { component in
-                let parts = component.split(separator: ":", omittingEmptySubsequences: true)
-                return Swift::String(parts.last ?? component)
-            }.joined(separator: ".")
+            return out.split(separator: ".").map { $0.split(separator: ":").suffix(1).joined() }.joined(separator: ".")
         }
 
         internal static func paths(_ clause: InheritanceClauseSyntax?) -> [Swift::String] {
@@ -52,7 +49,7 @@
             return clause.inheritedTypes.flatMap { inherited in
                 inherited.type.trimmedDescription.split(separator: "&").map { Swift::String($0) }
             }
-            .filter { !$0.trimmingPrefix(while: \.isWhitespace).hasPrefix("~") }
+            .filter { !$0.drop(while: \.isWhitespace).hasPrefix("~") }
             .map(path)
         }
 
@@ -124,27 +121,20 @@
 
         internal static func package(root: Swift::String) -> [Swift::String: Contract] {
             if let hit = cache.withLock({ $0[root] }) { return hit }
-            var found: [Swift::String: Contract] = [:]
-            let directory: File.Directory?
-            do { directory = try File.Directory(validating: root + "/Sources") } catch { directory = nil }
-            if let directory {
-                for file in Lint.Rule.Scope.File.sources(under: directory) {
-                    guard let text = Lint.Rule.Scope.File.text(at: file), text.contains("protocol") else { continue }
-                    for (path, value) in protocols(in: Parser.parse(source: text)) { found[path] = value }
-                }
-            }
+            var found = contracts(under: root)
             for checkout in checkouts(root: root) {
-                let sources: File.Directory
-                do { sources = try File.Directory(validating: checkout + "/Sources") } catch { continue }
-                for file in Lint.Rule.Scope.File.sources(under: sources) {
-                    guard let text = Lint.Rule.Scope.File.text(at: file), text.contains("protocol") else { continue }
-                    for (path, value) in protocols(in: Parser.parse(source: text)) where found[path] == nil {
-                        found[path] = value
-                    }
-                }
+                found.merge(contracts(under: checkout)) { own, _ in own }
             }
             cache.withLock { $0[root] = found }
             return found
+        }
+
+        private static func contracts(under package: Swift::String) -> [Swift::String: Contract] {
+            guard let directory = try? File.Directory(validating: package + "/Sources") else { return [:] }
+            let texts = Lint.Rule.Scope.File.sources(under: directory).compactMap(Lint.Rule.Scope.File.text(at:))
+            return texts.reduce(into: [:]) { found, text in
+                if text.contains("protocol") { found.merge(protocols(in: Parser.parse(source: text))) { _, later in later } }
+            }
         }
 
         internal static func checkouts(root: Swift::String) -> [Swift::String] {
@@ -155,13 +145,11 @@
                 out.append(root + "/" + relative)
             }
             for url in reader.urls {
-                var trimmed = url
-                while trimmed.hasSuffix("/") { trimmed.removeLast() }
-                let tail = trimmed.split(separator: "/").suffix(2).map(Swift::String.init)
-                guard tail.count == 2, var name = tail.last else { continue }
-                if name.hasSuffix(".git") { name = Swift::String(name.dropLast(4)) }
+                let tail = url.split(separator: "/").suffix(2)
+                guard tail.count == 2, let owner = tail.first, let last = tail.last else { continue }
+                let name = last.hasSuffix(".git") ? Swift::String(last.dropLast(".git".count)) : Swift::String(last)
                 let candidates = [
-                    root + "/../../" + tail[0] + "/" + name,
+                    root + "/../../" + owner + "/" + name,
                     root + "/.build/checkouts/" + name,
                     root + "/.build/checkouts/" + name.lowercased(),
                 ]
@@ -199,9 +187,6 @@
             }
             return out
         }
-    }
-
-    extension Naming.Witness {
     }
 
     extension Naming.Witness {

@@ -19,37 +19,15 @@
         "Box", "Storage", "Wrap", "Wrapper", "Cell",
     ]
 
-    private func namingBoxClassIsFlaggedName(_ name: Swift::String) -> Swift::Bool {
-        var trimmed = name
-        if trimmed.hasPrefix("_") {
-            trimmed.removeFirst()
-        }
-        return namingBoxClassFlaggedNames.contains(trimmed)
-    }
-
     private func namingBoxClassIsFlagged(_ node: ClassDeclSyntax) -> Swift::Bool {
-        node.inheritanceClause == nil
-            && namingBoxClassIsFlaggedName(node.name.text)
+        let name = node.name.text
+        return node.inheritanceClause == nil
+            && namingBoxClassFlaggedNames.contains(name.hasPrefix("_") ? Swift::String(name.dropFirst()) : name)
             && !namingBoxClassIsCanonicalCoWBacking(node)
     }
 
     private func namingBoxClassIsCanonicalCoWBacking(_ node: ClassDeclSyntax) -> Swift::Bool {
-        var isFinal = false
-        for modifier in node.modifiers {
-            if modifier.name.tokenKind == .keyword(.final) {
-                isFinal = true
-                break
-            }
-        }
-        if !isFinal { return false }
-        for element in node.attributes {
-            if let attribute = element.as(AttributeSyntax.self) {
-                let attributeName = attribute.attributeName.trimmedDescription
-                if attributeName == "usableFromInline" {
-                    return true
-                }
-            }
-        }
-        return false
+        node.modifiers.contains { $0.name.tokenKind == .keyword(.final) }
+            && node.attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "usableFromInline" }
     }
 #endif

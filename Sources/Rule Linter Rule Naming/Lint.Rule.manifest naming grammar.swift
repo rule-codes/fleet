@@ -41,8 +41,7 @@
                 previousWasHyphen = true
                 continue
             }
-            guard character.isLowercase || character.isNumber else { return false }
-            guard character.isASCII else { return false }
+            guard character.isASCII, character.isLowercase || character.isNumber else { return false }
             previousWasHyphen = false
         }
         return !previousWasHyphen
@@ -127,10 +126,7 @@
             let despacedName = Swift::String(name.filter { $0 != " " })
             for argument in node.arguments where argument.label?.text == "path" {
                 guard let (path, position) = namingManifestLiteralText(argument.expression) else { continue }
-                guard
-                    let segment = path.split(separator: "/", omittingEmptySubsequences: true).last
-                        .map(Swift::String.init)
-                else { continue }
+                let segment = path.split(separator: "/").suffix(1).joined()
                 let despacedSegment = Swift::String(segment.filter { $0 != " " })
                 if segment != name, despacedSegment == despacedName {
                     findings.append(Lint.Rule.Site(at: position, case: "path segment", ["name": name, "segment": segment]))

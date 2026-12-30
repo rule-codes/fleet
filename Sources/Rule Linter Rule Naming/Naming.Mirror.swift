@@ -15,7 +15,7 @@
             converter: SourceLocationConverter
         ) -> [(start: SourceLocation, end: SourceLocation)] {
             Finder.spans(in: tree).map { span in
-                (converter.location(for: span.lowerBound), converter.location(for: span.upperBound))
+                (converter.location(for: span.start), converter.location(for: span.end))
             }
         }
 

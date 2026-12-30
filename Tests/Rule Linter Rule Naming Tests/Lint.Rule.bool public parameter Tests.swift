@@ -356,4 +356,51 @@
             #expect(!findings.isEmpty, "\(source)")
         }
     }
+
+    extension `Lint.Rule Tests`.`bool public parameter Tests`.`Edge Case` {
+        static func count(_ source: Swift::String, file: Swift::String = "Sources/X/File.swift") -> Swift::Int {
+            `Lint.Rule Tests`.`bool public parameter Tests`.findings(in: source, file: file).count
+        }
+
+        @Test(arguments: ["Bool", "Bool?", "Bool!", "inout Bool", "(Bool)", "((Bool))", "Swift.Bool", "Swift.Bool?"])
+        func `the type counts through what wraps it`(type: Swift::String) {
+            #expect(Self.count("public func f(a: \(type)) {}") == 1, "\(type)")
+        }
+
+        @Test(arguments: ["Other.Bool", "Swift.Boolean", "Boolean", "[Bool]", "(Bool, Bool)", "Outer.Swift.Bool", "() -> Bool"])
+        func `another type does not`(type: Swift::String) {
+            #expect(Self.count("public func f(a: \(type)) {}") == 0, "\(type)")
+        }
+
+        @Test
+        func `an initializer that only keeps the flag, or converts it, is meant`() {
+            #expect(Self.count("public struct S { public init(a: Bool) { self.a = a } }") == 0)
+            #expect(Self.count("public struct S { public init(a b: Bool) { self.b = b } }") == 0)
+            #expect(Self.count("public struct S { public init(a: Bool) { log(); self.a = a } }") == 0)
+            #expect(Self.count("public struct S { public init(a: Bool) { self.a = !a } }") == 1)
+            #expect(Self.count("public struct S { public init(a: Bool) { self.b = a } }") == 1)
+            #expect(Self.count("public struct S { public init(a: Bool) { other.a = a } }") == 1)
+            #expect(Self.count("public struct S { public init(a: Bool) { self.a == a } }") == 1)
+            #expect(Self.count("public struct S { public init(a: Bool) { self.a = b } }") == 1)
+            #expect(Self.count("public struct S { public init(a: Bool) { self.a = a + b } }") == 1)
+            #expect(Self.count("public struct S { public init(a: Bool) { a = a } }") == 1)
+            #expect(Self.count("public protocol P { public init(a: Bool) }") == 1)
+            #expect(Self.count("public struct S { public init(_ a: Bool) { use(a) } }") == 0)
+            #expect(Self.count("public struct S { public init(_ a: Bool, b: Int) { use(a) } }") == 1)
+            #expect(Self.count("public struct S { init(a: Bool) { use(a) } }") == 0)
+        }
+
+        @Test
+        func `the literal's initializer is meant where the type says it takes a literal`() {
+            func literal(_ clause: Swift::String) -> Swift::Int { Self.count("public struct S\(clause) { public init(booleanLiteral value: Bool) { use(value) } }") }
+            #expect(literal(": ExpressibleByBooleanLiteral") == 0)
+            #expect(literal(": Swift.ExpressibleByBooleanLiteral") == 0)
+            #expect(literal(": @retroactive ExpressibleByBooleanLiteral") == 0)
+            #expect(literal(": Other.ExpressibleByBooleanLiteral") == 1)
+            #expect(literal(": [Int]") == 1)
+            #expect(literal(": Sendable") == 1)
+            #expect(literal("") == 1)
+            #expect(Self.count("public init(booleanLiteral value: Bool) { use(value) }") == 1)
+        }
+    }
 #endif

@@ -14,33 +14,7 @@
     }
 
     private func namingBoolParameterIsBoolType(_ type: TypeSyntax) -> Bool {
-        var current = type
-        while let optional = current.as(OptionalTypeSyntax.self) {
-            current = optional.wrappedType
-        }
-        while let iuo = current.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
-            current = iuo.wrappedType
-        }
-        while let attributed = current.as(AttributedTypeSyntax.self) {
-            current = attributed.baseType
-        }
-        while let tuple = current.as(TupleTypeSyntax.self), tuple.elements.count == 1,
-            let element = tuple.elements.first
-        {
-            current = element.type
-        }
-        if let identifier = current.as(IdentifierTypeSyntax.self) {
-            return identifier.name.text == "Bool"
-        }
-        if let member = current.as(MemberTypeSyntax.self) {
-            if member.name.text == "Bool",
-                let baseIdentifier = member.baseType.as(IdentifierTypeSyntax.self),
-                baseIdentifier.name.text == "Swift"
-            {
-                return true
-            }
-        }
-        return false
+        namingIsBare(type, "Bool")
     }
 
     private func namingBoolParameterFlagged(_ declaration: DeclSyntax) -> [FunctionParameterSyntax] {
@@ -81,41 +55,23 @@
         _ body: CodeBlockSyntax?,
         parameter name: Swift::String
     ) -> Bool {
-        guard let body else { return false }
-        for item in body.statements {
-            if let sequence = item.item.as(SequenceExprSyntax.self) {
-                let elements = Array(sequence.elements)
-                if elements.count == 3,
-                    elements[1].is(AssignmentExprSyntax.self),
-                    namingBoolParameterIsSelfMember(elements[0], named: name),
-                    namingBoolParameterIsReference(elements[2], named: name)
-                {
-                    return true
-                }
-            }
-            if let infix = item.item.as(InfixOperatorExprSyntax.self),
-                infix.operator.is(AssignmentExprSyntax.self),
-                namingBoolParameterIsSelfMember(infix.leftOperand, named: name),
-                namingBoolParameterIsReference(infix.rightOperand, named: name)
-            {
-                return true
-            }
-        }
-        return false
+        body?.statements.contains { item in
+            guard let elements = item.item.as(SequenceExprSyntax.self)?.elements, elements.count == 3,
+                let target = elements.first, let value = elements.last
+            else { return false }
+            return elements.dropFirst().first?.is(AssignmentExprSyntax.self) == true
+                && namingBoolParameterIsSelfMember(target, named: name) && namingBoolParameterIsReference(value, named: name)
+        } == true
     }
 
     private func namingBoolParameterIsSelfMember(_ expr: ExprSyntax, named name: Swift::String) -> Bool {
-        guard let member = expr.as(MemberAccessExprSyntax.self),
-            Lint.Syntax.Identifier.unescaped(member.declName.baseName.text) == name,
-            let base = member.base?.as(DeclReferenceExprSyntax.self),
-            base.baseName.text == "self"
-        else { return false }
-        return true
+        let member = expr.as(MemberAccessExprSyntax.self)
+        return member?.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == "self"
+            && member.map { Lint.Syntax.Identifier.unescaped($0.declName.baseName.text) } == name
     }
 
     private func namingBoolParameterIsReference(_ expr: ExprSyntax, named name: Swift::String) -> Bool {
-        guard let reference = expr.as(DeclReferenceExprSyntax.self) else { return false }
-        return Lint.Syntax.Identifier.unescaped(reference.baseName.text) == name
+        expr.as(DeclReferenceExprSyntax.self).map { Lint.Syntax.Identifier.unescaped($0.baseName.text) } == name
     }
 
     private func namingBoolParameterConformsToBooleanLiteral(_ node: Syntax) -> Bool {

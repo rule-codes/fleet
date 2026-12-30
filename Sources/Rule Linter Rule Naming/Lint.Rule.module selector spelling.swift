@@ -16,10 +16,11 @@
                 )
                 let periods = zip(visitor.periods, visitor.periodModules).filter { visitor.shown.contains($0.1) }
                 guard !periods.isEmpty else { return .unchanged }
-                let text = source.tree.description
-                var bytes = Swift::Array(text.utf8)
-                for (offset, module) in periods.sorted(by: { $0.0 > $1.0 }) {
-                    bytes.replaceSubrange(offset..<offset + 1, with: "::\(module).".utf8)
+                let modules = periods.reduce(into: [:]) { modules, period in modules[period.0] = period.1 }
+                var bytes: [Swift::UInt8] = []
+                for (offset, byte) in source.tree.description.utf8.enumerated() {
+                    if let module = modules[offset] { bytes += "::\(module)".utf8 }
+                    bytes.append(byte)
                 }
                 return .edits([
                     .rewrite(path: source.path, contents: Swift::String(decoding: bytes, as: Swift::UTF8.self))

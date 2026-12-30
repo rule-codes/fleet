@@ -217,4 +217,22 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`redundant prefix Tests`.`Edge Case` {
+        static func count(_ source: Swift::String, file: Swift::String = "Sources/X/File.swift") -> Swift::Int {
+            `Lint.Rule Tests`.`redundant prefix Tests`.findings(in: source, file: file).count
+        }
+
+        @Test
+        func `a name repeats the nearest name around it, as a whole word`() {
+            for (source, count) in [
+                ("enum File { struct FileName {} }", 1), ("enum File { struct Filename {} }", 0), ("enum File { struct File {} }", 0), ("enum File { struct Name {} }", 0),
+                ("struct FileName {}", 0), ("extension Disk.File { struct FileName {} }", 1), ("extension Disk.File { struct DiskName {} }", 0),
+                ("extension [Int] { struct FileName {} }", 0), ("enum File { func f() { struct FileName {} } }", 1), ("enum File { enum A { struct FileName {} } }", 0),
+                ("enum File { protocol FileName {} }", 1), ("protocol File { struct FileName {} }", 1), ("enum File { struct File1 {} }", 0),
+            ] {
+                #expect(Self.count(source) == count, "\(source)")
+            }
+        }
+    }
 #endif

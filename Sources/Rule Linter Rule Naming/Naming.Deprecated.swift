@@ -11,13 +11,13 @@
             converter: SourceLocationConverter
         ) -> [(start: SourceLocation, end: SourceLocation)] {
             Finder.spans(in: tree).map { span in
-                (converter.location(for: span.lowerBound), converter.location(for: span.upperBound))
+                (converter.location(for: span.start), converter.location(for: span.end))
             }
         }
 
         internal static func marks(_ attributes: AttributeListSyntax) -> Swift::Bool {
             attributes.contains { element in
-                guard case .attribute(let attribute) = element,
+                guard let attribute = element.as(AttributeSyntax.self),
                     attribute.attributeName.trimmedDescription == "available",
                     case .availability(let arguments)? = attribute.arguments
                 else { return false }

@@ -60,9 +60,6 @@
         if let member = type.as(MemberTypeSyntax.self) {
             return namespaceRoot(of: member.baseType)
         }
-        if let attributed = type.as(AttributedTypeSyntax.self) {
-            return namespaceRoot(of: attributed.baseType)
-        }
         return nil
     }
 #endif

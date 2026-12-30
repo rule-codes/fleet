@@ -339,4 +339,46 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`unification typealias Tests`.`Edge Case` {
+        static func repaired(_ files: [Swift::String: Swift::String]) throws -> [Swift::String: Swift::String]? {
+            let all = files.merging(["Package.swift": "let package = Package(name: \"fixture\")"]) { own, _ in own }
+            let fixture = try Lint.Source.Fixture(files: all)
+            guard case .edits(let edits) = Lint.Rule.`unification typealias`.repair(fixture.parsed("Sources/Core/A.swift")) else { return nil }
+            return edits.reduce(into: [:]) { rewritten, edit in
+                if case .rewrite(let path, let contents) = edit { rewritten[path.portable] = contents }
+            }
+        }
+
+        static let alias = "typealias Spot = Text.Location\n"
+
+        @Test
+        func `the repair touches the uses of the alias alone`() throws {
+            let rewritten = try Self.repaired([
+                "Sources/Core/A.swift": "import Text\n" + Self.alias + "typealias Spots = [Spot]\nlet a: Int = 1\n",
+                "Sources/Core/B.swift": "let b = Spot.start\nlet c = holder.Spot\nlet e: Spot<Int> = f\nlet g = other\n",
+                "Sources/Core/C.swift": "let c: Int = 1\n",
+            ])
+            #expect(
+                rewritten == [
+                    "Sources/Core/A.swift": "import Text\ntypealias Spots = [Text.Location]\nlet a: Int = 1\n",
+                    "Sources/Core/B.swift":
+                        "let b = Text.Location.start\nlet c = holder.Spot\nlet e: Spot<Int> = f\nlet g = other\n",
+                ]
+            )
+        }
+
+        @Test
+        func `the repair leaves the alias when its name is declared again or a file does not parse`() throws {
+            #expect(try Self.repaired(["Sources/Core/A.swift": Self.alias]) == ["Sources/Core/A.swift": "\n"])
+            for other in [
+                "struct Spot {}\n", "protocol P { associatedtype Spot }\n", "extension A { typealias Spot = Int }\n", "func f<Spot>(a: Spot) {}\n", "struct {\n",
+            "let a = Spot(line:)\n",
+            ] {
+                #expect(try Self.repaired(["Sources/Core/A.swift": Self.alias, "Sources/Core/B.swift": other]) == nil, "\(other)")
+            }
+            #expect(try Self.repaired(["Sources/Core/A.swift": Self.alias + "struct A { struct Spot {} }\n"]) == nil)
+            #expect(Lint.Rule.`unification typealias`.repair(Lint.Source.parsed(from: Self.alias, file: "Sources/Core/A.swift")) == .unchanged)
+        }
+    }
 #endif

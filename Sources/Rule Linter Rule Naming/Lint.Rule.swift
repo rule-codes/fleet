@@ -35,16 +35,13 @@
                     let found = spans(source)
                     guard !found.isEmpty else { return observation }
                     let file = source.file
-                    let bounds = Self.merged(
-                        found.map { span in
-                            (
-                                Source.Location.init(fileID: file.name.id, line: Text.Line.Number(UInt(span.start.line)), column: Text.Line.Column(_unchecked: Cardinal(UInt(span.start.column))))
-                                    .position,
-                                Source.Location.init(fileID: file.name.id, line: Text.Line.Number(UInt(span.end.line)), column: Text.Line.Column(_unchecked: Cardinal(UInt(span.end.column)))).position
-                            )
-                        }
-                    )
-                    let kept = observation.findings.filter { !Self.spared($0.location.position, by: bounds) }
+                    let bounds = found.map { span in
+                        (start: Self.location(span.start, in: file).position, end: Self.location(span.end, in: file).position)
+                    }
+                    let kept = observation.findings.filter { finding in
+                        let position = finding.location.position
+                        return !bounds.contains { $0.start <= position && position < $0.end }
+                    }
                     return Lint.Rule.Observation(
                         findings: kept,
                         coverage: observation.coverage,
@@ -55,26 +52,12 @@
             )
         }
 
-        private static func merged<Position: Swift::Comparable>(_ spans: [(Position, Position)]) -> [(Position, Position)] {
-            var result: [(Position, Position)] = []
-            for span in spans.sorted(by: { $0.0 < $1.0 }) {
-                if let index = result.indices.last, span.0 <= result[index].1 {
-                    result[index].1 = Swift::max(result[index].1, span.1)
-                } else {
-                    result.append(span)
-                }
-            }
-            return result
-        }
-
-        private static func spared<Position: Swift::Comparable>(_ position: Position, by spans: [(Position, Position)]) -> Swift::Bool {
-            var low = 0
-            var high = spans.count
-            while low < high {
-                let middle = (low + high) / 2
-                if spans[middle].0 <= position { low = middle + 1 } else { high = middle }
-            }
-            return low > 0 && position < spans[low - 1].1
+        private static func location(_ place: SourceLocation, in file: Source.File) -> Source.Location {
+            Source.Location(
+                fileID: file.name.id,
+                line: Text.Line.Number(UInt(clamping: place.line)),
+                column: Text.Line.Column(_unchecked: Cardinal(UInt(clamping: place.column)))
+            )
         }
     }
 #endif

@@ -62,19 +62,8 @@
     private func namingMacroExpansionShortNameHasMacroConformance(
         _ clause: InheritanceClauseSyntax?
     ) -> Swift::Bool {
-        guard let clause else { return false }
-        for inherited in clause.inheritedTypes {
-            if let identifier = inherited.type.as(IdentifierTypeSyntax.self),
-                namingMacroExpansionShortNameProtocols.contains(identifier.name.text)
-            {
-                return true
-            }
-            if let member = inherited.type.as(MemberTypeSyntax.self),
-                namingMacroExpansionShortNameProtocols.contains(member.name.text)
-            {
-                return true
-            }
-        }
-        return false
+        clause?.inheritedTypes.contains { inherited in
+            Lint.Syntax.leaf(of: inherited.type).map(namingMacroExpansionShortNameProtocols.contains) == true
+        } == true
     }
 #endif

@@ -127,4 +127,24 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`ad hoc box class Tests`.`Edge Case` {
+        static func count(_ source: Swift::String, file: Swift::String = "Sources/X/File.swift") -> Swift::Int {
+            `Lint.Rule Tests`.`ad hoc box class Tests`.findings(in: source, file: file).count
+        }
+
+        @Test
+        func `a box in a test, and the backing of a copy-on-write value, are meant`() {
+            #expect(Self.count("class Box {}") == 1)
+            #expect(Self.count("class _Box {}") == 1)
+            #expect(Self.count("class __Box {}") == 0)
+            #expect(Self.count("class Boxed {}") == 0)
+            #expect(Self.count("class Box: Base {}") == 0)
+            #expect(Self.count("class Box {}", file: "Tests/X Tests/File.swift") == 0)
+            #expect(Self.count("@usableFromInline final class Storage {}") == 0)
+            #expect(Self.count("@usableFromInline class Storage {}") == 1)
+            #expect(Self.count("public final class Storage {}") == 1)
+            #expect(Self.count("@frozen final class Storage {}") == 1)
+        }
+    }
 #endif

@@ -74,4 +74,19 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`associated type shadows namespace Tests`.`Edge Case` {
+        @Test
+        func `the namespace is the outermost name around the protocol or extension`() {
+            func count(_ source: Swift::String) -> Swift::Int { `Lint.Rule Tests`.`associated type shadows namespace Tests`.findings(source).count }
+            #expect(count("enum Graph { protocol Walk { associatedtype Graph } }") == 1)
+            #expect(count("enum Graph { protocol Walk { associatedtype Node } }") == 0)
+            #expect(count("extension Graph.Path { protocol Walk { associatedtype Graph } }") == 1)
+            #expect(count("struct Graph { protocol Walk { associatedtype Graph } }") == 0)
+            #expect(count("protocol Walk { associatedtype Graph }") == 0)
+            #expect(count("extension [Int] { struct Graph {} }") == 0)
+            #expect(count("struct Graph {}") == 0)
+            #expect(count("struct Holder { typealias Holder = Int }") == 0)
+        }
+    }
 #endif

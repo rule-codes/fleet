@@ -299,4 +299,57 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`phantom suppression Tests`.`Edge Case` {
+        static func count(_ source: Swift::String, file: Swift::String = "Sources/X/File.swift") -> Swift::Int {
+            `Lint.Rule Tests`.`phantom suppression Tests`.findings(in: source, file: file).count
+        }
+
+        @Test
+        func `a parameter that only tags needs no Copyable suppressed`() {
+            #expect(Self.count("func f<T: ~Copyable>(a: Tagged<T, Int>) {}") == 1)
+            #expect(Self.count("func f<T: ~Swift.Copyable>(a: Tagged<T, Int>) {}") == 1)
+            #expect(Self.count("func f<T: ~Copyable & Sendable>(a: Index<T>) {}") == 1)
+            #expect(Self.count("func f<T: ~Copyable & ~Escapable>(a: Index<T>) {}") == 0)
+            #expect(Self.count("func f<T: Sendable & Hashable>(a: Index<T>) {}") == 0)
+            #expect(Self.count("func f<T: ~Escapable>(a: Index<T>) {}") == 0)
+            #expect(Self.count("func f<T: Sendable>(a: Index<T>) {}") == 0)
+            #expect(Self.count("func f<T>(a: Index<T>) {}") == 0)
+            #expect(Self.count("func f(a: Index<Int>) {}") == 0)
+            #expect(Self.count("func f<T: ~Copyable>(a: Other<T>) {}") == 0)
+            #expect(Self.count("typealias A<T: ~Copyable> = Property<T, Int>") == 1)
+            #expect(Self.count("struct S { init<T: ~Copyable>(a: Index<T>) {} }") == 1)
+            #expect(Self.count("struct S { subscript<T: ~Copyable>(a: Index<T>) -> Int { 0 } }") == 1)
+        }
+
+        @Test(arguments: [
+            "consuming T", "borrowing T", "inout T", "[T]", "T?", "UnsafePointer<T>", "ManagedBuffer<T, Int>",
+        ])
+        func `a parameter whose values are also held needs it`(type: Swift::String) {
+            #expect(Self.count("func f<T: ~Copyable>(a: Index<T>, b: \(type)) {}") == 0, "\(type)")
+        }
+
+        @Test(arguments: [
+            ("Base == Tagged<T, Int>", 0), ("Tagged<T, Int> == Base", 0), ("Base == Tagged<T, Int>.Raw", 0), ("Base == Outer.Tagged<T, Int>", 0),
+            ("Base == Tagged<T, Int>?", 0), ("Base == Box<Index<T>>", 0), ("Base == Index<Int>", 1), ("Base == Vector<3>", 1), ("Base == (Int, Int)", 1), ("Base: Sendable", 1),
+        ])
+        func `a parameter that a where clause binds inside another type needs it`(clause: Swift::String, count: Swift::Int) {
+            #expect(Self.count("func f<T: ~Copyable, Base>(a: Index<T>, c: Base) where \(clause) {}") == count, "\(clause)")
+        }
+
+        @Test
+        func `an extension of a wrapper suppresses nothing for its own tag`() {
+            #expect(Self.count("extension Tagged where Tag: ~Copyable {}") == 1)
+            #expect(Self.count("extension Tagging.Tagged where Tag: ~Copyable {}") == 1)
+            #expect(Self.count("extension Index where Element: ~Copyable {}") == 1)
+            #expect(Self.count("extension Property where Tag: ~Copyable, Base: ~Copyable {}") == 1)
+            #expect(Self.count("extension Index where Tag: ~Copyable {}") == 0)
+            #expect(Self.count("extension Tagged where Tag: Sendable {}") == 0)
+            #expect(Self.count("extension Tagged where Tag == Int {}") == 0)
+            #expect(Self.count("extension Tagged where Tag.A: ~Copyable {}") == 0)
+            #expect(Self.count("extension Tagged {}") == 0)
+            #expect(Self.count("extension [Int] where Tag: ~Copyable {}") == 0)
+            #expect(Self.count("extension Other where Tag: ~Copyable {}") == 0)
+        }
+    }
 #endif

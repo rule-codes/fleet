@@ -9,13 +9,13 @@
     }
 
     extension Naming.Deprecated.Finder {
-        internal static func spans(in tree: SourceFileSyntax) -> [Range<AbsolutePosition>] {
-            var spans: [Range<AbsolutePosition>] = []
+        internal static func spans(in tree: SourceFileSyntax) -> [(start: AbsolutePosition, end: AbsolutePosition)] {
+            var spans: [(start: AbsolutePosition, end: AbsolutePosition)] = []
             Lint.Syntax.walk(in: tree) { node in
                 guard let declaration = declaration(node), Naming.Deprecated.marks(declaration.attributes) else {
                     return .visitChildren
                 }
-                spans.append(node.positionAfterSkippingLeadingTrivia..<node.endPositionBeforeTrailingTrivia)
+                spans.append((node.positionAfterSkippingLeadingTrivia, node.endPositionBeforeTrailingTrivia))
                 return .skipChildren
             }
             return spans

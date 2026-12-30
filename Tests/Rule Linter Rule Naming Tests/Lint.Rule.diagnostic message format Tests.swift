@@ -335,4 +335,40 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`diagnostic message format Tests`.`Edge Case` {
+        static func text(_ expression: Swift::String) -> Swift::String? {
+            Parser.parse(source: expression).statements.first.flatMap { $0.item.as(ExprSyntax.self) }.flatMap(namingDiagnosticFormatConcatenatedLiteral)
+        }
+
+        @Test
+        func `a message is the text of its leading literals`() {
+            #expect(Self.text(#""a" + "b""#) == "ab")
+            #expect(Self.text(#""a" + "b" + c + "d""#) == "ab")
+            #expect(Self.text(#""a" - "b""#) == "a")
+            #expect(Self.text(#"c + "a""#) == nil)
+            #expect(Self.text("c") == nil)
+            #expect(Self.text(#""a \(b + 1) c""#) == #"a \(b + 1) c"#)
+            #expect(Self.text(#""a\n\t\"\\\r\\n""#) == "a\n\t\"\\\\r\\n")
+        }
+
+        @Test(arguments: [
+            ("[a] R1: x", true), ("[_a9-Z] R1:\tx", true), ("[a]\n R1: x", true), ("[a]\u{0B}R1:\u{0C}x", true), ("[a]\rR: x", true),
+            ("a] R1: x", false), ("[A] R1: x", false), ("[a R1: x", false), ("[a]R1: x", false), ("[a]", false), ("[a] ", false), ("[a] : x", false),
+            ("[a] R1 x", false), ("[a] R1:x", false), ("[a] R1:", false), ("", false), ("[", false), ("[{] R: x", false), ("[a@] R: x", false),
+            ("[a[] R: x", false), ("[a`] R: x", false), ("[a{] R: x", false), ("[a/] R: x", false), ("[az] R: x", true), ("[z] R: x", true), ("[aAZ09_] R: x", true),
+        ])
+        func `a message opens with its rule in brackets and what it rests on`(text: Swift::String, holds: Swift::Bool) {
+            #expect(namingDiagnosticFormatMatches(text) == holds, "\(text)")
+        }
+
+        @Test(arguments: [
+            ("Sources/X/Lint.Rule.A.B.swift", true), ("Sources/X/Lint.Rule.A.swift", false), ("X/Lint.Rule.A.B.swift", false),
+            ("Sources/.X/Lint.Rule.A.B.swift", false), ("Sources/X/Lint.Rule.A.B.md", false), ("Sources/X/Other.Rule.A.B.swift", false),
+            ("Lint.Rule.A.B.swift", false),
+        ])
+        func `only the source of a rule is read`(path: Swift::String, isRead: Swift::Bool) {
+            #expect(namingDiagnosticFormatIsLintRuleSource(Path::Path(stringLiteral: path)) == isRead, "\(path)")
+        }
+    }
 #endif

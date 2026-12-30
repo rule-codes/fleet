@@ -163,4 +163,22 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`single type namespace Tests`.`Edge Case` {
+        static func count(_ source: Swift::String, file: Swift::String = "Sources/X/File.swift") -> Swift::Int {
+            `Lint.Rule Tests`.`single type namespace Tests`.findings(in: source, file: file).count
+        }
+
+        @Test
+        func `a namespace of one type is one level too many, but not in a test`() {
+            #expect(Self.count("enum A { struct B {} }") == 1)
+            #expect(Self.count("enum A { struct B {}; typealias C = B }") == 1)
+            #expect(Self.count("enum A { struct B {}; struct C {} }") == 0)
+            #expect(Self.count("enum A { struct B {}; case c }") == 0)
+            #expect(Self.count("enum A { struct B {}; static let c = 1 }") == 0)
+            #expect(Self.count("enum A { typealias C = Int }") == 0)
+            #expect(Self.count("enum A {}") == 0)
+            #expect(Self.count("enum A { struct B {} }", file: "Tests/X Tests/File.swift") == 0)
+        }
+    }
 #endif

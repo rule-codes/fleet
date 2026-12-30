@@ -20,17 +20,14 @@
     internal func namingDiagnosticFormatIsLintRuleSource(_ file: Path::Path) -> Swift::Bool {
         let filePath = file.portable
         let components = filePath.split(separator: "/", omittingEmptySubsequences: true)
-        guard let filename = components.last else { return false }
-        guard components.dropLast().contains("Sources") else { return false }
-        guard !components.contains(where: { $0.hasPrefix(".") }) else { return false }
-        guard filename.hasSuffix(".swift") else { return false }
-        let stem = Swift::String(filename.dropLast(".swift".count))
-        guard stem.hasPrefix("Lint.Rule.") else { return false }
-        return stem.filter { $0 == "." }.count >= 3
+        guard let filename = components.last, filename.hasPrefix("Lint.Rule."), filename.hasSuffix(".swift"),
+            components.dropLast().contains("Sources"), !components.contains(where: { $0.hasPrefix(".") })
+        else { return false }
+        return filename.filter { $0 == "." }.count >= 4
     }
 
     internal func namingDiagnosticFormatMatches(_ text: Swift::String) -> Swift::Bool {
-        var bytes = [Byte](utf8: text)[...]
+        var bytes = Swift::ArraySlice([Byte](utf8: text))
         guard bytes.first?.bitPattern == 0x5B else { return false }
         bytes = bytes.dropFirst()
         guard let first = bytes.first,
@@ -54,8 +51,7 @@
         }
         guard bytes.first?.bitPattern == 0x3A else { return false }
         bytes = bytes.dropFirst()
-        guard let after = bytes.first else { return false }
-        return namingDiagnosticFormatIsWhitespace(after)
+        return bytes.first.map(namingDiagnosticFormatIsWhitespace) == true
     }
 
     private func namingDiagnosticFormatIsWord(_ byte: Byte) -> Swift::Bool {
@@ -86,35 +82,12 @@
         if let literal = expression.as(StringLiteralExprSyntax.self) {
             return namingDiagnosticFormatLiteralText(literal)
         }
-        if let sequence = expression.as(SequenceExprSyntax.self) {
-            var parts: [Swift::String] = []
-            for (index, element) in sequence.elements.enumerated() {
-                if index % 2 == 0 {
-                    guard let literal = element.as(StringLiteralExprSyntax.self) else {
-                        return parts.isEmpty ? nil : parts.joined()
-                    }
-                    parts.append(namingDiagnosticFormatLiteralText(literal))
-                } else {
-                    guard let binaryOperator = element.as(BinaryOperatorExprSyntax.self),
-                        binaryOperator.operator.text == "+"
-                    else {
-                        return parts.isEmpty ? nil : parts.joined()
-                    }
-                }
-            }
-            return parts.isEmpty ? nil : parts.joined()
+        guard let sequence = expression.as(SequenceExprSyntax.self) else { return nil }
+        let parts = sequence.elements.prefix { element in
+            element.is(StringLiteralExprSyntax.self) || element.as(BinaryOperatorExprSyntax.self)?.operator.text == "+"
         }
-        if let infix = expression.as(InfixOperatorExprSyntax.self) {
-            guard let binaryOperator = infix.operator.as(BinaryOperatorExprSyntax.self),
-                binaryOperator.operator.text == "+",
-                let left = namingDiagnosticFormatConcatenatedLiteral(infix.leftOperand)
-            else { return nil }
-            guard let right = namingDiagnosticFormatConcatenatedLiteral(infix.rightOperand) else {
-                return left
-            }
-            return left + right
-        }
-        return nil
+        .compactMap { $0.as(StringLiteralExprSyntax.self).map(namingDiagnosticFormatLiteralText) }
+        return parts.isEmpty ? nil : parts.joined()
     }
 
     private func namingDiagnosticFormatLiteralText(
@@ -124,16 +97,30 @@
         for segment in literal.segments {
             switch segment {
             case .stringSegment(let stringSegment):
-                text += stringSegment.content.text
-                    .replacing("\\n", with: "\n")
-                    .replacing("\\t", with: "\t")
-                    .replacing("\\\"", with: "\"")
-                    .replacing("\\\\", with: "\\")
+                text += namingDiagnosticFormatUnescaped(stringSegment.content.text)
 
             case .expressionSegment(let expressionSegment):
                 text += expressionSegment.trimmedDescription
             }
         }
         return text
+    }
+
+    private func namingDiagnosticFormatUnescaped(_ text: Swift::String) -> Swift::String {
+        var unescaped = ""
+        var rest = Swift::Substring(text)
+        while let character = rest.popFirst() {
+            guard character == "\\", let escaped = rest.popFirst() else {
+                unescaped.append(character)
+                continue
+            }
+            switch escaped {
+            case "n": unescaped.append("\n")
+            case "t": unescaped.append("\t")
+            case "\"", "\\": unescaped.append(escaped)
+            default: unescaped += "\\\(escaped)"
+            }
+        }
+        return unescaped
     }
 #endif

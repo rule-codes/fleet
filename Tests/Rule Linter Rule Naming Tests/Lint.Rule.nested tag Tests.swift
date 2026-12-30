@@ -220,4 +220,24 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`nested tag Tests`.`Edge Case` {
+        static func count(_ source: Swift::String, file: Swift::String = "Sources/X/File.swift") -> Swift::Int {
+            `Lint.Rule Tests`.`nested tag Tests`.findings(in: source, file: file).count
+        }
+
+        @Test
+        func `a Tag is empty, nested and marks nothing but itself`() {
+            for (source, count) in [
+                ("enum A { enum Tag {} }", 1), ("enum A { struct Tag {} }", 1), ("enum A { class Tag {} }", 0), ("enum Tag {}", 0), ("struct Tag {}", 0),
+                ("enum A { enum Tag { case a } }", 0), ("enum A { struct Tag { var a = 1 } }", 0), ("enum A { struct Tag { static let a = 1 } }", 1),
+                ("enum A { struct Tag { var a: Int { 1 } } }", 1), ("enum A { struct Tag { func a() {} } }", 1), ("enum A { struct Tag { static let b = 1; let a = 1 } }", 0),
+                ("enum A { enum Tag: Sendable, Swift.Hashable, ~Copyable {} }", 1), ("enum A { enum Tag: Marker {} }", 0), ("enum A { enum Other {} }", 0),
+                ("enum A { struct Other {} }", 0), ("enum A { enum Tag {} }\nextension A.Tag: Marker {}", 0), ("enum A { enum Tag {} }\nextension A.Tag: Sendable {}", 1),
+                ("extension B.A { enum Tag {} }\nextension B.A.Tag: Marker {}", 0), ("enum C { enum A { struct Tag {} } }\nextension A.Tag: Marker {}", 1),
+            ] {
+                #expect(Self.count(source) == count, "\(source)")
+            }
+        }
+    }
 #endif

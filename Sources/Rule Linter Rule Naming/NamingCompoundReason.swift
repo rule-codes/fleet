@@ -42,14 +42,13 @@
 
     internal func namingCompoundSpellsLiteral(_ name: Swift::String, in node: Syntax) -> Swift::Bool {
         let wanted = namingCompoundWords(Swift::Substring(name))
-        guard wanted.count > 1 else { return false }
         for token in node.tokens(viewMode: .sourceAccurate) {
             guard case .stringSegment(let text) = token.tokenKind else { continue }
             for piece in text.split(whereSeparator: { $0.isWhitespace }) {
-                let words = namingCompoundWords(piece)
-                guard words.count >= wanted.count else { continue }
-                for start in 0...(words.count - wanted.count) where Swift::Array(words[start..<start + wanted.count]) == wanted {
-                    return true
+                var words = Swift::ArraySlice(namingCompoundWords(piece))
+                while words.count >= wanted.count {
+                    if words.starts(with: wanted) { return true }
+                    words = words.dropFirst()
                 }
             }
         }
@@ -180,9 +179,7 @@
 
     private let namingCompoundPropertyWrapperMembers: Swift::Set<Swift::String> = ["wrappedValue", "projectedValue"]
 
-    private func namingCompoundIsPropertyWrapper(_ node: Syntax, named name: Swift::String?) -> Swift::Bool {
-        guard let declaration = Lint.Scope.Declaration.nominal(node) else { return false }
-        if let name, declaration.name.text != name { return false }
+    private func namingCompoundIsPropertyWrapper(_ declaration: some DeclGroupSyntax) -> Swift::Bool {
         let attributed = declaration.attributes.contains {
             $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "propertyWrapper"
         }
@@ -261,7 +258,7 @@
         private func witnesses(_ name: Swift::String, on type: Swift::String) -> Swift::Bool {
             index.witnesses(requirement: name, on: type)
                 || index.protocols(reachableFrom: type).contains {
-                    namingCompoundDependencyRequirements[$0]?.contains(name) ?? false
+                    namingCompoundDependencyRequirements[$0]?.contains(name) == true
                 }
         }
 
@@ -364,16 +361,12 @@
             var current = node.parent
             while let candidate = current {
                 if let decl = candidate.as(ExtensionDeclSyntax.self) {
-                    let extended = decl.extendedType.trimmedDescription
-                    let name = extended.split(separator: ".").last.map(Swift::String.init) ?? extended
-                    return candidate.root.tokens(viewMode: .sourceAccurate).contains { token in
-                        guard token.text == name, let parent = token.parent else { return false }
-                        return namingCompoundIsPropertyWrapper(parent, named: name)
+                    let name = decl.extendedType.trimmedDescription.split(separator: ".").suffix(1).joined()
+                    return Lint.Syntax.collect(DeclSyntax.self, in: candidate.root).contains { declaration in
+                        Lint.Scope.Declaration.nominal(declaration).map { $0.name.text == name && namingCompoundIsPropertyWrapper($0) } == true
                     }
                 }
-                if Lint.Scope.Declaration.type(candidate) != nil {
-                    return namingCompoundIsPropertyWrapper(candidate, named: nil)
-                }
+                if let type = Lint.Scope.Declaration.type(candidate) { return namingCompoundIsPropertyWrapper(type) }
                 current = candidate.parent
             }
             return false
@@ -439,37 +432,13 @@
         }
 
         private func isBrand(_ name: Swift::String) -> Swift::Bool {
-            guard let first = name.first else { return false }
-            return namingCompoundTypeBrandTokenCitations[first.uppercased() + name.dropFirst()] != nil
+            namingCompoundTypeBrandTokenCitations[name.prefix(1).uppercased() + name.dropFirst()] != nil
         }
 
         private func isCompoundIdentifier(_ name: Swift::String) -> Bool {
-            guard namingCompoundSwiftNativeIdiomCitations[name] == nil else {
-                return false
-            }
-            if hasBooleanPrefix(name) || isBrand(name) {
-                return false
-            }
-            var sawLowercase = false
-            var sawUppercaseAfterLowercase = false
-            for (offset, character) in name.enumerated() {
-                if offset == 0 {
-                    guard character.isLowercase else {
-                        return false
-                    }
-                    sawLowercase = true
-                    continue
-                }
-                if character.isUppercase, sawLowercase {
-                    sawUppercaseAfterLowercase = true
-                    break
-                }
-                if character.isLowercase || character.isNumber || character == "_" {
-                    continue
-                }
-                return false
-            }
-            return sawUppercaseAfterLowercase
+            guard name.first?.isLowercase == true, namingCompoundSwiftNativeIdiomCitations[name] == nil, !hasBooleanPrefix(name), !isBrand(name)
+            else { return false }
+            return name.drop { $0.isLowercase || $0.isNumber || $0 == "_" }.first?.isUppercase == true
         }
 
         private mutating func emit(_ reason: NamingCompoundReason, at position: AbsolutePosition) {

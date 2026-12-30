@@ -15,18 +15,15 @@
         }
         guard !renames.isEmpty, let files = namingTargetFiles(of: source) else { return .unchanged }
         let taken = renames.values.map { "`\($0)`" }
-        for file in files where taken.contains(where: { file.tree.description.contains($0) }) {
-            return .unchanged
-        }
+        guard !files.contains(where: { file in taken.contains { file.tree.description.contains($0) } }) else { return .unchanged }
         var edits: [Lint.Rule.Repair.Edit<Path::Path, Swift::String>] = []
         for file in files {
             let rewriter = NamingCompoundSuiteRewriter(renames: renames)
             let rewritten = rewriter.visit(file.tree)
             guard rewriter.changed else { continue }
-            guard let path = try? Path::Path(validating: file.path) else { return .unchanged }
-            edits.append(.rewrite(path: path, contents: rewritten.description))
+            edits.append(.rewrite(path: file.path, contents: rewritten.description))
         }
-        return edits.isEmpty ? .unchanged : .edits(edits)
+        return .edits(edits)
     }
 
     internal func namingCompoundSuiteFallback(_ name: Swift::String) -> Swift::String? {

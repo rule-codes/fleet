@@ -250,7 +250,7 @@
             let trimmed = part.drop(while: \.isWhitespace)
             let label = trimmed.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
             let rest = trimmed.dropFirst(label.count)
-            guard !label.isEmpty, rest.first == ":" else { return part }
+            guard !label.isEmpty, rest.first == ":", rest.dropFirst().first != ":" else { return part }
             return Swift.String(rest.dropFirst())
         }
 
@@ -581,7 +581,13 @@
         func isInterface(_ type: Swift.String) -> Swift.Bool {
             let full = types.canonical(Planner.key(of: type))
             return shapes[full]?.parameters.isEmpty == true
-                && conformed(by: [full]).contains(Fleet.Counted.Standard.interface)
+                && conformed(by: [full]).contains { Fleet.Counted.unqualified($0) == Fleet.Counted.Standard.interface }
+        }
+
+        mutating func uploading(_ written: Swift.String) -> Swift.String? {
+            guard Fleet.Counted.unqualified(written) == Fleet.Counted.Standard.upload else { return nil }
+            imports.formUnion(Fleet.Counted.Standard.uploaded)
+            return made(Fleet.Counted.normalized(written), type: written, expression: Fleet.Counted.Standard.uploading(written), uses: [])
         }
 
         mutating func answering(_ written: Swift.String) -> Swift.String? {
@@ -1391,7 +1397,7 @@
             if let target = expanded(written) {
                 return aliased(written, to: target, depth: depth)
             }
-            return answering(written) ?? own(written: written, depth: depth)
+            return answering(written) ?? own(written: written, depth: depth) ?? uploading(written)
         }
 
         mutating func aliased(_ written: Swift.String, to target: Swift.String, depth: Level) -> Swift.String? {
@@ -2049,15 +2055,19 @@
             var parts: [Swift.String] = []
             var current = ""
             var level = Level()
-            for character in text {
+            var rest = text[...]
+            var before: Swift.Character?
+            while let character = rest.popFirst() {
                 if "<([".contains(character) { level.enter() }
                 if ">)]".contains(character) { level.leave() }
-                if character == separator, level == Level() {
+                let isSelector = character == ":" && (before == ":" || rest.first == ":")
+                if character == separator, !isSelector, level == Level() {
                     parts.append(current.trimmed)
                     current = ""
                 } else {
                     current.append(character)
                 }
+                before = character
             }
             if !current.allSatisfy(\.isWhitespace) { parts.append(current.trimmed) }
             return parts

@@ -14,7 +14,7 @@
         private var lastAwait = -1
         private var last: [Swift::String: (Access, Swift::Int)] = [:]
         private var derived: [Swift::String: (Swift::Set<Swift::String>, Swift::Int)] = [:]
-        private var reads: [Swift::Set<Swift::String>] = []
+        private var reads: Swift::Set<Swift::String> = []
 
         init(properties: Swift::Set<Swift::String>, isolated: Swift::String?) {
             self.properties = properties
@@ -34,7 +34,6 @@
             }
             if let node = node.as(ForStmtSyntax.self) { return descends(into: node) }
             if let node = node.as(VariableDeclSyntax.self) { return descends(into: node) }
-            if let node = node.as(InfixOperatorExprSyntax.self) { return descends(into: node) }
             if let node = node.as(SequenceExprSyntax.self) { return descends(into: node) }
             if let node = node.as(SubscriptCallExprSyntax.self) { return descends(into: node) }
             if let node = node.as(MemberAccessExprSyntax.self) { return descends(into: node) }
@@ -52,9 +51,11 @@
 
         private func descends(into node: VariableDeclSyntax) -> Swift::Bool {
             for binding in node.bindings {
-                reads.append([])
+                let outer = reads
+                reads = []
                 if let initializer = binding.initializer { walk(initializer.value) }
-                let copied = reads.removeLast()
+                let copied = reads
+                reads.formUnion(outer)
                 guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text else { continue }
                 if isolated == nil { properties.remove(name) }
                 if copied.isEmpty {
@@ -62,23 +63,8 @@
                 } else {
                     derived[name] = (copied, step)
                 }
-                if let index = reads.indices.last { reads[index].formUnion(copied) }
             }
             return false
-        }
-
-        private func descends(into node: InfixOperatorExprSyntax) -> Swift::Bool {
-            if node.operator.is(AssignmentExprSyntax.self) {
-                walk(node.rightOperand)
-                write(node.leftOperand, compound: false)
-                return false
-            }
-            if let binary = node.operator.as(BinaryOperatorExprSyntax.self), concurrencyIsCompoundAssignment(binary.operator.text) {
-                walk(node.rightOperand)
-                write(node.leftOperand, compound: true)
-                return false
-            }
-            return true
         }
 
         private func descends(into node: SequenceExprSyntax) -> Swift::Bool {
@@ -113,7 +99,7 @@
         private func read(_ name: Swift::String) {
             step += 1
             last[name] = (.read, step)
-            if let index = reads.indices.last { reads[index].insert(name) }
+            reads.insert(name)
         }
 
         private func property(_ expression: ExprSyntax) -> Swift::String? {
@@ -158,10 +144,7 @@
             for argument in node.arguments {
                 for token in argument.expression.tokens(viewMode: .sourceAccurate) {
                     guard let (sources, at) = derived[token.text], at < lastAwait else { continue }
-                    let stale = sources.contains { source in
-                        guard let (_, accessed) = last[source] else { return true }
-                        return accessed < lastAwait
-                    }
+                    let stale = sources.contains { source in last[source].map { $0.1 < lastAwait } == true }
                     if stale { positions.insert(node.positionAfterSkippingLeadingTrivia) }
                 }
             }

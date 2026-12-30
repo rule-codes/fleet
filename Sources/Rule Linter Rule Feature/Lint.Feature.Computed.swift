@@ -61,14 +61,10 @@
                 return names
             }
             for path in Lint.Rule.Scope.File.sources(under: directory) {
-                guard let text = Lint.Rule.Scope.File.text(at: path) else { continue }
-                names.formUnion(Self.names(in: Parser.parse(source: text)))
+                if let text = Lint.Rule.Scope.File.text(at: path) { names.formUnion(Self.names(in: Parser.parse(source: text))) }
             }
             cache.withLock { $0[root] = names }
             return names
         }
-    }
-
-    extension Lint.Feature.Computed {
     }
 #endif

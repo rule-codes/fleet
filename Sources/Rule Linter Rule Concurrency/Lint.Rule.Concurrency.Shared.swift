@@ -10,17 +10,11 @@
         return !path.split(separator: "/").contains { $0.hasSuffix("Test Support") }
     }
 
-    internal func concurrencyIsTestFile(_ file: Path::Path) -> Swift::Bool {
-        let path = file.portable
-        return path.hasPrefix("Tests/") || path.contains("/Tests/")
-            || path.split(separator: "/").contains { $0.hasSuffix("Test Support") }
-    }
-
     internal func concurrencyRefinesSendable(_ name: Swift::String, index: Lint.Source.Index) -> Swift::Bool {
         var pending = [name]
         var seen: Swift::Set<Swift::String> = []
         while let next = pending.popLast() {
-            let leaf = next.split(separator: ".").last.map(Swift::String.init) ?? next
+            let leaf = next.split(separator: ".").suffix(1).joined()
             guard seen.insert(leaf).inserted else { continue }
             if leaf == "Sendable" || leaf == "Actor" || leaf == "SendableMetatype" { return true }
             pending.append(contentsOf: index.conformances[leaf] ?? [])
@@ -30,7 +24,7 @@
     }
 
     internal func concurrencyDeclaresProtocol(_ name: Swift::String, index: Lint.Source.Index) -> Swift::Bool {
-        let leaf = name.split(separator: ".").last.map(Swift::String.init) ?? name
+        let leaf = name.split(separator: ".").suffix(1).joined()
         return index.requirements[name] != nil || index.requirements[leaf] != nil
     }
 
@@ -42,19 +36,13 @@
     }
 
     internal func concurrencyGenericArguments(_ type: TypeSyntax) -> [TypeSyntax] {
-        let clause: GenericArgumentClauseSyntax? =
-            if let identifier = type.as(IdentifierTypeSyntax.self) {
-                identifier.genericArgumentClause
-            } else if let member = type.as(MemberTypeSyntax.self) {
-                member.genericArgumentClause
-            } else if let attributed = type.as(AttributedTypeSyntax.self) {
-                attributed.baseType.as(IdentifierTypeSyntax.self)?.genericArgumentClause
-            } else {
-                nil
-            }
-        return clause?.arguments.compactMap { argument in
-            if case .type(let type) = argument.argument { type } else { nil }
-        } ?? []
+        if let attributed = type.as(AttributedTypeSyntax.self) { return concurrencyGenericArguments(attributed.baseType) }
+        if let member = type.as(MemberTypeSyntax.self) { return concurrencyTypes(in: member.genericArgumentClause) }
+        return concurrencyTypes(in: type.as(IdentifierTypeSyntax.self)?.genericArgumentClause)
+    }
+
+    internal func concurrencyTypes(in clause: GenericArgumentClauseSyntax?) -> [TypeSyntax] {
+        clause?.arguments.compactMap { $0.argument.as(TypeSyntax.self) } ?? []
     }
 
     internal func concurrencyUncheckedSendable(_ clause: InheritanceClauseSyntax?) -> InheritedTypeSyntax? {
@@ -91,16 +79,14 @@
 
     internal func concurrencyLines(_ tree: SourceFileSyntax) -> [Swift::Substring] {
         let text = tree.description
-        return text.split(separator: "\n", omittingEmptySubsequences: false)
+        return text.split(omittingEmptySubsequences: false) { ["\n", "\r\n", "\r"].contains($0) }
     }
 
     internal func concurrencyStatesSafety(above line: Swift::Int, in lines: [Swift::Substring]) -> Swift::Bool {
-        var cursor = line - 2
-        while cursor >= 0, cursor < lines.count {
-            let trimmed = lines[cursor].drop { $0 == " " || $0 == "\t" }
+        for above in zip(1..., lines).prefix(while: { $0.0 < line }).map(\.1).reversed() {
+            let trimmed = above.drop { $0 == " " || $0 == "\t" }
             if trimmed.hasPrefix("// SAFETY:") { return true }
             guard trimmed.hasPrefix("//") || trimmed.hasPrefix("@") else { return false }
-            cursor -= 1
         }
         return false
     }

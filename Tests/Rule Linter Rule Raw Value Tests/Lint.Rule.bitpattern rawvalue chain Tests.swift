@@ -231,4 +231,12 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`bitpattern rawvalue chain Tests`.`Edge Case` {
+        @Test
+        func `parentheses around the raw value do not hide it`() {
+            #expect(`Lint.Rule Tests`.`bitpattern rawvalue chain Tests`.findings(in: "let a = Int(bitPattern: ((x.rawValue)))").count == 1)
+            #expect(`Lint.Rule Tests`.`bitpattern rawvalue chain Tests`.findings(in: "let a = Int(bitPattern: (x.rawValue, 1))").isEmpty)
+        }
+    }
 #endif

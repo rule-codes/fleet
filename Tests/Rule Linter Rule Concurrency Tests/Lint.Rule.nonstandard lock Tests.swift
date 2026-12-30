@@ -83,4 +83,63 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`nonstandard lock Tests` {
+        @Test(arguments: [
+            "var lock: NSLock!", "var locks: [NSLock] = []", "var locks: [String: NSLock] = [:]", "var pair: (NSLock, Int)",
+            "var lock: sending NSLock", "var box: Wrapper<Foundation.NSLock>", "var lock: Pool<Int>.Wrapper<NSLock>",
+        ])
+        func `a lock inside another type is still a stored lock`(member: Swift::String) {
+            #expect(Self.findings("final class C { \(member) }").count == 1, "\(member)")
+        }
+
+        @Test(arguments: [
+            "let lock: pthread_mutex_t", "let lock: Synchronizer.Blocking", "let lock: Lock.Spin", "let lock: Thread.Condition",
+            "let lock: Custom.Mutex<Int>", "let lock: [Int].Mutex", "let lock: Lock", "let lock = Lock(a, b)", "let lock = Lock(value: 1)",
+            "let gate = AsyncSemaphore(value: 1)", "let gate = AsyncSemaphore(value: 2)", "let gate = AsyncSemaphore(value: count)",
+            "let gate = AsyncSemaphore(value: 1, name: 2)", "let value = make()()", "let value = init(1)", "let value = (a, b).count(1)",
+            "let gate = Gate(value: 1)", "let lock: () -> Void",
+        ])
+        func `a primitive, a lock with another owner and a call that is no lock are left to other rules`(member: Swift::String) {
+            #expect(Self.findings("final class C { \(member) }").count == 0, "\(member)")
+        }
+
+        @Test func `the initializer may be written out`() {
+            #expect(Self.findings("final class C { let lock = NSLock.init() }").count == 1)
+            #expect(Self.findings("final class C { let lock = Foundation.NSRecursiveLock() }").count == 1)
+        }
+
+        @Test func `a semaphore with one permit is a lock, also when the initializer of its type sets it`() {
+            #expect(Self.findings("final class C { let gate = DispatchSemaphore(value: 1) }").count == 1)
+            #expect(Self.findings("final class C { let gate: DispatchSemaphore\ninit() { gate = DispatchSemaphore(value: 1) } }").count == 1)
+            #expect(Self.findings("final class C { let gate: DispatchSemaphore\ninit() { self.gate = DispatchSemaphore(value: 1) } }").count == 1)
+            #expect(Self.findings("final class C { let gate: DispatchSemaphore\ninit() { gate = DispatchSemaphore(value: 4) } }").count == 0)
+            #expect(Self.findings("final class C { let gate: AsyncSemaphore\ninit() { gate = AsyncSemaphore(value: 1) } }").count == 0)
+            #expect(Self.findings("let gate: DispatchSemaphore").count == 0)
+        }
+
+        @Test func `only what is stored counts`() {
+            #expect(Self.findings("final class C { var lock: NSLock { NSLock() } }").count == 0)
+            #expect(Self.findings("final class C { var lock: NSLock { get { NSLock() } } }").count == 0)
+            #expect(Self.findings("final class C { var lock: NSLock = .init() { didSet { log() } } }").count == 1)
+            #expect(Self.findings("func f() { let lock = NSLock() }").count == 0)
+            #expect(Self.findings("let work = { let lock = NSLock() }").count == 0)
+        }
+
+        @Test func `a lock at the top of a file counts, also under a condition`() {
+            #expect(Self.findings("let lock = NSLock()").count == 1)
+            #expect(Self.findings("#if DEBUG\n#if os(macOS)\nlet lock = NSLock()\n#endif\n#endif").count == 1)
+            #expect(Self.findings("func f() {\n#if DEBUG\nlet lock = NSLock()\n#endif\n}").count == 0)
+        }
+
+        @Test func `a generic class whose only state is a lock around its parameter is a box`() {
+            #expect(Self.findings("final class Box<Value> { let lock: Mutex<Value> }").count == 1)
+            #expect(Self.findings("final class Box<Value> { let lock = Mutex<Value>(start) }").count == 1)
+            #expect(Self.findings("final class Box<Value> { let lock: Mutex<Int> }").count == 0)
+            #expect(Self.findings("final class Box<Value> { let lock: Mutex<[Value]> }").count == 0)
+            #expect(Self.findings("final class Box<Value> { let lock = Mutex(0) }").count == 0)
+            #expect(Self.findings("final class Box<Value> { let lock: Mutex<Value>\nvar count = 0 }").count == 0)
+            #expect(Self.findings("final class Box<Value> { static let shared = 1\nlet lock: Mutex<Value> }").count == 1)
+        }
+    }
 #endif

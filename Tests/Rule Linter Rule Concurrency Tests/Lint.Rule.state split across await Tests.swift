@@ -64,4 +64,59 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`state split across await Tests` {
+        @Test func `only what an actor stores and may change is state`() {
+            let split = "let n = count; await work(); count = n + 1"
+            #expect(Self.findings(split, members: "static var count = 0") == 0)
+            #expect(Self.findings(split, members: "let count = 0") == 0)
+            #expect(Self.findings(split, members: "var (count, other) = (0, 1)") == 0)
+            #expect(Self.findings(split, members: "var count: Int { get { 0 } set {} }") == 0)
+            #expect(Self.findings(split, members: "var count: Int { 0 }") == 0)
+            #expect(Self.findings(split, members: "var count = 0 { didSet { log() } }") == 1)
+        }
+
+        @Test func `each turn of an awaited loop is an await`() {
+            #expect(Self.findings("let n = count; for await item in items { count = n + item }") == 1)
+            #expect(Self.findings("let n = count; for item in items { count = n + item }") == 0)
+            #expect(Self.findings("for await item in items { count += item }") == 0)
+        }
+
+        @Test func `a value copied through another is as old as its source`() {
+            #expect(Self.findings("let j = if ready { let i = frames.count; i } else { 0 }; await load(); use(frames[j])") == 1)
+            #expect(Self.findings("let (i, j) = (frames.count, 0); await load(); use(frames[i])") == 0)
+            #expect(Self.findings("let i = frames.count; let j = 0; await load(); use(frames[j])") == 0)
+            #expect(Self.findings("var i = frames.count; i = 0; await load(); use(frames[0])") == 0)
+        }
+
+        @Test func `a write to a part of the state is a write to it`() {
+            let members = "var place = Place()\nvar frames: [Int] = []"
+            #expect(Self.findings("let x = place.x; await work(); place.x = x + 1", members: members) == 1)
+            #expect(Self.findings("let x = place.x; await work(); self.place.x = x + 1", members: members) == 1)
+            #expect(Self.findings("let x = place.x; await work(); place.x += 1", members: members) == 0)
+            #expect(Self.findings("let x = place.x; await work(); other.x = x + 1", members: members) == 0)
+            #expect(Self.findings("let x = frames.count; await work(); make().x = x", members: members) == 0)
+        }
+
+        @Test func `a function without a body, outside an actor or not isolated to it splits nothing`() {
+            let rule = Lint.Rule.`state split across await`
+            let body = "{ let n = count; await work(); count = n + 1 }"
+            #expect(`Lint.Rule Tests`.findings(rule, "actor A { var count = 0\nfunc f() async \(body) }") == 1)
+            #expect(`Lint.Rule Tests`.findings(rule, "actor A { var count = 0\nstatic func f() async \(body) }") == 0)
+            #expect(`Lint.Rule Tests`.findings(rule, "actor A { var count = 0\nnonisolated func f() async \(body) }") == 0)
+            #expect(`Lint.Rule Tests`.findings(rule, "actor A { var count = 0\npublic func f() async \(body) }") == 1)
+            #expect(`Lint.Rule Tests`.findings(rule, "actor A { var count = 0\nfunc f(count: Int) async \(body) }") == 0)
+            #expect(`Lint.Rule Tests`.findings(rule, "actor A { var count = 0\nfunc f(_ count: Int) async \(body) }") == 0)
+            #expect(`Lint.Rule Tests`.findings(rule, "actor A { var count = 0 }\nfunc f() async \(body)") == 0)
+            #expect(`Lint.Rule Tests`.findings(rule, "protocol P { func f() async }") == 0)
+        }
+
+        @Test func `an isolated parameter carries its own state and nobody else's`() {
+            let rule = Lint.Rule.`state split across await`
+            #expect(`Lint.Rule Tests`.findings(rule, "func f(a: isolated A) async { let n = a.count; await work(); a.count = n + 1 }") == 1)
+            #expect(`Lint.Rule Tests`.findings(rule, "func f(a: isolated A) async { let n = b.count; await work(); b.count = n + 1 }") == 0)
+            #expect(`Lint.Rule Tests`.findings(rule, "func f(a: isolated A) async { let n = count; await work(); count = n + 1 }") == 0)
+            #expect(`Lint.Rule Tests`.findings(rule, "func f(a: inout A) async { let n = a.count; await work(); a.count = n + 1 }") == 0)
+        }
+    }
 #endif

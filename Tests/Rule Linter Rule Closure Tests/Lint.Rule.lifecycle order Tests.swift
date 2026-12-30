@@ -159,4 +159,24 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`lifecycle order Tests`.`Edge Case` {
+        @Test
+        func `each closure that comes before an earlier step is reported once`() {
+            let found = `Lint.Rule Tests`.`lifecycle order Tests`.findings(
+                in: "func f(\ncleanup: () -> Void,\nbody: () -> Void,\nsetup: () -> Void,\nprepare: () -> Void) {}"
+            )
+            #expect(found.map { "\($0.location.line)" } == ["2", "3"])
+        }
+
+        @Test(arguments: [
+            "func f(setup: () -> Void, body: () -> Void, completion: () -> Void) {}",
+            "func f(setup: () -> Void, before: () -> Void, body: () -> Void) {}",
+            "func f(completion: () -> Void, choose: () -> Void) {}",
+            "func f(completion: Completion, body: () -> Void) {}",
+        ])
+        func `the order setup, body, completion is right, with any closure or value between`(source: Swift::String) {
+            #expect(`Lint.Rule Tests`.`lifecycle order Tests`.findings(in: source).isEmpty, "\(source)")
+        }
+    }
 #endif

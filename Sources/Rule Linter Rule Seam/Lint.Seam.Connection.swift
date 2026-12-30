@@ -54,7 +54,7 @@
             guard node.modifiers.contains(where: { $0.name.text == "static" }),
                 let returned = node.signature.returnClause?.type.trimmedDescription,
                 returned == "Self" || returned == owner(of: node)
-                    || returned == owner(of: node)?.split(separator: ".").last.map(Swift::String.init)
+                    || returned == owner(of: node)?.split(separator: ".").suffix(1).joined()
             else { return false }
             return node.signature.effectSpecifiers == nil || adapters.contains(node.name.text)
         }
@@ -62,9 +62,7 @@
         private static func owner(of node: FunctionDeclSyntax) -> Swift::String? {
             var current = node.parent
             while let candidate = current {
-                if let parent = candidate.as(ExtensionDeclSyntax.self) { return parent.extendedType.trimmedDescription }
-                if let parent = candidate.as(StructDeclSyntax.self) { return parent.name.text }
-                if let parent = candidate.as(EnumDeclSyntax.self) { return parent.name.text }
+                if let group = candidate.asProtocol((any DeclGroupSyntax).self) { return Lint.Scope.Declaration.written(group) }
                 current = candidate.parent
             }
             return nil

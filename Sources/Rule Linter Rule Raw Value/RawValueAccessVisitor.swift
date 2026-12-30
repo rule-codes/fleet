@@ -30,7 +30,7 @@
                 rawValueCSystemModules.contains(name),
                 let path = token.parent?.as(ImportPathComponentSyntax.self)
             else { return false }
-            return path.parent?.parent?.is(ImportDeclSyntax.self) ?? false
+            return path.parent?.parent?.is(ImportDeclSyntax.self) == true
         }
     }
 
@@ -112,18 +112,7 @@
                 return rawValueEnumRawTypes.contains(name)
             }
         }
-        var current = receiver
-        while true {
-            if let optional = current.as(OptionalChainingExprSyntax.self) {
-                current = optional.expression
-                continue
-            }
-            if let forced = current.as(ForceUnwrapExprSyntax.self) {
-                current = forced.expression
-                continue
-            }
-            break
-        }
+        let current = rawValueStrippingUnwrap(receiver)
         let name: Swift::String
         if let reference = current.as(DeclReferenceExprSyntax.self) {
             name = reference.baseName.text
@@ -234,11 +223,11 @@
                 .map { Lint.Rule.Site($0.declName.baseName) }
         }
 
-        private func isInsideBody(_ node: Syntax) -> Swift::Bool {
+        private func isInsideBodyBesidesInitializer(_ node: Syntax) -> Swift::Bool {
             var current: Syntax? = node.parent
             while let candidate = current {
+                if candidate.is(InitializerDeclSyntax.self) { return false }
                 if candidate.is(FunctionDeclSyntax.self)
-                    || candidate.is(InitializerDeclSyntax.self)
                     || candidate.is(DeinitializerDeclSyntax.self)
                     || candidate.is(ClosureExprSyntax.self)
                     || candidate.is(AccessorDeclSyntax.self)
@@ -252,12 +241,9 @@
         }
 
         private func isFlagged(_ node: MemberAccessExprSyntax) -> Swift::Bool {
-            guard isInsideBody(Syntax(node)) else { return false }
+            guard isInsideBodyBesidesInitializer(Syntax(node)) else { return false }
             let name = node.declName.baseName.text
             guard rawValueAccessFlaggedAccessors.contains(name) else {
-                return false
-            }
-            if isDirectlyInsideInitializer(Syntax(node)) {
                 return false
             }
             if let receiver = node.base, receiverLooksLikeEnumCaseAccess(receiver) {
@@ -278,20 +264,6 @@
                 return false
             }
             return true
-        }
-
-        private func isDirectlyInsideInitializer(_ node: Syntax) -> Swift::Bool {
-            var current: Syntax? = node.parent
-            while let candidate = current {
-                if candidate.is(InitializerDeclSyntax.self) { return true }
-                if Lint.Scope.Declaration.isCallable(candidate) || rawValueIsShorthandGetterAccessorBlock(candidate)
-                    || candidate.is(ClosureExprSyntax.self)
-                {
-                    return false
-                }
-                current = candidate.parent
-            }
-            return false
         }
 
         private func receiverIsEnclosingTypeInstance(
@@ -348,7 +320,7 @@
                 if let binding = rawValueLocalBinding(named: name, at: Syntax(reference)) {
                     return isProvablyForeign(binding, at: node, depth: depth)
                 }
-                return !(name.first?.isUppercase ?? false)
+                return name.first?.isUppercase != true
             }
             if let member = expression.as(MemberAccessExprSyntax.self) {
                 guard let base = member.base else { return false }
@@ -371,13 +343,13 @@
 
         private func isTypeChain(_ expr: ExprSyntax) -> Swift::Bool {
             if let ref = expr.as(DeclReferenceExprSyntax.self) {
-                return ref.baseName.text.first?.isUppercase ?? false
+                return ref.baseName.text.first?.isUppercase == true
             }
             if let member = expr.as(MemberAccessExprSyntax.self),
                 let base = member.base
             {
                 return isTypeChain(base)
-                    && (member.declName.baseName.text.first?.isUppercase ?? false)
+                    && member.declName.baseName.text.first?.isUppercase == true
             }
             return false
         }

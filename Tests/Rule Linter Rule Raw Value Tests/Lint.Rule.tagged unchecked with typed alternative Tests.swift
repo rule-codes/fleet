@@ -250,4 +250,35 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`tagged unchecked with typed alternative Tests`.`Edge Case` {
+        static func count(_ source: Swift::String) -> Swift::Int {
+            `Lint.Rule Tests`.`tagged unchecked with typed alternative Tests`.findings(in: source).count
+        }
+
+        @Test(arguments: ["1", "-1", "1.5", #""a""#, "true", "[1]", "[1: 2]"])
+        func `a literal has a typed way in`(value: Swift::String) {
+            #expect(Self.count("let a = Tagged<Tag, Value>(_unchecked: \(value))") == 1, "\(value)")
+        }
+
+        @Test(arguments: ["value", "-value", "make()", "(1, 2)", "nil"])
+        func `a value that is no literal has none`(value: Swift::String) {
+            #expect(Self.count("let a = Tagged<Tag, Value>(_unchecked: \(value))") == 0, "\(value)")
+        }
+
+        @Test
+        func `another attribute, also under a condition, exempts nothing`() {
+            #expect(Self.count("@inlinable func f() { Tagged(_unchecked: 1) }") == 1)
+            #expect(Self.count("#if DEBUG\n@inlinable\n#endif\nfunc f() { Tagged(_unchecked: 1) }") == 1)
+            #expect(Self.count("@inlinable @Test func f() { Tagged(_unchecked: 1) }") == 0)
+        }
+
+        @Test
+        func `a callee that is no Tagged is left alone`() {
+            #expect(Self.count("let a = Other.init(_unchecked: 1)") == 0)
+            #expect(Self.count("let a = Tagged.make(_unchecked: 1)") == 0)
+            #expect(Self.count("let a: Tagged = .init(_unchecked: 1)") == 0)
+            #expect(Self.count("let a = make()(_unchecked: 1)") == 0)
+        }
+    }
 #endif

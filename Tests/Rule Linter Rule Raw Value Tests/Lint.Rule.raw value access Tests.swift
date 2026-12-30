@@ -405,4 +405,115 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`raw value access Tests`.`Edge Case` {
+        static func count(_ source: Swift::String, file: Swift::String = "Sources/X/File.swift") -> Swift::Int {
+            `Lint.Rule Tests`.`raw value access Tests`.findings(in: source, file: file).count
+        }
+
+        @Test
+        func `a test reads raw values freely`() {
+            let source = "func f(tag: Tag) { use(tag.rawValue) }"
+            #expect(Self.count(source, file: "Tests/X Tests/File.swift") == 0)
+            #expect(Self.count(source, file: "/work/x/Tests/X Tests/File.swift") == 0)
+            #expect(Self.count(source, file: "Sources/X/Tests") == 1)
+        }
+
+        @Test(arguments: ["Kind", "Kind?", "Kind!", "inout Kind", "Outer.Kind"])
+        func `the raw value of an enum is its spelling`(type: Swift::String) {
+            let kind = "enum Kind: Swift.String { case a }\n"
+            #expect(Self.count(kind + "func f(kind: \(type)) { use(kind.rawValue) }") == 0, "\(type)")
+            #expect(Self.count(kind + "func f(value: \(type)) { use(value?.rawValue) }") == 0, "\(type)")
+            #expect(Self.count(kind + "func f(value: \(type)) { use(value!.rawValue) }") == 0, "\(type)")
+        }
+
+        @Test
+        func `an enum is also known by a name that repeats its own`() {
+            let kind = "enum Kind: String { case a }\n"
+            #expect(Self.count(kind + "func f() { use(entry.kind.rawValue) }") == 0)
+            #expect(Self.count(kind + "func f() { use(entry.Kind.rawValue) }") == 1)
+            #expect(Self.count(kind + "func f(kind: [Kind]) { use(kind.rawValue) }") == 1)
+            #expect(Self.count(kind + "func f() { use(kinds[0].rawValue) }") == 1)
+            #expect(Self.count("enum Kind: Error { case a }\nfunc f() { use(entry.kind.rawValue) }") == 1)
+        }
+
+        @Test
+        func `a C constant has underscores and capitals, and only where a C module is imported`() {
+            #expect(Self.count("import Glibc\nfunc f() { use(_FOO_1.rawValue) }") == 0)
+            #expect(Self.count("import Glibc\nfunc f() { use(FOO.rawValue) }") == 1)
+            #expect(Self.count("import Glibc\nfunc f() { use(Foo_bar().rawValue) }") == 1)
+            #expect(Self.count("func Glibc() {}\nfunc f() { use(_FOO_1.rawValue) }") == 1)
+        }
+
+        static func inside(_ body: Swift::String, parameters: Swift::String = "") -> Swift::Int {
+            count("typealias Mine = Tag\ntypealias Loop = Loop\nextension Tag { static func f(\(parameters)) { \(body) } }")
+        }
+
+        @Test
+        func `inside its own type a local is left alone unless it is known to be another type's`() {
+            #expect(Self.inside("let a = Tag(1); use(a.rawValue)") == 0)
+            #expect(Self.inside("let a: Tag = make(); use(a.rawValue)") == 0)
+            #expect(Self.inside("let a: Mine = make(); use(a.rawValue)") == 0)
+            #expect(Self.inside("let a: Self = make(); use(a.rawValue)") == 0)
+            #expect(Self.inside("let a: Other = make(); use(a.rawValue)") == 1)
+            #expect(Self.inside("let a: Loop = make(); use(a.rawValue)") == 1)
+            #expect(Self.inside("var a; use(a.rawValue)") == 0)
+            #expect(Self.inside("let a = self; use(a.rawValue)") == 0)
+            #expect(Self.inside("let a = other; use(a.rawValue)") == 1)
+            #expect(Self.inside("let a = Other; use(a.rawValue)") == 0)
+            #expect(Self.inside("let a = entry.tag; use(a.rawValue)") == 1)
+            #expect(Self.inside("let a = entry.tag; use(a?.rawValue)") == 1)
+            #expect(Self.inside("let a = Tag.first; use(a.rawValue)") == 0)
+            #expect(Self.inside("let a = Self.first; use(a.rawValue)") == 0)
+            #expect(Self.inside("let a = Outer.Other.first; use(a.rawValue)") == 0)
+            #expect(Self.inside("let a = Outer.other.first; use(a.rawValue)") == 1)
+            #expect(Self.inside("let a = make().first; use(a.rawValue)") == 1)
+            #expect(Self.inside("let a = .first; use(a.rawValue)") == 0)
+            #expect(Self.inside("let a = entries[0]; use(a.rawValue)") == 1)
+            #expect(Self.inside("let b = entries[0]; let a = b; use(a.rawValue)") == 1)
+            #expect(Self.inside("let b = Tag(1); let a = b; use(a.rawValue)") == 0)
+            #expect(Self.inside("let a = b; use(a.rawValue)", parameters: "b: Tag") == 0)
+            #expect(Self.inside("let a = b; use(a.rawValue)", parameters: "b: Other") == 1)
+            #expect(Self.inside("use(b.rawValue)", parameters: "a: Tag") == 1)
+        }
+
+        @Test
+        func `a local is followed through eight others and no further`() {
+            let chain = (1...9).map { "let a\($0) = a\($0 - 1)" }.joined(separator: "; ")
+            #expect(Self.inside("let a0 = entries[0]; \(chain); use(a9.rawValue)") == 0)
+            #expect(Self.inside("let a0 = entries[0]; \(chain); use(a7.rawValue)") == 1)
+        }
+
+        @Test
+        func `a local is found where it is bound`() {
+            #expect(Self.inside("guard let a = entries.first else { return }; use(a.rawValue)") == 1)
+            #expect(Self.inside("guard let a = Tag(1) else { return }; use(a.rawValue)") == 0)
+            #expect(Self.inside("if let a = entries.first { use(a.rawValue) }") == 1)
+            #expect(Self.inside("if let a = Tag(1) { use(a.rawValue) }") == 0)
+            #expect(Self.inside("if let a: Other = make() { use(a.rawValue) }") == 1)
+            #expect(Self.inside("if ready, let b = make() { use(a.rawValue) }") == 1)
+            #expect(Self.inside("while let a = Tag(1) { use(a.rawValue) }") == 0)
+            #expect(Self.inside("while let a = entries.first { use(a.rawValue) }") == 1)
+            #expect(Self.inside("while ready { use(a.rawValue) }") == 1)
+            #expect(Self.inside("guard ready else { return }; log(); let (b, c) = pair; use(a.rawValue)") == 1)
+            #expect(Self.inside("let a = Tag(1); if ready { use(a.rawValue) } else { use(a.rawValue) }") == 0)
+            #expect(Self.inside("use(a.rawValue); let a = Tag(1)") == 1)
+        }
+
+        @Test
+        func `a body ends the search for a local`() {
+            #expect(Self.count("struct Tag { var b: Int { let a = Tag(1); return a.rawValue } }") == 0)
+            #expect(Self.count("struct Tag { var b: Int { a.rawValue } }") == 1)
+            #expect(Self.count("struct Tag { var b: Int { get { a.rawValue } } }") == 1)
+            #expect(Self.count("func f() { let a = Tag(1); struct Tag { let c = { a.rawValue } } }") == 1)
+            #expect(Self.count("let c = { a.rawValue }") == 1)
+        }
+
+        @Test
+        func `an initializer reads raw values freely, a function inside it does not`() {
+            #expect(Self.count("struct S { init(tag: Tag) { use(tag.rawValue) } }") == 0)
+            #expect(Self.count("struct S { init(tag: Tag) { func f() { use(tag.rawValue) } } }") == 1)
+            #expect(Self.count("func f() { struct S { init(tag: Tag) { use(tag.rawValue) } } }") == 0)
+        }
+    }
 #endif

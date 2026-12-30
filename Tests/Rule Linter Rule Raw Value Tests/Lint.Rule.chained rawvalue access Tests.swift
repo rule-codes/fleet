@@ -202,4 +202,15 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`chained rawvalue access Tests`.`Edge Case` {
+        @Test
+        func `the raw value of an enum may be used, and a member without a receiver is no chain`() {
+            let kind = "enum Kind: String { case a }\n"
+            #expect(`Lint.Rule Tests`.`chained rawvalue access Tests`.findings(in: kind + "func f(kind: Kind) -> Int { kind.rawValue.count }").isEmpty)
+            #expect(`Lint.Rule Tests`.`chained rawvalue access Tests`.findings(in: kind + "func f(other: Other) -> Int { other.rawValue.count }").count == 1)
+            #expect(`Lint.Rule Tests`.`chained rawvalue access Tests`.findings(in: "let a: Kind = .first").isEmpty)
+            #expect(`Lint.Rule Tests`.`chained rawvalue access Tests`.findings(in: "let a = (x.rawValue, 1).0").isEmpty)
+        }
+    }
 #endif

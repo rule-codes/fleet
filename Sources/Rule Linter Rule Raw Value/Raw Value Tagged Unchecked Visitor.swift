@@ -62,21 +62,10 @@
         }
 
         private static func hasExemptAttribute(_ attributes: AttributeListSyntax) -> Swift::Bool {
-            for element in attributes {
-                guard case .attribute(let attribute) = element else { continue }
-                let name: Swift::String
-                if let ident = attribute.attributeName.as(IdentifierTypeSyntax.self) {
-                    name = ident.name.text
-                } else if let member = attribute.attributeName.as(MemberTypeSyntax.self) {
-                    name = member.name.text
-                } else {
-                    continue
-                }
-                if rawValueTaggedUncheckedExemptAttributes[name] != nil {
-                    return true
-                }
+            attributes.contains { element in
+                element.as(AttributeSyntax.self)
+                    .map { rawValueTaggedUncheckedExemptAttributes[Lint.Scope.Declaration.leaf($0.attributeName)] != nil } == true
             }
-            return false
         }
 
         static func calleeIsTagged(_ expression: ExprSyntax) -> Bool {

@@ -96,4 +96,58 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`lock value escape Tests` {
+        static func escapes(_ call: Swift::String, lock: Swift::String = "Lock<Box>") -> Swift::Int {
+            findings(box + "func f(lock: borrowing \(lock)) -> Box { \(call) }")
+        }
+
+        @Test func `the closure may be an argument, and its value may be in parentheses`() {
+            #expect(Self.escapes("lock.withLock({ $0 })") == 1)
+            #expect(Self.escapes("lock.withLock { ($0) }") == 1)
+            #expect(Self.escapes("lock.withLock { (s) in s }") == 1)
+            #expect(Self.escapes("lock.withLock { (box s: inout Box) in s }") == 1)
+            #expect(Self.escapes("lock.withLock { ($0, 1) }") == 0)
+        }
+
+        @Test func `a closure without a parameter, and a lock nobody can name, are not judged`() {
+            #expect(Self.escapes("lock.withLock { () in shared }") == 0)
+            #expect(Self.escapes("make().withLock { $0 }") == 0)
+            #expect(Self.escapes("other.withLock { $0 }") == 0)
+            #expect(Self.escapes("lock.withLock(body)") == 0)
+        }
+
+        @Test func `only a class of this package that is not Sendable is judged`() {
+            #expect(Self.escapes("lock.withLock { $0 }", lock: "Lock<any P & Q>") == 0)
+            #expect(Self.escapes("lock.withLock { $0 }", lock: "Lock<[Box]>") == 0)
+            #expect(Self.escapes("lock.withLock { $0 }", lock: "Lock<Box<Int>>") == 0)
+            #expect(Self.escapes("lock.withLock { $0 }", lock: "Holder<Box>") == 0)
+            #expect(Self.escapes("lock.withLock { $0 }", lock: "Lock") == 0)
+            #expect(Self.escapes("lock.withLock { $0 }", lock: "Lock<any @retroactive P>") == 0)
+        }
+
+        @Test func `a name that takes another value no longer names the protected one`() {
+            #expect(Self.escapes("lock.withLock { s in var x = s; x = Box(); return x }") == 0)
+            #expect(Self.escapes("lock.withLock { s in var x = s; let x = Box(); return x }") == 0)
+            #expect(Self.escapes("lock.withLock { s in let (a, b) = pair; return s }") == 1)
+            #expect(Self.escapes("lock.withLock { s in log(); return s }") == 1)
+            #expect(Self.escapes("lock.withLock { s in total += 1; return s }") == 1)
+        }
+
+        @Test func `the lock is known from what it is made with`() {
+            let use = "\nfunc f() -> Box { m.withLock { $0 } }"
+            #expect(Self.findings(Self.box + "let m = Synchronization.Mutex(Box())" + use) == 1)
+            #expect(Self.findings(Self.box + "let m = Mutex<Box>(start)" + use) == 1)
+            #expect(Self.findings(Self.box + "let m = Mutex(start)" + use) == 0)
+            #expect(Self.findings(Self.box + "let m = Mutex(Box(), 1)" + use) == 0)
+            #expect(Self.findings(Self.box + "let m = make()(Box())" + use) == 0)
+            #expect(Self.findings(Self.box + "let m = Holder(Box())" + use) == 0)
+            #expect(Self.findings(Self.box + "let (m, n) = (Mutex(Box()), 1)" + use) == 0)
+        }
+
+        @Test func `a protocol two others refine is asked once`() {
+            let source = "protocol P: Q, R { func run() }\nprotocol Q: S { func q() }\nprotocol R: S { func r() }\nprotocol S { func s() }\n"
+            #expect(Self.findings(source + "func f(lock: borrowing Lock<any P>) -> any P { lock.withLock { $0 } }") == 1)
+        }
+    }
 #endif

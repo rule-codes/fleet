@@ -74,7 +74,13 @@
             }
 
             func inScope(_ node: Syntax) -> Swift::Bool {
-                target || sequence(first: node, next: \.parent).contains(where: isFrame)
+                if target { return true }
+                var current: Syntax? = node
+                while let candidate = current {
+                    if isFrame(candidate) { return true }
+                    current = candidate.parent
+                }
+                return false
             }
 
             mutating func hit(_ node: some SyntaxProtocol, _ kind: Kind, _ detail: Swift::String) {
@@ -83,9 +89,10 @@
             }
 
             func isFrame(_ node: Syntax) -> Swift::Bool {
-                guard let declared = Lint.Scope.Declaration.implementation(node) else { return false }
+                guard let declared = Lint.Scope.Declaration.implementation(node),
+                    let name = Lint.Scope.Declaration.qualified(type: node)
+                else { return false }
                 let extending = node.is(ExtensionDeclSyntax.self)
-                let name = Lint.Scope.Declaration.qualified(type: node) ?? ""
                 let state = name.hasSuffix(".State") ? Swift::String(name.dropLast(".State".count)) : nil
                 return Lint.Rule.Scope.Index.attributed(declared.attributes, ["Feature", "InterfaceFeature"])
                     || (extending && Lint.Rule.Scope.Index.matches(name, in: index.features))

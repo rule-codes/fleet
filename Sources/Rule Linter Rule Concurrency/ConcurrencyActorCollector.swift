@@ -14,12 +14,8 @@
                     !declaration.modifiers.contains(where: { $0.name.tokenKind == .keyword(.static) })
                 else { continue }
                 for binding in declaration.bindings {
-                    guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text else { continue }
-                    if let accessors = binding.accessorBlock?.accessors {
-                        guard case .accessors(let list) = accessors,
-                            list.allSatisfy({ ["willSet", "didSet"].contains($0.accessorSpecifier.text) })
-                        else { continue }
-                    }
+                    guard concurrencyIsStored(binding), let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text
+                    else { continue }
                     names.insert(name)
                 }
             }

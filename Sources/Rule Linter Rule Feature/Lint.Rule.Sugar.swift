@@ -24,7 +24,7 @@
 
         static func isCore(_ path: Path::Path) -> Swift::Bool {
             guard !Lint.Scope.Target.isTest(path), let target = Lint.Scope.Target.name(of: path) else { return false }
-            let role = target.split(separator: " ").last.map(Swift::String.init) ?? target
+            let role = target.split(separator: " ").suffix(1).joined()
             return !["Feature", "SwiftUI", "App", "Server"].contains(role)
         }
 
@@ -51,16 +51,7 @@
         }
 
         static func buildsStatement(_ member: Member, owner: Owner) -> Swift::Bool {
-            guard let body = member.body, body.count == 1 else { return false }
-            let returned: Swift::String? =
-                if let function = member.declaration.as(FunctionDeclSyntax.self) {
-                    function.signature.returnClause?.type.trimmedDescription
-                } else if let variable = member.declaration.as(VariableDeclSyntax.self) {
-                    variable.bindings.first?.typeAnnotation?.type.trimmedDescription
-                } else {
-                    nil
-                }
-            guard let returned else { return false }
+            guard let body = member.body, body.count == 1, let returned = member.type?.trimmedDescription else { return false }
             if returned.contains("SQL.") { return true }
             if case .extension(let type, _) = owner, type.hasPrefix("SQL."), returned == "Self" { return true }
             return false
@@ -127,8 +118,7 @@
         }
 
         static func isType(_ text: Swift::String) -> Swift::Bool {
-            guard let leaf = text.split(separator: ".").last, let first = leaf.first else { return false }
-            return first.isUppercase || leaf == "Self"
+            Self.leaf(text).first?.isUppercase == true
         }
 
         static let markers: Swift::Set<Swift::String> = [
@@ -174,7 +164,6 @@
         static func isProtocol(_ type: Swift::String, index: Lint.Source.Index, file: Syntax) -> Swift::Bool {
             let leaf = Self.leaf(type)
             if index.requirements[type] != nil || index.requirements[leaf] != nil { return true }
-            guard let file = file.as(SourceFileSyntax.self) else { return false }
             let protocols = Self.protocols(in: file)
             return protocols.contains(type) || protocols.contains(leaf)
         }
@@ -209,9 +198,8 @@
             let modifiers = Swift::Set(member.modifiers.map(\.name.text))
             if !modifiers.isDisjoint(with: ["static", "class", "override"]) { return true }
             return member.attributes.contains { element in
-                guard case .attribute(let attribute) = element else { return false }
-                let name = attribute.attributeName.trimmedDescription
-                return name == "objc" || name == "IBAction" || name == "Test" || name == "Testing.Test"
+                element.as(AttributeSyntax.self)
+                    .map { ["objc", "IBAction", "Test", "Testing.Test"].contains($0.attributeName.trimmedDescription) } == true
             }
         }
 
@@ -230,12 +218,8 @@
             return nil
         }
 
-        static func protocols(in file: SourceFileSyntax) -> Swift::Set<Swift::String> {
-            Swift::Set(
-                file.tokens(viewMode: .sourceAccurate).compactMap { token in
-                    token.parent?.as(ProtocolDeclSyntax.self).flatMap { $0.name == token ? token.text : nil }
-                }
-            )
+        static func protocols(in file: Syntax) -> Swift::Set<Swift::String> {
+            Swift::Set(Lint.Syntax.collect(ProtocolDeclSyntax.self, in: file).map(\.name.text))
         }
 
         static func conformances(_ clause: InheritanceClauseSyntax?) -> [Swift::String] {
@@ -243,7 +227,7 @@
         }
 
         static func leaf(_ type: Swift::String) -> Swift::String {
-            type.split(separator: ".").last.map(Swift::String.init) ?? type
+            type.split(separator: ".").suffix(1).joined()
         }
 
         static func getter(_ block: AccessorBlockSyntax) -> CodeBlockItemListSyntax?? {

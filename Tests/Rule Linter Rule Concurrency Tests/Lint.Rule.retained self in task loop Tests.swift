@@ -49,4 +49,19 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`retained self in task loop Tests` {
+        @Test func `the closure may be an argument, and self may be bound beside other conditions`() {
+            #expect(Self.findings("Task(operation: { [weak self] in guard let self else { return }; for await x in xs { use(x) } })") == 1)
+            #expect(Self.findings("Task { [weak self] in guard ready, let self else { return }; for await x in xs { use(x) } }") == 1)
+            #expect(Self.findings("Task { [weak self] in guard ready else { return }; for await x in xs { self?.use(x) } }") == 0)
+        }
+
+        @Test func `an if that binds self around the loop holds it as long`() {
+            #expect(Self.findings("Task { [weak self] in if let self { while true { await step() } } }") == 1)
+            #expect(Self.findings("Task { [weak self] in if let strong = self { for await x in xs { strong.use(x) } } }") == 1)
+            #expect(Self.findings("Task { [weak self] in if ready { for await x in xs { self?.use(x) } } }") == 0)
+            #expect(Self.findings("Task { [weak self] in if let self { use(self) } }") == 0)
+        }
+    }
 #endif

@@ -72,4 +72,34 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`legacy lock Tests` {
+        @Test func `a lock around nothing beside the state it should hold is a finding, however it is written`() {
+            for lock in [
+                "let lock: Mutex<Void>", "let lock: Mutex<()>", "let lock: Lock<Swift.Void>", "let lock = Mutex<Void>(())", "let lock = Mutex(())",
+                "let lock = Mutex.init(())", "let lock = Synchronization.Mutex(())",
+            ] {
+                #expect(Self.findings("final class C { \(lock)\nvar count = 0 }") == 1, "\(lock)")
+            }
+            for lock in [
+                "let lock: Mutex<Int>", "let lock: Mutex", "let lock = Mutex(0)", "let lock = Mutex<Int>(0)", "let lock = Mutex((1, 2))",
+                "let lock = Mutex(a, b)", "static let lock = Mutex(())", "let lock = make()(())", "let lock = make().init(())",
+            ] {
+                #expect(Self.findings("final class C { \(lock)\nvar count = 0 }") == 0, "\(lock)")
+            }
+        }
+
+        @Test func `state that is computed, static or constant needs no lock`() {
+            #expect(Self.findings("final class C { let lock = Mutex(())\nlet count = 0 }") == 0)
+            #expect(Self.findings("final class C { let lock = Mutex(())\nstatic var count = 0 }") == 0)
+            #expect(Self.findings("final class C { let lock = Mutex(())\nvar count: Int { 0 } }") == 0)
+            #expect(Self.findings("final class C { let lock = Mutex(())\nvar count: Int { get { 0 } } }") == 0)
+            #expect(Self.findings("final class C { let lock = Mutex(())\nvar count = 0 { didSet { log() } } }") == 1)
+        }
+
+        @Test func `a call of something other than a name is no lock`() {
+            #expect(Self.findings("let value = (first ?? second)(1)") == 0)
+            #expect(Self.findings("let value = NSLock.init()") == 1)
+        }
+    }
 #endif

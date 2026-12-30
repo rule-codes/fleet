@@ -41,17 +41,11 @@
                 inheritance: InheritanceClauseSyntax?
             ) {
                 guard isPublic(modifiers) else { return }
-                var words: [Swift::String] = []
-                var current = ""
+                var word = ""
                 for character in name.text {
-                    if character.isUppercase, !current.isEmpty {
-                        words.append(current)
-                        current = ""
-                    }
-                    current.append(character)
+                    if character.isUppercase { word = "" }
+                    word.append(character)
                 }
-                words.append(current)
-                let word = words.last ?? name.text
                 let inherited = inheritance?.inheritedTypes.map { $0.type.trimmedDescription } ?? []
                 guard !Lint.Seam.Host.compositions.contains(word),
                     !inherited.contains(where: { Lint.Seam.Host.failures.contains($0) || Lint.Seam.Host.commands.contains($0) })

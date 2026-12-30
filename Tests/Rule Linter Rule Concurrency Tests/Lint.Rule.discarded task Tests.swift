@@ -71,4 +71,21 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`discarded task Tests` {
+        @Test func `an accessor returns its task, and a file's own statement drops it`() {
+            #expect(Self.findings("var task: Task<Void, Never> { get { Task { await save() } } }") == 0)
+            #expect(Self.findings("Task { await save() }") == 1)
+            #expect(Self.findings("func f() { if ready { Task { await save() } } }") == 1)
+            #expect(Self.findings("func f() -> Void { Task { await save() } }") == 1)
+        }
+
+        @Test func `a target is found by the directory below Sources, and a file straight in Sources has none`() {
+            let source = "func f() { Task { await save() } }"
+            #expect(Self.findings(source, file: "Sources/Save.swift", files: ["Sources/main.swift": "run()"]) == 1)
+            #expect(Self.findings(source, file: "Sources/Tool/Deep/Down/Save.swift", files: ["Sources/Tool/main.swift": "run()"]) == 0)
+            #expect(Self.findings(source, file: "Sources/Tool/Save.swift", files: ["Sources/Other/main.swift": "run()"]) == 1)
+            #expect(Self.findings(source, file: "Sources/Old/Sources/Tool/Save.swift", files: ["Sources/Old/Sources/Tool/main.swift": "run()"]) == 0)
+        }
+    }
 #endif

@@ -53,8 +53,8 @@
             case "package":
                 guard let url = text(of: "url", in: node) ?? text(of: "path", in: node) else { return }
                 let isPath = text(of: "url", in: node) == nil
-                var identity = Swift::String(url.split(separator: "/").last ?? Substring(url))
-                if identity.hasSuffix(".git") { identity.removeLast(".git".count) }
+                let last = url.split(separator: "/").suffix(1).joined()
+                let identity = last.hasSuffix(".git") ? Swift::String(last.dropLast(".git".count)) : last
                 manifest.packages.append(
                     Lint.Seam.Manifest.Package(
                         identity: text(of: "name", in: node) ?? identity.lowercased(),

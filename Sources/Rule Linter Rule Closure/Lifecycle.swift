@@ -1,7 +1,7 @@
 #if Command
     internal import SwiftSyntax
 
-    internal func tier(of parameter: FunctionParameterSyntax) -> Tier {
+    internal func tier(of parameter: FunctionParameterSyntax) -> Tier? {
         let external: Swift::String? =
             parameter.firstName.tokenKind == .wildcard ? nil : parameter.firstName.text
         let internalName: Swift::String? = parameter.secondName?.text
@@ -17,6 +17,6 @@
                 return .body
             }
         }
-        return .other
+        return nil
     }
 #endif

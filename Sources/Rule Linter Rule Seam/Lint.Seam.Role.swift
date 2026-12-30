@@ -51,9 +51,8 @@
         }
 
         static func words(of name: Swift::String) -> [Swift::String] {
-            var words = name.split(whereSeparator: { $0 == "-" || $0 == "." || $0 == "_" }).map(Swift::String.init)
-            if words.first == "swift" { words.removeFirst() }
-            return words.map { $0.prefix(1).uppercased() + $0.dropFirst() }
+            let words = name.split(whereSeparator: { $0 == "-" || $0 == "." || $0 == "_" })
+            return words.dropFirst(words.first == "swift" ? 1 : 0).map { $0.prefix(1).uppercased() + $0.dropFirst() }
         }
 
         package static func instance(of manifest: Lint.Seam.Manifest) -> (code: Swift::String, product: Swift::String)? {
@@ -107,12 +106,7 @@
 
         package static func isLibrary(_ identity: Swift::String, in manifest: Lint.Seam.Manifest) -> Swift::Bool {
             if identity.hasPrefix("swift-") { return true }
-            guard let url = manifest.packages.first(where: { $0.identity == identity })?.url else { return false }
-            let parts = url.description.split(separator: "/").map(Swift::String.init)
-            guard let host = parts.firstIndex(where: { $0.hasSuffix("github.com") }), host + 1 < parts.count else {
-                return false
-            }
-            return libraries.contains(parts[host + 1].lowercased())
+            return manifest.packages.first { $0.identity == identity }?.url.flatMap(Self.owner(of:)).map(libraries.contains) == true
         }
     }
 
@@ -135,7 +129,7 @@
             guard let dot = identity.firstIndex(of: ".") else { return nil }
             let code = identity[..<dot]
             let rest = identity[identity.index(after: dot)...]
-            guard (2...3).contains(code.count), code.allSatisfy({ ("a"..."z").contains($0) }), !rest.isEmpty else {
+            guard (2...3).contains(code.count), code.allSatisfy({ $0 >= "a" && $0 <= "z" }), !rest.isEmpty else {
                 return nil
             }
             return Swift::String(code)

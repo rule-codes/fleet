@@ -46,15 +46,9 @@
         var positions: [AbsolutePosition] = []
         var pending: [Tier: [AbsolutePosition]] = [:]
         for parameter in parameters {
-            guard isClosureType(parameter.type) else { continue }
-            let current = tier(of: parameter)
-            guard current != .other else { continue }
-
-            for laterTier in Tier.allCases
-            where laterTier != .other && laterTier.rank > current.rank {
-                guard let waiting = pending[laterTier], !waiting.isEmpty else { continue }
-                positions += waiting
-                pending[laterTier] = []
+            guard isClosureType(parameter.type), let current = tier(of: parameter) else { continue }
+            for later in Tier.allCases.drop(while: { $0 != current }).dropFirst() {
+                positions += pending.removeValue(forKey: later) ?? []
             }
             pending[current, default: []].append(
                 parameter.firstName.positionAfterSkippingLeadingTrivia

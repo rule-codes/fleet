@@ -229,4 +229,35 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`configuration before content Tests`.`Edge Case` {
+        static func count(_ source: Swift::String) -> Swift::Int {
+            `Lint.Rule Tests`.`configuration before content Tests`.findings(in: source).count
+        }
+
+        @Test(arguments: ["Options!", "Options?", "@Sendable Options", "Render.Options"])
+        func `a configuration is known through what wraps it`(type: Swift::String) {
+            #expect(Self.count("func f(a: A, options: \(type), b: B) {}") == 1, "\(type)")
+        }
+
+        @Test
+        func `closures do not count as the first or last parameter`() {
+            #expect(Self.count("func f(body: () -> Void, done: () -> Void) {}") == 0)
+            #expect(Self.count("func f(body: () -> Void, options: Options, a: A) {}") == 0)
+            #expect(Self.count("func f(a: A, options: Options, body: () -> Void) {}") == 0)
+        }
+
+        @Test(arguments: ["[Int]", "Elsewhere", "Outer.Elsewhere", "Known<Int>"])
+        func `an extension of any type is judged as the type is`(type: Swift::String) {
+            let source = "struct Known<Value> {}\nstruct Other<Options: Equatable> {}\nextension \(type) { func f(a: A, options: Options, b: B) {} }"
+            #expect(Self.count(source) == 1, "\(type)")
+        }
+
+        @Test
+        func `a type's own parameter of that name stands for another role when it has another constraint`() {
+            #expect(Self.count("struct Other<Options: Equatable> {}\nextension Other { func f(a: A, options: Options, b: B) {} }") == 0)
+            #expect(Self.count("struct Outer { struct Other<Options: Equatable> {} }\nextension Outer.Other { func f(a: A, options: Options, b: B) {} }") == 0)
+            #expect(Self.count("struct Other<Options> {}\nextension Other { func f(a: A, options: Options, b: B) {} }") == 1)
+        }
+    }
 #endif

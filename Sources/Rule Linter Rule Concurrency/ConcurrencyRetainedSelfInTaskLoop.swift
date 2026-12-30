@@ -57,18 +57,13 @@
                     rebinding = rebinding ?? declaration.positionAfterSkippingLeadingTrivia
                     continue
                 }
-                if let ifExpression = Self.ifExpression(item), rebindsSelf(ifExpression.conditions),
+                if let ifExpression = item.as(ExpressionStmtSyntax.self)?.expression.as(IfExprSyntax.self), rebindsSelf(ifExpression.conditions),
                     ifExpression.body.statements.contains(where: { isLoop($0.item) })
                 {
                     found.append(ifExpression.positionAfterSkippingLeadingTrivia)
                 }
             }
             return found
-        }
-
-        private static func ifExpression(_ item: CodeBlockItemSyntax.Item) -> IfExprSyntax? {
-            if let expression = item.as(IfExprSyntax.self) { return expression }
-            return item.as(ExpressionStmtSyntax.self)?.expression.as(IfExprSyntax.self)
         }
 
         private static func rebindsSelf(_ conditions: ConditionElementListSyntax) -> Swift::Bool {

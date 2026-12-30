@@ -24,12 +24,13 @@
         if tree.statements.contains(where: { statement in
             statement.item.asProtocol((any WithAttributesSyntax).self)?.attributes.contains { element in
                 element.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "main"
-            } ?? false
+            } == true
         }) {
             return true
         }
-        guard let sources = components.lastIndex(of: "Sources"), sources + 2 < components.count else { return false }
-        let target = components[...(sources + 1)].joined(separator: "/")
+        let below = components.reversed().prefix { $0 != "Sources" }
+        guard below.count >= 2, below.count < components.count else { return false }
+        let target = components.dropLast(below.dropLast().count).joined(separator: "/")
         return index.imports.keys.contains { $0.portable.hasSuffix(target + "/main.swift") }
     }
 

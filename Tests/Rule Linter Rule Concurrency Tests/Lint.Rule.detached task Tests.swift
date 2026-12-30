@@ -42,4 +42,14 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`detached task Tests` {
+        @Test func `only Task has a detached task`() {
+            #expect(Self.findings("func f() { make().detached { await save() } }") == 0)
+            #expect(Self.findings("func f() { view.detached { save() } }") == 0)
+            #expect(Self.findings("func f() { Swift.Task.detached { await save() } }") == 1)
+            #expect(Self.findings("func f() { Task<Void, Never>.detached { await save() } }") == 1)
+            #expect(Self.findings("func f() { Other.Task.detached { await save() } }") == 0)
+        }
+    }
 #endif

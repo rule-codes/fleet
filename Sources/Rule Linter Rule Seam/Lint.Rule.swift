@@ -48,9 +48,8 @@
             observe: { source, severity in
                 Lint.Seam.observation(of: source, severity: severity, identifier: "presentation seam") { site in
                     guard site.isHost || site.target.map({ Lint.Seam.Manifest.isPresentation($0, in: site.manifest) }) == true,
-                        Lint.Seam.isStorage(site.module), !Lint.Seam.isDebug(site.entry)
+                        Lint.Seam.isStorage(site.module), !Lint.Seam.isDebug(site.entry), let holder = site.isHost ? "a host" : site.target
                     else { return nil }
-                    let holder = site.isHost ? "a host" : site.target ?? "a target"
                     return Guidance.Rule<Lint.Place>.`presentation seam`.message("`\(site.module)` is imported by \(holder).")
                 }
             }
@@ -97,15 +96,15 @@
                     let isHost = Lint.Seam.Role.isHost(manifest)
                     let isInstance = Lint.Seam.Role.instance(of: manifest) != nil
                     let definition = Guidance.Rule<Lint.Place>.`target role`
-                    return manifest.libraries.sorted().compactMap { target in
-                        guard let node = manifest.declarations[target] else { return nil }
+                    let libraries = manifest.declarations.filter { manifest.libraries.contains($0.key) }
+                    return libraries.sorted { $0.key < $1.key }.compactMap { target, node in
                         guard let role = Lint.Seam.Role.role(of: target, product: product) else {
                             return .init(
                                 node: node,
                                 message: definition.message(case: "no product name", ["target": target, "product": product])
                             )
                         }
-                        let last = role.split(separator: " ").last.map(Swift::String.init) ?? role
+                        let last = role.split(separator: " ").suffix(1).joined()
                         let values = ["target": target, "role": last]
                         if Lint.Seam.Role.retired.contains(last) {
                             let retired = ["target": target, "role": last, "product": product]
@@ -186,7 +185,7 @@
                     Lint.Seam.Manifest.targets(of: manifest).sorted().filter { $0 == "Intents" || $0.hasSuffix(" Intents") }
                         .flatMap { target in
                             (manifest.dependencies[target] ?? []).compactMap { dependency -> Lint.Seam.Manifest.Finding? in
-                                let last = dependency.name.split(separator: " ").last.map(Swift::String.init) ?? ""
+                                let last = dependency.name.split(separator: " ").suffix(1).joined()
                                 guard ["Store", "SQL", "Schema"].contains(last) else { return nil }
                                 return .init(
                                     node: dependency.node,
@@ -238,7 +237,7 @@
                         !site.manifest.executables.contains(target), !site.manifest.libraries.contains(site.module),
                         !Lint.Seam.isModelEnvironment(source.index)
                     else { return nil }
-                    let role = target.split(separator: " ").last.map(Swift::String.init) ?? target
+                    let role = target.split(separator: " ").suffix(1).joined()
                     guard !["Dependency", "Feature", "App", "Server"].contains(role) else { return nil }
                     return Guidance.Rule<Lint.Place>.`dependencies import`.message(
                         here: "`\(target)` imports `\(site.module)`; take what it needs as a parameter."
@@ -256,11 +255,11 @@
                     guard Lint.Seam.Role.isHost(manifest), let name = manifest.name else { return [] }
                     let definition = Guidance.Rule<Lint.Place>.`host repository`
                     var findings: [Lint.Seam.Manifest.Finding] = manifest.packages.compactMap { package in
-                        let last = package.identity.split(separator: "-").last.map(Swift::String.init) ?? ""
+                        let last = package.identity.split(separator: "-").suffix(1).joined()
                         let owner = package.url.flatMap(Lint.Seam.Role.owner(of:))
-                        let library = owner.map { Lint.Seam.Role.libraries.contains($0) } ?? false
+                        let library = owner.map(Lint.Seam.Role.libraries.contains) == true
                         let leaf = !library && package.identity.contains("-") && Lint.Seam.Role.leaves.contains(last)
-                        let outside = package.path == nil && !(owner.map { Lint.Seam.Role.products.contains($0) } ?? false)
+                        let outside = package.path == nil && owner.map(Lint.Seam.Role.products.contains) != true
                         guard leaf || outside else { return nil }
                         return .init(
                             node: package.node,
@@ -292,7 +291,7 @@
                     let own = Lint.Seam.Role.instance(of: manifest)
                     return manifest.packages.compactMap { package in
                         guard let code = Lint.Seam.Role.code(of: package.identity),
-                            own.map({ "\($0.code).\($0.product)" != package.identity }) ?? true
+                            own.map({ "\($0.code).\($0.product)" }) != package.identity
                         else { return nil }
                         return .init(
                             node: package.node,

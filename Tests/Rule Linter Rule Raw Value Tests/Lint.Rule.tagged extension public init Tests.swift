@@ -58,13 +58,11 @@
 
         @Test
         func `extension on Tagged generic specialization with public init is flagged`() {
-            // swiftlint:disable no_tag_suffix_phantom
             let source = """
                 extension Tagged<UserTag, String> {
                     public init(_ s: String) { fatalError() }
                 }
                 """
-            // swiftlint:enable no_tag_suffix_phantom
             let findings = `Lint.Rule Tests`.`tagged extension public init Tests`.findings(in: source)
             #expect(findings.count == 1)
         }
@@ -327,6 +325,15 @@
                 types: ["SomeConsumerType"]
             )
             #expect(findings.count == 1)
+        }
+    }
+
+    extension `Lint.Rule Tests`.`tagged extension public init Tests`.`Edge Case` {
+        @Test
+        func `only Tagged itself is meant, and another modifier leaves the extension's access`() {
+            #expect(`Lint.Rule Tests`.`tagged extension public init Tests`.findings(in: "extension [Tagged] { public init(a: Int) {} }").isEmpty)
+            #expect(`Lint.Rule Tests`.`tagged extension public init Tests`.findings(in: "public extension Tagged { nonisolated init(a: Int) {} }").count == 1)
+            #expect(`Lint.Rule Tests`.`tagged extension public init Tests`.findings(in: "extension Tagged { nonisolated init(a: Int) {} }").isEmpty)
         }
     }
 #endif

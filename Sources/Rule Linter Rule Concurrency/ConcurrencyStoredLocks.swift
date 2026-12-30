@@ -47,17 +47,15 @@
         private static func boxes(_ binding: PatternBindingSyntax, _ parameters: [Swift::String]) -> Swift::Bool {
             guard let kind = `Concurrency Lock Kind`(binding: binding), kind != .other, kind != .dispatch else { return false }
             if let type = binding.typeAnnotation?.type {
-                return concurrencyGenericArguments(type).contains { argument in
-                    concurrencyTypePath(argument).map { $0.count == 1 && parameters.contains($0[0]) } ?? false
-                }
+                return holds(concurrencyGenericArguments(type), parameters)
             }
-            guard let call = binding.initializer?.value.as(FunctionCallExprSyntax.self),
-                let generic = call.calledExpression.as(GenericSpecializationExprSyntax.self)
-            else { return false }
-            return generic.genericArgumentClause.arguments.contains { argument in
-                guard case .type(let type) = argument.argument else { return false }
-                return concurrencyTypePath(type).map { $0.count == 1 && parameters.contains($0[0]) } ?? false
-            }
+            let call = binding.initializer?.value.as(FunctionCallExprSyntax.self)
+            let generic = call?.calledExpression.as(GenericSpecializationExprSyntax.self)
+            return holds(concurrencyTypes(in: generic?.genericArgumentClause), parameters)
+        }
+
+        private static func holds(_ types: [TypeSyntax], _ parameters: [Swift::String]) -> Swift::Bool {
+            types.contains { type in parameters.contains { concurrencyTypePath(type) == [$0] } }
         }
     }
 #endif

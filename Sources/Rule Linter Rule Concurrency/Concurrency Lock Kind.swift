@@ -94,7 +94,7 @@
     internal func concurrencyTypePath(_ type: TypeSyntax) -> [Swift::String]? {
         if let identifier = type.as(IdentifierTypeSyntax.self) { return [identifier.name.text] }
         if let member = type.as(MemberTypeSyntax.self) {
-            return (concurrencyTypePath(member.baseType) ?? []) + [member.name.text]
+            return concurrencyTypePath(member.baseType).map { $0 + [member.name.text] }
         }
         return nil
     }
@@ -116,9 +116,9 @@
     internal func concurrencyCalleePath(_ call: FunctionCallExprSyntax) -> [Swift::String]? {
         var callee = call.calledExpression
         if let generic = callee.as(GenericSpecializationExprSyntax.self) { callee = generic.expression }
-        guard var path = concurrencyExpressionPath(callee) else { return nil }
-        if path.last == "init" { path.removeLast() }
-        return path
+        return concurrencyExpressionPath(callee).map { path in
+            path.last == "init" ? Swift::Array(path.dropLast()) : path
+        }
     }
 
     internal func concurrencyExpressionPath(_ expression: ExprSyntax) -> [Swift::String]? {
@@ -155,15 +155,20 @@
     }
 
     internal func concurrencyIsKept(_ declaration: VariableDeclSyntax) -> Swift::Bool {
-        guard let parent = declaration.parent else { return false }
-        if parent.is(MemberBlockItemSyntax.self) { return true }
-        var item = parent.as(CodeBlockItemSyntax.self)
-        while let current = item {
-            guard let above = current.parent?.parent else { return false }
-            if above.is(SourceFileSyntax.self) { return true }
-            guard above.is(IfConfigClauseSyntax.self) else { return false }
-            item = above.parent?.parent?.parent?.as(CodeBlockItemSyntax.self)
+        concurrencyIsKept(below: Syntax(declaration))
+    }
+
+    private func concurrencyIsKept(below node: Syntax) -> Swift::Bool {
+        guard let parent = node.parent else { return node.is(SourceFileSyntax.self) }
+        switch parent.kind {
+        case .memberBlockItem:
+            return true
+
+        case .codeBlockItem, .codeBlockItemList, .ifConfigClause, .ifConfigClauseList, .ifConfigDecl, .sourceFile:
+            return concurrencyIsKept(below: parent)
+
+        default:
+            return false
         }
-        return false
     }
 #endif

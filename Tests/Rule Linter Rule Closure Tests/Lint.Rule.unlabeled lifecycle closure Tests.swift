@@ -168,4 +168,28 @@
             #expect(Self.lines(of: member) == [2, 4])
         }
     }
+
+    extension `Lint.Rule Tests`.`unlabeled lifecycle closure Tests`.`Edge Case` {
+        static func count(_ source: Swift::String) -> Swift::Int {
+            `Lint.Rule Tests`.`unlabeled lifecycle closure Tests`.findings(in: source).count
+        }
+
+        @Test
+        func `a member that a protocol asks for takes its labels from the protocol, which is itself judged`() {
+            let asked = "protocol P { static func f(_ a: () -> Void, _ b: () -> Void) }\n"
+            #expect(Self.count(asked) == 1)
+            #expect(Self.count(asked + "class C: P { class func f(_ a: () -> Void, _ b: () -> Void) {} }") == 1)
+            #expect(Self.count(asked + "struct C: P { static func f(_ a: () -> Void, _ b: () -> Void) {} }") == 1)
+            #expect(Self.count(asked + "struct C: P { func f(_ a: () -> Void, _ b: () -> Void) {} }") == 2)
+            #expect(Self.count(asked + "struct C: P { static func f(_ a: () -> Int, _ b: () -> Void) {} }") == 2)
+            #expect(Self.count(asked + "struct C { static func f(_ a: () -> Void, _ b: () -> Void) {} }") == 2)
+            #expect(Self.count(asked + "extension Outer.P { static func f(_ a: () -> Void, _ b: () -> Void) {} }") == 1)
+        }
+
+        @Test
+        func `parentheses and attributes around a closure type do not make another requirement`() {
+            let asked = "protocol P { func f(_ a: (() -> Void), _ b: @escaping () -> Void) }\n"
+            #expect(Self.count(asked + "struct C: P { func f(_ a: () -> Void, _ b: () -> Void) {} }") == 1)
+        }
+    }
 #endif

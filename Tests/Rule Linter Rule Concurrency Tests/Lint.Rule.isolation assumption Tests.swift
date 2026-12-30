@@ -66,4 +66,12 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`isolation assumption Tests` {
+        @Test func `the call counts with and without a receiver`() {
+            #expect(Self.findings("extension MainActor { static func f() { assumeIsolated { } } }").count == 1)
+            #expect(Self.findings("func f() { MainActor.assumeIsolated { } }").count == 1)
+            #expect(Self.findings("func f() { make()() }").count == 0)
+        }
+    }
 #endif

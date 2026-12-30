@@ -319,7 +319,7 @@
     extension `Lint.Rule.Seam Tests`.Integration {
         @Test(arguments: [
             Lint.Rule.`core seam`, .`sql seam`, .`presentation seam`, .`server seam`, .`store connection seam`, .`target role`,
-            .`host boundary`, .`product edge`, .`dependencies import`,
+            .`host boundary`, .`product edge`, .`dependencies import`, .`intents store`, .`leaf root`, .`host repository`, .`instance dependency`,
         ])
         func `controls fire and stay quiet`(rule: Lint.Rule) {
             let outcomes = rule.outcomes()
@@ -422,6 +422,234 @@
             }
             let parsed = Lint.Source.parsed(from: source, file: "Sources/Dossier Store/Install.swift", index: index)
             #expect(Lint.Rule.`store connection seam`.observe(parsed, .warning).findings.isEmpty)
+        }
+    }
+
+    extension `Lint.Rule.Seam Tests`.`Edge Case` {
+        static func messages(_ rule: Lint.Rule, _ manifest: Swift::String) -> [Swift::String] {
+            `Lint.Rule.Seam Tests`.findings(rule, manifest: manifest, files: [:]).map(\.message)
+        }
+
+        static func connections(_ source: Swift::String) -> Swift::Int {
+            `Lint.Rule.Seam Tests`.Unit.connection(source).count
+        }
+
+        @Test
+        func `a function that makes its own type from a database is the adapter, in every kind of type`() {
+            let make = "public static func sqlite(_ database: SQLite.Database) -> Desk { make() }"
+            for owner in ["public struct Desk", "public enum Desk", "public final class Desk", "public actor Desk"] {
+                #expect(Self.connections("\(owner) { \(make) }") == 0, "\(owner)")
+            }
+            #expect(Self.connections("public struct Table { \(make) }") == 1)
+            #expect(Self.connections("public static func read(_ database: SQLite.Database) -> Desk { make() }") == 1)
+            #expect(Self.connections("extension Desk { public static func read(_ database: SQLite.Database) throws -> Desk { make() } }") == 1)
+        }
+
+        @Test
+        func `a type under a host is judged by the last word of its name`() {
+            func found(_ source: Swift::String, file: Swift::String = "Sources/Acme Host/Main.swift") -> [Swift::String] {
+                Lint.Rule.`host boundary`.observe(Lint.Source.parsed(from: source, file: Lint.Source.Name(file)), .warning).findings.map(\.identifier)
+            }
+            #expect(found("public struct AcmeHost {}").isEmpty)
+            #expect(found("public struct Host {}").isEmpty)
+            #expect(found("public struct HostTable {}").count == 1)
+            #expect(found("public struct host {}").count == 1)
+            #expect(found("struct Table {}").isEmpty)
+            #expect(found("public struct Broken: Swift.Error {}").isEmpty)
+            #expect(found("public struct Table {}", file: "Tests/Acme Host Tests/Main.swift").isEmpty)
+            #expect(found("public struct Table {}", file: "Sources/Acme/Main.swift").isEmpty)
+            #expect(found("public struct Table {}", file: "Main.swift").isEmpty)
+        }
+
+        @Test
+        func `a manifest that does not parse, or whose targets nobody can name, is unmeasured`() {
+            for manifest in [#"let package = Package(name: "x", targets: ["#, #"let package = Package(name: "x", targets: [.target(name: names.first)])"#] {
+                for rule in [Lint.Rule.`target role`, .`core seam`] {
+                    let observation = `Lint.Rule.Seam Tests`.observation(rule, manifest: manifest, files: [:])
+                    #expect(observation.coverage != .measured, "\(manifest)")
+                    #expect(observation.findings.isEmpty)
+                }
+            }
+            let elsewhere = Lint.Rule.`target role`.observe(Lint.Source.parsed(from: "let a = 1", file: "Sources/A/A.swift"), .warning)
+            #expect(elsewhere.applicability == .inapplicable)
+        }
+
+        @Test
+        func `a manifest without a name has no product and no core`() {
+            let manifest = #"let package = Package(name: names.first, targets: [.target(name: "Dossier")])"#
+            #expect(Self.messages(.`target role`, manifest).isEmpty)
+            #expect(!Lint.Seam.Manifest.isCore("Dossier", in: `Lint.Rule.Seam Tests`.Unit.manifest(manifest)))
+            #expect(Self.messages(.`target role`, #"let package = Package(name: "swift", targets: [.target(name: "Dossier")])"#).isEmpty)
+        }
+
+        @Test
+        func `an instance's product carries its code, written out where it is a word`() {
+            func product(_ name: Swift::String) -> Swift::String? {
+                let source = #"let package = Package(name: "\#(name)", dependencies: [.package(url: "https://github.com/acme/books", branch: "main")])"#
+                return Lint.Seam.Role.product(of: `Lint.Rule.Seam Tests`.Unit.manifest(source))
+            }
+            #expect(product("nl.books") == "NL Books")
+            #expect(product("acme.books") == "Acme Books")
+            #expect(product(".books") == "Books")
+            #expect(product("nl.other") == "Nl Other")
+        }
+
+        @Test
+        func `an instance and a leaf hold only the roles that are theirs`() {
+            let books = #"""
+                let package = Package(name: "nl.books", dependencies: [.package(url: "https://github.com/acme/books", branch: "main")],
+                    targets: [.target(name: "NL Books"), .target(name: "NL Books Store"), .target(name: "NL Books Tale")])
+                """#
+            #expect(Self.messages(.`target role`, books).count == 1)
+            #expect(Self.messages(.`target role`, books).first?.contains("NL Books Store") == true)
+            let named = #"let package = Package(name: "books", targets: [.target(name: "Bookshelf"), .target(name: "Other Books"), .target(name: "Books Words")])"#
+            #expect(Self.messages(.`target role`, named).count == 2)
+        }
+
+        @Test
+        func `the layers of a package are read from the dependencies between its own targets`() {
+            func layers(_ source: Swift::String) -> [Swift::String] {
+                Lint.Seam.Manifest.layers(`Lint.Rule.Seam Tests`.Unit.manifest(source)).map(\.message)
+            }
+            let found = layers(
+                #"""
+                let package = Package(name: "dossier", products: [.executable(name: "ghost", targets: ["Dossier Ghost"])], targets: [
+                    .target(name: "Dossier Feature", dependencies: ["Dossier Store", "Dossier Words", "Elsewhere"]),
+                    .target(name: "Dossier Store"), .target(name: "Dossier Words"), .target(name: "Other", dependencies: ["Dossier Store"]),
+                ])
+                """#
+            )
+            #expect(found.count == 1)
+            #expect(found.first?.contains("Dossier Store") == true)
+            #expect(layers(#"let package = Package(name: names.first, targets: [.target(name: "A Feature", dependencies: ["A Store"])])"#).isEmpty)
+        }
+
+        @Test
+        func `what a manifest computes in a dependency or a product is left out`() {
+            let manifest = `Lint.Rule.Seam Tests`.Unit.manifest(
+                #"""
+                let package = Package(name: "dossier", products: [.executable(name: "a", targets: names), .executable(name: "b", targets: ["B"])],
+                    dependencies: [.package(url: urls.first, branch: "main"), .package(url: "https://github.com/acme/lector.git", branch: "main")],
+                    targets: [.target(name: "Dossier", dependencies: [.product(name: names.first, package: "x"), "Words", names.first])])
+                """#
+            )
+            #expect(manifest.packages.map(\.identity) == ["lector"])
+            #expect(manifest.dependencies["Dossier"]?.map(\.name) == ["Words"])
+            #expect(manifest.executables == ["B"])
+        }
+
+        @Test
+        func `another product is used through its primary target, a library through any`() {
+            func edges(_ url: Swift::String, _ name: Swift::String, package: Swift::String) -> Swift::Int {
+                Self.messages(
+                    .`product edge`,
+                    #"""
+                    let package = Package(name: "dossier", products: [.executable(name: "ghost", targets: ["Ghost"])],
+                        dependencies: [.package(url: "\#(url)", branch: "main")],
+                        targets: [.target(name: "Dossier", dependencies: [.product(name: "\#(name)", package: "\#(package)")])])
+                    """#
+                ).count
+            }
+            #expect(edges("https://github.com/acme/lector", "Lector", package: "lector") == 0)
+            #expect(edges("https://github.com/acme/lector", "Lector API", package: "lector") == 0)
+            #expect(edges("https://github.com/acme/lector", "Lector Store", package: "lector") == 1)
+            #expect(edges("https://github.com/acme/lector", "Unrelated", package: "lector") == 1)
+            #expect(edges("https://github.com/rule-codes/lector", "Lector Store", package: "lector") == 0)
+            #expect(edges("https://github.com/Rule-Codes/lector", "Lector Store", package: "lector") == 0)
+            #expect(edges("https://example.com/rule-codes/lector", "Lector Store", package: "lector") == 1)
+            #expect(edges("https://github.com/acme/other", "Lector Store", package: "lector") == 1)
+            #expect(edges("https://github.com/acme/swift-lector", "Anything", package: "swift-lector") == 0)
+        }
+
+        @Test
+        func `a dependency's owner is the account on GitHub, whatever the address looks like`() {
+            func owner(_ url: Swift::String) -> Swift::String? {
+                `Lint.Rule.Seam Tests`.Unit.manifest(#"let package = Package(name: "x", dependencies: [.package(url: "\#(url)", branch: "main")])"#)
+                    .packages.first?.url.flatMap(Lint.Seam.Role.owner(of:))
+            }
+            #expect(owner("https://github.com/Acme/books") == "acme")
+            #expect(owner("https://github.com/") == nil)
+            #expect(owner("https://example.com/acme/books") == nil)
+        }
+
+        @Test
+        func `a code of an instance has two or three small letters before the first full stop`() {
+            #expect(Lint.Seam.Role.code(of: "nl.books") == "nl")
+            #expect(Lint.Seam.Role.code(of: "azo.books") == "azo")
+            for identity in ["books", "n.books", "aruba.books", "NL.books", "n1.books", "nl.", ".books"] {
+                #expect(Lint.Seam.Role.code(of: identity) == nil, "\(identity)")
+            }
+        }
+
+        @Test
+        func `a target opens with the whole name of its product`() {
+            #expect(Lint.Seam.Role.role(of: "Books Store", product: "Books") == "Store")
+            #expect(Lint.Seam.Role.role(of: "books", product: "Books")?.isEmpty == true)
+            #expect(Lint.Seam.Role.role(of: "Bookshelf", product: "Book") == nil)
+            #expect(Lint.Seam.Role.role(of: "Shelf", product: "Book") == nil)
+        }
+
+        @Test
+        func `a leaf names its root by path, whatever the root's spelling`() {
+            func found(_ name: Swift::String, _ url: Swift::String, file: Lint.Source.Name = "leaf/Package.swift") -> Swift::Int {
+                let source = #"let package = Package(name: "\#(name)", dependencies: [.package(url: "\#(url)", branch: "main")])"#
+                return Lint.Rule.`leaf root`.observe(Lint.Source.parsed(from: source, file: file), .warning).findings.count
+            }
+            #expect(found("acme-books-server", "https://github.com/acme/acme-books") == 1)
+            #expect(found("acme-books-server", "https://github.com/acme/acme.books") == 1)
+            #expect(found("acme-books-server", "https://github.com/acme/other") == 0)
+            #expect(found("acme-books", "https://github.com/acme/acme") == 0)
+            #expect(found("server", "https://github.com/acme/acme") == 0)
+            #expect(found("acme-books-server", "https://github.com/acme/acme-books", file: "Package.swift") == 0)
+        }
+
+        @Test
+        func `an instance of another product is a dependency only a host has`() {
+            func found(_ name: Swift::String, _ identity: Swift::String) -> [Swift::String] {
+                Self.messages(
+                    .`instance dependency`,
+                    #"""
+                    let package = Package(name: "\#(name)", dependencies: [
+                        .package(url: "https://github.com/acme/books", branch: "main"), .package(url: "https://github.com/acme/\#(identity)", branch: "main"),
+                    ])
+                    """#
+                )
+            }
+            #expect(found("shelf", "nl.books").count == 1)
+            #expect(found("shelf", "nl.books").first?.contains("`shelf` depends on the instance `nl.books`") == true)
+            #expect(found("nl.books", "nl.books").isEmpty)
+            #expect(found("nl.books", "be.books").count == 1)
+            #expect(found("acme-host", "nl.books").isEmpty)
+            #expect(found("shelf", "lector").isEmpty)
+        }
+
+        @Test
+        func `a host needs an executable and tests, and depends on roots and libraries`() {
+            func found(_ dependencies: Swift::String, _ targets: Swift::String) -> Swift::Int {
+                Self.messages(.`host repository`, #"let package = Package(name: "acme-host", dependencies: [\#(dependencies)], targets: [\#(targets)])"#).count
+            }
+            let whole = #".executableTarget(name: "Acme Host"), .testTarget(name: "Acme Host Tests")"#
+            #expect(found("", whole) == 0)
+            #expect(found("", #".executableTarget(name: "Acme Host")"#) == 1)
+            #expect(found("", #".testTarget(name: "Acme Host Tests")"#) == 1)
+            #expect(found(#".package(path: "../books")"#, whole) == 0)
+            #expect(found(#".package(path: "../books-server")"#, whole) == 1)
+            #expect(found(#".package(url: "https://github.com/coenttb/books-server", branch: "main")"#, whole) == 1)
+            #expect(found(#".package(url: "https://github.com/rule-codes/http-server", branch: "main")"#, whole) == 0)
+            #expect(found(#".package(url: "https://github.com/acme/books", branch: "main")"#, whole) == 1)
+        }
+
+        @Test
+        func `an intents target reaches the store through a contract`() {
+            func found(_ target: Swift::String) -> Swift::Int {
+                Self.messages(
+                    .`intents store`,
+                    #"let package = Package(name: "books", targets: [.target(name: "\#(target)", dependencies: ["Books Store", "Schema", "Books"])])"#
+                ).count
+            }
+            #expect(found("Books Intents") == 2)
+            #expect(found("Intents") == 2)
+            #expect(found("Books Feature") == 0)
         }
     }
 #endif

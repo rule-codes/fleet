@@ -53,20 +53,13 @@
         }
 
         private static func escapes(in closure: ClosureExprSyntax) -> [AbsolutePosition] {
-            let parameter: Swift::String
-            if let signature = closure.signature?.parameterClause {
-                switch signature {
-                case .simpleInput(let list):
-                    guard let first = list.first else { return [] }
-                    parameter = first.name.text
-
-                case .parameterClause(let clause):
-                    guard let first = clause.parameters.first else { return [] }
-                    parameter = (first.secondName ?? first.firstName).text
+            let named: Swift::String? =
+                switch closure.signature?.parameterClause {
+                case .simpleInput(let list): list.first?.name.text
+                case .parameterClause(let clause): clause.parameters.first.map { ($0.secondName ?? $0.firstName).text }
+                case nil: "$0"
                 }
-            } else {
-                parameter = "$0"
-            }
+            guard let parameter = named else { return [] }
             var aliases: Swift::Set<Swift::String> = [parameter]
             var found: [AbsolutePosition] = []
             let statements = closure.statements
@@ -114,9 +107,6 @@
         }
 
         private static func assignedName(_ item: CodeBlockItemSyntax.Item) -> Swift::String? {
-            if let infix = item.as(InfixOperatorExprSyntax.self), infix.operator.is(AssignmentExprSyntax.self) {
-                return infix.leftOperand.as(DeclReferenceExprSyntax.self)?.baseName.text
-            }
             guard let assignment = concurrencyAssignment(item.as(SequenceExprSyntax.self)) else { return nil }
             return assignment.target.as(DeclReferenceExprSyntax.self)?.baseName.text
         }

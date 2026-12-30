@@ -66,7 +66,7 @@
                     !declaration.modifiers.contains { $0.name.tokenKind == .keyword(.static) || $0.name.tokenKind == .keyword(.class) }
                 }
                 .flatMap { declaration in declaration.bindings.map { (declaration, $0) } }
-            let stored = bindings.filter { _, binding in Self.isStored(binding) }
+            let stored = bindings.filter { _, binding in concurrencyIsStored(binding) }
             let voidLocks = stored.filter { _, binding in Self.isVoidLock(binding) }
             let hasVar = stored.contains { declaration, binding in
                 declaration.bindingSpecifier.tokenKind == .keyword(.var) && !Self.isVoidLock(binding)
@@ -89,17 +89,9 @@
             return findings
         }
 
-        private static func isStored(_ binding: PatternBindingSyntax) -> Swift::Bool {
-            guard let accessors = binding.accessorBlock?.accessors else { return true }
-            guard case .accessors(let list) = accessors else { return false }
-            return list.allSatisfy { accessor in
-                ["willSet", "didSet"].contains(accessor.accessorSpecifier.text)
-            }
-        }
-
         private static func isVoidLock(_ binding: PatternBindingSyntax) -> Swift::Bool {
             if let type = binding.typeAnnotation?.type, let leaf = concurrencyLeafName(type), ["Mutex", "Lock"].contains(leaf) {
-                return concurrencyGenericArguments(type).first.map(Self.isVoid) ?? false
+                return concurrencyGenericArguments(type).first.map(Self.isVoid) == true
             }
             guard let call = binding.initializer?.value.as(FunctionCallExprSyntax.self),
                 let name = calleeName(call), ["Mutex", "Lock"].contains(name)

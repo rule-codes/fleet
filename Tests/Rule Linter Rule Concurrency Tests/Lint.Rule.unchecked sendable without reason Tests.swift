@@ -72,4 +72,36 @@
             #expect(Self.findings("// SAFETY: unrelated.\n\nextension Box: @unchecked Sendable {}").count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`unchecked sendable without reason Tests` {
+        static func cases(_ source: Swift::String) -> [Swift::Bool] {
+            ConcurrencyUncheckedSendable(in: Parser.parse(source: source)).conformances.map(\.immutable)
+        }
+
+        @Test func `a type is immutable when it stores nothing that changes`() {
+            #expect(Self.cases("struct S: @unchecked Sendable { let a = 1 }") == [true])
+            #expect(Self.cases("struct S: @unchecked Sendable { static var b = 1\nlet a = 1 }") == [true])
+            #expect(Self.cases("struct S: @unchecked Sendable { let a = 1\nvar c: Int { a } }") == [true])
+            #expect(Self.cases("struct S: @unchecked Sendable { let a = 1\nvar c: Int { get { a } } }") == [true])
+            #expect(Self.cases("struct S: @unchecked Sendable { var c = 1 { didSet {} } }") == [false])
+            #expect(Self.cases("struct S: @unchecked Sendable { var c = 1 }") == [false])
+            #expect(Self.cases("class S: @unchecked Sendable { let a = 1 }") == [false])
+            #expect(Self.cases("final class S: @unchecked Sendable { let a = 1 }") == [true])
+        }
+
+        @Test func `conformances come in the order of the file, an extension's too`() {
+            #expect(Self.cases("extension A: @unchecked Sendable {}\nstruct A { let a = 1 }\nstruct B: @unchecked Sendable { var b = 1 }") == [true, false])
+            #expect(Self.cases("extension [Int]: @unchecked Sendable {}") == [false])
+        }
+
+        @Test func `the reason stands above the declaration, through comments and attributes`() {
+            let type = "final class C: @unchecked Sendable { var n = 0 }"
+            #expect(Self.findings("// SAFETY: one lock.\n\(type)").count == 0)
+            #expect(Self.findings("// SAFETY: one lock.\r\n\(type)").count == 0)
+            #expect(Self.findings("  // SAFETY: one lock.\n\t// Second line.\n@frozen\n\(type)").count == 0)
+            #expect(Self.findings("// SAFETY: one lock.\n\n\(type)").count == 1)
+            #expect(Self.findings("// One lock.\n\(type)").count == 1)
+            #expect(Self.findings("\(type)\n// SAFETY: one lock.").count == 1)
+        }
+    }
 #endif

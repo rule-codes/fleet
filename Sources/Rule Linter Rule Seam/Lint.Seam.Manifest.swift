@@ -60,9 +60,8 @@
             guard manifest.libraries.contains(target), !manifest.executables.contains(target) else { return false }
             let all = targets(of: manifest)
             if all.contains(target + " SQL") || all.contains(target + " Store") { return true }
-            guard var own = manifest.name?.lowercased() else { return false }
-            if own.hasPrefix("swift-") { own.removeFirst("swift-".count) }
-            return target.lowercased() == own
+            guard let name = manifest.name?.lowercased() else { return false }
+            return target.lowercased() == (name.hasPrefix("swift-") ? Swift::String(name.dropFirst("swift-".count)) : name)
         }
 
         package static func isPresentation(_ target: Swift::String, in manifest: Lint.Seam.Manifest) -> Swift::Bool {

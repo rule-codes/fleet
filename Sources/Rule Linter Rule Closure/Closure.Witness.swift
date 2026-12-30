@@ -26,7 +26,7 @@
             guard let signature = Self.signature(node), let owner = Lint.Source.Index.owner(of: node),
                 node.parent?.parent?.parent?.parent?.is(ProtocolDeclSyntax.self) != true
             else { return false }
-            let leaf = owner.split(separator: ".").last.map { Swift::String($0) } ?? owner
+            let leaf = owner.split(separator: ".").suffix(1).joined()
             return index.protocols(reachableFrom: owner).union([leaf]).contains { name in
                 requirements[name]?.contains(signature) == true
             }

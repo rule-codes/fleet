@@ -16,6 +16,7 @@
                             declaration: Syntax(node),
                             modifiers: node.modifiers,
                             attributes: node.attributes,
+                            type: node.signature.returnClause?.type,
                             body: node.body?.statements,
                             isProperty: false
                         )
@@ -34,6 +35,7 @@
                                 declaration: Syntax(node),
                                 modifiers: node.modifiers,
                                 attributes: node.attributes,
+                                type: binding.typeAnnotation?.type,
                                 body: getter,
                                 isProperty: true
                             )

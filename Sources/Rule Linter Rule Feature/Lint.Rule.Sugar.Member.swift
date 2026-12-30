@@ -11,6 +11,7 @@
             let declaration: Syntax
             let modifiers: DeclModifierListSyntax
             let attributes: AttributeListSyntax
+            let type: TypeSyntax?
             let body: CodeBlockItemListSyntax?
             let isProperty: Swift::Bool
         }

@@ -108,8 +108,9 @@
                     included; an associated type that the compiler infers from a member; a member that a protocol \
                     of a library other than the standard library and the fleet's packages asks for; memory \
                     written through an unsafe pointer or cast; \
-                    code that a macro writes; the branches of #if that this platform does not compile; and code of \
-                    the tests. Two places that get one digest have no reason that counts, and the output says so. A \
+                    code that a macro writes; the branches of #if that this platform does not compile; the memory \
+                    size, stride or alignment of a type (MemoryLayout), which changes with its stored properties; \
+                    and code of the tests. Two places that get one digest have no reason that counts, and the output says so. A \
                     reason whose place the tool itself shows to be safe is not needed, and the output says that too.
 
                     A function below that cannot trap, or whose every place has a \

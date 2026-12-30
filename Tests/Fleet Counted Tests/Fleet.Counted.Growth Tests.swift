@@ -34,7 +34,7 @@
 
         @Test
         func `a collection or string parameter is sized at n, 2n and 4n elements`() throws {
-            let growth = Dictionary(uniqueKeysWithValues: Self.plan.growth.map { ($0.declaration, $0) })
+            let growth = Dictionary(uniqueKeysWithValues: Self.plan.growth.filter { $0.input == nil }.map { ($0.declaration, $0) })
             let n = Fleet.Counted.Growth.size
             let shelf = try #require(growth["Kit.Shelf.init(_:)"])
             #expect(shelf.sizes.map(\.size) == [n, 2 * n, 4 * n])
@@ -54,7 +54,7 @@
 
         @Test
         func `a set and a dictionary key are made from distinct numbers`() throws {
-            let growth = Dictionary(uniqueKeysWithValues: Self.plan.growth.map { ($0.declaration, $0) })
+            let growth = Dictionary(uniqueKeysWithValues: Self.plan.growth.filter { $0.input == nil }.map { ($0.declaration, $0) })
             let names = Dictionary(uniqueKeysWithValues: Self.plan.values.map { ($0.name, $0.expression) })
             let tally = try #require(growth["Kit.Shelf.tally(_:)"])
             let set = try #require(tally.sizes[1].uses.compactMap { names[$0] }.last)
@@ -72,6 +72,43 @@
             let measured = Swift.Set(Self.plan.growth.map(\.declaration))
             #expect(!measured.contains("Kit.Shelf.unique(_:)"))
             #expect(!measured.contains("Kit.Shelf.bytes(_:)"))
+        }
+
+        @Test
+        func `a call with two sized parameters is also sized one at a time`() throws {
+            let source = """
+                public enum Text {
+                    public static func joined(_ parts: [String], separator: String) -> String { "" }
+                    public static func count(_ parts: [String]) -> Int { 0 }
+                }
+                """
+            let plan = Fleet.Counted.plan(Fleet.Counted.declarations(in: source))
+            let names = Dictionary(uniqueKeysWithValues: plan.values.map { ($0.name, $0.expression) })
+            let joined = plan.growth.filter { $0.declaration == "Text.joined(_:separator:)" }
+            #expect(joined.map(\.input) == [nil, 0, 1])
+            #expect(joined.map(\.inputs) == [2, 2, 2])
+            #expect(Set(joined.map(\.test)).count == 3)
+            let n = Fleet.Counted.Growth.size
+            let large = try joined.map { try #require($0.sizes.last).uses.compactMap { names[$0] }.filter { $0.contains("count: \(4 * n))") }.count }
+            #expect(large == [2, 1, 1])
+            #expect(plan.growth.filter { $0.declaration == "Text.count(_:)" }.map(\.input) == [nil])
+        }
+
+        @Test
+        func `linear in each size but not in both is told apart from quadratic`() throws {
+            typealias Grown = Fleet.Counted.Outcome.Grown
+            func grown(_ small: Int, _ large: Int) -> Grown {
+                .init([.init(size: 1024, calls: 1, bytes: small), .init(size: 2048, calls: 1, bytes: large)])
+            }
+            let together = grown(1_000_000, 4_000_000)
+            let joined = try #require(Grown.judged(together: together, alone: [grown(1_000_000, 2_000_000), grown(1_000_000, 2_000_000)], of: 2))
+            #expect(!joined.large.isPastLinear(from: joined.small))
+            #expect(joined.product?.large.bytes == 4_000_000)
+            let squared = try #require(Grown.judged(together: together, alone: [grown(1_000_000, 4_000_000), grown(1_000_000, 2_000_000)], of: 2))
+            #expect(squared.large.isPastLinear(from: squared.small))
+            #expect(squared.product == nil)
+            let unmeasured = try #require(Grown.judged(together: together, alone: [grown(1_000_000, 2_000_000)], of: 2))
+            #expect(unmeasured.large.bytes == 4_000_000)
         }
 
         @Test

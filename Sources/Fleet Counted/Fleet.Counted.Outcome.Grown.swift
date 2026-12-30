@@ -20,6 +20,19 @@
             return (small: amounts[1], large: amounts[2])
         }
 
+        package static func judged(
+            together: Self,
+            alone: [Self],
+            of inputs: Swift.Int
+        ) -> (small: Amounts, large: Amounts, product: (small: Amounts, large: Amounts)?)? {
+            guard let joint = together.pair else { return nil }
+            let single = alone.compactMap(\.pair)
+            guard inputs > 1, joint.large.isPastLinear(from: joint.small), single.count == inputs else { return (joint.small, joint.large, nil) }
+            if let past = single.first(where: { $0.large.isPastLinear(from: $0.small) }) { return (past.small, past.large, nil) }
+            guard let most = single.max(by: { $0.large.bytes - $0.small.bytes < $1.large.bytes - $1.small.bytes }) else { return nil }
+            return (most.small, most.large, joint)
+        }
+
         package mutating func lower(to again: Self) {
             let lowered = zip(amounts, again.amounts).map { own, other -> Amounts in
                 guard other.size == own.size else { return own }

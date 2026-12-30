@@ -22,6 +22,7 @@
         let names: Fleet.Counted.Names
         var size: Swift.Int?
         var sizedParameters = 0
+        var growing: Swift.Int?
         var unsizable: Swift.String?
 
         init(declarations all: [Fleet.Counted.Declaration], types: Fleet.Counted.Types) {
@@ -364,17 +365,11 @@
             let planned = Swift.Set(calls.map(\.declaration))
             for declaration in declarations where declaration.kind != .enumCase && !declaration.stored && declaration.refusal == nil {
                 guard planned.contains(entry(declaration)), !declaration.isLiteral else { continue }
-                var written: [Fleet.Counted.Plan.Growth.Written] = []
-                for count in Fleet.Counted.Growth.sizes {
-                    (size, sizedParameters, unsizable) = (count, 0, nil)
-                    defer { size = nil }
-                    guard case .success(let result) = call(for: declaration), sizedParameters > 0 else { break }
-                    written.append(.init(size: count, expression: result.expression, uses: result.uses, setup: result.setup))
-                }
-                guard written.count == Fleet.Counted.Growth.sizes.count else {
+                guard let written = sizes(of: declaration) else {
                     if let reason = unsizable { unsized.append(.init(declaration: entry(declaration), reason: reason)) }
                     continue
                 }
+                let inputs = sizedParameters
                 let base = declaration.spelled.filter { $0 != "`" } + " \(Fleet.Counted.Suite.Marker.growing)"
                 var test = base
                 var index = 2
@@ -382,9 +377,29 @@
                     test = "\(base) \(index)"
                     index += 1
                 }
-                grown.append(.init(test: test, declaration: entry(declaration), sizes: written))
+                grown.append(.init(test: test, declaration: entry(declaration), sizes: written, inputs: inputs))
+                guard inputs > 1 else { continue }
+                for input in 0..<inputs {
+                    guard let alone = sizes(of: declaration, alone: input) else { continue }
+                    let test = "\(test) \(input + 1) alone"
+                    tests.insert(test)
+                    grown.append(.init(test: test, declaration: entry(declaration), sizes: alone, input: input, inputs: inputs))
+                }
             }
             return (grown, unsized)
+        }
+
+        private mutating func sizes(of declaration: Fleet.Counted.Declaration, alone: Swift.Int? = nil) -> [Fleet.Counted.Plan.Growth.Written]? {
+            var written: [Fleet.Counted.Plan.Growth.Written] = []
+            unsizable = nil
+            growing = alone
+            defer { (size, growing) = (nil, nil) }
+            for count in Fleet.Counted.Growth.sizes {
+                (size, sizedParameters) = (count, 0)
+                guard case .success(let result) = call(for: declaration), sizedParameters > 0 else { return nil }
+                written.append(.init(size: count, expression: result.expression, uses: result.uses, setup: result.setup))
+            }
+            return written
         }
 
         mutating func distinct(
@@ -602,7 +617,8 @@
                 var chosen: Swift.String?
                 if let length, Planner.isArray(type), case .name(let name) = sized(type, count: length, depth: depth) { chosen = name }
                 if call, let count = size, depth == Level() {
-                    switch sized(type, count: count, depth: depth) {
+                    let grows = growing.map { $0 == sizedParameters } ?? true
+                    switch sized(type, count: grows ? count : Fleet.Counted.Growth.size, depth: depth) {
                     case .not: break
 
                     case .name(let name):

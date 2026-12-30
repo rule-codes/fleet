@@ -409,6 +409,9 @@
                     print(
                         "    growth: \(grown.count) calls counted at n and 2n elements, \(grown.count { $0.large.instructions != nil }) with their instructions, \(counting.unsized.count) not measured"
                     )
+                    for call in grown where call.product != nil {
+                        print("    grows with a product of sizes\t\(call.call)")
+                    }
                 }
                 if json {
                     for (declaration, reason, message) in missing {
@@ -521,21 +524,24 @@
             ).serialize()
         }
 
-        static func line(
-            target: Swift.String,
-            grown: (call: Swift.String, small: Fleet::Fleet.Counted.Outcome.Grown.Amounts, large: Fleet::Fleet.Counted.Outcome.Grown.Amounts),
-            revision: Revision? = nil
-        ) -> Swift.String {
+        static func line(target: Swift.String, grown: Counting.Growth, revision: Revision? = nil) -> Swift.String {
             var executed: [(Swift.String, JSON)] = []
             if let small = grown.small.instructions, let large = grown.large.instructions {
                 executed = [("small instructions", .number(small)), ("large instructions", .number(large))]
+            }
+            var product: [(Swift.String, JSON)] = []
+            if let together = grown.product {
+                product = [
+                    ("product", .bool(true)), ("together small", .number(together.small.calls)), ("together large", .number(together.large.calls)),
+                    ("together small bytes", .number(together.small.bytes)), ("together large bytes", .number(together.large.bytes)),
+                ]
             }
             return JSON.object(
                 [
                     ("target", .string(target)), ("growth", .string(grown.call)), ("size", .number(grown.small.size)),
                     ("small", .number(grown.small.calls)), ("large", .number(grown.large.calls)),
                     ("small bytes", .number(grown.small.bytes)), ("large bytes", .number(grown.large.bytes)),
-                ] + executed + (revision?.fields ?? [])
+                ] + executed + product + (revision?.fields ?? [])
             ).serialize()
         }
 

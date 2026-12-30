@@ -716,6 +716,8 @@
                     #"a(_:) makes no allocation => a(‹try! Seed(‹[1, 2, 3]›)›)"#,
                     #"↑ Seed.init(_:) grows with its input"#,
                     #"↑ Seed.init(_:name:) grows with its input"#,
+                    #"↑ Seed.init(_:name:) grows with its input 1 alone"#,
+                    #"↑ Seed.init(_:name:) grows with its input 2 alone"#,
                 ]
             )
         }

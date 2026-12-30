@@ -8,6 +8,8 @@
             package let test: Swift.String
             package let declaration: Swift.String
             package var sizes: [Written]
+            package var input: Swift.Int? = nil
+            package var inputs: Swift.Int = 1
         }
     }
 

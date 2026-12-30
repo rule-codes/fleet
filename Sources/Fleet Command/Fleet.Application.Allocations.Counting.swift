@@ -42,6 +42,13 @@
     }
 
     extension Fleet.Application.Allocations.Counting {
+        typealias Growth = (
+            call: Swift.String,
+            small: Fleet::Fleet.Counted.Outcome.Grown.Amounts,
+            large: Fleet::Fleet.Counted.Outcome.Grown.Amounts,
+            product: (small: Fleet::Fleet.Counted.Outcome.Grown.Amounts, large: Fleet::Fleet.Counted.Outcome.Grown.Amounts)?
+        )
+
         init(
             library: Fleet::Fleet.Counted.Manifest.Library,
             declarations: [Fleet::Fleet.Counted.Declaration],
@@ -201,9 +208,17 @@
             return Swift.Set(single(\.labels) + single { Fleet::Fleet.Counted.Declaration.signature(of: $0.identity) })
         }
 
-        var growth: [(call: Swift.String, small: Fleet::Fleet.Counted.Outcome.Grown.Amounts, large: Fleet::Fleet.Counted.Outcome.Grown.Amounts)] {
-            plan.growth.compactMap { call in
-                grown[call.test]?.pair.map { (call.declaration, $0.small, $0.large) }
+        var growth: [Growth] {
+            let alone = Swift.Dictionary(grouping: plan.growth.filter { $0.input != nil }, by: \.declaration)
+            return plan.growth.filter { $0.input == nil }.compactMap { call in
+                guard let together = grown[call.test],
+                    let judged = Fleet::Fleet.Counted.Outcome.Grown.judged(
+                        together: together,
+                        alone: (alone[call.declaration] ?? []).compactMap { grown[$0.test] },
+                        of: call.inputs
+                    )
+                else { return nil }
+                return (call.declaration, judged.small, judged.large, judged.product)
             }.sorted { $0.call < $1.call }
         }
 
@@ -214,7 +229,11 @@
 
         var unsized: [(declaration: Swift.String, reason: Swift.String)] {
             let absent = absent
-            return (unmeasured + plan.unsized.map { ($0.declaration, $0.reason) }).filter { !absent.contains($0.declaration) }
+            let measured = Swift.Set(growth.map(\.call))
+            var listed: Swift.Set<Swift.String> = []
+            return (unmeasured + plan.unsized.map { ($0.declaration, $0.reason) }).filter {
+                !absent.contains($0.declaration) && !measured.contains($0.declaration) && listed.insert($0.declaration).inserted
+            }
         }
 
         var failures: [Swift.String] {

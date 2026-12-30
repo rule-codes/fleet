@@ -14,9 +14,9 @@
             switch kind {
             case .enumCase, .infixOperator, .prefixOperator, .postfixOperator:
                 let spelled = spelled
-                guard !parameters.isEmpty, let open = spelled.lastIndex(of: "(") else { return spelled }
+                guard !parameters.isEmpty, let open = spelled.lastIndex(of: "(") else { return spelled + told }
                 let typed = parameters.map { "\(kind == .enumCase ? $0.label ?? "_" : "_"): \($0.isInout ? "inout " : "")\($0.type)" }
-                return spelled[..<open] + "(" + typed.joined(separator: ", ") + ")"
+                return spelled[..<open] + "(" + typed.joined(separator: ", ") + ")" + told
 
             default:
                 return signature

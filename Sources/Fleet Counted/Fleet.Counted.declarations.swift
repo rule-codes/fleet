@@ -16,6 +16,32 @@
             return reader.found
         }
 
+        package static func distinguishing(results declarations: [Declaration]) -> [Declaration] {
+            func key(_ declaration: Declaration) -> [Swift.String]? {
+                switch declaration.kind {
+                case .staticFunction, .instanceFunction, .freeFunction, .instanceSubscript, .staticSubscript, .infixOperator, .prefixOperator,
+                    .postfixOperator:
+                    var untold = declaration
+                    untold.isToldByResult = false
+                    let typed = declaration.parameters.map { "\($0.label ?? "_"): \($0.isInout ? "inout " : "")\($0.type)" }
+                    return ["\(declaration.kind)", untold.constrained, declaration.condition ?? ""] + typed
+
+                case .initializer, .staticProperty, .instanceProperty, .enumCase:
+                    return nil
+                }
+            }
+            var results: [[Swift.String]: Swift.Set<Swift.String>] = [:]
+            for declaration in declarations where !declaration.isExcluded {
+                guard let key = key(declaration) else { continue }
+                results[key, default: []].insert(Declaration.compared(Declaration.stated(declaration.result)))
+            }
+            return declarations.map { declaration in
+                var copy = declaration
+                copy.isToldByResult = key(declaration).flatMap { results[$0] }.map { $0.count > 1 } ?? false
+                return copy
+            }
+        }
+
         package static func shapes(in text: Swift.String) -> [Swift.String: Shape] {
             types(in: text).shapes
         }

@@ -168,7 +168,7 @@
         }
 
         package static func plan(_ declarations: [Declaration], types: Types, spent: Swift.Set<Swift.String> = []) -> Plan {
-            var planner = Planner(declarations: declarations, types: types)
+            var planner = Planner(declarations: distinguishing(results: declarations), types: types)
             planner.spent = spent
             return planner.plan()
         }
@@ -491,7 +491,9 @@
                 guard arguments.count == 1 else { return .failure(.init(declaration: entry(declaration), reason: "an operator with defaulted operands")) }
                 expression = "\(attempt)(\(arguments[0])\(declaration.name))"
             }
-            if !declaration.generics.isEmpty, let written = declaration.result, let result, result != "Void", result != "()", !Planner.isOpaque(result) {
+            let written = declaration.isToldByResult ? Fleet.Counted.Declaration.stated(declaration.result) : declaration.result
+            let isUntold = declaration.isToldByResult || !declaration.generics.isEmpty && result != nil && result != "Void" && result != "()"
+            if isUntold, let written, !Planner.isOpaque(written) {
                 let result = Fleet.Counted.qualified(rewrite(reachable(written, declaration: declaration, binding: binding)))
                 expression = declaration.throwing || declaration.failable ? "((\(expression)) as \(result)?)" : "(\(expression) as \(result))"
             }

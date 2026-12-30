@@ -50,6 +50,7 @@
             recorded: Swift.Set<Swift.String>,
             spent: Swift.Set<Swift.String> = []
         ) {
+            let declarations = Fleet::Fleet.Counted.distinguishing(results: declarations)
             var plan = Fleet::Fleet.Counted.plan(declarations, types: types, spent: spent)
             let entries = Fleet::Fleet.Counted.entries(recorded: recorded, in: declarations)
             let named = Swift.Set(entries.values)

@@ -507,6 +507,38 @@
         }
 
         @Test
+        func `overloads that differ only by their result are each called with the result they give`() {
+            let source = """
+                public struct Users {
+                    public struct Item { public init() {} }
+                    public struct ItemStep { public init() {} }
+                    public init() {}
+                    public func callAsFunction(_ username: String) -> Item { Item() }
+                    public func callAsFunction(_ userId: String) -> ItemStep { ItemStep() }
+                    public func find(_ name: String) -> Int? { nil }
+                    public func find(_ name: String) throws {}
+                    public subscript(_ name: String) -> Item { Item() }
+                    public subscript(_ name: String) -> ItemStep { ItemStep() }
+                    public func only(_ name: String) -> Item { Item() }
+                }
+                """
+            let declarations = Fleet.Counted.declarations(in: source)
+            let plan = Fleet.Counted.plan(declarations, types: Fleet.Counted.types(in: source))
+            let calls = Dictionary(uniqueKeysWithValues: plan.calls.map { ($0.declaration, $0) })
+            let item = calls["Users.callAsFunction(_: String) -> Item"]
+            let step = calls["Users.callAsFunction(_: String) -> ItemStep"]
+            #expect(item?.expression.hasSuffix(" as Users.Item)") == true)
+            #expect(step?.expression.hasSuffix(" as Users.ItemStep)") == true)
+            #expect(item?.identity != step?.identity)
+            #expect(calls["Users.find(_: String) -> Int?"]?.expression.hasSuffix(" as Swift.Int?)") == true)
+            #expect(calls["Users.find(_: String) -> Void"]?.expression.hasSuffix(" as Swift.Void?)") == true)
+            #expect(calls["Users.subscript(_: String) -> Item"]?.expression.hasSuffix(" as Users.Item)") == true)
+            #expect(calls["Users.subscript(_: String) -> ItemStep"]?.expression.hasSuffix(" as Users.ItemStep)") == true)
+            #expect(calls["Users.only(_:)"]?.expression.contains(" as ") == false)
+            #expect(plan.refusals.isEmpty)
+        }
+
+        @Test
         func `a parameter typed by a typealias takes a value of the type it names`() {
             let source = """
                 public struct Box<Element> {

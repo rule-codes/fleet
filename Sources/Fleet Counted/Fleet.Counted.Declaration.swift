@@ -22,6 +22,7 @@
             package var module: Swift.String?
             package var isGated = false
             package var isIsolable = false
+            package var isToldByResult = false
             package var code = ""
             package var forward: Fleet.Counted.Forward?
             package var levels: [Swift.String] = []
@@ -94,6 +95,7 @@
             copy.module = module
             copy.isGated = isGated
             copy.isIsolable = isIsolable
+            copy.isToldByResult = isToldByResult
             copy.code = code
             copy.forward = forward
             copy.levels = levels
@@ -221,6 +223,18 @@
         }
 
         package var signature: Swift.String {
+            untold + told
+        }
+
+        var told: Swift.String {
+            isToldByResult ? " -> " + Self.stated(result) : ""
+        }
+
+        static func stated(_ result: Swift.String?) -> Swift.String {
+            result.map { $0 == "()" ? "Void" : $0 } ?? "Void"
+        }
+
+        private var untold: Swift.String {
             switch kind {
             case .staticProperty, .instanceProperty, .enumCase, .infixOperator, .prefixOperator, .postfixOperator:
                 return spelled

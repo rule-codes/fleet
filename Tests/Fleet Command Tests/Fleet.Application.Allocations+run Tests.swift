@@ -304,6 +304,41 @@
             #expect(results.filter { $0.call == "Parts.makeIterator()" }.map(\.count) == [0])
         }
 
+        static let overloaded = """
+            public struct Users {
+                public struct Item { public init() {} }
+                public struct Step { public init() {} }
+                public init() {}
+                public func callAsFunction(_ username: String) -> Item { Item() }
+                public func callAsFunction(_ userId: String) -> Step { Step() }
+            }
+
+            """
+
+        @Test(.timeLimit(.minutes(30)))
+        func `two calls that differ only by their result are both counted`() async throws {
+            let root = Self.root()
+            defer { Fleet.Application.Sweep.remove(root) }
+            let build = try #require(Fleet.Application.Allocations.Built.directory)
+            let (checkout, scratch) = try await Self.committed(
+                ["Package.swift": Self.manifest, "Sources/Gate/Gate.swift": Self.overloaded, "Sources/Gate Contracts 1/Contract.swift": Self.contracts],
+                under: root,
+                building: build
+            )
+            let command = Fleet.Application.Allocations(build: build, count: true, path: checkout)
+            var (source, countings) = try command.gathered()
+            let settled = try await command.settled(&countings, source: &source, scratch: scratch)
+            guard case .ran = settled else {
+                Issue.record("the count run did not run to its end: \(settled)")
+                return
+            }
+            let results = countings.flatMap(\.results).map(\.call).filter { $0.hasPrefix("Users.callAsFunction") }
+            #expect(
+                results.sorted() == ["Users.callAsFunction(_: String) -> Item", "Users.callAsFunction(_: String) -> Step"],
+                "\(countings.flatMap(\.uncounted))"
+            )
+        }
+
         @Test(.timeLimit(.minutes(30)))
         func `a type generated into a Types module since the pushed head is counted, without a checkout given`() async throws {
             let root = Self.root()

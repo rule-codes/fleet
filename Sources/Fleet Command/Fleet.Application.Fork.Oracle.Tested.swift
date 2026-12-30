@@ -33,6 +33,7 @@
         }
 
         init(in directory: File.Directory, report: Swift.String, logs: Swift.String, silence: Swift.Int) async throws(Fleet::Fleet.Error) {
+            try Fleet.Application.Fork.Oracle.lay(fixtures: "\(directory.path)")
             let listed = try await Fleet.Application.Compose().swift(
                 ["test", "list", "--skip-build"],
                 in: directory,

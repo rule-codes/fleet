@@ -32,11 +32,9 @@
             guard node.signature.effectSpecifiers?.throwsClause != nil else {
                 return nil
             }
-            guard let body = node.body else { return nil }
-            let statements = body.statements
-            guard statements.count == 1 else { return nil }
-            guard let only = statements.first?.item else { return nil }
-            guard isBaseInitializerTryForward(Syntax(only)) else { return nil }
+            guard let statements = node.body?.statements, statements.count == 1, let only = statements.first?.item,
+                isBaseInitializerTryForward(Syntax(only))
+            else { return nil }
             if isInsideExtensionOnLaxType(Syntax(node)) {
                 return nil
             }
@@ -69,14 +67,7 @@
             {
                 return tryExpr
             }
-            if let sequence = syntax.as(SequenceExprSyntax.self) {
-                for element in sequence.elements {
-                    if let tryExpr = element.as(TryExprSyntax.self) {
-                        return tryExpr
-                    }
-                }
-            }
-            return nil
+            return syntax.as(SequenceExprSyntax.self)?.elements.compactMap { $0.as(TryExprSyntax.self) }.first
         }
 
         private func isBaseInitializerTryForward(_ syntax: Syntax) -> Swift::Bool {
@@ -91,21 +82,14 @@
                 }
             }
             guard let tryExpr = extractTryExpr(syntax) else { return false }
-            let inner = tryExpr.expression
-            if let infix = inner.as(InfixOperatorExprSyntax.self),
-                infix.operator.is(AssignmentExprSyntax.self)
-            {
-                return isConstructorCall(infix.rightOperand)
-            }
-            return isConstructorCall(inner)
+            return isConstructorCall(tryExpr.expression)
         }
 
         private func isConstructorCall(_ expr: ExprSyntax) -> Swift::Bool {
             var current = expr
             if let tuple = current.as(TupleExprSyntax.self),
                 tuple.elements.count == 1,
-                let only = tuple.elements.first?.expression,
-                tuple.elements.first?.label == nil
+                let only = tuple.elements.first?.expression
             {
                 current = only
             }
@@ -127,8 +111,7 @@
             }
             if let decl = expr.as(DeclReferenceExprSyntax.self) {
                 if decl.baseName.text == "Self" { return false }
-                guard let first = decl.baseName.text.first else { return false }
-                return first.isUppercase
+                return decl.baseName.text.first?.isUppercase == true
             }
             return false
         }

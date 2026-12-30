@@ -2,6 +2,7 @@
     import Lint
     import Lint_Place
     import Lint_Rule_Test_Support
+    import SwiftParser
     import Testing
 
     @testable import Rule_Linter_Rule_Structure
@@ -72,6 +73,49 @@
             }
             #expect(proposal(beside: "Tests/Allocations/A/Deep/Text.Parse.swift") == .unchanged)
             #expect(proposal(beside: "Tests/Allocations/B/Text.Parse.swift") != .unchanged)
+        }
+    }
+
+    extension `Lint.Rule Tests`.`bare file name Tests`.`Edge Case` {
+        static func findings(_ file: String, files: [String: String] = [:]) -> [Diagnostic.Record] {
+            let control = Lint.Rule.Control(
+                id: "probe",
+                source: "struct Value {}",
+                path: Path::Path(stringLiteral: file),
+                expectation: .clean,
+                files: Dictionary(uniqueKeysWithValues: files.map { (Path::Path(stringLiteral: $0.key), $0.value) })
+            )
+            let index = control.index(tree: Parser.parse(source: "struct Value {}")) { Parser.parse(source: $0) }
+            let parsed = Lint.Source.parsed(
+                from: "struct Value {}",
+                file: Lint.Source.Name(file),
+                path: Path::Path(stringLiteral: file),
+                index: index
+            )
+            return Lint.Rule.`bare file name`.observe(parsed, .error).findings
+        }
+
+        @Test
+        func `a name with backticks is a finding in sources and in tests, and nowhere else`() {
+            #expect(Self.findings("Sources/X/Text.`parse`.swift").count == 1)
+            #expect(Self.findings("Tests/X Tests/Text.`parse` Tests.swift").count == 1)
+            #expect(Self.findings("Scripts/Text.`parse`.swift").isEmpty)
+            #expect(Self.findings("Sources/X/Text.`parse`.md").isEmpty)
+            #expect(Self.findings("Sources/X/Text.parse.swift").isEmpty)
+        }
+
+        @Test
+        func `two names of one target that differ in capitals are a finding that names the other`() {
+            let other = ["Sources/X/Deep/text.PARSE.swift": "struct Other {}"]
+            let findings = Self.findings("Sources/X/Text.parse.swift", files: other)
+            #expect(findings.count == 1)
+            #expect(findings.first?.message.contains("Sources/X/Deep/text.PARSE.swift") == true)
+            #expect(Self.findings("Sources/Y/Text.parse.swift", files: other).isEmpty)
+        }
+
+        @Test(arguments: ["Sources/X/Text.parse.swift", "Scripts/Text.`parse`.swift"])
+        func `the repair leaves a bare name and a file outside sources and tests`(file: String) {
+            #expect(`Lint.Rule Tests`.`bare file name Tests`.proposal(file) == .unchanged)
         }
     }
 #endif

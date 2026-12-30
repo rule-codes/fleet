@@ -21,31 +21,18 @@
         guard block.clauses.count == 1, let clause = block.clauses.first, clause.condition != nil,
             case .statements? = clause.elements
         else { return false }
-        let container = block.parent?.parent?.parent
-        if container?.is(SourceFileSyntax.self) == true { return true }
-        guard container?.is(IfConfigClauseSyntax.self) == true,
-            let outer = container?.parent?.parent?.as(IfConfigDeclSyntax.self)
-        else { return false }
+        guard let outer = block.parent?.parent?.parent?.parent?.parent?.as(IfConfigDeclSyntax.self) else { return true }
         return structureMinimalTypeBodyIsFileCondition(outer)
     }
 
     internal func structureMinimalTypeBodyIsFixEligible(_ node: Syntax) -> Swift::Bool {
         var current = node.parent
         while let ancestor = current {
-            if ancestor.is(SourceFileSyntax.self) {
-                return true
-            }
-            if ancestor.is(ExtensionDeclSyntax.self) {
-                current = ancestor.parent
-                continue
-            }
-            if let block = ancestor.as(IfConfigDeclSyntax.self), structureMinimalTypeBodyIsFileCondition(block) {
-                return true
-            }
-            if Lint.Syntax.Scope.opens(ancestor) || ancestor.is(IfConfigDeclSyntax.self) { return false }
+            if let block = ancestor.as(IfConfigDeclSyntax.self) { return structureMinimalTypeBodyIsFileCondition(block) }
+            if Lint.Syntax.Scope.opens(ancestor), !ancestor.is(ExtensionDeclSyntax.self) { return false }
             current = ancestor.parent
         }
-        return false
+        return true
     }
 
     internal func structureMinimalTypeBodyAvailability(
@@ -85,7 +72,6 @@
             if let ext = ancestor.as(ExtensionDeclSyntax.self) {
                 return ext.extendedType
             }
-            if ancestor.is(SourceFileSyntax.self) { return nil }
             current = ancestor.parent
         }
         return nil
@@ -101,13 +87,6 @@
         }
         let base = enclosing.with(\.leadingTrivia, []).with(\.trailingTrivia, [])
         return TypeSyntax(MemberTypeSyntax(baseType: base, name: bareName))
-    }
-
-    internal func structureMinimalTypeBodyMayMoveNestedTypeWhole(
-        _ attributes: AttributeListSyntax,
-        _ memberBlock: MemberBlockSyntax
-    ) -> Swift::Bool {
-        !structureMinimalTypeBodyHasExtensionPatternAttribute(attributes)
     }
 
     internal func structureMinimalTypeBodyPartition(
@@ -161,10 +140,10 @@
                 continue
             }
             if let nested = Lint.Scope.Declaration.nominal(decl) {
-                if structureMinimalTypeBodyMayMoveNestedTypeWhole(nested.attributes, nested.memberBlock) {
-                    moved.append(member)
-                } else {
+                if structureMinimalTypeBodyHasExtensionPatternAttribute(nested.attributes) {
                     remaining.append(member)
+                } else {
+                    moved.append(member)
                 }
                 continue
             }

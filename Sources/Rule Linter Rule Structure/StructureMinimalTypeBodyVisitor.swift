@@ -48,19 +48,10 @@
         _ variable: VariableDeclSyntax,
         in block: MemberBlockSyntax
     ) -> Swift::Bool {
-        guard !structureMinimalTypeBodyIsStaticOrClassMember(variable.modifiers) else { return false }
-        let attributes = block.parent.flatMap { Lint.Scope.Declaration.nominal($0) }?.attributes
-        guard let attributes,
-            attributes.contains(where: {
-                $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "propertyWrapper"
-            })
+        guard !structureMinimalTypeBodyIsStaticOrClassMember(variable.modifiers),
+            structureMinimalTypeBodyIsPropertyWrapper(block)
         else { return false }
-        return variable.bindings.contains { binding in
-            guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text else {
-                return false
-            }
-            return name == "wrappedValue" || name == "projectedValue"
-        }
+        return variable.bindings.contains { ["wrappedValue", "projectedValue"].contains($0.pattern.trimmedDescription) }
     }
 
     internal func structureMinimalTypeBodyIsAppSceneBody(
@@ -109,29 +100,31 @@
         in block: MemberBlockSyntax,
         index: Lint.Source.Index
     ) -> Swift::Bool {
-        guard let type = block.parent else { return false }
-        let modifiers = decl.asProtocol((any WithModifiersSyntax).self)?.modifiers
+        let owner = Lint.Source.Index.owner(of: Syntax(decl))
         if let typealiasDecl = decl.as(TypeAliasDeclSyntax.self) {
-            guard let owner = Lint.Source.Index.owner(of: Syntax(decl)) else { return false }
-            return index.isGenericParameter(typealiasDecl.name.text, enclosing: owner)
+            return owner.map { index.isGenericParameter(typealiasDecl.name.text, enclosing: $0) } == true
         }
+        let modifiers = decl.asProtocol((any WithModifiersSyntax).self)?.modifiers
         if let subscriptDecl = decl.as(SubscriptDeclSyntax.self),
-            modifiers?.contains(where: { $0.name.tokenKind == .keyword(.static) }) ?? false,
+            modifiers?.contains(where: { $0.name.tokenKind == .keyword(.static) }) == true,
             let first = subscriptDecl.parameterClause.parameters.first,
             first.secondName != nil, first.firstName.text == "_enclosingInstance",
-            Lint.Scope.Declaration.nominal(type)?.attributes.contains(where: {
-                $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "propertyWrapper"
-            }) ?? false
+            structureMinimalTypeBodyIsPropertyWrapper(block)
         {
             return true
         }
-        guard type.is(ClassDeclSyntax.self),
+        guard block.parent?.is(ClassDeclSyntax.self) == true,
             decl.is(FunctionDeclSyntax.self) || decl.is(SubscriptDeclSyntax.self)
-                || decl.as(VariableDeclSyntax.self).map(structureMinimalTypeBodyIsComputedProperty) ?? false
+                || decl.as(VariableDeclSyntax.self).map(structureMinimalTypeBodyIsComputedProperty) == true
         else { return false }
-        if modifiers?.contains(where: { $0.name.tokenKind == .keyword(.open) }) ?? false { return true }
-        guard let owner = Lint.Source.Index.owner(of: Syntax(decl)) else { return false }
-        return index.overrides(decl, of: owner)
+        if modifiers?.contains(where: { $0.name.tokenKind == .keyword(.open) }) == true { return true }
+        return owner.map { index.overrides(decl, of: $0) } == true
+    }
+
+    private func structureMinimalTypeBodyIsPropertyWrapper(_ block: MemberBlockSyntax) -> Swift::Bool {
+        block.parent.flatMap { Lint.Scope.Declaration.nominal($0) }?.attributes.contains {
+            $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "propertyWrapper"
+        } == true
     }
 
     internal struct StructureMinimalTypeBodyVisitor {
@@ -141,10 +134,10 @@
     internal func structureMinimalTypeBodyIsTracked(_ member: MemberBlockItemSyntax) -> Swift::Bool {
         member.leadingTrivia.contains { piece in
             guard case .lineComment(let text) = piece else { return false }
-            guard let marker = text.range(of: "TRACKING:") else { return false }
-            let rest = text[marker.upperBound...]
-            guard let issue = rest.range(of: "toolchain-issues#") else { return false }
-            return rest[issue.upperBound...].first?.isNumber == true
+            guard let tracked = structureRest(of: text, after: "TRACKING:"),
+                let issue = structureRest(of: tracked, after: "toolchain-issues#")
+            else { return false }
+            return issue.first?.isNumber == true
         }
     }
 
@@ -157,7 +150,7 @@
             if name == "resultBuilder" || name.hasSuffix(".resultBuilder") {
                 return true
             }
-            let leaf = name.split(separator: ".").last.map(Swift::String.init) ?? name
+            let leaf = Lint.Scope.Declaration.leaf(attr.attributeName)
             guard let first = leaf.first, first.isUppercase else { continue }
             if structureMinimalTypeBodyNonMacroCapitalisedAttributes.contains(leaf) { continue }
             return true

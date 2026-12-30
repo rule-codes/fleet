@@ -665,4 +665,89 @@
             )
         }
     }
+
+    extension `Lint.Rule Tests`.`extension file naming Tests`.`Edge Case` {
+        static func count(_ source: String, file: String = "Sources/X/Wrong.swift") -> Int {
+            `Lint.Rule Tests`.`extension file naming Tests`.findings(in: source, file: file).count
+        }
+
+        @Test
+        func `a file is judged only as Swift source of the package itself`() {
+            let source = "extension Foo { func a() {} }"
+            #expect(Self.count(source) == 1)
+            #expect(Self.count(source, file: "Kit/Sources/X/Wrong.swift") == 1)
+            for file in ["Kit/Examples/Sources/X/Wrong.swift", "Experiments/Sources/X/Wrong.swift", "Sources/X/Wrong.txt"] {
+                #expect(Self.count(source, file: file) == 0, "\(file)")
+            }
+        }
+
+        @Test
+        func `a file that declares and extends nothing has no name to keep`() {
+            #expect(Self.count("func a() {}\nprint(1)") == 0)
+        }
+
+        @Test
+        func `a file of several types is named for one of them, with or without its outer type`() {
+            let source = "struct Foo {}\nstruct Bar {}"
+            #expect(Self.count(source) == 1)
+            #expect(Self.count(source, file: "Sources/X/Bar.swift") == 0)
+            #expect(Self.count(source, file: "Sources/X/Kit.Foo.swift") == 0)
+        }
+
+        @Test
+        func `what a type declares inside names the file too`() {
+            let source = """
+                struct Foo: Shape {
+                    struct Inner { typealias Deep = Int }
+                    typealias Alias = Int
+                    static func make() {}
+                    static func == (a: Foo, b: Foo) -> Bool { true }
+                    static subscript(a: Int) -> Int { a }
+                }
+                class Walk: SyntaxVisitor {}
+                struct Second {}
+                """
+            for name in ["Foo.Inner", "Foo.Inner.Deep", "Foo.Alias", "Foo.make", "Foo+Shape", "Walk"] {
+                #expect(Self.count(source, file: "Sources/X/\(name).swift") == 0, "\(name)")
+            }
+            for name in ["Foo.==", "Foo.subscript", "Foo.Deep"] {
+                #expect(Self.count(source, file: "Sources/X/\(name).swift") == 1, "\(name)")
+            }
+        }
+
+        @Test
+        func `the static requirement of a protocol does not name the file`() {
+            let source = "protocol Foo { static func make() }\nstruct Second {}"
+            #expect(Self.count(source, file: "Sources/X/Foo.make.swift") == 1)
+        }
+
+        @Test
+        func `a where clause that only lifts requirements is no discriminator`() {
+            for clause in ["T: ~Copyable", "T: ~Copyable & ~Escapable"] {
+                #expect(Self.count("extension Foo where \(clause) { func a() {} }", file: "Sources/X/Foo.swift") == 0, "\(clause)")
+            }
+            for clause in ["T: ~Copyable & Shape", "T: Shape", "T == Int"] {
+                #expect(Self.count("extension Foo where \(clause) { func a() {} }", file: "Sources/X/Foo.swift") == 1, "\(clause)")
+            }
+        }
+
+        @Test
+        func `a hoisted base takes any name of the shape its where clause asks for`() {
+            let source = "extension __Foo where T: Shape { func a() {} }"
+            #expect(Self.count(source, file: "Sources/X/Foo where T is Shape.swift") == 0)
+            #expect(Self.count(source, file: "Sources/X/ where T.swift") == 1)
+            #expect(Self.count(source, file: "Sources/X/Foo where .swift") == 1)
+        }
+
+        @Test(arguments: ["extension (Int, Int) { func a() {} }", "extension Foo: ~Copyable { func a() {} }"])
+        func `a type without a dotted name is taken as it is written`(source: String) {
+            #expect(Self.count(source) == 1)
+        }
+
+        @Test
+        func `a conformance in the Swift module is spelled with it`() {
+            #expect(Self.count("extension Foo: Swift::Hashable {}", file: "Sources/X/Foo+Swift.Hashable.swift") == 0)
+            #expect(Self.count("extension Foo: Kit::Shape {}", file: "Sources/X/Foo+Shape.swift") == 0)
+        }
+    }
 #endif

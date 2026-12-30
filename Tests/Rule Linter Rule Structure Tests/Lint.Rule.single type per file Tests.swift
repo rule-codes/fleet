@@ -303,4 +303,11 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`single type per file Tests` {
+        @Test(arguments: ["private", "fileprivate"])
+        func `a type that only its file sees is not counted`(access: String) {
+            #expect(Self.findings(in: "struct Foo {}\n\(access) struct Bar {}").isEmpty)
+        }
+    }
 #endif

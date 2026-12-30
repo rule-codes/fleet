@@ -614,4 +614,67 @@
             #expect(output?.contains("var wrappedValue: Int\n    static subscript") == true)
         }
     }
+
+    extension `Lint.Rule Tests`.`minimal type body fix Tests`.`Edge Case` {
+        static func fixed(_ source: String) -> String? { `Lint.Rule Tests`.`minimal type body fix Tests`.fixed(source) }
+
+        @Test
+        func `a type under a condition with another branch, or inside a function, is left`() {
+            #expect(Self.fixed("#if A\nstruct Foo { func a() {} }\n#else\nlet b = 1\n#endif") == nil)
+            for kind in ["struct", "enum", "actor", "class"] {
+                #expect(Self.fixed("func outer() {\n\(kind) Foo { func a() {} }\n}") == nil, "\(kind)")
+                #expect(Self.fixed("func outer() {\n#if A\n\(kind) Foo { func a() {} }\n#endif\n}") == nil, "\(kind)")
+                #expect(Self.fixed("\(kind) Foo {}") == nil, "\(kind)")
+            }
+        }
+
+        @Test
+        func `an override, the alias of a protocol and a type a macro writes to stay in the body`() {
+            let source = """
+                final class Foo: Bar {
+                    override func a() {}
+                    typealias `Protocol` = Shape
+                    @Suite struct Own {}
+                    func b() {}
+                }
+                """
+            let output = Self.fixed(source)
+            #expect(
+                output == """
+                    final class Foo: Bar {
+                        override func a() {}
+                        typealias `Protocol` = Shape
+                        @Suite struct Own {}
+                    }
+
+                    extension Foo {
+                        func b() {}}
+                    """
+            )
+        }
+
+        @Test
+        func `each generic parameter keeps its suppression`() {
+            let output = Self.fixed("struct Foo<A: ~Copyable, B, C: ~Escapable> {\n    func a() {}\n}")
+            #expect(output?.contains("extension Foo where A: ~Copyable, C: ~Escapable {") == true)
+        }
+
+        @Test
+        func `a type nested in an extension moves the members that name only what it knows`() {
+            let body = "struct Inner<Value> { typealias Alias = Value; enum Kind {}; var x: Int"
+            for member in ["Value", "Inner", "Self", "`Inner`", "Alias", "Kind"] {
+                #expect(Self.fixed("extension Outer {\n\(body); func f(_: \(member)) {} }\n}") != nil, "\(member)")
+            }
+            #expect(Self.fixed("extension Outer {\n\(body); func f() { x.Helper } }\n}") != nil)
+            for member in ["func f(_: Helper) {}", "func f() { Helper.run() }", "func f() { run(Helper) }"] {
+                #expect(Self.fixed("extension Outer {\n\(body); \(member) }\n}") == nil, "\(member)")
+            }
+        }
+
+        @Test
+        func `a class that a type of the package inherits by its full name is left`() {
+            #expect(Self.fixed("class Foo { func a() {} }\nfinal class Bar: Kit.Foo {}") == nil)
+            #expect(Self.fixed("class Foo { func a() {} }\nfinal class Bar: KitFoo {}") != nil)
+        }
+    }
 #endif

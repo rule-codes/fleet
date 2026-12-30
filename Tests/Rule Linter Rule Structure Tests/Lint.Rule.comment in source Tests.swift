@@ -2,6 +2,7 @@
     import Lint
     import Lint_Place
     import Lint_Rule_Test_Support
+    import SwiftSyntax
     import Testing
 
     @testable import Rule_Linter_Rule_Structure
@@ -426,6 +427,92 @@
             #expect(
                 `Lint.Rule Tests`.`comment in source Tests`.findings(local, file: "Sources/Fixture Test Support/Once.swift").isEmpty
             )
+        }
+    }
+
+    extension `Lint.Rule Tests`.`comment in source Tests`.`Edge Case` {
+        static func findings(_ source: Swift::String, file: Swift::String = "Sources/X/A.swift", fork: Bool = false) -> Int {
+            let rule = fork ? Lint.Rule.`comment in source in fork` : .`comment in source`
+            return rule.observe(Lint.Source.parsed(from: source, file: Lint.Source.Name(file)), .error).findings.count
+        }
+
+        static func repaired(_ source: Swift::String, file: Swift::String = "Sources/X/A.swift", fork: Bool = false) -> Swift::String {
+            let rule = fork ? Lint.Rule.`comment in source in fork` : .`comment in source`
+            let proposal = rule.repair(Lint.Source.parsed(from: source, file: Lint.Source.Name(file)))
+            guard case .edits(let edits) = proposal, case .rewrite(_, let contents) = edits.first else { return source }
+            return contents
+        }
+
+        @Test
+        func `a file is judged under Sources and Tests at any depth, and nowhere else`() {
+            for file in ["Sources/X/A.swift", "Kit/Sources/X/A.swift", "Tests/X/A.swift", "Kit/Tests/X/A.swift"] {
+                #expect(Self.findings("// note\nlet a = 1", file: file) == 1, "\(file)")
+                #expect(Self.repaired("// note\nlet a = 1", file: file) == "let a = 1", "\(file)")
+            }
+            #expect(Self.findings("// note\nlet a = 1", file: "Scripts/A.swift") == 0)
+            #expect(Self.repaired("// note\nlet a = 1", file: "Scripts/A.swift") == "// note\nlet a = 1")
+        }
+
+        @Test
+        func `a removed comment takes one line end with it`() {
+            #expect(Self.repaired("let a = 1\n// note\n\nlet b = 2") == "let a = 1\n\nlet b = 2")
+            #expect(Self.repaired("let a = 1\r\n// note\r\n\r\nlet b = 2") == "let a = 1\r\n\r\nlet b = 2")
+            #expect(Self.repaired("let a = 1\r\n// note\r\nlet b = 2") == "let a = 1\r\nlet b = 2")
+            #expect(Self.repaired("let a = 1\n/* note */ let b = 2") == "let a = 1\n let b = 2")
+        }
+
+        @Test(arguments: [
+            ("// expected-error {{a}}", 0), ("// expected-note{{a}}", 0), ("// expected-warning@+1 {{a}}", 0),
+            ("// expected-remark2 {{a}}", 0), ("// expected-error", 1), ("// expected-errors", 1), ("/* expected-error {{a}} */", 1),
+            ("/// expected-error {{a}}", 1),
+        ])
+        func `a verify diagnostic is admitted only in the form the compiler reads`(comment: Swift::String, count: Int) {
+            #expect(Self.findings("\(comment)\nlet a = 1", file: "Tests/X/A.swift") == count)
+        }
+
+        @Test
+        func `the licence header of a file is kept in a fork only`() {
+            let source = "// Copyright 2026 A\n// See LICENSE\n\n// note\nlet a = 1"
+            #expect(Self.findings(source, fork: true) == 1)
+            #expect(Self.findings(source) == 3)
+            #expect(Self.repaired(source, fork: true) == "// Copyright 2026 A\n// See LICENSE\n\nlet a = 1")
+        }
+
+        @Test(arguments: [
+            "// About this file\n\nlet a = 1", "// Copyright 2026 A\nlet a = 1", "let a = 1\n// Copyright 2026 A\n\nlet b = 2",
+        ])
+        func `a comment that is no licence header of the file is a finding in a fork too`(source: Swift::String) {
+            #expect(Self.findings(source, fork: true) == 1)
+        }
+
+        @Test
+        func `the block above an unchecked declaration is admitted when it says why`() {
+            for declaration in ["var a = 1", "func a() {}", "class A {}", "struct A {}"] {
+                let source = "// WHY: one thread writes it.\n// It is read after the join.\nnonisolated(unsafe) \(declaration)"
+                #expect(Self.findings(source) == 0, "\(declaration)")
+                #expect(Self.repaired(source) == source, "\(declaration)")
+            }
+            #expect(Self.findings("// WHY: one thread writes it.\nnonisolated var a = 1") == 1)
+            #expect(Self.findings("// WHY: one thread writes it.\nprivate(set) var a = 1") == 1)
+            #expect(Self.findings("nonisolated(unsafe) // WHY: one thread writes it.\nvar a = 1") == 1)
+        }
+
+        @Test
+        func `the block above an unchecked declaration ends at an empty line and at other trivia`() {
+            func admitted(_ pieces: [TriviaPiece]) -> Set<Int> { structureCommentInSourceInvariantBlock(pieces) }
+            let why = TriviaPiece.lineComment("// WHY: a")
+            let more = TriviaPiece.lineComment("//\tSAFETY: b")
+            let note = TriviaPiece.lineComment("// b")
+            #expect(admitted([why, .newlines(1)]) == [0])
+            #expect(admitted([.tabs(1), why, .spaces(1), .newlines(1), .spaces(4), note, .newlines(1), .spaces(4)]) == [1, 5])
+            #expect(admitted([more, .carriageReturnLineFeeds(1), note, .carriageReturnLineFeeds(1)]) == [0, 2])
+            #expect(admitted([why, .newlines(2), more, .newlines(1)]) == [2])
+            #expect(admitted([why, .newlines(1), .blockComment("/* c */"), .newlines(1)]).isEmpty)
+            #expect(admitted([note, .newlines(1)]).isEmpty)
+            #expect(admitted([why, .newlines(2)]).isEmpty)
+            #expect(admitted([why]).isEmpty)
+            #expect(admitted([.spaces(4)]).isEmpty)
+            #expect(admitted([]).isEmpty)
         }
     }
 #endif

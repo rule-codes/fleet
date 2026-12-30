@@ -17,13 +17,7 @@
                 .`comment in source`(fork: fork),
                 default: .error,
                 repair: { source in
-                    let path = source.file.name.id
-                    guard
-                        path.hasPrefix("Sources/") || path.contains("/Sources/")
-                            || path.hasPrefix("Tests/") || path.contains("/Tests/")
-                    else {
-                        return .unchanged
-                    }
+                    guard structureCommentInSourceIsJudged(source.file.name.id) else { return .unchanged }
                     let original = source.tree.description
                     let contents = StructureCommentInSourceRewriter(
                         ceiling: structureCommentInSourceIsCounted(source.address),
@@ -36,13 +30,7 @@
                         : .edits([.rewrite(path: source.path, contents: contents)])
                 }
             ) { source in
-                let path = source.file.name.id
-                guard
-                    path.hasPrefix("Sources/") || path.contains("/Sources/")
-                        || path.hasPrefix("Tests/") || path.contains("/Tests/")
-                else {
-                    return []
-                }
+                guard structureCommentInSourceIsJudged(source.file.name.id) else { return [] }
                 let visitor = StructureCommentInSourceVisitor(
                     ceiling: structureCommentInSourceIsCounted(source.address),
                     verify: structureCommentInSourceIsTest(source.address),
@@ -51,6 +39,10 @@
                 return visitor.matches(in: source.tree)
             }
         }
+    }
+
+    private func structureCommentInSourceIsJudged(_ path: Swift::String) -> Swift::Bool {
+        path.hasPrefix("Sources/") || path.contains("/Sources/") || path.hasPrefix("Tests/") || path.contains("/Tests/")
     }
 
     internal struct StructureCommentInSourceVisitor {
@@ -99,7 +91,6 @@
     internal let structureCommentInSourceCeilingMarker: Swift::String = "CEILING:"
 
     internal func structureCommentInSourceIsMarker(_ text: Swift::String, ceiling: Swift::Bool) -> Swift::Bool {
-        guard text.hasPrefix("//") else { return false }
         let body = text.dropFirst(2).drop { $0 == " " || $0 == "\t" }
         if ceiling, body.hasPrefix(structureCommentInSourceCeilingMarker) { return true }
         return structureCommentInSourceMarkers.contains { body.hasPrefix($0) }
@@ -154,7 +145,7 @@
                     admitted.insert(index)
                     continue
                 }
-                guard let previous = Lint.Rule.Comment.line(pieces, before: index),
+                guard let previous = Lint.Rule.Comment.line(pieces, before: index), pieces.indices.contains(previous),
                     case .lineComment(let prior) = pieces[previous]
                 else { continue }
                 if text.hasPrefix("// REASON:"), prior.hasPrefix("// swift-linter:disable:") {
@@ -187,6 +178,13 @@
         }
     }
 
+    private func structureCommentInSourceIsLineEnd(_ piece: TriviaPiece) -> Swift::Bool {
+        switch piece {
+        case .newlines(1), .carriageReturnLineFeeds(1): true
+        default: false
+        }
+    }
+
     internal func structureCommentInSourceOpensUnsafe(_ token: TokenSyntax) -> Swift::Bool {
         var node = Syntax(token)
         while let parent = node.parent, parent.firstToken(viewMode: .sourceAccurate)?.id == token.id {
@@ -206,26 +204,13 @@
     internal func structureCommentInSourceInvariantBlock(_ pieces: [TriviaPiece]) -> Swift::Set<Swift::Int> {
         var block: Swift::Set<Swift::Int> = []
         var marked = false
-        var cursor = pieces.endIndex - 1
-        while cursor >= 0, structureCommentInSourceIsSpaceOrTab(pieces[cursor]) { cursor -= 1 }
-        guard cursor >= 0 else { return [] }
-        switch pieces[cursor] {
-        case .newlines(1), .carriageReturnLineFeeds(1): cursor -= 1
-        default: return []
-        }
-        while cursor >= 0 {
-            while cursor >= 0, structureCommentInSourceIsSpaceOrTab(pieces[cursor]) { cursor -= 1 }
-            guard cursor >= 0, case .lineComment(let text) = pieces[cursor] else { break }
+        var above = pieces.enumerated().filter { !structureCommentInSourceIsSpaceOrTab($0.element) }.reversed().makeIterator()
+        while let end = above.next(), structureCommentInSourceIsLineEnd(end.element),
+            let (index, piece) = above.next(), case .lineComment(let text) = piece
+        {
             let body = text.dropFirst(2).drop { $0 == " " || $0 == "\t" }
             if body.hasPrefix("SAFETY:") || body.hasPrefix("WHY:") { marked = true }
-            block.insert(cursor)
-            cursor -= 1
-            while cursor >= 0, structureCommentInSourceIsSpaceOrTab(pieces[cursor]) { cursor -= 1 }
-            guard cursor >= 0 else { break }
-            switch pieces[cursor] {
-            case .newlines(1), .carriageReturnLineFeeds(1): cursor -= 1
-            default: cursor = -1
-            }
+            block.insert(index)
         }
         return marked ? block : []
     }

@@ -58,4 +58,11 @@
             #expect(`Lint.Rule Tests`.`forwarder Tests`.findings(in: source).isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`forwarder Tests`.`Edge Case` {
+        @Test
+        func `an attribute that states no availability is not flagged`() {
+            #expect(`Lint.Rule Tests`.`forwarder Tests`.findings(in: "@inlinable public func current() {}").isEmpty)
+        }
+    }
 #endif

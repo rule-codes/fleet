@@ -21,7 +21,7 @@
                     collect(extensionDecl.memberBlock, of: owner)
                     continue
                 }
-                if Lint.Scope.Declaration.type(decl) != nil { declare(decl, in: nil) }
+                if let type = Lint.Scope.Declaration.type(decl) { declare(type, in: nil) }
             }
         }
     }
@@ -46,29 +46,24 @@
 
     extension StructureExtensionFileNamingCollector {
 
-        var hasPrimaryType: Swift::Bool { !declared.isEmpty }
-
-        private mutating func declare(_ decl: DeclSyntax, in owner: Swift::String?) {
-            guard let group = decl.asProtocol((any DeclGroupSyntax).self),
-                let named = decl.asProtocol((any NamedDeclSyntax).self)
-            else { return }
-            let name = Lint.Syntax.Identifier.unescaped(named.name.text)
+        private mutating func declare(_ type: some DeclGroupSyntax & NamedDeclSyntax, in owner: Swift::String?) {
+            let name = Lint.Syntax.Identifier.unescaped(type.name.text)
             let path = owner.map { "\($0).\(name)" } ?? name
-            guard isPrimary(decl) else {
+            guard structurePrimary(DeclSyntax(type)) != nil else {
                 others.append(path)
                 return
             }
             declared.append(path)
-            adopt(group.inheritanceClause, by: path)
-            guard !decl.is(ProtocolDeclSyntax.self) else { return }
-            collect(group.memberBlock, of: path)
+            adopt(type.inheritanceClause, by: path)
+            guard !type.is(ProtocolDeclSyntax.self) else { return }
+            collect(type.memberBlock, of: path)
         }
 
         private mutating func collect(_ block: MemberBlockSyntax, of owner: Swift::String) {
             for member in block.members {
                 let decl = member.decl
-                if Lint.Scope.Declaration.type(decl) != nil {
-                    declare(decl, in: owner)
+                if let type = Lint.Scope.Declaration.type(decl) {
+                    declare(type, in: owner)
                 } else if let alias = decl.as(TypeAliasDeclSyntax.self) {
                     others.append("\(owner).\(Lint.Syntax.Identifier.unescaped(alias.name.text))")
                 } else if let name = structureExtensionFileNamingStaticName(decl) {

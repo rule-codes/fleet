@@ -30,4 +30,11 @@
             #expect(Self.findings("public enum Value {}") == 0)
         }
     }
+
+    extension `Lint.Rule Tests`.`frozen caseless enum Tests` {
+        @Test
+        func `an empty compiler condition holds no case`() {
+            #expect(Self.findings("@frozen public enum Value {\n#if os(Linux)\n#endif\n}") == 1)
+        }
+    }
 #endif

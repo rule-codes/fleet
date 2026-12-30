@@ -207,4 +207,24 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`protocol sentinel under generic front door Tests` {
+        @Test
+        func `an alias of a nested type is a front door too, whatever stands before public`() {
+            let source = """
+                @available(*, unavailable) nonisolated public typealias Door<T> = Kit.Carrier<T>
+                extension Kit.Carrier { typealias `Protocol` = Shape }
+                """
+            #expect(Self.findings(in: source).count == 1)
+        }
+
+        @Test
+        func `an alias of a type without a name opens no front door`() {
+            let source = """
+                public typealias Door<T> = [T]
+                extension [Int] { typealias `Protocol` = Shape }
+                """
+            #expect(Self.findings(in: source).isEmpty)
+        }
+    }
 #endif

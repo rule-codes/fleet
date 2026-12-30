@@ -31,12 +31,7 @@
 
     private func structureExtensionFileNamingSites(path: Path::Path, tree: SourceFileSyntax) -> [Lint.Rule.Site] {
         let path = path.portable
-        let filename: Swift::String =
-            if let slashIndex = path.lastIndex(of: "/") {
-                Swift::String(path[path.index(after: slashIndex)...])
-            } else {
-                path
-            }
+        let filename = structureFileName(of: path)
         guard filename.hasSuffix(".swift") else { return [] }
         let basename = structureBareName(Swift::String(filename.dropLast(".swift".count)))
         guard Path::Path(checking: filename).flatMap({ structureFileNameNestedPathMismatch(of: $0, tree: tree) }) == nil else { return [] }
@@ -77,7 +72,7 @@
 
         let types = collector.declared + collector.others + bases.filter { !collector.declared.contains($0) }
         let hoisted = types.contains { type in type.split(separator: ".").contains { $0.hasPrefix("__") } }
-        func names(_ candidate: Substring) -> Swift::Bool {
+        func names(_ candidate: some Swift::StringProtocol) -> Swift::Bool {
             hoisted || types.contains { $0 == candidate }
         }
         let conformances = collector.conformances.filter { $0.type == base }.map(\.name)
@@ -87,9 +82,7 @@
         {
             let prefix = "\(base) where "
             if basename.hasPrefix(prefix), basename.count > prefix.count { return .lawful }
-            if hoisted, let range = basename.range(of: " where "), range.lowerBound > basename.startIndex,
-                range.upperBound < basename.endIndex
-            {
+            if hoisted, !basename.hasPrefix(" where "), structureRest(of: basename, after: " where ")?.isEmpty == false {
                 return .lawful
             }
             return .discriminator(base: base)
@@ -109,12 +102,12 @@
         let first = collector.statics.reduce(into: [Swift::String: Swift::String]()) { first, member in
             if first[member.type] == nil { first[member.type] = member.name }
         }
-        if first.contains(where: { names($0.key[...]) && "\($0.key).\($0.value)" == basename }) { return .lawful }
+        if first.contains(where: { names($0.key) && "\($0.key).\($0.value)" == basename }) { return .lawful }
 
-        if names(basename[...]) { return .lawful }
+        if names(basename) { return .lawful }
         if collector.declared.contains(where: { basename.hasSuffix(".\($0)") }) { return .lawful }
         if !extensions.isEmpty,
-            extensions.allSatisfy({ structureModuleSpelling($0.extendedType.trimmedDescription) == basename })
+            extensions.allSatisfy({ structureModuleSpelling($0.extendedType) == basename })
         {
             return .lawful
         }

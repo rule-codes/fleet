@@ -1,4 +1,5 @@
 #if Command
+    import Foundation
     import Lint
     import Lint_Place
     import Lint_Rule_Test_Support
@@ -711,6 +712,72 @@
         func `a typealias with another name or of the type's own parameter is flagged`() {
             #expect(Self.count("struct Map<Failure> {}\nextension Map { struct Inner { typealias Input = Int } }") == 1)
             #expect(Self.count("struct Map<Failure> { typealias Failure = Int }") == 1)
+        }
+    }
+
+    extension `Lint.Rule Tests`.`minimal type body Tests`.`Edge Case` {
+        static func count(_ source: String, file: String = "Sources/X/A.swift") -> Int {
+            `Lint.Rule Tests`.`minimal type body Tests`.findings(in: source, file: file).count
+        }
+
+        @Test
+        func `a file of tests is not judged`() {
+            #expect(Self.count("struct A { func a() {} }") == 1)
+            #expect(Self.count("struct A { func a() {} }", file: "Tests/X/A.swift") == 0)
+        }
+
+        @Test(arguments: ["{ get { 1 } }", "{ get { 1 } set {} }", "{ _read { yield b } }", "{ _modify { yield &b } }", "{ 1 }"])
+        func `a property with an accessor that computes it is flagged`(accessors: String) {
+            #expect(Self.count("struct A { var a: Int \(accessors) }") == 1)
+        }
+
+        @Test(arguments: ["= 1", "{ didSet {} }", "= 1 { willSet {} }", "{ @storageRestrictions(initializes: b) init {} get { 1 } }"])
+        func `a stored property is not flagged`(rest: String) {
+            #expect(Self.count("struct A { var a: Int \(rest) }") == 0)
+        }
+
+        @Test
+        func `only the properties a wrapper owes stay in its body`() {
+            #expect(Self.count("@propertyWrapper struct A { var wrappedValue: Int { 1 }; var projectedValue: Int { 1 } }") == 0)
+            #expect(Self.count("@propertyWrapper struct A { var other: Int { 1 }; static var wrappedValue: Int { 1 } }") == 2)
+            #expect(Self.count("@frozen struct A { var wrappedValue: Int { 1 } }") == 1)
+        }
+
+        @Test
+        func `only the scene of an app stays in its body`() {
+            #expect(Self.count("@main struct A { var body: some SwiftUI.Scene { b } }") == 0)
+            #expect(Self.count("@main struct A { var body: some View { b } }") == 1)
+            #expect(Self.count("@main struct A { var body: any Scene { b } }") == 1)
+            #expect(Self.count("struct A { var body: some Scene { b } }") == 1)
+        }
+
+        @Test
+        func `only the subscript a wrapper reads its owner with stays in its body`() {
+            let parameter = "_enclosingInstance a: Int"
+            #expect(Self.count("@propertyWrapper struct A { static subscript(\(parameter)) -> Int { a } }") == 0)
+            #expect(Self.count("@propertyWrapper struct A { subscript(\(parameter)) -> Int { a } }") == 1)
+            #expect(Self.count("@propertyWrapper struct A { static subscript(a: Int) -> Int { a } }") == 1)
+            #expect(Self.count("struct A { static subscript(\(parameter)) -> Int { a } }") == 1)
+        }
+
+        @Test
+        func `an open member of a class stays in its body, and a public one is flagged`() {
+            #expect(Self.count("class A { open func a() {}; open var b: Int { 1 }; open subscript(c: Int) -> Int { c } }") == 0)
+            #expect(Self.count("class A { public func a() {}; public var b: Int { 1 }; subscript(c: Int) -> Int { c } }") == 3)
+        }
+
+        @Test
+        func `a type in a function, a closure or an accessor is not judged`() {
+            for body in ["func a() { %@ }", "let a = { %@ }", "var a: Int { get { %@ return 1 } }"] {
+                #expect(Self.count(body.replacingOccurrences(of: "%@", with: "struct A { func a() {} };")) == 0, "\(body)")
+            }
+        }
+
+        @Test
+        func `a macro of another module on a type keeps its members in the body`() {
+            #expect(Self.count("@Kit.Suite struct A { func a() {} }") == 0)
+            #expect(Self.count("@Kit.resultBuilder struct A { func a() {} }") == 0)
+            #expect(Self.count("@MainActor struct A { func a() {} }") == 1)
         }
     }
 #endif

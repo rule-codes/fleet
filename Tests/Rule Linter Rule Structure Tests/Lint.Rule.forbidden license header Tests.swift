@@ -59,4 +59,26 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`forbidden license header Tests`.`Edge Case` {
+        @Test
+        func `a source without a header has no repair`() {
+            let parsed = Lint.Source.parsed(from: "// Note\nstruct Value {}", file: "Sources/Value.swift")
+            #expect(Lint.Rule.`forbidden license header`.repair(parsed) == .unchanged)
+        }
+
+        @Test
+        func `a header below the tools version is found on its own line`() {
+            let source = """
+                // swift-tools-version: 6.2
+                // Copyright (c) 2026 Example
+                // Licensed under Apache License v2.0
+
+                struct Value {}
+                """
+            let parsed = Lint.Source.parsed(from: source, file: "Sources/Value.swift")
+            let findings = Lint.Rule.`forbidden license header`.observe(parsed, .error).findings
+            #expect(findings.map(\.location.line) == [2])
+        }
+    }
 #endif

@@ -786,4 +786,274 @@
             )
         }
     }
+
+    extension `Lint.Rule Tests`.`file shape fix Tests`.Unit {
+        static func naming(_ source: String, file: String = "Sources/X/Wrong.swift", root: String = "") -> Lint.Rule.Repair.Proposal {
+            `Lint.Rule Tests`.`file shape fix Tests`.proposal(.`extension file naming`, source, file: file, root: root)
+        }
+
+        static func merge(_ source: String, into home: String) throws -> Lint.Rule.Repair.Proposal {
+            let root = try `Lint.Rule Tests`.`file shape fix Tests`.package(["Sources/X/Foo.swift": home])
+            defer { try? FileManager.default.removeItem(atPath: root) }
+            return `Lint.Rule Tests`.`file shape fix Tests`.proposal(
+                .`extension file naming`,
+                source,
+                file: "Sources/X/FooHelpers.swift",
+                files: ["Sources/X/Foo.swift": home],
+                root: root
+            )
+        }
+
+        static func merged(_ contents: String) -> Lint.Rule.Repair.Proposal {
+            .edits([.rewrite(path: "Sources/X/Foo.swift", contents: contents), .delete(path: "Sources/X/FooHelpers.swift")])
+        }
+
+        @Test(arguments: [
+            ("struct Foo {}\nstruct Bar {}", "Sources/X/Foo.swift"),
+            ("struct Foo {}\nextension Foo { func a() {} }", "Sources/X/Wrong.swift"),
+            ("extension Foo { func a() {} }", "Sources/X/Wrong.txt"),
+        ])
+        func `a lawful name, a name another rule repairs and a file that is not Swift are left`(source: String, file: String) {
+            #expect(Self.naming(source, file: file) == .unchanged)
+        }
+
+        @Test
+        func `a file named for a conformance it does not hold is named for its static member`() {
+            let proposal = Self.naming("extension Foo { static func make() {} }", file: "Sources/X/Foo+Helpers.swift")
+            #expect(proposal == .edits([.move(from: "Sources/X/Foo+Helpers.swift", to: "Sources/X/Foo.make.swift")]))
+        }
+
+        @Test
+        func `a file in no target is renamed in place`() {
+            let proposal = Self.naming("extension Foo { func a() {} }", file: "Wrong.swift")
+            #expect(proposal == .edits([.move(from: "Wrong.swift", to: "Foo.swift")]))
+        }
+
+        @Test(arguments: ["T: Shape", "T: Kit.Shape"])
+        func `a file of a conditional extension is named for the conformance its clause asks for`(clause: String) {
+            let name = clause.replacingOccurrences(of: ":", with: " is")
+            let proposal = Self.naming("extension Foo where \(clause) { func a() {} }")
+            #expect(proposal == .edits([.move(from: "Sources/X/Wrong.swift", to: Path::Path(stringLiteral: "Sources/X/Foo where \(name).swift"))]))
+        }
+
+        @Test
+        func `a layout requirement gives no file name`() {
+            #expect(Self.naming("extension Foo where T: _Trivial(64) { func a() {} }") == .unchanged)
+        }
+
+        @Test
+        func `a merge gives a file without imports the import it lacks`() throws {
+            let proposal = try Self.merge("import B\nimport C\n\nextension Foo { func a() {} }\n", into: "\npublic struct Foo {}\n")
+            #expect(proposal == Self.merged("import B\nimport C\n\npublic struct Foo {}\n\nextension Foo { func a() {} }\n"))
+        }
+
+        @Test
+        func `a merge leaves the comment behind the last import where it stands`() throws {
+            let proposal = try Self.merge(
+                "import B\n\nextension Foo { func a() {} }\n",
+                into: "import A // note\n\npublic struct Foo {}\n"
+            )
+            #expect(
+                proposal == Self.merged("import A // note\nimport B\n\npublic struct Foo {}\n\nextension Foo { func a() {} }\n")
+            )
+        }
+
+        @Test
+        func `a merge takes conditions along that hold extensions, conditions and imports of their own`() throws {
+            let source = "#if A\nimport B\n#if C\nextension Foo {}\n#endif\n#else\n#endif\n"
+            #expect(try Self.merge(source, into: "struct Foo {}\n") == Self.merged("struct Foo {}\n\n" + source))
+        }
+
+        @Test(arguments: [
+            ("extension Foo { func a() {} }", "struct Foo {"),
+            ("// note\nimport A\nextension Foo { func a() {} }", "import A\nstruct Foo {}"),
+            ("import A // note\nextension Foo { func a() {} }", "import A\nstruct Foo {}"),
+            ("/* note */ import A\nextension Foo { func a() {} }", "import A\nstruct Foo {}"),
+            ("import A\nextension Foo { func a() {} }", "#if B\nimport C\n#endif\nstruct Foo {}"),
+            ("#if B\nimport A\nextension Foo { func a() {} }\n#endif", "import A\nstruct Foo {}"),
+            ("#if B\nimport A\nextension Foo { func a() {} }\n#endif", "#if C\nimport A\n#endif\nstruct Foo {}"),
+            ("#if B\n#if C\nfunc a() {}\n#endif\nextension Foo {}\n#endif", "struct Foo {}"),
+            ("func a() {}\nextension Foo { func a() {} }", "struct Foo {}"),
+            ("extension Foo { private var (a, b): (Int, Int) { (1, 2) } }", "struct Foo { private let b = 1 }"),
+            ("extension Foo { private init(a: Int) {} }", "struct Foo { private init() {} }"),
+            ("extension Foo { private subscript(a: Int) -> Int { a } }", "struct Foo { private subscript(a: Bool) -> Bool { a } }"),
+        ])
+        func `a merge that would change the meaning of either file is not proposed`(source: String, home: String) throws {
+            #expect(try Self.merge(source, into: home) == .unchanged)
+        }
+
+        @Test
+        func `a private import of both files is no private name`() throws {
+            let proposal = try Self.merge(
+                "private import A\n\nextension Foo { func a() {} }\n",
+                into: "private import A\n\nstruct Foo {}\n"
+            )
+            #expect(proposal == Self.merged("private import A\n\nstruct Foo {}\n\nextension Foo { func a() {} }\n"))
+        }
+
+        @Test
+        func `a private setter is no private name, and an import inside a type's file is no conditional one`() throws {
+            let home = "import A\nstruct Foo { private(set) var a = 1 }\n"
+            let source = "import B\nextension Foo { private func a(b: Int) {} }\n"
+            #expect(
+                try Self.merge(source, into: home)
+                    == Self.merged("import A\nimport B\nstruct Foo { private(set) var a = 1 }\n\nextension Foo { private func a(b: Int) {} }\n")
+            )
+        }
+
+        @Test
+        func `a merge is not proposed when the file's address is no path of the package`() {
+            let home = Path::Path(stringLiteral: "Sources/X/Foo.swift")
+            let parsed = Lint.Source.parsed(
+                from: "extension Foo { func a() {} }",
+                file: "elsewhere.swift",
+                path: "Sources/X/FooHelpers.swift",
+                index: Lint.Source.Index(imports: [home: []])
+            )
+            #expect(Lint.Rule.`extension file naming`.repair(parsed) == .unchanged)
+        }
+
+        @Test(arguments: ["", "a/b", "a\\b", ".a", "Wrong"])
+        func `a file is not renamed to a name that is none, or its own`(name: String) {
+            let parsed = Lint.Source.parsed(from: "", file: "Sources/X/Wrong.swift")
+            #expect(structureRename(parsed, to: name) == .unchanged)
+        }
+
+        @Test
+        func `main swift of a target the manifest does not name, or that starts with a macro, keeps its name`() throws {
+            let root = try `Lint.Rule Tests`.`file shape fix Tests`.package([
+                "Package.swift": #"let package = Package(name: "tool", targets: [.executableTarget(name: "Tool")])"#
+            ])
+            defer { try? FileManager.default.removeItem(atPath: root) }
+            for (source, target) in [("struct Runs {}\nprint(1)", "Other"), ("struct Runs {}\n#run", "Tool"), ("struct Runs {}\n@MainActor #run", "Tool"), ("struct Runs {}\nif true {}", "Tool")] {
+                let proposal = `Lint.Rule Tests`.`file shape fix Tests`.proposal(
+                    .`file name nested path`,
+                    source,
+                    file: "Sources/\(target)/main.swift",
+                    root: root
+                )
+                #expect(proposal == .unchanged, "\(source)")
+            }
+        }
+    }
+
+    extension `Lint.Rule Tests`.`file shape fix Tests`.Unit {
+        static func split(_ source: String, file: String = "Sources/X/Foo.swift") -> Lint.Rule.Repair.Proposal {
+            `Lint.Rule Tests`.`file shape fix Tests`.proposal(.`single type per file`, source, file: file)
+        }
+
+        static func parts(_ kept: String, _ name: String, _ made: String) -> Lint.Rule.Repair.Proposal {
+            .edits([
+                .rewrite(path: "Sources/X/Foo.swift", contents: kept),
+                .create(path: Path::Path(stringLiteral: "Sources/X/\(name).swift"), contents: made),
+            ])
+        }
+
+        @Test(arguments: [
+            "struct Foo {}\nstruct Bar {",
+            "struct Foo {}",
+            "func a() {}",
+            "struct Foo {}\nstruct Foo {}",
+            "struct Foo {}\nextension Foo {\n#if A\nstruct Bar {}\n#endif\n}\nstruct Baz {}",
+            "struct Foo {}\nextension [Int] { struct Bar {} }\nstruct Baz {}",
+            "struct Foo {}\nextension Foo {\n#if A\nfunc a() {}\n#endif\nstruct Bar {}\n}",
+            "struct Foo { private let (a, b) = (1, 2) }\nextension Foo { struct Bar {} }",
+            "struct Foo { private func a() {} }\nextension Foo { struct Bar { let b = a } }",
+            "struct Foo { private typealias A = Int }\nextension Foo { struct Bar { let b: A } }",
+            "struct Foo { private struct A {} }\nextension Foo { struct Bar { let b: A } }",
+            "struct Foo {}\nstruct `Bar baz` {}",
+        ])
+        func `a file that cannot be split without a change of meaning is left`(source: String) {
+            #expect(Self.split(source) == .unchanged)
+        }
+
+        @Test
+        func `everything that names no other type stays in the file`() {
+            let rest = "#if A\nfunc a() {}\n#endif\nfunc b() {}\nprint(1)\nextension [Int] { func c() {} }"
+            let source = "struct Foo {}\n\(rest)\nstruct Bar {}\n"
+            #expect(Self.split(source) == Self.parts("struct Foo {}\n\(rest)\n", "Bar", "struct Bar {}\n"))
+        }
+
+        @Test
+        func `an extension of a deeper type goes with the nearest type that moves`() {
+            let source = "struct Foo {}\nstruct Bar { enum Deep {} }\nextension Bar.Deep.Low { func a() {} }\nextension Other.Low { func b() {} }\n"
+            #expect(
+                Self.split(source)
+                    == Self.parts(
+                        "struct Foo {}\nextension Other.Low { func b() {} }\n",
+                        "Bar",
+                        "struct Bar { enum Deep {} }\nextension Bar.Deep.Low { func a() {} }\n"
+                    )
+            )
+        }
+
+        @Test
+        func `a private member of an extension that is taken apart stays with the other members`() {
+            let source = "struct Foo {}\nextension Foo {\n    private struct Own {}\n    struct Bar {}\n}\n"
+            #expect(
+                Self.split(source)
+                    == Self.parts(
+                        "struct Foo {}\nextension Foo {\n    private struct Own {}\n}\n",
+                        "Foo.Bar",
+                        "extension Foo {\n    struct Bar {}\n}\n"
+                    )
+            )
+        }
+
+        @Test
+        func `a private type at the outer level stops the split only of what names it`() {
+            let source = "struct Foo { private struct Own {} }\nextension [Int] { private func a() {} }\nstruct Bar {}\n"
+            #expect(
+                Self.split(source)
+                    == Self.parts("struct Foo { private struct Own {} }\nextension [Int] { private func a() {} }\n", "Bar", "struct Bar {}\n")
+            )
+        }
+
+        @Test
+        func `the file keeps the type it is named for, by the end of its path or else the first`() {
+            let source = "struct Bar {}\nstruct Foo {}\n"
+            for (file, kept, name, made) in [
+                ("Sources/X/Kit.Foo.swift", "struct Foo {}\n", "Sources/X/Bar.swift", "struct Bar {}\n"),
+                ("Sources/X/Wrong.swift", "struct Bar {}\n", "Sources/X/Foo.swift", "struct Foo {}\n"),
+                ("Wrong.swift", "struct Bar {}\n", "Foo.swift", "struct Foo {}\n"),
+            ] {
+                #expect(
+                    Self.split(source, file: file)
+                        == .edits([
+                            .rewrite(path: Path::Path(stringLiteral: file), contents: kept),
+                            .create(path: Path::Path(stringLiteral: name), contents: made),
+                        ])
+                )
+            }
+        }
+
+        @Test
+        func `a new file takes conditional imports along, and the directive above an import`() {
+            let conditional = "#if A\nimport B\n#if C\nimport D\n#endif\n#else\n#endif"
+            let directive = "// swift-linter:disable:next some rule\n// REASON: a\n"
+            let source = "\(conditional)\n\(directive)package import E\nstruct Foo {}\nstruct Bar {}\n"
+            #expect(
+                Self.split(source)
+                    == Self.parts(
+                        "\(conditional)\n\(directive)package import E\nstruct Foo {}\n",
+                        "Bar",
+                        "\(conditional)\n\(directive)import E\n\nstruct Bar {}\n"
+                    )
+            )
+        }
+
+        @Test
+        func `a condition that holds an import next to code is no import`() {
+            let block = "#if A\nimport B\nfunc a() {}\n#endif"
+            #expect(
+                Self.split("struct Foo {}\n\(block)\nstruct Bar {}\n")
+                    == Self.parts("struct Foo {}\n\(block)\n", "Bar", "struct Bar {}\n")
+            )
+            let empty = "#if A\n#endif"
+            #expect(
+                Self.split("struct Foo {}\n\(empty)\nstruct Bar {}\n")
+                    == Self.parts("struct Foo {}\n\(empty)\n", "Bar", "struct Bar {}\n")
+            )
+        }
+    }
 #endif

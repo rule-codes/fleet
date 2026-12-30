@@ -103,4 +103,18 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`suppression reason required Tests`.`Edge Case` {
+        @Test
+        func `a directive that names no rule needs no reason`() {
+            let parsed = Lint.Source.parsed(from: "// swift-linter:disable:next   \nlet value = 1", file: "Sources/X/File.swift")
+            #expect(Lint.Rule.`suppression reason required`.observe(parsed, .error).findings.isEmpty)
+        }
+
+        @Test
+        func `a directive on the last line has no reason`() {
+            let parsed = Lint.Source.parsed(from: "let value = 1 // swift-linter:disable:line some rule", file: "Sources/X/File.swift")
+            #expect(Lint.Rule.`suppression reason required`.observe(parsed, .error).findings.count == 1)
+        }
+    }
 #endif

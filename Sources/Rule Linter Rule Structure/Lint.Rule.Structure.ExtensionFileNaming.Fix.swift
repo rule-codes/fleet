@@ -1,5 +1,6 @@
 #if Command
     internal import Byte
+    internal import Path
     internal import File_System
     internal import Lint
     internal import Lint_Place
@@ -11,7 +12,7 @@
         _ source: borrowing Lint.Source.Parsed
     ) -> Lint.Rule.Repair.Proposal {
         let path = source.path.portable
-        let filename = path.split(separator: "/").last.map(Swift::String.init) ?? path
+        let filename = structureFileName(of: path)
         guard filename.hasSuffix(".swift"), !structureIsEntryPointFile(source) else { return .unchanged }
         let basename = structureBareName(Swift::String(filename.dropLast(".swift".count)))
         guard structureFileNameNestedPathMismatch(of: source.path, tree: source.tree) == nil else { return .unchanged }
@@ -51,41 +52,39 @@
     internal func structureSiblingFile(
         named basename: Swift::String,
         of source: borrowing Lint.Source.Parsed
-    ) -> Swift::String? {
+    ) -> Path::Path? {
         let own = source.path.portable
         let module = own.split(separator: "/").prefix(2)
         guard module.count == 2 else { return nil }
         let filename = basename + ".swift"
-        let homes = source.index.imports.keys.map(\.portable).filter { other in
+        let homes = source.index.imports.keys.filter { file in
+            let other = file.portable
             guard other != own else { return false }
             let parts = other.split(separator: "/")
             return parts.prefix(2).elementsEqual(module) && parts.last.map(Swift::String.init) == filename
         }
-        return homes.count == 1 ? homes[0] : nil
+        return homes.count == 1 ? homes.first : nil
     }
 
     internal func structureMerged(
         _ source: borrowing Lint.Source.Parsed,
-        into home: Swift::String
+        into home: Path::Path
     ) -> Lint.Rule.Repair.Proposal {
-        let own = source.path.portable
-        let absolute = source.file.name.id
-        guard absolute.hasSuffix(own) else { return .unchanged }
-        let root = Swift::String(absolute.dropLast(own.count))
-        let file: File.Path
-        do throws(File.Path.Error) { file = try File.Path(root + home) } catch { return .unchanged }
-        guard let text = structureFileText(at: file) else { return .unchanged }
+        guard let text = structureFileText(home.portable, beside: source) else { return .unchanged }
         let tree = Parser.parse(source: text)
         guard !tree.hasError, !source.tree.hasError else { return .unchanged }
         let privates = structurePrivateNames(Syntax(tree))
         guard structurePrivateNames(Syntax(source.tree)).isDisjoint(with: privates) else { return .unchanged }
 
         var present: [Swift::String: Swift::String] = [:]
-        var lastImport: AbsolutePosition?
+        var before = tree.shebang?.description ?? ""
+        var after = ""
         for statement in tree.statements {
+            after += statement.description
             guard let declaration = statement.item.as(ImportDeclSyntax.self) else { continue }
             present[declaration.path.trimmedDescription] = declaration.trimmedDescription
-            lastImport = statement.endPositionBeforeTrailingTrivia
+            before += after
+            after = ""
         }
         let conditional = structureConditionalImports(Syntax(tree))
 
@@ -118,44 +117,30 @@
         }
         moved += source.tree.endOfFileToken.leadingTrivia.description
         let body = structureTrimmedLines(moved)
-        guard !body.isEmpty else { return .unchanged }
 
         var merged = text
         if !missing.isEmpty {
-            let insertion: Swift::String
-            let offset: Swift::Int
-            if let lastImport {
-                insertion = missing.map { "\n" + $0 }.joined()
-                offset = lastImport.utf8Offset
+            let imports = missing.joined(separator: "\n")
+            if present.isEmpty {
+                before += tree.statements.leadingTrivia.description
+                after = "\n\n" + tree.statements.with(\.leadingTrivia, []).description
             } else {
-                insertion = missing.map { $0 + "\n" }.joined() + "\n"
-                offset = tree.statements.first?.positionAfterSkippingLeadingTrivia.utf8Offset ?? 0
+                before += "\n"
             }
-            let utf8 = Swift::Array(merged.utf8)
-            merged =
-                Swift::String(decoding: utf8[..<offset], as: UTF8.self) + insertion
-                + Swift::String(decoding: utf8[offset...], as: UTF8.self)
+            merged = before + imports + after + tree.endOfFileToken.description
         }
         merged = structureTrimmedLines(merged) + "\n\n" + body + "\n"
-        guard let rewritten = try? Path::Path(validating: home) else { return .unchanged }
         return .edits([
-            .rewrite(path: rewritten, contents: merged),
+            .rewrite(path: home, contents: merged),
             .delete(path: source.path),
         ])
     }
 
     internal func structureHoldsOnlyExtensions(_ block: IfConfigDeclSyntax) -> Swift::Bool {
-        for clause in block.clauses {
-            guard let elements = clause.elements else { continue }
-            guard case .statements(let statements) = elements else { return false }
-            for statement in statements {
-                if statement.item.is(ExtensionDeclSyntax.self) || statement.item.is(ImportDeclSyntax.self) { continue }
-                guard let nested = statement.item.as(IfConfigDeclSyntax.self), structureHoldsOnlyExtensions(nested) else {
-                    return false
-                }
-            }
+        block.clauses.compactMap { $0.elements?.as(CodeBlockItemListSyntax.self) }.joined().allSatisfy { statement in
+            statement.item.is(ExtensionDeclSyntax.self) || statement.item.is(ImportDeclSyntax.self)
+                || statement.item.as(IfConfigDeclSyntax.self).map(structureHoldsOnlyExtensions) == true
         }
-        return true
     }
 
     internal func structurePrivateNames(_ node: Syntax) -> Swift::Set<Swift::String> {
@@ -196,7 +181,6 @@
                 var current = declaration.parent
                 while let ancestor = current {
                     if ancestor.is(IfConfigDeclSyntax.self) { return true }
-                    if ancestor.id == node.id { return false }
                     current = ancestor.parent
                 }
                 return false
@@ -206,8 +190,7 @@
     }
 
     internal func structureTrimmedLines(_ text: Swift::String) -> Swift::String {
-        var lines = text.split(separator: "\n", omittingEmptySubsequences: false)[...]
-        while let first = lines.first, first.allSatisfy(\.isWhitespace) { lines = lines.dropFirst() }
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: false).drop { $0.allSatisfy(\.isWhitespace) }
         while let last = lines.last, last.allSatisfy(\.isWhitespace) { lines = lines.dropLast() }
         return lines.joined(separator: "\n")
     }
@@ -221,7 +204,12 @@
         }
     }
 
-    internal func structureFileText(at path: File.Path) -> Swift::String? {
+    internal func structureFileText(_ relative: Swift::String, beside source: borrowing Lint.Source.Parsed) -> Swift::String? {
+        let own = source.path.portable
+        let absolute = source.file.name.id
+        guard absolute.hasSuffix(own), let path = try? File.Path(Swift::String(absolute.dropLast(own.count)) + relative) else {
+            return nil
+        }
         let bytes: [Byte]
         do throws(Either<File.System.Read.Full.Error, Never>) {
             bytes = try File(path).read.full { (span: Swift::Span<Byte>) -> [Byte] in

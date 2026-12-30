@@ -17,7 +17,7 @@
         ) { source in
             guard let name = structureJudgedFileName(source) else { return [] }
             let other = structureNamesakes(of: source.path, besides: source.path, in: source)
-                .filter { $0.split(separator: "/").last.map { $0 != "\(name).swift" } ?? false }
+                .filter { structureFileName(of: $0) != "\(name).swift" }
                 .min()
             let start = AbsolutePosition(utf8Offset: 0)
             if let other { return [Lint.Rule.Site(at: start, case: "clash", ["file": name, "other": other])] }
@@ -56,7 +56,7 @@
     private func structureHasOneFileName(_ first: Path::Path, _ second: Path::Path) -> Swift::Bool {
         func letters(_ path: Path::Path) -> some Swift::Sequence<UInt8> {
             path.portable.utf8.reversed().lazy.prefix { $0 != UInt8(ascii: "/") }.filter { $0 != UInt8(ascii: "`") }
-                .map { (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains($0) ? $0 | 0x20 : $0 }
+                .map { $0 >= UInt8(ascii: "A") && $0 <= UInt8(ascii: "Z") ? $0 | 0x20 : $0 }
         }
         return letters(first).elementsEqual(letters(second))
     }

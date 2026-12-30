@@ -236,4 +236,23 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`wrapper backing exposed Tests`.`Edge Case` {
+        @Test(arguments: ["@available(*, unavailable)", "#if DEBUG\n@usableFromInline\n#endif\n"])
+        func `an attribute that does not open the property for inlining admits nothing`(attribute: String) {
+            let source = "struct Lane { \(attribute) var _backing: Int }"
+            #expect(`Lint.Rule Tests`.`wrapper backing exposed Tests`.findings(in: source).count == 1)
+        }
+
+        @Test
+        func `a property that a protocol asks for, or that a pattern takes apart, is not flagged`() {
+            let witness = """
+                protocol Carrying { var _backing: Int { get } }
+                struct Lane: Carrying { var _backing: Int }
+                """
+            #expect(`Lint.Rule Tests`.`wrapper backing exposed Tests`.findings(in: witness).isEmpty)
+            let pattern = "struct Lane { let (_backing, other) = (0, 1) }"
+            #expect(`Lint.Rule Tests`.`wrapper backing exposed Tests`.findings(in: pattern).isEmpty)
+        }
+    }
 #endif

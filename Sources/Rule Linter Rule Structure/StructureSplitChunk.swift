@@ -23,19 +23,19 @@
             condition = "\(clause.poundKeyword.text) \(test.trimmedDescription)"
         }
 
-        var imports: [Swift::String] = []
+        var leveled = false
         var plainImports: [Swift::String] = []
         var chunks: [StructureSplitChunk] = []
         for statement in list {
             if statement.item.is(ImportDeclSyntax.self) || structureIsConditionalImport(statement) {
                 let commented = statement.leadingTrivia.description.contains("swift-linter:")
-                imports.append(commented ? structureTrimmedLines(statement.description) : statement.trimmedDescription)
                 let exported =
                     statement.item.as(ImportDeclSyntax.self)?.attributes.contains {
                         $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "_exported"
-                    } ?? false
+                    } == true
+                let plain = StructurePlainImportRewriter().rewrite(Syntax(statement))
+                if exported || plain.description != statement.description { leveled = true }
                 if !exported {
-                    let plain = StructurePlainImportRewriter().rewrite(Syntax(statement))
                     plainImports.append(commented ? structureTrimmedLines(plain.description) : plain.trimmedDescription)
                 }
                 chunks.append(.init(Syntax(statement), nesting: nil, unit: false))
@@ -65,27 +65,25 @@
             }
             guard !structureDeclaresConditionalType(extensionDecl.memberBlock) else { return .unchanged }
             let members = Swift::Array(extensionDecl.memberBlock.members)
-            let typed = members.indices.filter { index in
-                guard structureIsFileSignificant(members[index].decl),
-                    let modifiers = members[index].decl.asProtocol((any WithModifiersSyntax).self)?.modifiers,
-                    !modifiers.contains(where: { $0.name.tokenKind == .keyword(.private) })
-                else { return false }
-                return structureTypeName(members[index].decl) != nil
+            let typed = members.compactMap { member -> (member: MemberBlockItemSyntax, name: Swift::String)? in
+                guard structureIsFileSignificant(member.decl),
+                    let modifiers = member.decl.asProtocol((any WithModifiersSyntax).self)?.modifiers,
+                    !modifiers.contains(where: { $0.name.tokenKind == .keyword(.private) }),
+                    let name = structureTypeName(member.decl)
+                else { return nil }
+                return (member, Lint.Syntax.Identifier.unescaped(name))
             }
             guard let base = structureDottedName(of: extensionDecl.extendedType) else {
                 guard typed.isEmpty else { return .unchanged }
                 chunks.append(.init(Syntax(statement), nesting: nil, unit: false))
                 continue
             }
-            if typed.isEmpty {
+            guard let only = typed.first else {
                 chunks.append(.init(Syntax(statement), nesting: base, unit: false))
                 continue
             }
             if members.count == 1 {
-                let name = structureTypeName(members[0].decl) ?? ""
-                chunks.append(
-                    .init(Syntax(statement), nesting: "\(base).\(Lint.Syntax.Identifier.unescaped(name))", unit: true)
-                )
+                chunks.append(.init(Syntax(statement), nesting: "\(base).\(only.name)", unit: true))
                 continue
             }
             guard !extensionDecl.memberBlock.members.contains(where: { $0.decl.is(IfConfigDeclSyntax.self) }) else {
@@ -107,58 +105,37 @@
                 first = false
                 return statement.with(\.item, .decl(DeclSyntax(piece)))
             }
-            let others = members.indices.filter { !typed.contains($0) }.map { members[$0] }
+            let others = members.filter { member in !typed.contains { $0.member.id == member.id } }
             if !others.isEmpty { chunks.append(.init(Syntax(part(others)), nesting: base, unit: false)) }
-            for index in typed {
-                let name = structureTypeName(members[index].decl) ?? ""
-                chunks.append(
-                    .init(
-                        Syntax(part([members[index]])),
-                        nesting: "\(base).\(Lint.Syntax.Identifier.unescaped(name))",
-                        unit: true
-                    )
-                )
+            for (member, name) in typed {
+                chunks.append(.init(Syntax(part([member])), nesting: "\(base).\(name)", unit: true))
             }
         }
-        let units = chunks.indices.filter { chunks[$0].unit }
-        guard units.count > 1 else { return .unchanged }
-        guard Swift::Set(units.map { chunks[$0].nesting }).count == units.count else { return .unchanged }
+        let units = chunks.filter(\.unit).compactMap(\.nesting)
+        let names = Swift::Set(units)
+        guard names.count == units.count else { return .unchanged }
 
         let path = source.path.portable
-        let filename = path.split(separator: "/").last.map(Swift::String.init) ?? path
+        let filename = structureFileName(of: path)
         let basename = Swift::String(filename.dropLast(".swift".count))
-        let directory = path.lastIndex(of: "/").map { Swift::String(path[...$0]) } ?? ""
-        let home =
-            units.first { chunks[$0].nesting == basename }
-            ?? units.first { basename.hasSuffix("." + (chunks[$0].nesting ?? "")) }
-            ?? units[0]
+        let directory = structureDirectory(of: path)
+        guard
+            let home = units.first(where: { $0 == basename }) ?? units.first(where: { basename.hasSuffix(".\($0)") })
+                ?? units.first
+        else { return .unchanged }
 
-        var destination: [Swift::Int] = chunks.indices.map { _ in home }
-        let unitByPath = Swift::Dictionary(units.map { (chunks[$0].nesting ?? "", $0) }, uniquingKeysWith: { first, _ in first })
-        for index in chunks.indices {
-            guard let own = chunks[index].nesting else { continue }
-            if chunks[index].unit {
-                destination[index] = index
-                continue
-            }
-            let heads = own.indices.reversed().compactMap { own[$0] == "." ? Swift::String(own[..<$0]) : nil }
-            if let owner = ([own] + heads).lazy.compactMap({ unitByPath[$0] }).first { destination[index] = owner }
-        }
-
-        let leveled = imports != plainImports
+        var placed = chunks.map { chunk in (chunk: chunk, unit: structureOwner(of: chunk.nesting, among: names) ?? home) }
         if leveled {
-            for unit in units where unit != home {
-                guard chunks.indices.contains(where: { destination[$0] == unit && chunks[$0].exposed }) else { continue }
-                for index in chunks.indices where destination[index] == unit { destination[index] = home }
-            }
+            let exposed = Swift::Set(placed.filter(\.chunk.exposed).map(\.unit))
+            placed = placed.map { ($0.chunk, exposed.contains($0.unit) ? home : $0.unit) }
         }
-        guard destination.contains(where: { $0 != home }) else { return .unchanged }
+        guard placed.contains(where: { $0.unit != home }) else { return .unchanged }
 
-        for outer in chunks.indices {
-            guard let enclosing = chunks[outer].nesting, chunks[outer].hasPrivate else { continue }
-            for inner in chunks.indices where destination[inner] != destination[outer] {
-                guard let nested = chunks[inner].nesting, nested.hasPrefix(enclosing + ".") else { continue }
-                if chunks[outer].opaque || !chunks[outer].privateNames.isDisjoint(with: chunks[inner].names) {
+        for outer in placed {
+            guard let enclosing = outer.chunk.nesting, outer.chunk.hasPrivate else { continue }
+            for inner in placed where inner.unit != outer.unit {
+                guard let nested = inner.chunk.nesting, nested.hasPrefix(enclosing + ".") else { continue }
+                if outer.chunk.opaque || !outer.chunk.privateNames.isDisjoint(with: inner.chunk.names) {
                     return .unchanged
                 }
             }
@@ -167,26 +144,34 @@
         var edits: [Lint.Rule.Repair.Edit<Path::Path, Swift::String>] = []
         var taken: Swift::Set<Swift::String> = []
         let header = plainImports.isEmpty ? "" : plainImports.joined(separator: "\n") + "\n\n"
-        for unit in units where unit != home && destination[unit] == unit {
-            let name = Swift::String((chunks[unit].nesting ?? "").filter { $0 != "`" })
+        for unit in units where unit != home {
+            let text = placed.filter { $0.unit == unit }.map(\.chunk.text).joined()
+            guard !text.isEmpty else { continue }
+            let name = structureBareName(unit)
             let target = directory + name + ".swift"
             guard structurePathNamesFile(name), !name.contains("/"), target != path,
                 taken.insert(target.lowercased()).inserted,
                 let created = try? Path::Path(validating: target),
                 structureNamesakes(of: created, besides: source.path, in: source).isEmpty
             else { return .unchanged }
-            let text = chunks.indices.filter { destination[$0] == unit }.map { chunks[$0].text }.joined()
             var contents = header + structureTrimmedLines(text) + "\n"
             if let condition { contents = condition + "\n" + contents + "#endif\n" }
             edits.append(.create(path: created, contents: contents))
         }
-        let whole = Swift::Array(tree.description.utf8)
-        let before = Swift::String(decoding: whole[..<list.position.utf8Offset], as: UTF8.self)
-        let after = Swift::String(decoding: whole[list.endPosition.utf8Offset...], as: UTF8.self)
-        let kept = chunks.indices.filter { destination[$0] == home }.map { chunks[$0].text }.joined()
+        let tokens = Swift::Array(tree.tokens(viewMode: .sourceAccurate))
+        let before = tokens.prefix { $0.position < list.position }.map(\.description).joined()
+        let after = tokens.drop { $0.position < list.endPosition }.map(\.description).joined()
+        let kept = placed.filter { $0.unit == home }.map(\.chunk.text).joined()
         return .edits(
             [.rewrite(path: source.path, contents: structureTrimmedLines(before + kept + after) + "\n")] + edits
         )
+    }
+
+    private func structureOwner(of nesting: Swift::String?, among names: Swift::Set<Swift::String>) -> Swift::String? {
+        guard let nesting else { return nil }
+        if names.contains(nesting) { return nesting }
+        guard let dot = nesting.lastIndex(of: ".") else { return nil }
+        return structureOwner(of: Swift::String(nesting[..<dot]), among: names)
     }
 
     private final class StructurePlainImportRewriter: SyntaxRewriter {
@@ -258,16 +243,9 @@
 
     private func structureIsConditionalImport(_ statement: CodeBlockItemSyntax) -> Swift::Bool {
         guard let conditional = statement.item.as(IfConfigDeclSyntax.self) else { return false }
-        var found = false
-        for clause in conditional.clauses {
-            guard let elements = clause.elements else { continue }
-            guard case .statements(let statements) = elements else { return false }
-            for nested in statements {
-                guard nested.item.is(ImportDeclSyntax.self) || structureIsConditionalImport(nested) else { return false }
-                found = true
-            }
-        }
-        return found
+        let nested = conditional.clauses.compactMap { $0.elements?.as(CodeBlockItemListSyntax.self) }.flatMap { $0 }
+        return !nested.isEmpty
+            && nested.allSatisfy { $0.item.is(ImportDeclSyntax.self) || structureIsConditionalImport($0) }
     }
 
     private func structureDeclaresType(_ node: Syntax) -> Swift::Bool {

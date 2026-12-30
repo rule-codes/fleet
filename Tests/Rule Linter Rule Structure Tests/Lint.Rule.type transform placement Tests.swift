@@ -164,4 +164,23 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`type transform placement Tests`.`Edge Case` {
+        @Test(arguments: [
+            "func asFoo() -> Kit.Foo", "func toFoo() -> Foo?", "func toFoo() -> Foo!", "func asFoo() -> some Foo",
+        ])
+        func `a result is judged by the name of its type, however it is wrapped`(function: String) {
+            let source = "struct Bar { \(function) { fatalError() } }"
+            #expect(`Lint.Rule Tests`.`type transform placement Tests`.findings(in: source).count == 1)
+        }
+
+        @Test(arguments: [
+            "func tokenize() -> Kenize", "func inFoo() -> Foo", "func toFoo()", "func toFoo() -> (Foo, Foo)",
+            "func asUnownedSerialExecutor() -> UnownedSerialExecutor", "func toFoo() -> Bar",
+        ])
+        func `a function that turns the value into no type of its name is not flagged`(function: String) {
+            let source = "struct Bar { \(function) { fatalError() } }"
+            #expect(`Lint.Rule Tests`.`type transform placement Tests`.findings(in: source).isEmpty)
+        }
+    }
 #endif

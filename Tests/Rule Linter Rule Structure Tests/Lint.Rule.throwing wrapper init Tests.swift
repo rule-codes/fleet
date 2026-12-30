@@ -174,4 +174,35 @@
             #expect(findings.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`throwing wrapper init Tests`.`Edge Case` {
+        static func count(_ statement: String) -> Int {
+            `Lint.Rule Tests`.`throwing wrapper init Tests`.findings(
+                in: "struct Wrapper { init(_ raw: Int) throws { \(statement) } }"
+            ).count
+        }
+
+        @Test(arguments: [
+            "try Base(raw)", "try (Base(raw))", "try Base<Int>(raw)", "try Base.init(raw)", "_ = 1 + try Base(raw)",
+        ])
+        func `a body that only makes the base is flagged however the call is written`(statement: String) {
+            #expect(Self.count(statement) == 1)
+        }
+
+        @Test(arguments: [
+            "try (Base(raw), Base(raw))", "try Base.make(raw)", "try Self(raw)", "try make()(raw)", "try base",
+            "self.base = Base(raw)", "Base(raw)", "1 + 2 + Base(raw)", "",
+        ])
+        func `a body that does not make the base with try is not flagged`(statement: String) {
+            #expect(Self.count(statement) == 0)
+        }
+
+        @Test
+        func `an initializer without a body is not flagged, and one outside a named type is`() {
+            #expect(`Lint.Rule Tests`.`throwing wrapper init Tests`.findings(in: "protocol P { init() throws }").isEmpty)
+            for owner in ["extension [Int] { init() throws { try Base(0) } }", "init() throws { try Base(0) }"] {
+                #expect(`Lint.Rule Tests`.`throwing wrapper init Tests`.findings(in: owner).count == 1, "\(owner)")
+            }
+        }
+    }
 #endif

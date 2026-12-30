@@ -447,4 +447,76 @@
             #expect(corrected.isEmpty)
         }
     }
+
+    extension `Lint.Rule Tests`.`file name nested path Tests`.`Edge Case` {
+        static func count(_ source: String, file: String = "Sources/X/Wrong.swift") -> Int {
+            `Lint.Rule Tests`.`file name nested path Tests`.findings(in: source, file: file).count
+        }
+
+        @Test
+        func `a file is judged only as Swift source of the package itself`() {
+            #expect(Self.count("struct Foo {}") == 1)
+            #expect(Self.count("struct Foo {}", file: "Kit/Sources/X/Wrong.swift") == 1)
+            for file in ["Kit/Tests/Sources/X/Wrong.swift", "Examples/Sources/X/Wrong.swift", "Scripts/Wrong.swift", "Sources/X/Wrong.txt"] {
+                #expect(Self.count("struct Foo {}", file: file) == 0, "\(file)")
+            }
+        }
+
+        @Test
+        func `a source under another holder's licence keeps its names`() {
+            let license = "Copyright 2026 Apple Inc. and the Swift project authors. Licensed under Apache License v2.0"
+            for rule in [Lint.Rule.`file name nested path`, .`extension file naming`] {
+                let parsed = Lint.Source.parsed(
+                    from: "struct Foo {}\nstruct Bar {}\nextension Foo {}",
+                    file: "Sources/X/Wrong.swift",
+                    index: Lint.Source.Index(license: .text(license))
+                )
+                #expect(rule.observe(parsed, .warning).findings.isEmpty)
+            }
+        }
+
+        @Test
+        func `an enum is a namespace of one type only when it holds nothing else`() {
+            #expect(Self.count("enum Foo { typealias A = Int; struct Bar {} }", file: "Sources/X/Foo.Bar.swift") == 0)
+            #expect(Self.count("enum Foo { case a; struct Bar {} }", file: "Sources/X/Foo.swift") == 0)
+            #expect(Self.count("enum Foo { case a; struct Bar {} }", file: "Sources/X/Foo.Bar.swift") == 1)
+            #expect(Self.count("enum Foo { struct Bar {}; struct Baz {} }", file: "Sources/X/Foo.swift") == 0)
+            #expect(Self.count("enum Foo {}", file: "Sources/X/Foo.swift") == 0)
+        }
+
+        @Test
+        func `a name may state more of the path, and a hoisted type keeps its own`() {
+            #expect(Self.count("struct Foo {}", file: "Sources/X/Kit.Foo.swift") == 0)
+            #expect(Self.count("struct __Foo {}") == 0)
+        }
+
+        @Test
+        func `an extension that adds only what Swift itself declares leaves the file to its type`() {
+            for conformance in ["Hashable", "Swift.Hashable", "Swift::Hashable", "Hashable, Swift.Error"] {
+                #expect(Self.count("struct Foo {}\nextension Foo: \(conformance) {}") == 1, "\(conformance)")
+            }
+            for conformance in ["Shape", "Kit.Hashable", "Swift.Shape", "Hashable, Shape", "[Int].Shape"] {
+                #expect(Self.count("struct Foo {}\nextension Foo: \(conformance) {}") == 0, "\(conformance)")
+            }
+            #expect(Self.count("struct Foo {}\nextension Foo where T: Hashable {}") == 0)
+            #expect(Self.count("struct Foo {}\nextension Foo {}") == 1)
+        }
+
+        @Test
+        func `a hoisted protocol is named by the alias that shows it`() {
+            let source = """
+                print("a")
+                protocol _Shape {}
+                extension [Int] { typealias `Protocol` = _Shape }
+                extension Shape {
+                    func a() {}
+                    typealias Other = _Shape
+                    typealias `Protocol` = _Shape
+                }
+                extension Wrong { typealias `Protocol` = [Int] }
+                """
+            #expect(Self.count(source, file: "Sources/X/Shape.Protocol.swift") == 0)
+            #expect(Self.count(source, file: "Sources/X/_Shape.swift") == 1)
+        }
+    }
 #endif

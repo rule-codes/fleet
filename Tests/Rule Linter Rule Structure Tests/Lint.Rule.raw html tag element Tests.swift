@@ -39,4 +39,11 @@
             }
         }
     }
+
+    extension `Lint.Rule Tests`.`raw html tag element Tests` {
+        @Test(arguments: ["HTML.Tag.Element(name: \"input\")", "HTML.Tag.Element()", "HTML.Tag.Element(tag: name)"])
+        func `a call that states no tag as text is not flagged`(call: String) {
+            #expect(Self.findings("let element = \(call)").isEmpty)
+        }
+    }
 #endif

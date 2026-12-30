@@ -107,4 +107,22 @@
 
         var rule: Lint.Rule { .`empty source file` }
     }
+
+    extension `Lint.Rule Tests`.`empty source file Tests`.Integration {
+        static func proposal(file: Swift::String) -> Lint.Rule.Repair.Proposal {
+            `Lint.Rule Tests`.`file shape fix Tests`.proposal(
+                .`empty source file`,
+                "\n",
+                file: file,
+                files: ["Sources/X/Value.swift": "let x = 1\n"],
+                root: "/nowhere/at/all"
+            )
+        }
+
+        @Test
+        func `an empty file is kept where its manifest cannot be read, or where it is in no target`() {
+            #expect(Self.proposal(file: "Sources/X/exports.swift") == .unchanged)
+            #expect(Self.proposal(file: "Sources/exports.swift") == .unchanged)
+        }
+    }
 #endif

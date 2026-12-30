@@ -13,26 +13,13 @@
         ["Visitor", "AnyVisitor", "Rewriter"].map { "Syntax" + $0 }
     )
 
-    internal func structureIsShorthandGetterAccessorBlock(_ node: Syntax) -> Swift::Bool {
-        guard let block = node.as(AccessorBlockSyntax.self) else { return false }
-        if case .getter = block.accessors { return true }
-        return false
-    }
-
     internal func structureIsFileSignificant(_ node: some SyntaxProtocol) -> Swift::Bool {
         var current: Syntax? = Syntax(node).parent
         while let ancestor = current {
-            if ancestor.is(SourceFileSyntax.self) {
-                return true
-            }
-            if ancestor.is(ExtensionDeclSyntax.self) || ancestor.is(IfConfigDeclSyntax.self) {
-                current = ancestor.parent
-                continue
-            }
-            if Lint.Syntax.Scope.opens(ancestor) { return false }
+            if Lint.Syntax.Scope.opens(ancestor), !ancestor.is(ExtensionDeclSyntax.self) { return false }
             current = ancestor.parent
         }
-        return false
+        return true
     }
 
     internal func structureDottedName(of type: TypeSyntax) -> Swift::String? {
@@ -41,37 +28,16 @@
             return identifier.moduleSelector?.moduleName.text == "Swift" ? "Swift.\(name)" : name
         }
         if let member = type.as(MemberTypeSyntax.self) {
-            guard let baseName = structureDottedName(of: member.baseType) else {
-                return nil
-            }
-            return "\(baseName).\(Lint.Syntax.Identifier.unescaped(member.name.text))"
+            return structureDottedName(of: member.baseType).map { "\($0).\(Lint.Syntax.Identifier.unescaped(member.name.text))" }
         }
         if let metatype = type.as(MetatypeTypeSyntax.self) {
-            guard let baseName = structureDottedName(of: metatype.baseType) else {
-                return nil
-            }
-            return "\(baseName).\(Lint.Syntax.Identifier.unescaped(metatype.metatypeSpecifier.text))"
+            return structureDottedName(of: metatype.baseType).map { "\($0).\(metatype.metatypeSpecifier.text)" }
         }
         return nil
     }
 
     internal func structureExtendsVisitorFamily(_ clause: InheritanceClauseSyntax?) -> Swift::Bool {
-        guard let clause else { return false }
-        for inherited in clause.inheritedTypes {
-            let type = inherited.type
-            let leaf: Swift::String? =
-                if let identifier = type.as(IdentifierTypeSyntax.self) {
-                    identifier.name.text
-                } else if let member = type.as(MemberTypeSyntax.self) {
-                    member.name.text
-                } else {
-                    nil
-                }
-            if let leaf, structureSyntaxWalkerNames.contains(leaf) {
-                return true
-            }
-        }
-        return false
+        clause?.inheritedTypes.contains { structureSyntaxWalkerNames.contains(Lint.Scope.Declaration.leaf($0.type)) } == true
     }
 
     internal let structureStdlibProtocolNames: Swift::Set<Swift::String> = [
@@ -105,28 +71,38 @@
         "AnyObject", "RandomNumberGenerator",
     ]
 
-    internal func structureIsStdlibConformance(_ conformance: Swift::String) -> Swift::Bool {
-        if structureStdlibProtocolNames.contains(conformance) { return true }
-        guard conformance.hasPrefix("Swift.") else { return false }
-        return structureStdlibProtocolNames.contains(
-            Swift::String(conformance.dropFirst("Swift.".count))
-        )
+    internal func structureIsStdlibConformance(_ inherited: InheritedTypeSyntax) -> Swift::Bool {
+        structureDottedName(of: inherited.type).map { name in
+            structureStdlibProtocolNames.contains(name)
+                || name.hasPrefix("Swift.") && structureStdlibProtocolNames.contains(Swift::String(name.dropFirst("Swift.".count)))
+        } == true
     }
 
-    internal func structureIsStdlibOnlyConformanceExtension(
-        _ extensionDecl: ExtensionDeclSyntax
-    ) -> Swift::Bool {
-        guard let clause = extensionDecl.inheritanceClause, !clause.inheritedTypes.isEmpty else {
-            return false
-        }
-        return clause.inheritedTypes.allSatisfy { inherited in
-            guard let name = structureDottedName(of: inherited.type) else { return false }
-            return structureIsStdlibConformance(Lint.Syntax.Identifier.unescaped(name))
-        }
+    internal func structureModuleSpelling(_ type: TypeSyntax) -> Swift::String {
+        type.trimmed.tokens(viewMode: .sourceAccurate).map { token in
+            guard let selector = token.parent?.as(ModuleSelectorSyntax.self) else { return token.description }
+            guard selector.moduleName.text == "Swift" else { return "" }
+            return token.id == selector.moduleName.id ? token.text : "."
+        }.joined()
     }
 
-    internal func structureModuleSpelling(_ text: Swift::String) -> Swift::String {
-        text.replacing("Swift::", with: "Swift.").replacing(#/[A-Za-z_][A-Za-z0-9_]*::/#, with: "")
+    internal func structureDirectory(of path: Swift::String) -> Swift::String {
+        guard let slash = path.lastIndex(of: "/") else { return "" }
+        return Swift::String(path[...slash])
+    }
+
+    internal func structureFileName(of path: Swift::String) -> Swift::String {
+        guard let slash = path.lastIndex(of: "/") else { return path }
+        return Swift::String(path[path.index(after: slash)...])
+    }
+
+    internal func structureRest(of text: some Swift::StringProtocol, after marker: Swift::String) -> Swift::Substring? {
+        var rest = Swift::Substring(text)
+        while !rest.isEmpty {
+            if rest.hasPrefix(marker) { return rest.dropFirst(marker.count) }
+            rest = rest.dropFirst()
+        }
+        return nil
     }
 
     internal func structureRename(
@@ -138,8 +114,7 @@
         guard !basename.isEmpty, !basename.contains("/"), !basename.contains("\\"), !basename.hasPrefix(".") else {
             return .unchanged
         }
-        let directory = path.lastIndex(of: "/").map { Swift::String(path[...$0]) } ?? ""
-        let target = directory + basename + ".swift"
+        let target = structureDirectory(of: path) + basename + ".swift"
         guard target != path, let moved = try? Path::Path(validating: target), structureNamesakes(of: moved, besides: source.path, in: source).isEmpty else {
             return .unchanged
         }
@@ -160,8 +135,8 @@
                 return true
 
             case .decl(let declaration):
-                if declaration.is(MacroExpansionDeclSyntax.self) { return true }
-                return declaration.as(VariableDeclSyntax.self)?.bindings.contains { $0.initializer != nil } ?? false
+                return declaration.is(MacroExpansionDeclSyntax.self)
+                    || declaration.as(VariableDeclSyntax.self)?.bindings.contains { $0.initializer != nil } == true
             }
         }
     }

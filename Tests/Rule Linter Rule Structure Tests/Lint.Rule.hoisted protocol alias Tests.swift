@@ -114,4 +114,11 @@
             #expect(findings.count == 1)
         }
     }
+
+    extension `Lint.Rule Tests`.`hoisted protocol alias Tests`.`Edge Case` {
+        @Test(arguments: ["extension [Int]: [Int].`Protocol` {}", "extension Buffer: ~Copyable {}"])
+        func `a type that has no dotted name is not flagged`(source: String) {
+            #expect(`Lint.Rule Tests`.`hoisted protocol alias Tests`.findings(in: source).isEmpty)
+        }
+    }
 #endif

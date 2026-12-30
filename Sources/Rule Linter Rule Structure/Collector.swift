@@ -13,32 +13,14 @@
                 if let extensionDecl = decl.as(ExtensionDeclSyntax.self) {
                     topLevelExtensions.append(extensionDecl)
                     let prefix = structureDottedName(of: extensionDecl.extendedType) ?? ""
-                    var nominalMembers: [DeclSyntax] = []
-                    for member in extensionDecl.memberBlock.members where isPrimary(member.decl) {
-                        nominalMembers.append(member.decl)
-                    }
-                    if nominalMembers.count == 1 {
-                        let nominal = nominalMembers[0]
-                        primaryTypes.append(
-                            Primary(
-                                node: nominal,
-                                namePosition: position(of: nominal),
-                                extensionPrefix: prefix,
-                                wrappingExtension: extensionDecl
-                            )
-                        )
+                    let nominal = extensionDecl.memberBlock.members.compactMap { structurePrimary($0.decl) }
+                    if nominal.count == 1, let type = nominal.first {
+                        primaryTypes.append(Primary(type: type, extensionPrefix: prefix, wrappingExtension: extensionDecl))
                     }
                     continue
                 }
-                guard isPrimary(decl) else { continue }
-                primaryTypes.append(
-                    Primary(
-                        node: decl,
-                        namePosition: position(of: decl),
-                        extensionPrefix: "",
-                        wrappingExtension: nil
-                    )
-                )
+                guard let type = structurePrimary(decl) else { continue }
+                primaryTypes.append(Primary(type: type, extensionPrefix: "", wrappingExtension: nil))
             }
         }
     }

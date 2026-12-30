@@ -87,7 +87,18 @@
             case .wanted(let asked): issue = asked
             case .detector, .none: return nil
             }
-            let rule = Lint.Rule(definition) { _ in [] }
+            let placed = Guidance.Rule<Lint.Place>(
+                definition.id,
+                statement: definition.statement,
+                reason: definition.reason,
+                basis: definition.basis,
+                fix: definition.fix,
+                cases: definition.cases,
+                applies: definition.applies,
+                check: .none(why: issue),
+                examples: definition.examples
+            )
+            let rule = Lint.Rule(placed) { _ in [] }
             let severity = rule.severity.default
             let kinds = Swift::Set(
                 Fleet.Source.Kind.allCases.filter { kind in

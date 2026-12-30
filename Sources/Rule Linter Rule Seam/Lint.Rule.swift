@@ -207,10 +207,9 @@
             observe: { source, severity in
                 Lint.Seam.Manifest.observation(of: source, severity: severity, identifier: "leaf root") { manifest in
                     guard manifest.nested, let name = manifest.name else { return [] }
-                    var words = name.split(separator: "-").map(Swift::String.init)
-                    guard words.count > 1, let last = words.last, Lint.Seam.Role.leaves.contains(last) else { return [] }
-                    words.removeLast()
-                    let root = words.joined(separator: "-")
+                    let words = name.split(separator: "-").map(Swift::String.init)
+                    guard let last = words.last, Lint.Seam.Role.leaves.contains(last) else { return [] }
+                    let root = words.dropLast().joined(separator: "-")
                     return manifest.packages.compactMap { package in
                         guard let url = package.url,
                             Swift::String(package.identity.map { $0 == "." ? "-" : $0 }) == root
@@ -252,7 +251,7 @@
             .`host repository`,
             observe: { source, severity in
                 Lint.Seam.Manifest.observation(of: source, severity: severity, identifier: "host repository") { manifest in
-                    guard Lint.Seam.Role.isHost(manifest), let name = manifest.name else { return [] }
+                    guard Lint.Seam.Role.isHost(manifest), let name = manifest.name, let anchor = manifest.anchor else { return [] }
                     let definition = Guidance.Rule<Lint.Place>.`host repository`
                     var findings: [Lint.Seam.Manifest.Finding] = manifest.packages.compactMap { package in
                         let last = package.identity.split(separator: "-").suffix(1).joined()
@@ -269,7 +268,6 @@
                             )
                         )
                     }
-                    guard let anchor = manifest.anchor else { return findings }
                     if manifest.executables.isEmpty {
                         findings.append(.init(node: anchor, message: definition.message(here: "`\(name)` has no executable target.")))
                     }
@@ -296,7 +294,7 @@
                         return .init(
                             node: package.node,
                             message: Guidance.Rule<Lint.Place>.`instance dependency`.message(
-                                here: "`\(manifest.name ?? "")` depends on the instance `\(package.identity)` (`\(code)`); "
+                                here: "\(manifest.name.map { "`\($0)`" } ?? "This package") depends on the instance `\(package.identity)` (`\(code)`); "
                                     + "move what it needs into the product root, or compose the two in a host repository."
                             )
                         )

@@ -80,6 +80,8 @@
             #expect(Self.findings("let n = count; for await item in items { count = n + item }") == 1)
             #expect(Self.findings("let n = count; for item in items { count = n + item }") == 0)
             #expect(Self.findings("for await item in items { count += item }") == 0)
+            #expect(Self.findings("for await item in stream(count) { count = item }") == 1)
+            #expect(Self.findings("for await item in items { count = 0; use(count); await work() }") == 0)
         }
 
         @Test func `a value copied through another is as old as its source`() {
@@ -87,6 +89,8 @@
             #expect(Self.findings("let (i, j) = (frames.count, 0); await load(); use(frames[i])") == 0)
             #expect(Self.findings("let i = frames.count; let j = 0; await load(); use(frames[j])") == 0)
             #expect(Self.findings("var i = frames.count; i = 0; await load(); use(frames[0])") == 0)
+            #expect(Self.findings("let j = if frames.isEmpty { let k = 0; k } else { 1 }; await load(); use(frames[j])") == 1)
+            #expect(Self.findings("let i = await load(frames.count); use(frames[i])") == 0)
         }
 
         @Test func `a write to a part of the state is a write to it`() {
@@ -96,6 +100,16 @@
             #expect(Self.findings("let x = place.x; await work(); place.x += 1", members: members) == 0)
             #expect(Self.findings("let x = place.x; await work(); other.x = x + 1", members: members) == 0)
             #expect(Self.findings("let x = frames.count; await work(); make().x = x", members: members) == 0)
+            #expect(Self.findings("if frames[0] > 0 { await work() }; frames[0] = 1", members: members) == 1)
+        }
+
+        @Test func `what stands inside an await, an index or a target is read too`() {
+            #expect(Self.findings("await work(count); count = 0") == 1)
+            #expect(Self.findings("use(frames[0]); await work(); frames = []") == 1)
+            #expect(Self.findings("frames[count] = 1; await work(); count = 0") == 1)
+            #expect(Self.findings("make(count).x = 1; await work(); count = 0") == 1)
+            #expect(Self.findings("let i = count; await load(); frames[i] = 2") == 1)
+            #expect(Self.findings("count += 1; await work(); count = 0") == 0)
         }
 
         @Test func `a function without a body, outside an actor or not isolated to it splits nothing`() {
@@ -106,6 +120,7 @@
             #expect(`Lint.Rule Tests`.findings(rule, "actor A { var count = 0\nnonisolated func f() async \(body) }") == 0)
             #expect(`Lint.Rule Tests`.findings(rule, "actor A { var count = 0\npublic func f() async \(body) }") == 1)
             #expect(`Lint.Rule Tests`.findings(rule, "actor A { var count = 0\nfunc f(count: Int) async \(body) }") == 0)
+            #expect(`Lint.Rule Tests`.findings(rule, "actor A { var count = 0\nfunc f(other: Int) async \(body) }") == 1)
             #expect(`Lint.Rule Tests`.findings(rule, "actor A { var count = 0\nfunc f(_ count: Int) async \(body) }") == 0)
             #expect(`Lint.Rule Tests`.findings(rule, "actor A { var count = 0 }\nfunc f() async \(body)") == 0)
             #expect(`Lint.Rule Tests`.findings(rule, "protocol P { func f() async }") == 0)

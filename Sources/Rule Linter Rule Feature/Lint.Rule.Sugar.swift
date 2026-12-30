@@ -41,7 +41,7 @@
                 return false
 
             case .extension(let type, let named), .type(let type, let named):
-                if Self.isProtocol(type, index: index, file: member.declaration.root) { return false }
+                if Self.isProtocol(type, index: index) { return false }
                 if Self.leaf(type) == "Coordinator" { return false }
                 if index.protocols(reachableFrom: type).contains("Actor") { return false }
                 if index.witnesses(requirement: member.name, on: type) { return false }
@@ -161,11 +161,8 @@
             "Layout": ["sizeThatFits", "placeSubviews", "makeCache", "updateCache", "spacing", "explicitAlignment"],
         ]
 
-        static func isProtocol(_ type: Swift::String, index: Lint.Source.Index, file: Syntax) -> Swift::Bool {
-            let leaf = Self.leaf(type)
-            if index.requirements[type] != nil || index.requirements[leaf] != nil { return true }
-            let protocols = Self.protocols(in: file)
-            return protocols.contains(type) || protocols.contains(leaf)
+        static func isProtocol(_ type: Swift::String, index: Lint.Source.Index) -> Swift::Bool {
+            [type, Self.leaf(type)].contains { index.requirements[$0] != nil }
         }
 
         static func isWitness(
@@ -216,10 +213,6 @@
                 return .type(node.name.text, named: Self.conformances(node.inheritanceClause))
             }
             return nil
-        }
-
-        static func protocols(in file: Syntax) -> Swift::Set<Swift::String> {
-            Swift::Set(Lint.Syntax.collect(ProtocolDeclSyntax.self, in: file).map(\.name.text))
         }
 
         static func conformances(_ clause: InheritanceClauseSyntax?) -> [Swift::String] {

@@ -31,13 +31,13 @@
             }
             let root = Swift::String(source.file.name.id.dropLast(Manifest.name.count))
             var findings: [Diagnostic.Record] = []
-            for key in source.index.imports.keys.sorted(by: { $0.portable < $1.portable }) where key.portable.hasPrefix(prefix) {
+            for (key, entries) in source.index.imports.sorted(by: { $0.key.portable < $1.key.portable }) where key.portable.hasPrefix(prefix) {
                 let path = Swift::String(key.portable.dropFirst(prefix.count))
                 let isHost = path.hasPrefix("Hosts/")
                 let target = Path::Path(checking: path).flatMap { Manifest.target(of: $0, in: manifest) }
                 guard isHost || target != nil else { continue }
-                for entry in source.index.imports[key] ?? [] {
-                    let module = entry.module.split(separator: ".").first.map(Swift::String.init) ?? entry.module
+                for entry in entries {
+                    let module = entry.module.split(separator: ".").prefix(1).joined()
                     let site = Site(target: target, isHost: isHost, module: module, entry: entry, manifest: manifest)
                     guard let text = message(site) else { continue }
                     let file: Path

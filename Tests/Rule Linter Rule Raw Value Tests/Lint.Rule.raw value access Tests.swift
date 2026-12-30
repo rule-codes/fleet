@@ -478,9 +478,9 @@
         }
 
         @Test
-        func `a local is followed through eight others and no further`() {
-            let chain = (1...9).map { "let a\($0) = a\($0 - 1)" }.joined(separator: "; ")
-            #expect(Self.inside("let a0 = entries[0]; \(chain); use(a9.rawValue)") == 0)
+        func `a local is followed through seven others and no further`() {
+            let chain = (1...8).map { "let a\($0) = a\($0 - 1)" }.joined(separator: "; ")
+            #expect(Self.inside("let a0 = entries[0]; \(chain); use(a8.rawValue)") == 0)
             #expect(Self.inside("let a0 = entries[0]; \(chain); use(a7.rawValue)") == 1)
         }
 
@@ -507,6 +507,8 @@
             #expect(Self.count("struct Tag { var b: Int { get { a.rawValue } } }") == 1)
             #expect(Self.count("func f() { let a = Tag(1); struct Tag { let c = { a.rawValue } } }") == 1)
             #expect(Self.count("let c = { a.rawValue }") == 1)
+            #expect(Self.count("extension [Tag] { func f(a: [Other]) { use(a.rawValue) } }") == 1)
+            #expect(Self.count("extension [Tag] { func f(a: [Tag]) { use(a.rawValue) } }") == 0)
         }
 
         @Test

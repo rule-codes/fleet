@@ -83,7 +83,7 @@
             }
             for lock in [
                 "let lock: Mutex<Int>", "let lock: Mutex", "let lock = Mutex(0)", "let lock = Mutex<Int>(0)", "let lock = Mutex((1, 2))",
-                "let lock = Mutex(a, b)", "static let lock = Mutex(())", "let lock = make()(())", "let lock = make().init(())",
+                "let lock = Mutex(a, b)", "static let lock = Mutex(())", "class let lock = Mutex(())", "let lock = make()(())", "let lock = make().init(())",
             ] {
                 #expect(Self.findings("final class C { \(lock)\nvar count = 0 }") == 0, "\(lock)")
             }

@@ -184,6 +184,8 @@
             #expect(Self.count(asked + "struct C: P { static func f(_ a: () -> Int, _ b: () -> Void) {} }") == 2)
             #expect(Self.count(asked + "struct C { static func f(_ a: () -> Void, _ b: () -> Void) {} }") == 2)
             #expect(Self.count(asked + "extension Outer.P { static func f(_ a: () -> Void, _ b: () -> Void) {} }") == 1)
+            let made = "protocol P { init(_ a: () -> Void, _ b: () -> Void) }\n"
+            #expect(Self.count(made + "struct C: P { init(_ a: () -> Void, _ b: () -> Void) {} }") == 1)
         }
 
         @Test

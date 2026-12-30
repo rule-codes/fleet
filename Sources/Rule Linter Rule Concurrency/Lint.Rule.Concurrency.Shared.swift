@@ -18,7 +18,6 @@
             guard seen.insert(leaf).inserted else { continue }
             if leaf == "Sendable" || leaf == "Actor" || leaf == "SendableMetatype" { return true }
             pending.append(contentsOf: index.conformances[leaf] ?? [])
-            pending.append(contentsOf: index.refinements[next] ?? [])
         }
         return false
     }
@@ -59,18 +58,16 @@
     internal func concurrencyAssignment(
         _ sequence: SequenceExprSyntax?
     ) -> (target: ExprSyntax, compound: Swift::Bool, value: [ExprSyntax])? {
-        guard let sequence else { return nil }
-        let elements = Swift::Array(sequence.elements)
-        guard elements.count >= 3 else { return nil }
+        guard let elements = sequence?.elements, let target = elements.first, let sign = elements.dropFirst().first else { return nil }
         let compound: Swift::Bool
-        if elements[1].is(AssignmentExprSyntax.self) {
+        if sign.is(AssignmentExprSyntax.self) {
             compound = false
-        } else if let binary = elements[1].as(BinaryOperatorExprSyntax.self), concurrencyIsCompoundAssignment(binary.operator.text) {
+        } else if let binary = sign.as(BinaryOperatorExprSyntax.self), concurrencyIsCompoundAssignment(binary.operator.text) {
             compound = true
         } else {
             return nil
         }
-        return (elements[0], compound, Swift::Array(elements.dropFirst(2)))
+        return (target, compound, Swift::Array(elements.dropFirst(2)))
     }
 
     internal func concurrencyIsCompoundAssignment(_ text: Swift::String) -> Swift::Bool {

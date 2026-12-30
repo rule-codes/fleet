@@ -10,8 +10,7 @@
         var properties: Swift::Set<Swift::String>
         let isolated: Swift::String?
         var positions: Swift::Set<AbsolutePosition> = []
-        private var step = 0
-        private var lastAwait = -1
+        private var awaits = 0
         private var last: [Swift::String: (Access, Swift::Int)] = [:]
         private var derived: [Swift::String: (Swift::Set<Swift::String>, Swift::Int)] = [:]
         private var reads: Swift::Set<Swift::String> = []
@@ -29,22 +28,21 @@
             if node.is(ClosureExprSyntax.self) || node.is(FunctionDeclSyntax.self) { return false }
             if node.is(AwaitExprSyntax.self) {
                 for child in node.children(viewMode: .sourceAccurate) { walk(child) }
-                suspend()
+                awaits += 1
                 return false
             }
             if let node = node.as(ForStmtSyntax.self) { return descends(into: node) }
             if let node = node.as(VariableDeclSyntax.self) { return descends(into: node) }
             if let node = node.as(SequenceExprSyntax.self) { return descends(into: node) }
             if let node = node.as(SubscriptCallExprSyntax.self) { return descends(into: node) }
-            if let node = node.as(MemberAccessExprSyntax.self) { return descends(into: node) }
-            if let node = node.as(DeclReferenceExprSyntax.self) { return descends(into: node) }
+            if let expression = node.as(ExprSyntax.self), let name = property(expression) { read(name) }
             return true
         }
 
         private func descends(into node: ForStmtSyntax) -> Swift::Bool {
             guard node.awaitKeyword != nil else { return true }
             walk(node.sequence)
-            suspend()
+            awaits += 1
             walk(node.body)
             return false
         }
@@ -61,7 +59,7 @@
                 if copied.isEmpty {
                     derived[name] = nil
                 } else {
-                    derived[name] = (copied, step)
+                    derived[name] = (copied, awaits)
                 }
             }
             return false
@@ -79,26 +77,8 @@
             return true
         }
 
-        private func descends(into node: MemberAccessExprSyntax) -> Swift::Bool {
-            guard let name = property(ExprSyntax(node)) else { return true }
-            read(name)
-            return false
-        }
-
-        private func descends(into node: DeclReferenceExprSyntax) -> Swift::Bool {
-            if let name = property(ExprSyntax(node)) { read(name) }
-            return false
-        }
-
-        private func suspend() {
-            step += 1
-            lastAwait = step
-            step += 1
-        }
-
         private func read(_ name: Swift::String) {
-            step += 1
-            last[name] = (.read, step)
+            last[name] = (.read, awaits)
             reads.insert(name)
         }
 
@@ -133,18 +113,17 @@
                 return
             }
             if compound { read(name) }
-            if let (access, at) = last[name], access == .read, at < lastAwait {
+            if let (access, at) = last[name], access == .read, at != awaits {
                 positions.insert(target.positionAfterSkippingLeadingTrivia)
             }
-            step += 1
-            last[name] = (.write, step)
+            last[name] = (.write, awaits)
         }
 
         private func checkIndex(_ node: SubscriptCallExprSyntax) {
             for argument in node.arguments {
                 for token in argument.expression.tokens(viewMode: .sourceAccurate) {
-                    guard let (sources, at) = derived[token.text], at < lastAwait else { continue }
-                    let stale = sources.contains { source in last[source].map { $0.1 < lastAwait } == true }
+                    guard let (sources, at) = derived[token.text], at != awaits else { continue }
+                    let stale = sources.contains { source in last[source]?.1 != awaits }
                     if stale { positions.insert(node.positionAfterSkippingLeadingTrivia) }
                 }
             }

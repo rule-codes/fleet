@@ -441,6 +441,7 @@
                 #expect(Self.connections("\(owner) { \(make) }") == 0, "\(owner)")
             }
             #expect(Self.connections("public struct Table { \(make) }") == 1)
+            #expect(Self.connections("public struct Desk { public func sqlite(_ database: SQLite.Database) -> Desk { make() } }") == 1)
             #expect(Self.connections("public static func read(_ database: SQLite.Database) -> Desk { make() }") == 1)
             #expect(Self.connections("extension Desk { public static func read(_ database: SQLite.Database) throws -> Desk { make() } }") == 1)
         }
@@ -456,6 +457,8 @@
             #expect(found("public struct host {}").count == 1)
             #expect(found("struct Table {}").isEmpty)
             #expect(found("public struct Broken: Swift.Error {}").isEmpty)
+            #expect(found("let a = Response(body: page)").count == 1)
+            #expect(found("let a = Response(status: 1)").isEmpty)
             #expect(found("public struct Table {}", file: "Tests/Acme Host Tests/Main.swift").isEmpty)
             #expect(found("public struct Table {}", file: "Sources/Acme/Main.swift").isEmpty)
             #expect(found("public struct Table {}", file: "Main.swift").isEmpty)
@@ -472,6 +475,12 @@
             }
             let elsewhere = Lint.Rule.`target role`.observe(Lint.Source.parsed(from: "let a = 1", file: "Sources/A/A.swift"), .warning)
             #expect(elsewhere.applicability == .inapplicable)
+            let source = Lint.Source.parsed(from: "public struct Table {}", file: "Sources/A/A.swift")
+            let read = Lint.Seam.Manifest.observation(of: source, severity: .warning, identifier: "x") { _ in [] }
+            #expect(read.applicability == .inapplicable)
+            #expect(Lint.Seam.Host.observation(of: source, severity: .warning, identifier: "x").applicability == .inapplicable)
+            #expect(!Lint.Seam.Host.holds("Main.swift"))
+            #expect(Lint.Seam.observation(of: source, severity: .warning, identifier: "x") { _ in "x" }.applicability == .inapplicable)
         }
 
         @Test
@@ -620,6 +629,8 @@
             #expect(found("nl.books", "nl.books").isEmpty)
             #expect(found("nl.books", "be.books").count == 1)
             #expect(found("acme-host", "nl.books").isEmpty)
+            let unnamed = #"let package = Package(name: names.first, dependencies: [.package(url: "https://github.com/acme/nl.books", branch: "main")])"#
+            #expect(Self.messages(.`instance dependency`, unnamed).first?.contains("This package depends on the instance `nl.books`") == true)
             #expect(found("shelf", "lector").isEmpty)
         }
 
@@ -637,6 +648,14 @@
             #expect(found(#".package(url: "https://github.com/coenttb/books-server", branch: "main")"#, whole) == 1)
             #expect(found(#".package(url: "https://github.com/rule-codes/http-server", branch: "main")"#, whole) == 0)
             #expect(found(#".package(url: "https://github.com/acme/books", branch: "main")"#, whole) == 1)
+            func message(_ url: Swift::String) -> Swift::String? {
+                Self.messages(
+                    .`host repository`,
+                    #"let package = Package(name: "acme-host", dependencies: [.package(url: "\#(url)", branch: "main")], targets: [\#(whole)])"#
+                ).first
+            }
+            #expect(message("https://github.com/coenttb/books-server")?.contains("a leaf; depend on its root.") == true)
+            #expect(message("https://github.com/acme/books")?.contains("a library from outside") == true)
         }
 
         @Test
@@ -644,12 +663,51 @@
             func found(_ target: Swift::String) -> Swift::Int {
                 Self.messages(
                     .`intents store`,
-                    #"let package = Package(name: "books", targets: [.target(name: "\#(target)", dependencies: ["Books Store", "Schema", "Books"])])"#
+                    #"""
+                    let package = Package(name: "books", products: [.executable(name: "ask", targets: ["Ask Intents"])],
+                        targets: [.target(name: "\#(target)", dependencies: ["Books Store", "Schema", "Books"])])
+                    """#
                 ).count
             }
             #expect(found("Books Intents") == 2)
             #expect(found("Intents") == 2)
             #expect(found("Books Feature") == 0)
+        }
+
+        @Test
+        func `the modules of SQL are storage by the start of their name too`() {
+            let files = ["Sources/Dossier Feature/File.swift": "import SQL_Macros\nimport SQLite_SQL\nimport SQLiteful"]
+            #expect(`Lint.Rule.Seam Tests`.findings(.`presentation seam`, manifest: `Lint.Rule.Seam Tests`.family, files: files).count == 2)
+        }
+
+        @Test
+        func `a finding that has no path to stand at leaves the package unmeasured`() {
+            let manifest = #"let package = Package(name: "dossier", targets: [.target(name: "Dossier")])"#
+            var index = Lint.Source.Index.collect(from: Parser.parse(source: manifest), path: "Package.swift")
+            index.merge(.collect(from: Parser.parse(source: "import SwiftUI"), path: "Sources/Dossier/File.swift"))
+            let parsed = Lint.Source.parsed(from: manifest, file: "/a\0b/Package.swift", path: "Package.swift", index: index)
+            let observation = Lint.Rule.`core seam`.observe(parsed, .warning)
+            #expect(observation.findings.isEmpty)
+            #expect(observation.coverage != .measured)
+        }
+
+        @Test(arguments: [
+            ("struct Theme { let size: Int }", "Theme", true),
+            ("struct Theme { let palette: Palette }\nstruct Palette { let red: Int }", "Theme", true),
+            ("struct Theme { let client: Client }\nfinal class Client {}", "Theme", false),
+            ("struct Theme { let client: Client }\nstruct Client { let run: () -> Void }", "Theme", false),
+            ("struct Theme { let load: () -> Void }", "Theme", false),
+            ("actor Theme {}", "Theme", false),
+            ("struct Theme {}", "Theme", true),
+            ("struct Theme {}", "any Theme", false),
+            ("struct Theme {}", "Int", false),
+        ])
+        func `an environment of plain values is a model's, one that holds a service is not`(types: Swift::String, value: Swift::String, isModel: Swift::Bool) {
+            let source = "extension Dependency.Values { var theme: \(value) { get { make() } } }\n\(types)\n"
+            func index(_ rest: Swift::String) -> Lint.Source.Index { .collect(from: Parser.parse(source: source + rest)) }
+            #expect(Lint.Seam.isModelEnvironment(index("struct V { @Dependency(\\.theme) var theme }")) == isModel, "\(types)")
+            #expect(!Lint.Seam.isModelEnvironment(index("struct V { @Dependency(\\.other) var other }")))
+            #expect(!Lint.Seam.isModelEnvironment(index("")))
         }
     }
 #endif

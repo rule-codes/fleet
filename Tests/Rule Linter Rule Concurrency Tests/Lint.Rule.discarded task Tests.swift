@@ -2,6 +2,7 @@
     import Lint
     import Lint_Place
     import Lint_Rule_Test_Support
+    import SwiftParser
     import Testing
 
     @testable import Rule_Linter_Rule_Concurrency
@@ -86,6 +87,27 @@
             #expect(Self.findings(source, file: "Sources/Tool/Deep/Down/Save.swift", files: ["Sources/Tool/main.swift": "run()"]) == 0)
             #expect(Self.findings(source, file: "Sources/Tool/Save.swift", files: ["Sources/Other/main.swift": "run()"]) == 1)
             #expect(Self.findings(source, file: "Sources/Old/Sources/Tool/Save.swift", files: ["Sources/Old/Sources/Tool/main.swift": "run()"]) == 0)
+        }
+
+        @Test func `a task a deinit or a cancellation starts wakes who waits, one in a function there does not`() {
+            func wakes(_ source: Swift::String) -> [Swift::Bool] {
+                ConcurrencyDiscardedTask.findings(in: Parser.parse(source: source)).map(\.wakesWaiters)
+            }
+            #expect(wakes("final class C { deinit { Task { await wake() } } }") == [true])
+            #expect(wakes("final class C { deinit { _ = Task { await wake() } } }") == [true])
+            #expect(wakes("final class C { deinit { func f() { Task { await wake() } } } }") == [false])
+            #expect(wakes("func f() { Task { await save() } }") == [false])
+            #expect(wakes("Task { await save() }") == [false])
+            #expect(wakes("let a = run { log(); Task { await save() } }") == [false])
+            #expect(wakes("let a = run { } onCancel: { Task { await wake() } }") == [true])
+        }
+
+        @Test func `each finding says which of the two it is`() {
+            let rule = Lint.Rule.`discarded task`
+            for (source, name) in [("final class C { deinit { Task { await wake() } } }", "wake"), ("func f() { Task { await save() } }", "discarded")] {
+                let found = rule.observe(Lint.Source.parsed(from: source, file: "Sources/Consumer/File.swift"), .warning).findings.map(\.message)
+                #expect(found == [rule.definition?.message(case: name) ?? ""], "\(name)")
+            }
         }
     }
 #endif

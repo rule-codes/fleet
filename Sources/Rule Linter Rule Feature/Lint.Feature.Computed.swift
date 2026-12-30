@@ -53,13 +53,13 @@
 
         static func cached(root: Swift::String) -> Swift::Set<Swift::String> {
             if let hit = cache.withLock({ $0[root] }) { return hit }
-            var names: Swift::Set<Swift::String> = []
             let directory: File.Directory
             do throws(File.Path.Error) {
                 directory = try File.Directory(validating: root)
             } catch {
-                return names
+                return []
             }
+            var names: Swift::Set<Swift::String> = []
             for path in Lint.Rule.Scope.File.sources(under: directory) {
                 if let text = Lint.Rule.Scope.File.text(at: path) { names.formUnion(Self.names(in: Parser.parse(source: text))) }
             }

@@ -108,6 +108,15 @@
         }
 
         @Test
+        func `what a protocol asks for is the protocol's, also through a name that several protocols share`() {
+            let rows = "func rows() -> Int { all.count }"
+            #expect(Self.count(rows, in: "extension Box<Int>: Listed", with: "protocol Listed { func rows() }") == 0)
+            #expect(Self.count(rows, in: "extension Box<Int>: Listed", with: "protocol Listed { func other() }") == 1)
+            let shared = "enum A { protocol Interface { func a() } }\nenum C { protocol Interface { func rows() } }\nprotocol Desk: A.Interface {}"
+            #expect(Self.count(rows, in: "struct Table: Desk", with: shared) == 0)
+        }
+
+        @Test
         func `a subscript, a closure and a function inside a function are not members`() {
             #expect(Self.count("subscript(a: Int) -> Int { func b() -> Int { rows.count }; return b() }") == 0)
             #expect(Self.count("static func a() -> Int { func b() -> Int { rows.count }; return b() }") == 0)

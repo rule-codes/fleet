@@ -271,6 +271,8 @@
             #expect(Self.count("@inlinable func f() { Tagged(_unchecked: 1) }") == 1)
             #expect(Self.count("#if DEBUG\n@inlinable\n#endif\nfunc f() { Tagged(_unchecked: 1) }") == 1)
             #expect(Self.count("@inlinable @Test func f() { Tagged(_unchecked: 1) }") == 0)
+            #expect(Self.count("func map() { Tagged(_unchecked: 1) }") == 0)
+            #expect(Self.count("func retag() { Tagged(_unchecked: 1) }") == 0)
         }
 
         @Test

@@ -7,25 +7,17 @@
 
     extension Lint.Rule {
         public static let `lock value escape` = Lint.Rule(.`lock value escape`, suppression: .next) { source in
-            let declarations = ConcurrencyLockDeclarations(in: source.tree)
-            let escape = ConcurrencyLockValueEscape(
-                locks: declarations.locks,
-                classes: declarations.classes,
-                index: source.index
-            )
+            let escape = ConcurrencyLockValueEscape(locks: ConcurrencyLockDeclarations(in: source.tree).locks, index: source.index)
             return escape.escapes(in: source.tree).map { Lint.Rule.Site(at: $0) }
         }
     }
 
     internal struct ConcurrencyLockDeclarations {
         private(set) var locks: [Swift::String: TypeSyntax] = [:]
-        private(set) var classes: [Swift::String: Swift::Bool] = [:]
 
         init(in tree: SourceFileSyntax) {
             Lint.Syntax.walk(in: tree) { node in
-                if let type = node.as(ClassDeclSyntax.self) {
-                    collect(type)
-                } else if let binding = node.as(PatternBindingSyntax.self) {
+                if let binding = node.as(PatternBindingSyntax.self) {
                     collect(binding)
                 } else if let parameter = node.as(FunctionParameterSyntax.self) {
                     collect(parameter)
@@ -38,14 +30,6 @@
     extension ConcurrencyLockDeclarations {
 
         private static let lockNames: Swift::Set<Swift::String> = ["Lock", "Mutex"]
-
-        private mutating func collect(_ node: ClassDeclSyntax) {
-            let sendable =
-                node.inheritanceClause?.inheritedTypes.contains { inherited in
-                    concurrencyLeafName(inherited.type) == "Sendable"
-                } ?? false
-            classes[node.name.text] = (classes[node.name.text] ?? false) || sendable
-        }
 
         private mutating func collect(_ node: PatternBindingSyntax) {
             guard let name = node.pattern.as(IdentifierPatternSyntax.self)?.identifier.text else { return }

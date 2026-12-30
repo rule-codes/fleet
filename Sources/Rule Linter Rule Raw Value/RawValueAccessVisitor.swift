@@ -107,10 +107,7 @@
         index: Lint.Source.Index
     ) -> Swift::Bool {
         func isRawValued(_ type: Swift::String) -> Swift::Bool {
-            index.protocols(of: type).contains { conformance in
-                let name = conformance.hasPrefix("Swift.") ? Swift::String(conformance.dropFirst(6)) : conformance
-                return rawValueEnumRawTypes.contains(name)
-            }
+            !index.protocols(of: type).isDisjoint(with: rawValueEnumRawTypes)
         }
         let current = rawValueStrippingUnwrap(receiver)
         let name: Swift::String
@@ -136,10 +133,7 @@
 
     internal func rawValueTypeAliases(_ tree: Syntax) -> [Swift::String: Swift::String] {
         var aliases: [Swift::String: Swift::String] = [:]
-        for node in tree.tokens(viewMode: .sourceAccurate) {
-            guard node.tokenKind == .keyword(.typealias),
-                let declaration = node.parent?.as(TypeAliasDeclSyntax.self)
-            else { continue }
+        for declaration in Lint.Syntax.collect(TypeAliasDeclSyntax.self, in: tree) {
             aliases[declaration.name.text] = rawValueNormalizedTypeName(declaration.initializer.value)
         }
         return aliases
@@ -211,9 +205,7 @@
     }
 
     private func rawValueIsShorthandGetterAccessorBlock(_ node: Syntax) -> Swift::Bool {
-        guard let block = node.as(AccessorBlockSyntax.self) else { return false }
-        if case .getter = block.accessors { return true }
-        return false
+        node.as(AccessorBlockSyntax.self)?.accessors.is(CodeBlockItemListSyntax.self) == true
     }
 
     extension RawValueAccessVisitor {
@@ -291,10 +283,10 @@
         }
 
         private func receiverIsUnprovenLocal(_ receiver: ExprSyntax, at node: Syntax) -> Swift::Bool {
-            guard !rawValueEnclosingTypeNames(at: node).isEmpty,
-                let reference = rawValueStrippingUnwrap(receiver).as(DeclReferenceExprSyntax.self),
+            guard let reference = rawValueStrippingUnwrap(receiver).as(DeclReferenceExprSyntax.self),
                 rawValueEnclosingParameter(named: reference.baseName.text, at: node) == nil,
-                let binding = rawValueLocalBinding(named: reference.baseName.text, at: node)
+                let binding = rawValueLocalBinding(named: reference.baseName.text, at: node),
+                !rawValueEnclosingTypeNames(at: node).isEmpty
             else { return false }
             return !isProvablyForeign(binding, at: node, depth: 0)
         }

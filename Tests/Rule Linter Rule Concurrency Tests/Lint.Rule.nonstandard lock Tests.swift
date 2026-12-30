@@ -98,7 +98,8 @@
             "let lock: Custom.Mutex<Int>", "let lock: [Int].Mutex", "let lock: Lock", "let lock = Lock(a, b)", "let lock = Lock(value: 1)",
             "let gate = AsyncSemaphore(value: 1)", "let gate = AsyncSemaphore(value: 2)", "let gate = AsyncSemaphore(value: count)",
             "let gate = AsyncSemaphore(value: 1, name: 2)", "let value = make()()", "let value = init(1)", "let value = (a, b).count(1)",
-            "let gate = Gate(value: 1)", "let lock: () -> Void",
+            "let gate = Gate(value: 1)", "let gate = DispatchSemaphore(value: count)",
+            "let gate = DispatchSemaphore(value: 1, name: 2)", "let lock: () -> Void",
         ])
         func `a primitive, a lock with another owner and a call that is no lock are left to other rules`(member: Swift::String) {
             #expect(Self.findings("final class C { \(member) }").count == 0, "\(member)")

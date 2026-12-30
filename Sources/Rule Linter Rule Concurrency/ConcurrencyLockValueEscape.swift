@@ -6,7 +6,6 @@
 
     internal struct ConcurrencyLockValueEscape {
         let locks: [Swift::String: TypeSyntax]
-        let classes: [Swift::String: Swift::Bool]
         let index: Lint.Source.Index
     }
 
@@ -41,15 +40,7 @@
             let name = identifier.name.text
             let arguments = identifier.genericArgumentClause?.arguments.count ?? 0
             guard arguments == index.generics(of: name).count else { return false }
-            let declaredSendable: Swift::Bool
-            if let local = classes[name] {
-                declaredSendable = local
-            } else if index.kinds(of: name) == [.class] {
-                declaredSendable = false
-            } else {
-                return false
-            }
-            return !declaredSendable && !concurrencyRefinesSendable(name, index: index)
+            return index.kinds(of: name) == [.class] && !concurrencyRefinesSendable(name, index: index)
         }
 
         private static func escapes(in closure: ClosureExprSyntax) -> [AbsolutePosition] {

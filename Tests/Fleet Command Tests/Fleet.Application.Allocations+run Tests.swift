@@ -1,6 +1,8 @@
 #if Command
     #if os(Linux)
         import Glibc
+    #elseif os(Windows)
+        import ucrt
     #else
         import Darwin
     #endif
@@ -356,7 +358,11 @@
             )
 
             await #expect(processExitsWith: .success) { [checkout = checkout as Swift.String, build = build as Swift.String] in
-                try #require(unsafe chdir(checkout) == 0)
+                #if os(Windows)
+                    try #require(unsafe _chdir(checkout) == 0)
+                #else
+                    try #require(unsafe chdir(checkout) == 0)
+                #endif
                 let command = Fleet.Application.Allocations(build: build, count: true)
                 let scratch = "\(build)/allocations"
                 var (source, countings) = try command.gathered()

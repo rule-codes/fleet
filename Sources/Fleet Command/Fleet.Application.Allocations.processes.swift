@@ -42,19 +42,38 @@
             }
         }
 
+        static func function(of result: Counting.Result, in counting: Counting) throws(Fleet::Fleet.Error) -> Swift.String? {
+            let test = counting.tests[result.key] ?? result.key
+            guard result.byHand else { return test }
+            for file in counting.written {
+                let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
+                if let name = Fleet::Fleet.Counted.Records.function(testing: test, in: text) { return name }
+            }
+            return nil
+        }
+
+        static func falling(_ countings: [Counting]) throws(Fleet::Fleet.Error) -> [Swift.String]? {
+            var names: Swift.Set<Swift.String> = []
+            for counting in countings where counting.live {
+                for result in counting.results where result.count > 0 {
+                    guard let name = try Self.function(of: result, in: counting) else { return nil }
+                    names.insert(name)
+                }
+                for (name, grown) in counting.grown where grown.amounts.contains(where: { $0.calls > 0 || $0.bytes > 0 }) {
+                    names.insert(name)
+                }
+            }
+            return Halted.patterns(of: names.sorted())
+        }
+
         private func apart(_ result: Counting.Result, of counting: Counting, scratch: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.Int? {
             let test = counting.tests[result.key] ?? result.key
-            var name: Swift.String? = result.byHand ? nil : test
-            for file in counting.written where name == nil {
-                let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
-                name = Fleet::Fleet.Counted.Records.function(testing: test, in: text)
-            }
-            guard let name else { return nil }
+            guard let name = try Self.function(of: result, in: counting) else { return nil }
             let filter = Halted(test: test, name: name, why: "").pattern
             let file = try Self.component(Self.basename(counting.file))
             var counts: [Swift.Int] = []
             for _ in 0..<Self.processes {
-                let run = try await self.run(scratch, skipping: [], only: filter)
+                let run = try await self.run(scratch, skipping: [], only: [filter])
                 let outcome = Fleet::Fleet.Counted.Outcome.run(run.text, file: file, suite: counting.suite)
                 counts += outcome.counted.filter { (counting.entries[$0.key] ?? $0.key) == result.key }.values
             }

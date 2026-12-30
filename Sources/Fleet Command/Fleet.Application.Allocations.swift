@@ -701,7 +701,9 @@
 
         private func lower(_ countings: inout [Counting], scratch: Swift.String) async throws(Fleet::Fleet.Error) {
             for _ in 0..<repeats {
-                let run = try await self.run(scratch, skipping: countings.flatMap(\.halted))
+                let filters = try Self.falling(countings)
+                if filters?.isEmpty == true { return }
+                let run = try await self.run(scratch, skipping: countings.flatMap(\.halted), only: filters ?? [])
                 for index in countings.indices where countings[index].live {
                     let outcome = Fleet::Fleet.Counted.Outcome.run(
                         run.text,
@@ -713,7 +715,7 @@
             }
         }
 
-        func run(_ scratch: Swift.String, skipping halted: [Halted], only filter: Swift.String? = nil) async throws(Fleet::Fleet.Error) -> Run {
+        func run(_ scratch: Swift.String, skipping halted: [Halted], only filters: [Swift.String] = []) async throws(Fleet::Fleet.Error) -> Run {
             let folder = try Fleet.Application.Rename.resolved(scratch)
             let progress = "\(folder)/progress"
             try Self.create(progress)
@@ -723,7 +725,7 @@
                     "\(Fleet::Fleet.Counted.Suite.progress)=\(progress)/tests", "SWIFT_BACKTRACE=enable=no", "SWT_SWIFT_ERROR_BACKTRACING_ENABLED=0", "swift", "test", "-c", "release", "--skip-build",
                     "--no-parallel",
                 ]
-                    + halted.flatMap { ["--skip", $0.pattern] } + (filter.map { ["--filter", $0] } ?? []),
+                    + halted.flatMap { ["--skip", $0.pattern] } + filters.flatMap { ["--filter", $0] },
                 shown: "swift test -c release --skip-build --no-parallel",
                 in: File.Directory(folder),
                 log: "\(folder)/run.log",
@@ -767,32 +769,49 @@
             scratch: Swift.String
         ) throws(Fleet::Fleet.Error) {
             let manifest = Self.manifest(of: countings, source: source)
-            Fleet.Application.Sweep.remove("\(scratch)/Tests")
             Fleet.Application.Sweep.remove("\(scratch)/Package.resolved")
             try Self.create("\(scratch)/Tests")
+            var placed: Swift.Set<Swift.String> = []
             let callgrind = "\(scratch)/Sources/\(Fleet::Fleet.Counted.Callgrind.target)"
             try Self.create("\(callgrind)/include")
-            try Fleet.Application.Rename.write(Fleet::Fleet.Counted.Callgrind.header, to: Fleet.Application.Compose.path("\(callgrind)/include/callgrind.h"))
-            try Fleet.Application.Rename.write(Fleet::Fleet.Counted.Callgrind.source, to: Fleet.Application.Compose.path("\(callgrind)/callgrind.c"))
-            try Fleet.Application.Rename.write(manifest, to: Fleet.Application.Compose.path("\(scratch)/Package.swift"))
+            try Self.put(Fleet::Fleet.Counted.Callgrind.header, at: "\(callgrind)/include/callgrind.h")
+            try Self.put(Fleet::Fleet.Counted.Callgrind.source, at: "\(callgrind)/callgrind.c")
+            try Self.put(manifest, at: "\(scratch)/Package.swift")
             for counting in countings.filter(\.live) {
                 let directory = "\(scratch)/Tests/\(Fleet::Fleet.Counted.Scratch.test(counting.library.target))"
                 try Self.create(directory)
-                try Fleet.Application.Rename.write(counting.suite.text, to: Fleet.Application.Compose.path("\(scratch)/\(counting.file)"))
+                try Self.put(counting.suite.text, at: "\(scratch)/\(counting.file)")
+                placed.insert("\(scratch)/\(counting.file)")
                 if !counting.shadowed.isEmpty {
-                    try Fleet.Application.Rename.write(
-                        counting.names,
-                        to: Fleet.Application.Compose.path("\(directory)/\(Fleet::Fleet.Counted.Suite.names)")
-                    )
+                    let names = "\(directory)/\(Fleet::Fleet.Counted.Suite.names)"
+                    try Self.put(counting.names, at: names)
+                    placed.insert(names)
                 }
                 if !counting.conditions.isEmpty {
-                    try Fleet.Application.Rename.write(
-                        Fleet::Fleet.Counted.Platform.probe(counting.conditions, module: counting.module),
-                        to: Fleet.Application.Compose.path("\(directory)/Platform.swift")
-                    )
+                    let platform = "\(directory)/Platform.swift"
+                    try Self.put(Fleet::Fleet.Counted.Platform.probe(counting.conditions, module: counting.module), at: platform)
+                    placed.insert(platform)
                 }
                 let written = "Tests/Allocations/\(counting.library.target)"
-                try Self.copy(counting.written, from: (source.hand ?? source.checkout).map { "\($0)/\(written)" } ?? written, into: directory)
+                placed.formUnion(
+                    try Self.copy(counting.written, from: (source.hand ?? source.checkout).map { "\($0)/\(written)" } ?? written, into: directory)
+                )
+            }
+            try Self.prune("\(scratch)/Tests", keeping: placed)
+        }
+
+        static func put(_ text: Swift.String, at file: Swift.String) throws(Fleet::Fleet.Error) {
+            let path = try Fleet.Application.Compose.path(file)
+            if File(path).stat.isFile, try Fleet.Application.Rename.text(at: path) == text { return }
+            try Fleet.Application.Rename.write(text, to: path)
+        }
+
+        static func prune(_ directory: Swift.String, keeping files: Swift.Set<Swift.String>) throws(Fleet::Fleet.Error) {
+            var kept: Swift.Set<Swift.String> = []
+            for file in files { kept.insert("\(try Fleet.Application.Compose.path(file))") }
+            for file in try Self.files(under: directory, where: { !kept.contains($0) }) { Fleet.Application.Sweep.remove(file) }
+            for folder in try Self.folders(of: directory) where try Self.files(under: folder, where: { _ in true }).isEmpty {
+                Fleet.Application.Sweep.remove(folder)
             }
         }
 
@@ -863,7 +882,9 @@
             return passed.subtracting(own.keys).sorted()
         }
 
-        static func copy(_ files: [Swift.String], from root: Swift.String, into directory: Swift.String) throws(Fleet::Fleet.Error) {
+        @discardableResult
+        static func copy(_ files: [Swift.String], from root: Swift.String, into directory: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String] {
+            var copies: [Swift.String] = []
             let prefix = "\(try Fleet.Application.Compose.path(root))/"
             for file in files {
                 let relative = file.hasPrefix(prefix) ? Swift.String(file.dropFirst(prefix.count)) : Self.basename(file)
@@ -871,8 +892,10 @@
                 let folder = target.split(separator: "/", omittingEmptySubsequences: false).dropLast().joined(separator: "/")
                 try Self.create(folder)
                 let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
-                try Fleet.Application.Rename.write(text, to: Fleet.Application.Compose.path(target))
+                try Self.put(text, at: target)
+                copies.append(target)
             }
+            return copies
         }
 
         static func mirror(from file: Swift.String, to copy: Swift.String) throws(Fleet::Fleet.Error) {

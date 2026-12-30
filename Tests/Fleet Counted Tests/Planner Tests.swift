@@ -20,6 +20,21 @@
         }
 
         @Test
+        func `an interface is answered with an empty object before the factory the package has for it`() {
+            let source = """
+                public enum HTTP { public protocol Interface {} }
+                public struct API: Sendable {
+                    public static func answering(_ value: Int) -> API { fatalError() }
+                }
+                extension API: HTTP.Interface {}
+                public enum Kit { public static func send(_ api: API) {} }
+                """
+            let told = Self.told(source).filter { $0.hasPrefix("Kit.send") }
+            #expect(told.count == 1)
+            #expect(told.allSatisfy { $0.contains("API(sending:") && !$0.contains("API.answering(") }, "\(told)")
+        }
+
+        @Test
         func `a member two protocols share is called on a type of each, and one with no type left is listed`() {
             let source = """
                 public protocol A {}; public protocol B {}; public protocol C {}

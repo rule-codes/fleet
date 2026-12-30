@@ -1391,7 +1391,7 @@
             if let target = expanded(written) {
                 return aliased(written, to: target, depth: depth)
             }
-            return own(written: written, depth: depth) ?? answering(written)
+            return answering(written) ?? own(written: written, depth: depth)
         }
 
         mutating func aliased(_ written: Swift.String, to target: Swift.String, depth: Level) -> Swift.String? {

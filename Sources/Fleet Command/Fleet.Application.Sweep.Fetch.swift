@@ -42,7 +42,9 @@
                     present one. --inventory keeps rule.codes' \
                     inventory, read with retries, in a file, and --roles census's roles, so that later jobs read them \
                     from there. With list.json beside --heads (a sweep of a list), a package of the fleet that the \
-                    list lacks and one of its packages names is refused, for it would be read at main. The exit status is 0 when every repository was fetched, 1 when one was not (each is \
+                    list lacks and one of its packages names is refused, for it would be read at main; a repository of the list \
+                    that GitHub no longer shows, such as one made private since, is left out of --heads, and what takes it \
+                    is not measured. The exit status is 0 when every other repository was fetched, 1 when one was not (each is \
                     named on standard error), 2 when the heads, the inventory, the roles or the graph could not be read.
                     """
             )
@@ -81,10 +83,17 @@
                 let heads = try Fleet.Application.Sweep.heads(self.heads)
                 try Fleet.Application.Compose.make(into)
                 let names = names.isEmpty ? heads.keys.sorted() : names
-                let failed = await Fleet.Application.Sweep.fetch(names, heads: heads, into: into)
+                let unfetched = await Fleet.Application.Sweep.fetch(names, heads: heads, into: into)
+                let isListed = try Fleet.Application.Sweep.Listing(in: Fleet.Application.Sweep.Heads.directory(of: self.heads)) != nil
+                let hidden = isListed ? await Self.hidden(among: unfetched.map(\.name), at: heads) : []
+                let failed = unfetched.filter { !hidden.contains($0.name) }
                 for failure in failed { Console.Output.error("\(failure.name): \(failure.error)\n") }
-                print("fetched \(names.count - failed.count) of \(names.count) repositories")
-                if failed.isEmpty { try await keep(heads: heads) }
+                print("fetched \(names.count - unfetched.count) of \(names.count) repositories")
+                if !hidden.isEmpty {
+                    try Fleet.Application.Compose.write(Self.leaving(hidden, outOf: try Fleet.Application.Sweep.read(self.heads)).serialize() + "\n", at: self.heads)
+                    print("left out of the list, for GitHub no longer shows it: \(hidden.sorted().joined(separator: ", "))")
+                }
+                if failed.isEmpty { try await keep(heads: heads.filter { !hidden.contains($0.key) }) }
                 code = failed.isEmpty ? 0 : 1
             } catch {
                 Console.Output.error("rule codes sweep fetch: \(error)\n")
@@ -180,6 +189,20 @@
             } catch {
                 return "\(error)".contains("returned error: 404") ? .refused : .lost
             }
+        }
+
+        static func hidden(
+            among names: [Swift.String],
+            at heads: [Swift.String: Fleet.Application.Sweep.Head],
+            asking: @escaping @Sendable (Swift.String) async -> Answer = Self.answer
+        ) async -> Swift.Set<Swift.String> {
+            let held = names.filter { heads[$0] != nil }
+            let answers: [Answer] = await Async.Fanout(jobs: 8).map(held.compactMap { name in heads[name].map { "\($0.owner)/\(name)" } }) { await asking($0) }
+            return Swift.Set(zip(held, answers).filter { $0.1 == .refused }.map(\.0))
+        }
+
+        static func leaving(_ names: Swift.Set<Swift.String>, outOf heads: JSON) -> JSON {
+            heads.array.map { rows in .array(rows.filter { !names.contains(Swift.String($0["name"])) }) } ?? heads
         }
 
         static func takers(

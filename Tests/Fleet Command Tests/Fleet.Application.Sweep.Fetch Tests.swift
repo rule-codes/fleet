@@ -121,6 +121,41 @@
             }
 
             @Test
+            func `a repository of a list that GitHub no longer shows is left out, and what takes it is not measured`() async throws {
+                let stage = try await Self.stage(["app": Self.manifest("app", taking: "rule-codes/hidden"), "core": Self.manifest("core")])
+                let held = try #require(try JSON.parse(stage.text("work/heads.json")).array)
+                let gone = try JSON.parse(#"{"name": "hidden", "owner": "rule-codes", "sha": "none"}"#)
+                try stage.write(JSON.array(held + [gone]).serialize(), to: "work/heads.json")
+                let refused = try await Self.run(stage, "--graph", "graph.json", exit: 1)
+                #expect(refused.err == "hidden: none is not the commit of hidden\n")
+                #expect(try !stage.exists("graph.json"))
+                let sha = Swift.String(repeating: "a", count: 40)
+                let rows = ["app", "core", "hidden"].map { #"{"name": "\#($0)", "sha": "\#(sha)", "role": "row"}"# }
+                try stage.write("[\(rows.joined(separator: ", "))]", to: "work/list.json")
+                let ended = try await Self.run(stage, "--graph", "graph.json")
+                #expect(ended.out.hasPrefix("fetched 2 of 3 repositories\nleft out of the list, for GitHub no longer shows it: hidden\n"))
+                #expect(ended.out.contains("\nnot measured here, for each takes \(Fleet.Sweep.Outage.unreadable): app\n"))
+                #expect(ended.out.hasSuffix("\ngraph of 2 repositories\n"))
+                let heads = try #require(try JSON.parse(stage.text("work/heads.json")).array)
+                #expect(heads.map { Swift.String($0["name"]) }.sorted() == ["app", "core"])
+                #expect(heads.filter { Swift.Bool($0["unreadable"]) == true }.map { Swift.String($0["name"]) } == ["app"])
+            }
+
+            @Test
+            func `only a repository that GitHub refuses is hidden`() async {
+                let head = Fleet.Application.Sweep.Head(sha: "", owner: "o")
+                let heads = ["private": head, "slow": head, "moved": head]
+                let hidden = await Fleet.Application.Sweep.Fetch.hidden(among: ["private", "slow", "moved", "unnamed"], at: heads) { repository in
+                    switch repository {
+                    case "o/private": .refused
+                    case "o/moved": .address("https://github.com/o/new")
+                    default: .lost
+                    }
+                }
+                #expect(hidden == ["private"])
+            }
+
+            @Test
             func `heads that are no list, and a head that is no object, are left as they are`() throws {
                 let core = try #require(Fleet.Repository.Slug("rule-codes/core"))
                 for text in ["{}", #"["core"]"#] {

@@ -235,7 +235,7 @@
         }
 
         static func calls(in tree: SourceFileSyntax) -> [FunctionCallExprSyntax] {
-            let calls = Calls(viewMode: .sourceAccurate)
+            let calls = Calls(unset: .init(tree))
             calls.walk(tree)
             return calls.found
         }
@@ -273,6 +273,22 @@
 
     private final class Calls: SyntaxVisitor {
         var found: [FunctionCallExprSyntax] = []
+        let unset: Fleet.Counted.Manifest.Unset
+
+        init(unset: Fleet.Counted.Manifest.Unset) {
+            self.unset = unset
+            super.init(viewMode: .sourceAccurate)
+        }
+
+        override func visit(_ node: IfExprSyntax) -> SyntaxVisitorContinueKind {
+            guard let holds = unset.holds(node.conditions) else { return .visitChildren }
+            if holds {
+                walk(node.body)
+            } else if let other = node.elseBody {
+                walk(other)
+            }
+            return .skipChildren
+        }
 
         override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
             found.append(node)

@@ -178,5 +178,40 @@
             )
             #expect(manifest.libraries.first?.settings == [".strictMemorySafety()", ".define(\"OWN\")", ".define(\"SHARED\")"])
         }
+
+        @Test(arguments: [
+            (condition: "isSet(\"X\")", libraries: ["Kit", "Else"]),
+            (condition: "!isSet(\"X\")", libraries: ["Kit", "Extra"]),
+            (condition: "ProcessInfo.processInfo.environment[\"X\"] != nil", libraries: ["Kit", "Else"]),
+            (condition: "Context.environment[\"X\"] == nil", libraries: ["Kit", "Extra"]),
+            (condition: "Context.environment[\"X\"] == \"1\"", libraries: ["Kit", "Else"]),
+            (condition: "let given = Context.environment[\"X\"]", libraries: ["Kit", "Else"]),
+            (condition: "given != nil", libraries: ["Kit", "Else"]),
+            (condition: "isWanted", libraries: ["Kit", "Else"]),
+            (condition: "isWanted || (true && !false)", libraries: ["Kit", "Extra"]),
+            (condition: "isWanted && isLinux", libraries: ["Kit", "Else"]),
+            (condition: "isWanted || isLinux", libraries: ["Kit", "Extra", "Else"]),
+            (condition: "isLinux", libraries: ["Kit", "Extra", "Else"]),
+            (condition: "round", libraries: ["Kit", "Extra", "Else"]),
+        ])
+        func `a library is read where the manifest declares it with no environment variable set`(condition: Swift.String, libraries: [Swift.String]) {
+            let manifest = Manifest(
+                """
+                let given = ProcessInfo.processInfo.environment["GIVEN"]
+                let isWanted: Bool = isSet("WANTED")
+                let round = round
+                let package = Package(name: "kit", products: [.library(name: "Kit", targets: ["Kit"])], targets: [.target(name: "Kit")])
+                if \(condition) {
+                    package.products += [.library(name: "Extra", targets: ["Extra"])]
+                    package.targets += [.target(name: "Extra")]
+                } else {
+                    package.products += [.library(name: "Else", targets: ["Else"])]
+                    package.targets += [.target(name: "Else")]
+                }
+                func isSet(_ key: String) -> Bool { ProcessInfo.processInfo.environment[key] != nil }
+                """
+            )
+            #expect(manifest.libraries.map(\.target) == libraries)
+        }
     }
 #endif

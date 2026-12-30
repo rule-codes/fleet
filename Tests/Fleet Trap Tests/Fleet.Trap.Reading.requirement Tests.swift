@@ -270,11 +270,68 @@
             #expect(matched(Tree.name("a"), Self.open("a")).open["n"] == "a.n")
             var tested = Facts()
             tested.limits["self", default: .init()].tested = true
-            for facts in [matched(own, making: true, Facts()), matched(own, changing: ["self"], Facts()), matched(own, tested), matched(Tree.name("a"), Facts())] {
+            for facts in [matched(own, making: true, Facts()), matched(own, changing: ["self"], Facts()), matched(own, tested), matched(Tree.name("a"), Self.open("n"))] {
                 #expect(facts.open.isEmpty)
                 #expect(facts.path == nil)
             }
             #expect(matched(nil, Self.open("n")).open == ["n": "n"])
+        }
+
+        @Test func `a call needs nothing of a value whose type keeps what the function asks`() {
+            var index = Fleet.Trap.Index()
+            index.bodied = ["s:1t1fyyF"]
+            func needs(_ asked: Swift.Set<Fleet.Trap.Relation>, _ argument: Fleet.Trap.Node) -> Swift.Set<Fleet.Trap.Relation>? {
+                index.summaries["s:1t1fyyF"] = .init(parameters: ["n"], needs: asked)
+                var reading = Self.reading(index)
+                reading.parameters = ["a"]
+                reading.pass(Tree.node("call_expr"), "f", ["s:1t1fyyF"], [argument], nil, Facts(), 0, 1)
+                return reading.calls.first?.needs
+            }
+            let byte = Tree.name("a", "$ss5UInt8VD")
+            #expect(needs([.from("n", 0), .upTo("n", 255)], byte) == [])
+            #expect(needs([.from("n", 1), .upTo("n", 254)], byte) == [.from("a", 1), .upTo("a", 254)])
+            #expect(needs([.from("n", 5)], Tree.number(5)) == [])
+            #expect(needs([.from("m", 5)], byte) == nil)
+        }
+
+        @Test func `a call tells which of the caller's values were tested before it, in the caller's names`() {
+            var reading = Self.reading()
+            var facts = Facts()
+            facts.open["v"] = "a"
+            for name in ["v.size", "b.size"] { facts.limits[name, default: .init()].tested = true }
+            facts.limits["c"] = .init()
+            reading.pass(Tree.node("call_expr"), "f", [], [], nil, facts, 0, 1)
+            #expect(reading.calls.first?.tested == ["a.size", "b.size"])
+        }
+
+        @Test func `a product of the widest numbers can overflow where the caller gives both`() {
+            let type = "$ss6Int128VD"
+            func roots(_ facts: Facts) -> Swift.Set<Swift.String>? {
+                Self.reading().overflow("*", Tree.name("a", type), Tree.name("b", type), Interval.of(type: type), facts)
+            }
+            #expect(roots(Self.open("a", "b")) == ["a", "b"])
+            #expect(roots(Self.open("a")) == nil)
+        }
+
+        @Test func `a name bound anew is no longer the value it was`() {
+            var facts = Self.open("v")
+            Self.reading().take(Tree.named("v"), from: Tree.call("f", usr: "s:1t1fSiyF"), Facts(), &facts)
+            #expect(facts.open.isEmpty)
+        }
+
+        @Test func `a conversion gives nil only where the caller's number can lie outside the type`() {
+            func vanishes(_ label: Swift.String, _ type: Swift.String, _ value: Swift.String) -> Swift.Set<Swift.String>? {
+                Self.reading().vanishes(Tree.call("init", type, [(label, Tree.name("a", value))]), Self.open("a"))
+            }
+            #expect(vanishes("exactly", "$ss5UInt8VSgD", Tree.int) == ["a"])
+            #expect(vanishes("exactly", "$sSiSgD", "$ss5UInt8VD") == nil)
+            #expect(vanishes("clamping", "$ss5UInt8VD", Tree.int) == nil)
+        }
+
+        @Test func `a loop over a sequence of no known type calls nothing`() {
+            var reading = Self.reading()
+            for type in [Tree.array, "$sxD"] { reading.traverse(Tree.node("for_each_stmt"), Tree.name("a", type), Facts()) }
+            #expect(reading.calls.isEmpty)
         }
 
         @Test func `a known member of the standard library has the values it can have`() {

@@ -25,6 +25,20 @@
             #expect(!Standard.demands("s:Sl5countSivp", "count", []))
         }
 
+        @Test func `a parser's operations take every value, a cast does not, and a marker asks for no member`() {
+            #expect(Standard.syntax("s:11SwiftSyntax", "trimmed"))
+            #expect(!Standard.syntax("s:11SwiftSyntax", "cast"))
+            #expect(!Standard.syntax("s:1t", "trimmed"))
+            #expect(Standard.markers == ["s:s8CopyableP", "s:s9EscapableP", "s:s8SendableP", "s:s15BitwiseCopyableP"])
+        }
+
+        @Test func `the bytes of a text in an encoding are no place, and another operation of the library is not known`() {
+            #expect(Standard.outside("s:SS10FoundationE4data5using"))
+            #expect(Standard.outside("s:SS20FoundationEssentialsE4data5using"))
+            #expect(!Standard.outside("s:SS10FoundationE5other"))
+            #expect(!Standard.outside("s:SS3count"))
+        }
+
         @Test func `bytes take a value added to them, and not a count that may be negative`() {
             #expect(Standard.data("s:10Foundation4DataV", "append", [""]))
             #expect(Standard.data("s:20FoundationEssentials4DataV", "init", [""]))

@@ -79,24 +79,16 @@
             var needs: Swift.Set<Fleet.Trap.Relation> = []
             for usr in callees where index.bodied.contains(usr) {
                 guard let summary = index.summaries[stores ? "set \(usr)" : usr], let asked = summary.needs else { return nil }
+                let given = Swift.Dictionary(zip(summary.parameters, arguments)) { first, _ in first }
+                func value(_ name: Swift.String) -> Fleet.Trap.Interval? { given[name].flatMap { interval($0, facts) } }
                 for relation in asked {
                     let named = relation.renamed { name in
                         if name == "self" { return receiver.flatMap { $0.kind == "type_expr" ? nil : key($0, facts) } }
-                        guard let place = summary.parameters.firstIndex(of: name), place < arguments.count else { return nil }
-                        if let literal = Self.literal(arguments[place]) { return "\(literal.low)" }
-                        return key(arguments[place], facts)
+                        return given[name].flatMap { argument in Self.literal(argument).map { "\($0.low)" } ?? key(argument, facts) }
                     }
                     if let named, facts.proves(named) { continue }
-                    if case .from(let name, let bound) = relation, let place = summary.parameters.firstIndex(of: name), place < arguments.count,
-                        let known = interval(arguments[place], facts), known.low >= bound
-                    {
-                        continue
-                    }
-                    if case .upTo(let name, let bound) = relation, let place = summary.parameters.firstIndex(of: name), place < arguments.count,
-                        let known = interval(arguments[place], facts), known.high <= bound
-                    {
-                        continue
-                    }
+                    if case .from(let name, let bound) = relation, let known = value(name), known.low >= bound { continue }
+                    if case .upTo(let name, let bound) = relation, let known = value(name), known.high <= bound { continue }
                     guard let named, steady([named], facts) != nil else { return nil }
                     needs.insert(named)
                 }
@@ -324,9 +316,7 @@
         }
 
         mutating func traverse(_ node: Fleet.Trap.Node, _ sequence: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) {
-            let type = sequence.type
-            if Self.abstract(type) { return }
-            let steps = index.witnesses("makeIterator", on: type) + index.witnesses("next", on: type)
+            let steps = index.witnesses("makeIterator", on: sequence.type) + index.witnesses("next", on: sequence.type)
             if let start = sequence.start, let end = sequence.end, !steps.isEmpty {
                 return pass(sequence, "the iterator", steps, [], sequence, facts, start, end)
             }

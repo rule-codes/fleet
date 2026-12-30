@@ -194,6 +194,23 @@
             #expect(split.findings + split.undecided == ["arithmetic n -= 1"])
         }
 
+        @Test func `a catch does not know what the code before it wrote, and a test before the error is a test for what follows`() throws {
+            let split = try Self.split(
+                """
+                func g() throws {}
+                public func f(_ a: Int, _ b: Int) {
+                    var i = 3
+                    do { _ = 10 / i; i = 0; try g() } catch { _ = 11 / i }
+                    do { if a > 3 { return }; try g() } catch {}
+                    _ = a - 1
+                    _ = b - 1
+                }
+                """
+            )
+            #expect(split.findings == ["arithmetic b - 1"])
+            #expect(split.undecided == ["arithmetic 11 / i", "arithmetic a - 1"])
+        }
+
         @Test func `an entry of a dictionary, with a default or written, is no place`() throws {
             let split = try Self.split(
                 """

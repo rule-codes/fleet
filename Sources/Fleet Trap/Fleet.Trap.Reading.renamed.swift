@@ -177,9 +177,7 @@
         func argument(of bare: Fleet.Trap.Node, named key: Swift.String, _ summary: Fleet.Trap.Summary) -> Fleet.Trap.Node? {
             let first = Swift.String(key.prefix { $0 != "." })
             if first == "self" { return bare["base"] ?? Self.receiver(bare) }
-            let arguments = Self.arguments(bare)
-            guard let place = summary.parameters.firstIndex(of: first), place < arguments.count else { return nil }
-            return arguments[place]
+            return zip(summary.parameters, Self.arguments(bare)).first { $0.0 == first }?.1
         }
 
         func counts(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Bool {

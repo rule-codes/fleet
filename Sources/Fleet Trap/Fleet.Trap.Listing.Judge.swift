@@ -54,7 +54,7 @@
             values.receiver = nil
             let asked = Call(body: number, values: values)
             if let known = known[asked] { return known }
-            guard left > 0, under.count < Self.depth, under.insert(asked).inserted else { return unread(number) }
+            guard left > 0, (0..<Self.depth).contains(under.count), under.insert(asked).inserted else { return unread(number) }
             left -= 1
             defer { under.remove(asked) }
             let reading = Fleet.Trap.Reading.again(body, source, values, gathering.index)
@@ -90,13 +90,6 @@
             reading.again = true
             var facts = Fleet.Trap.Facts()
             for relation in source.state { facts.take(relation) }
-            if let entry = source.entry {
-                for (name, range) in entry.ranges {
-                    facts.take(.from(name, range.low))
-                    facts.take(.upTo(name, range.high))
-                }
-                for relation in entry.relations { facts.take(relation) }
-            }
             reading.read(values.written(in: source.tree), facts: facts, handed: values, defaults: source.parameters)
             return reading
         }

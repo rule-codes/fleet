@@ -76,5 +76,38 @@
             #expect(split.findings == ["f(a, 3, n)"])
             #expect(split.undecided.isEmpty)
         }
+
+        @Test func `a call names only the places below that its own values reach`() throws {
+            let low = """
+                public protocol Row { func at(_ i: Int) -> UInt }
+                public struct A: Row { public init() {}; public func at(_ i: Int) -> UInt { UInt(i) } }
+                public struct B: Row { public init() {}; public func at(_ i: Int) -> UInt { UInt(i &+ 1) } }
+                public func both(_ i: Int, _ k: Int) -> UInt { UInt(UInt8(i)) &+ UInt(k) }
+                public func outer(_ i: Int, _ k: Int) -> UInt { both(i, k) }
+                public func mixed(_ row: any Row, _ i: Int, _ k: Int) -> UInt { UInt(UInt8(i)) &+ row.at(k) }
+                """
+            func lines(_ call: Swift.String) throws -> [Swift.Int] {
+                let listing = try Main.stacked(low, "public func f(_ n: Int) -> UInt { \(call) }")
+                return try #require(listing.all.first { $0.code == call }?.causes).map(\.line).sorted()
+            }
+            #expect(try lines("both(1, n)") == [4])
+            #expect(try lines("outer(1, n)") == [4])
+            #expect(try lines("mixed(A(), 1, n)") == [2, 3])
+            #expect(try lines("mixed(A(), n, 1)") == [2, 3, 6])
+        }
+
+        @Test func `many calls in one function are each judged, however many came before`() throws {
+            let low = "public func small(_ i: Int) -> UInt8 { UInt8(i) }"
+            let calls = (0..<60).map { "_ = small(\($0))" }.joined(separator: "; ")
+            #expect(try Main.across(low, "public func f() { \(calls) }").findings.isEmpty)
+            #expect(try Main.across(low, "public func f() { \(calls); _ = small(300) }").findings + Main.across(low, "public func f() { \(calls) }").undecided == ["small(300)"])
+        }
+
+        @Test func `a method is judged with what its type keeps true of itself`() throws {
+            let low = Main.scanner + "extension Scan { public func rest(_ k: Int) -> UInt { _ = source[offset...]; return UInt(k) } }"
+            let split = try Main.across(low, "public func f(_ s: Scan) { _ = s.rest(3) }\npublic func g(_ s: Scan, _ n: Int) { _ = s.rest(n) }")
+            #expect(split.findings == ["s.rest(n)"])
+            #expect(split.undecided.isEmpty)
+        }
     }
 #endif

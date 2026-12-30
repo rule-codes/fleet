@@ -158,5 +158,62 @@
             #expect(try place(3) == place(3))
             #expect(try place(3) != place(4))
         }
+
+        @Test func `a conformance that an extension states lets the type stand for a generic value`() throws {
+            let source = """
+                public protocol Row { func at() -> Int }
+                public struct A: Row { public func at() -> Int { 1 } }
+                public struct B {}
+                extension B: Row { public func at() -> Int { 2 } }
+                public func any<T: Row>(_ t: T) -> Int { t.at() }
+                """
+            let gathering = Gathering.gathering(try Main.module(source))
+            let body = try #require(gathering.bodies.first { $0.name == "any" })
+            let usr = try #require(body.uses.first { gathering.index.declarations[$0]?.requirement == true })
+            #expect(Trap.Listing.Kinds(gathering).answers(to: usr, in: body).count == 2)
+        }
+
+        @Test func `the digest of a call rests on the places below that no safe reason takes away`() throws {
+            let low = "public func a(_ i: Int) -> UInt8 { UInt8(i) }\npublic func b(_ i: Int) -> UInt { UInt(i) }\npublic func both(_ i: Int) -> UInt { b(i) &+ UInt(a(i)) }"
+            func reason(_ low: Swift.String, _ claim: Fleet.Reason.Claim) throws -> [Fleet.Reason] {
+                let below = try Main.module(low, named: "low")
+                let listing = Trap.Listing.of([.init(name: "low", package: "low", own: true, files: below.files)])
+                return try Main.agreed(try #require(listing.all.first { $0.code == "UInt8(i)" }?.place), claim)
+            }
+            func place(_ low: Swift.String, _ reasons: [Fleet.Reason]) throws -> Fleet.Reason.Place {
+                try #require(try Main.stacked(low, "public func f(_ n: Int) -> UInt { both(n) }", reasons: ["low": reasons]).all.first { $0.code == "both(n)" }?.place)
+            }
+            let bare = try place(low, [])
+            let safe = try place(low, try reason(low, .safe))
+            #expect(bare != safe)
+            #expect(try place(low, try reason(low, .precondition)) == bare)
+            let changed = low.replacing("{ UInt8(i) }", with: "{ _ = i; return UInt8(i) }")
+            #expect(try place(changed, []) != bare)
+            #expect(try place(changed, try reason(changed, .safe)) == safe)
+        }
+
+        @Test func `a type is found in the compiler's name of another, whole or without its module, and only as a type`() {
+            var lenders = Trap.Listing.Lenders()
+            lenders.add(1, name: "Cup", usr: "s:1t3CupV")
+            lenders.add(2, name: "Int", usr: "s:Si")
+            for _ in 0..<2 { #expect(lenders.shapes(in: "$s1t3CupVD") == [1]) }
+            #expect(lenders.shapes(in: "$s1t3BoxVyAA3CupVGD") == [1])
+            #expect(lenders.shapes(in: "$sSaySiGD") == [2])
+            #expect(lenders.shapes(in: "Si") == [2])
+            for type in ["$s1u3CupPD", "$s1u4CupVD", "$s1u3Cu", "$s1u9CupV", "$sx", "3Cup"] { #expect(lenders.shapes(in: type).isEmpty) }
+        }
+
+        @Test func `only functions that reach themselves stand in a loop`() throws {
+            let gathering = Gathering.gathering(
+                try Main.module(
+                    "func one(_ i: Int) -> UInt { UInt(i) }\nfunc two(_ i: Int) -> UInt { i > 5 ? two(i &- 9) : UInt(i) }\nfunc three(_ i: Int) -> UInt { i > 5 ? four(i &- 9) : UInt(i) }\nfunc four(_ i: Int) -> UInt { three(i) }"
+                )
+            )
+            let near = gathering.near()
+            let loops = Trap.Listing.Loops(gathering, live: gathering.trapping(passed: false, near: near), near: near)
+            let looped = gathering.bodies.numbers.filter { loops[$0] != nil }.map { gathering.bodies[$0].name }
+            #expect(looped == ["two", "three", "four"])
+            #expect(loops.inner.values.map(\.count).sorted() == [1, 1, 1])
+        }
     }
 #endif

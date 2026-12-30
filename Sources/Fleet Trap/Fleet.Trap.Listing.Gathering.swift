@@ -258,7 +258,6 @@
                 parameters: node.parameters,
                 making: reading.making,
                 hidden: reading.hidden,
-                entry: index.entries[made.usr],
                 state: .init(index.caps.filter { $0.owner == owner }.map(\.relation)),
                 own: Fleet.Trap.Source.own(body)
             )

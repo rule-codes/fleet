@@ -7,7 +7,6 @@
             let parameters: [Node]
             let making: Swift.Bool
             let hidden: Swift.Bool
-            let entry: Entry?
             let state: Swift.Set<Relation>
             let own: Swift.String?
         }

@@ -95,7 +95,11 @@
             return names
         }
 
-        package static func guarded(in text: Swift.String) -> [Swift.String] {
+        package static func guarded(
+            in text: Swift.String,
+            traits: Swift.Set<Swift.String> = [],
+            manifest: Manifest? = nil
+        ) -> [Swift.String] {
             var names: [Swift.String] = []
             func visit(_ items: CodeBlockItemListSyntax, inside: Swift.Bool) {
                 for statement in items {
@@ -104,7 +108,9 @@
                         names.append(name)
                     } else if let block = statement.item.as(IfConfigDeclSyntax.self) {
                         for clause in block.clauses {
-                            if case .statements(let inner) = clause.elements { visit(inner, inside: true) }
+                            let holds = clause.condition.map { Declaration.holds(Enabled(traits, manifest: manifest).rewrite($0).trimmedDescription) } ?? true
+                            if holds != false, case .statements(let inner) = clause.elements { visit(inner, inside: true) }
+                            if holds == true { break }
                         }
                     }
                 }

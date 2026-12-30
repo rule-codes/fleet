@@ -38,6 +38,8 @@
             return names
         }
 
+        package func canSet(_ flag: Swift.String) -> Swift.Bool { flag == "SWIFT_PACKAGE" || text.contains(flag) }
+
         package var tests: [Swift.String] {
             Self.calls(in: Parser.parse(source: text)).filter { Self.member($0) == "testTarget" }.compactMap { Self.argument($0, "name").flatMap(Self.literal) }
         }

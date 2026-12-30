@@ -277,6 +277,32 @@
         }
 
         @Test
+        func `an import under a flag that nothing sets is left out, and one that may be set is kept`() {
+            let source = """
+                #if IN_THE_TOOLCHAIN
+                    import Closed
+                #elseif Kit_Dates
+                    import Dates
+                #else
+                    import Other
+                #endif
+                #if !IN_THE_TOOLCHAIN && os(Linux)
+                    import Kit_Linux
+                #endif
+                #if STATED || IN_THE_TOOLCHAIN
+                    import Stated
+                #endif
+                #if SWIFT_PACKAGE
+                    import Packaged
+                #endif
+                """
+            let manifest = Fleet.Counted.Manifest(#"let package = Package(name: "Kit", targets: [.target(name: "Kit", swiftSettings: [.define("STATED")])])"#)
+            #expect(Fleet.Counted.guarded(in: source, traits: ["Kit_Dates"], manifest: manifest) == ["Dates", "Kit_Linux", "Stated", "Packaged"])
+            #expect(Fleet.Counted.guarded(in: source, manifest: manifest) == ["Other", "Kit_Linux", "Stated", "Packaged"])
+            #expect(Fleet.Counted.guarded(in: source) == ["Closed", "Dates", "Other", "Kit_Linux", "Stated", "Packaged"])
+        }
+
+        @Test
         func `a declaration only Embedded Swift lacks is read, what stands in the other branch is not`() {
             let source = """
                 #if !hasFeature(Embedded)

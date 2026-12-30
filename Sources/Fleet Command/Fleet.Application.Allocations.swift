@@ -978,7 +978,7 @@
                     let module = Package::Package.Module(of: library.target).name
                     types.shadowing.merge(Fleet::Fleet.Counted.Types.shadowing(in: text, module: module)) { first, _ in first }
                     imports.formUnion(Fleet::Fleet.Counted.imports(in: text))
-                    guarded.formUnion(Fleet::Fleet.Counted.guarded(in: text))
+                    guarded.formUnion(Fleet::Fleet.Counted.guarded(in: text, traits: Swift.Set(traits), manifest: manifest))
                 }
                 types.merge(stated)
                 for other in elsewhere where other.target != library.target { types.merge(other.types) }

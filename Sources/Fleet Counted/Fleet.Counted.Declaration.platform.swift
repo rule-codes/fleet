@@ -12,15 +12,18 @@
 
     final class Enabled: SyntaxRewriter {
         let traits: Swift.Set<Swift.String>
+        let manifest: Fleet.Counted.Manifest?
 
-        init(_ traits: Swift.Set<Swift.String>) {
+        init(_ traits: Swift.Set<Swift.String>, manifest: Fleet.Counted.Manifest? = nil) {
             self.traits = traits
+            self.manifest = manifest
             super.init(viewMode: .sourceAccurate)
         }
 
         override func visit(_ node: DeclReferenceExprSyntax) -> ExprSyntax {
-            guard node.argumentNames == nil, traits.contains(node.baseName.text) else { return ExprSyntax(node) }
-            let literal = BooleanLiteralExprSyntax(literal: .keyword(.true))
+            let isTrait = traits.contains(node.baseName.text)
+            guard node.argumentNames == nil, isTrait || manifest?.canSet(node.baseName.text) == false else { return ExprSyntax(node) }
+            let literal = BooleanLiteralExprSyntax(literal: .keyword(isTrait ? .true : .false))
             return ExprSyntax(literal.with(\.leadingTrivia, node.leadingTrivia).with(\.trailingTrivia, node.trailingTrivia))
         }
 

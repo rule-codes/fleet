@@ -14,6 +14,7 @@
             let listing: Fleet::Fleet.Fork.Oracle.Listing
             var apart: Fleet::Fleet.Fork.Oracle.Apart
             var alone: Fleet::Fleet.Fork.Oracle.Listing
+            var unmeasured: Fleet::Fleet.Fork.Oracle.Listing = .init(tests: [])
             var texts: [Swift.String]
         }
     }
@@ -23,7 +24,7 @@
 
         var unpassed: [Fleet::Fleet.Sweep.XUnit.Failure] { Fleet::Fleet.Sweep.XUnit.failures(in: reports) + apart.ended }
 
-        var failures: [Fleet::Fleet.Sweep.XUnit.Failure] { alone.unfailed(unpassed) }
+        var failures: [Fleet::Fleet.Sweep.XUnit.Failure] { unmeasured.unfailed(alone.unfailed(unpassed)) }
 
         var measured: Fleet::Fleet.Fork.Oracle.Listing { alone.failed(unpassed.filter { Fleet::Fleet.Fork.Oracle.isNamed($0, in: whole.spread) }) }
 
@@ -102,14 +103,21 @@
             for (number, test) in suspects.enumerated() {
                 let single = Fleet::Fleet.Fork.Oracle.Listing(tests: [test])
                 let isSpread = single.failures(message: "").contains { Fleet::Fleet.Fork.Oracle.isNamed($0, in: whole.spread) }
+                var spreads = 0
                 for attempt in Fleet::Fleet.Fork.Oracle.Load.tries where attempt == 1 || isSpread {
                     let run = try await Self.run(single, in: directory, named: "\(logs)alone-\(number + 1)-\(attempt)", silence: silence)
                     texts.append(run.text)
+                    if case .exited(let code) = run.status, code != 0, Fleet::Fleet.Composition.Log.passed(exit: code, run.text),
+                        single.failures(message: "").contains(where: { Fleet::Fleet.Fork.Oracle.isNamed($0, in: run.spread) })
+                    {
+                        spreads += 1
+                    }
                     guard case .exited(code: 0) = run.status else { continue }
                     let passed = single.passed(in: run.reports).tests
                     alone.tests += passed
                     if !passed.isEmpty { break }
                 }
+                if spreads == Fleet::Fleet.Fork.Oracle.Load.tries.count { unmeasured.tests.append(test) }
             }
         }
 

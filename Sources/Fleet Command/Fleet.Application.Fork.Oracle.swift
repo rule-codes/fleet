@@ -64,7 +64,8 @@
                     each in its own process, up to 10 rounds on the original and then as many on the fork: where the original fails it there too, it is named \
                     with both counts and is no gap. Where a test would still be a gap then, the original's whole suite runs up to 20 times more, until it \
                     has failed there too or 20 minutes have gone to these runs: one that then fails there is named with both counts and is no gap. \
-                    A performance test that failed for the spread of its times alone runs alone up to 3 times instead, and must pass once. \
+                    A performance test that failed for the spread of its times alone runs alone up to 3 times instead: one that passes once is named as such, \
+                    and one whose times spread every time is named as not measured and is no gap. Any other error of such a test keeps it a failed test. \
                     The output has the error lines of every failed test. When tests fail alone too, it reads \
                     from census the tests that failed in the untouched original on this platform, at the baseline census states for the version the fork matches; a test on that \
                     list is no gap. Where a test that failed is not on the list, as where this machine has what the one that measured it had not, or census has no such list, \

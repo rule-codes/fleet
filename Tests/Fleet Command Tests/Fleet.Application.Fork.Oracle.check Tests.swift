@@ -152,7 +152,7 @@
 
             #if os(Linux)
                 @Test
-                func `a spread of times alone runs again alone and must pass, and one beside another error or that never passes is a gap`() async throws {
+                func `a spread of times alone runs again alone and is no gap, even where it never passes, and one beside another error is a gap`() async throws {
                     let counter = "/tmp/rule-fork-spread-\(Swift.Int.random(in: 0..<1_000_000_000))"
                     defer { Fleet.Application.Sweep.remove(counter) }
                     let found = try await Self.check(
@@ -161,7 +161,7 @@
                         tests: ["M.Tests/P.swift": Self.spreading.replacing("COUNTER", with: counter)]
                     )
                     #expect(found.failed)
-                    #expect(Swift.Set(found.gaps.map(\.symbol)) == ["M_Tests.P.testBoth", "M_Tests.P.testNever"])
+                    #expect(found.gaps.map(\.symbol) == ["M_Tests.P.testBoth"])
                 }
             #endif
 
@@ -200,7 +200,7 @@
                     func testBoth() {
                         guard M.shared else { return }
                         spread()
-                        XCTAssertEqual(1, 2)
+                        measure { XCTAssertEqual(1, 2) }
                     }
 
                     func testNever() {

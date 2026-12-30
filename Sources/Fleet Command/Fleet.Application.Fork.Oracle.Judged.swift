@@ -171,7 +171,7 @@
             let known = listed.union(here)
             let unsteady = try await Self.loaded(run, in: package, against: &untouched, known: known, logs: logs, silence: silence, more: more, limit: limit)
             let alone = Fleet::Fleet.Fork.Oracle.Listing(tests: run.alone.tests.filter { !unsteady.tests.contains($0) })
-            let failures = alone.unfailed(run.unpassed).map { Fleet::Fleet.Fork.Oracle.explained($0, in: run.texts) }
+            let failures = run.unmeasured.unfailed(alone.unfailed(run.unpassed)).map { Fleet::Fleet.Fork.Oracle.explained($0, in: run.texts) }
             let split = Fleet::Fleet.Fork.Oracle.gaps(failures: failures, failing: known)
             gaps += split.fork
             var shared: [Swift.String] = []
@@ -181,6 +181,9 @@
                 shared.append("test fails at \(upstream) \(matches) too (\(shown)), so it is no gap of the fork: \(gap.symbol): \(gap.message)")
             }
             for line in shared { print(line) }
+            for test in run.unmeasured.tests {
+                print("test could not be measured, for its times spread too far each time it ran by itself, so it is no gap: \(test)")
+            }
             gaps += run.gaps
             for test in run.apart.ended { print("ends the process of the tests, so it ran apart: \(test.suite).\(test.name)") }
             var ended = false
@@ -198,7 +201,7 @@
             }
             if let hang = run.whole.hang {
                 gaps.append(.init(kind: .run, message: hang.message))
-            } else if failures.isEmpty, run.gaps.isEmpty, run.alone.tests.isEmpty, !ended {
+            } else if failures.isEmpty, run.gaps.isEmpty, run.alone.tests.isEmpty, run.unmeasured.tests.isEmpty, !ended {
                 let line = Fleet::Fleet.Composition.Log.failure(in: run.whole.text) ?? "swift test ended \(run.whole.status) and reported no failed test"
                 gaps.append(.init(kind: .run, message: line))
             }

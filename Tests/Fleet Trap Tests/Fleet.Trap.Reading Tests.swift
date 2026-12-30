@@ -736,6 +736,218 @@
             #expect(listing.undecided.map(\.code) == ["above(3)"])
         }
 
+        @Test func `a value an optional is bound to keeps the bounds of the first until it is written`() throws {
+            let split = try Main.split(
+                """
+                public func bound(_ c: [Int], _ i: Int) { if i >= 0, i < c.count { if var x = i as Int? { _ = c[x]; x = 9; _ = c[ x] } } }
+                func made(_ a: Int) -> Int? { a }
+                public func above(_ a: Int) { if let x = made(a) { if x > 3 { _ = x + 5 }; if x < 3 { _ = x + 6 } } }
+                public func below(_ b: Box) { if b.count > 3 { _ = b.count + 7 }; if b.count < 3 { _ = b.count + 8 } }
+                public struct Box { public var count: Int; public init(_ n: Int) { count = n } }
+                """
+            )
+            #expect(split.findings == ["arithmetic x + 5", "arithmetic b.count + 7"])
+            #expect(split.undecided == ["index c[ x]"])
+        }
+
+        @Test func `an index a loop sets from another index is within the collection only where every one of them is`() throws {
+            let split = try Main.split(
+                """
+                public func kept(_ c: String, _ k: String.Index) { var i = c.startIndex; var j = c.startIndex; while k != c.startIndex { _ = c[i...]; i = j; j = c.endIndex } }
+                public func chained(_ c: String, _ k: String.Index) { var i = c.startIndex; var j = c.startIndex; while k != c.startIndex { _ = c[ i...]; i = j; j = k } }
+                public func replaced<C: Collection>(_ a: C, _ b: C) { var c = a; var i = c.startIndex; while i < c.endIndex { _ = c[i]; i = c.index(after: i); c = b } }
+                public func assigned<C: Collection>(_ c: C, _ k: C.Index) { var i = c.endIndex; if k >= c.startIndex { i = k; if i < c.endIndex { _ = c[i ] } } }
+                public func untested<C: Collection>(_ c: C, _ k: C.Index) { var i = c.endIndex; i = k; if i < c.endIndex { _ = c[ i] } }
+                """
+            )
+            #expect(split.findings == [])
+            #expect(split.undecided == ["index c[ i...]", "index c[i]", "index c[ i]"])
+        }
+
+        @Test func `an index that only moves forward stays behind the start of its collection`() throws {
+            let split = try Main.split(
+                """
+                public func skip<C: Collection>(_ c: C) { var a = c.startIndex; while a < c.endIndex { _ = c[a]; c.formIndex(after: &a); c.formIndex(after: &a) } }
+                public func mixed<C: Collection>(_ c: C) { var b = c.startIndex; while b < c.endIndex { _ = c[b]; b = c.index(after: b); c.formIndex(after: &b) } }
+                public func beside<C: Collection>(_ c: C, _ move: (inout C.Index) -> Void) { var h = c.startIndex; var k = c.startIndex; while h < c.endIndex { _ = c[h]; c.formIndex(after: &h); c.formIndex(after: &h); move(&k) } }
+                public func back<C: BidirectionalCollection>(_ c: C) { var d = c.startIndex; while d < c.endIndex { _ = c[d]; c.formIndex(before: &d) } }
+                public func set<C: Collection>(_ c: C, _ i: C.Index) { var e = c.startIndex; while e < c.endIndex { _ = c[e]; c.formIndex(after: &e); c.formIndex(after: &e); e = i } }
+                public func handed<C: Collection>(_ c: C, _ move: (inout C.Index) -> Void) { var g = c.startIndex; while g < c.endIndex { _ = c[g]; c.formIndex(after: &g); c.formIndex(after: &g); move(&g) } }
+                public func other<C: Collection>(_ c: C, _ i: C.Index) { var n = c.startIndex; while n < c.endIndex { _ = c[n]; c.formIndex(after: &n); c.formIndex(after: &n); n = c.index(after: i) } }
+                public func once<C: Collection>(_ c: C) { var i = c.startIndex; if i < c.endIndex { c.formIndex(after: &i); _ = c[i]; if i < c.endIndex { _ = c[ i] } } }
+                """
+            )
+            #expect(split.findings == [])
+            #expect(
+                split.undecided == [
+                    "index c.formIndex(after: &a)", "index c.formIndex(after: &b)", "index c.formIndex(after: &h)", "index c[d]", "index c.formIndex(before: &d)", "index c[e]",
+                    "index c.formIndex(after: &e)", "index c[g]", "index c.formIndex(after: &g)", "index c[n]", "index c.formIndex(after: &n)", "index c[i]",
+                ]
+            )
+        }
+
+        @Test func `the name of an element has none of the bounds of a value outside the loop or the closure`() throws {
+            let split = try Main.split(
+                """
+                public func ranged(_ c: [Int], _ i: Int, _ n: UInt8) { if i < c.count { for i in 0..<Int(n) { _ = c[i] } } }
+                public func numbered(_ c: [Int], _ d: [Int], _ i: Int) { if i < c.count { for (i, _) in d.enumerated() { _ = c[ i] } } }
+                public func mapped(_ c: [Int], _ i: Int, _ n: UInt8) { if i < c.count { _ = (0..<Int(n)).map { i in c[i ] } } }
+                public func filled<let n: Int>(_ a: InlineArray<n, Int>, _ c: [Int], _ i: Int) -> InlineArray<n, Int> { if i < c.count { return InlineArray { i in c[ i ] } }; return InlineArray { i in a[i] } }
+                public func held(_ o: Int?, _ x: Int) { if x > 0 { _ = o.map { x in 10 / x }; _ = 11 / x } }
+                public func ends(_ c: [Int]) { for i in c.indices { precondition(i < c.count) }; for j in c.indices { precondition(j < c.endIndex) } }
+                """
+            )
+            #expect(split.findings == [])
+            #expect(split.undecided == ["index c[i]", "index c[ i]", "index c[i ]", "index c[ i ]", "arithmetic 10 / x"])
+        }
+
+        @Test func `two tests joined limit a value where both hold, and leave nothing known where one of them may not`() throws {
+            let split = try Main.split(
+                """
+                public func joined(_ a: Int, _ b: Int) { if b > 0 && a > 3 { _ = a + 1 } }
+                public func neither(_ a: Int, _ b: Int) { if !(a < 3 || b > 0) { _ = a + 2 } }
+                public func either(_ a: Int, _ b: Int) { if a > 3 || b > 0 { _ = a + 3 } }
+                public func apart(_ a: Int, _ b: Int) { if !(a > 3 && b > 0) { _ = a + 4 } }
+                public func right(_ a: Int) { _ = a.isMultiple(of: 2) && a + 5 > 3; _ = a > 3 && a + 6 > 3; _ = a > 3 || a + 7 > 3 }
+                public func labels(_ n: Int, _ m: Int) { switch n { case _ where n > 0, _ where m > 0: _ = 10 / n; default: break } }
+                """
+            )
+            #expect(split.findings == ["arithmetic a + 1", "arithmetic a + 2", "arithmetic a + 6"])
+            #expect(split.undecided == ["arithmetic a + 3", "arithmetic a + 4", "arithmetic a + 5", "arithmetic 10 / n"])
+        }
+
+        @Test func `a value made from a bounded one has the bounds the step leaves it`() throws {
+            let split = try Main.split(
+                """
+                public func converted(_ a: UInt, _ b: UInt) { if a <= b { let d = UInt(a); _ = b - d; _ = d - b } }
+                public func negated(_ a: Int) { _ = Int8(-(a & 7)); let n = -(a & 7); _ = Int8(n) }
+                public func added(_ n: UInt8) { let s = n + 200; _ = s - 200; _ = s - 201 }
+                public func counted() { var n = 3; n += 4; _ = UInt8(n); n *= 2; _ = 10 / n; n -= 14; _ = 11 / n }
+                """
+            )
+            #expect(split.findings == ["arithmetic d - b", "arithmetic n + 200"])
+            #expect(split.undecided == ["arithmetic s - 201", "arithmetic 11 / n"])
+        }
+
+        @Test func `the time between two moments of any clock may not fit, and between two of the system's clocks it does`() throws {
+            let split = try Main.split(
+                """
+                public func any<C: Clock>(_ c: C) -> Int64 where C.Duration == Duration { c.now.duration(to: c.now).components.seconds }
+                public func own(_ c: ContinuousClock) -> Int64 { c.now.duration(to: c.now).components.seconds }
+                """
+            )
+            #expect(split.findings == [])
+            #expect(split.undecided == ["conversion c.now.duration(to: c.now).components"])
+        }
+
+        @Test func `a private function knows what its callers tested of its arguments and of its type`() throws {
+            let split = try Main.split(
+                """
+                public struct Grid { public let items: [Int]; public let at: Int
+                    public init(_ a: [Int], _ n: Int) { items = a; at = n }
+                    public func below() { if at >= 0, at < items.count { one() } }
+                    public func most() { if at >= 0, at <= items.count { two() } }
+                    public func small() { if at >= 0, at < 100 { three() } }
+                    public func open() { four() }
+                    private func one() { _ = items[at] }
+                    private func two() { _ = items[..<at]; _ = items[ at] }
+                    private func three() { _ = UInt8(at); _ = Int8(at + 28) }
+                    private func four() { _ = items[ at ] }
+                }
+                public func below(_ c: [Int], _ n: Int) { if n >= 0, n < c.count { one(c, n) } }
+                public func most(_ c: [Int], _ n: Int) { if n >= 0, n <= c.count { two(c, n) } }
+                private func one(_ d: [Int], _ m: Int) { _ = d[m] }
+                private func two(_ d: [Int], _ m: Int) { _ = d[..<m]; _ = d[ m] }
+                """
+            )
+            #expect(split.findings == ["index items[ at ]"])
+            #expect(split.undecided == ["index items[ at]", "index d[ m]"])
+        }
+
+        @Test func `a bound a type keeps ends only for the value that is written from outside, by a step or through a key path`() throws {
+            let split = try Main.split(
+                #"""
+                public struct Kept { private(set) var items: [Int]; fileprivate(set) var head = 0; private(set) var spot = 0; var note = 0
+                    public init(_ a: [Int]) { items = a }
+                    public init(one n: Int) { self.init([n]) }
+                    public init(copy o: Kept) { self = o }
+                    public mutating func next() { guard spot < items.count else { return }; spot += 1; note = 3 }
+                    public func rest() { _ = items[head...]; _ = items[spot...] }
+                }
+                public func mark(_ a: inout Kept) { a.note = 3 }
+                public func raise(_ a: inout Kept) { a.head += 1 }
+                public struct Pathed { private(set) var items: [Int]; fileprivate(set) var step = 0; private(set) var place = 0
+                    public init(_ a: [Int]) { items = a }
+                    public func rest() { _ = items[step...]; _ = items[place...] }
+                }
+                public func write(_ a: inout Pathed, _ n: Int) { let path: WritableKeyPath<Pathed, Int> = \.step; a[keyPath: path] = n }
+                public struct Lent { private(set) var items: [Int]; private(set) var end = 0; private(set) var sum = 0
+                    public init(_ a: [Int]) { items = a }
+                    public mutating func add() { sum += raised(&end) }
+                    public func rest() { _ = items[end...] }
+                }
+                func raised(_ a: inout Int) -> Int { a = 9; return 1 }
+                """#
+            )
+            #expect(split.findings == [])
+            #expect(split.undecided == ["index items[head...]", "index items[step...]", "arithmetic sum += raised(&end)", "index items[end...]"])
+        }
+
+        @Test func `a bound a type keeps is true of each value its initializers make`() throws {
+            let split = try Main.split(
+                """
+                public struct Open { private(set) var items: [Int] = []; private(set) var head = 3
+                    public init() {}
+                    public func rest() { _ = items[head...] }
+                }
+                public struct Late { private(set) var items: [Int]; private(set) var end = 0
+                    public init(_ a: [Int]) { items = a }
+                    public init(one n: Int) { self.init([n]); end = 2 }
+                    public func rest() { _ = items[end...] }
+                }
+                public struct Kept { private(set) var items: [Int]; private(set) var place = 0
+                    public init(_ a: [Int]) { items = a }
+                    public func rest() { _ = items[place...] }
+                }
+                """
+            )
+            #expect(split.findings == [])
+            #expect(split.undecided == ["index items[head...]", "index items[end...]"])
+        }
+
+        @Test func `a call below is judged by both ends of what it converts`() throws {
+            let split = try Main.across(
+                "public func octet(_ a: Int) -> UInt8 { UInt8(a) }",
+                """
+                public func f() { _ = octet(-1); _ = octet(0); _ = octet(255); _ = octet(256) }
+                public func low(_ a: Int) { if a >= 0 { _ = octet(a) } }
+                public func high(_ a: Int) { if a < 256 { _ = octet( a) } }
+                public func both(_ a: Int) { if a >= 0, a < 256 { _ = octet(a ) } }
+                """
+            )
+            #expect(split.findings == ["octet(-1)", "octet(256)"])
+            #expect(split.undecided == ["octet(a)", "octet( a)"])
+        }
+
+        @Test func `a closure handed to the library is told what the library checks, and one handed to a function of our own is not`() throws {
+            let listing = Fleet.Trap.Listing.of([
+                try Main.module(
+                    """
+                    public struct Own { public init() {}; public func withContiguousMutableStorageIfAvailable(_ body: (inout Int) -> Void) {} }
+                    public func own(_ o: Own, _ n: Int) { o.withContiguousMutableStorageIfAvailable { b in b = n } }
+                    public func kept(_ a: inout [Int], _ body: (inout UnsafeMutableBufferPointer<Int>) -> Void) { a.withUnsafeMutableBufferPointer(body) }
+                    public func counted(_ s: inout OutputSpan<UInt8>, _ fill: (UnsafeMutableBufferPointer<UInt8>, inout Int) -> Void) { s.withUnsafeMutableBufferPointer(fill) }
+                    """
+                )
+            ])
+            #expect(
+                listing.all.map { [$0.code, $0.reason] } == [
+                    ["a.withUnsafeMutableBufferPointer(body)", "the library checks that the closure keeps the buffer"],
+                    ["s.withUnsafeMutableBufferPointer(fill)", "the library checks the count the closure leaves"],
+                ]
+            )
+        }
+
         static func change(_ node: Fleet.Trap.Node, _ body: (Fleet.Trap.Node) -> Void) {
             body(node)
             for child in node.children { change(child, body) }
@@ -775,6 +987,8 @@
             typealias Reading = Fleet.Trap.Reading
             #expect(["$sxD", "$sq_D", "$sqd_0_D", "$sSiD", "x"].map(Reading.generic) == [true, true, true, false, false])
             #expect(["$sxD", "$sqd_0_D", "$sq0_D", "$sSl_pD", "$sSiD", "x"].map(Reading.abstract) == [true, true, true, true, false, false])
+            #expect(["$s5IndexSlQy_D", "$s5IndexSlQyd__D", "$s5IndexSlQzD", "$s5IndexSlQzmD"].allSatisfy(Reading.abstract))
+            #expect(["$sSay5IndexSlQy_GD", "$sSiSg_D", "$s5QueryVD"].allSatisfy { !Reading.abstract($0) })
         }
 
         @Test func `an index that has one known end can miss a collection the caller may leave empty`() throws {

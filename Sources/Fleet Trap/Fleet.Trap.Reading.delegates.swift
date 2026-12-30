@@ -28,7 +28,6 @@
                     top = false
                     next = Self.bare(base)
                 }
-                if top, !now, let usr = next.reference?.usr, index.moments.contains(usr) { broken.insert(usr) }
             }
             func visit(_ node: Fleet.Trap.Node, _ inner: Swift.Bool) {
                 var inner = inner

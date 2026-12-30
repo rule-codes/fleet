@@ -35,7 +35,7 @@
             for name in parameters {
                 guard let lent = lent[name], case .count(let buffer) = lent.kind else { continue }
                 facts.ranges[name] = .count
-                if !buffer.isEmpty { facts.take(.most(name, "\(buffer).count")) }
+                facts.take(.most(name, "\(buffer).count"))
             }
         }
 

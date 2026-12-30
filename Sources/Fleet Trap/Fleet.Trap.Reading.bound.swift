@@ -137,7 +137,6 @@
             guard let sign = Self.callee(bare)?.reference?.name, let base = Self.receiver(bare), let collection = searched(base, facts) else { return }
             let end = "\(collection).endIndex"
             if sign == "firstRange" {
-                facts.set("\(name).lowerBound", atMost: end)
                 facts.set("\(name).lowerBound", atMost: "\(name).upperBound")
                 facts.set("\(name).upperBound", atMost: end)
             }

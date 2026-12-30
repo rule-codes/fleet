@@ -24,7 +24,6 @@
 
         static func isInstant(_ type: Swift.String) -> Swift.Bool {
             type == "$s12_Concurrency15ContinuousClockV7InstantVD" || type == "$s12_Concurrency15SuspendingClockV7InstantVD"
-                || type == "$ss15ContinuousClockV7InstantVD" || type == "$ss15SuspendingClockV7InstantVD"
         }
 
         static func isNow(_ node: Fleet.Trap.Node) -> Swift.Bool {

@@ -62,10 +62,7 @@
                     if name == "map" || name == "flatMap", Fleet.Trap.Standard.declares(usr), given.count == 1, let whole = receivers.first, whole.type.hasSuffix("SgD"),
                         let same = key(whole, facts), !changing.contains(same)
                     {
-                        if same != given[0] {
-                            inside.forget([given[0]], fresh: true)
-                            inside.aliases[given[0]] = same
-                        }
+                        inside.aliases[given[0]] = same
                         spanned = [given[0]]
                     }
                     let outer = lent
@@ -380,7 +377,7 @@
             if duration, node.type == "$sSdD" { return nil }
             if arguments.count == 1 {
                 guard name == "-" else { return nil }
-                if let value = values.first.flatMap(\.self), let whole, value.low > whole.low || whole.low == 0 {
+                if let value = values.first.flatMap(\.self), let whole, value.low > whole.low {
                     return .init(Fleet.Trap.Interval.opposite(value.high), Fleet.Trap.Interval.opposite(value.low))
                 }
                 add(.arithmetic, node, "the smallest value has no negation", shown: whole.flatMap { lowest(first, $0, facts) })
@@ -388,9 +385,8 @@
             }
             let compound = name.count == 2
             let sign = Swift.String(name.prefix(1))
-            var left = values.first.flatMap(\.self)
+            let left = values.first.flatMap(\.self)
             let target = key(first, facts)
-            if compound, let target, let known = facts.ranges[target] { left = known }
             let right = values.last.flatMap(\.self)
             var result: Fleet.Trap.Interval?
             if whole != nil, let left, let right { result = left.applying(sign, right) }

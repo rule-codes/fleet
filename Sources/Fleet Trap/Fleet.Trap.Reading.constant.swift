@@ -133,10 +133,6 @@
             let bare = Self.bare(side)
             var name = source(side, facts)?.key
             if bare.kind == "declref_expr", let own = bare.reference?.name, facts.made[own] != nil || facts.reaches[own] != nil { name = own }
-            if bare.kind == "member_ref_expr", bare.reference?.name == "count", let base = bare["base"], let outer = source(base, facts) {
-                name = "\(outer.key).count"
-                facts.limits[outer.key, default: .init()].step = true
-            }
             guard let name else { return test(side, &facts) }
             var limit = facts.limits[name] ?? .init()
             if facts.made[name] != nil { test(side, &facts) }
@@ -206,7 +202,7 @@
             if name == "x" || name.hasSuffix("_p") { return true }
             if name.hasPrefix("q"), name.dropFirst().allSatisfy({ $0 == "d" || $0 == "_" || $0.isNumber }) { return true }
             let member = name.count > 3 && name.reversed().drop { $0 == "d" || $0 == "_" || $0.isNumber }.starts(with: "yQ") && name.last == "_"
-            return !name.contains("G") && (name.hasSuffix("Qz") || member || name.hasSuffix("QzXx"))
+            return !name.contains("G") && (member || name.hasSuffix("QzXx"))
         }
     }
 #endif

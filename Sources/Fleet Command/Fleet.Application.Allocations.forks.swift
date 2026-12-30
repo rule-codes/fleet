@@ -70,7 +70,7 @@
         }
 
         func counted(_ original: inout Original) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Counted.Baseline {
-            let settled = try await settled(&original.countings, source: original.source, scratch: "\(build)/\(Self.comparisons)")
+            let settled = try await settled(&original.countings, source: &original.source, scratch: "\(build)/\(Self.comparisons)")
             guard case .ran = settled else {
                 let why = settled.cause.map { ": \($0)" } ?? ""
                 return Self.unavailable("the original at \(original.commit) does not build or run here\(why)", commit: original.commit)

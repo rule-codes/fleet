@@ -230,7 +230,7 @@
 
             let command = Fleet.Application.Allocations(build: "\(root)/build", count: true, path: checkout, limit: 5)
             var (source, countings) = try command.gathered()
-            let settled = try await command.settled(&countings, source: source, scratch: scratch)
+            let settled = try await command.settled(&countings, source: &source, scratch: scratch)
 
             guard case .ran = settled else {
                 Issue.record("the count run did not run to its end: \(settled)")

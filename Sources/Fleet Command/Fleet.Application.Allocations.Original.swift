@@ -8,7 +8,7 @@
         struct Original {
             let commit: Swift.String
             let name: Swift.String
-            let source: Source
+            var source: Source
             var countings: [Counting]
             var isBuilt: Swift.Bool = false
         }

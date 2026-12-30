@@ -12,11 +12,15 @@
             var location: Swift.String?
             var hand: Swift.String? = nil
             var unread: [Swift.String] = []
+            var read: [Swift.String] = []
+            var edited: Swift.String? = nil
         }
     }
 
     extension Fleet.Application.Allocations.Source {
         var folder: Swift.String { checkout ?? "." }
+
+        var built: Swift.String? { checkout ?? edited }
 
         var identity: Swift.String { location.map(Fleet::Fleet.Counted.Scratch.identity(of:)) ?? package }
     }

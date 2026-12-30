@@ -1,4 +1,9 @@
 #if Command
+    #if os(Linux)
+        import Glibc
+    #else
+        import Darwin
+    #endif
     import Git
     import JSON
     import Fleet
@@ -181,6 +186,36 @@
             """,
         ]
 
+        static let typed = [
+            "Package.swift": """
+            // swift-tools-version: 6.4
+
+            import PackageDescription
+
+            let package = Package(
+                name: "gate",
+                platforms: [.macOS(.v27)],
+                products: [.library(name: "Gate", targets: ["Gate"])],
+                targets: [.target(name: "Gate", dependencies: ["Gate Types"]), .target(name: "Gate Types")],
+                swiftLanguageModes: [.v6]
+            )
+
+            """,
+            "Sources/Gate/Gate.swift": "@_exported public import Gate_Types\n",
+            "Sources/Gate Types/Gate.swift": "public enum Gate {}\n",
+        ]
+
+        static let generated = """
+            extension Gate {
+                public struct Input { public init(id: Int) {} }
+            }
+
+            extension Gate.Input {
+                public enum Variables { public static var coder: Int { 0 } }
+            }
+
+            """
+
         static func root() -> Swift.String { "/tmp/rule-allocations-run-\(Swift.UInt.random(in: 0...Swift.UInt.max))" }
 
         @Test
@@ -238,7 +273,7 @@
 
             let command = Fleet.Application.Allocations(build: build, count: true, path: checkout, limit: 2)
             var (source, countings) = try command.gathered()
-            let settled = try await command.settled(&countings, source: source, scratch: scratch)
+            let settled = try await command.settled(&countings, source: &source, scratch: scratch)
             guard case .ran = settled else {
                 Issue.record("the count run did not run to its end: \(settled)")
                 return
@@ -260,13 +295,53 @@
             let (checkout, scratch) = try await Self.committed(Self.parts, under: root, building: build)
             let command = Fleet.Application.Allocations(build: build, count: true, path: checkout)
             var (source, countings) = try command.gathered()
-            let settled = try await command.settled(&countings, source: source, scratch: scratch)
+            let settled = try await command.settled(&countings, source: &source, scratch: scratch)
             guard case .ran = settled else {
                 Issue.record("the count run did not run to its end: \(settled)")
                 return
             }
             let results = countings.flatMap(\.results)
             #expect(results.filter { $0.call == "Parts.makeIterator()" }.map(\.count) == [0])
+        }
+
+        @Test(.timeLimit(.minutes(30)))
+        func `a type generated into a Types module since the pushed head is counted, without a checkout given`() async throws {
+            let root = Self.root()
+            defer { Fleet.Application.Sweep.remove(root) }
+            let build = try #require(Fleet.Application.Allocations.Built.directory)
+            let (checkout, _) = try await Self.committed(Self.typed, under: root, building: build)
+            try Self.place(
+                [
+                    ".swiftpm/configuration/mirrors.json": """
+                    {"object":[{"original":"https://github.com/rule-codes/gate","mirror":"\(checkout)"}],"version":1}
+                    """,
+                    "Sources/Gate Types/Generated/Gate.Types.swift": Self.generated,
+                ],
+                in: checkout
+            )
+
+            await #expect(processExitsWith: .success) { [checkout = checkout as Swift.String, build = build as Swift.String] in
+                try #require(unsafe chdir(checkout) == 0)
+                let command = Fleet.Application.Allocations(build: build, count: true)
+                let scratch = "\(build)/allocations"
+                var (source, countings) = try command.gathered()
+                let settled = try await command.settled(&countings, source: &source, scratch: scratch)
+                guard case .ran = settled else {
+                    Issue.record("the count run did not run to its end: \(settled)")
+                    return
+                }
+                let results = countings.flatMap(\.results)
+                #expect(results.map(\.call).sorted() == ["Gate.Input.Variables.coder", "Gate.Input.init(id:)"], "\(countings.flatMap(\.uncounted))")
+                #expect(results.map(\.count) == [0, 0])
+                let revision = try await Fleet.Application.Allocations.revision(of: source, scratch: scratch)
+                #expect(revision?.uncommitted == true)
+
+                Fleet.Application.Sweep.remove("\(checkout)/Sources/Gate Types/Generated")
+                var (again, recounted) = try command.gathered()
+                _ = try await command.settled(&recounted, source: &again, scratch: scratch)
+                #expect(again.edited == nil)
+                #expect(try !Fleet.Application.Allocations.isEdited("gate", scratch: scratch))
+            }
         }
     }
 #endif

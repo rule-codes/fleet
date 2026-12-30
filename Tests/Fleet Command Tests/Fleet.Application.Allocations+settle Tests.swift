@@ -16,7 +16,7 @@
             try scene.enter()
             let command = Fleet.Application.Allocations(count: true, path: ".", repeats: 0)
             var (source, countings) = try command.gathered()
-            let settled = try await command.settled(&countings, source: source, scratch: ".build/allocations")
+            let settled = try await command.settled(&countings, source: &source, scratch: ".build/allocations")
             return (settled, try #require(countings.first))
         }
 
@@ -234,7 +234,7 @@
                 var (source, countings) = try command.gathered()
                 source.location = "https://github.com/rule-codes/kit"
                 let error = await #expect(throws: Fleet::Fleet.Error.self) {
-                    try await command.settled(&countings, source: source, scratch: ".build/allocations")
+                    try await command.settled(&countings, source: &source, scratch: ".build/allocations")
                 }
                 #expect(error.map { "\($0)" }?.contains("cannot build kit from its checkout in the scratch package: error: not a dependency") == true)
                 #expect(scene.calls.contains("package --package-path .build/allocations unedit --force kit"))

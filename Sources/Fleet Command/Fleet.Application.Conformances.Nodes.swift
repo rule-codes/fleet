@@ -5,14 +5,14 @@
 
     extension Fleet.Application.Conformances {
         struct Nodes {
-            let copy: Swift.String
+            let settling: Fleet.Application.Conformances.Settling
             let files: [File.Path]
-            let scratch: Swift.String
         }
     }
 
     extension Fleet.Application.Conformances.Nodes {
         func found() async throws(Fleet::Fleet.Error) -> Swift.Set<Fleet::Fleet.Conformance.Holding> {
+            let copy = settling.copy
             var originals: [File.Path: Swift.String] = [:]
             for file in files {
                 originals[file] = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(copy)/\(file)"))
@@ -26,7 +26,7 @@
                     placed[file] = asked.lines
                     try Fleet.Application.Rename.write(asked.text, to: Fleet.Application.Compose.path("\(copy)/\(file)"))
                 }
-                let build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy, "--scratch-path", scratch, "--enable-all-traits"])
+                let build = try await settling.built(everyTrait: true)
                 let known = answered.count
                 var failure: Fleet::Fleet.Conformance.Diagnostic?
                 for diagnostic in Fleet::Fleet.Conformance.Diagnostic.all(in: build.out + "\n" + build.err) {

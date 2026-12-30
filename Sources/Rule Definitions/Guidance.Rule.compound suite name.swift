@@ -10,7 +10,9 @@
                     + "or the one top-level suite of its file, named like the file: `@Suite struct \\`Foo Tests\\`` in "
                     + "`Foo Tests.swift`.",
                 reason: "No compound `FooTests` name; a category sits only inside its suite. Where the extension cannot "
-                    + "compile (a generic host), a top-level single-word suite such as `@Suite struct \\`Index Tests\\``.",
+                    + "compile (a generic host or a protocol), the suite is the one top-level suite of its file, a single-word "
+                    + "name such as `@Suite struct \\`Index Tests\\``. That is the final form: Swift refuses a suite nested in a "
+                    + "generic type or a protocol on purpose.",
                 basis: .judgement("SWIFT-TEST-002"),
                 fix: nil,
                 applies: .always,

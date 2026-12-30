@@ -132,6 +132,7 @@
 
         package mutating func run() async throws(Fleet::Fleet.Error) {
             do throws(Fleet::Fleet.Error) {
+                try Fleet.Application.Sweep.Listing.refuse(only, outsideGraphAt: graph)
                 var names = tested.isEmpty ? try Fleet.Application.Sweep.Listing.tested(only, in: Fleet.Application.Sweep.Heads.directory(of: graph)) : Fleet.Application.Sweep.Part.names(only)
                 if !tested.isEmpty {
                     names += try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(tested))

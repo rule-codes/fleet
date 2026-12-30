@@ -28,6 +28,21 @@
             return try Self(in: work)?.list.rows ?? []
         }
 
+        static func refuse(_ only: [Swift.String], outside names: [Swift.String]) throws(Fleet::Fleet.Error) {
+            let held = Swift.Set(names)
+            let unknown = Fleet.Application.Sweep.Part.names(only).filter { !held.contains($0) }
+            guard unknown.isEmpty else {
+                throw .configuration(
+                    "--only names no repository of the graph: \(unknown.joined(separator: ", ")); name each without its owner, as spelled, such as ietf-rfc-5652"
+                )
+            }
+        }
+
+        static func refuse(_ only: [Swift.String], outsideGraphAt path: Swift.String) throws(Fleet::Fleet.Error) {
+            guard !Fleet.Application.Sweep.Part.names(only).isEmpty else { return }
+            try refuse(only, outside: try Fleet.Application.Sweep.graph(path).map(\.name))
+        }
+
         func strangers(among nodes: [Fleet::Fleet.Composition.Plan.Node]) -> [Swift.String] {
             let organizations = Swift.Set(Fleet.organizations + list.repositories.map(\.owner))
             return nodes.flatMap { node in

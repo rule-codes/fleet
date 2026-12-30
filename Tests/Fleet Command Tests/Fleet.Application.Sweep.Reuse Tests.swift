@@ -108,6 +108,15 @@
             }
 
             @Test
+            func `a name the graph does not hold ends the command and names it`() async throws {
+                let check = try await Self.check()
+                let stage = try Self.stage([Self.node("a")], stored: [("a", check)])
+                let ended = try await Self.run(stage, "--only", "a rule-codes/a", exit: 2)
+                #expect(ended.err.contains("--only names no repository of the graph: rule-codes/a; name each without its owner"))
+                #expect(try stage.calls.isEmpty)
+            }
+
+            @Test
             func `on Apple's platforms a package that runs there is reused, and one without a head or for Linux alone is not`() async throws {
                 let check = try await Self.check(platform: "macos")
                 let nodes = [Self.node("a", platforms: ["apple"]), Self.node("b", platforms: ["linux"]), Self.node("lost")]

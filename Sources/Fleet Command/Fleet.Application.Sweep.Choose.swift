@@ -94,6 +94,7 @@
                     ? try Fleet.Application.Sweep.graph(graph)
                     : []
                 let names = nodes.isEmpty ? heads.keys.sorted() : nodes.map(\.name)
+                try Fleet.Application.Sweep.Listing.refuse(self.only, outside: names)
                 let choice = Fleet::Fleet.Sweep.Choice(
                     heads: heads,
                     names: unlinted ? [] : names,

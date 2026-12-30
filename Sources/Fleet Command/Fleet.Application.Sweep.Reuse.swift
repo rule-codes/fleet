@@ -110,6 +110,7 @@
                 guard !platform.isEmpty else { throw .configuration("--platform names no platform") }
                 let heads = try Fleet.Application.Sweep.heads("\(work)/heads.json")
                 let nodes = try Fleet.Application.Sweep.graph("\(work)/graph.json")
+                try Fleet.Application.Sweep.Listing.refuse(only, outside: nodes.map(\.name))
                 let asked = Swift.Set(try Fleet.Application.Sweep.Listing.tested(only, in: work))
                 let listing = try Fleet.Application.Sweep.Listing(in: work)
                 let tested = narrow && asked.isEmpty ? try Fleet.Application.Sweep.owed("\(work)/tested.txt") : asked

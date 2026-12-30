@@ -7,4 +7,6 @@
             case files
         }
     }
+
+    extension Fleet.Shell.Following: Swift.Sendable {}
 #endif

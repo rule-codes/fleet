@@ -47,4 +47,6 @@
             stated.array?.compactMap { Swift.String($0 as JSON?) } ?? []
         }
     }
+
+    extension Fleet.Checkout.Answer.Part: Swift.Sendable {}
 #endif

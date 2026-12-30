@@ -14,4 +14,6 @@
             case guessed
         }
     }
+
+    extension Fleet.Shell.Write.Manner: Swift.Sendable {}
 #endif

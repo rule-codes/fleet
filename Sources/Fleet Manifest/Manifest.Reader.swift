@@ -59,4 +59,6 @@
             return current
         }
     }
+
+    extension Manifest.Reader: Swift.Sendable {}
 #endif

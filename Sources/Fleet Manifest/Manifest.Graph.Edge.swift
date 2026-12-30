@@ -12,4 +12,7 @@
     extension Manifest.Graph.Edge {
         public var gated: Swift::Bool { !traits.isEmpty }
     }
+
+    extension Manifest.Graph.Edge: Swift.Equatable {}
+    extension Manifest.Graph.Edge: Swift.Hashable {}
 #endif

@@ -41,4 +41,6 @@
             return .init(id: id, text: text, facts: [])
         }
     }
+
+    extension Fleet.Checkout.Answer: Swift.Sendable {}
 #endif

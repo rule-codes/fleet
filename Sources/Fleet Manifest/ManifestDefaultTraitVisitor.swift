@@ -30,4 +30,6 @@
             return Swift::Set(texts)
         }
     }
+
+    extension ManifestDefaultTraitVisitor: Swift.Sendable {}
 #endif

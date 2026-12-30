@@ -17,4 +17,6 @@
             isNamed || !traits.isDisjoint(with: named)
         }
     }
+
+    extension Manifest.Traits.Requirement: Swift.Hashable {}
 #endif

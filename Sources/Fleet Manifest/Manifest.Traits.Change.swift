@@ -9,4 +9,6 @@
             public let removed: [Swift::String]
         }
     }
+
+    extension Manifest.Traits.Change: Swift.Hashable {}
 #endif

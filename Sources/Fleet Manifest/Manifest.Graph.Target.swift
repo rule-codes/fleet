@@ -19,4 +19,7 @@
             (path ?? Path::Path(checking: (kind == .test ? "Tests/" : "Sources/") + name)).map { File.Directory($0) }
         }
     }
+
+    extension Manifest.Graph.Target: Swift.Equatable {}
+    extension Manifest.Graph.Target: Swift.Hashable {}
 #endif

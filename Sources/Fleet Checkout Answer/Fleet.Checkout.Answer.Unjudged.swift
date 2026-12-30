@@ -26,4 +26,6 @@
             }
         }
     }
+
+    extension Fleet.Checkout.Answer.Unjudged: Swift.Sendable {}
 #endif

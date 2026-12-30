@@ -52,4 +52,6 @@
             return (Swift::String(decoding: bytes, as: Swift::UTF8.self), changes)
         }
     }
+
+    extension Manifest.Traits: Swift.Hashable {}
 #endif

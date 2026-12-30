@@ -14,4 +14,7 @@
             public let position: AbsolutePosition
         }
     }
+
+    extension Manifest.Graph.Dependency: Swift.Equatable {}
+    extension Manifest.Graph.Dependency: Swift.Hashable {}
 #endif

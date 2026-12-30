@@ -9,4 +9,7 @@
             public var dynamic: Swift::Bool
         }
     }
+
+    extension Manifest.Graph.Product: Swift.Equatable {}
+    extension Manifest.Graph.Product: Swift.Hashable {}
 #endif

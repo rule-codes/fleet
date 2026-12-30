@@ -21,4 +21,6 @@
             self.init(path: shell.absolute(word, in: folder), manner: manner)
         }
     }
+
+    extension Fleet.Shell.Write: Swift.Sendable {}
 #endif

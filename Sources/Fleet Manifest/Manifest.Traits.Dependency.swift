@@ -27,4 +27,6 @@
             return traits
         }
     }
+
+    extension Manifest.Traits.Dependency: Swift.Hashable {}
 #endif

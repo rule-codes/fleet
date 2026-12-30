@@ -21,4 +21,8 @@
 
         public var arguments: [Swift.String] { Swift.Array(words.dropFirst()) }
     }
+
+    extension Fleet.Shell.Run: Swift.Sendable {}
+    extension Fleet.Shell.Run: Swift.Equatable {}
+    extension Fleet.Shell.Run: Swift.Hashable {}
 #endif

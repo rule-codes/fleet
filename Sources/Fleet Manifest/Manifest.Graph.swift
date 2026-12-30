@@ -93,4 +93,7 @@
             return group
         }
     }
+
+    extension Manifest.Graph: Swift.Equatable {}
+    extension Manifest.Graph: Swift.Hashable {}
 #endif

@@ -167,4 +167,25 @@
             #expect(try alarm(10)?.hasSuffix("p18, p19") == true)
         }
     }
+
+    extension `Fleet.Sweep.Steadiness Tests` {
+        @Test func `a test that one run itself found unstable is kept as such`() throws {
+            var steadiness = Steadiness()
+            var result = Self.result(.green, [Self.passed])
+            result.unstable = ["A/u()"]
+            #expect(steadiness.settle(result).unstable == ["A/u()"])
+            #expect(steadiness.settle(Self.result(.green, [Self.passed])).unstable == ["A/u()"])
+        }
+
+        @Test func `a mark for an unstable test stands alone on a pass, and above the reason of a failure`() {
+            let mark = "unstable: A/u() failed and passed on the same content"
+            func detail(_ state: Sweep.State) -> Swift.String {
+                var result = Self.result(state, [])
+                result.detail = "why"
+                return result.unstable(["A/u()"]).detail
+            }
+            #expect(detail(.green) == mark)
+            #expect(detail(.red) == "\(mark)\nwhy")
+        }
+    }
 #endif

@@ -61,4 +61,20 @@
             #expect(Fleet.Sweep.Subject("missing", in: graph) == nil)
         }
     }
+
+    extension `Fleet.Sweep.Method Tests` {
+        @Test func `every check has a revision, counted from one`() {
+            #expect(Fleet.Sweep.Method.allCases.allSatisfy { $0.revision > 0 })
+        }
+
+        @Test func `a new revision of a package moves the version of the checks that read with it, and of no other`() {
+            func moved(_ package: Swift.String) -> [Fleet.Sweep.Method] {
+                Fleet.Sweep.Method.allCases.filter { $0.version(listing: "", revisions: [package: "a"]) != $0.version(listing: "", revisions: [package: "b"]) }
+            }
+            #expect(moved("markdown") == [.readme, .laws])
+            #expect(moved("compiler") == [.interface, .readme, .laws])
+            #expect(moved("dwarf") == [.allocations, .hops, .hidden, .readme, .coverage, .conformances, .laws])
+            #expect(moved("none").isEmpty)
+        }
+    }
 #endif

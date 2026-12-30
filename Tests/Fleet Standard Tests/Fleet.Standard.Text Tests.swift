@@ -94,4 +94,27 @@
             #expect(clauses == [.init(id: .section("1"), title: "Rows of text")])
         }
     }
+
+    extension `Fleet.Standard.Text Tests` {
+        @Test
+        func `a list of sections counts only under the heading of a table of contents`() {
+            #expect(Self.ids("   1. Rows ..........................2\n").isEmpty)
+            #expect(Self.ids("Table of Contents\n\n   1. Rows ..........................2\n") == ["section 1"])
+        }
+
+        @Test
+        func `the margins of a page fill no section`() {
+            let text = """
+                1.  Rows
+
+                Nobody                       Informational                      [Page 1]
+                RFC 1                             Rows                      October 2005
+
+                2.  Codes
+
+                   A code is a number.
+                """
+            #expect(Self.ids(text) == ["section 2"])
+        }
+    }
 #endif

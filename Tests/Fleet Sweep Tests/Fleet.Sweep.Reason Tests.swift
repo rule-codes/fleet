@@ -227,4 +227,52 @@
             #expect(Reason(log: line).text == "issues:\n\(line)")
         }
     }
+
+    extension `Fleet.Sweep.Reason Tests` {
+        @Test(arguments: ["passed", "skipped", "failed"])
+        func `a test that ended does not run any more when the program stops`(end: Swift.String) {
+            let log = """
+                Test Case 'A.a' started at x
+                Test Case 'A.b' started at x
+                Test Case 'A.a' \(end) (0.1 seconds)
+                Fatal error: c
+                """
+            #expect(Reason(log: log).running == ["A.b"])
+        }
+
+        @Test func `a test whose measure block spreads too far runs until it ends, too`() {
+            let unmeasured = "/w/a.swift:4: error: A.a : failed: The relative standard deviation of the measurements is 23.034% which is higher than the max allowed of 10.000%."
+            let started = "Test Case 'A.a' started at x\n\(unmeasured)"
+            #expect(Reason(log: "\(started)\nFatal error: c").running == ["A.a"])
+            #expect(Reason(log: "\(started)\nTest Case 'A.a' failed (0.1 seconds)\nFatal error: c").running.isEmpty)
+        }
+
+        @Test func `the excerpt has the two lines before a failed test, for the first ten`() {
+            func failed(_ count: Swift.Int) -> [Swift.String] {
+                (1...count).flatMap { ["far \($0)", "near \($0)", "last \($0)", "✘ Test t\($0)() failed after 0.1 seconds"] }
+            }
+            #expect(Reason(log: failed(1).joined(separator: "\n")).lines == ["…", "near 1", "last 1", "✘ Test t1() failed after 0.1 seconds"])
+            let lines = Reason(log: failed(12).joined(separator: "\n")).lines
+            #expect(lines.contains("near 10"))
+            #expect(!lines.contains("near 11"))
+        }
+
+        @Test func `a line of the excerpt that just fits is taken, and one longer is not`() throws {
+            func text(_ last: Swift.Int) throws -> Swift.String {
+                let full = Swift.String(repeating: "a", count: 300)
+                let trap = "Fatal error: " + Swift.String(repeating: "b", count: 287)
+                let log = [full, full, full, trap, full, Swift.String(repeating: "z", count: last)]
+                return try #require(Reason(log: log.joined(separator: "\n")).text)
+            }
+            let fits = try text(180)
+            #expect(fits.count == Reason.limit)
+            #expect(fits.hasSuffix("z"))
+            #expect(try !text(181).contains("z"))
+        }
+
+        @Test(arguments: [("◇  Test a() started.", true), ("◇   Test a() started.", false)])
+        func `a test is named within the first three characters of its line`(line: Swift.String, isNamed: Swift.Bool) {
+            #expect((Reason.test(line) != nil) == isNamed)
+        }
+    }
 #endif

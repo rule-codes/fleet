@@ -11,7 +11,7 @@
             }
             guard !skipped.isEmpty else { return report }
             var classes: [Swift.String: Swift.Set<Swift.String>] = [:]
-            for test in tests(in: [report]) { classes[bare(test), default: []].insert(test) }
+            for test in tests(in: [report]) { if let bare = bare(test) { classes[bare, default: []].insert(test) } }
             var written = ""
             var rest = report[...]
             while let start = rest.firstRange(of: "<testcase") {
@@ -20,14 +20,15 @@
                 let element = tail[..<end]
                 let test = "\(plain(attribute("classname", in: element)))/\(plain(attribute("name", in: element)))"
                 written += rest[..<start.lowerBound] + element + ">"
-                if skipped.contains(test) || (skipped.contains(bare(test)) && classes[bare(test)]?.count == 1), !element.hasSuffix("/") { written += "<skipped />" }
+                let isAlone = bare(test).map { skipped.contains($0) && classes[$0]?.count == 1 } == true
+                if skipped.contains(test) || isAlone, !element.hasSuffix("/") { written += "<skipped />" }
                 rest = tail[tail.index(after: end)...]
             }
             return written + rest
         }
 
-        private static func bare(_ test: Swift.String) -> Swift.String {
-            guard let slash = test.lastIndex(of: "/"), let dot = test[..<slash].lastIndex(of: ".") else { return test }
+        private static func bare(_ test: Swift.String) -> Swift.String? {
+            guard let slash = test.lastIndex(of: "/"), let dot = test[..<slash].lastIndex(of: ".") else { return nil }
             return Swift.String(test[test.index(after: dot)...])
         }
     }

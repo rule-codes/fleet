@@ -324,4 +324,13 @@
             #expect(line.detail == "rule codes coverage --json ended with 1")
         }
     }
+
+    extension `Fleet.Sweep.Reports Tests` {
+        @Test func `a finding that just fits is listed, and one longer is counted`() {
+            let counts = "0123456789"
+            func listed(_ length: Swift.Int) -> Swift.String { Reports.listed([Swift.String(repeating: "a", count: length)], after: counts, by: ", ") }
+            #expect(listed(940) == counts + ": " + Swift.String(repeating: "a", count: 940))
+            #expect(listed(941) == counts + "; and 1 more")
+        }
+    }
 #endif

@@ -29,7 +29,7 @@
         func present(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Set<Fleet.Trap.Relation>? {
             let bare = Self.bare(node)
             if Self.exact(bare) {
-                guard let type = Fleet.Trap.Interval.of(type: "\(bare.type.dropLast(3))D"), let key = key(Self.arguments(bare)[0], facts) else { return nil }
+                guard let type = Fleet.Trap.Interval.of(type: "\(bare.type.dropLast(3))D"), let key = Self.arguments(bare).first.flatMap({ key($0, facts) }) else { return nil }
                 return [.from(key, type.low), .upTo(key, type.high)]
             }
             guard let (summary, name) = summary(of: bare, facts) else { return nil }
@@ -43,7 +43,7 @@
 
         func relations(_ node: Fleet.Trap.Node, _ truth: Swift.Bool, _ facts: Fleet.Trap.Facts) -> Swift.Set<Fleet.Trap.Relation>? {
             let bare = Self.bare(node)
-            if bare.kind == "autoclosure_expr", let body = bare["single_expr_body"] ?? bare["body"] { return relations(body, truth, facts) }
+            if bare.kind == "autoclosure_expr", let body = bare["single_expr_body"] { return relations(body, truth, facts) }
             if bare.kind == "member_ref_expr", let reference = bare.reference, reference.name == "isEmpty", Fleet.Trap.Standard.declares(reference.usr),
                 let base = bare["base"], Self.sized(base.type), let collection = key(base, facts)
             {
@@ -56,8 +56,8 @@
             guard let callee = Self.callee(bare)?.reference, Fleet.Trap.Standard.declares(callee.usr) else { return nil }
             let arguments = Self.arguments(bare)
             if callee.name == "!", arguments.count == 1 { return relations(arguments[0], !truth, facts) }
-            if truth, let range = Self.ranged(bare), let name = key(arguments[0], facts), let low = fixed(Self.arguments(range)[0], facts),
-                let high = fixed(Self.arguments(range)[1], facts)
+            if truth, let range = Self.ranged(bare), let name = arguments.first.flatMap({ key($0, facts) }),
+                let low = Self.arguments(range).first.flatMap({ fixed($0, facts) }), let high = Self.arguments(range).last.flatMap({ fixed($0, facts) })
             {
                 let first = Fleet.Trap.Relation.compared("<=", low, name)
                 let second = Fleet.Trap.Relation.compared(Self.callee(range)?.reference?.name == "..<" ? "<" : "<=", name, high)
@@ -120,7 +120,7 @@
                 outcome.domain = domain(bare)
             }
             if let type = Fleet.Trap.Interval.of(type: bare.type), let reach = reach(bare, before ?? facts), reach.covers(type), !reach.roots.isEmpty { outcome.free = reach.roots }
-            if bare.kind == "boolean_literal_expr" { outcome.truth = bare.flags.contains("value") || bare.texts["value"] == "true" }
+            if bare.kind == "boolean_literal_expr" { outcome.truth = bare.texts["value"] == "true" }
             outcome.facts = inside.relations { steady($0, inside) }
             if bare.type == "$sSbD" {
                 outcome.holds = steady(relations(bare, true, inside), inside)
@@ -132,17 +132,16 @@
         func domain(_ node: Fleet.Trap.Node) -> Fleet.Trap.Interval? {
             let bare = Self.bare(node)
             if let argument = Self.converted(bare) { return domain(argument) }
-            if let usr = Self.callee(bare)?.reference?.usr ?? bare.reference?.usr, let summary = index.summaries[usr], summary.key != nil {
-                return summary.domain ?? argument(of: bare, summary).flatMap(domain)
+            if let usr = Self.callee(bare)?.reference?.usr ?? bare.reference?.usr, let summary = index.summaries[usr], let key = summary.key {
+                return summary.domain ?? argument(of: bare, named: key, summary).flatMap(domain)
             }
             return Fleet.Trap.Interval.of(type: bare.type)
         }
 
         static func converted(_ node: Fleet.Trap.Node) -> Fleet.Trap.Node? {
             guard node.kind == "call_expr", let callee = callee(node)?.reference, callee.name == "init", Fleet.Trap.Standard.declares(callee.usr),
-                [[""], ["exactly"]].contains(labels(node)), node.type != "$ss8DurationVD"
+                [[""], ["exactly"]].contains(labels(node)), node.type != "$ss8DurationVD", let argument = arguments(node).first
             else { return nil }
-            let argument = arguments(node)[0]
             let type = node.type.hasSuffix("SgD") ? "\(node.type.dropLast(3))D" : node.type
             guard Fleet.Trap.Interval.of(type: type) != nil, Fleet.Trap.Interval.of(type: argument.type) != nil else { return nil }
             return argument
@@ -158,7 +157,7 @@
             guard arguments.count == 1, arguments[0].type == "$sSiD", based.contains(where: { base.type.hasPrefix($0) }),
                 let collection = key(base, facts), let place = key(arguments[0], facts), !place.contains("+"), !place.contains("-")
             else { return nil }
-            if let number = Swift.Int128(place) { return number < 0 ? nil : [.from("\(collection).count", number + 1)] }
+            if let number = Swift.Int128(place) { return [.from("\(collection).count", Fleet.Trap.Interval.sum(number, 1))] }
             return [.from(place, 0), .below(place, "\(collection).count")]
         }
 
@@ -171,16 +170,12 @@
 
         func carried(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> (summary: Fleet.Trap.Summary, argument: Fleet.Trap.Node)? {
             let bare = Self.bare(node)
-            guard let (summary, _) = summary(of: bare, facts), summary.key != nil else { return nil }
-            return argument(of: bare, summary).map { (summary, $0) }
+            guard let (summary, _) = summary(of: bare, facts), let key = summary.key else { return nil }
+            return argument(of: bare, named: key, summary).map { (summary, $0) }
         }
 
-        private func argument(of bare: Fleet.Trap.Node, _ summary: Fleet.Trap.Summary) -> Fleet.Trap.Node? {
-            guard let key = summary.key else { return nil }
-            return argument(of: bare, named: Swift.String(key.prefix { $0 != "." }), summary)
-        }
-
-        func argument(of bare: Fleet.Trap.Node, named first: Swift.String, _ summary: Fleet.Trap.Summary) -> Fleet.Trap.Node? {
+        func argument(of bare: Fleet.Trap.Node, named key: Swift.String, _ summary: Fleet.Trap.Summary) -> Fleet.Trap.Node? {
+            let first = Swift.String(key.prefix { $0 != "." })
             if first == "self" { return bare["base"] ?? Self.receiver(bare) }
             let arguments = Self.arguments(bare)
             guard let place = summary.parameters.firstIndex(of: first), place < arguments.count else { return nil }
@@ -188,7 +183,7 @@
         }
 
         func counts(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Bool {
-            index.numeric(node.type) || (carried(node, facts).map { counts($0.argument, facts) } ?? false)
+            index.numeric(node.type) || (carried(node, facts).map { counts($0.argument, facts) } == true)
         }
     }
 #endif

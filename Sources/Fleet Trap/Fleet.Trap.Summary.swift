@@ -30,8 +30,8 @@
             var summary = Self(parameters: parameters, needs: needs)
             let present = outcomes.filter { !$0.absent }
             summary.fails = present.count < outcomes.count
-            let known = outcomes.filter(\.absent).map(\.holds)
-            if !known.isEmpty, known.allSatisfy({ $0 != nil }) { summary.holds = known.reduce(into: []) { $0.formUnion($1 ?? []) } }
+            let known = outcomes.filter(\.absent).compactMap(\.holds)
+            if summary.fails, known.count == outcomes.count - present.count { summary.holds = known.reduce(into: []) { $0.formUnion($1) } }
             guard let first = present.first else { return summary }
             let ranges = present.compactMap(\.range)
             if ranges.count == present.count { summary.range = ranges.dropFirst().reduce(ranges[0]) { $0.joined($1) } }

@@ -13,7 +13,6 @@
             case "switch_stmt", "switch_expr": choose(node, &facts)
             case "pattern_binding_decl": bind(node, &facts)
             case "ternary_expr": return ternary(node, &facts)
-            case "if_expr": branch(node, &facts)
             case "closure_expr", "autoclosure_expr": closure(node, facts, Fleet.Trap.Index.parameters(node))
             case "integer_literal_expr": return Self.literal(node)
             case "declref_expr", "member_ref_expr": return reference(node, &facts)
@@ -72,13 +71,6 @@
                 check(facts)
                 return read
 
-            case "capture_list_expr":
-                for entry in node.all("capture_list") {
-                    let declared = entry["var"] ?? entry
-                    if declared.all("attrs").contains(where: { $0.flags.contains("unowned") }) { unowned.insert(declared.name) }
-                }
-                return descend(node, &facts)
-
             case "func_decl":
                 if let body = node["body"] {
                     local.insert(node.name)
@@ -124,9 +116,9 @@
             }
             if let declaration = index.declarations[reference.usr] {
                 if declaration.requirement {
-                    let witnesses = index.witnesses(of: reference.usr, on: node["base"]?.type ?? "")
-                    if let start = node.start, let end = node.end, !witnesses.isEmpty {
-                        pass(node, declaration.name, witnesses, [], node["base"], facts, start, end)
+                    if let base = node["base"], let start = node.start, let end = node.end {
+                        let witnesses = index.witnesses(of: reference.usr, on: base.type)
+                        if !witnesses.isEmpty { pass(node, declaration.name, witnesses, [], base, facts, start, end) }
                     }
                 } else if let start = node.start, let end = node.end, !node.implicit {
                     pass(node, declaration.name, [reference.usr], stores ? [stored ?? node] : [], node["base"], facts, start, end, stores: stores)
@@ -146,8 +138,7 @@
             guard let type else { return nil }
             if let known = index.constants[usr] { return known.clipped(type) }
             if index.floors.contains(usr) { return .init(0, Swift.max(type.high, 0)) }
-            guard Fleet.Trap.Standard.declares(usr) else { return nil }
-            let base = node["base"].map { Self.bare($0).type } ?? ""
+            guard Fleet.Trap.Standard.declares(usr), let base = node["base"].map({ Self.bare($0).type }) else { return nil }
             if name == "count", Self.abstract(base) { return .init(0, type.high) }
             if name == "count", type.high > Swift.Int128(Swift.Int32.max) { return .count }
             switch name {
@@ -206,14 +197,13 @@
                 add(.unseen, node, "a subscript with no recorded precondition")
                 return
             }
-            if arguments.count == 1, let collection = searched(base, facts) {
+            let place = values.first.flatMap(\.self)
+            if arguments.count == 1, let argument = arguments.first, let collection = searched(base, facts) {
                 let slice = Self.bare(base).kind == "subscript_expr" || base.type.hasPrefix("$ss10ArraySliceV")
-                if within(arguments[0], values[0], collection, slice: slice, facts) || reached(arguments[0], base, facts) { return }
+                if within(argument, place, collection, slice: slice, facts) || reached(argument, base, facts) { return }
             }
-            if let size = Self.size(base.type), arguments.count == 1, let place = values[0], place.low >= 0, place.high < size { return }
-            let needs = within(base, arguments, facts)
-            if let needs, needs.allSatisfy({ proven($0, arguments[0], facts) }) { return }
-            add(.index, node, "the index may be out of bounds", shown: arguments.count == 1 ? missing(base, arguments[0], facts) : nil, needs: steady(needs, facts))
+            if let size = Self.size(base.type), arguments.count == 1, let place, place.low >= 0, place.high < size { return }
+            add(.index, node, "the index may be out of bounds", shown: arguments.first.flatMap { missing(base, $0, facts) }, needs: steady(within(base, arguments, facts), facts))
             for argument in arguments { test(argument, &facts) }
             survive(node, &facts)
         }
@@ -243,11 +233,6 @@
             return (kinds + ["R", "r", "W", "w"].map { "5SliceVyS\($0)" }).contains { type.hasPrefix("$ss\($0)") }
         }
 
-        private func proven(_ relation: Fleet.Trap.Relation, _ place: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Bool {
-            if case .from(_, let bound) = relation, bound == 0, let known = interval(place, facts), known.low >= 0 { return true }
-            return facts.proves(relation)
-        }
-
         func within(
             _ argument: Fleet.Trap.Node,
             _ values: Fleet.Trap.Interval?,
@@ -272,15 +257,9 @@
                     return fits && ordered(bounds[0], bounds[1], facts)
                 }
                 if partial(bare, end, facts) { return true }
-                if bounds.count == 1, let bound = key(bounds[0], facts) {
-                    let partialFrom = bare.kind == "postfix_unary_expr"
-                    if partialFrom || sign == "..<" {
-                        if bound == "0" || bound == count || bound == end || facts.isAtMost(bound, count) { return true }
-                    }
-                    if !partialFrom, sign == "...", facts.isBelow(bound, count) { return true }
-                    return (Swift.Int128(bound) ?? .max) <= least && (partialFrom || sign == "..<")
-                }
-                return false
+                guard let bound = bounds.first.flatMap({ key($0, facts) }) else { return false }
+                if bare.kind != "postfix_unary_expr", sign == "..." { return facts.isBelow(bound, count) }
+                return bound == end || facts.isAtMost(bound, count) || Swift.Int128(bound).map { 0 <= $0 && $0 <= least } == true
             }
             guard let spelled = key(bare, facts) else { return false }
             if values == nil, facts.isBelow(spelled, end) { return true }
@@ -291,19 +270,18 @@
             if let minus = spelled.lastIndex(of: "-"), let step = Swift.Int128(spelled[spelled.index(after: minus)...]), step >= 0 {
                 let base = Swift.String(spelled[..<minus])
                 if base == count, step >= 1, least >= step { return true }
-                if facts.isBelow(base, count), (facts.ranges[base]?.low ?? -1) >= step { return true }
+                if facts.isBelow(base, count), facts.ranges[base].map({ $0.low >= step }) == true { return true }
             }
             return false
         }
 
         private func partial(_ node: Fleet.Trap.Node, _ end: Swift.String, _ facts: Fleet.Trap.Facts) -> Swift.Bool {
-            guard let sign = Self.callee(node)?.reference?.name, sign == "..<" || sign == "..." else { return false }
             let bounds = Self.arguments(node)
-            guard let last = bounds.last else { return false }
+            guard let sign = Self.callee(node)?.reference?.name, sign == "..<" || sign == "...", let last = bounds.last else { return false }
             let from = bounds.count == 1 && node.kind == "postfix_unary_expr"
             let closed = sign == "..." && !from
             let spelled = key(last, facts)
-            let fits = spelled.map { closed ? facts.isBelow($0, end) : facts.isAtMost($0, end) } ?? false
+            let fits = spelled.map { closed ? facts.isBelow($0, end) : facts.isAtMost($0, end) } == true
             guard fits || !closed && after(last, end, facts) else { return false }
             return bounds.count == 1 || ordered(bounds[0], last, facts)
         }
@@ -320,24 +298,21 @@
             let lower = key(low, facts)
             let upper = key(high, facts)
             let lowest = lower.flatMap { facts.ranges[$0] } ?? interval(low, facts)
-            var highest = upper.flatMap { facts.ranges[$0] } ?? interval(high, facts)
-            if let upper, upper.hasSuffix(".count"), highest?.low ?? -1 < 0 { highest = .count }
-            if Self.bare(high).kind == "member_ref_expr", Self.bare(high).reference?.name == "count" { highest = highest ?? .count }
+            let highest = upper.flatMap(facts.span) ?? interval(high, facts)
             if let lowest, let highest, lowest.high <= highest.low { return true }
-            if let lower, let upper {
-                if facts.isAtMost(lower, upper) { return true }
-                if upper.hasPrefix("\(lower)+") { return true }
-                if facts.isBelow(lower, upper) { return true }
-            }
+            if let lower, let upper, facts.isAtMost(lower, upper) { return true }
             let bare = Self.bare(high)
-            guard let callee = Self.callee(bare)?.reference, callee.name == "max", Fleet.Trap.Standard.declares(callee.usr) else { return false }
-            return Self.arguments(bare).contains { ordered(low, $0, facts) }
+            let arguments = Self.arguments(bare)
+            guard let callee = Self.callee(bare)?.reference, Fleet.Trap.Standard.declares(callee.usr), let first = arguments.first, let last = arguments.last
+            else { return false }
+            if callee.name == "max" { return arguments.contains { ordered(low, $0, facts) } }
+            return callee.name == "+" && ordered(low, first, facts) && interval(last, facts).map { $0.low >= 0 } == true
         }
 
         static func literal(_ node: Fleet.Trap.Node) -> Fleet.Trap.Interval? {
             let node = bare(node)
             guard node.kind == "integer_literal_expr", let text = node.texts["value"], let number = number(text) else { return nil }
-            return .exactly(node.flags.contains("negative") ? -number : number)
+            return .exactly(node.flags.contains("negative") ? Fleet.Trap.Interval.opposite(number) : number)
         }
 
         static func number(_ text: Swift.String) -> Swift.Int128? {

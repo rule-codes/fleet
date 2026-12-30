@@ -20,14 +20,14 @@
         }
 
         func renamed(_ name: (Swift.String) -> Swift.String?) -> Self? {
-            let names = keys.compactMap { Fleet.Trap.Summary.renamed($0, name) }
-            guard names.count == keys.count else { return nil }
+            let names = keys.map { Fleet.Trap.Summary.renamed($0, name) }
+            guard let first = names.first.flatMap(\.self), let last = names.last.flatMap(\.self) else { return nil }
             return switch self {
-            case .below: .below(names[0], names[1])
-            case .most: .most(names[0], names[1])
-            case .apart: .apart(names[0], names[1])
-            case .from(_, let bound): .from(names[0], bound)
-            case .upTo(_, let bound): .upTo(names[0], bound)
+            case .below: .below(first, last)
+            case .most: .most(first, last)
+            case .apart: .apart(first, last)
+            case .from(_, let bound): .from(first, bound)
+            case .upTo(_, let bound): .upTo(first, bound)
             }
         }
 

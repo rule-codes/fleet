@@ -33,9 +33,8 @@
 
     extension Fleet.Trap.Text {
         func quoted(_ start: Swift.Int, _ end: Swift.Int) -> Swift.String {
-            let after = Swift.min(ends[end] ?? end + 1, bytes.count)
-            guard start >= 0, start < after else { return "" }
-            return Swift.String(decoding: bytes[start..<after], as: Swift.UTF8.self)
+            guard start >= 0 else { return "" }
+            return Swift.String(decoding: bytes.prefix(Swift.max(0, ends[end] ?? end &+ 1)).dropFirst(start), as: Swift.UTF8.self)
         }
 
         func outside(_ offset: Swift.Int) -> [Swift.String] {
@@ -52,13 +51,7 @@
         func name(at offset: Swift.Int) -> Swift.String? { outer.last { $0.range.contains(offset) && $0.shape != nil }?.name }
 
         func words(_ start: Swift.Int, _ end: Swift.Int) -> Swift.Set<Swift.String> {
-            var low = 0
-            var high = names.count
-            while low < high {
-                let middle = low + (high - low) / 2
-                if names[middle].start < start { low = middle + 1 } else { high = middle }
-            }
-            return .init(names[low...].prefix { $0.start <= end }.map(\.name))
+            .init(names.drop { $0.start < start }.prefix { $0.start <= end }.map(\.name))
         }
 
         func words(at offset: Swift.Int) -> Swift.Set<Swift.String> {
@@ -70,8 +63,8 @@
         }
 
         func position(_ offset: Swift.Int) -> (line: Swift.Int, column: Swift.Int) {
-            let location = file.location(at: Text::Text.Position(_unchecked: Ordinal(Swift.UInt(offset))))
-            return (Swift.Int(location.line.underlying), Swift.Int(bitPattern: location.column.underlying))
+            let location = file.location(at: Text::Text.Position(_unchecked: Ordinal(Swift.UInt(clamping: offset))))
+            return (Swift.Int(clamping: location.line.underlying), Swift.Int(bitPattern: location.column.underlying))
         }
     }
 #endif

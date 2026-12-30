@@ -1,0 +1,324 @@
+#if Command
+    import Fleet
+    import Testing
+
+    @testable import Fleet_Trap
+
+    @Suite struct `Fleet.Trap.Reading.requirement Tests` {
+        typealias Reading = Fleet.Trap.Reading
+        typealias Facts = Fleet.Trap.Facts
+        typealias Interval = Fleet.Trap.Interval
+
+        static func open(_ names: Swift.String...) -> Facts {
+            var facts = Facts()
+            for name in names { facts.open[name] = name }
+            return facts
+        }
+
+        static func reading(_ index: Fleet.Trap.Index = .init()) -> Reading { .init(index: index) }
+
+        static func reading(_ usr: Swift.String, _ summary: Fleet.Trap.Summary) -> Reading {
+            var index = Fleet.Trap.Index()
+            index.summaries[usr] = summary
+            return .init(index: index)
+        }
+
+        @Test func `code without a position in the file is no place, and one a catch takes shows no way in`() {
+            var reading = Self.reading()
+            reading.add(.cast, Fleet.Trap.Node(kind: "forced_checked_cast_expr"), "none", shown: ["a"])
+            #expect(reading.found.isEmpty)
+            reading.add(.cast, Tree.node("forced_checked_cast_expr"), "one", shown: ["a"])
+            reading.caught = true
+            reading.add(.cast, Tree.node("forced_checked_cast_expr"), "two", shown: ["a"])
+            #expect(reading.found.map(\.shown) == [["a"], nil])
+        }
+
+        @Test func `what the compiler prints without its parts is read as nothing`() {
+            var reading = Self.reading()
+            var facts = Facts()
+            #expect(Reading.bare(Tree.node("paren_expr")).kind == "paren_expr")
+            #expect(reading.key(Tree.node("declref_expr", Tree.int), facts) == nil)
+            #expect(Reading.labels(Tree.node("call_expr")).isEmpty)
+            for kind in ["declref_expr", "force_value_expr", "subscript_expr"] {
+                #expect(reading.value(Tree.node(kind, Tree.int), &facts) == nil)
+            }
+            #expect(reading.found.isEmpty)
+            #expect(reading.calls.isEmpty)
+        }
+
+        @Test func `a subscript the compiler names no declaration for is a place, and a value that may be nil is one with no way in`() {
+            var reading = Self.reading()
+            var facts = Facts()
+            reading.value(Tree.node("subscript_expr", Tree.int, [("base", Tree.name("a"))]), &facts)
+            reading.value(Tree.node("force_value_expr", Tree.int, [("sub_expr", Tree.name("a", "$sSiSgD"))]), &facts)
+            #expect(reading.found.map(\.kind) == [.unseen, .unwrap])
+            #expect(reading.found.map(\.shown) == [nil, nil])
+        }
+
+        @Test func `a member that gives a value the base keeps has the name of that value`() {
+            let reading = Self.reading("s:1t1SV4sizeSivp", .init(key: "self.first"))
+            #expect(reading.key(Tree.member("size", of: Tree.name("a", "$s1t1SVD"), usr: "s:1t1SV4sizeSivp"), Facts()) == "a.first")
+            #expect(reading.key(Tree.member("size", of: Tree.name("a", "$s1t1SVD"), usr: "s:1t1SV4widthSivp"), Facts()) == "a.size")
+        }
+
+        @Test func `a search in a text's bytes or in a part of a collection is a search in the whole`() {
+            let reading = Self.reading()
+            let text = Tree.name("text", "$sSSD")
+            for view in ["utf8", "utf16", "unicodeScalars"] {
+                #expect(reading.searched(Tree.member(view, of: text, "$sSS8UTF8ViewVD"), Facts()) == "text")
+            }
+            #expect(reading.searched(Tree.member("lines", of: text, "$sSS8UTF8ViewVD"), Facts()) == "text.lines")
+            for sign in ["..<", "..."] {
+                #expect(reading.searched(Tree.element(text, Tree.pair(Tree.name("a"), sign, Tree.name("b"))), Facts()) == "text")
+            }
+            #expect(reading.searched(Tree.element(text, Tree.pair(Tree.name("a"), "+", Tree.name("b"))), Facts()) == nil)
+        }
+
+        @Test func `an assignment to two names changes both, and one to a computed value changes the whole`() {
+            var index = Fleet.Trap.Index()
+            index.declarations["s:1t1SV4sizeSivp"] = .init(usr: "s:1t1SV4sizeSivp", name: "size", module: "t", own: true)
+            let a = Tree.name("a", "$s1t1SVD")
+            func changed(_ target: Fleet.Trap.Node, _ index: Fleet.Trap.Index) -> Swift.Set<Swift.String> {
+                Self.reading(index).changed(Tree.node("assign_expr", [("dest", target)]))
+            }
+            #expect(changed(Tree.node("tuple_expr", [("elements", a), ("elements", Tree.name("b"))]), index) == ["a", "b"])
+            let size = Tree.member("size", of: a, usr: "s:1t1SV4sizeSivp")
+            #expect(changed(size, index) == ["a", "a.size", "a.size()"])
+            index.stored = ["s:1t1SV4sizeSivp"]
+            #expect(changed(size, index) == ["a.size"])
+        }
+
+        @Test func `a value of the caller's is followed through a name for it, and not past a bound on that name`() {
+            let reading = Self.reading()
+            var facts = Self.open("a")
+            facts.made["b"] = Tree.name("a")
+            #expect(reading.open(Tree.name("b"), facts) == ["a"])
+            #expect(reading.open(Tree.name("c"), facts) == nil)
+            #expect(reading.reach(Tree.name("b"), facts)?.high == Interval.of(type: Tree.int)?.high)
+            facts.limits["b", default: .init()].high = true
+            #expect(reading.open(Tree.name("b"), facts) == nil)
+            #expect(reading.reach(Tree.name("b"), facts)?.high == nil)
+            #expect(reading.reach(Tree.name("b"), facts)?.low == Interval.of(type: Tree.int)?.low)
+        }
+
+        @Test func `a requirement of a generic self is the caller's own value, also in an initializer`() {
+            var reading = Self.reading()
+            let count = Tree.member("count", of: Tree.name("self", "$sxD"), usr: "s:Sl5countSivp")
+            #expect(reading.source(count, Facts())?.key == "self.count")
+            reading.making = true
+            #expect(reading.source(count, Facts())?.key == "self.count")
+            var index = Fleet.Trap.Index()
+            index.free = ["s:1t1SV4sizeSivp"]
+            reading = Self.reading(index)
+            let size = Tree.member("size", of: Tree.name("self", "$s1t1SVD"), usr: "s:1t1SV4sizeSivp")
+            #expect(reading.source(size, Facts())?.key == "self.size")
+            reading.making = true
+            #expect(reading.source(size, Facts()) == nil)
+        }
+
+        @Test func `a value handed through a function reaches what the function lets through`() {
+            let call = Tree.call("low", usr: "s:1t3lowyS2iF", [("", Tree.name("a"))])
+            let whole = Self.reading("s:1t3lowyS2iF", .init(parameters: ["n"], key: "n")).reach(call, Self.open("a"))
+            #expect(whole?.high == Interval.of(type: Tree.int)?.high)
+            #expect(whole?.roots == ["a"])
+            let part = Self.reading("s:1t3lowyS2iF", .init(parameters: ["n"], range: .init(0, 9), key: "n")).reach(call, Self.open("a"))
+            #expect(part?.high == 9)
+            #expect(part?.low == 0)
+        }
+
+        @Test func `a conversion of the bits reaches every value only where the value it takes is not bounded`() {
+            let reading = Self.reading()
+            var facts = Self.open("a")
+            let bits = Tree.call("init", "$ss5UInt8VD", [("truncatingIfNeeded", Tree.name("a"))])
+            #expect(reading.reach(bits, facts)?.high == 255)
+            #expect(reading.reach(Tree.call("init", "$ss5UInt8VD", [("other", Tree.name("a"))]), facts) == nil)
+            facts.limits["a", default: .init()].high = true
+            #expect(reading.reach(bits, facts) == nil)
+        }
+
+        @Test func `a name stands for a value where the function's own parameter or receiver does`() {
+            let summary = Fleet.Trap.Summary(parameters: ["n"], key: "self.first")
+            let reading = Self.reading("s:1t1SV1fyS2iF", summary)
+            let taken = Tree.call("f", usr: "s:1t1SV1fyS2iF", on: Tree.name("a", "$s1t1SVD"), [("", Tree.name("b"))])
+            let named = reading.summary(of: taken, Facts())?.name
+            #expect(named?("self") == "a")
+            #expect(named?("n") == "b")
+            #expect(named?("m") == nil)
+            #expect(reading.carried(taken, Facts())?.argument.reference?.name == "a")
+            #expect(reading.argument(of: taken, named: "n.count", summary)?.reference?.name == "b")
+            #expect(reading.argument(of: taken, named: "m", summary) == nil)
+            let fixed = Tree.call("f", usr: "s:1t1SV1fyS2iF", on: Tree.node("type_expr", "$s1t1SVmD"), [("", Tree.name("b"))])
+            #expect(reading.summary(of: fixed, Facts())?.name("self") == nil)
+        }
+
+        @Test func `a call that cannot give nil asks nothing, and one whose condition names an unknown value tells nothing`() {
+            let call = Tree.call("f", "$sSiSgD", usr: "s:1t1fySiSgSiF", [("", Tree.name("a"))])
+            #expect(Self.reading("s:1t1fySiSgSiF", .init(parameters: ["n"])).present(call, Facts()) == [])
+            #expect(Self.reading("s:1t1fySiSgSiF", .init(parameters: ["n"], fails: true, holds: [.from("n", 1)])).present(call, Facts()) == [.from("a", 1)])
+            #expect(Self.reading("s:1t1fySiSgSiF", .init(parameters: ["n"], fails: true, holds: [.from("n", 1), .from("m", 1)])).present(call, Facts()) == nil)
+        }
+
+        @Test func `a number that converts lies in the type, and nothing is known of one without a name`() {
+            func exactly(_ value: Fleet.Trap.Node) -> Swift.Set<Fleet.Trap.Relation>? {
+                Self.reading().present(Tree.call("init", "$ss5UInt8VSgD", [("exactly", value)]), Facts())
+            }
+            #expect(exactly(Tree.name("a")) == [.from("a", 0), .upTo("a", 255)])
+            #expect(exactly(Tree.pair(Tree.name("a"), "*", Tree.number(2))) == nil)
+        }
+
+        @Test func `an element read shows how long the collection is, and one before the start shows nothing`() {
+            let reading = Self.reading()
+            let array = Tree.name("a", Tree.array)
+            #expect(reading.within(array, [Tree.number(3)], Facts()) == [.from("a.count", 4)])
+            #expect(reading.within(array, [Tree.number(-1)], Facts()) == nil)
+            #expect(reading.within(array, [Tree.name("i")], Facts()) == [.from("i", 0), .below("i", "a.count")])
+        }
+
+        @Test func `a call in which the type hands itself on must keep the type's bounds`() {
+            let cap = Fleet.Trap.Index.Cap(owner: "s:1t1SV", name: "place", low: "low", high: "high", relation: .most("self.place", "self.row.count"))
+            var index = Fleet.Trap.Index()
+            index.bodied = ["s:1t1fyyF"]
+            func broken(_ receiver: Fleet.Trap.Node?, _ arguments: [Fleet.Trap.Node], capped: [Fleet.Trap.Index.Cap], _ facts: Facts = .init()) -> Swift.Set<Swift.String> {
+                var reading = Self.reading(index)
+                reading.capped = capped
+                reading.pass(Tree.node("call_expr"), "f", ["s:1t1fyyF"], arguments, receiver, facts, 0, 1)
+                return reading.broken
+            }
+            let own = Tree.name("self", "$s1t1SVD")
+            #expect(broken(own, [], capped: [cap]) == ["place"])
+            #expect(broken(nil, [own], capped: [cap]) == ["place"])
+            #expect(broken(Tree.name("a"), [Tree.name("b")], capped: [cap]).isEmpty)
+            #expect(broken(own, [], capped: []).isEmpty)
+            var facts = Facts()
+            facts.take(cap.relation)
+            #expect(broken(own, [], capped: [cap], facts).isEmpty)
+        }
+
+        @Test func `what a function asks of its type is not known for a call on the type itself`() {
+            var index = Fleet.Trap.Index()
+            index.bodied = ["s:1t1fyyF"]
+            index.summaries["s:1t1fyyF"] = .init(needs: [.from("self.count", 1)])
+            func needs(_ receiver: Fleet.Trap.Node) -> Swift.Set<Fleet.Trap.Relation>? {
+                var reading = Self.reading(index)
+                reading.parameters = ["a"]
+                reading.pass(Tree.node("call_expr"), "f", ["s:1t1fyyF"], [], receiver, Facts(), 0, 1)
+                return reading.calls.first?.needs
+            }
+            #expect(needs(Tree.name("a", Tree.array)) == [.from("a.count", 1)])
+            #expect(needs(Tree.node("type_expr", "$sSaySiGmD")) == nil)
+        }
+
+        @Test func `a function the caller hands over is followed through a name, an optional and a kept value`() {
+            var index = Fleet.Trap.Index()
+            index.handed = ["s:1t1SV4bodyyycvp"]
+            let reading = Self.reading(index)
+            var facts = Self.open("f")
+            facts.made["g"] = Tree.name("f")
+            #expect(reading.handed(Tree.name("g"), facts) == [])
+            #expect(reading.handed(Tree.name("h"), facts) == nil)
+            #expect(reading.handed(Tree.node("bind_optional_expr", [("sub_expr", Tree.name("f"))]), facts) == [])
+            #expect(reading.handed(Tree.member("body", of: Tree.name("a"), usr: "s:1t1SV4bodyyycvp"), facts) == [])
+            #expect(reading.handed(Tree.member("other", of: Tree.name("a"), usr: "s:1t1SV5otheryycvp"), facts) == nil)
+            #expect(reading.thrown(Tree.node("force_try_expr", [("sub_expr", Tree.name("f"))]), facts) == nil)
+        }
+
+        @Test func `a requirement is a member of a protocol of the standard library`() {
+            #expect(Reading.requirement("s:Sl5countSivp"))
+            #expect(Reading.requirement("s:s17FixedWidthIntegerP3maxxvpZ"))
+            #expect(!Reading.requirement("s:s17FixedWidthIntegerPsE3maxxvpZ"))
+            #expect(!Reading.requirement("s:s99FixedWidth"))
+            #expect(!Reading.requirement("c:@F@abs"))
+            #expect(!Reading.requirement("s:1t1fyyF"))
+        }
+
+        @Test func `the end of a collection is its own first or last position`() {
+            let a = Tree.name("a", Tree.array)
+            #expect(Reading.edge(Tree.member("endIndex", of: a), of: a))
+            #expect(!Reading.edge(Tree.member("endIndex", of: Tree.name("b", Tree.array)), of: a))
+            #expect(!Reading.edge(Tree.member("count", of: a), of: a))
+            #expect(!Reading.edge(Tree.name("i"), of: a))
+        }
+
+        @Test func `a value is plain where only names, numbers and the library make it`() {
+            #expect(Reading.plain(Tree.member("count", of: Tree.name("a"))))
+            #expect(!Reading.plain(Tree.node("member_ref_expr", Tree.int)))
+            #expect(Reading.plain(Tree.pair(Tree.name("a"), "+", Tree.number(1))))
+            #expect(!Reading.plain(Tree.call("f", usr: "s:1t1fSiyF")))
+        }
+
+        @Test func `only the second part of a sum with its overflow tells whether it overflowed`() {
+            let sum = Tree.call("addingReportingOverflow", "$sSi12partialValue_Sb8overflowtD", on: Tree.name("a"), [("", Tree.name("b"))])
+            func part(_ number: Swift.String) -> Swift.Set<Swift.String>? {
+                Self.reading().overflowing(Tree.node("tuple_element_expr", "$sSbD", texts: ["field #": number], [("base", sum)]), Self.open("a", "b"))
+            }
+            #expect(part("1") == ["a", "b"])
+            #expect(part("0") == nil)
+        }
+
+        @Test func `a case of what the caller hands over opens the values in it, and a case of anything else closes the way in`() {
+            func matched(_ subject: Fleet.Trap.Node?, making: Swift.Bool = false, changing: Swift.Set<Swift.String> = [], _ facts: Facts) -> Facts {
+                var reading = Self.reading()
+                reading.making = making
+                reading.changing = changing
+                var facts = facts
+                reading.match(subject, [Tree.node("case_label_item", [("pattern", Tree.named("n"))]), Tree.node("case_label_item")], &facts)
+                return facts
+            }
+            let own = Tree.name("self", "$s1t1EOD")
+            #expect(matched(own, Facts()).open == ["n": "self.n"])
+            #expect(matched(own, Facts()).path == ["self"])
+            #expect(matched(Tree.name("a"), Self.open("a")).open["n"] == "a.n")
+            var tested = Facts()
+            tested.limits["self", default: .init()].tested = true
+            for facts in [matched(own, making: true, Facts()), matched(own, changing: ["self"], Facts()), matched(own, tested), matched(Tree.name("a"), Facts())] {
+                #expect(facts.open.isEmpty)
+                #expect(facts.path == nil)
+            }
+            #expect(matched(nil, Self.open("n")).open == ["n": "n"])
+        }
+
+        @Test func `a known member of the standard library has the values it can have`() {
+            let reading = Self.reading()
+            func property(_ name: Swift.String, _ usr: Swift.String = "s:Sa5countSivp", of base: Fleet.Trap.Node = Tree.name("a", Tree.array)) -> Interval? {
+                reading.property(Tree.member(name, of: base, usr: usr), name, usr)
+            }
+            #expect(property("bitWidth", "s:Sz8bitWidthSivp")?.low == 0)
+            #expect(property("bitWidth", "s:s17FixedWidthIntegerP8bitWidthSivpZ")?.low == 1)
+            #expect(property("capacity") == .count)
+            #expect(property("size") == .count)
+            #expect(property("stride") == .init(1, Interval.bound))
+            #expect(property("alignment") == .init(1, Interval.bound))
+            #expect(property("hashValue") == nil)
+            #expect(property("count", "s:1t1SV5countSivp") == nil)
+            #expect(reading.property(Tree.node("member_ref_expr", Tree.int), "count", "s:Sa5countSivp") == nil)
+        }
+
+        @Test func `a fixed array's size stands in the name of its type`() {
+            #expect(Reading.size("$ss11InlineArrayVy$_SiGD") == 0)
+            #expect(Reading.size("$ss11InlineArrayVy$2_SiGD") == 3)
+            #expect(Reading.size(Tree.array) == nil)
+        }
+
+        @Test func `a comparison of numbers holds as it is written, and one the tool does not know never does`() {
+            func holds(_ left: Swift.Int, _ sign: Swift.String, _ right: Swift.Int) -> Swift.Bool {
+                Self.reading().holds(Tree.pair(Tree.number(left), sign, Tree.number(right), "$sSbD"), Facts())
+            }
+            #expect(![holds(1, "<", 2), holds(1, "<=", 1), holds(2, ">", 1), holds(1, ">=", 1), holds(1, "==", 1), holds(1, "!=", 2)].contains(false))
+            #expect(![holds(1, "<", 1), holds(2, "<=", 1), holds(1, ">", 1), holds(1, ">=", 2), holds(1, "==", 2), holds(1, "!=", 1), holds(1, "~=", 1)].contains(true))
+        }
+
+        @Test func `a requirement read on a value of a known type is a call of that type's own member`() throws {
+            let index = try `Fleet.Trap.Index Tests`.index()
+            let size = try #require(index.declarations.values.first { $0.requirement && $0.name == "size" }?.usr)
+            func calls(_ type: Swift.String) -> [Swift.String] {
+                var reading = Self.reading(index)
+                var facts = Facts()
+                reading.value(Tree.member("size", of: Tree.name("a", type), usr: size), &facts)
+                return reading.calls.flatMap(\.callees)
+            }
+            #expect(calls("$s1t3CupVD") == index.witnesses(of: size, on: "$s1t3CupVD"))
+            #expect(calls("$s1t3CupVD").count == 1)
+            #expect(calls("$sxD").isEmpty)
+        }
+    }
+#endif

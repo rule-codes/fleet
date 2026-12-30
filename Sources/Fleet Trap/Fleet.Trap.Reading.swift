@@ -90,17 +90,17 @@
         }
 
         func written(_ node: Fleet.Trap.Node) -> [Swift.String: Swift.Int] {
-            var count: [Swift.String: Swift.Int] = [:]
+            var names: [Swift.String] = []
             func visit(_ node: Fleet.Trap.Node) {
                 if node.kind == "assign_expr" || node.kind == "inout_expr", let target = node["dest"] ?? node["sub_expr"],
                     let name = key(target, .init(), plain: true)
                 {
-                    count[name, default: 0] += 1
+                    names.append(name)
                 }
                 for child in node.children { visit(child) }
             }
             visit(node)
-            return count
+            return Swift.Dictionary(grouping: names, by: \.self).mapValues(\.count)
         }
 
         func sole(_ node: Fleet.Trap.Node) -> Swift.String? {
@@ -221,7 +221,7 @@
 
         func preceding(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> (start: Swift.String, position: Swift.String)? {
             let bare = Self.bare(node)
-            guard Self.callee(bare)?.reference?.name == "index", Self.labels(bare) == ["before"], Fleet.Trap.Standard.declares(Self.callee(bare)?.reference?.usr ?? ""),
+            guard let callee = Self.callee(bare)?.reference, callee.name == "index", Self.labels(bare) == ["before"], Fleet.Trap.Standard.declares(callee.usr),
                 let position = Self.arguments(bare).first.flatMap({ key($0, facts) }),
                 let collection = Self.receiver(bare).flatMap({ searched($0, facts) }), walked(position, in: collection, facts)
             else { return nil }

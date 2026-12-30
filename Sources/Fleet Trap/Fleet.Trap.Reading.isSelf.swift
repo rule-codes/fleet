@@ -114,7 +114,7 @@
             let spelled = optional ? Swift.String(bare.type.dropLast(3)) + "D" : bare.type
             guard let type = Fleet.Trap.Interval.of(type: spelled) else { return nil }
             if let source = source(bare, facts) {
-                let counts = bare.reference?.name == "count" && Fleet.Trap.Standard.declares(bare.reference?.usr ?? "")
+                let counts = bare.reference.map { $0.name == "count" && Fleet.Trap.Standard.declares($0.usr) } == true
                 if counts { return limited(.init(low: 0, high: Fleet.Trap.Reach.many, roots: [source.root]), source.key, facts) }
                 return limited(.init(low: type.low, high: type.high, roots: [source.root]), source.key, facts)
             }
@@ -142,7 +142,7 @@
             if let roots = freed(bare, facts) { return .init(low: type.low, high: type.high, roots: roots) }
             guard let callee = Self.callee(bare)?.reference, Fleet.Trap.Standard.declares(callee.usr) else { return nil }
             let arguments = Self.arguments(bare)
-            if let scale = Self.scale(bare) { return reach(arguments[0], facts)?.applying("*", .init(low: scale, high: scale, roots: []))?.clipped(type) }
+            if let scale = Self.scale(bare), let length = arguments.first { return reach(length, facts)?.applying("*", .init(low: scale, high: scale, roots: []))?.clipped(type) }
             if callee.name == "init", arguments.count == 1 { return converted(bare, arguments[0], type, facts) }
             if callee.name == "-", arguments.count == 1, let inner = reach(arguments[0], facts) {
                 return inner.negated.clipped(type)

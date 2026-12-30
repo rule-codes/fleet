@@ -15,20 +15,17 @@
             _ receiver: Fleet.Trap.Node?,
             _ facts: Fleet.Trap.Facts
         ) -> Fleet.Trap.Interval?? {
-            if Self.scale(node) != nil {
-                return scaled(node, arguments[0], facts)
-            }
+            if let scale = Self.scale(node), let length = arguments.first { return scaled(node, length, by: scale, facts) }
             if name == "unsafeBitCast", arguments.count == 2 {
-                let words: Swift.Set<Swift.String> = ["$sSuD", "$sSiD", "$sScJD"]
-                let target = arguments[1].type.hasSuffix("mD") ? "\(arguments[1].type.dropLast(2))D" : ""
-                return words.contains(arguments[0].type) && words.contains(target) ? .some(nil) : nil
+                let words = ["$sSu", "$sSi", "$sScJ"]
+                return words.contains { "\($0)D" == arguments[0].type } && words.contains { "\($0)mD" == arguments[1].type } ? .some(nil) : nil
             }
-            if name == "index", labels == ["after"] || labels == ["before"], receiver.map({ $0.type.hasPrefix("$sSay") }) == true, let first = values.first ?? nil,
-                let whole = Fleet.Trap.Interval.of(type: "$sSiD")
+            if name == "index", labels == ["after"] || labels == ["before"], receiver.map({ $0.type.hasPrefix("$sSay") }) == true, let first = values.first.flatMap(\.self),
+                let position = arguments.first, let whole = Fleet.Trap.Interval.of(type: "$sSiD")
             {
                 let after = labels == ["after"]
                 if after ? first.high < whole.high : first.low > whole.low { return .some(nil) }
-                let reach = reach(arguments[0], facts)
+                let reach = reach(position, facts)
                 let shown = after ? reach?.high == whole.high : reach?.low == whole.low
                 add(.arithmetic, node, "the result may not fit", shown: shown ? reach?.roots : nil)
                 return .some(nil)
@@ -38,23 +35,23 @@
                 add(.precondition, node, "the span may be full", shown: open(receiver, facts))
                 return .some(nil)
             }
-            if name == "allocate", labels == ["capacity"], let count = values.first ?? nil {
+            if name == "allocate", labels == ["capacity"], let count = values.first.flatMap(\.self), let capacity = arguments.first {
                 if count.low >= 0, count.high <= Fleet.Trap.Reach.many { return .some(nil) }
-                add(.precondition, node, "the count may be negative or too large", shown: outside(arguments[0], facts))
+                add(.precondition, node, "the count may be negative or too large", shown: outside(capacity, facts))
                 return .some(nil)
             }
             guard let receiver, Self.pointer(receiver.type) else { return nil }
             if ["successor", "predecessor", "move", "storeBytes", "advanced"].contains(name), name != "storeBytes" { return .some(nil) }
             if name == "initialize", labels == ["to"] { return .some(nil) }
-            guard let place = labels.firstIndex(of: "count"), place < values.count else { return nil }
+            guard let (_, (argument, value)) = zip(labels, zip(arguments, values)).first(where: { $0.0 == "count" }) else { return nil }
             let counted = (name == "initialize" || name == "update") && labels == ["repeating", "count"] || name == "deinitialize" || name == "moveInitialize"
-            if (values[place]?.low ?? -1) < 0 {
-                add(.precondition, node, "the count may be negative", shown: negative(arguments[place], facts))
+            if value.map({ $0.low >= 0 }) != true {
+                add(.precondition, node, "the count may be negative", shown: negative(argument, facts))
                 return .some(nil)
             }
             if counted { return .some(nil) }
             guard ["initialize", "update", "moveUpdate"].contains(name), labels.first == "from" else { return nil }
-            add(.precondition, node, "the memory may overlap", shown: opened([receiver, arguments[0]], facts))
+            add(.precondition, node, "the memory may overlap", shown: opened([receiver] + arguments.prefix(1), facts))
             return .some(nil)
         }
 
@@ -70,9 +67,9 @@
             if let literal = literal(node) { return literal }
             let bare = bare(node)
             let arguments = arguments(bare)
-            if let scale = scale(bare) { return fixed(arguments[0])?.applying("*", .exactly(scale)) }
+            if let scale = scale(bare) { return arguments.first.flatMap(fixed)?.applying("*", .exactly(scale)) }
             guard arguments.count == 2, let sign = callee(bare)?.reference, Fleet.Trap.Standard.declares(sign.usr), ["+", "-", "*"].contains(sign.name),
-                let left = fixed(arguments[0]), let right = fixed(arguments[1])
+                let left = arguments.first.flatMap(fixed), let right = arguments.last.flatMap(fixed)
             else { return nil }
             return left.applying(sign.name, right)
         }
@@ -80,13 +77,14 @@
         private mutating func scaled(
             _ node: Fleet.Trap.Node,
             _ argument: Fleet.Trap.Node,
+            by scale: Swift.Int128,
             _ facts: Fleet.Trap.Facts
         ) -> Fleet.Trap.Interval?? {
             guard Fleet.Trap.Interval.of(type: argument.type) != nil else {
                 add(.conversion, node, "the number may not fit, or be no number", shown: number(argument, facts))
                 return .some(nil)
             }
-            guard let value = interval(argument, facts), let scale = Self.scale(node), let range = value.applying("*", .exactly(scale)) else {
+            guard let value = interval(argument, facts), let range = value.applying("*", .exactly(scale)) else {
                 add(.arithmetic, node, "the result may not fit", shown: reach(argument, facts).flatMap { $0.high == .max || $0.low == .min ? $0.roots : nil })
                 return .some(nil)
             }

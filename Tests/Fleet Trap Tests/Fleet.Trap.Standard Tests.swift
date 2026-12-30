@@ -1,0 +1,47 @@
+#if Command
+    import Fleet
+    import Testing
+
+    @testable import Fleet_Trap
+
+    @Suite struct `Fleet.Trap.Standard Tests` {
+        typealias Standard = Fleet.Trap.Standard
+
+        @Test func `an atomic or a lock takes every value in the operations known, and in no other`() {
+            #expect(Standard.synchronized("s:15Synchronization6AtomicV4load", "load"))
+            #expect(!Standard.synchronized("s:15Synchronization6AtomicV4load", "add"))
+            #expect(!Standard.synchronized("s:1t6AtomicV4load", "load"))
+        }
+
+        @Test func `an operation of a protocol asks something of its value only where a conformance can trap on it`() {
+            #expect(!Standard.demands("s:SF1pyxx_xtF", "+", ["", ""]))
+            #expect(!Standard.demands("s:SB6randomxyF", "+", ["", ""]))
+            #expect(Standard.demands("s:SjRzrlE1poiyxx_xtF", "+", ["", ""]))
+            #expect(Standard.demands("s:Sm6insert", "insert", ["", "at"]))
+            #expect(!Standard.demands("s:s10SetAlgebraP6insert", "insert", [""]))
+            #expect(Standard.demands("s:Sz", "init", [""]))
+            #expect(!Standard.demands("s:Sz", "init", ["clamping"]))
+            #expect(!Standard.demands("s:Sh6remove", "remove", [""]))
+            #expect(!Standard.demands("s:Sl5countSivp", "count", []))
+        }
+
+        @Test func `bytes take a value added to them, and not a count that may be negative`() {
+            #expect(Standard.data("s:10Foundation4DataV", "append", [""]))
+            #expect(Standard.data("s:20FoundationEssentials4DataV", "init", [""]))
+            #expect(!Standard.data("s:10Foundation4DataV", "init", ["count"]))
+            #expect(!Standard.data("s:10Foundation4DataV", "init", ["capacity"]))
+            #expect(!Standard.data("s:10Foundation4DataV", "subdata", ["in"]))
+            #expect(!Standard.data("s:10Foundation4DateV", "append", [""]))
+        }
+
+        @Test func `the count a call takes is found by its labels`() {
+            #expect(Standard.counted("repeatElement", ["", "count"]) == 1)
+            #expect(Standard.counted("repeatElement", [""]) == nil)
+            #expect(Standard.counted("withUnsafeTemporaryAllocation", ["of", "capacity", ""]) == 1)
+            #expect(Standard.counted("withUnsafeTemporaryAllocation", ["byteCount", "alignment", ""]) == nil)
+            #expect(Standard.counted("extracting", ["first"]) == 0)
+            #expect(Standard.counted("extracting", [""]) == nil)
+            #expect(Standard.counted("prefix", [""]) == nil)
+        }
+    }
+#endif

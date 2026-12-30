@@ -32,16 +32,17 @@
         }
 
         private static func named(_ line: Swift.Substring) -> Swift.String? {
-            line.firstIndex(of: "(").flatMap { words(line[..<$0]).last.map(Swift.String.init) }
+            words(line.prefix { $0 != "(" }).last.map(Swift.String.init)
         }
 
         private static func hands(_ line: Swift.Substring) -> Swift.Bool {
             let written = line.filter { !$0.isWhitespace }
-            guard let open = line.firstIndex(of: "("), let close = line.firstIndex(of: ")"), let brace = line.firstIndex(of: "{"), open < close, close < brace
-            else { return false }
-            let taken = line[line.index(after: open)..<close].split(separator: ",").map(words)
-            guard words(line[..<open]).dropLast().last.map(numbers.contains) ?? false, !line[..<brace].contains("*"),
-                taken.allSatisfy({ ($0.count == 2 || $0.count == 3 && $0[0] == "long") && $0.dropLast().last.map(numbers.contains) ?? false })
+            let head = line.prefix { $0 != "(" }
+            let inside = line.dropFirst(head.count).dropFirst().prefix { $0 != ")" }
+            let between = line.dropFirst(head.count).dropFirst().dropFirst(inside.count).prefix { $0 != "{" }
+            let taken = inside.split(separator: ",").map(words)
+            guard !(head + inside).contains(where: { ")*{".contains($0) }), !between.contains("*"), words(head).dropLast().last.map(numbers.contains) == true,
+                taken.allSatisfy({ ($0.count == 2 || $0.count == 3 && $0.first == "long") && $0.dropLast().last.map(numbers.contains) == true })
             else { return false }
             let given = taken.compactMap(\.last).joined(separator: ",")
             return builtins.contains { builtin in

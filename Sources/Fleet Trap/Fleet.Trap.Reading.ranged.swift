@@ -9,10 +9,7 @@
 
         private func single(_ node: Fleet.Trap.Node) -> Fleet.Trap.Node? {
             let bare = Self.bare(node)
-            guard bare.kind == "closure_expr" || bare.kind == "autoclosure_expr" else { return bare }
-            if let single = bare["single_expr_body"] { return single }
-            guard let elements = bare["body"]?.all("elements"), elements.count == 1 else { return nil }
-            return elements[0].kind == "return_stmt" ? elements[0]["result"] : elements[0]
+            return bare["single_expr_body"] ?? bare["body"].flatMap { $0.all("elements").count == 1 ? $0["elements"]?["result"] : nil }
         }
 
         func interval(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Fleet.Trap.Interval? {
@@ -36,14 +33,14 @@
                 return first.joined(second)
             }
             guard let whole, let sign = Self.callee(bare)?.reference?.name else { return whole }
-            if let scale = Self.scale(bare), let count = interval(arguments[0], facts), let result = count.applying("*", .exactly(scale)) { return result }
+            if let scale = Self.scale(bare), let count = arguments.first.flatMap({ interval($0, facts) }), let result = count.applying("*", .exactly(scale)) { return result }
             if sign == "init", arguments.count == 1, Self.labels(bare) == [""], Fleet.Trap.Interval.of(type: arguments[0].type) != nil,
                 let inner = interval(arguments[0], facts), inner.within(whole)
             {
                 return inner
             }
-            if sign == "init", Self.labels(bare) == ["clamping"], Self.callee(bare)?.reference.map({ Fleet.Trap.Standard.declares($0.usr) }) ?? false,
-                let inner = interval(arguments[0], facts)
+            if sign == "init", Self.labels(bare) == ["clamping"], Self.callee(bare)?.reference.map({ Fleet.Trap.Standard.declares($0.usr) }) == true,
+                let inner = arguments.first.flatMap({ interval($0, facts) })
             {
                 return inner.clipped(whole)
             }
@@ -62,7 +59,7 @@
 
         func learn(_ node: Fleet.Trap.Node, _ truth: Swift.Bool, _ facts: inout Fleet.Trap.Facts) {
             let bare = Self.bare(node)
-            if bare.kind == "autoclosure_expr", let body = bare["single_expr_body"] ?? bare["body"] {
+            if bare.kind == "autoclosure_expr", let body = bare["single_expr_body"] {
                 return learn(body, truth, &facts)
             }
             for relation in told(bare, truth, facts) { facts.take(relation) }
@@ -78,19 +75,17 @@
             }
             guard let sign = Self.callee(bare)?.reference?.name else { return }
             let arguments = Self.arguments(bare)
-            if truth, let range = Self.ranged(bare), let name = key(arguments[0], facts), Swift.Int128(name) == nil { return bounded(name, range, &facts) }
+            if truth, let range = Self.ranged(bare), let name = arguments.first.flatMap({ key($0, facts) }), Swift.Int128(name) == nil { return bounded(name, range, &facts) }
             if truth, sign == "hasSuffix" || sign == "hasPrefix", let text = arguments.first.flatMap({ Self.bare($0).texts["value"] }) {
-                var receiver = bare["fn"]
-                while let applied = receiver, Self.arguments(applied).isEmpty { receiver = applied["fn"] }
-                if let base = receiver.flatMap({ Self.arguments($0).first }), let collection = key(base, facts) {
+                if let collection = Self.receiver(bare).flatMap({ key($0, facts) }) {
                     facts.ranges["\(collection).\(sign)"] = .exactly(Swift.Int128(text.count))
                 }
                 return
             }
-            if truth, let base = Self.indexed(bare), let collection = key(base, facts), let position = key(arguments[0], facts) {
+            if truth, let base = Self.indexed(bare), let collection = key(base, facts), let place = arguments.first, let position = key(place, facts) {
                 facts.set("\(collection).startIndex", atMost: position)
                 facts.set(position, below: "\(collection).endIndex")
-                if Self.sized(base.type), Fleet.Trap.Interval.of(type: arguments[0].type) != nil { facts.take(.from(position, 0)) }
+                if Self.sized(base.type), Fleet.Trap.Interval.of(type: place.type) != nil { facts.take(.from(position, 0)) }
                 return
             }
             if sign == "!", arguments.count == 1 { return learn(arguments[0], !truth, &facts) }
@@ -158,7 +153,7 @@
 
         static func ranged(_ node: Fleet.Trap.Node) -> Fleet.Trap.Node? {
             guard callee(node)?.reference?.name == "contains", labels(node) == [""], let range = receiver(node).map(bare), range.kind == "binary_expr",
-                Fleet.Trap.Interval.of(type: arguments(node)[0].type) != nil, let sign = callee(range)?.reference?.name, sign == "..<" || sign == "..."
+                arguments(node).first.flatMap({ Fleet.Trap.Interval.of(type: $0.type) }) != nil, let sign = callee(range)?.reference?.name, sign == "..<" || sign == "..."
             else { return nil }
             return range
         }
@@ -179,31 +174,29 @@
                 facts.take(.from(name, known.low))
                 facts.take(.upTo(name, known.high))
             }
-            if let high = key(bounds[1], facts), Swift.Int128(high) == nil {
+            if let high = bounds.last.flatMap({ key($0, facts) }), Swift.Int128(high) == nil {
                 facts.take(Self.callee(range)?.reference?.name == "..<" ? .below(name, high) : .most(name, high))
             }
-            if let low = key(bounds[0], facts), Swift.Int128(low) == nil { facts.take(.most(low, name)) }
+            if let low = bounds.first.flatMap({ key($0, facts) }), Swift.Int128(low) == nil { facts.take(.most(low, name)) }
         }
 
         func holds(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Bool {
             let bare = Self.bare(node)
-            if bare.kind == "autoclosure_expr", let body = bare["single_expr_body"] ?? bare["body"] { return holds(body, facts) }
-            if bare.kind == "boolean_literal_expr" { return bare.flags.contains("value") || bare.texts["value"] == "true" }
+            if bare.kind == "autoclosure_expr", let body = bare["single_expr_body"] { return holds(body, facts) }
+            if bare.kind == "boolean_literal_expr" { return bare.texts["value"] == "true" }
             if let needs = relations(bare, true, facts), needs.allSatisfy(facts.proves) { return true }
             guard let sign = Self.callee(bare)?.reference?.name else { return false }
             let arguments = Self.arguments(bare)
             guard arguments.count == 2 else { return false }
             if sign == "&&" { return holds(arguments[0], facts) && holds(arguments[1], facts) }
             guard let x = interval(arguments[0], facts), let y = interval(arguments[1], facts) else { return false }
-            let a = key(arguments[0], facts)
-            let b = key(arguments[1], facts)
             switch sign {
-            case "<": return x.high < y.low || (a.flatMap { a in b.map { facts.isBelow(a, $0) } } ?? false)
-            case "<=": return x.high <= y.low || (a.flatMap { a in b.map { facts.isAtMost(a, $0) } } ?? false)
-            case ">": return x.low > y.high || (a.flatMap { a in b.map { facts.isBelow($0, a) } } ?? false)
+            case "<": return x.high < y.low
+            case "<=": return x.high <= y.low
+            case ">": return x.low > y.high
+            case ">=": return x.low >= y.high
             case "==": return x.low == x.high && x == y
             case "!=": return x.high < y.low || y.high < x.low
-            case ">=": return x.low >= y.high || (a.flatMap { a in b.map { facts.isAtMost($0, a) } } ?? false)
             default: return false
             }
         }

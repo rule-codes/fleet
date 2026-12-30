@@ -36,13 +36,12 @@
         }
 
         static func joined(_ words: [Swift.String]) -> Swift.String {
-            guard let last = words.last, words.count > 1 else { return words.first ?? "" }
-            return "\(words.dropLast().joined(separator: ", ")) and \(last)"
+            let opening = words.dropLast().joined(separator: ", ")
+            return ((opening.isEmpty ? [] : [opening]) + words.suffix(1)).joined(separator: " and ")
         }
 
         private static func link(_ issue: Swift.String) -> Swift.String {
-            let parts = issue.split(separator: "#")
-            return parts.count == 2 ? "[\(issue)](https://github.com/\(parts[0])/issues/\(parts[1]))" : issue
+            "[\(issue)](https://github.com/\(issue.split(separator: "#").joined(separator: "/issues/")))"
         }
     }
 #endif

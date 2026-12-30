@@ -14,7 +14,13 @@
 
     extension Fleet.Readme {
         private static func suffixes(of symbol: Swift.String) -> [Swift.String] {
-            symbol.indices.compactMap { symbol[$0] == "." ? Swift.String(symbol[symbol.index(after: $0)...]) : nil }
+            var suffixes: [Swift.String] = []
+            var rest = symbol[...]
+            while let dot = rest.firstIndex(of: ".") {
+                rest = rest[dot...].dropFirst()
+                suffixes.append(Swift.String(rest))
+            }
+            return suffixes
         }
 
         package static func contracts(in sources: [Swift.String]) -> [Contract] {

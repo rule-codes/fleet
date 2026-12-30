@@ -35,7 +35,7 @@
             case "remark": level = .remark
             default: throw .typeMismatch(expected: "diagnostic severity", got: severity)
             }
-            guard let line = Swift.Int(line), let column = Swift.Int(column) else {
+            guard let line = Swift.UInt(line), let column = Swift.UInt(column) else {
                 throw .typeMismatch(expected: "source location", got: "invalid")
             }
             let filePath: Path?
@@ -50,8 +50,8 @@
                     location: .init(
                         fileID: fileID,
                         filePath: filePath,
-                        line: Text.Line.Number(UInt(line)),
-                        column: Text.Line.Column(_unchecked: Cardinal(UInt(column)))
+                        line: Text.Line.Number(line),
+                        column: Text.Line.Column(_unchecked: Cardinal(column))
                     ),
                     severity: level,
                     identifier: identifier,

@@ -69,8 +69,9 @@
             for statement in statements {
                 if let block = statement.item.as(IfConfigDeclSyntax.self) {
                     for (clause, inner) in clauses(of: block) {
-                        guard let elements = clause.elements?.as(CodeBlockItemListSyntax.self) else { continue }
-                        read(elements, conditions: conditions + inner, classes: &classes, extended: &extended)
+                        if let elements = clause.elements?.as(CodeBlockItemListSyntax.self) {
+                            read(elements, conditions: conditions + inner, classes: &classes, extended: &extended)
+                        }
                     }
                 } else if let declaration = statement.item.as(ClassDeclSyntax.self) {
                     let name = declaration.name.text
@@ -93,8 +94,9 @@
             for member in members {
                 if let block = member.decl.as(IfConfigDeclSyntax.self) {
                     for (clause, inner) in clauses(of: block) {
-                        guard let elements = clause.elements?.as(MemberBlockItemListSyntax.self) else { continue }
-                        tests += self.tests(in: elements, conditions: conditions + inner)
+                        if let elements = clause.elements?.as(MemberBlockItemListSyntax.self) {
+                            tests += self.tests(in: elements, conditions: conditions + inner)
+                        }
                     }
                 } else if let function = member.decl.as(FunctionDeclSyntax.self) {
                     let name = function.name.text

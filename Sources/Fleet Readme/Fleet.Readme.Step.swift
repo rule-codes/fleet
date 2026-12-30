@@ -76,7 +76,7 @@
                 }
                 if Self.numbers(held).lexicographicallyPrecedes(Self.numbers(version)) { newest[name] = version }
             }
-            let named = order.map { ".\($0)(\"\(newest[$0] ?? "")\")" }.joined(separator: ", ")
+            let named = order.compactMap { name in newest[name].map { ".\(name)(\"\($0)\")" } }.joined(separator: ", ")
             let platforms = named.isEmpty ? "" : "\n    platforms: [\(named)],"
             return """
                 // swift-tools-version: 6.2

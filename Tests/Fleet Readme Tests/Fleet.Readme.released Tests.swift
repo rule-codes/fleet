@@ -72,6 +72,20 @@
             #expect(throws: Fleet.Error.self) { try Self.released("# store\n") }
         }
 
+        @Test(arguments: [
+            "# store\n\n## Install\n", "# store\n\n## Install\n- a\n- b\n- c\n- d\n", readme().replacing("SQL\"]` on the `.package` line\n", with: "SQL\"]` on the `.package` line\n- One more.\n"),
+        ])
+        func `an install section with a line too few or too many has no release form`(_ text: Swift.String) {
+            #expect(throws: Fleet.Error.configuration("the install lines of the README of rule-codes/store are not those `rule codes readme` writes")) {
+                try Self.released(text)
+            }
+        }
+
+        @Test
+        func `the README of a package without a library is the same in a release`() throws {
+            #expect(try Fleet.Readme.released("# tool\n", as: Self.first, repository: Self.slug, manifest: .init()) == "# tool\n")
+        }
+
         @Test
         func `the project of a README takes its version, its products and the trait one of them needs`() throws {
             let step = try Fleet.Readme.Step(readme: Self.readme(released: Self.first))

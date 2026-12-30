@@ -195,6 +195,11 @@
 
     extension `Lint.Rule Tests`.`foundation import Tests`.`Edge Case` {
         @Test
+        func `a package plugin may import Foundation`() {
+            #expect(`Lint.Rule Tests`.`foundation import Tests`.findings(in: "import Foundation\nimport PackagePlugin").isEmpty)
+        }
+
+        @Test
         func `rule.codes atom imports are NOT flagged`() {
             let source = """
                 import Time

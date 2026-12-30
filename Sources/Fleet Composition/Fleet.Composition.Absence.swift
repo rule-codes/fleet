@@ -56,9 +56,7 @@
                     users[name, default: []].append(member)
                 }
             }
-            return users.keys.sorted().map { name in
-                .init(name: name, users: (users[name] ?? []).sorted { "\($0)" < "\($1)" })
-            }
+            return users.sorted { $0.key < $1.key }.map { name, users in .init(name: name, users: users.sorted { "\($0)" < "\($1)" }) }
         }
 
         package static func repositories(of organizations: [Swift.String], namedIn text: Swift.String) -> Swift.Set<Swift.String> {

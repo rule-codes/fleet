@@ -21,5 +21,18 @@
             #expect(reaches(.shown) == [.exported, .shown, .hidden, .shown, .shown])
             #expect(Fleet.Composition.Imported.imports(in: source, unmarked: .hidden).last?.module == "Part")
         }
+
+        @Test
+        func `an import inside a body is none of the file's, and an import of nothing names nothing`() {
+            func modules(_ source: Swift.String) -> [Swift.String] { Fleet.Composition.Imported.imports(in: source, unmarked: .hidden).map(\.module) }
+            #expect(modules("import A\nfunc f() {\n    import B\n}\nstruct S {\n    import C\n}\n#if D\nimport D\n#endif") == ["A", "D"])
+            #expect(modules("import ").allSatisfy { $0.isEmpty })
+        }
+
+        @Test
+        func `an exported import reaches further than a shown one, and that further than a hidden one`() {
+            #expect([Fleet.Composition.Imported.Reach.shown, .exported, .hidden].sorted() == [.hidden, .shown, .exported])
+            #expect(!(Fleet.Composition.Imported.Reach.shown < .shown))
+        }
     }
 #endif

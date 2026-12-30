@@ -43,9 +43,10 @@
             let count = text.prefix { $0 == "`" }.count
             var rest = text.dropFirst(count)
             while let tick = rest.firstIndex(of: "`") {
-                let run = rest[tick...].prefix { $0 == "`" }
-                rest = rest[run.endIndex...]
-                if run.count == count { return rest }
+                let closing = rest[tick...]
+                let run = closing.prefix { $0 == "`" }.count
+                rest = closing.dropFirst(run)
+                if run == count { return rest }
             }
             return nil
         }

@@ -83,14 +83,13 @@
                     lines += [text, ""]
                 }
             }
-            while lines.last?.isEmpty == true { lines.removeLast() }
-            return lines.joined(separator: "\n") + "\n"
+            return lines.trimmingSuffix(while: \.isEmpty).joined(separator: "\n") + "\n"
         }
     }
 
     extension Fleet.Readme {
         package static func code(_ text: Swift.String) -> Swift.String {
-            let fence = Swift.String(repeating: "`", count: Int(clamping: Markdown.Writer.longest(of: "`", in: text)) + 1)
+            let fence = "`" + Swift.String(repeating: "`", count: Int(clamping: Markdown.Writer.longest(of: "`", in: text)))
             let pad = text.hasPrefix("`") || text.hasSuffix("`") ? " " : ""
             return fence + pad + text + pad + fence
         }
@@ -125,8 +124,8 @@
                 guard inside else { continue }
                 if line.hasPrefix("- ") {
                     bullets.append(Swift.String(line.dropFirst(2)))
-                } else if line.hasPrefix(" "), !line.allSatisfy({ $0 == " " }), !bullets.isEmpty {
-                    bullets[bullets.endIndex - 1] += " " + line.drop { $0 == " " }
+                } else if line.hasPrefix(" "), !line.allSatisfy({ $0 == " " }), let bullet = bullets.popLast() {
+                    bullets.append(bullet + " " + line.drop { $0 == " " })
                 }
             }
             return bullets

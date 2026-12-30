@@ -12,22 +12,17 @@
             let wanted = install(repository: repository, package: repository.name, manifest: manifest, released: version).map { "- \($0)" }
             guard !wanted.isEmpty else { return text }
             let main = install(repository: repository, package: repository.name, manifest: manifest).map { "- \($0)" }
-            var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(Swift.String.init)
+            let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(Swift.String.init)
             var fence = Fence()
             let heading = lines.firstIndex { !fence.holds($0[...]) && $0 == Section.install.rawValue }
             guard let heading else { throw .configuration("the README of \(repository) has no section \(Section.install.rawValue)") }
-            let start = heading + 2
-            let end = start + main.count
-            guard end <= lines.endIndex, lines[heading + 1].isEmpty, end == lines.endIndex || !lines[end].hasPrefix("- ") else {
+            let section = lines[heading...].dropFirst()
+            let written = section.dropFirst().prefix(main.count)
+            let rest = section.dropFirst().dropFirst(main.count)
+            guard section.first?.isEmpty == true, rest.first?.hasPrefix("- ") != true, written.elementsEqual(main) || written.elementsEqual(wanted) else {
                 throw .configuration("the install lines of the README of \(repository) are not those `rule codes readme` writes")
             }
-            let written = Swift.Array(lines[start..<end])
-            if written == wanted { return text }
-            guard written == main else {
-                throw .configuration("the install lines of the README of \(repository) are not those `rule codes readme` writes")
-            }
-            lines.replaceSubrange(start..<end, with: wanted)
-            return lines.joined(separator: "\n")
+            return (lines[...heading] + [""] + wanted + rest).joined(separator: "\n")
         }
     }
 #endif

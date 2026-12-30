@@ -32,8 +32,8 @@
             var tests: [Reference] = []
             for (location, member, isLinked) in listed {
                 let traits = Swift.Set(member.manifest.traits.map(\.name))
-                let gate = Gate(declared: traits, on: on["\(member.name)"] ?? [])
-                let folder = location.split(separator: "/").last.map(Swift.String.init) ?? location
+                let gate = on["\(member.name)"].map { Gate(declared: traits, on: $0) }
+                let folder = Group.folder(of: location)
                 for target in member.manifest.targets {
                     let reference = Reference(name: "\(target.name)", container: location)
                     switch target.kind {
@@ -42,7 +42,7 @@
                     case .test:
                         guard !uncompiled.contains("\(folder)/\(reference.name)") else { continue }
                         let tested = "\(root)/\(location)/\(target.path?.string ?? "Tests/\(target.name)")"
-                        if try !gate.isShut(File.Directory(try Fleet.Composition.path(tested))) { tests.append(reference) }
+                        if try gate?.isShut(File.Directory(try Fleet.Composition.path(tested))) != true { tests.append(reference) }
 
                     case .plugin, .binary, .system, .macro: continue
                     }

@@ -87,8 +87,12 @@
         }
 
         package func trait(of library: Swift.String) -> Swift.String? {
-            let words = library.split(separator: " ")
-            let suffixes = Swift.Set(words.indices.dropFirst().map { words[$0...].joined() })
+            var words = library.split(separator: " ").dropFirst()
+            var suffixes: Swift.Set<Swift.String> = []
+            while !words.isEmpty {
+                suffixes.insert(words.joined())
+                words = words.dropFirst()
+            }
             return traits.filter { !enabled.contains($0) && suffixes.contains(Swift.String($0.filter { $0 != "_" })) }
                 .max { $0.count < $1.count }
         }

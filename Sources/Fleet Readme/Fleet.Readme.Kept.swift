@@ -16,16 +16,16 @@
             }
         }
 
-        package func section(in text: Swift.String?) -> Swift.String? {
+        package func section(in readme: Swift.String?) -> Swift.String? {
             var kept: [Substring] = []
             var inside = false
             var fence = Fleet.Readme.Fence()
-            for line in (text ?? "").split(separator: "\n", omittingEmptySubsequences: false) {
+            for line in (readme ?? "").split(separator: "\n", omittingEmptySubsequences: false) {
                 if !fence.holds(line), line.hasPrefix("## ") { inside = line.trimmingSuffix(while: { $0 == " " }) == rawValue }
                 if inside { kept.append(line) }
             }
-            while kept.last?.allSatisfy({ $0 == " " }) == true { kept.removeLast() }
-            return kept.isEmpty ? nil : kept.joined(separator: "\n")
+            let text = kept.trimmingSuffix { $0.allSatisfy { $0 == " " } }
+            return text.isEmpty ? nil : text.joined(separator: "\n")
         }
     }
 #endif

@@ -91,7 +91,8 @@
                           FILENAME == ARGV[1] { n++; place[n] = $1; code[n] = $2; said[n] = $3; next }
                           single && bad { next }
                           { for (i = 1; i <= n; i++) if (index(traits " " FILENAME, place[i]) && index($0, code[i])) {
-                              print FILENAME ":" FNR ":5: " said[i]; if (said[i] ~ /^(error|fatal)/) { bad = 1; if (single) next } } }
+                              print (said[i] ~ /^macro / ? said[i] : FILENAME ":" FNR ":5: " said[i])
+                              if (said[i] ~ /^(error|fatal)|^macro .*: error: /) { bad = 1; if (single) next } } }
                           END { exit bad }' "$ANSWERS/rules" >&2;;
                     esac
                     """#
@@ -370,6 +371,16 @@
                     #expect(left.contains("    not judged\tColor\tSendable\tthe copy without the declared Sendable does not build: "))
                     #expect(left.contains("Other.swift:1: it is broken"))
                     #expect(left.contains("red: 1 types; 0 possible and missing, 0 declared and inferred, "))
+                }
+
+                @Test(.hang)
+                func `a declared Sendable that a macro expansion needs is restored by its qualified name`() async throws {
+                    let needs = "stored property 'request' of 'Sendable'-conforming struct 'Input' has non-Sendable type 'Kit.Archive.Request'"
+                    let source = "public enum Archive {\n    public struct Request: Sendable {\n        public let a: Int\n    }\n}\n"
+                    let stage = try Self.stage(source, rules: ["removed-kit/\tpublic struct Request {\tmacro expansion @Interface:8:5: error: \(needs)"])
+                    let ended = try await Self.run(stage, exit: 0)
+                    #expect(ended.out.contains("green: 1 types; 0 possible and missing, 0 declared and inferred, "))
+                    #expect(!ended.out.contains("not judged\tArchive.Request"))
                 }
 
                 @Test(.hang)

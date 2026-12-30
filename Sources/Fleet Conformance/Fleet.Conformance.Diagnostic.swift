@@ -72,6 +72,19 @@
                 }
         }
 
+        package func qualified(among keys: Swift.Set<Swift.String>) -> Swift.Set<Swift.String> {
+            var found: Swift.Set<Swift.String> = []
+            for written in message.split(whereSeparator: { !($0.isLetter || $0.isNumber || "_.:`".contains($0)) }) {
+                var trimmed = written
+                while let last = trimmed.last, last == "." || last == ":" { trimmed = trimmed.dropLast() }
+                guard trimmed.contains(".") || trimmed.contains("::") else { continue }
+                let parts = Fleet.Conformance.key(Swift.String(trimmed)).split(separator: ".")
+                let tails = parts.indices.lazy.map { parts[$0...].joined(separator: ".") }
+                if let key = tails.first(where: keys.contains) { found.insert(key) }
+            }
+            return found
+        }
+
         package var sendableSubject: Swift.String? {
             guard let range = message.firstRange(of: "'Sendable'-conforming ") else { return nil }
             let rest = message[range.upperBound...].drop { $0 != "'" }.dropFirst()

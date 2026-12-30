@@ -41,6 +41,14 @@
             #expect(!Fleet.Conformance.Diagnostic.unmet("cannot find 'Int' in scope"))
         }
 
+        @Test func `a qualified name in a diagnostic names the longest key it ends with`() {
+            let needs = Self.message("stored property 'request' of 'Sendable'-conforming struct 'Input' has non-Sendable type 'Xcode.Archive.Request?'")
+            #expect(needs.qualified(among: ["Request", "Archive.Request", "Input"]) == ["Archive.Request"])
+            #expect(Self.message("type 'Kit::Plain' is not Sendable.").qualified(among: ["Plain"]) == ["Plain"])
+            #expect(Self.message("type 'Array<Kit.Archive.Request>' is not Sendable").qualified(among: ["Archive.Request"]) == ["Archive.Request"])
+            #expect(Self.message("a Request is not Sendable").qualified(among: ["Request"]).isEmpty)
+        }
+
         @Test func `the subject of a failed Sendable is the name in quotes after it`() {
             #expect(Self.message("of 'Sendable'-conforming generic struct 'A.B' has").sendableSubject == "A.B")
             #expect(Self.message("of 'Sendable'-conforming struct").sendableSubject == nil)

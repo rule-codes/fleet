@@ -614,8 +614,11 @@
                 }
                 var restored: Swift.Set<Swift.String> = []
                 for diagnostic in failure {
+                    let qualified = diagnostic.qualified(among: Swift.Set(asked.map(\.subject.key)))
                     for question in asked
-                    where diagnostic.message.contains("'\(question.subject.simple)'") || diagnostic.file.description.hasSuffix("/\(question.subject.file)") {
+                    where diagnostic.message.contains("'\(question.subject.simple)'") || qualified.contains(question.subject.key)
+                        || diagnostic.file.description.hasSuffix("/\(question.subject.file)")
+                    {
                         restored.insert(question.subject.key)
                     }
                 }

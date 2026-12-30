@@ -82,7 +82,7 @@
                 print("The changes in \(directory) could not be committed.")
                 return 1
             }
-            for pause in [3, 6, 9, 12, 15] {
+            for pause: Swift.UInt8 in [3, 6, 9, 12, 15] {
                 if try await git(["push", "-q", "origin", "HEAD:\(branch)"]) == 0 {
                     print("Kept on \(branch): \(message)")
                     return 0

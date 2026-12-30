@@ -48,7 +48,7 @@
             if let tuple = expression.as(TupleExprSyntax.self), tuple.elements.count == 1, let inner = tuple.elements.first {
                 return holds(inner.expression, within: depth - 1)
             }
-            if let sequence = expression.as(SequenceExprSyntax.self) { return holds(Swift.Array(sequence.elements)[...], within: depth - 1) }
+            if let sequence = expression.as(SequenceExprSyntax.self) { return holds(Swift.ArraySlice(sequence.elements), within: depth - 1) }
             if let call = expression.as(FunctionCallExprSyntax.self), let name = call.calledExpression.as(DeclReferenceExprSyntax.self) {
                 return functions[name.baseName.text].flatMap { holds($0, within: depth - 1) }
             }

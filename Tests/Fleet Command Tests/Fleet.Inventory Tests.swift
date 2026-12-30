@@ -105,7 +105,7 @@
                 @Test(.hang) func `the waits that are stated stand between the attempts, and one attempt is always made`() async throws {
                     let clock = Fleet.Application.Stage.Still()
                     let error = await #expect(throws: Fleet.Error.self) {
-                        _ = try await Fleet.Inventory.retrying("a", from: "b", option: "--c", waits: [.seconds(5), .seconds(10)], clock: clock) { () async throws(Fleet.Error) -> Answer in
+                        _ = try await Fleet.Inventory.retrying("a", from: "b", option: "--c", waits: [5, 10], clock: clock) { () async throws(Fleet.Error) -> Answer in
                             (nil, "no", true)
                         }
                     }
@@ -116,7 +116,7 @@
                     #expect(once == "text")
                     let cancelled = Fleet.Application.Stage.Still(isCancelled: true)
                     await #expect(throws: Fleet.Error.self) {
-                        _ = try await Fleet.Inventory.retrying("a", from: "b", option: "--c", waits: [.zero], clock: cancelled) { () async throws(Fleet.Error) -> Answer in (nil, "no", true) }
+                        _ = try await Fleet.Inventory.retrying("a", from: "b", option: "--c", waits: [0], clock: cancelled) { () async throws(Fleet.Error) -> Answer in (nil, "no", true) }
                     }
                 }
 

@@ -35,7 +35,7 @@
                 }
                 try Fleet.Application.Compose.write(baseline.kept + "\n", at: kept)
             }
-            for (index, result, same) in over {
+            for (index, result, same) in over where countings.indices.contains(index) {
                 guard let before = baseline.counts[same]?.apart, let count = try await apart(result, of: countings[index], scratch: scratch) else { continue }
                 baseline.counts[same]?.count = before
                 countings[index].counts[result.key] = count
@@ -77,7 +77,7 @@
                 let outcome = Fleet::Fleet.Counted.Outcome.run(run.text, file: file, suite: counting.suite)
                 counts += outcome.counted.filter { (counting.entries[$0.key] ?? $0.key) == result.key }.values
             }
-            return counts.isEmpty ? nil : counts.sorted()[counts.count / 2]
+            return counts.sorted().dropFirst(counts.count / 2).first
         }
     }
 #endif

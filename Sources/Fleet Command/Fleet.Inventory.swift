@@ -79,7 +79,7 @@
             _ subject: Swift.String,
             from location: Swift.String,
             option: Swift.String,
-            waits: [Swift.Duration] = [.seconds(5), .seconds(10), .seconds(15)],
+            waits: [Swift.UInt8] = [5, 10, 15],
             clock: some Swift.Clock<Swift.Duration> = Swift.ContinuousClock(),
             _ attempt: () async throws(Fleet.Error) -> (text: Swift.String?, said: Swift.String, again: Swift.Bool)
         ) async throws(Fleet.Error) -> Swift.String {
@@ -94,7 +94,7 @@
                         "cannot read \(subject) from \(location) (\(tried) of \(waits.count + 1) attempts): \(answer.said); give a copy with \(option) <path>"
                     )
                 }
-                do { try await clock.sleep(for: wait) } catch {}
+                do { try await clock.sleep(for: .seconds(wait)) } catch {}
             }
         }
     }

@@ -66,7 +66,7 @@
         static func target(of path: Git.Path, in stated: [Swift.String: Swift.String] = [:]) -> Swift.String? {
             let components = path.description.split(separator: "/")
             guard stated.isEmpty else {
-                return components.indices.reversed().lazy.compactMap { stated[components[..<$0].joined(separator: "/")] }.first
+                return sequence(first: components.dropLast()) { $0.isEmpty ? nil : $0.dropLast() }.lazy.compactMap { stated[$0.joined(separator: "/")] }.first
             }
             guard components.count > 2, folders.contains(Swift.String(components[0])) else { return nil }
             return Swift.String(components[1])

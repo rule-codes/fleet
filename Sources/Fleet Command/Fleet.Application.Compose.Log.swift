@@ -10,8 +10,11 @@
 
     extension Fleet.Application.Compose.Log {
         init?(name: Swift.String) {
-            guard let match = name.wholeMatch(of: /build-([0-9]+)(?:-stage-([0-9]+))?\.log/), let round = Swift.Int(match.1) else { return nil }
-            self.init(round: round, stage: match.2.flatMap { Swift.Int($0) })
+            guard name.hasPrefix("build-"), name.hasSuffix(".log") else { return nil }
+            let numbers = name.dropFirst("build-".count).dropLast(".log".count).split(separator: "-stage-", omittingEmptySubsequences: false)
+            guard numbers.count <= 2, numbers.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { 0x30 <= $0 && $0 <= 0x39 } }) else { return nil }
+            guard let round = numbers.first.flatMap({ Swift.Int($0) }) else { return nil }
+            self.init(round: round, stage: numbers.dropFirst().first.flatMap { Swift.Int($0) })
         }
 
         var name: Swift.String { "build-\(round)\(stage.map { "-stage-\($0)" } ?? "").log" }

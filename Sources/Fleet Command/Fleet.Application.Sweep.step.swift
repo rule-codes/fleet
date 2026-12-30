@@ -11,7 +11,7 @@
             until end: Swift.ContinuousClock.Instant,
             now: () -> Swift.ContinuousClock.Instant = { .now }
         ) async throws(Fleet::Fleet.Error) -> (code: Swift.Int, out: Swift.String, err: Swift.String, late: Swift.Bool) {
-            let left = (end - now()).components.seconds
+            let left = (end - now()).whole
             guard left > 0 else { return (124, "", "", true) }
             let path = try directory.map { directory throws(Fleet::Fleet.Error) in try Fleet.Application.Compose.path(directory) }
             #if os(Windows)

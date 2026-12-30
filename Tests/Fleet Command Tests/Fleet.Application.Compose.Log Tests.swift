@@ -14,7 +14,7 @@
                 #expect(Log(name: name) == log)
             }
 
-            @Test(arguments: ["resolve-1.log", "build-.log", "build-1-stage-.log", "build-1.txt"])
+            @Test(arguments: ["resolve-1.log", "build-.log", "build-1-stage-.log", "build-1.txt", "build-+1.log", "build-:.log", "build-/.log", "build-1-stage-2-stage-3.log"])
             func `another file is no build's log`(name: Swift.String) {
                 #expect(Log(name: name) == nil)
             }

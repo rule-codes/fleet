@@ -89,7 +89,9 @@ extension Writer {
         guard File(path).stat.isFile else { return "" }
         return told(of: path, saying: say) { () throws(Either<File.System.Read.Full.Error, Never>) in
             try File(path).read.full { view in
-                Swift.String(decoding: view.indices.map { Swift.UInt8(bitPattern: view[$0]) }, as: Swift.UTF8.self)
+                var bytes: [Swift.UInt8] = []
+                for index in view.indices { bytes.append(Swift.UInt8(bitPattern: view[index])) }
+                return Swift.String(decoding: bytes, as: Swift.UTF8.self)
             }
         }
     }

@@ -43,14 +43,14 @@
                 }
                 isReplaced = true
             }
-            if isReplaced { try Self.move("\(composed)/logs", to: "\(logs)/original-\(Self.kept(in: logs) + 1)") }
+            if isReplaced { try Self.move("\(composed)/logs", to: "\(logs)/original-\(Self.kept(in: logs).count + 1)") }
             return isReplaced
         }
 
         private static let empty = "// rule codes sweep part: the original's file does not compile here, and the fork has none that does.\n"
 
-        private static func kept(in logs: Swift.String) -> Swift.Int {
-            Fleet.Application.Fork.Surface.entries(of: logs).count { $0.hasPrefix("original-") }
+        private static func kept(in logs: Swift.String) -> [Swift.String] {
+            Fleet.Application.Fork.Surface.entries(of: logs).filter { $0.hasPrefix("original-") }
         }
 
         static func uncompiled(

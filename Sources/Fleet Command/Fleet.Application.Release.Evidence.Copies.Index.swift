@@ -5,17 +5,26 @@
     extension Fleet.Application.Release.Evidence.Copies {
         struct Index: Swift.Sendable {
             let sources: [Source]
-            let places: [Swift.String: (source: Swift.Int, file: Swift.Int, at: Swift.Int)]
+            let places: [Swift.String: Place]
+        }
+    }
+
+    extension Fleet.Application.Release.Evidence.Copies.Index {
+        struct Place: Swift.Sendable {
+            let source: (index: Swift.Int, name: Swift.String)
+            let file: (index: Swift.Int, path: Swift.String)
+            let at: Swift.Int
+            let line: Swift.Int
         }
     }
 
     extension Fleet.Application.Release.Evidence.Copies.Index {
         init(_ sources: [Fleet.Application.Release.Evidence.Copies.Source]) {
-            var places: [Swift.String: (source: Swift.Int, file: Swift.Int, at: Swift.Int)] = [:]
+            var places: [Swift.String: Place] = [:]
             for (source, held) in sources.enumerated() {
                 for (file, entry) in held.files.enumerated() {
-                    for (at, key) in Self.windows(entry.lines).enumerated() where places[key] == nil {
-                        places[key] = (source, file, at)
+                    for (at, (line, key)) in zip(entry.lines, Self.windows(entry.lines)).enumerated() where places[key] == nil {
+                        places[key] = .init(source: (source, held.name), file: (file, entry.path), at: at, line: line.number)
                     }
                 }
             }
@@ -25,33 +34,33 @@
         static func windows(_ lines: [Fleet.Application.Release.Evidence.Copies.Line]) -> [Swift.String] {
             let size = Fleet.Application.Release.Evidence.Copies.window
             guard lines.count >= size else { return [] }
-            return (0...(lines.count - size)).map { start in lines[start..<(start + size)].map(\.text).joined(separator: "\n") }
+            return (0...(lines.count - size)).map { start in lines.dropFirst(start).prefix(size).map(\.text).joined(separator: "\n") }
         }
 
         func matches(_ file: Swift.String, _ lines: [Fleet.Application.Release.Evidence.Copies.Line]) -> [Fleet.Application.Release.Evidence.Copies.Match] {
             var found: [Fleet.Application.Release.Evidence.Copies.Match] = []
-            var last: (source: Swift.Int, file: Swift.Int, at: Swift.Int, start: Swift.Int)?
-            for (at, key) in Self.windows(lines).enumerated() {
+            var last: (place: Place, start: Swift.Int, reach: Swift.Int)?
+            for (at, (line, key)) in zip(lines, Self.windows(lines)).enumerated() {
                 guard let place = places[key] else { continue }
-                if let held = last, held.source == place.source, held.file == place.file, at - held.start == place.at - held.at {
-                    let size = at - held.start + Fleet.Application.Release.Evidence.Copies.window
-                    if let end = found.indices.last, size <= found[end].count + Fleet.Application.Release.Evidence.Copies.window {
-                        found[end].count = size
+                if let held = last, held.place.source.index == place.source.index, held.place.file.index == place.file.index {
+                    let reach = at &- held.start
+                    if reach == place.at &- held.place.at, reach <= held.reach &+ Fleet.Application.Release.Evidence.Copies.window, !found.isEmpty {
+                        found[found.count - 1].count = reach &+ Fleet.Application.Release.Evidence.Copies.window
+                        last = (held.place, held.start, reach)
                         continue
                     }
                 }
-                let source = sources[place.source]
                 found.append(
                     .init(
                         file: file,
-                        line: lines[at].number,
+                        line: line.number,
                         count: Fleet.Application.Release.Evidence.Copies.window,
-                        source: source.name,
-                        sourceFile: source.files[place.file].path,
-                        sourceLine: source.files[place.file].lines[place.at].number
+                        source: place.source.name,
+                        sourceFile: place.file.path,
+                        sourceLine: place.line
                     )
                 )
-                last = (place.source, place.file, place.at, at)
+                last = (place, at, 0)
             }
             return found
         }
@@ -63,7 +72,7 @@
             let compared = sources.map { source -> JSON in
                 .object([
                     ("name", .string(source.name)), ("version", .string(source.version)), ("commit", .string(source.sha)),
-                    ("files", .number(source.files.count)), ("lines", .number(source.files.reduce(0) { $0 + $1.lines.count })),
+                    ("files", .number(source.files.count)), ("lines", .number(source.files.map(\.lines).joined().count)),
                 ])
             }
             let limits = [

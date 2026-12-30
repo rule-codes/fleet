@@ -25,7 +25,7 @@
             let cases = Self.cases(in: log)
             guard !isLate else {
                 let tests = halted.flatMap { $0.stream.unended.map(Self.spelled) } + cases
-                let start = "the tests did not end within \(limit.components.seconds) s, so they were stopped"
+                let start = "the tests did not end within \(limit.attoseconds / 1_000_000_000_000_000_000) s, so they were stopped"
                 return tests.isEmpty ? ["\(start); no test had begun without ending"] : ["\(start); begun and not ended:"] + tests.map { "  \($0)" }
             }
             let ended = halted.flatMap { program in

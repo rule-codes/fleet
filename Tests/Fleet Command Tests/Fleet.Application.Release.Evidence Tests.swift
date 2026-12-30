@@ -41,6 +41,21 @@
         }
 
         @Test
+        func `one line put in ends a copy, and a gap of a window or less within one does not`() {
+            let lines = Self.code.split(separator: "\n")
+            let twice = Self.matches(Self.code + "\nlet other = 0\n" + Self.code)
+            #expect(twice.map(\.count) == [9, 9])
+            #expect(twice.map(\.line) == [1, 11])
+            #expect(twice.map(\.sourceLine) == [1, 1])
+            let later = Self.matches("let other = 0\n" + lines.dropFirst(2).joined(separator: "\n"))
+            #expect(later.map(\.count) == [7])
+            #expect(later.map(\.line) == [2])
+            #expect(later.map(\.sourceLine) == [3])
+            #expect(later.map(\.source) == ["outside"])
+            #expect(later.map(\.sourceFile) == ["a.swift"])
+        }
+
+        @Test
         func `a copy shorter than the window, or with other names, is not found`() {
             #expect(Self.matches((1...5).map { "let value\($0) = \($0)" }.joined(separator: "\n")) == [])
             #expect(Self.matches((1...9).map { "let other\($0) = \($0)" }.joined(separator: "\n")) == [])

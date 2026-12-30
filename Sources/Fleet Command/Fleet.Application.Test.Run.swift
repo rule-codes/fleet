@@ -83,7 +83,7 @@
                 let timeout: Swift.Duration? = limit
             #else
                 let executable = "/bin/bash"
-                let words = ["-c", Self.script, folder, "\(limit.components.seconds)", "swift"] + arguments
+                let words = ["-c", Self.script, folder, "\(limit.whole)", "swift"] + arguments
                 let timeout: Swift.Duration? = nil
             #endif
             return try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in

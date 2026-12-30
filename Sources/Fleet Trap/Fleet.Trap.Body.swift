@@ -32,10 +32,13 @@
     }
 
     extension Fleet.Trap.Body {
+        static var none: Self {
+            .init(usr: "", name: "", file: "none", package: "", module: "", own: false, expanded: false, visible: false, start: 0, end: 0)
+        }
+
         private static var valued: Swift.Set<Fleet.Trap.Kind> { [.index, .arithmetic, .conversion, .range, .unwrap, .cast] }
 
         mutating func note(_ index: Fleet.Trap.Index) {
-            guard let tree = source?.tree else { return }
             let places = Swift.Set(found.map { [$0.start, $0.end] } + calls.filter { $0.needs != [] }.map { [$0.start, $0.end] })
 
             func named(_ node: Fleet.Trap.Node) -> Swift.Set<Swift.String> {
@@ -77,8 +80,7 @@
                 node.children.forEach(visit)
             }
 
-            visit(tree)
-            source?.parameters.forEach(visit)
+            if let source { ([source.tree] + source.parameters).forEach(visit) }
             for place in found.indices where Self.valued.contains(found[place].kind) { found[place].constant = constants[[found[place].start, found[place].end]] }
             for place in calls.indices { calls[place].constant = constants[[calls[place].start, calls[place].end]] }
         }

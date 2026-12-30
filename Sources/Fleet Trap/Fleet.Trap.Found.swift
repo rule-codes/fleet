@@ -8,7 +8,7 @@
             let end: Swift.Int
             var reason: Swift.String
             var callees: [Swift.String] = []
-            var passed = false
+            var passed: Swift.Bool
             var stated = false
             var filled = false
             var shown: Swift.Set<Swift.String>?

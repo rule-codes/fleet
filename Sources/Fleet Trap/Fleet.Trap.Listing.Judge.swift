@@ -4,13 +4,13 @@
     extension Fleet.Trap.Listing {
         struct Judge {
             let gathering: Gathering
-            let traps: [Swift.Bool]
-            let shown: [[Swift.Set<Swift.String>]]
+            let traps: Fleet.Trap.Table<Swift.Bool>
+            let shown: Fleet.Trap.Table<[Swift.Set<Swift.String>]>
             private var known: [Call: Fleet.Trap.Verdict] = [:]
             private var under: Swift.Set<Call> = []
             private var left = 20_000
 
-            init(_ gathering: Gathering, traps: [Swift.Bool], shown: [[Swift.Set<Swift.String>]]) {
+            init(_ gathering: Gathering, traps: Fleet.Trap.Table<Swift.Bool>, shown: Fleet.Trap.Table<[Swift.Set<Swift.String>]>) {
                 self.gathering = gathering
                 self.traps = traps
                 self.shown = shown
@@ -28,7 +28,7 @@
 
         mutating func verdict(on call: Fleet.Trap.Found) -> Fleet.Trap.Verdict? {
             guard !call.vague, call.callees.count == 1, let values = call.values, let usr = call.callees.first else { return nil }
-            let called = (gathering.owners[usr] ?? []).filter { gathering.bodies[$0].symbols.contains(usr) }
+            let called = Fleet.Trap.every(usr, of: gathering.owners).filter { gathering.bodies[$0].symbols.contains(usr) }
             guard !called.isEmpty else { return nil }
             var whole = Fleet.Trap.Verdict(safe: true)
             for number in called {
@@ -58,12 +58,12 @@
             left -= 1
             defer { under.remove(asked) }
             let reading = Fleet.Trap.Reading.again(body, source, values, gathering.index)
-            let cleared = gathering.cleared[number] ?? []
+            let cleared = Fleet.Trap.every(number, of: gathering.cleared)
             let found = reading.found.filter { !cleared.contains($0.spot) }
             var verdict = Fleet.Trap.Verdict(safe: found.isEmpty, ways: found.filter { $0.kind != .unseen }.compactMap(\.shown))
             verdict.take(found.filter(\.traps).map { .init(body: number, spot: $0.spot) })
             for call in reading.calls where call.needs != [] && !cleared.contains(call.spot) {
-                let callees = call.callees.flatMap { gathering.owners[$0] ?? [] }
+                let callees = call.callees.flatMap { Fleet.Trap.every($0, of: gathering.owners) }
                 guard callees.contains(where: { traps[$0] }) else { continue }
                 if let one = self.verdict(on: call) {
                     verdict.safe = verdict.safe && one.safe

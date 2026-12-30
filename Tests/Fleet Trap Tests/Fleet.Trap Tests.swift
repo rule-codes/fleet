@@ -1,31 +1,14 @@
 #if Command
-    import Process
     import Fleet
     import Fleet_Reason
+    import Path
     import Testing
 
     @testable import Fleet_Trap
 
     @Suite struct `Fleet.Trap Tests` {
         static func module(_ source: Swift.String, over lower: Swift.String = "", named name: Swift.String = "t") throws -> Fleet.Trap.Module {
-            let script = """
-                if [ -z "$SDKROOT" ] && command -v xcrun > /dev/null; then SDKROOT=$(xcrun --show-sdk-path) && export SDKROOT; fi
-                directory=$(mktemp -d) && printf '%s' "$1" > "$directory/t.swift" && printf '%s' "$2" > "$directory/low.swift" &&
-                (cd "$directory" && swiftc -emit-module -parse-as-library -module-name low low.swift) &&
-                swiftc -frontend ${SDKROOT:+-sdk "$SDKROOT"} -dump-ast -dump-ast-format json -module-name "$3" -I "$directory" "$directory/t.swift"
-                status=$?
-                rm -rf "$directory"
-                exit $status
-                """
-            let output = try Process.Spawn.run(
-                .init(
-                    executable: try Process.Spawn.Executable.resolve("sh"),
-                    arguments: ["-c", script, "sh", source, lower, name],
-                    stdout: .pipe,
-                    stderr: .pipe
-                )
-            )
-            let printed = Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self)
+            let printed = try Printed.tree(of: source, over: lower, named: name)
             let tree = try Fleet.Trap.Node.read(printed)
             return .init(name: "t", package: "t", own: true, files: [(path: "t.swift", tree: tree, text: source)])
         }

@@ -14,7 +14,7 @@
                 var conforms: [Swift.String: Swift.Set<Swift.String>] = [:]
                 for shape in gathering.shapes where !shape.extends { conforms[shape.usr] = shape.conforms }
                 for shape in gathering.shapes where conforms[shape.usr] != nil {
-                    if shape.extends { conforms[shape.usr, default: []].formUnion(shape.conforms) }
+                    if shape.extends { conforms[shape.usr]?.formUnion(shape.conforms) }
                     for member in shape.members { homes[member] = shape.usr }
                 }
                 self.homes = homes
@@ -35,7 +35,7 @@
         }
 
         private func admits(_ home: Swift.String, as subject: Swift.String, _ demands: [Swift.String: Swift.Set<Swift.String>]) -> Swift.Bool {
-            if let demanded = demands[subject] { return demanded.subtracting(Fleet.Trap.Standard.markers).isSubset(of: conforms[home] ?? []) }
+            if let demanded = demands[subject] { return demanded.subtracting(Fleet.Trap.Standard.markers).isSubset(of: Fleet.Trap.every(home, of: conforms)) }
             let type = "s:\(Fleet.Trap.Index.nominal(subject))"
             guard conforms[type] != nil, type.hasSuffix("V") || type.hasSuffix("O") else { return true }
             return type == home

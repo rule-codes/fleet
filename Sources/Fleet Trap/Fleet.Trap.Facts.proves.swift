@@ -33,7 +33,7 @@
             var waiting = [resolved(key)]
             while let next = waiting.popLast() {
                 guard seen.insert(next).inserted else { continue }
-                waiting.append(contentsOf: (below[next] ?? []).union(atMost[next] ?? []))
+                waiting.append(contentsOf: Fleet.Trap.every(next, of: below).union(Fleet.Trap.every(next, of: atMost)))
             }
             return seen
         }

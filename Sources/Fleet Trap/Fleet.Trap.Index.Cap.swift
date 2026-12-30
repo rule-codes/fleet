@@ -11,11 +11,11 @@
         }
 
         func owner(of usr: Swift.String) -> Swift.String? {
-            var end = usr.endIndex
-            while end > usr.startIndex {
-                let last = usr.index(before: end)
-                if usr[last] == "V" || usr[last] == "C", structures.contains(Swift.String(usr[..<end])) { return Swift.String(usr[..<end]) }
-                end = last
+            var rest = usr[...]
+            while let last = rest.popLast() {
+                guard last == "V" || last == "C" else { continue }
+                let owner = "\(rest)\(last)"
+                if structures.contains(owner) { return owner }
             }
             return nil
         }
@@ -28,13 +28,13 @@
             }
             for tree in trees {
                 types(tree) { node in
-                    if node.conforms.contains("s:Se") { decoded.insert(node.texts["extended_type"] ?? node.texts["usr"] ?? "") }
+                    if node.conforms.contains("s:Se") { decoded.insert(node.texts["extended_type"] ?? node.text("usr")) }
                 }
             }
             for tree in trees {
                 var found: [Fleet.Trap.Node] = []
                 types(tree) { node in if ["struct_decl", "class_decl"].contains(node.kind) { found.append(node) } }
-                for node in found { fields(of: node, decoded: decoded) }
+                for node in found { if let owner = node.texts["usr"] { fields(of: node, owner: owner, decoded: decoded) } }
             }
         }
 
@@ -48,39 +48,38 @@
 
         private static func sealed(_ node: Fleet.Trap.Node) -> Swift.Bool {
             if node.flags.contains("let") { return true }
-            guard let setter = node.all("accessors").first(where: { $0.flags.contains("set") }) else { return false }
-            return ["internal", "private", "fileprivate"].contains(setter.texts["access"] ?? "")
+            return node.all("accessors").filter { $0.flags.contains("set") }.prefix(1)
+                .contains { ["internal", "private", "fileprivate"].contains($0.text("access")) }
         }
 
-        private mutating func fields(of node: Fleet.Trap.Node, decoded: Swift.Set<Swift.String>) {
-            guard let owner = node.texts["usr"] else { return }
+        private mutating func fields(of node: Fleet.Trap.Node, owner: Swift.String, decoded: Swift.Set<Swift.String>) {
             structures.insert(owner)
             let members = node.all("members")
-            let fields = members.enumerated().filter { $0.element.kind == "var_decl" && $0.element.texts["readImpl"] == "stored" }
-            let single = fields.filter { !$0.element.flags.contains("static") }
-            if node.kind == "struct_decl", single.count == 1, let one = single.first?.element, let usr = one.texts["usr"],
+            let before = [nil] + members.map(Swift.Optional.some)
+            let fields = zip(before, members).filter { $1.kind == "var_decl" && $1.texts["readImpl"] == "stored" }
+            let single = fields.filter { !$1.flags.contains("static") }
+            if node.kind == "struct_decl", single.count == 1, let one = single.first?.1, let usr = one.texts["usr"],
                 one.texts["readWriteImpl"].map({ $0 == "stored" }) ?? true
             {
                 sole.insert(usr)
-                if numeric(one.texts["interface_type"] ?? "") { numbers.insert(owner) }
+                if numeric(one.text("interface_type")) { numbers.insert(owner) }
             }
-            for (place, member) in fields {
-                guard member.flags.contains("let"), place > 0, let usr = member.texts["usr"], let value = Self.initial(members[place - 1]) else { continue }
-                constants[usr] = value
+            for (binding, member) in fields where member.flags.contains("let") {
+                if let usr = member.texts["usr"], let value = binding.flatMap(Self.initial) { constants[usr] = value }
             }
             let mangled = "$s\(owner.dropFirst(2))"
             let coded = decoded.contains { $0 == owner || $0.hasPrefix(mangled) }
             guard !Self.custom(node), !coded else { return }
             let given = Swift.Set(members.filter { $0.kind == "constructor_decl" && $0.implicit }.flatMap(Self.parameters))
             var lows: [(name: Swift.String, usr: Swift.String)] = []
-            for (place, member) in single {
+            for (binding, member) in single {
                 guard let usr = member.texts["usr"], Self.sealed(member), !Self.custom(member), !given.contains(member.name),
-                    let type = Fleet.Trap.Interval.of(type: member.texts["interface_type"] ?? "")
+                    let type = Fleet.Trap.Interval.of(type: member.text("interface_type"))
                 else { continue }
-                let entry = place > 0 ? members[place - 1]["pattern_entries"] : nil
+                let entry = binding?["pattern_entries"]
                 let started = entry.flatMap { $0["processed_init"] ?? $0["original_init"] } != nil
-                let start = place > 0 ? Self.initial(members[place - 1]) : nil
-                guard !started || (start?.low ?? -1) >= 0 else { continue }
+                let start = binding.flatMap(Self.initial)
+                guard !started || start.map({ $0.low >= 0 }) == true else { continue }
                 if type.low < 0 { floors.insert(usr) }
                 if let start { starts[usr] = start }
                 lows.append((member.name, usr))
@@ -88,7 +87,7 @@
             guard node.kind == "struct_decl" else { return }
             for (_, member) in single {
                 guard let usr = member.texts["usr"], Self.sealed(member), !Self.custom(member), !given.contains(member.name),
-                    Fleet.Trap.Reading.sized(member.texts["interface_type"] ?? "")
+                    Fleet.Trap.Reading.sized(member.text("interface_type"))
                 else { continue }
                 for low in lows {
                     caps.append(
@@ -112,8 +111,7 @@
         }
 
         private static func initial(_ node: Fleet.Trap.Node) -> Fleet.Trap.Interval? {
-            guard node.kind == "pattern_binding_decl", let entry = node["pattern_entries"] else { return nil }
-            return (entry["processed_init"] ?? entry["original_init"]).flatMap(Fleet.Trap.Reading.literal)
+            node["pattern_entries"].flatMap { $0["processed_init"] ?? $0["original_init"] }.flatMap(Fleet.Trap.Reading.literal)
         }
 
         mutating func close(_ trees: [Fleet.Trap.Node]) {
@@ -128,11 +126,11 @@
                 case "func_decl":
                     let named = ["cdecl", "silgen", "expose", "objc", "dynamic", "custom"]
                     let attached = node.all("attrs").contains { attribute in named.contains { attribute.kind.contains($0) } }
-                    let labels = (node["params"]?.all("params") ?? []).map { $0.texts["apiName"] ?? "" }
-                    if node.name == "index", labels.contains("after") || labels.contains("before") || labels.contains("offsetBy"), let usr = node.texts["usr"] {
+                    let labels = node.parameters.map { $0.text("apiName") }
+                    if node.name == "index", ["after", "before", "offsetBy"].contains(where: labels.contains), let usr = node.texts["usr"] {
                         steps.insert(usr)
                     }
-                    if let usr = node.texts["usr"], ["internal", "private", "fileprivate"].contains(node.texts["access"] ?? ""), !open, !attached {
+                    if let usr = node.texts["usr"], ["internal", "private", "fileprivate"].contains(node.text("access")), !open, !attached {
                         closed[usr] = Self.parameters(node)
                         spellings[usr] = Self.spelled(node)
                     }

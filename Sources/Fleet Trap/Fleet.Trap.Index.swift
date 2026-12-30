@@ -41,10 +41,10 @@
     extension Fleet.Trap.Index {
         func witnesses(of requirement: Swift.String, on type: Swift.String) -> [Swift.String] {
             guard let name = spelled[requirement] else { return declarations[requirement].map { witnesses($0.name, on: type) } ?? [] }
-            return alike(requirement, Self.members(spellings[name] ?? [], of: type)).sorted()
+            return alike(requirement, Self.members(Fleet.Trap.every(name, of: spellings), of: type)).sorted()
         }
 
-        func witnesses(_ name: Swift.String, on type: Swift.String) -> [Swift.String] { Self.members(named[name] ?? [], of: type).sorted() }
+        func witnesses(_ name: Swift.String, on type: Swift.String) -> [Swift.String] { Self.members(Fleet.Trap.every(name, of: named), of: type).sorted() }
 
         private func alike(_ requirement: Swift.String, _ members: [Swift.String]) -> [Swift.String] {
             let same = members.filter { taken[$0] == taken[requirement] }
@@ -57,7 +57,7 @@
             while let last = mangled.last, last == "D" || last == "z" || last == "m" { mangled = mangled.dropLast() }
             if mangled == "x" || mangled.hasPrefix("q") || mangled.hasSuffix("_p") || mangled.contains("Qz") || mangled.contains("Qy") { return [] }
             for marker in ["Vy", "Oy", "Cy"] {
-                if let bound = mangled.firstRange(of: marker) { mangled = mangled[..<mangled.index(after: bound.lowerBound)] }
+                if let bound = mangled.firstRange(of: marker) { mangled = mangled.dropLast(mangled[bound.lowerBound...].dropFirst().count) }
             }
             let prefix = "s:\(mangled)"
             return usrs.filter { $0.hasPrefix(prefix) }
@@ -97,11 +97,9 @@
                     add(node.all("members"), module: module, own: own, in: .init(protocolMembers: true, hiddenProtocol: !Self.visible(node), hidden: hidden))
 
                 case "func_decl", "constructor_decl", "var_decl", "subscript_decl", "accessor_decl", "enum_element_decl":
-                    record(node, module: module, own: own, in: scope)
-                    if node.kind == "var_decl" || node.kind == "subscript_decl" {
-                        for accessor in node.all("accessors") {
-                            record(accessor, module: module, own: own, in: scope)
-                        }
+                    let accessors = node.kind == "var_decl" || node.kind == "subscript_decl" ? node.all("accessors") : []
+                    for one in [node] + accessors {
+                        if let usr = one.texts["usr"] { record(one, usr: usr, module: module, own: own, in: scope) }
                     }
 
                 default:
@@ -112,8 +110,8 @@
 
         func hides(_ node: Fleet.Trap.Node) -> Swift.Bool {
             switch node.kind {
-            case "extension_decl": node.texts["extended_type"].map { hidden.contains("s:\(Self.nominal($0))") } ?? false
-            case "struct_decl", "enum_decl", "class_decl", "protocol": !["public", "open"].contains(node.texts["access"] ?? "") || node.texts["usr"].map(hidden.contains) ?? false
+            case "extension_decl": hidden.contains("s:\(Self.nominal(node.text("extended_type")))")
+            case "struct_decl", "enum_decl", "class_decl", "protocol": !["public", "open"].contains(node.text("access")) || hidden.contains(node.text("usr"))
             default: false
             }
         }
@@ -122,22 +120,22 @@
             if spelled[requirement] != nil { return conformers(of: requirement) }
             guard let name = declarations[requirement]?.name else { return [] }
             let owners = protocols.filter { requirement.hasPrefix($0) }
-            let types = owners.reduce(into: owners) { $0.formUnion(conformers[$1] ?? []) }
-            return (named[name] ?? []).filter { member in types.contains { member.hasPrefix($0) } }.sorted()
+            let types = owners.reduce(into: owners) { $0.formUnion(Fleet.Trap.every($1, of: conformers)) }
+            return Fleet.Trap.every(name, of: named).filter { member in types.contains { member.hasPrefix($0) } }.sorted()
         }
 
         func members(named name: Swift.String, answering usr: Swift.String) -> [Swift.String] {
             let types = conformers.reduce(into: Swift.Set<Swift.String>()) { types, one in
                 if !protocols.contains(one.key), usr.hasPrefix(one.key), usr.dropFirst(one.key.count).first != "s" { types.formUnion(one.value) }
             }
-            return types.isEmpty ? [] : (named[name] ?? []).filter { member in types.contains { member.hasPrefix($0) } }
+            return types.isEmpty ? [] : Fleet.Trap.every(name, of: named).filter { member in types.contains { member.hasPrefix($0) } }
         }
 
         static func nominal(_ type: Swift.String) -> Swift.Substring {
             var name = type.dropFirst(2)
             if name.hasSuffix("D") { name = name.dropLast() }
             for marker in ["Vy", "Oy", "Cy"] {
-                if let bound = name.firstRange(of: marker) { name = name[..<name.index(after: bound.lowerBound)] }
+                if let bound = name.firstRange(of: marker) { name = name.dropLast(name[bound.lowerBound...].dropFirst().count) }
             }
             return name
         }
@@ -145,16 +143,15 @@
         func conformers(of requirement: Swift.String) -> [Swift.String] {
             guard let name = spelled[requirement], let known = spellings[name] else { return [] }
             let owners = protocols.filter { requirement.hasPrefix($0) }
-            let types = owners.reduce(into: owners) { $0.formUnion(conformers[$1] ?? []) }
+            let types = owners.reduce(into: owners) { $0.formUnion(Fleet.Trap.every($1, of: conformers)) }
             return types.flatMap { type in alike(requirement, known.filter { $0.hasPrefix(type) }) }.sorted()
         }
 
         private static func visible(_ node: Fleet.Trap.Node) -> Swift.Bool {
-            ["public", "package", "open"].contains(node.texts["access"] ?? "")
+            ["public", "package", "open"].contains(node.text("access"))
         }
 
-        private mutating func record(_ node: Fleet.Trap.Node, module: Swift.String, own: Swift.Bool, in scope: Scope) {
-            guard let usr = node.texts["usr"] else { return }
+        private mutating func record(_ node: Fleet.Trap.Node, usr: Swift.String, module: Swift.String, own: Swift.Bool, in scope: Scope) {
             var declaration = Fleet.Trap.Declaration(usr: usr, name: node.name, module: module, own: own)
             declaration.requirement = scope.protocolMembers
             declaration.hiddenProtocol = scope.hiddenProtocol
@@ -171,7 +168,7 @@
             if !node.implicit, node["body"] != nil || node.all("accessors").contains(where: { !$0.implicit && $0["body"] != nil }) { bodied.insert(usr) }
             if node.kind == "func_decl" || node.kind == "subscript_decl" || node.kind == "constructor_decl" {
                 spelled[usr] = Self.spelled(node)
-                taken[usr] = (node.kind == "subscript_decl" ? [node] : node["params"]?.all("params") ?? []).map { $0.texts["interface_type"] ?? "" }
+                taken[usr] = (node.kind == "subscript_decl" ? [node] : node.parameters).map { $0.text("interface_type") }
                 if !scope.protocolMembers { spellings[Self.spelled(node), default: []].insert(usr) }
             }
             if !scope.protocolMembers, node.kind != "accessor_decl" { named[node.name, default: []].insert(usr) }

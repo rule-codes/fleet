@@ -40,8 +40,8 @@
                 if next == bound, passed || !strict, next != key || passed { return true }
                 guard seen.insert("\(next) \(passed)").inserted else { continue }
                 if next.hasSuffix(".startIndex") { waiting.append(("\(next.dropLast(".startIndex".count)).endIndex", passed)) }
-                for lower in below[next] ?? [] { waiting.append((lower, true)) }
-                for lower in atMost[next] ?? [] { waiting.append((lower, passed)) }
+                for lower in Fleet.Trap.every(next, of: below) { waiting.append((lower, true)) }
+                for lower in Fleet.Trap.every(next, of: atMost) { waiting.append((lower, passed)) }
             }
             return false
         }

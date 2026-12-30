@@ -80,13 +80,14 @@
         func applying(_ sign: Swift.String, _ other: Self) -> Self? {
             let pairs = [(low, other.low), (low, other.high), (high, other.low), (high, other.high)]
             func over(_ operation: (Swift.Int128, Swift.Int128) -> (partialValue: Swift.Int128, overflow: Swift.Bool)) -> Self? {
-                var values: [Swift.Int128] = []
+                var whole: Self?
                 for (left, right) in pairs {
                     let result = operation(left, right)
                     guard !result.overflow else { return nil }
-                    values.append(result.partialValue)
+                    let one = Self.exactly(result.partialValue)
+                    whole = whole.map(one.joined) ?? one
                 }
-                return .init(values.min() ?? 0, values.max() ?? 0)
+                return whole
             }
             switch sign {
             case "+": return over { $0.addingReportingOverflow($1) }
@@ -99,8 +100,8 @@
 
             case "%":
                 guard other.low > 0 || other.high < -1 else { return nil }
-                let limit = Swift.max(other.high, Self.opposite(other.low)) - 1
-                return .init(low >= 0 ? 0 : -limit, low >= 0 ? Swift.min(high, limit) : limit)
+                let limit = Swift.max(other.high, Self.opposite(other.low)) &- 1
+                return .init(low >= 0 ? 0 : 0 &- limit, low >= 0 ? Swift.min(high, limit) : limit)
 
             default: return nil
             }

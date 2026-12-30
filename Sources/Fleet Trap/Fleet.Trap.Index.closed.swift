@@ -3,11 +3,11 @@
 
     extension Fleet.Trap.Index {
         static func closed(_ node: Fleet.Trap.Node) -> Swift.Bool {
-            ["private", "fileprivate"].contains(node.texts["access"] ?? "")
+            ["private", "fileprivate"].contains(node.text("access"))
         }
 
         static func parameters(_ node: Fleet.Trap.Node) -> [Swift.String] {
-            (node["params"]?.all("params") ?? []).map(\.name)
+            node.parameters.map(\.name)
         }
 
         mutating func release(_ trees: [Fleet.Trap.Node]) {
@@ -25,7 +25,7 @@
                         if !Self.closed(node) { handed.insert(usr) }
                     }
                     let kept = Self.kept(body, Self.parameters(node))
-                    if ["public", "open"].contains(node.texts["access"] ?? "") { free.formUnion(kept) }
+                    if ["public", "open"].contains(node.text("access")) { free.formUnion(kept) }
                     let work = body.all("elements").filter { !($0.kind == "return_stmt" && $0.implicit) }
                     if let usr = node.texts["usr"], !kept.isEmpty, kept.count == work.count, kept.count == Self.parameters(node).count {
                         wrapping.insert(usr)
@@ -67,7 +67,7 @@
             let bare = Fleet.Trap.Reading.bare(node)
             switch bare.kind {
             case "array_expr", "dictionary_expr": return bare.all("elements").isEmpty
-            case "string_literal_expr": return bare.texts["value"]?.isEmpty ?? false
+            case "string_literal_expr": return bare.texts["value"].map(\.isEmpty) == true
             case "call_expr": return Fleet.Trap.Reading.arguments(bare).isEmpty && Fleet.Trap.Reading.sized(bare.type)
             default: return false
             }
@@ -80,7 +80,7 @@
         }
 
         private static func count(_ node: Fleet.Trap.Node, _ matches: (Fleet.Trap.Node) -> Swift.Bool) -> Swift.Int {
-            node.children.reduce(matches(node) ? 1 : 0) { $0 + count($1, matches) }
+            node.children.reduce(matches(node) ? 1 : 0) { $0 &+ count($1, matches) }
         }
 
         private static func assignments(_ body: Fleet.Trap.Node) -> [(usr: Swift.String, source: Fleet.Trap.Node)] {

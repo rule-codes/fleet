@@ -3,7 +3,7 @@
 
     extension Fleet.Trap {
         struct Handed: Hashable {
-            var entry = Entry()
+            var entry: Entry
             var types: [Swift.String: Swift.String] = [:]
             var left: Swift.Set<Swift.String> = []
             var receiver: Swift.String?

@@ -907,6 +907,7 @@ let package = Package(
             name: "Fleet Trap Tests",
             dependencies: [
                 .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
+                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Trap"),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Reason"),
@@ -1134,6 +1135,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Fork Tests",
             dependencies: [
+                .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),

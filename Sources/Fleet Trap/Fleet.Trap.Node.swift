@@ -113,6 +113,10 @@
             parts.compactMap { $0.key == key ? $0.node : nil }
         }
 
+        func text(_ key: Swift.String) -> Swift.String { texts[key] ?? "" }
+
+        var parameters: [Fleet.Trap.Node] { self["params"]?.all("params") ?? [] }
+
         var children: [Fleet.Trap.Node] {
             parts.map(\.node)
         }

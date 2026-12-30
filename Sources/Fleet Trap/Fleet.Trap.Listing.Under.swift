@@ -7,7 +7,7 @@
             private let near: [Swift.String: Swift.Set<Swift.String>]
             private let loops: Loops
             private var lower: Gathering
-            private var live: [Swift.Bool]
+            private var live: Fleet.Trap.Table<Swift.Bool>
             private var looped: Gathering
             private var awake: Swift.Set<Swift.Int> = []
 

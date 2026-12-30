@@ -1,5 +1,6 @@
 #if Command
     internal import Fleet
+    internal import Path
 
     extension Fleet.Trap {
         struct Shape {
@@ -12,6 +13,12 @@
             let extends: Swift.Bool
             let conforms: Swift.Set<Swift.String>
             let members: [Swift.String]
+        }
+    }
+
+    extension Fleet.Trap.Shape {
+        static var none: Self {
+            .init(name: "", usr: "", file: .init(package: "", path: "none"), module: "", own: false, start: -1, extends: false, conforms: [], members: [])
         }
     }
 #endif

@@ -4,12 +4,12 @@
     extension Fleet.Trap.Listing {
         struct Scan {
             let gathering: Gathering
-            private let trapping: [Swift.Bool]
-            private let traps: [Swift.Bool]
-            private let carrying: [Swift.Bool]
-            private let own: [Swift.Bool]
-            private let shown: [[Swift.Set<Swift.String>]]
-            private let stated: [Swift.Bool]
+            private let trapping: Fleet.Trap.Table<Swift.Bool>
+            private let traps: Fleet.Trap.Table<Swift.Bool>
+            private let carrying: Fleet.Trap.Table<Swift.Bool>
+            private let own: Fleet.Trap.Table<Swift.Bool>
+            private let shown: Fleet.Trap.Table<[Swift.Set<Swift.String>]>
+            private let stated: Fleet.Trap.Table<Swift.Bool>
             private let recorded: Swift.Set<Swift.Int>
             private let callers: [Swift.Int: [(body: Swift.Int, call: Fleet.Trap.Found)]]
             private var judge: Judge
@@ -22,7 +22,7 @@
                 carrying = gathering.carrying(trapping)
                 own = gathering.trapping(passed: false, carrying: carrying)
                 shown = gathering.shown()
-                stated = gathering.bodies.indices.map { recorded.contains($0) || gathering.bodies[$0].found.contains(where: \.stated) }
+                stated = Fleet.Trap.Table(gathering.bodies.enumerated().map { recorded.contains($0) || $1.found.contains(where: \.stated) }, absent: false)
                 callers = gathering.callers()
                 judge = Judge(gathering, traps: traps, shown: shown)
             }

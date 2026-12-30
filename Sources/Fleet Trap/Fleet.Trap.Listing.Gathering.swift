@@ -6,7 +6,7 @@
     extension Fleet.Trap.Listing {
         struct Gathering {
             var index = Fleet.Trap.Index()
-            var bodies: [Fleet.Trap.Body] = []
+            var bodies = Fleet.Trap.Table<Fleet.Trap.Body>(absent: .none)
             var owners: [Swift.String: [Swift.Int]] = [:]
             var broken: Swift.Set<Swift.String> = []
             var referred: Swift.Set<Swift.String> = []
@@ -14,7 +14,7 @@
             var cleared: [Swift.Int: Swift.Set<Fleet.Trap.Spot>] = [:]
             var properties: [Swift.String: Fleet.Trap.Property] = [:]
             var filled: [Swift.String: Swift.Set<Swift.String>] = [:]
-            var shapes: [Fleet.Trap.Shape] = []
+            var shapes = Fleet.Trap.Table<Fleet.Trap.Shape>(absent: .none)
             var enclosing: [Swift.String: Swift.Int] = [:]
             var outside: [Swift.String: Swift.String] = [:]
         }
@@ -37,7 +37,7 @@
             index.close(trees)
             let before = (bodies: bodies.count, owners: owners)
             func again(_ gathering: inout Self) {
-                gathering.bodies.removeLast(gathering.bodies.count - before.bodies)
+                gathering.bodies.keep(first: before.bodies)
                 gathering.owners = before.owners
                 gathering.broken = []
                 for file in module.files { gathering.gather(file.tree.all("items"), file: file.path, module: module) }
@@ -50,7 +50,7 @@
                 again(&self)
             }
             let traps = trapping(passed: false)
-            for number in bodies.indices.dropFirst(before.bodies) {
+            for number in bodies.numbers where number >= before.bodies {
                 bodies[number].note(index)
                 outside.merge(bodies[number].outside) { $1 }
                 if !traps[number] { bodies[number].source = nil }
@@ -65,7 +65,8 @@
             var changed = false
             var entries: [Swift.String: Fleet.Trap.Entry] = [:]
             var barred = referred
-            for body in bodies[first...] {
+            for number in bodies.numbers where number >= first {
+                let body = bodies[number]
                 for symbol in body.symbols {
                     let open = index.declarations[symbol]?.overridable ?? false
                     let summary = open ? Fleet.Trap.Summary(parameters: body.summary.parameters, needs: body.summary.needs) : body.summary
@@ -124,7 +125,7 @@
                         node.all("accessors"),
                         file: file,
                         module: module,
-                        aliases: node.texts["usr"].map { [$0] } ?? [],
+                        aliases: [node.texts["usr"]].compactMap(\.self),
                         given: Self.parameters(node),
                         settable: node.all("accessors").contains { $0.flags.contains("set") && Self.visible($0) },
                         held: node.name,
@@ -133,15 +134,14 @@
 
                 case "func_decl", "constructor_decl", "destructor_decl", "accessor_decl":
                     guard !node.implicit, let body = node["body"] else { continue }
-                    read(body, of: node, file: file, module: module, symbols: (node.texts["usr"].map { [$0] } ?? []) + aliases, given: given, settable: settable, held: held, open: open)
+                    read(body, of: node, file: file, module: module, symbols: [node.texts["usr"]].compactMap(\.self) + aliases, given: given, settable: settable, held: held, open: open)
 
                 case "pattern_binding_decl":
                     guard !node.implicit else { continue }
                     read(node, of: node, file: file, module: module, symbols: [])
 
                 case "top_level_code_decl":
-                    guard let body = node["body"] else { continue }
-                    read(body, of: node, file: file, module: module, symbols: [])
+                    if let body = node["body"] { read(body, of: node, file: file, module: module, symbols: []) }
 
                 default:
                     continue
@@ -177,10 +177,10 @@
 
         func answers(to usr: Swift.String) -> [Swift.String] {
             if let name = outside[usr] { return index.members(named: name, answering: usr) }
-            var answers = index.declarations[usr]?.requirement ?? false ? index.members(witnessing: usr) : []
+            var answers = index.declarations[usr]?.requirement == true ? index.members(witnessing: usr) : []
             var waiting = answers + [usr]
             while let next = waiting.popLast() {
-                let over = (index.overriding[next] ?? []).filter { !answers.contains($0) }
+                let over = Fleet.Trap.every(next, of: index.overriding).filter { !answers.contains($0) }
                 answers += over
                 waiting += over
             }
@@ -195,7 +195,7 @@
         }
 
         private static func visible(_ node: Fleet.Trap.Node) -> Swift.Bool {
-            ["public", "open"].contains(node.texts["access"] ?? "")
+            ["public", "open"].contains(node.text("access"))
         }
 
         private static func shared(_ node: Fleet.Trap.Node) -> Swift.Bool {
@@ -211,7 +211,7 @@
         }
 
         private static func parameters(_ node: Fleet.Trap.Node) -> [Swift.String] {
-            (node["params"]?.all("params") ?? []).map(\.name)
+            node.parameters.map(\.name)
         }
 
         private mutating func read(
@@ -255,7 +255,7 @@
             let owner = reading.making ? nil : index.owner(of: made.usr)
             made.source = .init(
                 tree: body,
-                parameters: node["params"]?.all("params") ?? [],
+                parameters: node.parameters,
                 making: reading.making,
                 hidden: reading.hidden,
                 entry: index.entries[made.usr],
@@ -282,18 +282,22 @@
             return needs.count > 16 ? nil : needs
         }
 
-        func carrying(_ trapping: [Swift.Bool]) -> [Swift.Bool] {
+        func carrying(_ trapping: Fleet.Trap.Table<Swift.Bool>) -> Fleet.Trap.Table<Swift.Bool> {
             let start = bodies.map { body in
                 body.found.contains(where: \.carried)
-                    || body.calls.contains { call in call.vague && call.handed && call.callees.contains { (owners[$0] ?? []).contains { trapping[$0] } } }
+                    || body.calls.contains { call in call.vague && call.handed && call.callees.contains { Fleet.Trap.every($0, of: owners).contains { trapping[$0] } } }
             }
             return spread(from: start) { _, call, _ in call.handed ? .follows : .none }
         }
 
-        func trapping(passed: Swift.Bool, carrying: [Swift.Bool]? = nil, near: [Swift.String: Swift.Set<Swift.String>]? = nil) -> [Swift.Bool] {
+        func trapping(
+            passed: Swift.Bool,
+            carrying: Fleet.Trap.Table<Swift.Bool>? = nil,
+            near: [Swift.String: Swift.Set<Swift.String>]? = nil
+        ) -> Fleet.Trap.Table<Swift.Bool> {
             let start = bodies.map { body in body.found.contains { (carrying == nil || !$0.carried) && ($0.kind != .unseen || $0.filled) && ($0.passed || !passed) } }
             return spread(from: start) { number, call, callee in
-                guard call.needs != [], call.passed || !passed, near.map({ $0[bodies[number].module]?.contains(bodies[callee].module) ?? false }) ?? true else { return .none }
+                guard call.needs != [], call.passed || !passed, near.map({ Fleet.Trap.every(bodies[number].module, of: $0).contains(bodies[callee].module) }) ?? true else { return .none }
                 return !call.handed && carrying?[callee] ?? false ? .holds : .follows
             }
         }
@@ -304,12 +308,13 @@
             case holds
         }
 
-        private func spread(from start: [Swift.Bool], _ link: (Swift.Int, Fleet.Trap.Found, Swift.Int) -> Link) -> [Swift.Bool] {
+        private func spread(from start: [Swift.Bool], _ link: (Swift.Int, Fleet.Trap.Found, Swift.Int) -> Link) -> Fleet.Trap.Table<Swift.Bool> {
+            let start = Fleet.Trap.Table(start, absent: false)
             var marked = start
             var callers: [Swift.Int: [Swift.Int]] = [:]
-            for number in bodies.indices where !start[number] {
+            for number in bodies.numbers where !start[number] {
                 for call in bodies[number].calls {
-                    for callee in call.callees.flatMap({ owners[$0] ?? [] }) {
+                    for callee in call.callees.flatMap({ Fleet.Trap.every($0, of: owners) }) {
                         switch link(number, call, callee) {
                         case .none: continue
                         case .follows: callers[callee, default: []].append(number)
@@ -318,9 +323,9 @@
                     }
                 }
             }
-            var waiting = marked.indices.filter { marked[$0] }
+            var waiting = marked.numbers.filter { marked[$0] }
             while let next = waiting.popLast() {
-                for caller in callers[next] ?? [] where !marked[caller] {
+                for caller in Fleet.Trap.every(next, of: callers) where !marked[caller] {
                     marked[caller] = true
                     waiting.append(caller)
                 }
@@ -328,10 +333,8 @@
             return marked
         }
 
-        func shown() -> [[Swift.Set<Swift.String>]] {
-            var shown = bodies.map { body in
-                body.found.filter { $0.kind != .unseen }.compactMap(\.shown)
-            }
+        func shown() -> Fleet.Trap.Table<[Swift.Set<Swift.String>]> {
+            var shown = Fleet.Trap.Table(bodies.map { body in body.found.filter { $0.kind != .unseen }.compactMap(\.shown) }, absent: [])
             var changed = true
             while changed {
                 changed = false
@@ -347,9 +350,9 @@
             return shown
         }
 
-        func reached(_ call: Fleet.Trap.Found, _ shown: [[Swift.Set<Swift.String>]]) -> [Swift.Set<Swift.String>] {
+        func reached(_ call: Fleet.Trap.Found, _ shown: Fleet.Trap.Table<[Swift.Set<Swift.String>]>) -> [Swift.Set<Swift.String>] {
             guard call.shown != nil, call.needs != [] else { return [] }
-            return call.callees.flatMap { owners[$0] ?? [] }.flatMap { callee in
+            return call.callees.flatMap { Fleet.Trap.every($0, of: owners) }.flatMap { callee in
                 shown[callee].compactMap { mapped($0, call, bodies[callee].parameters) }
             }
         }
@@ -361,8 +364,8 @@
             _ holds: (Swift.Int) -> Swift.Bool
         ) -> [Swift.Int] {
             guard call.needs != [] else { return [] }
-            let reach = near[bodies[number].module] ?? []
-            return call.callees.flatMap { owners[$0] ?? [] }.filter { holds($0) && reach.contains(bodies[$0].module) }
+            let reach = Fleet.Trap.every(bodies[number].module, of: near)
+            return call.callees.flatMap { Fleet.Trap.every($0, of: owners) }.filter { holds($0) && reach.contains(bodies[$0].module) }
         }
 
         func mapped(
@@ -391,7 +394,7 @@
             var callers: [Swift.Int: [(body: Swift.Int, call: Fleet.Trap.Found)]] = [:]
             for (number, body) in bodies.enumerated() {
                 for call in body.calls where call.shown != nil {
-                    for callee in call.callees.flatMap({ owners[$0] ?? [] }) { callers[callee, default: []].append((number, call)) }
+                    for callee in call.callees.flatMap({ Fleet.Trap.every($0, of: owners) }) { callers[callee, default: []].append((number, call)) }
                 }
             }
             return callers
@@ -407,7 +410,7 @@
             while let next = waiting.popLast() {
                 if next.roots.isEmpty || bodies[next.body].visible { return true }
                 guard seen[next.body, default: []].insert(next.roots).inserted else { continue }
-                for caller in callers[next.body] ?? [] {
+                for caller in Fleet.Trap.every(next.body, of: callers) {
                     if let given = mapped(next.roots, caller.call, bodies[next.body].parameters) { waiting.append((caller.body, given)) }
                 }
             }
@@ -421,7 +424,7 @@
                 var seen: Swift.Set<Swift.String> = []
                 var waiting = [module]
                 while let next = waiting.popLast() {
-                    if seen.insert(next).inserted { waiting += imports[next] ?? [] }
+                    if seen.insert(next).inserted { waiting += Fleet.Trap.every(next, of: imports) }
                 }
                 near[module] = seen
             }
@@ -429,7 +432,7 @@
 
         func named() -> Self {
             var gathering = self
-            for number in bodies.indices { gathering.bodies[number].calls.removeAll(where: \.vague) }
+            for number in bodies.numbers { gathering.bodies[number].calls.removeAll(where: \.vague) }
             return gathering
         }
 
@@ -443,7 +446,7 @@
             return gathering
         }
 
-        func causes(_ callees: [Swift.Int], _ traps: [Swift.Bool]) -> [Fleet.Trap.Site] {
+        func causes(_ callees: [Swift.Int], _ traps: Fleet.Trap.Table<Swift.Bool>) -> [Fleet.Trap.Site] {
             var causes: [Fleet.Trap.Site] = []
             var seen: Swift.Set<Swift.Int> = []
             var level = callees
@@ -452,7 +455,7 @@
                 for number in level where traps[number] && seen.insert(number).inserted {
                     causes += bodies[number].found.filter(\.traps).map { .init(body: number, spot: $0.spot) }
                     for call in bodies[number].calls where call.needs != [] {
-                        next += call.callees.flatMap { owners[$0] ?? [] }
+                        next += call.callees.flatMap { Fleet.Trap.every($0, of: owners) }
                     }
                 }
                 level = next

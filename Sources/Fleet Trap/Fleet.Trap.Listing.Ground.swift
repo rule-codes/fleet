@@ -8,7 +8,7 @@
             private let gathering: Gathering
             private let texts: [Fleet.Trap.File: Fleet.Trap.Text]
             private let near: [Swift.String: Swift.Set<Swift.String>]
-            private let firsts: [Fleet.Trap.File: [Swift.Int: Swift.Int]]
+            private let positions: Fleet.Trap.Table<Swift.Int>
             private let users: [Swift.String: Swift.Set<Swift.Int>]
             private let writers: [Swift.String: Swift.Set<Swift.Int>]
             private let initial: [Fleet.Trap.File: [Swift.Int]]
@@ -16,7 +16,7 @@
             private let shapes: [Swift.String: [Swift.Int]]
             private let homes: [Swift.String: Swift.Int]
             private let parts: [Swift.String: [Swift.Int]]
-            private let names: [Swift.String]
+            private let names: Fleet.Trap.Table<Swift.String>
             private let demanded: [Swift.String: Swift.Set<Swift.String>]
             private let members: [Swift.String: [Swift.String]]
             private let parents: [Swift.String: Swift.String]
@@ -42,39 +42,42 @@
                 self.texts = texts
                 self.near = near
                 var firsts: [Fleet.Trap.File: [Swift.Int: Swift.Int]] = [:]
+                var positions = Fleet.Trap.Table<Swift.Int>(absent: -1)
                 var users: [Swift.String: Swift.Set<Swift.Int>] = [:]
                 var writers: [Swift.String: Swift.Set<Swift.Int>] = [:]
                 var initial: [Fleet.Trap.File: [Swift.Int]] = [:]
                 let kinds = Kinds(gathering)
                 self.kinds = kinds
                 for (number, body) in gathering.bodies.enumerated() {
-                    if firsts[Self.file(body)]?[body.start] == nil { firsts[Self.file(body), default: [:]][body.start] = number }
+                    let first = firsts[Self.file(body)]?[body.start] ?? number
+                    firsts[Self.file(body), default: [:]][body.start] = first
+                    positions.append(first)
                     if body.usr.isEmpty, !body.expanded { initial[Self.file(body), default: []].append(number) }
                     guard body.own else { continue }
                     for usr in body.uses {
                         for answer in [usr] + kinds.answers(to: usr, in: body) { users[answer, default: []].insert(number) }
-                        for property in gathering.filled[usr] ?? [] { writers[property, default: []].insert(number) }
+                        for property in Fleet.Trap.every(usr, of: gathering.filled) { writers[property, default: []].insert(number) }
                     }
                     for usr in body.writes {
-                        for answer in [usr] + gathering.answers(to: usr) where gathering.index.stored.contains(answer) || !(gathering.properties[answer]?.wrappers.isEmpty ?? true) {
+                        for answer in [usr] + gathering.answers(to: usr) where gathering.index.stored.contains(answer) || gathering.properties[answer]?.wrappers.isEmpty == false {
                             writers[answer, default: []].insert(number)
                         }
                     }
                 }
-                self.firsts = firsts
+                self.positions = positions
                 self.users = users
                 self.writers = writers
                 self.initial = initial
-                kept = Swift.Dictionary(grouping: gathering.properties.keys.sorted()) { gathering.properties[$0]?.file ?? .init(package: "", path: "") }
-                let names = gathering.shapes.map { $0.extends ? texts[$0.file]?.name(at: $0.start) ?? "" : $0.name }
+                kept = Swift.Dictionary(grouping: gathering.properties.sorted { $0.key < $1.key }) { $0.value.file }.mapValues { $0.map(\.key) }
+                let names = Fleet.Trap.Table(gathering.shapes.map { $0.extends ? texts[$0.file]?.name(at: $0.start) ?? $0.name : $0.name }, absent: "")
                 self.names = names
-                shapes = Swift.Dictionary(grouping: gathering.shapes.indices) { names[$0] }
+                shapes = Swift.Dictionary(grouping: gathering.shapes.numbers) { names[$0] }
                 var homes: [Swift.String: Swift.Int] = [:]
                 for (number, shape) in gathering.shapes.enumerated() {
                     for member in shape.members { homes[member] = number }
                 }
                 self.homes = homes
-                parts = Swift.Dictionary(grouping: gathering.shapes.indices) { gathering.shapes[$0].usr }
+                parts = Swift.Dictionary(grouping: gathering.shapes.numbers) { gathering.shapes[$0].usr }
                 var demanded: [Swift.String: Swift.Set<Swift.String>] = [:]
                 for (usr, declaration) in gathering.index.declarations where declaration.requirement {
                     for one in gathering.index.protocols where usr.hasPrefix(one) { demanded[one, default: []].insert(declaration.name) }
@@ -95,7 +98,7 @@
                 var lenders = Lenders()
                 for (number, shape) in gathering.shapes.enumerated() where shape.own {
                     if !shape.conforms.isEmpty { for usr in shape.extends ? shape.conforms.union([shape.usr]) : shape.conforms { kin[usr, default: []].append(number) } }
-                    if !shape.extends, !(conforms[shape.usr] ?? []).isSubset(of: Fleet.Trap.Standard.markers) { lenders.add(number, name: shape.name, usr: shape.usr) }
+                    if !shape.extends, !Fleet.Trap.every(shape.usr, of: conforms).isSubset(of: Fleet.Trap.Standard.markers) { lenders.add(number, name: shape.name, usr: shape.usr) }
                 }
                 self.kin = kin
                 self.lenders = lenders
@@ -105,8 +108,7 @@
 
     extension Fleet.Trap.Listing.Ground {
         func position(_ found: Fleet.Trap.Found, in number: Swift.Int) -> Fleet.Trap.Site {
-            let body = gathering.bodies[number]
-            return .init(body: firsts[Self.file(body)]?[body.start] ?? number, spot: found.spot)
+            .init(body: positions[number], spot: found.spot)
         }
 
         static var base: Swift.Int { 16 }
@@ -114,8 +116,8 @@
         func base(_ digest: Fleet.Reason.Digest) -> Fleet.Reason.Digest { .init(Swift.String("\(digest)".prefix(Self.base))) }
 
         func joined(_ digest: Fleet.Reason.Digest, _ above: Swift.UInt64) -> Fleet.Reason.Digest {
-            let hex = Swift.String(above, radix: 16)
-            return .init("\(digest)-\(Swift.String(repeating: "0", count: Self.base - hex.count))\(hex)")
+            let hex = Swift.String(repeating: "0", count: Self.base) + Swift.String(above, radix: 16)
+            return .init("\(digest)-\(hex.suffix(Self.base))")
         }
 
         static func hash(_ texts: [Swift.String]) -> Swift.UInt64 {
@@ -156,7 +158,7 @@
         private func isShared(_ item: Fleet.Trap.Listing.Item) -> Swift.Bool {
             switch item {
             case .body(let number, let entered): entered && gathering.bodies[number].shared && exposed.contains(gathering.bodies[number].module)
-            case .property(let usr): gathering.properties[usr].map { $0.shared && exposed.contains($0.module) } ?? false
+            case .property(let usr): gathering.properties[usr].map { $0.shared && exposed.contains($0.module) } == true
             case .shape: false
             }
         }
@@ -179,29 +181,31 @@
             switch item {
             case .body(let number, _):
                 let body = gathering.bodies[number]
-                guard !body.expanded, let text = texts[Self.file(body)] else { return body.usr }
+                guard !body.expanded else { return body.usr }
+                let text = self.text(of: Self.file(body))
                 return ([body.file.description] + text.outside(body.start) + [text.quoted(body.start, body.end)]).joined(separator: "\n")
 
             case .property(let usr):
-                guard let property = gathering.properties[usr] else { return usr }
-                return ([property.file.path.description] + (texts[property.file]?.property(at: property.start) ?? [])).joined(separator: "\n")
+                let property = property(usr)
+                return ([property.file.path.description] + text(of: property.file).property(at: property.start)).joined(separator: "\n")
 
             case .shape(let number):
                 let shape = gathering.shapes[number]
-                return "\(shape.file.path)\n\(texts[shape.file]?.shape(at: shape.start)?.text ?? shape.usr)"
+                return "\(shape.file.path)\n\(text(of: shape.file).shape(at: shape.start)?.text ?? shape.usr)"
             }
         }
 
         private func words(_ number: Swift.Int) -> Swift.Set<Swift.String> {
             let body = gathering.bodies[number]
-            guard !body.expanded, let text = texts[Self.file(body)] else { return [] }
+            guard !body.expanded else { return [] }
+            let text = text(of: Self.file(body))
             return text.words(body.start, body.end).union(text.around(body.start))
         }
 
         private func reached(_ start: [Item], _ depth: Depth, from module: Swift.String) -> Swift.Set<Item> {
             var seen: Swift.Set<Item> = []
             var waiting = start
-            var modules = near[module] ?? [module]
+            var modules = reach(of: module)
             var held: [Item] = []
             while let item = waiting.popLast() {
                 guard !seen.contains(item) else { continue }
@@ -214,11 +218,12 @@
                 guard depth == .all else { continue }
                 let more = beyond(item)
                 waiting += more.answers + more.users
-                let reach = more.users.reduce(into: Swift.Set<Swift.String>()) { reach, user in reach.formUnion(near[self.module(of: user)] ?? [self.module(of: user)]) }
-                guard !reach.isSubset(of: modules) else { continue }
-                modules.formUnion(reach)
-                waiting += held
-                held = []
+                let reach = more.users.reduce(into: Swift.Set<Swift.String>()) { reach, user in reach.formUnion(self.reach(of: self.module(of: user))) }
+                if !reach.isSubset(of: modules) {
+                    modules.formUnion(reach)
+                    waiting += held
+                    held = []
+                }
             }
             return seen
         }
@@ -226,22 +231,16 @@
         private func module(of item: Item) -> Swift.String {
             switch item {
             case .body(let number, _): gathering.bodies[number].module
-            case .property(let usr): gathering.properties[usr]?.module ?? ""
+            case .property(let usr): property(usr).module
             case .shape(let number): gathering.shapes[number].module
             }
         }
 
         private func values(after item: Item) -> [Item] {
-            switch item {
-            case .body(let number, _):
-                return properties(gathering.bodies[number].uses)
-
-            case .property(let usr):
-                return bodies(of: usr).flatMap { properties(gathering.bodies[$0].uses) }
-
-            case .shape:
-                return []
-            }
+            var numbers: [Swift.Int] = []
+            if case .body(let number, _) = item { numbers = [number] }
+            if case .property(let usr) = item { numbers = bodies(of: usr) }
+            return numbers.flatMap { properties(gathering.bodies[$0].uses) }
         }
 
         private func below(_ item: Item) -> [Item] {
@@ -253,15 +252,16 @@
                 next = items(body.uses, in: body.package) + shapes(named: words(number), in: body.package, from: body.module)
 
             case .property(let usr):
-                guard let property = gathering.properties[usr], let text = texts[property.file] else { return [] }
+                let property = property(usr)
+                let text = text(of: property.file)
                 let words = text.words(at: property.start).union(text.around(property.start))
                 next = bodies(of: usr).map { .body($0, entered: false) } + shapes(named: words, in: property.file.package, from: property.module)
 
             case .shape(let number):
                 let shape = gathering.shapes[number]
                 next = shapes(
-                    named: texts[shape.file]?.shape(at: shape.start)?.words ?? [],
-                    within: texts[shape.file]?.around(shape.start) ?? [],
+                    named: text(of: shape.file).shape(at: shape.start)?.words ?? [],
+                    within: text(of: shape.file).around(shape.start),
                     in: shape.file.package,
                     from: shape.module
                 )
@@ -285,18 +285,18 @@
                 }
 
             case .property(let usr):
-                let wrapped = (gathering.properties[usr]?.wrappers ?? []).flatMap { members[$0] ?? [] }
-                    .filter { ["wrappedValue", "projectedValue", "init"].contains(gathering.index.declarations[$0]?.name ?? "") }
-                answers = items(wrapped, in: gathering.properties[usr]?.file.package ?? "")
-                let writing = (writers[usr] ?? []).map { Item.body($0, entered: true) }
+                let wrapped = property(usr).wrappers.flatMap { Fleet.Trap.every($0, of: members) }
+                    .filter { ["wrappedValue", "projectedValue", "init"].contains(name(of: $0)) }
+                answers = items(wrapped, in: property(usr).file.package)
+                let writing = Fleet.Trap.every(usr, of: writers).map { Item.body($0, entered: true) }
                 if gathering.index.free.contains(usr) { answers += writing } else { users = writing }
 
             case .shape(let number):
                 let usr = gathering.shapes[number].usr
-                let kin = kin[usr] ?? []
+                let kin = Fleet.Trap.every(usr, of: kin)
                 answers = kin.map { .shape($0) }
                 if gathering.index.protocols.contains(usr) {
-                    answers += Swift.Set(kin.map { gathering.shapes[$0].usr }).flatMap { members[$0] ?? [] }.flatMap { parts[$0] ?? [] }.map { .shape($0) }
+                    answers += Swift.Set(kin.map { gathering.shapes[$0].usr }).flatMap { Fleet.Trap.every($0, of: members) }.flatMap { Fleet.Trap.every($0, of: parts) }.map { .shape($0) }
                 }
             }
             alls[item] = (answers, users)
@@ -305,20 +305,29 @@
     }
 
     extension Fleet.Trap.Listing.Ground {
+        func text(of file: Fleet.Trap.File) -> Fleet.Trap.Text { texts[file] ?? .init("") }
+
+        func reach(of module: Swift.String) -> Swift.Set<Swift.String> { near[module] ?? [module] }
+
+        func name(of usr: Swift.String) -> Swift.String { gathering.index.declarations[usr]?.name ?? "" }
+
+        func property(_ usr: Swift.String) -> Fleet.Trap.Property { gathering.properties[usr] ?? .none }
+
         private func properties(_ usrs: Swift.Set<Swift.String>) -> [Item] {
             usrs.filter { gathering.properties[$0] != nil }.map { .property($0) }
         }
 
         private func bodies(of property: Swift.String) -> [Swift.Int] {
-            guard let known = gathering.properties[property] else { return [] }
-            return (initial[known.file] ?? []).filter { gathering.bodies[$0].start <= known.start && known.start <= gathering.bodies[$0].end } + (gathering.owners[property] ?? [])
+            let known = self.property(property)
+            return Fleet.Trap.every(known.file, of: initial).filter { gathering.bodies[$0].start <= known.start && known.start <= gathering.bodies[$0].end }
+                + Fleet.Trap.every(property, of: gathering.owners)
         }
 
         private func items(_ usrs: some Swift.Sequence<Swift.String>, in package: Swift.String) -> [Item] {
             usrs.flatMap { usr -> [Item] in
                 let shape = gathering.enclosing[usr].flatMap { gathering.shapes[$0].file.package == package ? [Item.shape($0)] : nil } ?? []
                 if let property = gathering.properties[usr] { return property.file.package == package ? [.property(usr)] + shape : [] }
-                return (gathering.owners[usr] ?? []).filter { gathering.bodies[$0].package == package }.map { .body($0, entered: false) } + shape
+                return Fleet.Trap.every(usr, of: gathering.owners).filter { gathering.bodies[$0].package == package }.map { .body($0, entered: false) } + shape
             }
         }
 
@@ -329,9 +338,9 @@
             from module: Swift.String
         ) -> [Item] {
             words.flatMap { word in
-                (shapes[word] ?? []).filter { number in
+                Fleet.Trap.every(word, of: shapes).filter { number in
                     let shape = gathering.shapes[number]
-                    guard !shape.extends, shape.file.package == package, shape.module == module || near[module]?.contains(shape.module) ?? false else { return false }
+                    guard !shape.extends, shape.file.package == package, reach(of: module).contains(shape.module) else { return false }
                     guard let home = homes[shape.usr], !words.contains(names[home]), !around.contains(names[home]) else { return true }
                     return words.union(around).contains { line(of: $0, in: package).contains(names[home]) }
                 }.map { .shape($0) }
@@ -343,9 +352,9 @@
             var line: Swift.Set<Swift.String> = []
             var waiting = [name]
             while let next = waiting.popLast() {
-                for number in shapes[next] ?? [] where gathering.shapes[number].file.package == package {
+                for number in Fleet.Trap.every(next, of: shapes) where gathering.shapes[number].file.package == package {
                     let shape = gathering.shapes[number]
-                    for one in texts[shape.file]?.shape(at: shape.start)?.inherits ?? [] where line.insert(one).inserted { waiting.append(one) }
+                    for one in [text(of: shape.file).shape(at: shape.start)].compactMap(\.self).flatMap(\.inherits) where line.insert(one).inserted { waiting.append(one) }
                 }
             }
             lines[package, default: [:]][name] = line
@@ -353,11 +362,11 @@
         }
 
         private func witnesses(of type: Swift.String, _ standard: Swift.Set<Swift.String>) -> [Swift.String] {
-            let asked = (conforms[type] ?? []).subtracting(Fleet.Trap.Standard.markers)
+            let asked = Fleet.Trap.every(type, of: conforms).subtracting(Fleet.Trap.Standard.markers)
             let names = asked.reduce(into: Swift.Set<Swift.String>()) { names, one in
-                names.formUnion(gathering.index.protocols.contains(one) ? demanded[one] ?? [] : standard)
+                names.formUnion(gathering.index.protocols.contains(one) ? Fleet.Trap.every(one, of: demanded) : standard)
             }
-            return (members[type] ?? []).filter { names.contains(gathering.index.declarations[$0]?.name ?? "") }
+            return Fleet.Trap.every(type, of: members).filter { names.contains(name(of: $0)) }
         }
 
         private func lent(_ body: Fleet.Trap.Body) -> [Swift.String] {
@@ -369,16 +378,16 @@
             guard !body.parameters.isEmpty else { return [] }
             return body.symbols.map(Self.plain).flatMap { symbol -> [Swift.String] in
                 guard let type = parents[symbol], witnesses(of: type, Fleet.Trap.Standard.answered).contains(symbol) else { return [] }
-                return witnesses(of: type, Fleet.Trap.Standard.bounds).filter { Fleet.Trap.Standard.bounds.contains(gathering.index.declarations[$0]?.name ?? "") }
+                return witnesses(of: type, Fleet.Trap.Standard.bounds).filter { Fleet.Trap.Standard.bounds.contains(name(of: $0)) }
             }
         }
 
         private func callers(of body: Fleet.Trap.Body) -> Swift.Set<Swift.Int> {
             let names =
                 body.usr.isEmpty
-                ? (kept[Self.file(body)] ?? []).filter { usr in gathering.properties[usr].map { body.start <= $0.start && $0.start <= body.end } ?? false }
+                ? Fleet.Trap.every(Self.file(body), of: kept).filter { usr in (body.start <= property(usr).start) && (property(usr).start <= body.end) }
                 : body.open ? [] : (body.symbols + [body.usr]).map(Self.plain)
-            return names.reduce(into: []) { $0.formUnion(users[$1] ?? []) }
+            return names.reduce(into: []) { $0.formUnion(Fleet.Trap.every($1, of: users)) }
         }
 
         private static func plain(_ symbol: Swift.String) -> Swift.String { symbol.hasPrefix("set ") ? Swift.String(symbol.dropFirst(4)) : symbol }

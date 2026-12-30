@@ -293,6 +293,21 @@
                 }
 
                 @Test(.hang)
+                func `where CI is true, as in a sweep's container, a rule behind the release build asks nothing and stays`() async throws {
+                    let stage = try Self.stage()
+                    let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [root = stage.root as Swift.String] in
+                        try Fleet.Policy.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, Test.environment(root))
+                            try Environment.write("CI", to: "true")
+                            Fleet.Application.Version.follow(built: Test.oldest, arguments: ["\(root)/home/rule"])
+                        }
+                    }
+                    #expect(try stage.text("home/rule") == "old")
+                    #expect(try stage.calls.isEmpty)
+                    #expect(try #require(result).standardErrorContent.isEmpty)
+                }
+
+                @Test(.hang)
                 func `a build that cannot be taken is named, and the old rule goes on`() async throws {
                     let stage = try Self.stage()
                     try stage.write("", to: "answers/asset")

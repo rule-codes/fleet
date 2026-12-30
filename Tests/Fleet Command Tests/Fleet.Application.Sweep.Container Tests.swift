@@ -36,6 +36,14 @@
             }
 
             @Test
+            func `every container says it is CI, so the rule inside does not follow main`() {
+                for container in [Fleet.Application.Sweep.Container(image: "i"), Fleet.Application.Sweep.Reports(container: "i").contained(environment: [])] {
+                    let command = container.docker(folder: "/w", program: "/t/rule", owner: "0:0", arguments: [])
+                    #expect(command.firstIndex(of: "CI=true").map { command[$0 - 1] } == "-e")
+                }
+            }
+
+            @Test
             func `the reports' container has the seccomp profile the command was given`() {
                 let reports = Fleet.Application.Sweep.Reports(container: "swift:6.4", seccomp: "s.json")
                 let command = reports.contained(environment: []).docker(folder: "/w", program: "/w/rule", owner: "0:0", arguments: [])

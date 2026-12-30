@@ -79,6 +79,7 @@
             command += ["-v", "\(folder):\(folder)", "-w", folder]
             for mount in mounts { command += ["-v", mount.hasPrefix("/") ? mount : "\(folder)/\(mount)"] }
             if !program.hasPrefix("\(folder)/") { command += ["-v", "\(program):\(program):ro"] }
+            command += ["-e", "CI=true"]
             var script = ["apt-get update -qq && apt-get install -y -qq \(packages.joined(separator: " ")) > /dev/null"]
             if let postgres {
                 script += [

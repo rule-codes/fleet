@@ -26,6 +26,8 @@
             #expect(Fleet.Usage.Name(module: "Kit", symbol: Self.symbol("type.method", ["Builder", "All", "buildBlock()"]))?.word == "All")
             #expect(Fleet.Usage.Name(module: "Kit", symbol: Self.symbol("init", ["init()"])) == nil)
             #expect(Fleet.Usage.Name(module: "Kit", symbol: Self.symbol("extension", ["Array"])) == nil)
+            #expect(Fleet.Usage.Name(module: "Kit", symbol: Self.symbol("struct", ["``"])) == nil)
+            #expect(Fleet.Usage.Name(module: "Kit", symbol: Self.symbol("struct", [])) == nil)
         }
 
         @Test

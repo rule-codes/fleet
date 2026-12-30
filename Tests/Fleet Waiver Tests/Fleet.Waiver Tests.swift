@@ -117,6 +117,93 @@
         }
 
         @Test
+        func `a function in a generic argument ends no angle bracket, so the extension's text is bound`() {
+            func places(_ body: Swift.String) -> [Fleet.Waiver] {
+                Self.places("extension Box<(Int) -> Void, [A<B>]>: @unchecked Sendable { \(body) }")
+            }
+            #expect(places("").map(\.subject) == ["Box"])
+            #expect(places("").first?.place.digest != places("func f() {}").first?.place.digest)
+            let nested = Self.places("extension `Outer`.Inner<A> { nonisolated(unsafe) static var x = 0 }")
+            #expect(nested.map(\.subject) == ["Outer.Inner"])
+        }
+
+        @Test(arguments: ["\n", "\r\n", "\r"])
+        func `a place tells its own line, whichever way lines end`(end: Swift.String) {
+            let places = Self.places(["struct A {}", "  final class B: @unchecked Sendable {}  ", "struct C {}"].joined(separator: end))
+            #expect(places.map(\.line) == [2])
+            #expect(places.map(\.text) == ["final class B: @unchecked Sendable {}"])
+        }
+
+        @Test
+        func `code under a condition that may hold is read`() {
+            #expect(Self.kinds("#if os(macOS)\nfinal class B: @unchecked Sendable {}\n#else\n@preconcurrency import A\n#endif") == [.unchecked, .preconcurrency])
+        }
+
+        @Test
+        func `an opt-out outside a type's conformances is listed with what holds it`() {
+            #expect(Self.places("func f(_ a: @unchecked Sendable) {}").map(\.subject) == [""])
+            #expect(Self.places("@unchecked struct A {}").map(\.subject) == ["A"])
+            #expect(Self.places("@preconcurrency extension Kit.A<Int> {}").map(\.subject) == ["Kit.A"])
+            #expect(Self.places("@preconcurrency import struct Kit.A").map(\.subject) == ["import Kit.A"])
+            #expect(Self.places("@preconcurrency protocol P {}").map(\.subject) == ["P"])
+        }
+
+        @Test
+        func `an assumption is told by the member that holds it`() {
+            let text = """
+                actor A {
+                    init() { assumeIsolated {} }
+                    deinit { assumeIsolated {} }
+                    subscript(_ a: Int) -> Int { assumeIsolated { a } }
+                    var value: Int { assumeIsolated { 1 } }
+                    let made = { assumeIsolated { 1 } }()
+                    var stored = assumeIsolated(1)
+                    func f() { let g = { assumeIsolated {} } }
+                }
+                run { assumeIsolated {} }
+                if a { assumeIsolated() }
+                """
+            #expect(
+                Self.places(text).map(\.subject) == [
+                    "A init", "A deinit", "A subscript", "A value", "A made", "A stored", "A func f", "top level", "top level",
+                ]
+            )
+        }
+
+        @Test
+        func `each way to write a function type or a Sendable type in a bit cast is seen`() {
+            func isListed(_ type: Swift.String) -> Swift.Bool {
+                Self.kinds("typealias Handler = () -> Void\nlet a = unsafeBitCast(x, to: \(type))") == [.cast]
+            }
+            for type in ["(@MainActor () -> Void).self", "(() -> Void)!.self", "(() -> Void).Type.self", "Kit.Handler.self", "Optional<() -> Void>.self", "handler"] {
+                #expect(isListed(type) == (type != "handler"), "\(type)")
+            }
+            for type in ["[Int].self", "(Int, () -> Void).self", "Optional.self", "Swift.Optional<Int>.self", "(@convention(thin) () -> Void).self"] {
+                #expect(!isListed(type), "\(type)")
+            }
+        }
+
+        @Test
+        func `a manifest's flags and modes are read in each form, and one that says nothing is passed over`() {
+            func kinds(_ line: Swift.String) -> [Fleet.Waiver.Kind] { Self.kinds("// swift-tools-version: 6.4\n\(line)", path: "Package@swift-6.4.swift") }
+            #expect(kinds("let a = [.unsafeFlags([\"-swift-version\", \"5\"])]") == [.flag])
+            #expect(kinds("let a = [.unsafeFlags([\"-swift-version\", \"6\"])]").isEmpty)
+            #expect(kinds("let a = [.unsafeFlags([\"-swift-version\"])]").isEmpty)
+            #expect(kinds("let a = Package(name: \"a\", swiftLanguageModes: modes)").isEmpty)
+            #expect(kinds("let a = Package(name: \"a\", swiftLanguageVersions: [.version(\"6\"), .v4_2])").isEmpty)
+            #expect(kinds("let a = Package(name: \"a\", swiftLanguageVersions: [.v4_2])") == [.mode])
+            #expect(Self.kinds("", path: "Package.swift").isEmpty)
+            #expect(Self.kinds("import PackageDescription\n", path: "Package.swift").isEmpty)
+            #expect(Self.kinds("// swift-tools-version: 5.9\nlet a = [.swiftLanguageMode(.v6)]\n", path: "Package.swift").isEmpty)
+        }
+
+        @Test(arguments: ["struct", "class", "enum", "actor", "protocol"])
+        func `the text of each kind of type is bound to its opt-out`(kind: Swift.String) {
+            func digest(_ body: Swift.String) -> Fleet.Waiver? { Self.places("extension A: @unchecked Sendable {}\n\(kind) A { \(body) }").first }
+            #expect(digest("")?.place.digest != digest("func f() {}")?.place.digest)
+        }
+
+        @Test
         func `a digest ends when the type's text changes, in any of its files`() {
             let holder = "final class A: @unchecked Sendable { var x = 0 }"
             func keys(_ first: Swift.String, _ second: Swift.String) -> [Swift.String] {

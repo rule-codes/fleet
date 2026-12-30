@@ -16,7 +16,7 @@
 
             init(file: Path::Path, text: Swift.String, tree: SourceFileSyntax, declarations: Declarations) {
                 self.file = file
-                self.lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+                self.lines = text.split(omittingEmptySubsequences: false) { ["\n", "\r\n", "\r"].contains($0) }
                 self.locations = SourceLocationConverter(fileName: file.description, tree: tree)
                 self.declarations = declarations
                 super.init(viewMode: .sourceAccurate)
@@ -62,10 +62,10 @@
                 guard node.name.text == "nonisolated", node.detail?.detail.text == "unsafe" else { return .visitChildren }
                 if let variable = node.parent?.parent, enclosing(variable) == nil {
                     let type = Fleet.Waiver.path(of: variable)
-                    if type.isEmpty {
-                        add(.unsafe, at: Syntax(node), subject: Fleet.Waiver.name(of: variable), bound: [variable.trimmedDescription])
+                    if let bound = declarations.types[type] {
+                        add(.unsafe, at: Syntax(node), subject: type, bound: bound)
                     } else {
-                        add(.unsafe, at: Syntax(node), subject: type, bound: declarations.types[type] ?? [])
+                        add(.unsafe, at: Syntax(node), subject: Fleet.Waiver.name(of: variable), bound: [variable.trimmedDescription])
                     }
                 } else {
                     member(.unsafe, at: Syntax(node))
@@ -125,10 +125,8 @@
                         "-strict-concurrency=minimal", "-strict-concurrency=targeted", "-disable-actor-data-race-checks",
                         "-disable-dynamic-actor-isolation",
                     ]
-                    let version = written.firstIndex(of: "-swift-version").map { written.index(after: $0) }
-                    if written.contains(where: { off.contains($0) })
-                        || version.map({ $0 < written.endIndex && written[$0] < "6" }) == true
-                    {
+                    let isOld = zip(written, written.dropFirst()).contains { $0 == "-swift-version" && $1 < "6" }
+                    if isOld || written.contains(where: { off.contains($0) }) {
                         member(.flag, at: Syntax(node))
                     }
                 }
@@ -158,21 +156,19 @@
             }
 
             private func member(_ kind: Fleet.Waiver.Kind, at node: Syntax) {
-                var declaration = enclosing(node)
-                var current: Syntax? = node
-                while declaration == nil, let candidate = current {
-                    if candidate.parent?.is(MemberBlockItemSyntax.self) == true
-                        || candidate.parent?.is(CodeBlockItemSyntax.self) == true
-                            && candidate.parent?.parent?.parent?.is(SourceFileSyntax.self) == true
-                    {
-                        declaration = candidate
-                    }
-                    current = candidate.parent
-                }
-                let bound = declaration ?? node
-                let type = Fleet.Waiver.path(of: bound.parent ?? bound)
+                let bound = enclosing(node) ?? Self.outermost(node)
+                let type = Fleet.Waiver.path(of: bound.parent)
                 let name = Fleet.Waiver.name(of: bound)
                 add(kind, at: node, subject: type.isEmpty ? name : "\(type) \(name)", bound: [bound.trimmedDescription])
+            }
+
+            private static func outermost(_ node: Syntax) -> Syntax {
+                func holds(_ parent: Syntax) -> Swift.Bool {
+                    parent.is(MemberBlockItemSyntax.self) || parent.is(CodeBlockItemSyntax.self) && parent.parent?.parent?.is(SourceFileSyntax.self) == true
+                }
+                var candidate = node
+                while let parent = candidate.parent, !holds(parent) { candidate = parent }
+                return candidate
             }
 
             private func conformance(_ kind: Fleet.Waiver.Kind, at node: Syntax) {
@@ -182,7 +178,7 @@
 
             private func add(_ kind: Fleet.Waiver.Kind, at node: Syntax, subject: Swift.String, bound: [Swift.String]) {
                 let line = locations.location(for: node.positionAfterSkippingLeadingTrivia).line
-                let text = lines.indices.contains(line - 1) ? Fleet.Waiver.trimmed(lines[line - 1]) : ""
+                let text = Fleet.Waiver.trimmed(Swift.Substring(lines.prefix(Swift.max(0, line)).suffix(1).joined()))
                 places.append(
                     .init(
                         kind: kind,
@@ -211,7 +207,7 @@
         }
 
         static func manifest(_ path: Path::Path) -> Swift.Bool {
-            let name = path.description.split(separator: "/").last ?? ""
+            let name = path.description.split(separator: "/").suffix(1).joined()
             return name == "Package.swift" || name.hasPrefix("Package@swift-")
         }
 
@@ -230,7 +226,7 @@
             if node.is(DeinitializerDeclSyntax.self) { return "deinit" }
             if node.is(SubscriptDeclSyntax.self) { return "subscript" }
             if let variable = node.as(VariableDeclSyntax.self) {
-                return variable.bindings.first?.pattern.trimmedDescription ?? "var"
+                return variable.bindings.prefix(1).map(\.pattern.trimmedDescription).joined()
             }
             if let imported = node.as(ImportDeclSyntax.self) { return "import \(imported.path.trimmedDescription)" }
             if let extended = node.as(ExtensionDeclSyntax.self) { return plain(extended.extendedType.trimmedDescription) }

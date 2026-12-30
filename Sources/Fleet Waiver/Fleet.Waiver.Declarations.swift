@@ -25,9 +25,9 @@
             }
         }
 
-        static func path(of node: Syntax) -> Swift.String {
+        static func path(of node: Syntax?) -> Swift.String {
             var parts: [Swift.String] = []
-            var current: Syntax? = node
+            var current = node
             while let candidate = current {
                 if let written = candidate.as(ExtensionDeclSyntax.self) {
                     parts.append(plain(written.extendedType.trimmedDescription))
@@ -42,10 +42,18 @@
         }
 
         static func plain(_ written: Swift.String) -> Swift.String {
-            var depth = 0
+            var open: [Swift.Character] = []
+            var previous: Swift.Character?
             var result = ""
             for character in written where character != "`" {
-                if character == "<" { depth += 1 } else if character == ">" { depth -= 1 } else if depth == 0 { result.append(character) }
+                if character == "<" {
+                    open.append(character)
+                } else if character == ">" && previous != "-" {
+                    _ = open.popLast()
+                } else if open.isEmpty {
+                    result.append(character)
+                }
+                previous = character
             }
             return result
         }

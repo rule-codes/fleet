@@ -990,6 +990,49 @@
             #expect(split.undecided == ["conversion a.reduce(.zero) { Swift.max($0, $1) }.components"])
         }
 
+        @Test func `the seconds between two moments read from now and of a constant fit, and of any other duration are a place`() throws {
+            let split = try Self.split(
+                """
+                public enum Limits {
+                    public static let tests: Duration = .seconds(30 * 60)
+                    public static var open: Duration = .seconds(1)
+                }
+                public struct Watch {
+                    private let started: ContinuousClock.Instant
+                    private var last: SuspendingClock.Instant = SuspendingClock.now
+                    private var given: ContinuousClock.Instant
+                    public init(_ moment: ContinuousClock.Instant) {
+                        started = ContinuousClock.now
+                        given = moment
+                    }
+                    public mutating func mark() { last = SuspendingClock.now }
+                    public func stored() -> Int64 { (ContinuousClock.now - started).components.seconds }
+                    public func again() -> Int64 { last.duration(to: SuspendingClock.now).components.seconds }
+                    public func taken() -> Int64 { (ContinuousClock.now - given).components.seconds }
+                }
+                public func local() -> Int64 {
+                    let started = ContinuousClock.now
+                    let elapsed = ContinuousClock.now - started
+                    return elapsed.components.seconds
+                }
+                public func named(_ s: SuspendingClock) -> Int64 {
+                    let started = s.now
+                    return started.duration(to: s.now).components.seconds
+                }
+                public func since(_ a: ContinuousClock.Instant) -> Int64 { (ContinuousClock.now - a).components.seconds }
+                public func until(_ a: SuspendingClock.Instant) -> Int64 { SuspendingClock.now.duration(to: a).components.seconds }
+                public func constant() -> Int64 { Limits.tests.components.seconds }
+                public func variable() -> Int64 { Limits.open.components.seconds }
+                """
+            )
+            #expect(
+                split.findings + split.undecided == [
+                    "conversion (ContinuousClock.now - given).components", "conversion (ContinuousClock.now - a).components", "conversion SuspendingClock.now.duration(to: a).components",
+                    "conversion Limits.open.components",
+                ]
+            )
+        }
+
         @Test func `a wait for a time seen to be short is no place, and for any other it is`() throws {
             let places = try Self.places(
                 """

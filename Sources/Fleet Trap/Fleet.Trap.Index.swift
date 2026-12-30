@@ -29,6 +29,7 @@
             var caps: [Cap] = []
             var starts: [Swift.String: Interval] = [:]
             var constants: [Swift.String: Interval] = [:]
+            var moments: Swift.Set<Swift.String> = []
             var requirements: Swift.Set<Swift.String> = []
             var closed: [Swift.String: [Swift.String]] = [:]
             var entries: [Swift.String: Entry] = [:]

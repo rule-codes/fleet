@@ -21,6 +21,7 @@
             if let spelled = key(bare, facts), let known = facts.ranges[spelled] {
                 return Fleet.Trap.Interval.of(type: bare.type).map { known.clipped($0) } ?? known
             }
+            if between(bare, facts) { return Self.elapsed }
             if bare.kind == "member_ref_expr", let reference = bare.reference, let known = property(bare, reference.name, reference.usr) {
                 return known
             }

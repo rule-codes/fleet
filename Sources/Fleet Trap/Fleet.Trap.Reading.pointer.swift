@@ -66,6 +66,17 @@
             return scales[callee.name]
         }
 
+        static func fixed(_ node: Fleet.Trap.Node) -> Fleet.Trap.Interval? {
+            if let literal = literal(node) { return literal }
+            let bare = bare(node)
+            let arguments = arguments(bare)
+            if let scale = scale(bare) { return fixed(arguments[0])?.applying("*", .exactly(scale)) }
+            guard arguments.count == 2, let sign = callee(bare)?.reference, Fleet.Trap.Standard.declares(sign.usr), ["+", "-", "*"].contains(sign.name),
+                let left = fixed(arguments[0]), let right = fixed(arguments[1])
+            else { return nil }
+            return left.applying(sign.name, right)
+        }
+
         private mutating func scaled(
             _ node: Fleet.Trap.Node,
             _ argument: Fleet.Trap.Node,

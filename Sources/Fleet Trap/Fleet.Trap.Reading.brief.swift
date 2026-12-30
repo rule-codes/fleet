@@ -20,6 +20,35 @@
             }
         }
 
+        static var elapsed: Fleet.Trap.Interval { brief }
+
+        static func isInstant(_ type: Swift.String) -> Swift.Bool {
+            type == "$s12_Concurrency15ContinuousClockV7InstantVD" || type == "$s12_Concurrency15SuspendingClockV7InstantVD"
+                || type == "$ss15ContinuousClockV7InstantVD" || type == "$ss15SuspendingClockV7InstantVD"
+        }
+
+        static func isNow(_ node: Fleet.Trap.Node) -> Swift.Bool {
+            let bare = bare(node)
+            guard isInstant(bare.type), bare.kind == "member_ref_expr" || bare.kind == "declref_expr", let reference = bare.reference else { return false }
+            return reference.name == "now" && Fleet.Trap.Standard.declares(reference.usr)
+        }
+
+        func between(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Bool {
+            let bare = Self.bare(node)
+            guard bare.type == "$ss8DurationVD", let callee = Self.callee(bare)?.reference, Fleet.Trap.Standard.declares(callee.usr) else { return false }
+            let arguments = Self.arguments(bare)
+            if callee.name == "duration", Self.labels(bare) == ["to"], arguments.count == 1, let receiver = Self.receiver(bare) {
+                return moment(receiver, facts) && moment(arguments[0], facts)
+            }
+            return callee.name == "-" && arguments.count == 2 && moment(arguments[0], facts) && moment(arguments[1], facts)
+        }
+
+        private func moment(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Bool {
+            let bare = Self.bare(node)
+            guard Self.isInstant(bare.type) else { return false }
+            return soon(bare, facts) || bare.reference.map { index.moments.contains($0.usr) } == true
+        }
+
         private func brief(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Bool {
             let bare = Self.bare(node)
             return bare.type == "$ss8DurationVD" && interval(bare, facts)?.within(Self.brief) ?? false

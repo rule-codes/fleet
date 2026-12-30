@@ -105,6 +105,7 @@
 
         mutating func values(_ node: Fleet.Trap.Node, _ facts: inout Fleet.Trap.Facts) -> Fleet.Trap.Interval? {
             let read = value(node, &facts)
+            if between(node, facts) { return Self.elapsed }
             let type = Fleet.Trap.Interval.of(type: node.type)
             if let key = key(node, facts), let known = facts.ranges[key] { return type.map { known.clipped($0) } ?? known }
             if let read { return read }

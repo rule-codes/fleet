@@ -12,13 +12,14 @@
         }
 
         mutating func prepare(_ body: Fleet.Trap.Node, usr: Swift.String, _ facts: inout Fleet.Trap.Facts) {
-            guard !index.floors.isEmpty || !index.caps.isEmpty else { return }
+            guard !index.floors.isEmpty || !index.caps.isEmpty || !index.moments.isEmpty else { return }
             var own: Swift.Set<Swift.String> = []
-            func written(_ target: Fleet.Trap.Node, checked: Swift.Bool, inner: Swift.Bool) {
+            func written(_ target: Fleet.Trap.Node, checked: Swift.Bool, inner: Swift.Bool, now: Swift.Bool = false) {
                 var next = Self.bare(target)
                 var top = true
                 while next.kind == "member_ref_expr" || next.kind == "subscript_expr", let base = next["base"] {
                     if let usr = next.reference?.usr {
+                        if top, !now, index.moments.contains(usr) { broken.insert(usr) }
                         if top, !checked, index.floors.contains(usr) { broken.insert(usr) }
                         if index.caps.contains(where: { $0.low == usr || $0.high == usr }) {
                             if Self.isSelf(base), !inner { own.insert(usr) } else { broken.formUnion(index.caps.filter { $0.low == usr || $0.high == usr }.map(\.name)) }
@@ -27,6 +28,7 @@
                     top = false
                     next = Self.bare(base)
                 }
+                if top, !now, let usr = next.reference?.usr, index.moments.contains(usr) { broken.insert(usr) }
             }
             func visit(_ node: Fleet.Trap.Node, _ inner: Swift.Bool) {
                 var inner = inner
@@ -36,7 +38,7 @@
                 case "assign_expr":
                     if let target = node["dest"] {
                         if target.kind == "tuple_expr" { target.all("elements").forEach { written($0, checked: false, inner: inner) } }
-                        written(target, checked: true, inner: inner)
+                        written(target, checked: true, inner: inner, now: node["src"].map(Self.isNow) == true)
                     }
 
                 case "binary_expr":

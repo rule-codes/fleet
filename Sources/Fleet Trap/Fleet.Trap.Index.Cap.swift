@@ -32,6 +32,10 @@
                 }
             }
             for tree in trees {
+                values(of: tree.all("items"))
+                types(tree) { node in if ["enum_decl", "extension_decl"].contains(node.kind) { values(of: node.all("members")) } }
+            }
+            for tree in trees {
                 var found: [Fleet.Trap.Node] = []
                 types(tree) { node in if ["struct_decl", "class_decl"].contains(node.kind) { found.append(node) } }
                 for node in found { if let owner = node.texts["usr"] { fields(of: node, owner: owner, decoded: decoded) } }
@@ -71,6 +75,7 @@
             let coded = decoded.contains { $0 == owner || $0.hasPrefix(mangled) }
             guard !Self.custom(node), !coded else { return }
             let given = Swift.Set(members.filter { $0.kind == "constructor_decl" && $0.implicit }.flatMap(Self.parameters))
+            for (binding, member) in fields where !given.contains(member.name) { keep(moment: member, binding) }
             var lows: [(name: Swift.String, usr: Swift.String)] = []
             for (binding, member) in single {
                 guard let usr = member.texts["usr"], Self.sealed(member), !Self.custom(member), !given.contains(member.name),
@@ -111,7 +116,27 @@
         }
 
         private static func initial(_ node: Fleet.Trap.Node) -> Fleet.Trap.Interval? {
-            node["pattern_entries"].flatMap { $0["processed_init"] ?? $0["original_init"] }.flatMap(Fleet.Trap.Reading.literal)
+            start(node).flatMap(Fleet.Trap.Reading.fixed)
+        }
+
+        private static func start(_ node: Fleet.Trap.Node) -> Fleet.Trap.Node? {
+            node["pattern_entries"].flatMap { $0["processed_init"] ?? $0["original_init"] }
+        }
+
+        private mutating func keep(moment member: Fleet.Trap.Node, _ binding: Fleet.Trap.Node?) {
+            guard let usr = member.texts["usr"], Self.sealed(member), !Self.custom(member),
+                Fleet.Trap.Reading.isInstant(member.text("interface_type"))
+            else { return }
+            if let start = binding.flatMap(Self.start), !Fleet.Trap.Reading.isNow(start) { return }
+            moments.insert(usr)
+        }
+
+        private mutating func values(of items: [Fleet.Trap.Node]) {
+            for (binding, item) in zip([nil] + items.map(Swift.Optional.some), items)
+            where item.kind == "var_decl" && item.texts["readImpl"] == "stored" {
+                if item.flags.contains("let"), let usr = item.texts["usr"], let value = binding.flatMap(Self.initial) { constants[usr] = value }
+                keep(moment: item, binding)
+            }
         }
 
         mutating func close(_ trees: [Fleet.Trap.Node]) {
@@ -150,10 +175,11 @@
         }
 
         mutating func drop(_ broken: Swift.Set<Swift.String>) -> Swift.Bool {
-            let before = floors.count + caps.count
+            let before = floors.count + caps.count + moments.count
             floors.subtract(broken)
+            moments.subtract(broken)
             caps.removeAll { broken.contains($0.name) }
-            return floors.count + caps.count < before
+            return floors.count + caps.count + moments.count < before
         }
     }
 #endif

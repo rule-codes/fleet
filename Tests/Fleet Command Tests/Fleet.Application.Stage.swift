@@ -79,18 +79,30 @@
             let (root, stated) = (root, environment)
             let directory = "\(root)/\(folder)"
             try Fleet.Application.Compose.make(directory)
-            let result = await #expect(
-                processExitsWith: .exitCode(code),
-                observing: [\.standardOutputContent, \.standardErrorContent],
-                sourceLocation: sourceLocation
-            ) { [root = root as Swift.String, directory = directory as Swift.String, stated = stated as [Swift.String: Swift.String], arguments = arguments as [Swift.String]] in
+            let capture = "\(root)-ended-\(Swift.UInt64.random(in: .min ... .max))"
+            defer {
+                Fleet.Application.Sweep.remove("\(capture).out")
+                Fleet.Application.Sweep.remove("\(capture).err")
+            }
+            let result = await #expect(processExitsWith: .exitCode(code), sourceLocation: sourceLocation) {
+                [
+                    root = root as Swift.String, directory = directory as Swift.String, capture = capture as Swift.String, stated = stated as [Swift.String: Swift.String],
+                    arguments = arguments as [Swift.String]
+                ] in
                 try await Fleet.Policy.$current.withValue(.tested) {
+                    try Fleet.Application.Stage.capture(into: capture)
                     try Fleet.Application.Stage.enter(root, stated, in: directory)
                     await Command.main(Fleet.Application.CLI.self, initial: .init(Fleet.Application.Lint()), arguments: arguments)
                 }
             }
-            let ended = try #require(result, sourceLocation: sourceLocation)
-            return (Swift.String(decoding: ended.standardOutputContent, as: Swift.UTF8.self), Swift.String(decoding: ended.standardErrorContent, as: Swift.UTF8.self))
+            let out = try? Fleet::Fleet.Composition.text(at: Fleet.Application.Compose.path("\(capture).out"))
+            let err = try? Fleet::Fleet.Composition.text(at: Fleet.Application.Compose.path("\(capture).err"))
+            _ = try #require(
+                result,
+                "rule \(arguments.joined(separator: " ")) did not end with \(code)\nstandard error:\n\(err ?? "")\noutput:\n\(out ?? "")",
+                sourceLocation: sourceLocation
+            )
+            return (out ?? "", err ?? "")
         }
     }
 #endif

@@ -14,6 +14,14 @@
     @testable import Fleet_Command
 
     extension Fleet.Application.Stage {
+        static func capture(into path: Swift.String) throws {
+            for (descriptor, name) in [(Swift.Int32(1), "\(path).out"), (2, "\(path).err")] {
+                let file = unsafe open(name, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
+                try #require(file >= 0)
+                try #require(dup2(file, descriptor) == descriptor)
+            }
+        }
+
         static func enter(_ root: Swift.String, _ stated: [Swift.String: Swift.String] = [:], in directory: Swift.String? = nil) throws {
             let bin = "\(root)/bin"
             _ = try Process.Spawn.run(.init(executable: "/bin/sh", arguments: ["-c", install], directory: Fleet.Application.Compose.path(bin)))

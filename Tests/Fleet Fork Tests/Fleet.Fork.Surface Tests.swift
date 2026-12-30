@@ -68,6 +68,32 @@
             )
         }
 
+        @Test func `a member that a re-exported type's module declares in an extension counts, and one it declares nowhere is missing`() {
+            func symbol(_ identifier: Swift.String, _ kind: Swift.String, _ components: [Swift.String]) -> Symbol {
+                Symbol(identifier: identifier, kind: kind, components: components, declaration: components.joined(separator: "."))
+            }
+            func member(_ source: Symbol, of target: Symbol) -> Symbol.Relationship {
+                Symbol.Relationship(kind: "memberOf", source: source.identifier, target: target.identifier)
+            }
+            let type = symbol("s:1A1SV", "struct", ["S"])
+            let body = symbol("s:1A1SV4bodyyyF", "method", ["S", "body()"])
+            let moved = symbol("s:1A1SV5movedyyF", "method", ["S", "moved()"])
+            let lost = symbol("s:1A1SV4lostyyF", "method", ["S", "lost()"])
+            let nested = symbol("s:1A1SV5InnerV", "struct", ["S", "Inner"])
+            let deep = symbol("s:1A1SV5InnerV4deepyyF", "method", ["S", "Inner", "deep()"])
+            let written = [member(body, of: type), member(nested, of: type)]
+            let upstream = [
+                Self.graph([type, body, moved, lost, nested, deep], written + [member(moved, of: type), member(lost, of: type), member(deep, of: nested)], module: "M")
+            ]
+            let listed = [Self.graph([type, body, nested], written, module: "M")]
+            let home = Self.graph([type, body, moved, nested, deep], written + [member(moved, of: type), member(deep, of: nested)], module: "A")
+            #expect(Surface.homes(of: listed) == ["A"])
+            #expect(Surface.homes(of: [home]).isEmpty)
+            #expect(Surface.gaps(upstream: upstream, fork: listed).map(\.symbol) == ["S.Inner.deep()", "S.lost()", "S.moved()"])
+            let completed = Surface.completed(listed, from: [home])
+            #expect(Surface.gaps(upstream: upstream, fork: completed).map(\.symbol) == ["S.lost()"])
+        }
+
         @Test func `a symbol with the same identifier and another declaration or access is different`() {
             let gaps = Surface.gaps(
                 upstream: [Self.graph([Self.value("var value: Int { get set }", access: "open")])],

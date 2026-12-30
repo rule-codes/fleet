@@ -349,6 +349,52 @@
     }
 
     extension Fleet.Fork.Surface {
+        static let nominal: Swift.Set<Swift.String> = ["class", "enum", "protocol", "struct"]
+
+        static func home(of identifier: Swift.String) -> Swift.String? {
+            guard identifier.hasPrefix("s:") else { return nil }
+            let digits = identifier.dropFirst(2).prefix(while: \.isNumber)
+            guard let length = Swift.Int(digits) else { return nil }
+            let name = identifier.dropFirst(2 + digits.count).prefix(length)
+            return name.count == length ? Swift.String(name) : nil
+        }
+
+        static func reexported(in graph: Compiler.Symbol.Graph) -> [(identifier: Swift.String, home: Swift.String)] {
+            graph.symbols.compactMap { symbol in
+                guard Self.nominal.contains(symbol.kind), let home = Self.home(of: symbol.identifier), home != graph.module else { return nil }
+                return (symbol.identifier, home)
+            }
+        }
+
+        package static func homes(of graphs: [Compiler.Symbol.Graph]) -> Swift.Set<Swift.String> {
+            Swift.Set(graphs.flatMap { Self.reexported(in: $0).map(\.home) })
+        }
+
+        package static func completed(_ graphs: [Compiler.Symbol.Graph], from homes: [Compiler.Symbol.Graph]) -> [Compiler.Symbol.Graph] {
+            let symbols = Swift.Dictionary(homes.flatMap(\.symbols).map { ($0.identifier, $0) }) { first, _ in first }
+            let relationships = homes.flatMap(\.relationships)
+            let members = Swift.Dictionary(grouping: relationships.filter { $0.kind == "memberOf" }, by: \.target)
+            let written = Swift.Dictionary(grouping: relationships, by: \.source)
+            return graphs.map { graph in
+                var pending = Self.reexported(in: graph).map(\.identifier)
+                var seen = Swift.Set(graph.symbols.map(\.identifier))
+                var added: [Compiler.Symbol] = []
+                while let type = pending.popLast() {
+                    for member in members[type] ?? [] {
+                        pending.append(member.source)
+                        guard let symbol = symbols[member.source], seen.insert(member.source).inserted else { continue }
+                        added.append(symbol)
+                    }
+                }
+                guard !added.isEmpty else { return graph }
+                return Compiler.Symbol.Graph(
+                    module: graph.module,
+                    symbols: graph.symbols + added,
+                    relationships: graph.relationships + added.flatMap { written[$0.identifier] ?? [] }
+                )
+            }
+        }
+
         package static func open(of graphs: [Compiler.Symbol.Graph]) -> [Compiler.Symbol.Graph] {
             graphs.map { graph in
                 let hidden = Swift.Set(graph.symbols.filter(\.spi).map(\.identifier))

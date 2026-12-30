@@ -67,7 +67,7 @@
                     <work>/graph.json also get rule codes test --required --json, on the build coverage made (none when \
                     the coverage is notrun), and with --census and --run its record in <work>/reports/tests; it changes \
                     no line and no exit status. A repository it reaches after --deadline seconds is notrun. With --container, the shard runs in that Docker \
-                    image (with the libraries the checks build against) at the same paths, and what it writes belongs to the \
+                    image (with the libraries the checks build against and PostgreSQL's client programs, which the tests of a database run) at the same paths, and what it writes belongs to the \
                     user that runs the command; when a POSTGRES_HOST, _PORT, _USER, _PASSWORD or _DB variable is set, the \
                     container gets it and the host's network, so the tests reach that server. With --seccomp, the container has that \
                     profile, as the parts of a sweep have it, so that the io_uring tests run and coverage counts what they \
@@ -123,6 +123,7 @@
                 image: container,
                 seccomp: seccomp,
                 packages: Fleet.Application.Sweep.Container.reports,
+                postgres: Fleet.Application.Sweep.Database.version,
                 environment: environment
             )
         }

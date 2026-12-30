@@ -21,6 +21,8 @@
     }
 
     extension Fleet.Application.Sweep.Database {
+        package static let version = 18
+
         package static var configuration: Command::Command.Configuration {
             .init(
                 name: "database",

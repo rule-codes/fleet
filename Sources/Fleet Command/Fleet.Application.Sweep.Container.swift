@@ -10,6 +10,7 @@
             package var image: Swift.String
             package var seccomp: Swift.String = ""
             package var packages: [Swift.String] = ["libsqlite3-dev", "curl"]
+            package var postgres: Swift.Int?
             package var naming: Swift.Bool = true
             package var environment: [Swift.String] = []
             package var network: Swift.Bool = true
@@ -78,8 +79,15 @@
             command += ["-v", "\(folder):\(folder)", "-w", folder]
             for mount in mounts { command += ["-v", mount.hasPrefix("/") ? mount : "\(folder)/\(mount)"] }
             if !program.hasPrefix("\(folder)/") { command += ["-v", "\(program):\(program):ro"] }
-            let script = [
-                "apt-get update -qq && apt-get install -y -qq \(packages.joined(separator: " ")) > /dev/null",
+            var script = ["apt-get update -qq && apt-get install -y -qq \(packages.joined(separator: " ")) > /dev/null"]
+            if let postgres {
+                script += [
+                    "apt-get install -y -qq postgresql-common > /dev/null",
+                    "/usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null",
+                    "apt-get install -y -qq postgresql-client-\(postgres) > /dev/null",
+                ]
+            }
+            script += [
                 "git config --global --add safe.directory '*'",
                 "status=0; \"$0\" \"$@\" || status=$?",
                 "chown -R \(owner) '\(folder)'",

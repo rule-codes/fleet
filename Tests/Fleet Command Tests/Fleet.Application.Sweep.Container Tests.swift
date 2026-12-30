@@ -44,6 +44,23 @@
             }
 
             @Test
+            func `the reports' container installs the client programs of the server's version from PostgreSQL's repository`() {
+                let command = Fleet.Application.Sweep.Reports(container: "swift:6.4").contained(environment: []).docker(folder: "/w", program: "/w/rule", owner: "0:0", arguments: [])
+                let script = command[command.count - 2]
+                #expect(
+                    script.contains(
+                        """
+                        apt-get install -y -qq postgresql-common > /dev/null
+                        /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+                        apt-get install -y -qq postgresql-client-18 > /dev/null
+                        """
+                    )
+                )
+                let other = Fleet.Application.Sweep.Container(image: "swift:6.4").docker(folder: "/w", program: "/w/rule", owner: "0:0", arguments: [])
+                #expect(!other[other.count - 2].contains("postgresql"))
+            }
+
+            @Test
             func `a part's container leaves the machine a sixth of its memory, so that a build that needs more is killed and not the machine`() throws {
                 let room = try #require(Fleet.Application.Sweep.Container.Room(meminfo: "MemTotal:       16000002 kB\nMemFree: 1 kB\nSwapTotal:      18000000 kB\n"))
                 #expect(room == .init(memory: 13_333_335, total: 31_333_335))

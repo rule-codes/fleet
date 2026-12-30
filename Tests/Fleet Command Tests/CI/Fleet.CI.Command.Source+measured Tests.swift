@@ -54,23 +54,24 @@
                     func place(_ name: Swift.String) throws(Fleet.Error) -> File.Path { try Fleet.Application.Compose.path("\(folder)/\(name)") }
                     var profiles: [Swift.String: Fleet.Source.Profile.Digest] = [:]
                     for bundle in policy.bundles {
-                        profiles[bundle.token] =
-                            policy.profile(
-                                format: (executable: "\(folder)/swift-format", tool: format.digest, configuration: try place("\(policy.format.document.path)")),
-                                lint: (executable: "\(folder)/swiftlint", tool: lint.digest, configuration: try place("\(policy.lint.document.path)")),
-                                linter: (
-                                    executable: "\(folder)/linter", tool: linter.digest,
-                                    configuration: try place("\(bundle.token)-\(policy.linter(bundle: bundle, rules: bundle.rules).path)")
-                                ),
-                                bundle: bundle,
-                                linterRules: bundle.rules,
-                                repository: subject.repository.flatMap { Fleet.Repository.Coordinate($0) },
-                                linterEnvironment: application.linterEnvironment(swiftFormat: "\(folder)/swift-format")
-                            ).digest
+                        let profile = policy.profile(
+                            format: (executable: "\(folder)/swift-format", tool: format.digest, configuration: try place("\(policy.format.document.path)")),
+                            lint: (executable: "\(folder)/swiftlint", tool: lint.digest, configuration: try place("\(policy.lint.document.path)")),
+                            linter: (
+                                executable: "\(folder)/linter", tool: linter.digest,
+                                configuration: try place("\(bundle.token)-\(policy.linter(bundle: bundle, rules: bundle.rules).path)")
+                            ),
+                            bundle: bundle,
+                            linterRules: bundle.rules,
+                            repository: subject.repository.flatMap { Fleet.Repository.Coordinate($0) },
+                            linterEnvironment: application.linterEnvironment(swiftFormat: "\(folder)/swift-format")
+                        )
+                        profiles[bundle.token] = try Fleet.Error.naming("the profile is not written as JSON") { () throws(JSON.Error) in try profile.digest }
                     }
+                    let binding = try Fleet.Error.naming("the subject is not written as JSON") { () throws(JSON.Error) in try subject.binding }
                     return .init(
                         policyRevision: policy.revision,
-                        binding: .package(subject.binding),
+                        binding: .package(binding),
                         format: .init(executable: "\(folder)/swift-format", tool: format.digest),
                         lint: .init(executable: "\(folder)/swiftlint", tool: lint),
                         linter: .init(executable: "\(folder)/linter", tool: linter),

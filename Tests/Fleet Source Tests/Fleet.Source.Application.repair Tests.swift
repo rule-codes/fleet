@@ -158,7 +158,7 @@
             let subject = Fleet.Source.Subject(identity: "rule-codes/example", root: "/w", artifacts: [])
             let sources = Fleet.Source.Files.digest([])
             let plan = Fleet.Source.Repair.Plan(
-                subject: subject.binding,
+                subject: try subject.binding,
                 profile: .init("p"),
                 sources: sources,
                 operations: [],

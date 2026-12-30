@@ -44,7 +44,7 @@
             #expect(prepared.folder.text("package/.source/.swiftlint.yml") == policy.lint.document.contents)
             let receipt = try #require(prepared.folder.text("package/.source/receipt.json"))
             #expect(receipt.hasSuffix("}\n"))
-            #expect(receipt == Fleet.Source.Preparation.serialize(preparation).serialize(keys: .sorted) + "\n")
+            #expect(try receipt == Fleet.Source.Preparation.serialize(preparation).serialize(keys: .sorted) + "\n")
             #expect(Application.staleness(of: preparation) == nil)
         }
 

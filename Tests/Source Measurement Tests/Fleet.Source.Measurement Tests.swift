@@ -58,21 +58,21 @@
                 + #""repairs":[{"file":"A.swift","rule":\#(rule),"disposition":{"status":"unchanged"}}],"#
                 + #""controls":[{"identity":"long line","rule":\#(rule),"expectation":{"status":"findings","count":1},"actualFindings":1,"verdict":{"status":"clean"}}],"#
                 + #""verdict":{"state":"unmeasured","reasons":[\#(reason)]}}"#
-            #expect(Fixture.form(measurement) == form)
-            #expect(Fixture.form(try Measurement(jsonString: form)) == form)
+            #expect(try Fixture.form(measurement) == form)
+            #expect(try Fixture.form(try Measurement(jsonString: form)) == form)
         }
 
         @Test func `each verdict has one written form, and is read back from it`() throws {
             let finding = Fixture.finding()
-            let forms: [(Measurement.Verdict, Swift.String)] = [
+            let forms: [(Measurement.Verdict, Swift.String)] = try [
                 (.clean, #"{"state":"clean"}"#),
                 (.findings([finding]), #"{"state":"findings","findings":[\#(Fixture.form(finding))]}"#),
                 (.unmeasured([Fixture.reason]), #"{"state":"unmeasured","reasons":[\#(Fixture.reasonForm)]}"#),
                 (.notRequested, #"{"state":"not-requested"}"#),
             ]
             for (verdict, form) in forms {
-                #expect(Fixture.form(verdict) == form)
-                #expect(Fixture.form(try Measurement.Verdict(jsonString: form)) == form)
+                #expect(try Fixture.form(verdict) == form)
+                #expect(try Fixture.form(try Measurement.Verdict(jsonString: form)) == form)
             }
         }
 
@@ -119,24 +119,24 @@
             #expect(Self.findings(demoted) == [Fixture.finding("A", severity: .warning), findings[1], findings[2]])
         }
 
-        @Test func `suppressing moves the chosen findings to the suppressions`() {
+        @Test func `suppressing moves the chosen findings to the suppressions`() throws {
             let (earlier, chosen, kept) = (Fixture.finding("A"), Fixture.finding("B"), Fixture.finding("C"))
             let measurement = Self.measurement(.findings([kept, chosen]), suppressions: [earlier])
             let suppressed = measurement.suppressing { $0 == chosen }
             #expect(Self.findings(suppressed) == [kept])
             #expect(suppressed.suppressions == [earlier, chosen])
-            #expect(Fixture.form(measurement.suppressing { _ in false }) == Fixture.form(measurement))
+            #expect(try Fixture.form(measurement.suppressing { _ in false }) == Fixture.form(measurement))
         }
 
-        @Test func `a measurement whose every finding is suppressed is clean`() {
+        @Test func `a measurement whose every finding is suppressed is clean`() throws {
             let suppressed = Self.measurement(.findings([Fixture.finding()])).suppressing { _ in true }
-            #expect(Fixture.form(suppressed.verdict) == #"{"state":"clean"}"#)
+            #expect(try Fixture.form(suppressed.verdict) == #"{"state":"clean"}"#)
         }
 
-        @Test func `without findings there is nothing to demote or suppress`() {
+        @Test func `without findings there is nothing to demote or suppress`() throws {
             let measurement = Self.measurement(.unmeasured([Fixture.reason]))
-            #expect(Fixture.form(measurement.demoting { _ in true }) == Fixture.form(measurement))
-            #expect(Fixture.form(measurement.suppressing { _ in true }) == Fixture.form(measurement))
+            #expect(try Fixture.form(measurement.demoting { _ in true }) == Fixture.form(measurement))
+            #expect(try Fixture.form(measurement.suppressing { _ in true }) == Fixture.form(measurement))
         }
     }
 #endif

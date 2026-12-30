@@ -21,7 +21,7 @@
                 (.refused(Fixture.reason), #"{"status":"refused","reason":\#(Fixture.reasonForm)}"#),
             ]
             for (disposition, form) in forms {
-                #expect(Fixture.form(disposition) == form)
+                #expect(try Fixture.form(disposition) == form)
                 #expect(try Evidence.Disposition(jsonString: form) == disposition)
             }
         }

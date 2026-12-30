@@ -118,7 +118,7 @@
             #expect(try Fleet.Sweep.Stored(json: JSON.parse("{}")) == .init())
             let green = try Self.result(.green)
             let stored = Fleet.Sweep.Stored(["b/app": [green], "a/app": [green, green]])
-            #expect(stored.text == "{\"results\":[\n" + Swift.Array(repeating: green.json.serialize(), count: 3).joined(separator: "\n,\n") + "\n]}\n")
+            #expect(try stored.text == "{\"results\":[\n" + Swift.Array(repeating: green.json.serialize(), count: 3).joined(separator: "\n,\n") + "\n]}\n")
         }
 
         @Test func `a package outside the graph has no result, and one that outside packages left unresolved only on request`() throws {
@@ -180,7 +180,7 @@
             first.owner = "a"
             last.owner = "z"
             let stored = Fleet.Sweep.Stored(["z/app": [last], "a/app": [first]])
-            #expect(stored.json["results"].array?.map { Swift.String($0["owner"]) } == ["a", "z"])
+            #expect(try stored.json["results"].array?.map { Swift.String($0["owner"]) } == ["a", "z"])
         }
     }
 #endif

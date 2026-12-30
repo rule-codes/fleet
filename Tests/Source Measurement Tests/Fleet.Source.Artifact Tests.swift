@@ -25,7 +25,7 @@
 
         @Test func `each provenance has one written form, and is read back from it`() throws {
             for (value, form) in [(Artifact.Provenance.authored, #"{"status":"authored"}"#), (Self.generated, Self.generatedForm)] {
-                #expect(Fixture.form(value) == form)
+                #expect(try Fixture.form(value) == form)
                 #expect(try Artifact.Provenance(jsonString: form) == value)
             }
         }
@@ -38,7 +38,7 @@
                 (Self.control(.findings(2)), Self.controlForm(#"{"status":"findings","count":2}"#)),
             ]
             for (value, form) in forms {
-                #expect(Fixture.form(value) == form)
+                #expect(try Fixture.form(value) == form)
                 #expect(try Artifact.Purpose(jsonString: form) == value)
             }
         }
@@ -47,7 +47,7 @@
             let artifact = Artifact(path: "Sources/A.swift", kind: .swift, purpose: .governedSource, provenance: .authored, digest: .init("00"))
             let form =
                 #"{"path":"Sources/A.swift","kind":"swift","purpose":{"role":"governed-source"},"provenance":{"status":"authored"},"digest":"00"}"#
-            #expect(Fixture.form(artifact) == form)
+            #expect(try Fixture.form(artifact) == form)
             #expect(try Artifact(jsonString: form) == artifact)
         }
 
@@ -58,8 +58,8 @@
                 (.unmeasured([Fixture.reason]), #"{"status":"unmeasured","reasons":[\#(Fixture.reasonForm)]}"#),
             ]
             for (value, form) in forms {
-                #expect(Fixture.form(value) == form)
-                #expect(Fixture.form(try Artifact.Verdict(jsonString: form)) == form)
+                #expect(try Fixture.form(value) == form)
+                #expect(try Fixture.form(try Artifact.Verdict(jsonString: form)) == form)
             }
         }
 
@@ -77,8 +77,8 @@
             let form =
                 #"{"subject":"rule-codes/example","artifact":\#(artifact),"predicate":\#(Fixture.ruleForm),"#
                 + #""actual":{"digest":"00","schema":"1"},"expected":{"digest":"01","schema":"2"},"verdict":{"status":"clean"}}"#
-            #expect(Fixture.form(evidence) == form)
-            #expect(Fixture.form(try Artifact.Evidence(jsonString: form)) == form)
+            #expect(try Fixture.form(evidence) == form)
+            #expect(try Fixture.form(try Artifact.Evidence(jsonString: form)) == form)
         }
 
         @Test(arguments: [#"{"status":"generated"}"#, #"{"status":"lost"}"#, generatedForm.replacing("generated", with: "authored")])

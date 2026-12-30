@@ -33,14 +33,14 @@
         static let profile = Profile(revision: .init("7"), engines: [engine("b"), engine("a")])
 
         @Test func `a profile has one written form, and is read back from it`() throws {
-            #expect(Profile.serialize(Self.profile).serialize(keys: .sorted) == Self.form)
+            #expect(try Profile.serialize(Self.profile).serialize(keys: .sorted) == Self.form)
             #expect(try Profile(jsonString: Self.form) == Self.profile)
         }
 
-        @Test func `the digest of a profile is the SHA-256 of its written form, whatever the order of its engines`() {
+        @Test func `the digest of a profile is the SHA-256 of its written form, whatever the order of its engines`() throws {
             #expect(Self.profile.digest == .init(NIST.FIPS.`180`.SHA256.digest(Self.form.utf8.map(Byte.init(_:))).hex))
-            #expect(Profile(revision: .init("7"), engines: [Self.engine("a"), Self.engine("b")]).digest == Self.profile.digest)
-            #expect(Profile(revision: .init("8"), engines: Self.profile.engines).digest != Self.profile.digest)
+            #expect(try Profile(revision: .init("7"), engines: [Self.engine("a"), Self.engine("b")]).digest == Self.profile.digest)
+            #expect(try Profile(revision: .init("8"), engines: Self.profile.engines).digest != Self.profile.digest)
         }
 
         @Test func `the shape of a profile names every member it is written with`() {
@@ -76,7 +76,7 @@
         @Test func `a receipt names the digest of its profile and its tools in the order of their names`() throws {
             let receipt = Profile.Receipt(profile: .init("cc"), tools: [Self.engine("b"), Self.engine("a")])
             let form = #"{"profile":"cc","tools":[\#(Self.form("a")),\#(Self.form("b"))]}"#
-            #expect(Profile.Receipt.serialize(receipt).serialize(keys: .sorted) == form)
+            #expect(try Profile.Receipt.serialize(receipt).serialize(keys: .sorted) == form)
             #expect(try Profile.Receipt(jsonString: form) == receipt)
         }
     }

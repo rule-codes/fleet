@@ -10,7 +10,7 @@
         @Test func `a result without a commit is written with an empty one, and read back without`() throws {
             let result = Result(name: "optics", sha: nil, platform: "linux", state: .notrun, detail: "", tests: nil)
             let form = #"{"name":"optics","sha":"","platform":"linux","state":"notrun","detail":"","tests":null}"#
-            #expect(Result.serialize(result).serialize() == form)
+            #expect(try Result.serialize(result).serialize() == form)
             #expect(try Result(jsonString: form) == result)
         }
 

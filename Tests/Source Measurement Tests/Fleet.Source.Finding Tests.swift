@@ -22,7 +22,7 @@
             let severities: [(Diagnostic.Severity, Swift.String)] = [(.error, "error"), (.warning, "warning"), (.note, "note"), (.remark, "remark")]
             for (severity, name) in severities {
                 let (finding, form) = (Fixture.finding(severity: severity), Self.form(severity: name))
-                #expect(Fixture.form(finding) == form)
+                #expect(try Fixture.form(finding) == form)
                 #expect(try Finding(jsonString: form) == finding)
             }
         }
@@ -36,14 +36,14 @@
             ]
             for (repair, text) in repairs {
                 let (finding, form) = (Fixture.finding(repair: repair), Self.form(repair: text))
-                #expect(Fixture.form(finding) == form)
+                #expect(try Fixture.form(finding) == form)
                 #expect(try Finding(jsonString: form) == finding)
             }
         }
 
         @Test func `a finding without a path is written with a null`() throws {
             let (finding, form) = (Fixture.finding(path: nil), Self.form(path: "null"))
-            #expect(Fixture.form(finding) == form)
+            #expect(try Fixture.form(finding) == form)
             #expect(try Finding(jsonString: form) == finding)
         }
 

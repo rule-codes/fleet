@@ -12,7 +12,7 @@
         static let ruleForm = #"{"engine":"swiftlint","token":"line_length"}"#
         static let reasonForm = #"{"code":"stopped","detail":"no output"}"#
 
-        static func form<Value: JSON.Coded>(_ value: Value) -> Swift.String { Value.serialize(value).serialize() }
+        static func form<Value: JSON.Coded>(_ value: Value) throws(JSON.Error) -> Swift.String { try Value.serialize(value).serialize() }
 
         static func rule(_ token: Swift.String, of engine: Swift.String = "swiftlint") -> Fleet.Source.Check.ID {
             .init(engine: .init(engine), token: token)

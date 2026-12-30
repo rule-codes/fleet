@@ -36,6 +36,14 @@
             #expect(try Node.read(#"{"_kind": "func_decl", "generic_signature": {}}"#).demands.isEmpty)
         }
 
+        @Test func `a reference stands for the types the compiler names, and for none where it names none`() throws {
+            func stands(_ substitutions: Swift.String) throws -> [Swift.String: Swift.String] {
+                try Node.read("{\"_kind\": \"decl_ref\", \"substitutions\": {\(substitutions)}}").stands
+            }
+            #expect(try stands(#""substitutions": [{"generic_param": "$sxD", "replacement_type": "$sSiD"}, {"generic_param": "$sq_D"}]"#) == ["x": "$sSiD"])
+            #expect(try stands("").isEmpty)
+        }
+
         @Test func `a source file knows its path, and another node has none`() throws {
             #expect(try Node.read(#"{"_kind": "source_file", "filename": "Sources/a.swift"}"#).path == "Sources/a.swift")
             #expect(try Node.read(#"{"_kind": "brace_stmt"}"#).path == nil)

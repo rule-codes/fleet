@@ -900,11 +900,6 @@
                     public init() {}
                     public func rest() { _ = items[head...] }
                 }
-                public struct Late { private(set) var items: [Int]; private(set) var end = 0
-                    public init(_ a: [Int]) { items = a }
-                    public init(one n: Int) { self.init([n]); end = 2 }
-                    public func rest() { _ = items[end...] }
-                }
                 public struct Kept { private(set) var items: [Int]; private(set) var place = 0
                     public init(_ a: [Int]) { items = a }
                     public func rest() { _ = items[place...] }
@@ -912,7 +907,15 @@
                 """
             )
             #expect(split.findings == [])
-            #expect(split.undecided == ["index items[head...]", "index items[end...]"])
+            #expect(split.undecided == ["index items[head...]"])
+            let late = """
+                public struct Late { private(set) var items: [Int]; private(set) var end = 0
+                    public init(_ a: [Int]) { items = a }
+                    public init(one n: Int) { self.init([n]); end = 2 }
+                    public func rest() { _ = items[end...] }
+                }
+                """
+            #expect(try Main.split(late).undecided == ["index items[end...]"])
         }
 
         @Test func `a call below is judged by both ends of what it converts`() throws {
@@ -946,6 +949,119 @@
                     ["s.withUnsafeMutableBufferPointer(fill)", "the library checks the count the closure leaves"],
                 ]
             )
+        }
+
+        @Test func `a value a case binds is limited by its test, and by none of two`() throws {
+            let split = try Main.split(
+                """
+                public func one(_ n: Int) { switch n { case let x where x > 3: _ = x + 1; default: break } }
+                public func two(_ n: Int) { switch n { case let x where x > 3, let x where x < -3: _ = x + 2; default: break } }
+                """
+            )
+            #expect(split.findings == ["arithmetic x + 1"])
+            #expect(split.undecided == ["arithmetic x + 2"])
+        }
+
+        @Test func `a step along a collection is followed to its end and to its start, and no further`() throws {
+            let split = try Main.split(
+                """
+                public func forward<C: Collection>(_ c: C) { var i = c.startIndex; if i < c.endIndex { c.formIndex(after: &i); _ = c[i...]; _ = c[..<i]; _ = c[i] } }
+                public func back<C: BidirectionalCollection>(_ c: C) { var i = c.endIndex; if c.startIndex < i { c.formIndex(before: &i); _ = c[ i]; c.formIndex(before: &i) } }
+                public func slices<C: Collection>(_ c: C, _ i: C.Index, _ j: C.Index) { if i >= c.startIndex, i <= c.endIndex { _ = c[i...]; _ = c[..<i]; _ = c[...i]; if i <= j { _ = c[i..<j] } } }
+                public func made<C: RandomAccessCollection>(_ made: () -> C, _ i: C.Index) { let d = made(); _ = d[i] }
+                public func cut(_ a: inout [Int]) { if a.count > 3 { a.swapAt(0, 1) } }
+                public func sliced(_ a: inout ArraySlice<Int>) { if a.count > 3 { a.swapAt(1, 2) } }
+                public func part(_ a: inout [Int]) { if a.count > 3 { a[2...].swapAt(1, 3) } }
+                """
+            )
+            #expect(split.findings == [])
+            #expect(split.undecided == ["index c[i]", "index c.formIndex(before: &i)", "index c[...i]", "index c[i..<j]", "index d[i]", "index a.swapAt(1, 2)", "index a[2...].swapAt(1, 3)"])
+        }
+
+        @Test func `a count of the type's own moves with its bound, and one without a sign cannot fall`() throws {
+            let split = try Main.split(
+                """
+                public struct Tally { private var n: UInt = 0; public init() {}
+                    public mutating func up() { n += 1 }
+                    public mutating func down() { n -= 1 }
+                }
+                public struct Row { public let items: [Int]; private var n = 0; public init(_ a: [Int]) { items = a }
+                    public mutating func next() { if n < items.count { _ = items[n]; n += 1; _ = items[ n] } }
+                }
+                public func left(_ s: inout OutputSpan<UInt8>) { s.withUnsafeMutableBufferPointer { p, n in let m = n; n = 0; n = m } }
+                public func half(_ a: Int) { if a > -5, a < 10 { _ = UInt8(a * 2) + 237; _ = UInt8( a * 2) + 238 } }
+                """
+            )
+            #expect(split.findings == [])
+            #expect(split.undecided == ["arithmetic n -= 1", "index items[ n]", "conversion UInt8(a * 2)", "arithmetic UInt8( a * 2) + 238", "conversion UInt8( a * 2)"])
+        }
+
+        @Test func `a step of one is safe below a bound, whatever type steps, and only once`() throws {
+            let split = try Main.split(
+                """
+                extension BinaryInteger { public static var one: Self { 1 }; public static var two: Self { 2 } }
+                public func added<T: BinaryInteger>(_ a: T) { _ = a + .one; _ = a + .two }
+                public struct Slot { var raw: Int; public static func < (l: Slot, r: Slot) -> Bool { l.raw < r.raw }; public static var one: Slot { Slot(raw: 1) }
+                    public static func + (l: Slot, r: Slot) -> Slot { precondition(l.raw < 9); return l }
+                    public static func += (l: inout Slot, r: Slot) { precondition(l.raw < 9 ); l.raw &+= r.raw }
+                }
+                public func plus(_ s: Slot, _ end: Slot) { if s < end { _ = s + .one }; _ = s  + .one }
+                public func twice(_ s: Slot, _ end: Slot) { var t = s; if t < end { t += .one; t  += .one } }
+                """
+            )
+            #expect(split.findings == ["arithmetic a + .one"])
+            #expect(split.undecided == ["arithmetic a + .two", "precondition precondition(l.raw < 9)", "precondition precondition(l.raw < 9 )", "call s  + .one", "call t  += .one"])
+        }
+
+        @Test func `a call below is judged by what the caller tested of all it hands over`() throws {
+            let split = try Main.across(
+                """
+                public func up(_ a: Int) -> Int { a + 3 }
+                public func made(_ a: Int) -> UInt8 { UInt8(a &* 2) }
+                public func both(_ c: [Int], _ i: Int, _ k: Int) -> UInt8 { _ = c[i]; return UInt8(k * 2) }
+                public protocol Row { func at(_ i: Int) -> Int }
+                public struct Cup: Row { public init() {}; public func at(_ i: Int) -> Int { precondition(i % 2 == 0); return i } }
+                public struct Bowl: Row { public init() {}; public func at(_ i: Int) -> Int { i } }
+                extension Row { public func twice(_ i: Int) -> Int { at(i) } }
+                """,
+                """
+                public func chain(_ a: Int, _ b: Int) { if a < b, b < 100 { _ = up(a) }; if a < b, b <= .max - 2 { _ = up( a) } }
+                public func doubled() { _ = made(300) }
+                public func placed(_ c: [Int], _ i: Int) { if i >= 0, i < c.count { _ = both(c, i, 3) }; _ = both( c, i, 3) }
+                public func rows(_ i: Int) { _ = Cup().twice(i); _ = Bowl().twice(i) }
+                """
+            )
+            #expect(split.findings == ["both( c, i, 3)", "Cup().twice(i)"])
+            #expect(split.undecided == ["up( a)", "made(300)"])
+        }
+
+        @Test func `a number with a fraction can always be negated, and a whole one cannot`() throws {
+            let split = try Main.across(
+                """
+                public func turned<T: SignedNumeric>(_ a: inout T) { a.negate() }
+                """,
+                """
+                public func generic<T: BinaryFloatingPoint>(_ a: inout T) { turned(&a) }
+                public func double(_ d: inout Double) { turned(&d); d.negate() }
+                public func whole(_ i: inout Int) { turned(&i); i.negate() }
+                """
+            )
+            #expect(split.findings == [])
+            #expect(split.undecided == ["turned(&i)", "i.negate()"])
+        }
+
+        @Test func `a count says what is wrong with it, and is no longer the caller's own after it`() throws {
+            let listing = Fleet.Trap.Listing.of([
+                try Main.module(
+                    """
+                    public func f(_ n: Int) { _ = repeatElement({ 1 }, count: 3); _ = repeatElement(0, count: n); _ = n + 1 }
+                    public func g(_ n: Int) { if n >= 0 { withUnsafeTemporaryAllocation(of: UInt8.self, capacity: n) { _ in } } }
+                    """
+                )
+            ])
+            #expect(listing.places.map { [$0.code, $0.reason] } == [["repeatElement(0, count: n)", "a count may be negative"]])
+            #expect(listing.undecided.map(\.line) == [1, 2])
+            #expect(listing.undecided.map(\.reason) == ["the result may not fit", "the count may be more than memory holds"])
         }
 
         static func change(_ node: Fleet.Trap.Node, _ body: (Fleet.Trap.Node) -> Void) {

@@ -256,6 +256,7 @@
                 }
                 return nil
             }
+            if name == "negate", let base = receivers.first, Self.isFraction(base.type) { return nil }
             if name == "sleep", awaits(arguments, labels, facts) { return nil }
             guard Fleet.Trap.Standard.total.contains(name) else {
                 if !node.implicit { add(.unseen, node, "the standard library records no precondition") }
@@ -289,7 +290,7 @@
         }
 
         static func isFraction(_ type: Swift.String) -> Swift.Bool {
-            ["$sSdD", "$sSfD", "$ss7Float16VD", "$ss7Float80VD", "$s14CoreFoundation7CGFloatVD", "$s10Foundation7CGFloatVD"].contains(type)
+            ["Sd", "Sf", "s7Float16V", "s7Float80V", "14CoreFoundation7CGFloatV", "10Foundation7CGFloatV"].contains(Fleet.Trap.Handed.unmarked(type))
         }
 
         static func pair(
@@ -372,7 +373,7 @@
             if isFraction(operand) { return nil }
             let whole = Fleet.Trap.Interval.of(type: operand)
             let duration = operand.hasPrefix("$ss8DurationV")
-            let abstract = Self.generic(operand.hasSuffix("zD") ? "\(operand.dropLast(2))D" : operand)
+            let abstract = Self.generic(operand)
             guard whole != nil || duration || abstract else { return nil }
             if duration, node.type == "$sSdD" { return nil }
             if arguments.count == 1 {

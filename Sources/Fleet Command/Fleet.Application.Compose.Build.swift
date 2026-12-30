@@ -46,7 +46,7 @@
                 try await Self.blocking { () throws(Fleet::Fleet.Error) in
                     try composition.write(into: directory)
                 }
-                let resolution = try await swift(
+                let resolution = try await rerunning(
                     ["package", "resolve"],
                     in: directory,
                     log: "\(logs)/resolve-\(round).log"
@@ -133,7 +133,7 @@
                 let package = File.Directory(try Self.path("\(directory.path)/\(Fleet::Fleet.Composition.packages)/\(member.name)"))
                 for product in member.manifest.products {
                     guard case .library = product.kind else { continue }
-                    let run = try await swift(
+                    let run = try await rerunning(
                         ["build", "--enable-all-traits", "--product", "\(product.name)", "--scratch-path", "\(directory.path)/every-trait/\(member.name)"]
                             + configurationArguments + jobsArguments + tracing(build.runs + 1, in: directory),
                         in: package,
@@ -233,7 +233,7 @@
                 let member = suspect.member
                 let folder = "\(directory.path)/own/\(member.name)"
                 Fleet.Application.Sweep.remove(folder)
-                let alone = try await swift(
+                let alone = try await rerunning(
                     command + (defaults || !member.traited ? [] : ["--enable-all-traits"]),
                     in: try member.unpinned(at: folder),
                     log: "\(logs)/own-\(member.name).log",
@@ -258,7 +258,7 @@
             let run =
                 try await xcodebuild
                 ? self.xcode(in: directory, log: log)
-                : swift(
+                : rerunning(
                     ["build"] + part + configurationArguments + jobsArguments + weighing(in: directory) + tracing(build.runs + 1, in: directory),
                     in: directory,
                     log: log

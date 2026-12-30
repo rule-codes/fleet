@@ -499,7 +499,7 @@
         private func build(_ directory: Swift.String, named name: Swift.String, logs: Swift.String) async throws(Fleet::Fleet.Error) {
             let log = "\(logs)/\(name).log"
             let hasTraits = try await Fleet.Application.Fork.declares(directory)
-            let run = try await Fleet.Application.Compose().swift(
+            let run = try await Fleet.Application.Compose().rerunning(
                 ["build"] + (hasTraits ? Self.usual : []),
                 in: File.Directory(try Fleet.Application.Compose.path(directory)),
                 log: log,
@@ -517,7 +517,7 @@
             logs: Swift.String
         ) async throws(Fleet::Fleet.Error) -> [Compiler.Symbol.Graph] {
             let log = "\(logs)/\(name).log"
-            let run = try await Fleet.Application.Compose().swift(
+            let run = try await Fleet.Application.Compose().rerunning(
                 ["package"] + Self.dump,
                 in: File.Directory(try Fleet.Application.Compose.path(directory)),
                 log: log,

@@ -452,7 +452,7 @@
             while builds.count < Self.rounds {
                 let number = builds.count + 1
                 builds.append("\(log)-\(number).log")
-                let build = try await Fleet.Application.Compose().swift(["build", "--build-tests"] + options, in: directory, log: "\(log)-\(number).log")
+                let build = try await Fleet.Application.Compose().rerunning(["build", "--build-tests"] + options, in: directory, log: "\(log)-\(number).log")
                 Fleet.Application.Fork.tell(build.text)
                 switch Fleet::Fleet.Fork.Oracle.Round(output: build.text, status: build.status, roots: roots, tests: tests, number: number) {
                 case .compiled:

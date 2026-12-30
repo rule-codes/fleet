@@ -272,7 +272,7 @@
                 try fleet.package("alpha")
                 try await fleet.swift("[ -e again ] || { : > again; kill -SEGV $$; }")
                 let ended = try await fleet.stage.run("compose", "alpha", "--build")
-                #expect(ended.out.contains("the build tool crashed (\(Process.Status.signaled(signal: 11))"))
+                #expect(ended.out.contains("the build tool crashed with \(Process.Status.signaled(signal: 11))"))
                 #expect(try fleet.results == ["alpha green: it builds; its tests were not run"])
             }
 

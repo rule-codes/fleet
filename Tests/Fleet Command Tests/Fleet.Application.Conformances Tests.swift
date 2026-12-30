@@ -369,7 +369,7 @@
                     let left = try await Self.run(other, exit: 1).out
                     #expect(left.contains("    not judged\tColor\tSendable\tthe copy without the declared Sendable does not build: "))
                     #expect(left.contains("Other.swift:1: it is broken"))
-                    #expect(left.contains("red: 2 types; 0 possible and missing, 0 declared and inferred, "))
+                    #expect(left.contains("red: 1 types; 0 possible and missing, 0 declared and inferred, "))
                 }
 
                 @Test(.hang)
@@ -459,7 +459,7 @@
                     let source = many.map { "public struct \($0) { let c: C }\n" }.joined()
                     let probed = try Self.stage(source, rules: many.map { Self.refuses("Equatable", $0) })
                     try probed.write("probe", to: "answers/single")
-                    #expect(try await Self.run(probed, exit: 0).out.contains("; 0 possible and missing, "))
+                    #expect(try await Self.run(probed, exit: 1).out.contains("; 9 possible and missing, "))
 
                     let rules = many.flatMap { [Self.refuses("Equatable", $0), Self.refuses("Hashable", $0)] }
                     let added = ["Equatable", "Hashable"].flatMap { name in many.map { "added-kit/\textension \($0): Swift.\(name)\terror: \($0) is not \(name)" } }

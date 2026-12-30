@@ -498,6 +498,8 @@
             var facts = Facts()
             facts.reaches = ["v": .init(low: 0, high: 9, roots: ["a"]), "w": .init(low: 3, high: 3, roots: [])]
             #expect(Self.reading().mentions(Tree.pair(Tree.name("v"), "+", Tree.name("w")), facts) == ["v"])
+            facts.made["x"] = Tree.name("v")
+            #expect(Self.reading().mentions(Tree.name("x"), facts) == ["v", "x"])
         }
 
         @Test func `the most and the least of a type are one value each`() {
@@ -542,6 +544,38 @@
         @Test func `what the base of a subscript changes is changed`() {
             let base = Tree.call("f", Tree.array, usr: "s:1t1fSaySiGyF", [("", Tree.node("inout_expr", [("sub_expr", Tree.name("n"))]))])
             #expect(Self.reading().changed(Tree.element(base, Tree.name("i"))) == ["n"])
+        }
+
+        @Test func `the least number divided by minus one has no result, where the caller can give both and the number can be negative`() {
+            func roots(_ type: Swift.String) -> Swift.Set<Swift.String>? {
+                var facts = Self.open("a", "b")
+                facts.set("b", isNot: 0)
+                return Self.reading().overflow("/", Tree.name("a", type), Tree.name("b", type), Interval.of(type: type), facts)
+            }
+            #expect(roots(Tree.int) == ["a", "b"])
+            #expect(roots("$sSuD") == nil)
+        }
+
+        @Test func `a value differs from a number it cannot be, or was shown not to be`() {
+            var facts = Facts()
+            facts.ranges["a"] = .init(1, 9)
+            facts.set("b", isNot: 0)
+            func differs(_ name: Swift.String, _ value: Swift.Int128) -> Swift.Bool { Self.reading().differs(Tree.name(name), from: value, facts) }
+            #expect(differs("a", 0))
+            #expect(differs("a", 10))
+            #expect(!differs("a", 1))
+            #expect(!differs("a", 9))
+            #expect(differs("b", 0))
+            #expect(!differs("b", 1))
+        }
+
+        @Test func `the code of one letter is a number, and that of more letters or of another type is none`() {
+            func code(_ text: Swift.String, _ type: Swift.String = "$ss5UInt8VD") -> Interval? {
+                Reading.literal(Tree.call("init", type, [("ascii", Tree.node("string_literal_expr", "$ss7UnicodeO6ScalarVD", texts: ["value": text]))]))
+            }
+            #expect(code("a") == .exactly(97))
+            #expect(code("é") == nil)
+            #expect(code("a", Tree.int) == nil)
         }
 
         @Test func `a comparison of numbers holds as it is written, and one the tool does not know never does`() {

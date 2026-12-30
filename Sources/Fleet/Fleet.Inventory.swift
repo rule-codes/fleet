@@ -103,7 +103,7 @@ extension Fleet.Inventory {
 
     public func holders(of name: Swift.String) -> [Fleet.Repository.Slug] {
         let wanted = name.lowercased()
-        return rows.values.map(\.repository)
+        return rows.values.map({ $0.repository })
             .filter { $0.name.lowercased() == wanted }
             .sorted { $0.description < $1.description }
     }

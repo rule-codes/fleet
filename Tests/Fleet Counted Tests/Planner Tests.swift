@@ -20,6 +20,38 @@
         }
 
         @Test
+        func `a type with a known text is made from it, and a type outside the table as before`() {
+            let source = """
+                public enum Email {
+                    public struct Address {
+                        public init(_ bytes: [UInt8]) throws {}
+                        public init<S: StringProtocol>(_ string: S) throws {}
+                    }
+                }
+                public struct Domain {
+                    public init(labels: [String]) throws {}
+                    public init<S: StringProtocol>(_ string: S) throws {}
+                }
+                public struct Name {
+                    public init(_ bytes: [UInt8]) throws {}
+                    public init(_ string: String) throws {}
+                }
+                public enum Kit {
+                    public static func send(_ address: Email.Address) {}
+                    public static func find(_ domain: Domain) {}
+                    public static func call(_ name: Name) {}
+                }
+                """
+            #expect(
+                Self.told(source).filter { $0.hasPrefix("Kit.") } == [
+                    #"Kit.send(_:) makes no allocation => Kit.send(‹try! Email.Address("a@example.com")›)"#,
+                    #"Kit.find(_:) makes no allocation => Kit.find(‹try! Domain("example.com")›)"#,
+                    #"Kit.call(_:) makes no allocation => Kit.call(‹try! Name(‹[1, 2, 3]›)›)"#,
+                ]
+            )
+        }
+
+        @Test
         func `an interface is answered with an empty object before the factory the package has for it`() {
             let source = """
                 public enum HTTP { public protocol Interface {} }

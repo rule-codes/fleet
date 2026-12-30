@@ -109,6 +109,11 @@
 
         static let lengths: [Swift.Int] = [32, 64]
 
+        static let texts: [Swift.String: Swift.String] = [
+            "Email.Address": "a@example.com", "IETF.RFC.6531.Mailbox": "a@example.com",
+            "IETF.RFC.3339.FullDate": "2026-01-01", "Domain": "example.com",
+        ]
+
         static let empty = "Counted_Sequence"
 
         static let sequence = Candidate(

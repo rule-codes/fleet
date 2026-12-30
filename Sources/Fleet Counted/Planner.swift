@@ -1676,14 +1676,15 @@
                 binding.types[parameter] = argument
                 binding.associated[parameter] = conformance(of: argument)?.associated ?? [:]
             }
-            let fitting = types.shared.ordered([full].compactMap { sources[$0] }.flatMap(\.self)).filter { declaration in
+            let owned = types.shared.ordered([full].compactMap { sources[$0] }.flatMap(\.self)).filter { declaration in
                 guard let owner = declaration.owner, types.canonical(Planner.key(of: owner)) == full, !declaration.isAsync,
-                    !declaration.failable, declaration.unpacked || declaration.refusal == nil && Planner.isBound(declaration),
+                    !declaration.failable,
                     !declaration.parameters.contains(where: { ["IntegerLiteralType", "FloatLiteralType"].contains($0.type) })
                 else { return false }
                 return Planner.fits(owner, parameters: parameters, binding: binding)
                     && holds(declaration.requirements.flatMap { resolved($0, from: full) }, binding: binding)
             }
+            let fitting = owned.filter { $0.unpacked || $0.refusal == nil && Planner.isBound($0) }
             let usable = fitting.filter { !$0.throwing }
             let ordered =
                 usable.filter { ($0.kind == .enumCase && $0.parameters.isEmpty) || ($0.kind == .staticProperty && $0.result.map { own(Planner.key(of: $0)) == full } == true) }
@@ -1711,9 +1712,33 @@
             }
             guard parameters.isEmpty, let literal = literal(of: full) else {
                 return lent(of: full, as: normalized, written: written, depth: depth)
+                    ?? texted(owned, of: full, as: normalized, written: written)
                     ?? forced(fitting.filter { $0.throwing && $0.kind == .initializer }, of: full, as: normalized, written: written, binding: binding, depth: depth)
             }
             return made(normalized, type: written, expression: literal, uses: [])
+        }
+
+        mutating func texted(
+            _ declarations: [Fleet.Counted.Declaration],
+            of full: Swift.String,
+            as normalized: Swift.String,
+            written: Swift.String
+        ) -> Swift.String? {
+            guard let text = Fleet.Counted.Standard.texts[full.filter { $0 != "`" }] else { return nil }
+            let taking = declarations.partitioned(first: { $0.condition == nil }).first { declaration in
+                guard declaration.throwing, declaration.kind == .initializer, declaration.refusal == nil,
+                    declaration.parameters.count == 1, let parameter = declaration.parameters.first, parameter.label == nil
+                else { return false }
+                let type = Fleet.Counted.unqualified(parameter.type)
+                let isRequired = declaration.requirements.contains { requirement in
+                    requirement.subject == type && requirement.protocols.map(Fleet.Counted.unqualified).contains("StringProtocol")
+                }
+                return declaration.generics.allSatisfy { $0 == type && isRequired }
+                    && (type == "String" || type == "some StringProtocol" || isRequired)
+            }
+            guard let taking else { return nil }
+            if let module = taking.module { imports.insert(module) }
+            return made(normalized, type: written, expression: "try! \(written)(\"\(text)\")", uses: [])
         }
 
         mutating func forced(

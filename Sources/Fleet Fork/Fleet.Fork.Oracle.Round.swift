@@ -60,20 +60,18 @@
                 } else if status == .exited(code: 0) {
                     .compiled
                 } else {
-                    .stopped(first ?? Self.unexplained(status, lines))
+                    .stopped(first ?? Self.unexplained(status, output))
                 }
         }
 
-        private static func unexplained(_ status: Process.Status, _ lines: [Swift.Substring]) -> Swift.String {
+        private static func unexplained(_ status: Process.Status, _ output: Swift.String) -> Swift.String {
             let end =
                 switch status {
                 case .exited(let code): "exit status \(code)"
                 case .signaled(let signal): "killed by signal \(signal)"
                 case .stopped(let signal): "stopped by signal \(signal)"
                 }
-            let last = lines.filter { !$0.allSatisfy(\.isWhitespace) }.suffix(15)
-            let quoted = last.isEmpty ? "it wrote nothing" : "its output ends:\n" + last.joined(separator: "\n")
-            return "the build failed (\(end)) and its output names no error; \(quoted)"
+            return "the build failed (\(end)) and its output names no error; \(Fleet::Fleet.Composition.Log.quoted(output))"
         }
 
         private static func root(

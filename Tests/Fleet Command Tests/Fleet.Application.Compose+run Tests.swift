@@ -266,10 +266,28 @@
                 #expect(crashes.first.map { Swift.String($0["detail"]).hasPrefix("the compiler crashed on alpha/Sources/Alpha/Alpha.swift: ") } == true)
             }
 
+            @Test
+            func `a build tool that crashes is run again, and the run that ends gives the verdict`() async throws {
+                let fleet = try Repositories.made()
+                try fleet.package("alpha")
+                try await fleet.swift("[ -e again ] || { : > again; kill -SEGV $$; }")
+                let ended = try await fleet.stage.run("compose", "alpha", "--build")
+                #expect(ended.out.contains("the build tool crashed (\(Process.Status.signaled(signal: 11))"))
+                #expect(try fleet.results == ["alpha green: it builds; its tests were not run"])
+            }
+
             @Test(arguments: [
+                (
+                    "echo 'last words'; kill -SEGV $$",
+                    "the build failed without an error in a repository's files: \(Process.Status.signaled(signal: 11)); its output ends:\nlast words"
+                ),
                 ("kill -9 $$", "the build was killed (round 1); it may have run out of memory"),
                 ("echo 'error: no space left'; exit 1", "the build failed without an error in a repository's files: error: no space left"),
-                ("exit 3", "the build failed without an error in a repository's files: exited(3)"),
+                ("exit 3", "the build failed without an error in a repository's files: \(Process.Status.exited(code: 3)); it wrote nothing"),
+                (
+                    "echo 'first line'; echo 'last words'; exit 3",
+                    "the build failed without an error in a repository's files: \(Process.Status.exited(code: 3)); its output ends:\nfirst line\nlast words"
+                ),
             ])
             func `a build that fails in no repository gives none a verdict`(build: Swift.String, detail: Swift.String) async throws {
                 let fleet = try Repositories.made()
@@ -277,8 +295,7 @@
                 try fleet.package("beta")
                 try await fleet.swift(build)
                 _ = try await fleet.stage.run("compose", "alpha", "beta", "--build", exit: 1)
-                let expected = detail.hasSuffix("exited(3)") ? "the build failed without an error in a repository's files: \(Process.Status.exited(code: 3))" : detail
-                #expect(try fleet.results == ["alpha notrun: \(expected)", "beta notrun: \(expected)"])
+                #expect(try fleet.results == ["alpha notrun: \(detail)", "beta notrun: \(detail)"])
             }
 
             @Test(arguments: ["resolve", "build"])
@@ -382,7 +399,7 @@
                 _ = try await fleet.stage.run("compose", "alpha", "--build", exit: 1)
                 #expect(try fleet.results == ["alpha notrun: the package did not resolve: error: no network"])
                 _ = try await fleet.stage.run("compose", "alpha", "--build", exit: 1)
-                #expect(try fleet.results == ["alpha notrun: the package did not resolve: \(Process.Status.exited(code: 4))"])
+                #expect(try fleet.results == ["alpha notrun: the package did not resolve: \(Process.Status.exited(code: 4)); it wrote nothing"])
                 #expect(try fleet.builds.isEmpty)
             }
 

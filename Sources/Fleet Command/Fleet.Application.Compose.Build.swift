@@ -56,13 +56,9 @@
                     if try await own(["package", "resolve"], failing: resolution.text, of: composition, into: &build, in: directory, logs: logs) { continue }
                     if build.refuse(in: resolution.text, among: composition.members) { continue }
                     if build.part(in: resolution.text, among: composition.members) { continue }
-                    let first = Self.first(error: resolution.text)
+                    let cause = Self.cause(of: resolution.text, ended: resolution.status)
                     for member in composition.members {
-                        build.say(
-                            member.name,
-                            .notrun,
-                            "the package did not resolve: \(first ?? "\(resolution.status)")"
-                        )
+                        build.say(member.name, .notrun, "the package did not resolve: \(cause)")
                     }
                     return build
                 }
@@ -91,7 +87,7 @@
                         if whole.status == .signaled(signal: 9) {
                             "the build was killed (round \(round)); it may have run out of memory"
                         } else {
-                            "the build failed without an error in a repository's files: \(Self.first(error: whole.text) ?? "\(whole.status)")"
+                            "the build failed without an error in a repository's files: \(Self.cause(of: whole.text, ended: whole.status))"
                         }
                     for member in composition.members { build.say(member.name, .notrun, reason) }
                     return build
@@ -391,6 +387,10 @@
                 if File(file).stat.isFile { texts.append(try Fleet::Fleet.Composition.text(at: file)) }
             }
             return texts
+        }
+
+        static func cause(of text: Swift.String, ended status: Process.Status) -> Swift.String {
+            first(error: text) ?? "\(status); \(Fleet::Fleet.Composition.Log.quoted(text))"
         }
 
         static func first(error text: Swift.String) -> Swift.String? {

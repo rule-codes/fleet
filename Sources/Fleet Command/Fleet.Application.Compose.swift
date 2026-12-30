@@ -865,15 +865,34 @@
             #else
                 let prefix = [Package.Manager.launcher, "swift"]
             #endif
-            return try await run(
-                prefix + arguments,
-                shown: "swift \(arguments.joined(separator: " "))",
-                in: directory,
-                log: log,
-                timeout: timeout,
-                silence: silence,
-                watching: watching
-            )
+            var crashes = 0
+            while true {
+                let ended = try await run(
+                    prefix + arguments,
+                    shown: "swift \(arguments.joined(separator: " "))",
+                    in: directory,
+                    log: log,
+                    timeout: timeout,
+                    silence: silence,
+                    watching: watching
+                )
+                guard arguments.first == "build" || arguments.first == "package", crashes < Self.reruns, Self.crashed(ended.status)
+                else { return ended }
+                crashes += 1
+                try Self.write("\(ended.text)\n\(ended.status)\n", at: "\(log).crashed-\(crashes)")
+                print("the build tool crashed (\(ended.status), rule-codes/toolchain-issues#129); it runs once more, see \(log).crashed-\(crashes)")
+            }
+        }
+
+        static let reruns = 2
+
+        static func crashed(_ status: Process.Status) -> Swift.Bool {
+            let faults: Swift.Set<Swift.Int32> = [4, 5, 6, 7, 8, 11]
+            return switch status {
+            case .signaled(let signal): faults.contains(signal)
+            case .exited(let code): faults.contains { code == 128 + $0 }
+            case .stopped: false
+            }
         }
 
         func run(

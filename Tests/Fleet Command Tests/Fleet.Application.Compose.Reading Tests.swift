@@ -71,7 +71,8 @@
             #expect(
                 results.map { "\($0.name) \($0.state.rawValue)" } == [
                     "first green", "second green", "third notrun",
-                ]
+                ],
+                "\(results.map { "\($0.name): \($0.detail)" }.joined(separator: "\n"))"
             )
             #expect(results.last?.detail == "it takes a repository this runner cannot read")
 

@@ -179,5 +179,18 @@
             #expect(broken(.init(traits: ["A", "B"], enabled: ["A", "B"]), .init(traits: ["A", "B"], enabled: ["A"])) == "its trait B is no longer on by default")
             #expect(broken(.init(traits: ["A"], enabled: ["A"]), .init(traits: ["A", "B"], enabled: ["A", "B"])) == nil)
         }
+
+        @Test
+        func `a product that is removed or renamed while its target stays is a break, and a new one is none`() {
+            func manifest(_ products: Swift.String) -> Fleet::Fleet.Readme.Manifest {
+                .init("let package = Package(name: \"kit\", products: [\(products)], targets: [.target(name: \"A\"), .executableTarget(name: \"t\")])")
+            }
+            let kit = manifest(".library(name: \"Kit\", targets: [\"A\"]), .executable(name: \"tool\", targets: [\"t\"])")
+            let removed = manifest(".library(name: \"Kit\", targets: [\"A\"])")
+            let renamed = manifest(".library(name: \"Kit Core\", targets: [\"A\"]), .executable(name: \"tool\", targets: [\"t\"])")
+            #expect(Next.broken(kit, removed) == "it has no product tool any more")
+            #expect(Next.broken(kit, renamed) == "it has no product Kit any more")
+            #expect(Next.broken(removed, kit) == nil)
+        }
     }
 #endif

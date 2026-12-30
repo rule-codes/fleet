@@ -40,6 +40,7 @@
                 guard label == property.name, name == property.name else { return false }
                 guard !property.defaults || parameter.defaultValue != nil else { return false }
                 if let type = property.type, parameter.ellipsis != nil || Self.spelling(type) != Self.spelling(parameter.type) { return false }
+                if let type = property.type, !Self.isFunction(type), !Self.escaping(in: parameter.type).isEmpty { return false }
                 if access == .public, let value = parameter.defaultValue?.value, Self.names(value) { return false }
             }
             return access == written(properties)
@@ -96,9 +97,20 @@
             return properties
         }
 
+        private static func escaping(in type: TypeSyntax) -> [AttributeSyntax] {
+            Lint.Syntax.collect(AttributeSyntax.self, in: type, where: { $0.attributeName.trimmedDescription == "escaping" })
+        }
+
+        private static func isFunction(_ type: TypeSyntax) -> Swift::Bool {
+            if let attributed = type.as(AttributedTypeSyntax.self) { return isFunction(attributed.baseType) }
+            if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1, let only = tuple.elements.first, only.firstName == nil {
+                return isFunction(only.type)
+            }
+            return type.is(FunctionTypeSyntax.self)
+        }
+
         private static func spelling(_ type: TypeSyntax) -> Swift::String {
-            let escaping = Lint.Syntax.collect(AttributeSyntax.self, in: type, where: { $0.attributeName.trimmedDescription == "escaping" })
-                .flatMap { $0.tokens(viewMode: .sourceAccurate).map(\.id) }
+            let escaping = escaping(in: type).flatMap { $0.tokens(viewMode: .sourceAccurate).map(\.id) }
             return type.tokens(viewMode: .sourceAccurate).filter { !escaping.contains($0.id) }.map(\.text).joined()
         }
 

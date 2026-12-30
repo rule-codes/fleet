@@ -1,22 +1,16 @@
 #if Command
     package import JSON
     internal import Fleet
+    import Product_Macro
 
     extension Fleet.Sweep {
+        @Memberwise
         package struct Alarm: Swift.Sendable, Swift.Equatable {
             package let check: Swift.String
             package let run: Swift.String
             package let now: Swift.String
-            package let machine: Swift.Bool
-            package let red: Swift.Bool
-
-            package init(check: Swift.String, run: Swift.String, now: Swift.String, machine: Swift.Bool = false, red: Swift.Bool = false) {
-                self.check = check
-                self.run = run
-                self.now = now
-                self.machine = machine
-                self.red = red
-            }
+            @Default(false) package let machine: Swift.Bool
+            @Default(false) package let red: Swift.Bool
         }
     }
 

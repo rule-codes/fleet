@@ -1,28 +1,16 @@
 #if Command
     import Git
     import Fleet
+    import Product_Macro
 
     extension Fleet.Application.Sweep {
+        @Memberwise
         struct Head: Sendable, Equatable {
             let sha: Swift.String
-            let owner: Swift.String
-            let former: [Swift.String]
-            let isUnreadable: Swift.Bool
-            let main: Swift.String?
-
-            init(
-                sha: Swift.String,
-                owner: Swift.String = Fleet.organization,
-                former: [Swift.String] = [],
-                isUnreadable: Swift.Bool = false,
-                main: Swift.String? = nil
-            ) {
-                self.sha = sha
-                self.owner = owner
-                self.former = former
-                self.isUnreadable = isUnreadable
-                self.main = main
-            }
+            @Default(Fleet.organization) let owner: Swift.String
+            @Default([]) let former: [Swift.String]
+            @Default(false) let isUnreadable: Swift.Bool
+            @Default(nil) let main: Swift.String?
         }
     }
 

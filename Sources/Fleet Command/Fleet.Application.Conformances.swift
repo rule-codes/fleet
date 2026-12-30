@@ -4,6 +4,7 @@
     import File_System
     import Git
     import JSON
+    import Product_Macro
     import Process
     import Process_Current
     package import Fleet
@@ -13,26 +14,13 @@
     import Fleet_Reason
 
     extension Fleet.Application {
+        @Memberwise
         package struct Conformances: Sendable, Command::Command.`Protocol` {
-            package var build: Swift.String
-            package var json: Swift.Bool
-            package var write: Swift.Bool
-            package var reasons: Swift.String
-            package var files: [Swift.String]
-
-            package init(
-                build: Swift.String = ".build",
-                json: Swift.Bool = false,
-                write: Swift.Bool = false,
-                reasons: Swift.String = Fleet::Fleet.Reason.file,
-                files: [Swift.String] = []
-            ) {
-                self.build = build
-                self.reasons = reasons
-                self.json = json
-                self.write = write
-                self.files = files
-            }
+            package var build: Swift.String = ".build"
+            package var json: Swift.Bool = false
+            package var write: Swift.Bool = false
+            package var reasons: Swift.String = Fleet::Fleet.Reason.file
+            package var files: [Swift.String] = []
         }
     }
 

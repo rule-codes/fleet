@@ -29,7 +29,8 @@
                         + "it stands, or, in a file with `@Table` or `@Selection`, copied by name from one value; shorter runs, converted "
                         + "values, a row of the file with a column that the value lacks, with its way back, and an initializer with "
                         + "another label, parameter, parameter type, attribute, default or access level are passed over, as is a public "
-                        + "one with a default that names a member in a call (`.init(font: .times)`), and a fork",
+                        + "one with a default that names a member in a call (`.init(font: .times)`), an initializer with an escaping closure whose "
+                        + "type is a name, which the macro cannot write, and a fork",
                     repair: .cheap
                 ),
                 examples: [
@@ -87,6 +88,11 @@
                         "with a closure that escapes",
                         at: "Sources/Idiom Core/Escaping.swift",
                         "struct S { let a: Int; let b: Int; let c: Int; let d: Int; let e: () -> Int; init(a: Int, b: Int, c: Int, d: Int, e: @escaping () -> Int) { self.a = a; self.b = b; self.c = c; self.d = d; self.e = e } }"
+                    ),
+                    .passes(
+                        "with an escaping closure behind a name",
+                        at: "Sources/Idiom Core/Alias.swift",
+                        "struct S { typealias F = () -> Int; let a: Int; let b: Int; let c: Int; let d: Int; let e: F; init(a: Int, b: Int, c: Int, d: Int, e: @escaping F) { self.a = a; self.b = b; self.c = c; self.d = d; self.e = e } }"
                     ),
                     .passes(
                         "of a public initializer with a member named in a default's call",

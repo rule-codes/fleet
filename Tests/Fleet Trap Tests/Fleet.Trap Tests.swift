@@ -2077,6 +2077,94 @@
             )
         }
 
+        @Test func `arithmetic of a generic floating-point type is no place, and of any other number is`() throws {
+            let places = try Self.places(
+                """
+                public protocol Real: BinaryFloatingPoint {}
+                public struct Ball<Scalar: FloatingPoint> {
+                    var r: Scalar
+                    public func grown(_ x: Scalar) -> Scalar { var y = 1 - x; y += 2 * r; y.negate(); return -y / 3 }
+                    public var twice: Scalar { 2 * r }
+                }
+                public func real<T: Real>(_ t: T) -> T { [t].map { 1 - $0 }[0] }
+                public func number<T: Numeric>(_ t: T) -> T { 1 - t }
+                public func signed<T: SignedInteger & FixedWidthInteger, F: FloatingPoint>(_ t: T, _ f: F) -> T { _ = 1 - f; return 2 * t }
+                public func whole<F: BinaryFloatingPoint>(_ f: F) -> Int { Int(f) }
+                """
+            )
+            #expect(places == ["index [t].map { 1 - $0 }[0]", "arithmetic 1 - t", "arithmetic 2 * t", "conversion Int(f)"])
+        }
+
+        @Test func `a call that can stop only for whole numbers is no place where the caller's number is floating-point`() throws {
+            let split = try Self.across(
+                """
+                public struct Pair<Name, Scalar> {
+                    public var a: Scalar
+                    public init(_ a: Scalar) { self.a = a }
+                }
+                extension Pair where Scalar: Numeric {
+                    public func dot(_ other: Self) -> Scalar { part(other) + a }
+                    func part(_ other: Self) -> Scalar { a * other.a }
+                    public static func + (lhs: Self, rhs: Self) -> Self { Self(lhs.a + rhs.a) }
+                    public var double: Scalar { a + a }
+                    public func at(_ i: Int) -> Scalar { [a + a][i] }
+                }
+                public func mixed<S: Numeric, T: Numeric>(_ s: S, _ t: T) -> S { _ = t * t; return s * s }
+                """,
+                """
+                public struct Plane<Scalar: FloatingPoint> {
+                    public var n: Pair<Int, Scalar>
+                    public func f(_ v: Pair<Int, Scalar>) { _ = n.dot(v); _ = n + v; _ = v.double }
+                    public func g(_ v: Pair<Int, Scalar>, _ i: Int) { _ = v.at(i) }
+                }
+                public protocol Grid { associatedtype Component; var pair: Pair<Int, Component> { get } }
+                extension Grid where Component: FloatingPoint { public func turn() { _ = pair.dot(pair); _ = 1 - pair.a } }
+                extension Grid where Component: Numeric { public func area() { _ = pair.dot(pair) } }
+                public func h(_ v: Pair<Int, Double>) { _ = v.dot(v) }
+                public func whole<T: Numeric>(_ v: Pair<Int, T>) { _ = v.dot(v) }
+                public func count(_ v: Pair<Double, Int>) { _ = v.dot(v) }
+                public func both<Scalar: FloatingPoint, T: Numeric>(_ s: () -> Scalar, _ t: () -> T) { _ = mixed(s(), s()); _ = mixed(s(), t()); _ = mixed(t(), s()) }
+                """
+            )
+            #expect((split.findings + split.undecided).sorted() == ["mixed(s(), t())", "mixed(t(), s())", "pair.dot(pair)", "v.at(i)", "v.dot(v)", "v.dot(v)"])
+        }
+
+        @Test func `an index of one fixed array lies in another of the same size, and not in one of another size or after a change`() throws {
+            let places = try Self.places(
+                """
+                public struct Vector<let N: Int, Scalar> {
+                    var parts: InlineArray<N, Scalar>
+                    public func zip(_ other: Self) where Scalar: BitwiseCopyable {
+                        for i in parts.indices { _ = other.parts[i] }
+                        for i in 0..<N { _ = parts[i] }
+                        _ = InlineArray<N, Scalar> { other.parts[$0] }
+                    }
+                    public func times<let M: Int>(_ a: InlineArray<M, Int>, _ b: InlineArray<M, Int>) -> InlineArray<M, Int> {
+                        for i in parts.indices { _ = a[i] }
+                        return InlineArray { a[$0] &* b[$0] }
+                    }
+                }
+                public func same<let N: Int, let M: Int>(_ a: InlineArray<N, Int>, _ b: InlineArray<N, Bool>, _ c: InlineArray<M, Int>, _ d: [Int], _ n: Int) {
+                    for i in a.indices {
+                        _ = b[i]
+                        _ = c[i]
+                        _ = d[i]
+                    }
+                    if a.indices.contains(n) { _ = b[n] }
+                    for i in a.indices {
+                        var j = i
+                        j += 1
+                        _ = b[j]
+                    }
+                    for k in -1..<N { _ = a[k] }
+                    for m in 0...N { _ = a[m] }
+                    let _: InlineArray<M, Int> = .init { a[$0] }
+                }
+                """
+            )
+            #expect(places == ["index a[i]", "index c[i]", "index d[i]", "index b[j]", "index a[k]", "index a[m]", "index a[$0]"])
+        }
+
         @Test func `code a macro writes is no place at a position of the file, and the argument it was given is`() throws {
             let source = "import Testing\npublic func f(_ a: [Int]) {\n    #expect(a[0] == 1)\n}"
             #expect(try Self.places(source) == ["index a[0]"])

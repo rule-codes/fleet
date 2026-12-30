@@ -47,7 +47,7 @@
             }
             call.needs = needs(callees, arguments, receiver, facts, stores: stores)
             call.entry = callees.count == 1 ? entry(callees[0], arguments, receiver, facts) : nil
-            if capturing, !stores, callees.count == 1, call.needs != [], index.bodied.contains(callees[0]) { call.values = values(callees[0], arguments, receiver, facts) }
+            if capturing, !stores, callees.count == 1, call.needs != [], index.bodied.contains(callees[0]) { call.values = values(callees[0], named(node), arguments, receiver, facts) }
             call.idle = arguments.allSatisfy { ["default_argument_expr", "type_expr", "dot_self_expr"].contains($0.kind) } && receiver.map { $0.kind == "type_expr" } ?? true
             call.handed = handsOn(arguments, receiver, facts)
             return call

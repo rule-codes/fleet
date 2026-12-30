@@ -9,6 +9,7 @@
             let hidden: Swift.Bool
             let state: Swift.Set<Relation>
             let own: Swift.String?
+            let fractions: Swift.Set<Swift.String>
         }
     }
 

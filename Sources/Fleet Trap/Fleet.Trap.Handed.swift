@@ -11,6 +11,14 @@
     }
 
     extension Fleet.Trap.Handed {
+        static var fraction: Swift.String { "qd_999_" }
+
+        func standing(for fractions: Swift.Set<Swift.String>) -> Self {
+            var handed = self
+            for name in fractions where handed.types[name].map({ Fleet.Trap.Reading.generic("$s\($0)") }) ?? true { handed.types[name] = Self.fraction }
+            return handed
+        }
+
         static func unmarked(_ type: Swift.String) -> Swift.String {
             var name = type.hasPrefix("$s") ? type.dropFirst(2) : type[...]
             while let last = name.last, last == "D" || last == "z" { name = name.dropLast() }

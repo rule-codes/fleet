@@ -12,6 +12,8 @@
             _ facts: inout Fleet.Trap.Facts
         ) {
             guard Fleet.Trap.Standard.demands(usr, name, labels) else { return }
+            let operands = name == "negate" ? [receiver].compactMap(\.self) : Fleet.Trap.Standard.arithmetic.contains(name) ? arguments : []
+            if let operand = operands.first, isFraction(operand.type) { return }
             let on = name != "init" && !node.implicit && handsOn(arguments, receiver, facts)
             let after = labels == ["after"] ? arguments.first.flatMap { key($0, facts) } : nil
             if let receiver, let end = key(receiver, facts).map({ "\($0).endIndex" }), let after, facts.isBelow(after, end) {

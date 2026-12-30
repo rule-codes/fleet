@@ -10,6 +10,7 @@
             var unowned: Swift.Set<Swift.String> = []
             var local: Swift.Set<Swift.String> = []
             var parameters: Swift.Set<Swift.String> = []
+            var fractions: Swift.Set<Swift.String> = [Fleet.Trap.Handed.fraction]
             var once = false
             var caught = false
             var making = false
@@ -144,6 +145,9 @@
                 guard counts(node, facts) else { return nil }
                 return summary(of: node, facts).flatMap { found in found.summary.key.flatMap { Fleet.Trap.Summary.renamed($0, found.name) } }
                     .map(facts.resolved)
+
+            case "type_value_expr":
+                return plain ? nil : node.texts["param_type"].map { "#\(Fleet.Trap.Handed.unmarked($0)).count" }
 
             case "integer_literal_expr":
                 return Self.literal(node).map { "\($0.low)" }

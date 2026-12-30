@@ -2,8 +2,15 @@
     internal import Fleet
 
     extension Fleet.Trap.Reading {
+        func isFraction(_ type: Swift.String) -> Swift.Bool {
+            Self.isFraction(type) || type.hasPrefix("$s") && fractions.contains(Fleet.Trap.Handed.unmarked(type))
+        }
+
+        func named(_ node: Fleet.Trap.Node) -> Fleet.Trap.Node? { Self.callee(node)?["decl"] ?? node["decl"] }
+
         func values(
             _ usr: Swift.String,
+            _ named: Fleet.Trap.Node?,
             _ arguments: [Fleet.Trap.Node],
             _ receiver: Fleet.Trap.Node?,
             _ facts: Fleet.Trap.Facts
@@ -19,6 +26,11 @@
                 handed.types[name] = given
             }
             for name in apart { handed.types[name] = nil }
+            if let named, named.texts["decl_usr"] == usr {
+                for (name, type) in named.stands where isFraction(type) {
+                    handed.types[name] = Self.isFraction(type) ? Fleet.Trap.Handed.unmarked(type) : Fleet.Trap.Handed.fraction
+                }
+            }
             handed.receiver = receiver.flatMap { $0.kind == "type_expr" ? nil : Fleet.Trap.Handed.unmarked($0.type) }
             return handed
         }

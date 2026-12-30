@@ -59,7 +59,7 @@
                     release build are printed as not tried in debug. Each break that no test notices is printed as unnoticed, \
                     with its file, line and change. Not broken are default arguments, macros, code inside a closure's \
                     return, a value whose type has no plain default, assert (a release build has none), reserveCapacity with the values that only feed it, a condition that decides nothing else and a \
-                    reserve function of the package that does nothing else (they change only the speed), a value that is read only for the debugDescription of an error, also through a private function that puts it there, the text an error writes in \
+                    reserve function of the package that does nothing else (they change only the speed), a call of CPU.Secret.mark or CPU.Secret.release that stands alone, which only tells rule codes secrets what is secret, a value that is read only for the debugDescription of an error, also through a private function that puts it there, the text an error writes in \
                     write(to:) as TextOutputStreamable and what only that text or its description reads, a bound in a \
                     precondition whose next condition reads an array or a span one past its end and traps, and an underestimatedCount that would become 0, which is a right estimate of any \
                     sequence.

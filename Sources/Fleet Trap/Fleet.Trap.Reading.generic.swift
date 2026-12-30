@@ -51,6 +51,14 @@
                         span(range, given[0], &inside)
                         spanned = [given[0]]
                     }
+                    if name == "init", usr.hasPrefix("s:s11InlineArrayV"), arguments.count == 1, given.count == 1, let size = Self.fixed(node.type),
+                        bare["params"]?.all("params").first?.texts["interface_type"] == "$sSiD"
+                    {
+                        inside.forget([given[0]], fresh: true)
+                        inside.ranges[given[0]] = .count
+                        inside.set(given[0], below: size)
+                        spanned = [given[0]]
+                    }
                     if name == "map" || name == "flatMap", Fleet.Trap.Standard.declares(usr), given.count == 1, let whole = receivers.first, whole.type.hasSuffix("SgD"),
                         let same = key(whole, facts), !changing.contains(same)
                     {
@@ -361,6 +369,7 @@
         ) -> Fleet.Trap.Interval? {
             guard let first = arguments.first else { return nil }
             let operand = first.type
+            if isFraction(operand) { return nil }
             let whole = Fleet.Trap.Interval.of(type: operand)
             let duration = operand.hasPrefix("$ss8DurationV")
             let abstract = Self.generic(operand.hasSuffix("zD") ? "\(operand.dropLast(2))D" : operand)

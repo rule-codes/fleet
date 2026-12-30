@@ -39,6 +39,19 @@
             #expect(Self.small(text) == ["`try b()` deleted", "`try await c()` deleted", "`d?.e()` deleted", "`h[0]()` deleted"])
         }
 
+        @Test func `a mark of a secret is not deleted, for it changes no result, and a call beside it is`() {
+            let text = """
+                func a() {
+                    CPU.Secret.mark(b.span.bytes)
+                    CPU.Secret.release(c.span.bytes)
+                    CPU.Secret.wipe(&b)
+                    Secret.mark(b)
+                    d.mark(b)
+                }
+                """
+            #expect(Self.small(text) == ["`CPU.Secret.wipe(&b)` deleted", "`Secret.mark(b)` deleted", "`d.mark(b)` deleted"])
+        }
+
         @Test func `a call whose value is the value of a closure, a branch or a property stays`() {
             let text = """
                 func a(_ b: Int) -> Side {

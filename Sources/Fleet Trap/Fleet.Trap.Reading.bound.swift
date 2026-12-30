@@ -329,6 +329,7 @@
                     inside.ranges[name] = .count
                     inside.set(name, below: "\(collection).count")
                     inside.set(name, below: "\(collection).endIndex")
+                    if let size = Self.fixed(base.type) { inside.set(name, below: size) }
                     raise("\(collection).count", to: 1, &inside)
                 } else if let element = Fleet.Trap.Interval.of(type: pattern.type) {
                     inside.ranges[name] = element

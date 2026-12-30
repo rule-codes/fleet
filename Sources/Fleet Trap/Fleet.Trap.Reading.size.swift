@@ -203,6 +203,11 @@
                 if within(argument, place, collection, slice: slice, facts) || reached(argument, base, facts) { return }
             }
             if let size = Self.size(base.type), arguments.count == 1, let place, place.low >= 0, place.high < size { return }
+            if let size = Self.fixed(base.type), arguments.count == 1, let place, place.low >= 0, let spelled = arguments.first.flatMap({ key($0, facts) }),
+                facts.isBelow(spelled, size)
+            {
+                return
+            }
             add(.index, node, "the index may be out of bounds", shown: arguments.first.flatMap { missing(base, $0, facts) }, needs: steady(within(base, arguments, facts), facts))
             for argument in arguments { test(argument, &facts) }
             survive(node, &facts)
@@ -212,6 +217,22 @@
             guard type.hasPrefix("$ss11InlineArrayVy$") else { return nil }
             let digits = type.dropFirst("$ss11InlineArrayVy$".count).prefix { $0.isNumber }
             return digits.isEmpty ? 0 : Swift.Int128(digits).map { Fleet.Trap.Interval.sum($0, 1) }
+        }
+
+        static func fixed(_ type: Swift.String) -> Swift.String? {
+            let array = "$ss11InlineArrayVy"
+            guard type.hasPrefix(array) else { return nil }
+            let rest = type.dropFirst(array.count)
+            if rest.hasPrefix("x") { return "#x.count" }
+            var name = ""
+            var left = rest.hasPrefix("qd") ? 2 : 1
+            for character in rest {
+                guard character.isNumber || "$qd_".contains(character) else { return nil }
+                name.append(character)
+                if character == "_" { left -= 1 }
+                if left == 0 { return "#\(name).count" }
+            }
+            return nil
         }
 
         private static func widest(_ type: Swift.String) -> Swift.Int128 {

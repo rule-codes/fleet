@@ -85,6 +85,10 @@
             if truth, let base = Self.indexed(bare), let collection = key(base, facts), let place = arguments.first, let position = key(place, facts) {
                 facts.set("\(collection).startIndex", atMost: position)
                 facts.set(position, below: "\(collection).endIndex")
+                if let size = Self.fixed(base.type) {
+                    facts.set(position, below: size)
+                    facts.take(.from(position, 0))
+                }
                 if Self.sized(base.type), Fleet.Trap.Interval.of(type: place.type) != nil { facts.take(.from(position, 0)) }
                 return
             }

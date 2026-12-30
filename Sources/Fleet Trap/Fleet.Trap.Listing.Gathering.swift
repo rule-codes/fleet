@@ -229,6 +229,8 @@
             reading.making = node.kind == "constructor_decl"
             reading.hidden = node.kind == "destructor_decl" || Fleet.Trap.Index.closed(node)
             reading.capturing = module.own
+            let fractions = index.fractions(in: node.demands)
+            reading.fractions.formUnion(fractions)
             reading.read(body, usr: symbols.first ?? "")
             broken.formUnion(reading.broken)
             referred.formUnion(reading.referred)
@@ -259,7 +261,8 @@
                 making: reading.making,
                 hidden: reading.hidden,
                 state: .init(index.caps.filter { $0.owner == owner }.map(\.relation)),
-                own: Fleet.Trap.Source.own(body)
+                own: Fleet.Trap.Source.own(body),
+                fractions: fractions
             )
             made.summary = .of(reading.outcomes, parameters: made.parameters, needs: Self.needs(reading))
             made.symbols = Self.symbols(node, symbols)

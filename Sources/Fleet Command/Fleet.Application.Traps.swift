@@ -49,7 +49,10 @@
                     the source proves it cannot trap: by the guards, loop ranges and value ranges around it, by what \
                     a function it calls needs and gives, by what holds after every write of a stored property that \
                     only its module can write, or by the values every caller of an internal function hands on. A \
-                    stored counter that starts at a literal and only moves by literal steps is left out too. A \
+                    stored counter that starts at a literal and only moves by literal steps is left out too. Arithmetic \
+                    of a type that is only known to conform to FloatingPoint is left out, for it rounds where a whole \
+                    number overflows, and a call is read with what the caller knows of its types. An index \
+                    of one InlineArray lies in every other of the same number of elements. A \
                     parameter of a function that is not public is an input only where a caller in the package hands on \
                     an untested input of its own; else the place is undecided. A value that a conformance of the caller gives has the bounds its protocol documents: a \
                     Collection's count is never negative, so a conformance that breaks this is no input, but \

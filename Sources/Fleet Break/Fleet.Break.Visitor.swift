@@ -153,6 +153,10 @@
             return name(node) == "reserveCapacity" || name(node) == "reserve" && ["minimum", "minimumCapacity", "capacity"].contains(label)
         }
 
+        static func isMark(_ node: FunctionCallExprSyntax) -> Swift.Bool {
+            ["CPU.Secret.mark", "CPU.Secret.release"].contains(node.calledExpression.trimmedDescription)
+        }
+
         static func isDebugOnly(_ clause: IfConfigClauseSyntax) -> Swift.Bool {
             guard let condition = clause.condition?.trimmedDescription else { return false }
             return condition.contains("DEBUG") && !condition.contains("!DEBUG")
@@ -212,7 +216,7 @@
             if let node = expression.as(TryExprSyntax.self) { return call(node.expression) }
             if let node = expression.as(AwaitExprSyntax.self) { return call(node.expression) }
             guard let node = expression.as(FunctionCallExprSyntax.self) else { return nil }
-            let isLeft = isTrap(node) || asserts.contains(name(node)) || isSpeed(node) || name(node) == "init"
+            let isLeft = isTrap(node) || asserts.contains(name(node)) || isSpeed(node) || isMark(node) || name(node) == "init"
             return isLeft ? nil : node
         }
 

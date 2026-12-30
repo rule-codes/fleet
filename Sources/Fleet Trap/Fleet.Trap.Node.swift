@@ -11,6 +11,8 @@
             var numbers: [Swift.String: Swift.Int] = [:]
             var conforms: Swift.Set<Swift.String> = []
             var demands: [Swift.String: Swift.Set<Swift.String>] = [:]
+            var refines: Swift.Set<Swift.String> = []
+            var stands: [Swift.String: Swift.String] = [:]
             var parts: [(key: Swift.String, node: Node)] = []
 
             init(kind: Swift.String) {
@@ -46,6 +48,7 @@
             let node = Fleet.Trap.Node(kind: kind)
             for (key, value) in members where key == "inherits" {
                 for one in value["conformances"].array ?? [] { Swift.String(one["protocol"] as JSON?).map { _ = node.conforms.insert($0) } }
+                node.refines = .init((value["protocols"].array ?? []).compactMap { Swift.String($0 as JSON?) })
             }
             for (key, value) in members where key == "generic_signature" {
                 for one in value["generic_reqs"].array ?? [] {
@@ -55,6 +58,10 @@
             }
             for (key, value) in members where key == "substitutions" && kind == "decl_ref" {
                 node.texts["self"] = Swift.String(value["substitutions"].array?.first?["replacement_type"] as JSON?)
+                for one in value["substitutions"].array ?? [] {
+                    guard let name = Swift.String(one["generic_param"] as JSON?), let type = Swift.String(one["replacement_type"] as JSON?) else { continue }
+                    node.stands[Fleet.Trap.Handed.unmarked(name)] = type
+                }
             }
             for (key, value) in members where key != "_kind" && !unread.contains(key) {
                 node.take(value, as: key)
@@ -90,6 +97,8 @@
             node.numbers = numbers
             node.conforms = conforms
             node.demands = demands
+            node.refines = refines
+            node.stands = stands.mapValues { type($0) ?? $0 }
             for key in ["type", "interface_type"] {
                 if let known = texts[key].flatMap(type) { node.texts[key] = known }
             }

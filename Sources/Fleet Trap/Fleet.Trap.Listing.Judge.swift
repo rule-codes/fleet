@@ -52,6 +52,7 @@
             var values = values
             if let own = source.own, let receiver = values.receiver { values.types[own] = receiver }
             values.receiver = nil
+            values = values.standing(for: source.fractions)
             let asked = Call(body: number, values: values)
             if let known = known[asked] { return known }
             guard left > 0, (0..<Self.depth).contains(under.count), under.insert(asked).inserted else { return unread(number) }

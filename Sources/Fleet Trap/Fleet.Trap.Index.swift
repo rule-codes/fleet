@@ -22,6 +22,7 @@
             var fixed: Swift.Set<Swift.String> = []
             var sole: Swift.Set<Swift.String> = []
             var protocols: Swift.Set<Swift.String> = []
+            var fractions: Swift.Set<Swift.String> = ["s:SF", "s:SB"]
             var hidden: Swift.Set<Swift.String> = []
             var numbers: Swift.Set<Swift.String> = []
             var structures: Swift.Set<Swift.String> = []
@@ -40,6 +41,10 @@
     }
 
     extension Fleet.Trap.Index {
+        func fractions(in demands: [Swift.String: Swift.Set<Swift.String>]) -> Swift.Set<Swift.String> {
+            .init(demands.filter { !$0.value.isDisjoint(with: fractions) }.keys.map(Fleet.Trap.Handed.unmarked))
+        }
+
         func witnesses(of requirement: Swift.String, on type: Swift.String) -> [Swift.String] {
             guard let name = spelled[requirement] else { return declarations[requirement].map { witnesses($0.name, on: type) } ?? [] }
             return alike(requirement, Self.members(Fleet.Trap.every(name, of: spellings), of: type)).sorted()
@@ -94,7 +99,10 @@
                     add(node.all("members"), module: module, own: own, in: inner)
 
                 case "protocol":
-                    if let usr = node.texts["usr"] { protocols.insert(usr) }
+                    if let usr = node.texts["usr"] {
+                        protocols.insert(usr)
+                        if !node.refines.isDisjoint(with: fractions) { fractions.insert(usr) }
+                    }
                     add(node.all("members"), module: module, own: own, in: .init(protocolMembers: true, hiddenProtocol: !Self.visible(node), hidden: hidden))
 
                 case "func_decl", "constructor_decl", "var_decl", "subscript_decl", "accessor_decl", "enum_element_decl":

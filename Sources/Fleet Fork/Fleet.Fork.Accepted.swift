@@ -23,11 +23,11 @@
                 if let item { differences.append(Fleet.Fork.Difference(item: item.text, line: item.line)) }
                 item = nil
             }
-            for (index, raw) in readme.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-                let line = Swift.String(raw.hasSuffix("\r") ? raw.dropLast() : raw)
+            for (index, raw) in readme.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).enumerated() {
+                let line = Swift.String(raw)
                 let opens = line.hasPrefix("```")
                 let code = fenced || opens
-                if opens { fenced.toggle() }
+                if opens { fenced = !fenced }
                 if !code, line.hasPrefix("#") {
                     end()
                     let level = line.prefix { $0 == "#" }.count
@@ -35,7 +35,7 @@
                     continue
                 }
                 guard inside else { continue }
-                let trimmed = line.trimmingPrefix(while: \.isWhitespace)
+                let trimmed = line.drop(while: \.isWhitespace)
                 if trimmed.isEmpty {
                     if !code { end() }
                 } else if (!code && (line.hasPrefix("- ") || line.hasPrefix("* "))) || item == nil {

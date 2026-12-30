@@ -43,9 +43,13 @@
 
         package var result: Swift.String {
             if kind == "init" { return Self.bare(path.dropLast().joined(separator: ".")) }
-            if let arrow = declaration.ranges(of: "->").last {
-                return Self.bare(Swift.String(declaration[arrow.upperBound...]))
+            var rest = declaration[...]
+            var result: Swift.String?
+            while let arrow = rest.firstRange(of: "->") {
+                rest = rest[arrow.upperBound...]
+                result = Swift.String(rest)
             }
+            if let result { return Self.bare(result) }
             guard kind.hasSuffix("property"), let colon = declaration.firstIndex(of: ":") else { return "" }
             return Self.bare(Swift.String(declaration[declaration.index(after: colon)...]))
         }

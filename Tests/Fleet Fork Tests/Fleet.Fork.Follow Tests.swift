@@ -4,6 +4,7 @@
     import Path
     import Fleet
     import Testing
+    import Version
 
     @testable import Fleet_Fork
 
@@ -139,6 +140,86 @@
             let changes = Follow.Manifest(from: old, to: new).changes
             #expect(changes.first?.hasPrefix("tools version") == true)
             #expect(changes.dropFirst() == ["product Box: changed", "trait Fast: removed", "target Box: changed", "target New: added", "target Old: removed"])
+        }
+
+        @Test func `Git's list of files gives each its mode and object, and a line that is none is passed over`() throws {
+            let listed = "100644 blob a1\tSources/A B.swift\0" + "120000 blob b2\tlink\0" + "no tab\0" + "100644 a1\tshort\0"
+            #expect(
+                try Follow.File.files(listed: listed) == ["Sources/A B.swift": .init(mode: "100644", object: "a1"), "link": .init(mode: "120000", object: "b2")]
+            )
+            #expect(throws: Git.Path.Error.self) { try Follow.File.files(listed: "100644 blob a1\t../out\0") }
+        }
+
+        @Test func `a target at the root that names no folder of its own takes every file but the hidden ones`() throws {
+            let manifest = Package.Manifest.Evaluation(
+                name: "box",
+                toolsVersion: try #require(.init(parsing: "6.0")),
+                targets: [.init(name: "Box", kind: .regular, path: ".")]
+            )
+            let root = Follow.Folders(manifest, holding: [])
+            #expect(root == .init(tests: [], sources: [], root: true))
+            #expect(root.isSource("a.c"))
+            #expect(!root.isSource(".github/a.yml"))
+            #expect(root.union(Self.folders) == .init(tests: Self.folders.tests, sources: Self.folders.sources, root: true))
+            #expect(Self.folders.union(Self.folders) == Self.folders)
+        }
+
+        @Test func `a file is of the deepest folder that holds it`() {
+            let folders = Follow.Folders(tests: [], sources: ["Sources", "Sources/Box", "Sources/Box/Deep/Er"])
+            #expect(folders.source(of: "Sources/Box/A.swift") == "Sources/Box")
+            #expect(folders.source(of: "Other/A.swift") == nil)
+        }
+
+        @Test func `a test the fork had removed too is absent, and a file the upstream left alone is counted as its own`() {
+            let follow = Self.follow(
+                fork: ["Sources/Box/A.swift": "1", "Sources/Box/B.swift": "own"],
+                from: ["Sources/Box/A.swift": "1", "Sources/Box/B.swift": "1", "Tests/BoxTests/A.swift": "1"],
+                to: ["Sources/Box/A.swift": "1", "Sources/Box/B.swift": "1"]
+            )
+            #expect(follow.deletions == [.init(path: "Tests/BoxTests/A.swift", standing: .absent)])
+            #expect(follow.tree == Self.files(["Sources/Box/A.swift": "1", "Sources/Box/B.swift": "own"]))
+            #expect(follow.changed.isEmpty)
+            let sides = follow.sides(of: Self.files(["Sources/Box/A.swift": "1", "Sources/Box/B.swift": "1"]))
+            #expect(sides == (upstream: 1, fork: 1))
+        }
+
+        @Test func `the report names every file under what becomes of it`() {
+            let follow = Self.follow(
+                fork: ["Tests/BoxTests/A.swift": "own", "Tests/BoxTests/D.swift": "own", "Sources/Box/A.swift": "1", "Sources/Box/B.swift": "own"],
+                from: ["Tests/BoxTests/A.swift": "1", "Tests/BoxTests/D.swift": "1", "Sources/Box/A.swift": "1", "Sources/Box/B.swift": "1"],
+                to: [
+                    "Tests/BoxTests/A.swift": "2", "Tests/BoxTests/B.swift": "1", "Sources/Box/A.swift": "2", "Sources/Box/B.swift": "2", "Sources/Box/C.swift": "1",
+                    "Sources/CBox/c.c": "1", "docs/a.md": "1",
+                ]
+            )
+            #expect(
+                follow.report(renamed: ["Tests/BoxTests/D.swift": "Tests/BoxTests/B.swift"]) == [
+                    "test files taken from the upstream: 2", "  Tests/BoxTests/A.swift (the fork's own change to it is gone)", "  Tests/BoxTests/B.swift",
+                    "source files that are new in the upstream, taken: 2", "  Sources/Box/C.swift",
+                    "  Sources/CBox/c.c (the fork has no file of this target: remove it if the fork has replaced the target)",
+                    "files the fork left unchanged, taken as the upstream changed them: 1", "  Sources/Box/A.swift",
+                    "files the upstream changed and the fork has replaced, added or removed, left as the fork has them: 1", "  Sources/Box/B.swift",
+                    "files that are new in the upstream and belong to no target, not taken: 1", "  docs/a.md", "files the upstream deleted: 1",
+                    "  Tests/BoxTests/D.swift (removed here too, with the fork's own change to it; the upstream renamed it to Tests/BoxTests/B.swift)",
+                ]
+            )
+        }
+
+        @Test func `platforms and dependencies are compared by name, and of two parts of one name the first counts`() throws {
+            let tools = try #require(Version.Tools(parsing: "6.0"))
+            func manifest(_ version: Version.Tools, path: Swift.String) -> Package.Manifest.Evaluation {
+                .init(
+                    name: "box",
+                    toolsVersion: tools,
+                    dependencies: [.init(source: .fileSystem(identity: "lid", path: path))],
+                    targets: [.init(name: "Box", kind: .regular), .init(name: "Box", kind: .test)],
+                    platforms: [.init(platform: .macOS, version: version)]
+                )
+            }
+            let old = manifest(.init(major: 13, minor: 0), path: "/a")
+            #expect(Follow.Manifest(from: old, to: old).changes.isEmpty)
+            let changes = Follow.Manifest(from: old, to: manifest(.init(major: 14, minor: 0), path: "/b")).changes
+            #expect(changes == ["platform \(Package.Platform.macOS): changed", "dependency lid: changed"])
         }
     }
 #endif

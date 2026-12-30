@@ -205,5 +205,51 @@
             #expect(stale.flatMap { Swift.String($0["symbol"]) } == "Box.count")
             #expect(Self.accepted.unchecked.first.flatMap { Swift.String($0.json(of: subject)["kind"]) } == "unchecked")
         }
+
+        @Test func `a README with the line ends of Windows is read as one with those of Unix`() {
+            #expect(Accepted(readme: Self.readme.replacing("\n", with: "\r\n")) == Self.accepted)
+        }
+
+        @Test(arguments: ["- missing", "- missing Box.value", "- missing ``: nothing", "- missing `Box", "- `Box` moved", "- 2nd `Box`: a number", "* mising `Box` was so"])
+        func `an item without a kind and a named subject is not checked`(_ item: Swift.String) {
+            #expect(Difference(item: item, line: 1) == Difference(kind: nil, line: 1, text: item))
+        }
+
+        @Test func `each kind of gap of the tests and of the surface has a kind of difference of its own name`() {
+            let tests: [Oracle.Gap.Kind] = [.target, .compile, .test, .run]
+            let surfaces: [Surface.Gap.Kind] = [.missing, .different, .relationship, .added, .spi]
+            #expect(tests.map { Difference.Kind($0) } == [.target, .compile, .test, .run])
+            #expect(surfaces.map { Difference.Kind($0) } == [.missing, .different, .relationship, .added, .spi])
+            #expect(Difference.Kind.allCases.filter(\.oracle) == [.target, .compile, .test, .run])
+            #expect(Difference.Kind.allCases.filter(\.surface) == [.missing, .different, .relationship, .added, .spi])
+        }
+
+        @Test func `a gap is listed by its own name and by each part above it, one without a file by none, and a run by nothing at all`() {
+            #expect(Difference.subjects(of: Oracle.Gap(kind: .compile, file: "Tests/A/B.swift", message: "")) == ["Tests/A/B.swift", "Tests", "Tests/A"])
+            #expect(Difference.subjects(of: Oracle.Gap(kind: .compile, message: "")) == [])
+            #expect(Difference.subjects(of: Oracle.Gap(kind: .test, symbol: "A.B.c", message: "")) == ["A.B.c", "A", "A.B"])
+            #expect(Difference.subjects(of: Oracle.Gap(kind: .run, message: "")) == nil)
+        }
+
+        static let subject = Oracle.Subject(
+            repository: .init(owner: "rule-forks", name: "a-b"),
+            revision: Git.Object.ID(rawValue: "abc0000000000000000000000000000000000000")!,
+            upstream: "https://github.com/a/b",
+            matches: "1.2.3"
+        )
+
+        @Test func `an item with a fault is written as unread, with what is wrong`() {
+            let json = Difference(item: "- mising `Box`: a typing error.", line: 3).json(of: Self.subject)
+            #expect(Swift.String(json["kind"]) == "unread")
+            #expect(Swift.String(json["message"]).hasPrefix("README line 3: `mising` is no kind"))
+        }
+
+        @Test func `the place of a gap leaves out its round, and its message unless it is a run, and one without a file writes none`() {
+            let test = Oracle.Gap(kind: .test, symbol: "A.b", message: "failed", round: 2)
+            #expect(test.place == Oracle.Gap(kind: .test, symbol: "A.b", message: ""))
+            #expect(Oracle.Gap(kind: .run, message: "ended", round: 2).place == Oracle.Gap(kind: .run, message: "ended"))
+            #expect(Swift.String(test.json(of: Self.subject)["file"]).isEmpty)
+            #expect(Swift.String(Oracle.Gap(kind: .compile, file: "A.swift", message: "").json(of: Self.subject)["file"]) == "A.swift")
+        }
     }
 #endif

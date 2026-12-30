@@ -14,7 +14,7 @@
     }
 
     extension Fleet.Fork.Input.Gap {
-        package var symbol: Swift.String { cause.isEmpty ? "input \(numbers.first ?? 0)" : cause }
+        package var symbol: Swift.String { cause.isEmpty ? (["input"] + numbers.prefix(1).map { "\($0)" }).joined(separator: " ") : cause }
 
         package func json(of subject: Fleet.Fork.Oracle.Subject, listed: Swift.Bool) -> JSON {
             .object([

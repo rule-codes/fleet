@@ -38,9 +38,9 @@
                 guard let dot = line.firstIndex(of: "."), dot != line.startIndex else { return nil }
                 guard line.hasPrefix("(extension in ") || !line[..<dot].contains(" ") else { return nil }
                 let library: Library = line.hasSuffix(")") ? .testing : .xctest
-                let slash = line.firstIndex(of: "/")
-                if library == .xctest, slash == nil || line.contains(" ") { return nil }
-                let suite = Self(name: Swift.String(line[..<(slash ?? dot)]), library: library, runner: runner)
+                let isNested = line.contains("/")
+                if library == .xctest, !isNested || line.contains(" ") { return nil }
+                let suite = Self(name: Swift.String(line.prefix { $0 != (isNested ? "/" : ".") }), library: library, runner: runner)
                 return seen.insert(suite).inserted ? suite : nil
             }
         }

@@ -19,25 +19,29 @@
             }
 
             private func close(_ name: Swift.String) {
-                owner.removeLast(Self.path(name).count)
+                owner = Swift.Array(owner.dropLast(Self.path(name).count))
             }
 
             static func path(_ name: Swift.String) -> [Swift.String] {
-                var parts: [Swift.String] = [""]
-                var depth = 0
+                var parts: [Swift.String] = []
+                var part = ""
+                var opened: [Swift.Character] = []
                 var quoted = false
                 for character in name {
                     switch character {
-                    case "`": quoted.toggle()
-                    case "<": depth += 1
-                    case ">": depth -= 1
-                    case "." where depth == 0 && !quoted: parts.append("")
+                    case "`": quoted = !quoted
+                    case "<": opened.append(character)
+                    case ">": _ = opened.popLast()
+
+                    case "." where opened.isEmpty && !quoted:
+                        parts.append(part)
+                        part = ""
 
                     default:
-                        if depth == 0, !character.isWhitespace || quoted { parts[parts.index(before: parts.endIndex)].append(character) }
+                        if opened.isEmpty, !character.isWhitespace || quoted { part.append(character) }
                     }
                 }
-                return parts.filter { !$0.isEmpty }
+                return (parts + [part]).filter { !$0.isEmpty }
             }
 
             override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind { open(node.name.text) }

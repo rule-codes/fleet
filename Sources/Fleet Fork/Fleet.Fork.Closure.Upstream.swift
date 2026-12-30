@@ -23,8 +23,8 @@
 
     extension Fleet.Fork.Closure.Upstream {
         package init?(_ text: Swift.String) {
-            var rest = Swift.Substring(text.trimmingPrefix(while: \.isWhitespace))
-            while rest.last?.isWhitespace == true || rest.last == "/" { rest.removeLast() }
+            var rest = text.drop(while: \.isWhitespace)
+            while rest.last?.isWhitespace == true || rest.last == "/" { rest = rest.dropLast() }
             if rest.hasSuffix(".git") { rest.removeLast(4) }
             let address: Swift.String
             if let scheme = rest.firstRange(of: "://") {

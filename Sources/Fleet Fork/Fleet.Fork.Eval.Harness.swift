@@ -24,10 +24,12 @@
         }
 
         package static func raised(_ manifest: Swift.String) -> Swift.String {
-            guard let found = manifest.firstRange(of: ".macOS("), let end = manifest[found.upperBound...].firstIndex(of: ")") else { return manifest }
-            var level = end
-            if manifest[found.upperBound..<end].contains("("), let outer = manifest[manifest.index(after: end)...].firstIndex(of: ")") { level = outer }
-            return manifest[..<found.upperBound] + "\"\(Self.floor)\"" + manifest[level...]
+            guard let found = manifest.firstRange(of: ".macOS(") else { return manifest }
+            let stated = manifest[found.upperBound...]
+            let version = stated.prefix { $0 != ")" }
+            var rest = stated.dropFirst(version.count)
+            if version.contains("(") { rest = rest.dropFirst().drop { $0 != ")" } }
+            return rest.isEmpty ? manifest : "\(manifest[..<found.upperBound])\"\(Self.floor)\"\(rest)"
         }
 
         static let floor = "15.0"

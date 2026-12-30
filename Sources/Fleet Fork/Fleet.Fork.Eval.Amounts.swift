@@ -19,7 +19,8 @@
                 guard let json = Self.object(line) else { continue }
                 for metric in Fleet.Fork.Eval.Metric.allCases {
                     guard let value = Swift.Int(json[metric.rawValue]), value > 0 else { continue }
-                    values[metric, default: 0] += value
+                    guard let sum = Self.sum(values[metric, default: 0], value) else { return nil }
+                    values[metric] = sum
                 }
             }
             if values.isEmpty { return nil }
@@ -38,13 +39,13 @@
         }
 
         package static func instructions(valgrind text: Swift.String) -> Swift.Int? {
-            var total: Swift.Int?
+            var counts: [Swift.Int] = []
             for line in text.split(separator: "\n") {
                 guard line.hasPrefix("=="), let found = line.firstRange(of: "refs:"), line[..<found.lowerBound].contains(" I ") else { continue }
                 guard let count = Swift.Int(line[found.upperBound...].filter(\.isNumber)) else { continue }
-                total = (total ?? 0) + count
+                counts.append(count)
             }
-            return total
+            return counts.isEmpty ? nil : counts.reduce(0) { total, count in total.flatMap { Self.sum($0, count) } }
         }
 
         package static func nanoseconds(collections text: Swift.String) -> Swift.Int? {
@@ -52,7 +53,8 @@
             let samples = (json["tasks"].array ?? []).flatMap { ($0["results"].object ?? []).flatMap { $0.value.array ?? [] } }
             return samples.compactMap { sample -> Swift.Int? in
                 guard let seconds = Swift.Int(sample[0]), let attoseconds = Swift.Int(sample[1]) else { return nil }
-                return seconds * 1_000_000_000 + attoseconds / 1_000_000_000
+                let (whole, isOver) = seconds.multipliedReportingOverflow(by: 1_000_000_000)
+                return isOver ? nil : Self.sum(whole, attoseconds / 1_000_000_000)
             }
             .min()
         }
@@ -68,12 +70,19 @@
         }
 
         package func less(_ floor: Self, over passes: Swift.Int = 1) -> Self {
+            guard passes > 0 else { return .init() }
             var left: [Fleet.Fork.Eval.Metric: Swift.Int] = [:]
             for (metric, value) in values {
                 guard let least = floor.values[metric], metric != .allocations || value >= least else { continue }
-                left[metric] = Swift.max(0, value - least) / passes
+                let (more, isOver) = value.subtractingReportingOverflow(least)
+                if !isOver { left[metric] = Swift.max(0, more) / passes }
             }
             return .init(left)
+        }
+
+        private static func sum(_ first: Swift.Int, _ second: Swift.Int) -> Swift.Int? {
+            let (sum, isOver) = first.addingReportingOverflow(second)
+            return isOver ? nil : sum
         }
 
         private static func object(_ text: Swift.Substring) -> JSON? {

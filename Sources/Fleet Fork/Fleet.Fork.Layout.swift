@@ -1,9 +1,9 @@
 #if Command
-    package import File_System
+    internal import File_System
     package import Git
     internal import Package_Manager_Model
     package import Fleet
-    internal import Fleet_Composition
+    package import Fleet_Composition
 
     extension Fleet.Fork {
         package struct Layout: Swift.Hashable {
@@ -12,8 +12,8 @@
     }
 
     extension Fleet.Fork.Layout {
-        package init(of checkout: File.Directory) throws(Fleet::Fleet.Error) {
-            self.init(of: try Fleet::Fleet.Composition.Member(checkout: checkout).manifest.targets, at: checkout)
+        package init(of member: Fleet::Fleet.Composition.Member) {
+            self.init(of: member.manifest.targets, at: member.checkout)
         }
 
         init(of targets: [Package.Manifest.Target], at checkout: File.Directory) {
@@ -30,12 +30,7 @@
         }
 
         private static func isDirectory(_ folder: Git.Path, in checkout: File.Directory) -> Swift.Bool {
-            let stated = "\(checkout.path)/\(folder)"
-            do throws(File.Path.Error) {
-                return File(try File.Path(stated)).stat.isDirectory
-            } catch {
-                return false
-            }
+            File.Path(checking: "\(checkout.path)/\(folder)").map { File($0).stat.isDirectory } == true
         }
 
         static func path(_ stated: some Swift.StringProtocol) -> Git.Path? {
@@ -54,7 +49,8 @@
             else { return false }
             let holding = targets.filter { target in target.folder.map(path.isWithin) ?? true }
             guard let target = holding.max(by: { $0.depth < $1.depth }), target.isRead else { return false }
-            let inner = Self.path(path.components.dropFirst(target.depth).joined(separator: "/"))
+            let folder = target.folder.map { "\($0)" } ?? ""
+            let inner = Self.path("\(path)".dropFirst(folder.count))
             func covers(_ stated: Swift.String) -> Swift.Bool {
                 guard let folder = Self.path(stated) else { return true }
                 return inner.map { $0 == folder || $0.isWithin(folder) } ?? false

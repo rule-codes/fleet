@@ -312,5 +312,121 @@
             #expect(Self.standing(of: "swift-asn1", in: closure) == .forked("rule-forks/swift-asn1"))
             #expect(closure.report.contains("it brings in apple/swift-asn1, which is taken as a fork"))
         }
+
+        @Test(arguments: ["https://github.com", "https://github.com/a", "a/b/c", "/b", "a/", "git@github.com", ""])
+        func `a text that names no owner and repository is no upstream`(_ text: Swift.String) {
+            #expect(Upstream(text) == nil)
+        }
+
+        @Test func `an address is read without the blanks and the slash around it`() {
+            #expect(Upstream(" \n https://github.com/a/b.git/ \n")?.address == "https://github.com/a/b")
+        }
+
+        @Test func `a manifest's comments go, and what looks like one inside a text stays`() {
+            #expect(Closure.uncommented("a /* b\n // c */ d // e\nf") == "a  d \nf")
+            #expect(Closure.uncommented(#"url: "https://a/*b*/" // c"#) == #"url: "https://a/*b*/" "#)
+            #expect(Closure.uncommented(#""a\"//b" /c"#) == #""a\"//b" /c"#)
+            #expect(Closure.uncommented("a /* open") == "a ")
+            #expect(Closure.uncommented(#""open \"#) == #""open \"#)
+        }
+
+        @Test func `a call is read up to the bracket that closes it, past brackets in texts, and one that is cut off is none`() {
+            func calls(_ manifest: Swift.String) -> [[Swift.String]] { Closure.calls(in: manifest).map { [$0.name, Swift.String($0.arguments)] } }
+            #expect(calls(#".target(name: "a)\")", f(1)), .package(x)"#) == [[".target(", #"name: "a)\")", f(1)"#], [".package(", "x"]])
+            #expect(calls(".target(name: .package(y)") == [[".package(", "y"]])
+            #expect(calls("Package(a)").isEmpty)
+        }
+
+        @Test func `the texts after a label are read, not those of a longer label or without quotes`() {
+            func texts(_ arguments: Swift.String) -> [Swift.String] { Closure.literal(after: "name:", in: Swift.ArraySlice(arguments)) }
+            #expect(texts(#"name: "a", rename: "b", name:  "c", name: d, name: "e"#) == ["a", "c", "e"])
+        }
+
+        @Test func `a dependency is also known by the name its line gives it`() {
+            let manifest = #"""
+                .package(name: "Kit", url: "https://github.com/outside/swift-kit", from: "1.0.0"), .package(url: "https://github.com/outside/swift-kit", from: "2.0.0"),
+                .package(path: "../local"), .target(name: "A", dependencies: [.product(name: "Kit", package: "Kit")])
+                """#
+            let edges = Closure.edges(in: manifest)
+            #expect(edges.map(\.upstream.name) == ["swift-kit"])
+            #expect(edges.map(\.need) == [.library])
+        }
+
+        @Test func `the library of a package is what its targets hold, in the folders they state`() {
+            let package = Closure.Package(
+                manifest: """
+                    .target(name: "A"), .target(name: "B", path: "./Code/B/"), .testTarget(name: "T", path: "Sources/T"), .plugin(name: "P"), .macro(name: name)
+                    """,
+                files: ["Sources/A/a.swift": "1", "Code/B/b.swift": "2", "Sources/T/t.swift": "3", "Sources/P/p.swift": "4", "Other/o.swift": "5", "": "6"]
+            )
+            #expect(package.library == ["Sources/A/a.swift": "1", "Code/B/b.swift": "2"])
+            let root = Closure.Package(manifest: #".target(name: "A", path: "")"#, files: ["a.swift": "1"])
+            #expect(root.library == ["a.swift": "1"])
+        }
+
+        @Test(arguments: [
+            "@_implementationOnly import A\npublic func f(_ value: Seen) {}", "import A\nprint(Seen())", "import A\n#if canImport(A)\n#endif",
+            "import A\npublic extension S { internal func f(_ value: Seen) {} }", "import A\ninfix operator +-+\n#sourceLocation(file: \"a\", line: 1)\nfunc f(_ value: Seen) {}",
+        ])
+        func `an import for the own code, a statement and a hidden member show nothing`(source: Swift.String) throws {
+            let closure = try Self.closure(["root": Self.package("root", library: ["a"], source), "a": Self.package("a", "public struct Seen {}")])
+            #expect(closure.wanted.isEmpty)
+        }
+
+        @Test(arguments: [
+            "import A\npublic struct S {\n#if DEBUG\npublic var value: Seen\n#endif\n}", "import A\npublic extension S { func f(_ value: Seen) {} }",
+            "import A\npublic struct S { @Seen public var value = 1 }",
+        ])
+        func `a member under a condition, one of a public extension and an attribute are shown`(source: Swift.String) throws {
+            let closure = try Self.closure(["root": Self.package("root", library: ["a"], source), "a": Self.package("a", "public struct Seen {}")])
+            #expect(closure.entries.map(\.use.words) == ["outside/root has its Seen in the public API"])
+        }
+
+        @Test func `the signs of every file count, and a public import stands before a name`() throws {
+            let sources = ["import A\npublic func f(_ value: Seen) {}", "public import A"]
+            let closure = try Self.closure(["root": Self.package("root", library: ["a"], sources[0], sources[1]), "a": Self.package("a", "public struct Seen {}")])
+            #expect(closure.entries.map(\.use.words) == ["outside/root imports it publicly"])
+        }
+
+        @Test func `a package that takes the root again ends the search there`() throws {
+            let closure = try Self.closure([
+                "root": Self.package("root", library: ["a"], "@_exported import A"), "a": Self.package("a", library: ["root"], "@_exported import ROOT"),
+            ])
+            #expect(closure.entries.map(\.upstream.name) == ["a"])
+        }
+
+        @Test func `what only the tests of a package of the tests use is no original that it brings in`() throws {
+            let closure = try Self.closure(
+                forked: ["c"],
+                [
+                    "root": Self.package("root", library: ["c"], tests: ["b"], "@_exported import C"), "b": Self.package("b", tests: ["c"], ""),
+                    "c": Self.package("c", ""),
+                ]
+            )
+            #expect(Self.standing(of: "b", in: closure) == .original)
+        }
+
+        @Test func `of two originals that a package of the tests brings in, the first by name is told`() throws {
+            let closure = try Self.closure([
+                "root": Self.package("root", library: ["d", "a"], tests: ["b"], "@_exported import A\n@_exported import D"), "a": Self.package("a", ""),
+                "d": Self.package("d", ""), "b": Self.package("b", library: ["d", "a"], "@_exported import A\n@_exported import D"),
+            ])
+            #expect(closure.report.contains("outside/b: to fork as rule-forks/outside-b: only the tests of outside/root use it, and it brings in outside/a"))
+        }
+
+        @Test func `the uses of a package stand in the order of their strength`() throws {
+            let (a, b) = (try #require(Upstream("o/a")), try #require(Upstream("o/b")))
+            let uses: [Closure.Use] = [
+                .tests(of: a), .inner(to: a), .tested(by: a, bringing: b), .brought(by: b, in: a), .noticed(in: a, sign: "s"), .bringing(b, in: a, sign: "s"),
+            ]
+            #expect(uses.map(\.strength) == [0, 1, 2, 3, 4, 5])
+        }
+
+        @Test func `a fork without an upstream is passed over, and of two forks of one upstream the first counts`() throws {
+            let rows = [("a", nil), ("b", "https://github.com/o/x"), ("c", "https://github.com/o/x")].map { name, upstream in
+                Fleet.Inventory.Row(repository: .init(owner: "rule-forks", name: name), kind: "fork", upstream: upstream)
+            }
+            #expect(Closure.forks(in: .init(rows: rows)) == [try #require(Upstream("o/x")): "rule-forks/b"])
+        }
     }
 #endif

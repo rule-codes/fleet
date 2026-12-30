@@ -53,5 +53,14 @@
               {"name":"Own","type":"test","dependencies":[{"byName":["A",null]}],"exclude":[],"resources":[],"settings":[]}
             ]}
             """
+
+        @Test func `a target that states only its name has only that`() throws {
+            let dump = try JSON.parse(#"{"targets":[{"name":"ATests","type":"test"}]}"#)
+            #expect(
+                Fleet.Fork.Oracle.Adopted(dump: dump, named: ["ATests"], beside: [], on: "linux").text
+                    == "\npackage.targets += [\n    .testTarget(name: \"ATests\", dependencies: []),\n]\n"
+            )
+            #expect(Fleet.Fork.Oracle.Adopted(dump: .null, named: ["ATests"], beside: [], on: "linux").text.isEmpty)
+        }
     }
 #endif

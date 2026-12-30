@@ -34,7 +34,7 @@
 
         package func place(after number: Swift.Int, of operations: Swift.Int) -> Place {
             let done = cases[number]?.count ?? 0
-            return done < operations ? (number, done) : (number + 1, 0)
+            return done < operations ? (number, done) : (number < .max ? number + 1 : number, 0)
         }
 
         package func progress(of count: Swift.Int) -> Swift.String {
@@ -48,7 +48,7 @@
         }
 
         package func whole(_ number: Swift.Int, from kept: Self) -> [Fleet.Fork.Input.Answer] {
-            var texts = (kept.cases[number] ?? [])[...]
+            var texts = Swift.ArraySlice(kept.cases[number] ?? [])
             return (cases[number] ?? []).map { $0.kind == .ends ? $0 : texts.popFirst() ?? $0 }
         }
 

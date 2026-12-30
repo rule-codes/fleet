@@ -35,8 +35,8 @@
             var search = Search(root: upstream, stated: noticed, package: package, fork: fork)
             search.settle(upstream)
             var entries: [Entry] = []
-            for node in search.order {
-                guard let use = search.uses[node] else { continue }
+            let used = search.order.compactMap { node in search.uses[node].map { (node, $0) } }
+            for (node, use) in used {
                 let standing: Standing
                 if let reason = Self.reason(node) {
                     standing = .replaced(reason)
@@ -111,18 +111,14 @@
 
     extension Fleet.Fork.Closure {
         static func calls(in manifest: Swift.String) -> [(name: Swift.String, arguments: Swift.ArraySlice<Swift.Character>)] {
-            let text = Swift.Array(Self.uncommented(manifest))
+            var rest = Swift.ArraySlice(Self.uncommented(manifest))
             var found: [(name: Swift.String, arguments: Swift.ArraySlice<Swift.Character>)] = []
-            var index = 0
-            while index < text.count {
-                guard let call = Self.calls.first(where: { Self.starts(text, at: index, with: $0) }),
-                    let end = Self.close(text, from: index + call.count - 1)
-                else {
-                    index += 1
-                    continue
+            while !rest.isEmpty {
+                if let call = Self.calls.first(where: { rest.starts(with: $0) }), let arguments = Self.arguments(rest.dropFirst(call.count)) {
+                    found.append((call, arguments))
+                    rest = rest.dropFirst(call.count).dropFirst(arguments.count)
                 }
-                found.append((call, text[(index + call.count)..<end]))
-                index = end + 1
+                rest = rest.dropFirst()
             }
             return found
         }
@@ -156,59 +152,44 @@
             ".package(", ".testTarget(", ".target(", ".executableTarget(", ".macro(", ".plugin(", ".systemLibrary(", ".binaryTarget(",
         ]
 
-        static func starts(_ text: [Swift.Character], at index: Swift.Int, with prefix: Swift.String) -> Swift.Bool {
-            var position = index
-            for character in prefix {
-                guard position < text.count, text[position] == character else { return false }
-                position += 1
-            }
-            return true
-        }
-
-        static func close(_ text: [Swift.Character], from open: Swift.Int) -> Swift.Int? {
-            var depth = 0
+        static func arguments(_ text: Swift.ArraySlice<Swift.Character>) -> Swift.ArraySlice<Swift.Character>? {
+            var open: [Swift.Character] = ["("]
             var quoted = false
-            var index = open
-            while index < text.count {
-                let character = text[index]
-                if quoted {
-                    if character == "\\" {
-                        index += 1
-                    } else if character == "\"" {
-                        quoted = false
-                    }
+            var escaped = false
+            let arguments = text.prefix { character in
+                if escaped {
+                    escaped = false
+                } else if quoted {
+                    escaped = character == "\\"
+                    quoted = character != "\""
                 } else if character == "\"" {
                     quoted = true
                 } else if character == "(" {
-                    depth += 1
+                    open.append(character)
                 } else if character == ")" {
-                    depth -= 1
-                    if depth == 0 { return index }
+                    _ = open.popLast()
                 }
-                index += 1
+                return !open.isEmpty
             }
-            return nil
+            return open.isEmpty ? arguments : nil
         }
 
         static func literal(after label: Swift.String, in text: Swift.ArraySlice<Swift.Character>) -> [Swift.String] {
-            let text = Swift.Array(text)
+            var rest = text
             var found: [Swift.String] = []
-            var index = 0
-            while index < text.count {
-                guard Self.starts(text, at: index, with: label), index == 0 || !Self.word(text[index - 1]) else {
-                    index += 1
+            var inWord = false
+            while let character = rest.first {
+                guard !inWord, rest.starts(with: label) else {
+                    inWord = Self.word(character)
+                    rest = rest.dropFirst()
                     continue
                 }
-                index += label.count
-                while index < text.count, text[index].isWhitespace { index += 1 }
-                guard index < text.count, text[index] == "\"" else { continue }
-                index += 1
-                var value = ""
-                while index < text.count, text[index] != "\"" {
-                    value.append(text[index])
-                    index += 1
+                rest = rest.dropFirst(label.count).drop(while: \.isWhitespace)
+                if rest.first == "\"" {
+                    let value = rest.dropFirst().prefix { $0 != "\"" }
+                    found.append(Swift.String(value))
+                    rest = rest.dropFirst().dropFirst(value.count)
                 }
-                found.append(value)
             }
             return found
         }
@@ -218,34 +199,25 @@
         }
 
         static func uncommented(_ text: Swift.String) -> Swift.String {
-            let characters = Swift.Array(text)
+            var rest = text[...]
             var result = ""
             var quoted = false
-            var index = 0
-            while index < characters.count {
-                let character = characters[index]
-                let next: Swift.Character? = index + 1 < characters.count ? characters[index + 1] : nil
-                if quoted {
-                    result.append(character)
-                    if character == "\\", let next {
-                        result.append(next)
-                        index += 1
-                    } else if character == "\"" {
-                        quoted = false
-                    }
-                } else if character == "/", next == "/" {
-                    while index < characters.count, characters[index] != "\n" { index += 1 }
+            while let character = rest.popFirst() {
+                if !quoted, character == "/", rest.first == "/" {
+                    rest = rest.drop { $0 != "\n" }
                     continue
-                } else if character == "/", next == "*" {
-                    index += 2
-                    while index + 1 < characters.count, !(characters[index] == "*" && characters[index + 1] == "/") { index += 1 }
-                    index += 2
-                    continue
-                } else {
-                    if character == "\"" { quoted = true }
-                    result.append(character)
                 }
-                index += 1
+                if !quoted, character == "/", rest.first == "*" {
+                    rest = rest.dropFirst()
+                    if let end = rest.firstRange(of: "*/") { rest = rest[end.upperBound...] } else { rest = "" }
+                    continue
+                }
+                result.append(character)
+                if character == "\"" {
+                    quoted = !quoted
+                } else if quoted, character == "\\", let next = rest.popFirst() {
+                    result.append(next)
+                }
             }
             return result
         }

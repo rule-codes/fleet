@@ -79,5 +79,19 @@
             #expect(Fallback.Standing(among: [.foreign("a/b#1"), .closed("a/b#2")]) == .closed("a/b#2"))
             #expect(Fallback.Standing(among: []) == .unnamed)
         }
+
+        @Test func `an issue that could not be read stands before a closed one, and one without a name last`() {
+            #expect(Fallback.Standing(among: [.closed("a/b#1"), .unread("a/b#2")]) == .unread("a/b#2"))
+            #expect(Fallback.Standing(among: [.unnamed, .foreign("a/b#1")]) == .foreign("a/b#1"))
+        }
+
+        @Test func `a standing says what holds the fork`() {
+            #expect(
+                [Fallback.Standing.open("a/b#1"), .unread("a/b#1"), .closed("a/b#1"), .foreign("a/b#1"), .unnamed].map(\.message) == [
+                    "not finished until a/b#1 is closed", "not finished, and the state of a/b#1 could not be read", "the fallback names a/b#1, which is no open issue",
+                    "the fallback names a/b#1, which is in no package of rule.codes", "the fallback names no issue as owner/name#number or its URL",
+                ]
+            )
+        }
     }
 #endif

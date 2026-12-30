@@ -64,7 +64,7 @@
         package static func subjects(of gap: Fleet.Fork.Oracle.Gap) -> [Swift.String]? {
             switch gap.kind {
             case .target: [gap.symbol]
-            case .compile: [gap.file?.string ?? ""] + heads(of: gap.file?.string ?? "", before: "/")
+            case .compile: gap.file.map { [$0.string] + heads(of: $0.string, before: "/") } ?? []
             case .test: [gap.symbol] + heads(of: gap.symbol, before: ".")
             case .run: nil
             }
@@ -75,7 +75,13 @@
         }
 
         private static func heads(of text: Swift.String, before separator: Swift.Character) -> [Swift.String] {
-            text.indices.compactMap { text[$0] == separator ? Swift.String(text[..<$0]) : nil }
+            var heads: [Swift.String] = []
+            var head = ""
+            for character in text {
+                if character == separator { heads.append(head) }
+                head.append(character)
+            }
+            return heads
         }
 
         package var message: Swift.String {

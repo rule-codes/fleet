@@ -29,7 +29,7 @@
 
         package mutating func take(reports found: [Swift.String], trap: Swift.String?) {
             guard let part = next else { return }
-            pending.removeLast()
+            _ = pending.popLast()
             runs -= 1
             reports += found
             let lost = part.missing(in: found)

@@ -10,7 +10,6 @@
             package let declaration: Swift.String
             package let setup: [Swift.String]
             package let forwarded: Swift.String?
-            /// The allocations the call may make past those of the call it forwards to.
             package let allowed: Swift.Int
             package let identity: Swift.String
             package let labels: Swift.String

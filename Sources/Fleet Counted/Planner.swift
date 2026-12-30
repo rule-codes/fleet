@@ -509,8 +509,6 @@
             if let sent = forwarding(declaration, as: opened.parameters, passing: arguments, result: result, rewrite: rewrite) {
                 forwarded = attempt + sent.expression
                 uses += sent.uses
-                // A generic method that is not specialized allocates the context of a function it passes on once more
-                // than the same call written with concrete types.
                 if declaration.forward?.takesFunction == true, !declaration.generics.isEmpty { allowed = 1 }
             }
             return .success(.init(expression: expression, uses: uses, expected: expected, setup: setup, forwarded: forwarded, allowed: allowed, owner: owner))
@@ -550,21 +548,19 @@
                 case .parameter(let place, let fallback):
                     let label = parameters[place].label.map { "\($0): " } ?? ""
                     guard let given = passed[place].map({ Swift.String($0.dropFirst(label.count)) }) ?? fallback else { return nil }
-                    // The optimizer must not see the value where it inlines the call: the method takes any value, and a
-                    // constant one lets an array that holds it be laid out before the program runs.
-                    expression += forward.receiver == nil && given.hasPrefix("Self.") ? "Self.unseen(\(given))" : given
+                    expression += given
 
                 case .produced(let place):
                     guard let closure = parameters[place].closure, let value = value(of: rewrite(closure.result), depth: 1) else { return nil }
                     uses.append(value)
-                    expression += "Self.unseen(Self.\(value))"
+                    expression += "Self.\(value)"
 
                 case .result:
                     guard let result else { return nil }
                     expression += Fleet.Counted.qualified(result)
                 }
             }
-            return (expression, uses)
+            return (forward.receiver == nil ? "Self.apart { \(expression) }" : expression, uses)
         }
 
         func isInterface(_ type: Swift.String) -> Swift.Bool {
@@ -1630,7 +1626,7 @@
             }
             let fitting = types.shared.ordered(sources[full] ?? []).filter { declaration in
                 guard let owner = declaration.owner, types.canonical(Planner.key(of: owner)) == full, !declaration.isAsync,
-                    !declaration.failable, declaration.unpacked || declaration.refusal == nil && declaration.generics.isEmpty,
+                    !declaration.failable, declaration.unpacked || declaration.refusal == nil && Planner.isBound(declaration),
                     !declaration.parameters.contains(where: { ["IntegerLiteralType", "FloatLiteralType"].contains($0.type) })
                 else { return false }
                 return Planner.fits(owner, parameters: parameters, binding: binding)
@@ -1936,6 +1932,15 @@
                 return nil
             }
             return paths
+        }
+
+        static func isBound(_ declaration: Fleet.Counted.Declaration) -> Swift.Bool {
+            declaration.generics.allSatisfy { generic in
+                let named = { (type: Swift.String) in paths(in: type).contains(generic) }
+                let written = declaration.parameters.map { $0.type.replacing("throws(\(generic))", with: "throws") }
+                return declaration.parameters.contains { $0.type.contains("throws(\(generic))") }
+                    && !written.contains(where: named) && declaration.result.map(named) != true
+            }
         }
 
         static func key(of type: Swift.String) -> Swift.String {

@@ -10,13 +10,11 @@
             return sent(of: node, call: call) ?? delegated(of: node, call: call)
         }
 
-        /// The one call that is the whole body of `node`.
         static func only(_ node: FunctionDeclSyntax) -> ExprSyntax? {
             guard let statements = node.body?.statements, statements.count == 1, let only = statements.first else { return nil }
             return called(only.item)
         }
 
-        /// A call on a stored property, as a generated chain of HTTP calls makes.
         static func delegated(of node: FunctionDeclSyntax, call: ExprSyntax) -> Fleet.Counted.Forward? {
             guard let receiver = receiver(of: call) else { return nil }
             let reader = Fleet.Counted.Forward.Reader(node.signature.parameterClause)
@@ -25,7 +23,6 @@
             return .init(receiver: receiver, parts: reader.parts(of: call), takesFunction: false)
         }
 
-        /// An initializer of `GraphQL.Choice` that a field of a generated GraphQL package returns.
         static func choice(of node: FunctionDeclSyntax, call: ExprSyntax) -> Fleet.Counted.Forward? {
             guard let result = node.signature.returnClause?.type.trimmedDescription,
                 Fleet.Counted.unqualified(result).hasPrefix("GraphQL.Choice<"),
@@ -38,8 +35,6 @@
             return .init(receiver: nil, parts: [.result] + reader.parts(of: call), takesFunction: reader.takesFunction)
         }
 
-        /// A call of a private method of the same extension, whose body uses a stored property: the body of that
-        /// method, with the arguments of this call in place of its parameters.
         static func sent(of node: FunctionDeclSyntax, call: ExprSyntax) -> Fleet.Counted.Forward? {
             guard let outer = call.as(FunctionCallExprSyntax.self), outer.trailingClosure == nil,
                 let member = outer.calledExpression.as(MemberAccessExprSyntax.self), let name = stored(member),

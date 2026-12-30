@@ -5,7 +5,6 @@
     extension Fleet.Counted.Forward {
         final class Reader: SyntaxVisitor {
             let parameters: [Swift.String: Fleet.Counted.Forward.Part]
-            /// The places of the parameters that take a function.
             let functions: Swift.Set<Swift.Int>
             var given: [SyntaxIdentifier: Fleet.Counted.Forward.Part] = [:]
             var spoken: Swift.Set<SyntaxIdentifier> = []

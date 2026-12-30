@@ -145,14 +145,14 @@
             let plan = Self.plan(Self.graph)
             let calls = Dictionary(plan.calls.map { ($0.declaration, $0) }) { first, _ in first }
             let label = try #require(calls["GraphQL.Fields<Shop.Item>.label(language:)"], "\(plan.calls.map(\.declaration)) \(plan.refusals)")
-            #expect(try #require(label.forwarded).hasPrefix("GraphQL.Choice<Shop.Item, Swift.String>.init("))
+            #expect(try #require(label.forwarded).hasPrefix("Self.apart { GraphQL.Choice<Shop.Item, Swift.String>.init("))
             #expect(label.allowed == 0)
             let on = try #require(calls["GraphQL.Fields<Shop.Item>.on(_:_:)"])
             #expect(try #require(on.forwarded).contains(".init(on: \"Item\", Self."))
             #expect(on.allowed == 1)
             let item = try #require(calls["GraphQL.Fields<Shop.Query>.item(_:)"])
             #expect(try #require(item.forwarded).contains("choosing: Self."))
-            #expect(try #require(item.forwarded).hasSuffix("{ $0.optional }"))
+            #expect(try #require(item.forwarded).hasSuffix("{ $0.optional } }"))
             #expect(item.allowed == 1)
         }
 

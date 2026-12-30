@@ -18,6 +18,7 @@
             package var site: Swift.String = "https://github.com"
             package var catalogue: Swift.String = ""
             package var interfaces: Swift.String = ""
+            package var against: Swift.String = ""
         }
     }
 
@@ -35,7 +36,11 @@
                     released before gets a lower version than rule codes release next computes for it, or that version cannot be \
                     decided, or when a row gets a breaking version and a package that takes it, by census's catalogue, is no row. \
                     Otherwise it writes <into>/plan.json: the package, its version, its commit and its release commit, \
-                    each package after everything it takes. The command makes no tag. The exit status is 0 when the plan \
+                    each package after everything it takes. Then it writes, into <into>/evidence/<name>/<version>, what a buyer gets \
+                    with a release: parts.spdx.json (the package and all it takes, each with version and licence, in SPDX 2.3), \
+                    copies.json (lines found that also stand in a package from outside or in a folder of --against, with what \
+                    was compared and what such a scan cannot find) and authorship.md (what the history of the package shows \
+                    of who made it). The command makes no tag. The exit status is 0 when the plan \
                     was written, 1 when the release may not start, 2 when the command could not do its work.
                     """
             )
@@ -70,6 +75,12 @@
                     placeholder: "directory",
                     help: .init(abstract: "Local copies of the interface records, as <owner>/<name>/interface.json (default: fetched from rule.codes).")
                 )
+                Command::Command.Option(
+                    \.against,
+                    name: .long(.literal("against")),
+                    placeholder: "directory",
+                    help: .init(abstract: "A directory with one folder per outside source that the scan for copied code compares with too.")
+                )
             }
         }
 
@@ -97,6 +108,7 @@
             refusals += try await versions(list, in: root)
             guard refusals.isEmpty else { return Self.refused(refusals) }
             try Fleet.Application.Compose.write(Fleet.Application.Release.Step.text(derived.steps), at: plan)
+            try await Fleet.Application.Release.Evidence.write(for: derived.steps, of: list, in: root, site: site, against: against)
             for (number, step) in zip(1..., derived.steps) { print("\(number)\t\(step.name)\t\(step.version)\t\(step.sha)") }
             print("\(derived.steps.count) tags, of the list \(list.digest.hex), in \(plan)")
             return true

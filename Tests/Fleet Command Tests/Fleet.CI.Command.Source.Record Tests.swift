@@ -73,6 +73,15 @@
                 Record.keep(["forwarder": 1], of: Self.repository, at: Self.revision, measurer: Self.measurer, in: tools)
                 #expect(Record.counts(of: Self.repository, at: Self.revision, measurer: Self.measurer, in: tools) == nil)
             }
+
+            @Test func `a record whose place is taken by a folder is not kept`() throws {
+                let tools = try Self.temporary()
+                defer { try? tools.delete.recursive() }
+                let name = Record.name(repository: Self.repository, folder: "", revision: Self.revision, measurer: Self.measurer)
+                try Fleet.Application.Compose.make("\(tools)/counts/\(name)/inner")
+                Record.keep(["forwarder": 1], of: Self.repository, at: Self.revision, measurer: Self.measurer, in: tools)
+                #expect(Record.counts(of: Self.repository, at: Self.revision, measurer: Self.measurer, in: tools) == nil)
+            }
         }
     }
 #endif

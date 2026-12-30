@@ -67,11 +67,15 @@
                 refuse("package validate takes no --class \(stated): census computes or states a library's class")
             }
 
+            let directory: File.Directory
             let manifest: Fleet.Repository.Policy.Manifest
-            do throws(Fleet.Repository.Policy.Manifest.Error) {
-                manifest = try Fleet.Repository.Policy.Manifest.read(at: root)
+            let links: [Fleet.Repository.Policy.Symlink.Finding]
+            do throws(Fleet.Error) {
+                directory = try Fleet.Error.naming(root) { () throws(File.Path.Error) in try File.Directory(validating: root) }
+                manifest = try Fleet.Error.naming(root) { () throws(Fleet.Repository.Policy.Manifest.Error) in try Fleet.Repository.Policy.Manifest.read(at: root) }
+                links = try Fleet.Error.naming(root) { () throws(Fleet.Repository.Policy.Symlink.Error) in try Fleet.Repository.Policy.Symlink.findings(at: root) }
             } catch {
-                refuse("package validate could not read root")
+                refuse("package validate could not read root: \(error)")
             }
             var refused = false
             for finding in Fleet.Repository.Policy.Branch.findings(
@@ -102,12 +106,6 @@
                 }
             }
 
-            let directory: File.Directory
-            do throws(File.Path.Error) {
-                directory = try File.Directory(validating: root)
-            } catch {
-                refuse("package validate could not evaluate manifest: \(error)")
-            }
             let evaluation: Package.Manifest.Evaluation
             do throws(Package.Manager.Error) {
                 evaluation = try Package.Manager().evaluation(at: directory)
@@ -121,13 +119,7 @@
                 )
             }
 
-            do throws(Fleet.Repository.Policy.Symlink.Error) {
-                for finding in try Fleet.Repository.Policy.Symlink.findings(at: root) {
-                    print("\(repository)\tBROKEN-SYMLINK\t\(finding.path)")
-                }
-            } catch {
-                refuse("package validate could not evaluate symbolic links: \(error)")
-            }
+            for link in links { print("\(repository)\tBROKEN-SYMLINK\t\(link.path)") }
 
             let row: Fleet.Inventory.Row?
             do throws(Fleet.Error) {
@@ -169,14 +161,9 @@
             root: Swift.String,
             family: Fleet.CI.Validation.Readme.Family?
         ) -> Swift.Bool {
-            do throws(Fleet.CI.Validation.Defect) {
-                let subject = Fleet.CI.Validation.Subject(repository: repository, root: root)
-                let findings = try Fleet.CI.Validation.Readme(family: family).findings(in: subject)
-                for finding in findings { print(finding.tsv) }
-                return !findings.isEmpty
-            } catch {
-                refuse("could not read the README: \(error)")
-            }
+            let findings = Fleet.CI.Validation.Readme(family: family).findings(in: .init(repository: repository, root: root))
+            for finding in findings { print(finding.tsv) }
+            return !findings.isEmpty
         }
 
         private static func identityMessage(

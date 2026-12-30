@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import Command
     import Environment
     import Fleet
     import Standard_Library_Extensions_Test_Support
@@ -15,7 +16,7 @@
             var only = ""
             var into = "results/2"
             var event = false
-            var hidden = false
+            var isBare = false
         }
 
         static func scene() async throws -> Scene {
@@ -79,6 +80,9 @@
                 try Environment.write("GITHUB_RUN_ID", to: "42")
                 try Environment.write("GITHUB_ENV", to: "\(scene.root)/env")
                 try Environment.write("GITHUB_EVENT_PATH", to: stated.event ? "\(scene.root)/event.json" : "")
+                if stated.isBare {
+                    for name in ["RUNNER_TEMP", "GITHUB_RUN_ID", "GITHUB_ENV"] { try Environment.write.unset(name) }
+                }
                 var command = Macos(task: stated.task, only: stated.only, into: stated.into.isEmpty ? "" : "\(scene.root)/\(stated.into)", built: "0123456789", rule: "\(scene.root)/bin/rule")
                 try await command.run()
             }
@@ -238,6 +242,49 @@
                 _ = try await Self.run(.init(task: "pkg", only: "o/kit@\(ref) --repeat 1"), in: scene, exits: 2)
                 #expect(try scene.text("results/2/log-tail.txt").contains("clone failed: o/kit@\(ref): \(reason)\n"), "\(ref)")
             }
+            _ = try await Self.run(.init(task: "pkg", only: "o/absent@\(absent) --repeat 1"), in: scene, exits: 2)
+            #expect(try scene.text("results/2/log-tail.txt").contains("clone failed: o/absent@\(absent): git clone\n"))
+        }
+
+        @Test
+        func `the command line takes each option, and its help names the tasks`() async throws {
+            let words = ["--task", "pkg", "--only", "o/kit", "--work", "w", "--into", "i", "--built", "b", "--rule", "r"]
+            let command = try Command.parse(Macos.self, from: words, initial: .init())
+            #expect([command.task, command.only, command.work, command.into, command.built, command.rule] == ["pkg", "o/kit", "w", "i", "b", "r"])
+            #expect(Macos.configuration.name == "macos")
+            #expect(Macos.tasks.allSatisfy(Macos.configuration.discussion.contains))
+        }
+
+        @Test
+        func `outside a workflow the work goes beside the caller, and a private repository has no run and no mark`() async throws {
+            let scene = try await Self.scene()
+            defer { scene.remove() }
+            try scene.write("", at: "hidden")
+            let out = try await Self.run(.init(task: "pkg", only: "o/kit", isBare: true), in: scene, exits: 0).out
+            #expect(out.contains("===== SUMMARY (pkg, run , exit 0; a private repository: counts only) ====="))
+            #expect(scene.holds("w/log.txt"))
+            #expect(!scene.holds("env"))
+        }
+
+        @Test
+        func `the mark of a private repository starts its file, and one that cannot be written is said`() async throws {
+            let scene = try await Self.scene()
+            defer { scene.remove() }
+            try scene.write("", at: "hidden")
+            _ = try await Self.run(.init(task: "pkg", only: "o/kit"), in: scene, exits: 0)
+            #expect(try scene.text("env") == "PRIVATE=1\n")
+            try await scene.run(["sh", "-c", "rm env; mkdir env"])
+            #expect(try await Self.run(.init(task: "pkg", only: "o/kit"), in: scene, exits: 0).said.hasPrefix("rule codes sweep macos: GITHUB_ENV: "))
+        }
+
+        @Test
+        func `a run whose inputs cannot all be read is kept for no later one, and runs that all pass exit with 0`() async throws {
+            let scene = try await Self.scene()
+            defer { scene.remove() }
+            try await scene.program("sw_vers", "exit 1")
+            let out = try await Self.run(.init(task: "pkg", only: "o/kit --repeat 2"), in: scene, exits: 0).out
+            #expect(out.contains("\nrepeat: 0 of 2 runs failed\n"), "\(out)")
+            #expect(!scene.holds("results/2/inputs.txt"))
         }
     }
 #endif

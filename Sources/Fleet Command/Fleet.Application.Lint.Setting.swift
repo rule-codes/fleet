@@ -129,7 +129,8 @@
                     xcodeApplication: nil,
                     tools: tools,
                     linter: linter,
-                    standing: standing
+                    standing: standing,
+                    preparing: preparing
                 )
             )
         }

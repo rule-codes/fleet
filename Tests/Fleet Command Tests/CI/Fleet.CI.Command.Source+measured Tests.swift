@@ -82,20 +82,33 @@
             }
         }
 
-        static func measured(_ stage: Stage, revision: Swift.String, policy: Swift.String = "strict", exits code: Swift.Int32) async throws -> Stage.Ended {
+        static func measured(
+            _ stage: Stage,
+            revision: Swift.String,
+            policy: Swift.String = "strict",
+            repository: Swift.String = "rule-codes/lens",
+            isHomeless: Swift.Bool = false,
+            exits code: Swift.Int32
+        ) async throws -> Stage.Ended {
             let ended = await #expect(processExitsWith: .exitCode(code), observing: [\.standardOutputContent, \.standardErrorContent]) {
-                [root = stage.root as Swift.String, revision = revision as Swift.String, policy = policy as Swift.String, stated = stage.redirected as [Swift.String: Swift.String]] in
+                [
+                    root = stage.root as Swift.String, revision = revision as Swift.String, policy = policy as Swift.String, repository = repository as Swift.String,
+                    isHomeless = isHomeless as Swift.Bool, stated = stage.redirected as [Swift.String: Swift.String]
+                ] in
                 try await Fleet.Policy.$current.withValue(.tested) {
                     try Stage.enter(root, stated.merging(["XDG_CACHE_HOME": "\(root)/cache"]) { $1 })
-                    let command = Fleet.CI.Command.Source(
-                        repository: "rule-codes/lens",
+                    if isHomeless { for name in ["XDG_CACHE_HOME", "HOME"] { try Environment.write.unset(name) } }
+                    var command = Fleet.CI.Command.Source(
+                        repository: repository,
                         revision: revision,
                         root: "\(root)/\(Self.lens)",
+                        xcodeApplication: isHomeless ? "/Applications/Xcode.app" : "",
                         exitPolicy: policy,
                         inventory: "\(root)/inventory.json",
                         roles: "\(root)/roles.json"
                     )
-                    Fleet.CI.Command.terminate(try await command.measured(preparing: try Self.preparing(in: root)))
+                    let preparing = try Self.preparing(in: root)
+                    try await Fleet.CI.Command.Source.$preparing.withValue(preparing) { try await command.run() }
                 }
             }
             let result = try #require(ended)
@@ -161,6 +174,48 @@
                 )
                 await #expect { try await command.measured() } throws: { "\($0)".contains(said) }
             }
+        }
+
+        @Test
+        func `without a home the tools stand in the package, and a policy that is none is the strict one`() async throws {
+            let stage = try await Self.stage()
+            _ = try await Self.measured(stage, revision: try await Self.head(stage), policy: "other", isHomeless: true, exits: 1)
+            #expect(try !stage.exists("cache"))
+            let made = try await Fleet.Application.Sweep.Lint.run(["find", "\(stage.root)/\(Self.lens)", "-path", "*tools/counts*", "-type", "f"]).out
+            #expect(made.split(separator: "\n").count == 1, "\(made)")
+        }
+
+        @Test
+        func `a fork is measured with its upstream's default traits, and what cannot be read of them is said`() async throws {
+            let stage = try await Self.stage()
+            try stage.write("// swift-tools-version: 6.0\nlet package = Package(name: \"up\", traits: [.default(enabledTraits: [\"B\", \"A\"]), \"A\", \"B\"])\n", to: "origin/up/up/Package.swift")
+            _ = try await stage.repository("origin/up/up", tags: ["1.0.0"])
+            func inventory(_ more: Swift.String) throws {
+                try stage.write(#"{"placement": [{"repository": "rule-forks/lens", "class": "fork", "visibility": "public"\#(more)}]}"#, to: "inventory.json")
+            }
+            _ = try await Fleet.Application.Sweep.Lint.run(["ln", "-s", "rule-codes", "\(stage.root)/origin/rule-forks"])
+            let head = try await Self.head(stage)
+            try inventory("")
+            let unknown = try await Self.measured(stage, revision: head, policy: "advisory", repository: "rule-forks/lens", exits: 0).err
+            #expect(unknown.hasPrefix("rule codes lint: cannot read an upstream's default traits: "), "\(unknown)")
+            try inventory(#", "upstream": "https://github.com/up/up", "matches": "1.0.0""#)
+            let read = try await Self.measured(stage, revision: head, policy: "advisory", repository: "rule-forks/lens", exits: 0).err
+            #expect(read.contains("rule codes lint: upstream default traits read: A, B\n"), "\(read)")
+        }
+
+        @Test
+        func `without the pinned tools the command itself says what it lacks`() async throws {
+            let stage = try await Self.stage()
+            let head = try await Self.head(stage)
+            let ended = try await stage.run(
+                [
+                    "ci", "--", "source", "--repository", "rule-codes/lens", "--revision", head, "--root", "\(stage.root)/\(Self.lens)", "--inventory", "\(stage.root)/inventory.json", "--roles",
+                    "\(stage.root)/roles.json",
+                ],
+                exit: 2,
+                environment: ["PATH": "/no", "XDG_CACHE_HOME": "\(stage.root)/cache"]
+            )
+            #expect(ended.err.contains("rule codes ci source: "), "\(ended.err)")
         }
     }
 #endif

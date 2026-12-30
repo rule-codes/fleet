@@ -307,7 +307,7 @@
             "SWIFT-TEST", "TEST",
         ]
 
-        package func findings(in subject: Fleet.CI.Validation.Subject) throws(Fleet.CI.Validation.Defect) -> [Fleet.CI.Validation.Finding] {
+        package func findings(in subject: Fleet.CI.Validation.Subject) -> [Fleet.CI.Validation.Finding] {
             guard let family else {
                 return [
                     Fleet.CI.Validation.Finding(

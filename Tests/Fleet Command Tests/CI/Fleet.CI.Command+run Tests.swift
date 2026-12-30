@@ -112,11 +112,41 @@
             }
             let kind = try await Self.ci(stage, "package", "validate", "--repository", "o/kit", "--root", "/x", "--class", "atom", exit: 1).err
             #expect(kind == "rule codes ci: package validate takes no --class atom: census computes or states a library's class\n")
-            #expect(try await Self.ci(stage, "package", "validate", "--repository", "o/kit", "--root", "\(stage.root)/gone", exit: 1).err == "rule codes ci: package validate could not read root\n")
+            #expect(
+                try await Self.ci(stage, "package", "validate", "--repository", "o/kit", "--root", "\(stage.root)/gone", exit: 1).err.hasPrefix("rule codes ci: package validate could not read root: ")
+            )
+            #expect(try await Self.ci(stage, "package", "validate", "--repository", "o/kit", "--root", "/x\0y", exit: 1).err.hasPrefix("rule codes ci: package validate could not read root: "))
             let inventory = try await Self.ci(stage, "package", "validate", "--repository", "o/kit", "--root", "\(stage.root)/kit", "--inventory", "\(stage.root)/gone", exit: 1).err
             #expect(inventory.hasPrefix("rule codes ci: package validate could not read rule.codes' inventory: "), "\(inventory)")
             try stage.write("no manifest\n", to: "kit/Package.swift")
             #expect(try await Self.validate(stage, exit: 1).err.hasPrefix("rule codes ci: package validate could not "))
+        }
+
+        static func pin(_ location: Swift.String) -> Swift.String {
+            #"{"pins": [{"identity": "byte", "kind": "remoteSourceControl", "location": "\#(location)", "state": {"revision": "\#(Swift.String(repeating: "a", count: 40))", "version": "1.0.0"}}], "version": 3}"#
+        }
+
+        @Test
+        func `one identity at two places is refused in the manifests, and named where only a pin is stale`() async throws {
+            let byte = "dependencies: [.package(url: \"https://github.com/one/byte\", from: \"1.0.0\")], \(Self.plain)"
+            let stale = try await Self.package(byte, files: ["Package.resolved": Self.pin("https://github.com/two/byte")])
+            let named = try await Self.validate(stale, exit: 1).out
+            #expect(named.contains("rule-codes/kit\tIDENTITY-CONFLICT-STALE-PIN\tidentity 'byte' has distinct canonical locations: "), "\(named)")
+            #expect(named.contains("one/byte [Package.swift]; ") && named.contains("two/byte [Package.resolved]"))
+            let other = "// swift-tools-version: 6.1\nimport PackageDescription\nlet package = Package(name: \"kit\", \(byte.replacing("one", with: "two")))\n"
+            let fatal = try await Self.package(byte, files: ["Package@swift-6.1.swift": other])
+            #expect(try await Self.validate(fatal, exit: 1).out.contains("rule-codes/kit\tIDENTITY-CONFLICT\tidentity 'byte'"))
+            let torn = try await Self.package(byte, files: ["Package.resolved": "no JSON"])
+            #expect(try await Self.validate(torn, exit: 1).err.hasPrefix("rule codes ci: package validate could not read Package.resolved: "))
+        }
+
+        @Test
+        func `the tracked files are judged by their names, and a folder that is no repository has none to read`() async throws {
+            let stage = try await Self.package(Self.plain, files: ["Sources/Kit/kit.swift": "\n", "README.md": "# Kit\n\nIt is RFC 1 compliant.\n"])
+            let out = try await Self.validate(stage, exit: 1).out
+            #expect(out.contains("rule-codes/kit\tFILE-NAME-001\t"), "\(out)")
+            _ = try await Fleet.Application.Sweep.Lint.run(["rm", "-rf", "\(stage.root)/kit/.git"])
+            #expect(try await Self.validate(stage, exit: 1).err.hasPrefix("rule codes ci: package validate could not read the tracked paths: "))
         }
     }
 #endif

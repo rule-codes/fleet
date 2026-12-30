@@ -35,7 +35,7 @@
                 self.fleet = "\(work)/fleet"
                 self.logs = "\(work)/harnesslogs"
                 self.platform = command.platform.isEmpty ? Fleet.Application.Compose.platformName : command.platform
-                self.rule = command.rule.isEmpty ? (CommandLine.arguments.first ?? "rule") : command.rule
+                self.rule = try Fleet.Application.Sweep.Lint.program(command.rule)
                 let plan = Fleet::Fleet.Composition.Plan(json: try Fleet.Application.Sweep.read("\(work)/plan.json"))
                 guard let part = plan.parts.first(where: { $0.id == command.part }) else {
                     throw .configuration("plan.json has no part \(command.part)")
@@ -67,7 +67,7 @@
             try Fleet.Application.Compose.write(uses.map { $0 + "\n" }.joined(), at: "\(logs)/uses.txt")
             let fleetwide = !(try fleetwide()).isEmpty
             let depended = Swift.Set(graph.flatMap(\.dependencies))
-            for name in plan.tested where checkedOut(name) {
+            for name in plan.tested where try checkedOut(name) {
                 if command.tool == "retire", !fleetwide, depended.contains(name) {
                     refused.insert(name)
                     continue
@@ -84,16 +84,14 @@
             try record(results)
         }
 
-        func checkedOut(_ name: Swift.String) -> Swift.Bool {
-            let git: File.Path
-            do throws(Fleet::Fleet.Error) { git = try Fleet.Application.Compose.path("\(fleet)/\(name)/.git") } catch { git = "/" }
-            return File.System.Stat.exists(at: git)
+        func checkedOut(_ name: Swift.String) throws(Fleet::Fleet.Error) -> Swift.Bool {
+            File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(fleet)/\(name)/.git"))
         }
 
         func uses() async throws(Fleet::Fleet.Error) -> [Swift.String] {
             var arguments: [Swift.String] = []
             let members = Swift.Set(plan.members)
-            for name in plan.members where checkedOut(name) {
+            for name in plan.members where try checkedOut(name) {
                 arguments.append("\(fleet)/\(name)")
                 if !plan.tested.contains(name) { arguments += ["--without-tests", name] }
             }
@@ -175,17 +173,12 @@
                 )
                 print("\(name): \(Self.last(renamed.text)); \(Self.last(retired.text))")
             }
-            guard try stage(name) else {
+            guard let staged = try stage(name) else {
                 print("\(name): unchanged")
                 return
             }
-            after[name] = try await self.lint(name, "after")
-            let staged: [Swift.String]
-            do throws(Git.Client.Error) {
-                staged = try Git.Client().staged(at: directory.path)
-            } catch {
-                throw .repository("cannot read the change of \(name): \(error)")
-            }
+            let relint = try await self.lint(name, "after")
+            after[name] = relint
             if command.tool != "retire", staged.contains(where: { !$0.hasPrefix("Tests/") }) {
                 let compared = try await tool.swift(
                     ["package", "diagnose-api-breaking-changes", heads[name]?.sha ?? "HEAD"],
@@ -195,20 +188,22 @@
                 interfaces[name] = Fleet::Fleet.Sweep.Harness.interface(exitedCleanly: compared.status == .exited(code: 0), output: compared.text)
                 Fleet.Application.Sweep.remove("\(root)/.build")
             }
-            print("\(name): findings \(before[name]?.total ?? 0) -> \(after[name]?.total ?? 0)")
+            print("\(name): findings \(lint.total) -> \(relint.total)")
         }
 
-        mutating func stage(_ name: Swift.String) throws(Fleet::Fleet.Error) -> Swift.Bool {
+        mutating func stage(_ name: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String]? {
             let path = try Fleet.Application.Compose.path("\(fleet)/\(name)")
             let patch: [Swift.UInt8]
+            let staged: [Swift.String]
             do throws(Git.Client.Error) {
                 let client = Git.Client()
                 try client.add(at: path)
                 patch = try client.patch(at: path)
+                staged = try client.staged(at: path)
             } catch {
                 throw .repository("cannot stage the change of \(name): \(error)")
             }
-            guard !patch.isEmpty else { return false }
+            guard !patch.isEmpty else { return nil }
             let file = try Fleet.Application.Compose.path("\(work)/patches/\(name).patch")
             do throws(File.System.Write.Atomic.Error) {
                 try File(file).write.atomic(contentsOf: patch.map(Byte.init(bitPattern:)))
@@ -216,7 +211,7 @@
                 throw .filesystem("cannot write the patch of \(name): \(error)")
             }
             changed.insert(name)
-            return true
+            return staged
         }
 
         func lint(_ name: Swift.String, _ stage: Swift.String) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Sweep.Lint {

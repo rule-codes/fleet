@@ -183,14 +183,15 @@
             controlFinding: Bool = false,
             transportsControl: Bool = true,
             unmeasured: [Fleet.Source.Reason]? = nil,
-            unmeasuredObservation: Fleet.Source.Reason? = nil
+            unmeasuredObservation: Fleet.Source.Reason? = nil,
+            unmeasuredEvidence: Fleet.Source.Reason? = nil
         ) -> Fleet.Source.Report {
             let controlEvidence = Fleet.Source.Check.Control.Evidence(
                 identity: control,
                 rule: rule,
                 expectation: .clean,
                 actualFindings: controlFinding ? 1 : 0,
-                verdict: controlFinding ? .findings([reason]) : .clean
+                verdict: unmeasuredEvidence.map { .unmeasured([$0]) } ?? (controlFinding ? .findings([reason]) : .clean)
             )
             let controls = transportsControl ? [controlEvidence] : []
             return .init(
@@ -228,7 +229,7 @@
                             ? .init(digest: .init(String(repeating: "1", count: 64)), schema: .init("swift-format"))
                             : identity,
                         expected: identity,
-                        verdict: artifactFinding ? .findings([reason]) : .clean
+                        verdict: unmeasuredEvidence.map { .unmeasured([$0]) } ?? (artifactFinding ? .findings([reason]) : .clean)
                     )
                 ],
                 controls: controls
@@ -325,6 +326,32 @@
             )
         )
         #expect(!lines.contains { $0.hasPrefix("unmeasured: swift-format: unsupported-source-shape") })
+    }
+
+    @Test
+    func `CI source summary names what an artifact and a control found, and what was not measured of them`() {
+        let path = `Policy Report`.path
+        let found = Fleet.CI.Command.Source.summary(`Policy Report`.report(artifactFinding: true, controlFinding: true), exitCode: 1)
+        #expect(
+            found == [
+                "rule codes ci source: findings (exit 1)", "\(path): [PolicyIdentity] fixture: fixture finding",
+                "control fixture-control: fixture: fixture finding",
+            ]
+        )
+        let reason = Fleet.Source.Reason(code: "gone", detail: "no file")
+        let unmeasured = Fleet.CI.Command.Source.summary(`Policy Report`.report(unmeasuredEvidence: reason), exitCode: 2)
+        #expect(unmeasured.contains("unmeasured: \(path): gone: no file"))
+        #expect(unmeasured.contains("unmeasured: control fixture-control: gone: no file"))
+    }
+
+    @Test
+    func `CI source summary names a finding without a path by its file`() {
+        let finding = Fleet.Source.Finding(
+            rule: `Policy Report`.rule,
+            diagnostic: .init(location: .init(fileID: "M/A.swift", filePath: nil, line: 1, column: 1), severity: .error, identifier: "r", message: "m"),
+            repair: .automatic
+        )
+        #expect(Fleet.CI.Command.Source.summary(`Policy Report`.report(findings: [finding]), exitCode: 1).last == "M/A.swift:1:1: error: [swift-format AlwaysUseLowerCamelCase] m")
     }
 
     @Test

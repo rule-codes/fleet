@@ -12,8 +12,7 @@
         static func counts(_ report: Fleet::Fleet.Source.Report) -> [Swift.String: Swift.Int] {
             var findings: [Fleet::Fleet.Source.Finding] = []
             for measurement in report.measurements where measurement.engine.token == engine {
-                guard case .findings(let measured) = measurement.verdict else { continue }
-                findings += measured
+                if case .findings(let measured) = measurement.verdict { findings += measured }
             }
             return counts(findings)
         }
@@ -28,8 +27,7 @@
             baseline: [Swift.String: Swift.Int],
             at revision: Swift.String
         ) -> [Swift.String] {
-            counts.keys.sorted().compactMap { rule in
-                let count = counts[rule] ?? 0
+            counts.sorted { $0.key < $1.key }.compactMap { rule, count in
                 let before = baseline[rule] ?? 0
                 guard count > before else { return nil }
                 return "ratchet: \(repository) has \(count) `\(rule)` findings, \(before) at \(revision.prefix(7)). A rule's count doesn't rise."

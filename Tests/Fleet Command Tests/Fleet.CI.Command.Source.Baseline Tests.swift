@@ -310,6 +310,24 @@
                     #expect(Baseline.unreachable("fatal: \(said) by x"), "\(said)")
                 }
             }
+
+            struct Ended: Swift.Clock {
+                let now = Swift.ContinuousClock.now
+
+                var minimumResolution: Swift.Duration { .zero }
+
+                func sleep(until deadline: Swift.ContinuousClock.Instant, tolerance: Swift.Duration?) async throws { throw CancellationError() }
+            }
+
+            @Test(.hang) func `a wait that is cut short goes on to the next attempt`() async throws {
+                var left = 2
+                let value = try await Baseline.again(clock: Ended()) { () async throws(Fleet.Error) in
+                    left -= 1
+                    guard left == 0 else { throw .unmeasured("no answer") }
+                    return "read"
+                }
+                #expect(value == "read")
+            }
         }
     }
 #endif

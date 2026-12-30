@@ -12,13 +12,13 @@
             @Test func `a declared exemption emits nothing`() throws {
                 let repository = Scratch()
                 repository.write("no H1 at all\n", to: "README.md")
-                #expect(try Fleet.CI.Validation.Readme(family: .vendored).findings(in: repository.subject).isEmpty)
+                #expect(Fleet.CI.Validation.Readme(family: .vendored).findings(in: repository.subject).isEmpty)
             }
 
             @Test func `an unset family is a finding not a pass`() throws {
                 let repository = Scratch()
                 repository.write("# Title\n", to: "README.md")
-                let findings = try Fleet.CI.Validation.Readme(family: nil).findings(in: repository.subject)
+                let findings = Fleet.CI.Validation.Readme(family: nil).findings(in: repository.subject)
                 #expect(findings.map(\.rule) == ["README-family-unset"])
             }
 
@@ -32,20 +32,20 @@
 
             @Test func `a missing family E readme is a presence finding`() throws {
                 let repository = Scratch()
-                let findings = try Fleet.CI.Validation.Readme(family: .package).findings(in: repository.subject)
+                let findings = Fleet.CI.Validation.Readme(family: .package).findings(in: repository.subject)
                 #expect(findings.map(\.rule) == ["README-presence"])
                 #expect(findings.first?.message.contains("family=E") == true)
             }
 
             @Test func `a missing family F readme is a namespace reservation`() throws {
                 let repository = Scratch()
-                #expect(try Fleet.CI.Validation.Readme(family: .placeholder).findings(in: repository.subject).isEmpty)
+                #expect(Fleet.CI.Validation.Readme(family: .placeholder).findings(in: repository.subject).isEmpty)
             }
 
             @Test func `the org dot-github repo reads its profile at repo root`() throws {
                 let repository = Scratch(repository: .init(owner: "rule-codes", name: ".github"))
                 repository.write("# Org\n\nProfile.\n", to: "profile/README.md")
-                #expect(try Fleet.CI.Validation.Readme(family: .profile).findings(in: repository.subject).isEmpty)
+                #expect(Fleet.CI.Validation.Readme(family: .profile).findings(in: repository.subject).isEmpty)
             }
 
             @Test func `any other repo reads the nested org-relative path`() throws {
@@ -54,14 +54,14 @@
                     "# Org\n\n## Installation\n\nforbidden\n",
                     to: ".github/profile/README.md"
                 )
-                let findings = try Fleet.CI.Validation.Readme(family: .profile).findings(in: repository.subject)
+                let findings = Fleet.CI.Validation.Readme(family: .profile).findings(in: repository.subject)
                 #expect(findings.map(\.rule) == ["README-117"])
             }
 
             func findings(_ profile: String, repository: Fleet::Fleet.Repository.Slug = .init(owner: "rule-law", name: ".github")) throws -> [Fleet.CI.Validation.Finding] {
                 let temporary = Scratch(repository: repository)
                 temporary.write(profile, to: "profile/README.md")
-                return try Fleet.CI.Validation.Readme(family: .profile).findings(in: temporary.subject)
+                return Fleet.CI.Validation.Readme(family: .profile).findings(in: temporary.subject)
             }
 
             @Test func `a start here section is the one allowed`() throws {
@@ -83,7 +83,7 @@
             func rules(_ readme: String) throws -> [Fleet.CI.Validation.Code] {
                 let temporary = Scratch(repository: .init(owner: "rule-codes", name: "swift-example"))
                 temporary.write(readme, to: "README.md")
-                return try Fleet.CI.Validation.Readme(family: .package).findings(in: temporary.subject).map(\.rule)
+                return Fleet.CI.Validation.Readme(family: .package).findings(in: temporary.subject).map(\.rule)
             }
 
             @Test func `the finished shape has no findings`() throws {
@@ -112,7 +112,7 @@
             ) throws -> [String] {
                 let temporary = Scratch(repository: .init(owner: "rule-codes", name: "example"))
                 temporary.write(readme, to: "README.md")
-                return try Fleet.CI.Validation.Readme(family: family).findings(in: temporary.subject).map { "\($0.rule) \($0.message)" }
+                return Fleet.CI.Validation.Readme(family: family).findings(in: temporary.subject).map { "\($0.rule) \($0.message)" }
             }
 
             @Test func `a readme of its own shape needs one title, on its first line`() throws {
@@ -191,7 +191,7 @@
             @Test func `a readme that cannot be read is a finding, not a pass`() throws {
                 let temporary = Scratch()
                 temporary.write("x", to: "README.md/child")
-                let findings = try Fleet.CI.Validation.Readme(family: .free).findings(in: temporary.subject)
+                let findings = Fleet.CI.Validation.Readme(family: .free).findings(in: temporary.subject)
                 #expect(findings.map(\.rule) == ["README-read-failed"])
                 #expect(findings.first?.message == "\(temporary.root)/README.md: could not be read")
             }
@@ -222,7 +222,7 @@
 
             @Test func `a root that is no path is unreadable, not an absent readme`() throws {
                 let subject = Fleet.CI.Validation.Subject(repository: .init(owner: "a", name: "b"), root: "/a\0b")
-                #expect(try Fleet.CI.Validation.Readme(family: .placeholder).findings(in: subject).map(\.rule) == ["README-read-failed"])
+                #expect(Fleet.CI.Validation.Readme(family: .placeholder).findings(in: subject).map(\.rule) == ["README-read-failed"])
             }
 
             @Test func `the folder of a file is the text before its last slash`() {

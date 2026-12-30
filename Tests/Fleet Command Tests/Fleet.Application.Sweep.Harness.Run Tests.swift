@@ -45,8 +45,8 @@
             for module in part.listed.map({ $0.prefix { $0 != "_" } }) { try part.stage.write("pass \(suites); close; ran \(part.listed.count)\n", to: "answers/\(module)") }
         }
 
-        static func run(_ part: Tested, tool: Swift.String, _ options: Swift.String..., exit code: Swift.Int32 = 0) async throws -> Fleet.Application.Stage.Ended {
-            try part.lay()
+        static func run(_ part: Tested, tool: Swift.String, _ options: Swift.String..., tested: [Swift.String]? = nil, exit code: Swift.Int32 = 0) async throws -> Fleet.Application.Stage.Ended {
+            try part.lay(tested: tested)
             let root = part.stage.root
             let ended = try await part.stage.run(
                 ["sweep", "harness", "p", "--tool", tool, "--work", "\(root)/work", "--rule", "\(root)/bin/rule", "--platform", "linux"] + options,
@@ -219,6 +219,46 @@
                 environment: ["GITHUB_REPOSITORY": "o/r"]
             )
             #expect(lost.err.contains("gh cannot download the uses of run 7"))
+        }
+
+        @Test
+        func `the uses are of a member without its tests too, and a build that left no logs has the uses it printed`() async throws {
+            let part = try await Self.part("a", "low")
+            try part.stage.write("echo '/w/fleet/low/A.swift:1:2: warning: is deprecated'; rm -r \"$into/logs\"\n", to: "answers/deprecations")
+            _ = try await Self.run(part, tool: "uses", tested: ["a"])
+            #expect(try part.stage.text("work/uses-linux-p.txt") == "low/A.swift:1:2: warning: is deprecated\n")
+            #expect(try part.calls("rule", containing: "/work/fleet/low --without-tests low --deprecations-as-warnings").count == 1)
+        }
+
+        @Test
+        func `a part that stops gives no results, and its changes are thrown away`() async throws {
+            var part = try await Self.part("a", "b")
+            part.heads.removeLast()
+            try part.stage.write("no JSON", to: "work/list.json")
+            let out = try await Self.run(part, tool: "rename", "--map", "module: A => B").out
+            let lines = try Self.lines(part)
+            #expect(out.contains("\nthe part stopped: "), "\(out)")
+            #expect(Self.verdict(lines["a"]) == "discarded: notrun: the part gave no result")
+            let unknown: Swift.String = .init(lines["b"]?["sha"] ?? .null)
+            #expect(unknown.isEmpty)
+            #expect(Swift.String(lines["b"]?["owner"] ?? .null) == "rule-codes")
+            #expect(try part.calls("swift", containing: "diagnose-api-breaking-changes HEAD").count == 1)
+        }
+
+        @Test
+        func `a change that cannot be staged or kept as a patch ends the run`() async throws {
+            let torn = try await Self.part("a")
+            try torn.stage.write("rm .git/HEAD\n", to: "answers/change-a")
+            #expect(try await Self.run(torn, tool: "fix", exit: 2).err.contains("cannot stage the change of a: "))
+            let held = try await Self.part("a")
+            try held.stage.write("", to: "work/patches/a.patch/file")
+            #expect(try await Self.run(held, tool: "fix", exit: 2).err.contains("cannot write the patch of a: "))
+        }
+
+        @Test
+        func `the last line of a text is its last with a word, and none of a text without`() {
+            #expect(Fleet.Application.Sweep.Harness.Run.last("a\nb\n \n") == "b")
+            #expect(Fleet.Application.Sweep.Harness.Run.last("\n \n").isEmpty)
         }
     }
 #endif

@@ -74,6 +74,9 @@
             limit: Swift::UInt = 50
         ) -> [Swift::String] {
             var lines: [Swift::String] = []
+            let complete = Swift::Result { () throws(Fleet::Fleet.Source.Report.Complete.Error) in
+                try Fleet::Fleet.Source.Report.Complete(report, expected: report.commitment)
+            }
             switch Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) {
             case .clean:
                 lines.append("rule codes ci source: clean (exit \(exitCode))")
@@ -83,11 +86,7 @@
 
             case .unmeasured:
                 lines.append("rule codes ci source: UNMEASURED, the report is incomplete (exit \(exitCode))")
-                do throws(Fleet::Fleet.Source.Report.Complete.Error) {
-                    _ = try Fleet::Fleet.Source.Report.Complete(report, expected: report.commitment)
-                } catch {
-                    lines.append("unmeasured: incomplete report: \(error)")
-                }
+                if case .failure(let error) = complete { lines.append("unmeasured: incomplete report: \(error)") }
                 for measurement in report.measurements {
                     guard case .unmeasured(let reasons) = measurement.verdict else { continue }
                     var named: Swift::Set<Fleet::Fleet.Source.Reason> = []
@@ -274,9 +273,9 @@
             Process.Exit.normal(try await measured())
         }
 
-        func measured(
-            preparing: @escaping Fleet.Application.Lint.Setting.Preparing = Fleet.Source.Application.prepare(subject:xcodeApplication:tools:swiftLint:linter:)
-        ) async throws(Fleet.Error) -> Swift.Int32 {
+        @TaskLocal static var preparing: Fleet.Application.Lint.Setting.Preparing = Fleet.Source.Application.prepare(subject:xcodeApplication:tools:swiftLint:linter:)
+
+        func measured() async throws(Fleet.Error) -> Swift.Int32 {
             guard let slug = Fleet::Fleet.Repository.Slug(self.repository) else {
                 throw .configuration("--repository must be owner/name")
             }
@@ -315,7 +314,7 @@
                     home: Environment.read("HOME")
                 ) ?? local
             let xcode = xcodeApplication.isEmpty ? nil : xcodeApplication
-            let preparation = try await preparing(application)(subject, xcode, tools, .published, linter)
+            let preparation = try await Self.preparing(application)(subject, xcode, tools, .published, linter)
             let measured = try await application.measure(
                 subject: subject,
                 bundle: bundle,
@@ -323,12 +322,7 @@
                 preparation: preparation
             )
             let bytes = Swift.type(of: measured).serialize(measured).serialize(keys: .sorted)
-            let report: Fleet::Fleet.Source.Report
-            do throws(JSON.Error) {
-                report = try .deserialize(JSON.parse(bytes))
-            } catch {
-                throw .configuration("source report serialization did not parse: \(error)")
-            }
+            let report = try Fleet.Application.Lint.parsed(bytes)
             let status = Fleet::Fleet.Source.Report.Status(report, expected: report.commitment)
             var ratchet: (failing: [Swift.String], notes: [Swift.String]) = ([], [])
             if status != .unmeasured {
@@ -353,13 +347,13 @@
                         tools: tools,
                         linter: linter,
                         standing: standing,
-                        preparing: preparing
+                        preparing: Self.preparing
                     )
                 )
             }
             let code = (Policy(rawValue: exitPolicy) ?? .strict).code(
                 status: status,
-                errors: report.errors || !ratchet.failing.isEmpty
+                errors: !ratchet.failing.isEmpty || report.errors
             )
             print(bytes)
             for line in Self.summary(report, exitCode: code) + ratchet.failing + ratchet.notes {

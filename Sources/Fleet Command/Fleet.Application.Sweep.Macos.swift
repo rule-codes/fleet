@@ -394,7 +394,7 @@
             try Fleet.Application.Compose.make("\(work)/lint")
             var copies: [(value: Swift.String, name: Swift.String, folder: Swift.String)] = []
             for fork in forks {
-                let name = Swift.String(fork.folder.split(separator: "/").last ?? "")
+                let name = Swift.String(fork.folder.reversed().prefix { $0 != "/" }.reversed())
                 let copy = "\(work)/lint/\(name)"
                 Fleet.Application.Sweep.remove(copy)
                 let copied = await spawn(["/bin/cp", "-R", fork.folder, copy], nil)
@@ -432,7 +432,7 @@
             }
             let decided = Self.reference(value) { _ in named }
             guard let reference = decided.reference else {
-                log.say("clone failed: \(value): \(decided.refused ?? "")")
+                log.say((["clone failed", value] + [decided.refused].compactMap { $0 }).joined(separator: ": "))
                 return false
             }
             Fleet.Application.Sweep.remove(folder)
@@ -488,7 +488,7 @@
                         throw .process("cannot run \(executable): \(error)")
                     }
                     let code: Swift.Int32 = if case .exited(let value) = output.status { Swift.Int32(value) } else { -1 }
-                    return (code, Swift.String(decoding: output.stdout ?? [], as: Swift.UTF8.self), Swift.String(decoding: output.stderr ?? [], as: Swift.UTF8.self))
+                    return (code, output.output, output.error)
                 }
             } catch {
                 return (-1, "", "\(error)")

@@ -21,7 +21,7 @@
                 "public func openFile() { Glibc.openFile() }", "public func openFile(a: Musl.openFile) {}", "public func `openFile`() { Glibc.openFile() }",
             ])
             func `a declaration that mirrors the C name it uses keeps that name`(source: Swift::String) {
-                #expect(Self.lines("extension A {\n\(source)\n}", Self.rule.`sparing C mirrors`).isEmpty, "\(source)")
+                #expect(Self.spans("extension A { \(source) }") == 1, "\(source)")
             }
 
             @Test(arguments: [
@@ -29,7 +29,26 @@
                 "public func openFile()", "public func openFile() { let a: Other.openFile }", "public func openFile() { let a: [Glibc].openFile }",
             ])
             func `another name, or another module's, spares nothing`(source: Swift::String) {
-                #expect(Self.lines("extension A {\n\(source)\n}", Self.rule.`sparing C mirrors`) == ["2"], "\(source)")
+                #expect(Self.spans("extension A { \(source) }") == 0, "\(source)")
+            }
+
+            static func spans(_ source: Swift::String) -> Swift::Int {
+                Naming.Mirror.spans(in: Parser.parse(source: source), converter: converter).count
+            }
+
+            @Test
+            func `the name is spared, what stands in the body is not`() {
+                let body = "{ Glibc.openFile() }"
+                #expect(Self.lines("public func openFile() \(body)", Self.rule) == ["1"])
+                #expect(Self.lines("public func openFile() \(body)", Self.rule.`sparing C mirrors`).isEmpty)
+                #expect(Self.lines("public func closeFile() \(body)", Self.rule.`sparing C mirrors`) == ["1"])
+                func ends(_ source: Swift::String) -> [Swift::Int] {
+                    Naming.Mirror.Finder.spans(in: Parser.parse(source: source)).map(\.end.utf8Offset)
+                }
+                #expect(ends("func a() { Glibc.a() }") == ["func a() ".utf8.count])
+                #expect(ends("func a(b: Glibc.a)") == ["func a(b: Glibc.a)".utf8.count])
+                #expect(ends("var a: Int { Glibc.a }") == ["var a: Int ".utf8.count])
+                #expect(ends("let a = Glibc.a") == ["let a = Glibc.a".utf8.count])
             }
 
             @Test

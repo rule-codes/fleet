@@ -313,6 +313,9 @@
         func `the repair leaves a suite whose subject has several words`() {
             #expect(namingCompoundSuiteFallback("MemoryBufferTests") == nil)
             #expect(namingCompoundSuiteFallback("IndexTests") == "Index Tests")
+            #expect(namingCompoundSuiteFallback("ATests") == nil)
+            #expect(namingCompoundSuiteFallback("Tests") == nil)
+            #expect(namingCompoundSuiteFallback("indexTests") == nil)
             #expect(namingCompoundSuiteFallback("`Index Tests`") == nil)
         }
     }

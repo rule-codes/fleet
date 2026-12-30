@@ -13,10 +13,7 @@
 
     private func namingRedundantPrefixScopeName(_ node: Syntax) -> Swift::String? {
         if let extensionDecl = node.as(ExtensionDeclSyntax.self) {
-            let type = extensionDecl.extendedType
-            if let identifier = type.as(IdentifierTypeSyntax.self) { return identifier.name.text }
-            if let member = type.as(MemberTypeSyntax.self) { return member.name.text }
-            return ""
+            return Lint.Syntax.leaf(of: extensionDecl.extendedType)
         }
         return namingRedundantPrefixDeclName(node)?.text
     }
@@ -28,7 +25,7 @@
     private func namingRedundantPrefixNames(in tree: SourceFileSyntax) -> [TokenSyntax] {
         var names: [TokenSyntax] = []
         Lint.Syntax.walk(in: tree) { node in
-            if let token = namingRedundantPrefixDeclName(node), let enclosing = namingRedundantPrefixEnclosing(node), !enclosing.isEmpty,
+            if let token = namingRedundantPrefixDeclName(node), let enclosing = namingRedundantPrefixEnclosing(node),
                 token.text.hasPrefix(enclosing), token.text.dropFirst(enclosing.count).first?.isUppercase == true
             {
                 names.append(token)

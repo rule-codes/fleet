@@ -130,7 +130,7 @@
         }
 
         private static func contracts(under package: Swift::String) -> [Swift::String: Contract] {
-            guard let directory = try? File.Directory(validating: package + "/Sources") else { return [:] }
+            guard let directory = Path::Path(checking: package + "/Sources").map({ File.Directory($0) }) else { return [:] }
             let texts = Lint.Rule.Scope.File.sources(under: directory).compactMap(Lint.Rule.Scope.File.text(at:))
             return texts.reduce(into: [:]) { found, text in
                 if text.contains("protocol") { found.merge(protocols(in: Parser.parse(source: text))) { _, later in later } }

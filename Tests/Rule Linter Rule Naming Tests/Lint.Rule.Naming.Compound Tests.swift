@@ -1389,6 +1389,7 @@
 
         @Test
         func `a name a dependency's protocol asks for is its own`() {
+            #expect(Self.count("protocol P { func openFile() }\nstruct S: P {}\nextension S { public func openFile() {}\npublic func openDoor() {} }") == 1)
             #expect(Self.count("public struct S: Database { public func withRollback() {} }") == 0)
             #expect(Self.count("public struct S: Database { public func fetchAll() {} }") == 1)
             #expect(Self.count("public struct S: Connection { public func fetchAll() {} }") == 0)

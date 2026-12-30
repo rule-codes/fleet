@@ -58,6 +58,9 @@
         func `backticked names are judged without the backticks`() {
             #expect(`Lint.Rule Tests`.`type name capital Tests`.findings("protocol `Protocol` {}\nstruct `Binary data` {}").isEmpty)
             #expect(`Lint.Rule Tests`.`type name capital Tests`.findings("enum `default` {}").count == 1)
+            let message = `Lint.Rule Tests`.`type name capital Tests`.findings("enum `default` {}").first?.message
+            #expect(message?.contains("default") == true)
+            #expect(message?.contains("``") == false)
         }
 
         @Test

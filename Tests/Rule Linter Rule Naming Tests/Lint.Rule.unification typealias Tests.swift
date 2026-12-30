@@ -373,7 +373,7 @@
             #expect(try Self.repaired(["Sources/Core/A.swift": Self.alias]) == ["Sources/Core/A.swift": "\n"])
             for other in [
                 "struct Spot {}\n", "protocol P { associatedtype Spot }\n", "extension A { typealias Spot = Int }\n", "func f<Spot>(a: Spot) {}\n", "struct {\n",
-            "let a = Spot(line:)\n",
+                "let a = Spot(line:)\n",
             ] {
                 #expect(try Self.repaired(["Sources/Core/A.swift": Self.alias, "Sources/Core/B.swift": other]) == nil, "\(other)")
             }

@@ -2,6 +2,7 @@
     import Lint
     import Lint_Place
     import Lint_Rule_Test_Support
+    import SwiftParser
     import Testing
 
     @testable import Rule_Linter_Rule_Naming
@@ -257,6 +258,16 @@
             #expect(count("struct M: MemberMacro { func expansion() -> [DeclSyntax] \(body) }") == 0)
             #expect(count("struct M: MemberMacro { static func other() -> [DeclSyntax] \(body) }") == 0)
             #expect(count("static func expansion() -> [DeclSyntax] \(body)") == 0)
+        }
+
+        @Test
+        func `a type is short unless it is a parameter, stands in a module or holds a member`() {
+            func names(_ source: Swift::String) -> [Swift::String] { NamingMacroExpansionShortNameTypeFinder.names(in: Parser.parse(source: source)) }
+            #expect(names("func f<T>(a: T, b: U) {}") == ["U"])
+            #expect(names("let a: Swift::Int; let b: Swift.Int; let c: Int") == ["Int"])
+            #expect(names("let a: Self; let b: [__macro_interpolation__]") == [])
+            #expect(names("@inlinable @Lowercase func f() {}") == ["Lowercase"])
+            #expect(names("let a: Array<Int>.Index") == ["Int"])
         }
     }
 #endif

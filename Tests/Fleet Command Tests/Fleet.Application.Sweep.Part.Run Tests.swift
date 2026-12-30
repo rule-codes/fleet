@@ -42,8 +42,7 @@
                     """,
                     at: "\(work)/compose.sh"
                 )
-                try Fleet.Application.Compose.write("#!/bin/sh\nexec /bin/sh \(work)/compose.sh \"$@\"\n", at: "\(work)/rule")
-                try File.System.Metadata.Permissions.set(.executable, at: try Fleet.Application.Compose.path("\(work)/rule"))
+                try Script.install("#!/bin/sh\nexec /bin/sh \(work)/compose.sh \"$@\"\n", at: "\(work)/rule")
                 var run = try Fleet.Application.Sweep.Part.Run(.init(part: "linux-1", work: work, rule: "\(work)/rule", platform: "linux", deadline: deadline, silence: silence))
                 run.least = least
                 run.now = Fleet.Application.Stage.Tested.clock(from: run.started, spent: "\(work)/spent")

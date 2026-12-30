@@ -122,8 +122,7 @@
             if !alone.isEmpty { try stage.write(alone + "\n", to: "answers/\(module)-alone") }
             if let runner {
                 let file = "work/composed/.build/out/Products/debug/\(name)-composed-test-runner"
-                try stage.write("#!/bin/sh\n\(runner)\n", to: file)
-                try File.System.Metadata.Permissions.set(.executable, at: try Fleet.Application.Compose.path("\(stage.root)/\(file)"))
+                try Script.install("#!/bin/sh\n\(runner)\n", at: "\(stage.root)/\(file)")
             }
             state(name, sha: try await stage.repository("work/fleet/\(name)"), node: node, head: head)
             listed += tests

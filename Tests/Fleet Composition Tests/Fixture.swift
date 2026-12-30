@@ -3,6 +3,7 @@
     import Fleet
     import Package_Manager
     import Package_Manager_Model
+    import Process
 
     @testable import Fleet_Composition
 
@@ -50,8 +51,9 @@
             """
 
         static func manager(answering script: Swift.String, in root: Swift.String) throws -> Package.Manager {
-            try write("#!/bin/sh\n\(script)\n", at: "\(root)/tool/swift")
-            try File.System.Metadata.Permissions.set(.executable, at: File.Path("\(root)/tool/swift"))
+            let written = "mkdir -p \"$1\" && printf '#!/bin/sh\\n%s\\n' \"$2\" > \"$1/swift\" && chmod +x \"$1/swift\""
+            let output = try Process.Spawn.run(.init(executable: "/bin/sh", arguments: ["-c", written, "sh", "\(root)/tool", script], stdout: .pipe, stderr: .pipe))
+            guard output.status == .exited(code: 0) else { throw Fleet.Error.process(Swift.String(decoding: output.stderr ?? [], as: Swift.UTF8.self)) }
             return .init(executable: "\(root)/tool/swift")
         }
 

@@ -35,6 +35,11 @@
                 } throws: {
                     "\($0)".contains("cannot read the manifest of \(root)/optics: ")
                 }
+                #expect {
+                    try Member(checkout: optics, manager: .init(executable: "\(root)/absent"))
+                } throws: {
+                    "\($0)".contains("cannot read the manifest of \(root)/optics: execution(")
+                }
             }
         }
 

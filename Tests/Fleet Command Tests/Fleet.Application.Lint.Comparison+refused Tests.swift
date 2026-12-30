@@ -20,8 +20,7 @@
             static func git(_ fixture: Fixture, failing verb: Swift.String) throws -> Git.Client {
                 let script = "#!/bin/sh\ncase \"$*\" in *\(verb)*) echo refused >&2; exit 1;; esac\nexec '\(Git.Client.installed)' \"$@\"\n"
                 let folder = File.Path("\(fixture.root.path)")
-                try Fixture.write(script, to: "git", in: folder)
-                try File.System.Metadata.Permissions.set(.executable, at: File.Path("\(folder)/git"))
+                try Script.install(script, at: "\(folder)/git")
                 return Git.Client(executable: "\(folder)/git")
             }
 

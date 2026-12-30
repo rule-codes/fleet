@@ -305,8 +305,7 @@
         }
 
         func program(_ name: Swift.String, _ body: Swift.String) async throws {
-            try Fleet.Application.Compose.write("#!/bin/sh\n\(body)\n", at: "\(root)/\(name)")
-            _ = try await `Fleet.Application.Sweep.Pinned Tests`.run(["chmod", "+x", "\(root)/\(name)"], in: root)
+            try Script.install("#!/bin/sh\n\(body)\n", at: "\(root)/\(name)")
         }
     }
 
@@ -456,8 +455,7 @@
             defer { work.remove() }
             try await Self.scene(in: work, held: held)
             if !held {
-                try Fleet.Application.Compose.write(try work.text("bin/git").replacing("; printf ", with: "; echo offline >&2; exit 128; printf "), at: "\(work.root)/bin/git")
-                try await Scene(root: work.root).run(["chmod", "+x", "bin/git"])
+                try Script.install(try work.text("bin/git").replacing("; printf ", with: "; echo offline >&2; exit 128; printf "), at: "\(work.root)/bin/git")
                 try await Scene(root: work.root).program("curl", "exit 22")
             }
             let ended = try await Self.ended(work, with: .exitCode(0))

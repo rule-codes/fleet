@@ -22,8 +22,15 @@
         func read(_ name: Swift.String) throws -> Swift.String { try Swift.String(contentsOfFile: "\(path)/\(name)", encoding: .utf8) }
 
         func tool(_ name: Swift.String, _ script: Swift.String) throws {
-            try write("#!/bin/sh\necho \"\(name) $*\" >> '\(path)/calls'\n\(script)\n", to: "bin/\(name)")
-            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: "\(path)/bin/\(name)")
+            let shell = Foundation.Process()
+            shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+            shell.arguments = [
+                "-c", "mkdir -p \"${1%/*}\" && printf %s \"$2\" > \"$1\" && chmod +x \"$1\"", "sh", "\(path)/bin/\(name)",
+                "#!/bin/sh\necho \"\(name) $*\" >> '\(path)/calls'\n\(script)\n",
+            ]
+            try shell.run()
+            shell.waitUntilExit()
+            guard shell.terminationStatus == 0 else { throw CocoaError(.fileWriteUnknown) }
         }
 
         func remove(_ name: Swift.String) throws { try FileManager.default.removeItem(atPath: "\(path)/\(name)") }

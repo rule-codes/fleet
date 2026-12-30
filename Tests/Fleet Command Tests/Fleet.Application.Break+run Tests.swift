@@ -234,9 +234,7 @@
             ])
             for configuration in ["Release", "Debug"] {
                 let old = ".build/break/kit/.build/out/Products/\(configuration)/Large Tests-test-runner"
-                try scene.write([old: "#!/bin/bash\n[ -z \"$RULE_BREAK\" ]\n"])
-                let marked = try await Fleet.Application.Sweep.Lint.run(["chmod", "+x", "\(scene.checkout)/\(old)"])
-                #expect(marked.code == 0)
+                try Script.install("#!/bin/bash\n[ -z \"$RULE_BREAK\" ]\n", at: "\(scene.checkout)/\(old)")
             }
             let (lines, said) = try await Self.run(.init(targets: ["Kit"]), in: scene, exits: 0)
             #expect(said.contains("rule codes break: only Kit, with the tests of Kit Tests\n"))

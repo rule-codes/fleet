@@ -744,6 +744,7 @@ let package = Package(
             name: "Fleet Composition Tests",
             dependencies: [
                 .target(name: "Fleet Fanout"),
+                .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Async Fanout", package: "async", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Composition"),

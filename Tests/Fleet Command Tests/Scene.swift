@@ -32,8 +32,7 @@
         func holds(_ path: Swift.String) -> Swift.Bool { File.System.Stat.exists(at: File.Path("\(root)/\(path)")) }
 
         func program(_ name: Swift.String, _ body: Swift.String) async throws {
-            try write("#!/bin/sh\n\(body)\n", at: "bin/\(name)")
-            try await run(["chmod", "+x", "\(root)/bin/\(name)"])
+            try Script.install("#!/bin/sh\n\(body)\n", at: "\(root)/bin/\(name)")
         }
 
         @discardableResult

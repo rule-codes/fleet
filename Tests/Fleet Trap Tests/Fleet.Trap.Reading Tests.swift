@@ -515,6 +515,227 @@
             #expect(listing.undecided.map(\.code) == ["plus(a, 1)", "over(2, b)", "at(c, c.index(after: i))", "plus(1, i)"])
         }
 
+        @Test func `a name taken again is another value, with none of the bounds of the first`() throws {
+            let split = try Main.split(
+                """
+                public func held(_ a: Int?) { let x = 3; _ = 10 / x; if let x = a { _ = 11 / x } }
+                public func looped(_ c: [Int]) { let x = 3; _ = 10 / x; for x in c { _ = 12 / x } }
+                public func sorted(_ x: Int, _ c: [Int]) { for x in c.sorted() { _ = x + 1 } }
+                public func closed(_ x: Int, _ c: [Int]) { _ = c.sorted().map { x in x + 2 } }
+                func made(_ a: Int) -> Int { a.nonzeroBitCount &* .max }
+                func pair(_ a: Int) -> (Int, Int) { (a &* 3, 1) }
+                public func paired(_ x: Int) { do { let (x, _) = pair(x); _ = x + 3 } }
+                public func named(_ x: Int) { do { let x = made(x); _ = x + 4 } }
+                public func swapped(_ a: Int) { var x = 3; var y = a; _ = 10 / x; swap(&x, &y); _ = 13 / x }
+                """
+            )
+            #expect(split.findings == ["arithmetic 11 / x", "arithmetic 12 / x"])
+            #expect(split.undecided == ["arithmetic x + 1", "arithmetic x + 2", "arithmetic x + 3", "arithmetic x + 4", "arithmetic 13 / x"])
+        }
+
+        @Test func `what an optional held is there while nothing writes it, and the ends a search found stay in order`() throws {
+            let split = try Main.split(
+                """
+                public func present(_ a: Int?) { if let x = a { _ = a!; _ = x } }
+                public func ranged(_ a: String, _ b: String) { if let r = a.firstRange(of: b) { _ = a[..<r.lowerBound]; _ = a[r.upperBound...]; _ = a[r.lowerBound...]; _ = a[r.lowerBound..<r.upperBound]; _ = a[r] } }
+                """
+            )
+            #expect(split.findings == [])
+            #expect(split.undecided == ["index a[r.lowerBound..<r.upperBound]", "index a[r]"])
+        }
+
+        @Test func `a crash behind a test the tool cannot follow is undecided, on either side of the test`() throws {
+            let split = try Main.split(
+                """
+                public func other(_ a: String) { if a.lowercased() == "x" { print() } else { fatalError("other") } }
+                public func plain(_ a: Int) { if a == 3 { print() } else { fatalError("plain") } }
+                public func flag(_ a: Bool) { if a { fatalError("flag") } }
+                public func neither(_ a: Bool) { if !a { fatalError("neither") } }
+                public func ternary(_ a: String, _ b: Any) { _ = a.lowercased() == "x" ? (b as! Int) : 1; _ = a.lowercased() == "x" ? 1 : (b as! Int8) }
+                public func known(_ a: Bool, _ b: Any) { _ = a ? (b as! Int16) : 1; _ = a ? 1 : (b as! Int32) }
+                public func closure(_ c: [Int]) { c.forEach { _ in fatalError("closure") } }
+                public func right(_ a: Int?, _ b: Any) { _ = a ?? (b as! Int) }
+                public func shown(_ a: String) { precondition(a.lowercased() == "x"); fatalError("shown") }
+                """
+            )
+            #expect(
+                split.findings == [
+                    "fatal fatalError(\"plain\")", "fatal fatalError(\"flag\")", "fatal fatalError(\"neither\")", "cast b as! Int",
+                ]
+            )
+            #expect(
+                split.undecided == [
+                    "fatal fatalError(\"other\")", "cast b as! Int", "cast b as! Int8", "cast b as! Int16", "cast b as! Int32",
+                    "fatal fatalError(\"closure\")", "precondition precondition(a.lowercased() == \"x\")", "fatal fatalError(\"shown\")",
+                ]
+            )
+        }
+
+        @Test func `two tests joined reach a crash where each can hold beside the other`() throws {
+            let split = try Main.split(
+                """
+                public func both(_ a: Int, _ b: Int) { if a == 3 && b == 4 { fatalError("both") } }
+                public func same(_ a: Int) { if a == 3 && a == 4 { fatalError("same") } }
+                public func either(_ a: Int, _ b: Int) { if a == 3 || b == 4 { fatalError("either") } }
+                public func over(_ a: Int, _ b: Int) { if a.addingReportingOverflow(b).overflow { fatalError("over") } }
+                public func within(_ a: Int, _ b: Int) { if !a.addingReportingOverflow(b).overflow { fatalError("within") } }
+                public func parted(_ a: Int, _ b: Int) { let (_, o) = a.addingReportingOverflow(b); if o { fatalError("parted") } }
+                public func lowered(_ a: String, _ b: String) { if a.lowercased() < b { fatalError("lowered") } }
+                public func itself(_ a: String) { if a.lowercased() < a { fatalError("itself") } }
+                """
+            )
+            #expect(
+                split.findings == [
+                    "fatal fatalError(\"both\")", "fatal fatalError(\"either\")", "fatal fatalError(\"over\")", "fatal fatalError(\"parted\")",
+                    "fatal fatalError(\"lowered\")",
+                ]
+            )
+            #expect(split.undecided == ["fatal fatalError(\"same\")", "fatal fatalError(\"within\")", "fatal fatalError(\"itself\")"])
+        }
+
+        @Test func `a value a test has read is no longer the caller's own, whatever the test`() throws {
+            let split = try Main.split(
+                """
+                public func evens(_ c: [Int]) { for x in c where x.isMultiple(of: 2) { _ = x + 1 } }
+                public func even(_ a: Int, _ b: Int) { if b > 0 && a.isMultiple(of: 2) { _ = a + 2 } }
+                public func first(_ a: Int, _ b: Int) { if a.isMultiple(of: 2) && b > 0 { _ = a + 3 } }
+                public func ternary(_ a: Int) { _ = a.isMultiple(of: 2) ? a + 4 : 0 }
+                public func condition(_ a: Int) { precondition(a.isMultiple(of: 2)); _ = a + 5 }
+                public func passed(_ a: Int, _ body: (Int) -> Void) { body(a); _ = a + 6 }
+                public func left(_ a: Int, _ b: Int) { if a > 3, b > 0 { return }; _ = a + 7 }
+                public func inserted(_ a: inout [Int], _ n: Int) { a.insert(1, at: n); _ = n + 8 }
+                public func cut(_ a: [Int], _ n: Int) { _ = a.prefix(n); _ = n + 9 }
+                public func divided(_ a: Int, _ n: Int) { _ = a.quotientAndRemainder(dividingBy: n); _ = 10 / n }
+                public func moved(_ a: inout [Int], _ n: Int) { a.swapAt(n, 0); _ = n + 10 }
+                public func equal(_ a: Int) { if a != 3 { _ = a + 11 }; if a == 3 { print() } else { _ = a + 12 } }
+                """
+            )
+            #expect(
+                split.findings == [
+                    "precondition precondition(a.isMultiple(of: 2))", "index a.insert(1, at: n)", "precondition a.prefix(n)",
+                    "arithmetic a.quotientAndRemainder(dividingBy: n)", "index a.swapAt(n, 0)", "arithmetic a + 11", "arithmetic a + 12",
+                ]
+            )
+            #expect(
+                split.undecided == [
+                    "arithmetic x + 1", "arithmetic a + 2", "arithmetic a + 3", "arithmetic a + 4", "arithmetic a + 5", "arithmetic a + 6",
+                    "arithmetic a + 7", "arithmetic n + 8", "arithmetic n + 9", "arithmetic 10 / n", "arithmetic n + 10",
+                ]
+            )
+        }
+
+        @Test func `a crash in a part of a statement is seen in every part`() throws {
+            let split = try Main.split(
+                """
+                public func subject(_ a: Int?) { switch a! { case 1: print(); default: break } }
+                public func tested(_ a: Int?) { _ = a! > 0 ? 1 : 2 }
+                public func joined(_ a: Int?, _ b: Int?) { _ = a! > 0 && b! > 0 }
+                public func target(_ a: inout [Int], _ i: Int) { a[i] = 3 }
+                public func resumed(_ a: Int?) async -> Int { await withUnsafeContinuation { c in c.resume(returning: a!) } }
+                public struct Steps: Sequence, IteratorProtocol { var left: Int; public init(_ n: Int) { left = n }
+                    public mutating func next() -> Int? { left -= 1; precondition(left != 7); return left > 0 ? left : nil } }
+                public func stepped(_ s: Steps) { for _ in s { print() } }
+                """
+            )
+            #expect(
+                split.findings == [
+                    "unwrap a!", "unwrap a!", "unwrap a!", "unwrap b!", "index a[i]", "unwrap a!", "arithmetic left -= 1", "call s",
+                ]
+            )
+            #expect(split.undecided == ["precondition precondition(left != 7)"])
+        }
+
+        @Test func `the right side of a test knows what the left side showed`() throws {
+            let split = try Main.split(
+                """
+                public func zero(_ a: Int) { _ = a <= 0 || 10 / a > 1; _ = a > 0 && 11 / a > 1; _ = a <= 0 && 12 / a > 1; _ = a > 0 || 13 / a > 1 }
+                public func least(_ a: Int) { _ = min(a, 3) + 1; _ = max(a, 0) - 1; _ = min(a, 3) - 1; _ = abs(a & 7) + 1; _ = -(a & 7) - 1 }
+                public func kept(_ a: Int) { if a >= -4, a < 100 { let b = UInt8(a); _ = b + 156; _ = b + 157 } }
+                public func wide(_ a: [Int]) { _ = Int32(a.count); _ = Int64(a.count) }
+                """
+            )
+            #expect(split.findings == ["conversion Int32(a.count)"])
+            #expect(
+                split.undecided == [
+                    "arithmetic 12 / a", "arithmetic 13 / a", "arithmetic min(a, 3) - 1", "conversion UInt8(a)", "arithmetic b + 157",
+                ]
+            )
+        }
+
+        @Test func `a range gives its element an end the loop can rest on`() throws {
+            let split = try Main.split(
+                """
+                public func steps() { for i in 0..<10 { _ = UInt8(i * 28) }; for i in 0...10 { _ = UInt8(i * 28 + 1) } }
+                public func closed(_ c: [Int], _ n: Int) { guard n >= 0, n < c.count else { return }; for i in 0...n { _ = c[i] } }
+                public func indices(_ c: [Int]) { for i in c.indices { _ = c[0]; _ = c[i]; _ = c[1] } }
+                public func copied(_ c: [Int], _ i: Int) { let j = i; if i >= 0, i < c.count { _ = c[j] } }
+                public func lowered(_ c: [Int], _ i: Int) { if i < c.count, i > 0 { var j = i; j -= 1; _ = c[j]; j -= 1; _ = c[j] } }
+                """
+            )
+            #expect(split.findings == ["index c[1]"])
+            #expect(split.undecided == ["conversion UInt8(i * 28 + 1)", "index c[j]", "index c[j]"])
+        }
+
+        @Test func `a counter that is also set by another value has no bound`() throws {
+            let split = try Main.split(
+                """
+                public func mixed(_ c: [Int]) { var m = 2; for x in c { if x > 0 { m += x } else { m += 1 } }; _ = 10 / m }
+                public func far(_ c: [Int]) { var m = 2; for _ in c { m += 65537 }; _ = 11 / m }
+                public func leaving(_ n: Int, _ b: Bool) { if n <= 0 { if b { return } else { return } }; _ = 12 / n }
+                public func staying(_ n: Int, _ b: Bool) { if n <= 0 { if b { return } else { print() } }; _ = 13 / n }
+                """
+            )
+            #expect(split.findings == ["arithmetic 13 / n"])
+            #expect(split.undecided == ["arithmetic m += x", "arithmetic m += 1", "arithmetic 10 / m", "arithmetic m += 65537", "arithmetic 11 / m"])
+        }
+
+        @Test func `a bound a type keeps ends where its value is handed over to be written`() throws {
+            let split = try Main.split(
+                """
+                public struct Lent { private(set) var items: [Int]; private(set) var head = 0
+                    public init(_ a: [Int]) { items = a }
+                    public mutating func next() { if head < items.count { head += 1 } }
+                    public mutating func lend() { lower(&head) }
+                    public func rest() { _ = 10 / (head + 1) }
+                }
+                func lower(_ a: inout Int) { a &-= 1 }
+                """
+            )
+            #expect(split.findings == [])
+            #expect(split.undecided == ["arithmetic 10 / (head + 1)", "arithmetic head + 1"])
+        }
+
+        @Test func `a call is safe where the caller keeps what the callee asks, in whatever way the callee asks it`() throws {
+            let listing = try Main.stacked(
+                """
+                public func least(_ a: Int) { if a < 0 { fatalError() } }
+                public func guarded(_ a: Int) { guard a > 0 else { fatalError() } }
+                public func exact(_ a: Int) { guard let b = UInt8(exactly: a) else { fatalError() }; print(b) }
+                public func above(_ a: Int) { guard let b = UInt8(exactly: a), b > 3 else { fatalError() } }
+                public func two(_ a: Int, _ b: Int) { guard a > 0, b > 0 else { fatalError() } }
+                public func up(_ a: Int) -> Int { a + 1 }
+                public func down(_ a: Int) -> Int { a - 1 }
+                public func lift(_ a: Int) -> Int { a + 3 }
+                public func drop(_ a: Int) -> Int { a - 3 }
+                """,
+                """
+                public func f() {
+                    least(3); least(-1); guarded(1); guarded(0); exact(255); exact(256); above(4); above(3); above(300)
+                    two(1, 1); two(0, 1); two(1, 0); _ = up(3); _ = up(.max); _ = down(3); _ = down(.min)
+                    _ = lift(.max - 3); _ = lift(.max - 2); _ = drop(.min + 3); _ = drop(.min + 2)
+                }
+                public func g(_ a: Int) { least(a); if a >= 0 { least( a) }; if a > 0 { guarded(a); _ = down(a) } }
+                """
+            )
+            #expect(
+                listing.places.map(\.code) == [
+                    "least(-1)", "guarded(0)", "exact(256)", "above(300)", "two(0, 1)", "two(1, 0)", "up(.max)", "down(.min)", "lift(.max - 2)",
+                    "drop(.min + 2)", "least(a)",
+                ]
+            )
+            #expect(listing.undecided.map(\.code) == ["above(3)"])
+        }
+
         static func change(_ node: Fleet.Trap.Node, _ body: (Fleet.Trap.Node) -> Void) {
             body(node)
             for child in node.children { change(child, body) }

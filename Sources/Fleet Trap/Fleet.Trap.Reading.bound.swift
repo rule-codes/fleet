@@ -180,13 +180,9 @@
             if thenLeaves, !elseLeaves {
                 other.unless = facts.unless
                 facts = other
-                if let otherwise { keep(&facts, across: otherwise, changed(otherwise)) }
             } else if elseLeaves, !thenLeaves {
                 taken.unless = facts.unless
                 facts = taken
-                if let then { keep(&facts, across: then, changed(then)) }
-            } else {
-                keep(&facts, across: node, changed(node))
             }
         }
 
@@ -394,7 +390,6 @@
                 }
                 if let body = item["body"] { value(body, &inside) }
             }
-            keep(&facts, across: node, changed(node))
         }
 
         mutating func ternary(_ node: Fleet.Trap.Node, _ facts: inout Fleet.Trap.Facts) -> Fleet.Trap.Interval? {
@@ -445,7 +440,7 @@
                 let start = initial.flatMap { preceding($0, facts)?.start }
                 let edge = initial.map(Self.bare).flatMap { $0.kind == "member_ref_expr" ? $0.reference?.name : nil }.map { $0 == "startIndex" || $0 == "endIndex" } == true
                 let soon = initial.map { self.soon($0, facts) } == true
-                let same = initial.flatMap { edge || index.numeric($0.type) || Self.abstract($0.type) || Fleet.Trap.Interval.of(type: $0.type) != nil ? key($0, facts) : nil }
+                let same = initial.flatMap { edge || index.numeric($0.type) || Self.abstract($0.type) ? key($0, facts) : nil }
                 facts.forget([name], fresh: true)
                 facts.shadow([name])
                 if let initial, !changing.contains(name), Self.plain(initial), !Fleet.Trap.Facts.uses(initial, name) { facts.made[name] = initial }

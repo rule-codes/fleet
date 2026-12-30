@@ -31,10 +31,10 @@
                 return .some(nil)
             }
             if name == "append", let receiver, ["$ss10OutputSpanV", "$ss13OutputRawSpanV"].contains(where: { receiver.type.hasPrefix($0) }) {
-                if let span = key(receiver, facts), (facts.ranges["\(span).freeCapacity"]?.low ?? 0) >= 1, labels == [""] { return .some(nil) }
-                if labels == ["repeating", "count"], let span = key(receiver, facts), fits(arguments[1], in: "\(span).freeCapacity", facts) { return .some(nil) }
-                add(.precondition, node, "the span may be full", shown: open(receiver, facts))
-                return .some(nil)
+                let room = key(receiver, facts).map { "\($0).freeCapacity" }
+                let one = labels == [""] && room.flatMap { facts.ranges[$0] }.map { $0.low >= 1 } == true
+                let many = labels == ["repeating", "count"] && room.flatMap { room in arguments.last.map { fits($0, in: room, facts) } } == true
+                if !one, !many { add(.precondition, node, "the span may be full", shown: open(receiver, facts)) }
             }
             if name == "allocate", labels == ["capacity"], let count = values.first.flatMap(\.self), let capacity = arguments.first {
                 if count.low >= 0, count.high <= Fleet.Trap.Reach.many { return .some(nil) }

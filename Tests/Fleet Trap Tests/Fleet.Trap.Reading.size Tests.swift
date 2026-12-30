@@ -79,7 +79,9 @@
         @Test func `a step of an array's index is a finding where the caller hands over the last one, and undecided after a test`() throws {
             let split = try Self.split(
                 """
-                public func f(_ a: [Int], _ x: Int, _ y: Int, _ z: Int) {
+                public func f(_ a: [Int], _ x: Int, _ y: Int, _ z: Int, _ w: Int) {
+                    if w > 0 { _ = a.index(before: w) }
+                    if w < 9 { _ = a.index(after: w) }
                     _ = a.index(before: x)
                     _ = a.index(after: y)
                     if z % 2 == 0 { _ = a.index(after: z) }

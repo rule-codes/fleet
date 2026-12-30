@@ -460,6 +460,90 @@
             #expect(within("...", facts))
         }
 
+        @Test func `what a closure must keep is told by what it was lent`() {
+            #expect(Fleet.Trap.Lent(kind: .count(of: "a"), writes: 0).reason.contains("count"))
+            #expect(Fleet.Trap.Lent(kind: .buffer, writes: 0).reason.contains("buffer"))
+        }
+
+        @Test func `a requirement read again for a known type is the caller's own value, and one the caller cannot see is not`() {
+            var declaration = Fleet.Trap.Declaration(usr: "s:1t3RowP4sizeSivp", name: "size", module: "t", own: true)
+            func key(_ declaration: Fleet.Trap.Declaration, _ usr: Swift.String = "s:1t3RowP4sizeSivp", again: Swift.Bool = true) -> Swift.String? {
+                var index = Fleet.Trap.Index()
+                index.declarations[declaration.usr] = declaration
+                var reading = Self.reading(index)
+                reading.again = again
+                return reading.source(Tree.member("size", of: Tree.name("a", "$s1t3CupVD"), usr: usr), Self.open("a"))?.key
+            }
+            #expect(key(declaration) == nil)
+            declaration.requirement = true
+            #expect(key(declaration) == "a.size")
+            #expect(key(declaration, again: false) == nil)
+            #expect(key(declaration, "s:Sl5countSivp") == nil)
+            declaration.hiddenProtocol = true
+            #expect(key(declaration) == nil)
+        }
+
+        @Test func `a value made of two of the caller's own is the caller's own, and one made of the same twice is not`() {
+            var index = Fleet.Trap.Index()
+            index.wrapping = ["s:1t1SVfc"]
+            func whole(_ usr: Swift.String, _ second: Swift.String) -> Swift.Set<Swift.String>? {
+                Self.reading(index).whole(Tree.call("init", "$s1t1SVD", usr: usr, [("", Tree.name("a")), ("", Tree.name(second))]), Self.open("a", "b"))
+            }
+            #expect(whole("s:1t1SVfc", "b") == ["a", "b"])
+            #expect(whole("s:1t1SVfc", "a") == nil)
+            #expect(whole("s:1t1OVfc", "b") == nil)
+        }
+
+        @Test func `a name with a known reach is mentioned, unless it can have one value only`() {
+            var facts = Facts()
+            facts.reaches = ["v": .init(low: 0, high: 9, roots: ["a"]), "w": .init(low: 3, high: 3, roots: [])]
+            #expect(Self.reading().mentions(Tree.pair(Tree.name("v"), "+", Tree.name("w")), facts) == ["v"])
+        }
+
+        @Test func `the most and the least of a type are one value each`() {
+            func reach(_ name: Swift.String) -> Fleet.Trap.Reach? {
+                Self.reading().reach(Tree.member(name, of: Tree.node("type_expr", "$ss5UInt8VmD"), "$ss5UInt8VD", usr: "s:s5UInt8V"), Facts())
+            }
+            #expect(reach("max")?.low == 255)
+            #expect(reach("max")?.high == 255)
+            #expect(reach("min")?.low == 0)
+            #expect(reach("min")?.high == 0)
+            #expect(reach("zero") == nil)
+        }
+
+        @Test func `what a function writes after its end is known from its start`() {
+            func deferred(_ kind: Swift.String) -> Swift.Set<Swift.String> {
+                var reading = Self.reading()
+                let write = Tree.node("assign_expr", [("dest", Tree.name("n")), ("src", Tree.number(1))])
+                reading.read(Tree.node("brace_stmt", [("elements", Tree.node(kind, [("body", write)]))]))
+                return reading.deferred
+            }
+            #expect(deferred("defer_stmt") == ["n"])
+            #expect(deferred("do_stmt").isEmpty)
+        }
+
+        @Test func `an opened value is read as what is done with it, and any other wrapper as what it holds`() {
+            func bare(_ kind: Swift.String) -> Swift.String? {
+                Reading.bare(Tree.node(kind, [("sub_expr", Tree.name("first")), ("sub_expr", Tree.name("last"))])).reference?.name
+            }
+            #expect(bare("open_existential_expr") == "last")
+            #expect(bare("load_expr") == "first")
+        }
+
+        @Test func `a call that hands a number on has the number's name, and a size has the name of its type's parameter`() {
+            let reading = Self.reading("s:1t1fyS2iF", .init(parameters: ["n"], key: "n"))
+            #expect(reading.key(Tree.call("f", usr: "s:1t1fyS2iF", [("", Tree.name("a"))]), Facts()) == "a")
+            #expect(reading.key(Tree.call("f", "$sSSD", usr: "s:1t1fyS2iF", [("", Tree.name("a", "$sSSD"))]), Facts()) == nil)
+            let size = Tree.node("type_value_expr", Tree.int, texts: ["param_type": "$sxD"])
+            #expect(reading.key(size, Facts()) == "#x.count")
+            #expect(reading.key(size, Facts(), plain: true) == nil)
+        }
+
+        @Test func `what the base of a subscript changes is changed`() {
+            let base = Tree.call("f", Tree.array, usr: "s:1t1fSaySiGyF", [("", Tree.node("inout_expr", [("sub_expr", Tree.name("n"))]))])
+            #expect(Self.reading().changed(Tree.element(base, Tree.name("i"))) == ["n"])
+        }
+
         @Test func `a comparison of numbers holds as it is written, and one the tool does not know never does`() {
             func holds(_ left: Swift.Int, _ sign: Swift.String, _ right: Swift.Int) -> Swift.Bool {
                 Self.reading().holds(Tree.pair(Tree.number(left), sign, Tree.number(right), "$sSbD"), Facts())

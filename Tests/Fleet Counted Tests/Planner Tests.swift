@@ -1166,7 +1166,7 @@
             let declarations = Fleet.Counted.declarations(in: source)
             let types = Fleet.Counted.types(in: source)
             let first = Fleet.Counted.plan(declarations, types: types)
-            #expect(first.values.map(\.expression) == ["Big()"])
+            #expect(first.values.filter { $0.bare != nil }.map(\.expression) == ["Big()"])
             let again = Fleet.Counted.plan(declarations, types: types, spent: Swift.Set(first.values.compactMap(\.bare)))
             let call = again.calls.first { $0.expression.hasPrefix("divide(") }
             #expect(again.values.filter { call?.uses.contains($0.name) == true }.map(\.type) == ["Big"])

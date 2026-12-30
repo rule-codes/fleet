@@ -18,7 +18,9 @@
 
             @Test
             func `the claimed root is the first word of the first part of the file's name`() {
-                for path in ["Sources/D/DomainNameSystem.swift", "DomainNameSystem.Resolver.swift", "DomainNameSystem+Sendable.swift", "DomainNameSystem where A.B.swift", "DomainNameSystem Name.A.swift"] {
+                for path in [
+                    "Sources/D/DomainNameSystem.swift", "DomainNameSystem.Resolver.swift", "DomainNameSystem+Sendable.swift", "DomainNameSystem where A.B.swift", "DomainNameSystem Name.A.swift",
+                ] {
                     #expect(Self.names(path), "\(path)")
                 }
                 for path in ["DomainNameSystem.md", "Other.swift", "Other.DomainNameSystem.swift", ".swift", "DomainNameSystem ResolverCache.swift", "+A.swift", "DomainName.swift"] {

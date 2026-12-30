@@ -270,9 +270,6 @@
             if isInsideFunctionLikeContext(Syntax(node)) {
                 return
             }
-            if Naming.isBackticked(node.name) {
-                return
-            }
             if Naming.isTestScaffolding(Syntax(node), attributes: node.attributes) || overrides(node.modifiers) {
                 return
             }
@@ -319,9 +316,6 @@
                 guard let pattern = binding.pattern.as(IdentifierPatternSyntax.self) else {
                     continue
                 }
-                if Naming.isBackticked(pattern.identifier) {
-                    continue
-                }
                 let name = pattern.identifier.text
                 guard isCompoundIdentifier(name) else {
                     continue
@@ -358,8 +352,7 @@
         }
 
         private func isInsidePropertyWrapper(_ node: Syntax) -> Swift::Bool {
-            var current = node.parent
-            while let candidate = current {
+            node.parent.map { candidate in
                 if let decl = candidate.as(ExtensionDeclSyntax.self) {
                     let name = decl.extendedType.trimmedDescription.split(separator: ".").suffix(1).joined()
                     return Lint.Syntax.collect(DeclSyntax.self, in: candidate.root).contains { declaration in
@@ -367,9 +360,8 @@
                     }
                 }
                 if let type = Lint.Scope.Declaration.type(candidate) { return namingCompoundIsPropertyWrapper(type) }
-                current = candidate.parent
-            }
-            return false
+                return isInsidePropertyWrapper(candidate)
+            } == true
         }
 
         private func conformsToStandard(_ node: Syntax) -> Swift::Bool {
@@ -392,9 +384,8 @@
         }
 
         private func family(of name: Swift::String, _ node: Syntax) -> NamingCompoundReason? {
-            guard let owner = Lint.Source.Index.owner(of: node) else { return nil }
             let words = Lint.Syntax.Identifier.words(of: name)
-            guard let leading = words.first, let trailing = words.last else { return nil }
+            guard let owner = Lint.Source.Index.owner(of: node), let leading = words.first, let trailing = words.last else { return nil }
             let siblings = index.siblings(of: node, named: name).filter { !hasBooleanPrefix($0) }.sorted().map {
                 (name: $0, words: Lint.Syntax.Identifier.words(of: $0))
             }

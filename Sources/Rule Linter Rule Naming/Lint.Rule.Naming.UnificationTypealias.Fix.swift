@@ -111,7 +111,7 @@
         let own = source.path
         let module = own.portable.split(separator: "/").prefix(2)
         guard module.count == 2, let root = Lint.Rule.Scope.File.root(of: source),
-            let directory = try? File.Directory(validating: root + "/" + module.joined(separator: "/"))
+            let directory = Path::Path(checking: root + "/" + module.joined(separator: "/")).map({ File.Directory($0) })
         else { return nil }
         let others = Lint.Rule.Scope.File.sources(under: directory).sorted()
             .map { $0.dropFirst(root.count + 1).split(whereSeparator: { "/\\".contains($0) }).joined(separator: "/") }

@@ -194,13 +194,14 @@
             let contract = { (name: Swift::String) in "public protocol Walk { func \(name)() }\n" }
             let fixture = try Lint.Source.Fixture(files: [
                 "Package.swift": """
-                    let package = Package(name: "own", dependencies: [
-                        .package(url: "https://github.com/acme/first.git", branch: "main"), .package(url: "https://github.com/acme/Second/", branch: "main"),
-                        .package(url: "third", branch: "main"), .package(url: "https://github.com/acme/absent", branch: "main"), .package(path: "Local"),
-                        .package(path: "Missing"), .package(name: name), .product(name: "x", package: "y"),
-                    ])
-                    """,
+                let package = Package(name: "own", dependencies: [
+                    .package(url: "https://github.com/acme/first.git", branch: "main"), .package(url: "https://github.com/acme/Second/", branch: "main"),
+                    .package(url: "third", branch: "main"), .package(url: "https://github.com/acme/absent", branch: "main"), .package(path: "Local"),
+                    .package(path: "Missing"), .package(name: name), .product(name: "x", package: "y"),
+                ])
+                """,
                 "Sources/Own/Walk.swift": contract("own"), "Sources/Own/Other.swift": "struct Other {}\n",
+                "Sources/Own/Ahead.swift": contract("ahead"),
                 ".build/checkouts/first/Package.swift": "", ".build/checkouts/first/Sources/First/Walk.swift": contract("first") + "public protocol First {}\n",
                 ".build/checkouts/second/Package.swift": "", ".build/checkouts/second/Sources/Second/A.swift": "public protocol Second {}\n",
                 "Local/Package.swift": "", "Local/Sources/Local/A.swift": "public protocol Local {}\n",
@@ -215,6 +216,7 @@
             Lint.Source.Fixture.remove(fixture.root + "/Sources")
             #expect(Naming.Witness.package(root: fixture.root)["Walk"]?.requirements == ["own()"])
             #expect(Naming.Witness.package(root: "").isEmpty)
+            #expect(Naming.Witness.package(root: "a\0b").isEmpty)
             #expect(Naming.Witness.checkouts(root: fixture.root + "/Local/Sources").isEmpty)
         }
     }

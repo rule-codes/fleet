@@ -102,7 +102,7 @@
         guard let member = node.calledExpression.as(MemberAccessExprSyntax.self),
             namingManifestDeclaringFactories.contains(member.declName.baseName.text),
             !namingManifestIsInsideDependencies(Syntax(node))
-        else { return findings }
+        else { return [] }
         var declaredName: Swift::String?
         for argument in node.arguments where argument.label?.text == "name" {
             guard let (name, position) = namingManifestLiteralText(argument.expression) else { continue }

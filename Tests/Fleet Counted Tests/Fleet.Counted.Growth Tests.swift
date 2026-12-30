@@ -112,6 +112,21 @@
         }
 
         @Test
+        func `a declaration whose call is another's has no growth of its own`() {
+            let source = """
+                public struct Path: Sendable {
+                    public init() {}
+                    public func callAsFunction(_ name: String) -> Int { 0 }
+                    public func callAsFunction(_ name: String) -> Int { 1 }
+                }
+                """
+            let plan = Fleet.Counted.plan(Fleet.Counted.declarations(in: source))
+            #expect(plan.refusals.map(\.reason) == [Fleet.Counted.Refusal.same])
+            #expect(plan.growth.map(\.declaration) == ["Path.callAsFunction(_: String)"])
+            #expect(plan.unsized.isEmpty)
+        }
+
+        @Test
         func `a call with no collection or string parameter has no growth`() {
             let measured = Swift.Set(Self.plan.growth.map(\.declaration))
             let unsized = Swift.Set(Self.plan.unsized.map(\.declaration))

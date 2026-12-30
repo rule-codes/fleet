@@ -307,14 +307,17 @@
             var refusals: [Fleet.Counted.Refusal] = []
             var expressions: [Swift.String: Fleet.Counted.Declaration] = [:]
             var tests: Swift.Set<Swift.String> = []
+            var counted: [(declaration: Fleet.Counted.Declaration, avoiding: Swift.Set<Swift.String>)] = []
             for declaration in declarations where declaration.kind != .enumCase && !declaration.stored {
                 if let reason = declaration.refusal {
                     refusals.append(.init(declaration: entry(declaration), reason: reason))
                     continue
                 }
                 var outcome = call(for: declaration)
+                var avoiding: Swift.Set<Swift.String> = []
                 if case .success(let written) = outcome, let other = expressions[written.key] {
                     outcome = distinct(declaration, from: other)
+                    if let theirs = other.owner.flatMap({ frame(of: $0).protocolName }) { avoiding = [theirs] }
                     if case .success(let again) = outcome, expressions[again.key] != nil {
                         outcome = .failure(same(declaration, as: other))
                     }
@@ -326,6 +329,7 @@
                 case .success(let written):
                     let (expression, expected) = (written.expression, written.expected)
                     expressions[written.key] = declaration
+                    counted.append((declaration, avoiding))
                     let more = written.allowed == 0 ? "" : " and one more"
                     let bound = written.forwarded == nil ? Fleet.Counted.bound(expected) : "no more allocations than the call it forwards to\(more)"
                     let base = "\(declaration.spelled.filter { $0 != "`" }) makes \(bound)"
@@ -352,19 +356,20 @@
                     )
                 }
             }
-            let (growth, unsized) = growth(of: calls, tests: &tests)
+            let (growth, unsized) = growth(of: counted, tests: &tests)
             return .init(values: values, calls: calls, refusals: refusals, imports: imports.sorted(), growth: growth, unsized: unsized)
         }
 
         mutating func growth(
-            of calls: [Fleet.Counted.Plan.Call],
+            of counted: [(declaration: Fleet.Counted.Declaration, avoiding: Swift.Set<Swift.String>)],
             tests: inout Swift.Set<Swift.String>
         ) -> (growth: [Fleet.Counted.Plan.Growth], unsized: [Fleet.Counted.Refusal]) {
             var grown: [Fleet.Counted.Plan.Growth] = []
             var unsized: [Fleet.Counted.Refusal] = []
-            let planned = Swift.Set(calls.map(\.declaration))
-            for declaration in declarations where declaration.kind != .enumCase && !declaration.stored && declaration.refusal == nil {
-                guard planned.contains(entry(declaration)), !declaration.isLiteral else { continue }
+            let saved = excluded
+            defer { excluded = saved }
+            for (declaration, avoiding) in counted where !declaration.isLiteral {
+                excluded = avoiding
                 guard let written = sizes(of: declaration) else {
                     if let reason = unsizable { unsized.append(.init(declaration: entry(declaration), reason: reason)) }
                     continue

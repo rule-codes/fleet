@@ -5,7 +5,7 @@
     extension Fleet.Readme {
         package static func omissions(of standard: Fleet.Standard) -> [Swift.String] {
             standard.omissions.map { omission in
-                let named = named(omission.clauses)
+                let named = joined([named(omission.clauses)].filter { !$0.isEmpty } + omission.words)
                 let opening = named.prefix(1).uppercased() + named.dropFirst()
                 return switch omission.known {
                 case .obsolete: "\(opening): obsolete. \(omission.detail)"

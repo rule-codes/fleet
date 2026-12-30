@@ -11,6 +11,7 @@
         struct Trial {
             let limits: Fleet.Application.Test.Limits
             let runners: [Runner]
+            let tagged: [Fleet::Fleet.Standard.Tagged]
             let libraries: [Fleet::Fleet.Coverage.Export.Library]
             let declared: Swift.Set<Swift.String>
         }
@@ -31,6 +32,18 @@
             "$tools/llvm-cov" export -instr-profile="$events.profdata" "${runner%-test-runner}.so" "$sources"
             """
 
+        static let stream = "6.4"
+
+        static func tagged(_ records: [JSON]) -> [Fleet::Fleet.Standard.Tagged] {
+            records.compactMap { record in
+                let payload = record["payload"]
+                guard Swift.String(record["kind"] as JSON?) == "test", Swift.String(payload["kind"] as JSON?) == "function",
+                    let id = Swift.String(payload["id"] as JSON?), let tags = payload["tags"].array
+                else { return nil }
+                return (Swift.String(id.prefix(upTo: id.lastIndex(of: "/") ?? id.endIndex)), tags.compactMap { Swift.String($0 as JSON?) })
+            }
+        }
+
         static func built(in build: Swift.String) async throws(Fleet::Fleet.Error) -> Self {
             let limits = try Fleet.Application.Test.Limits.here(json: false)
             let root = limits.root
@@ -38,6 +51,9 @@
             let scratch = build.hasPrefix("/") ? build : "\(root)/\(build)"
             let nested = File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(root)/Tests/Package.swift"))
             var runners: [Runner] = []
+            var tagged: [Fleet::Fleet.Standard.Tagged] = []
+            let events = "\(root)/.build/standard/tags"
+            try Fleet.Application.Compose.make("\(root)/.build/standard")
             for suite in Fleet.Application.Coverage.suites(manifest: manifest, nested: nested, build: scratch) {
                 let place = suite.package == "." ? scratch : "\(scratch)/tests"
                 try Fleet.Application.Test.Limits.clear(built: place, .debug)
@@ -48,9 +64,12 @@
                 let own = suite.package == "." ? manifest : try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(root)/\(suite.package)/Package.swift"))
                 let targets = Fleet::Fleet.Counted.Manifest(own).tests
                 for runner in try Fleet.Application.Test.Limits.runners(built: place, .debug) where targets.isEmpty || targets.contains(runner.target) {
+                    Fleet.Application.Sweep.remove(events)
                     let listed = try await Fleet.Application.Sweep.Lint.run(
                         ["env", "LLVM_PROFILE_FILE=/dev/null", runner.path, "--testing-library", "swift-testing", "--list-tests"]
+                            + ["--event-stream-output-path", events, "--event-stream-version", Self.stream]
                     )
+                    tagged += Self.tagged(try Fleet.Application.Test.Limits.records(events))
                     runners.append((runner.path, listed.out.split(separator: "\n").map(Swift.String.init)))
                 }
             }
@@ -68,6 +87,7 @@
             return .init(
                 limits: limits,
                 runners: runners,
+                tagged: tagged,
                 libraries: package.libraries.map { ($0.target, "\(root)/\($0.path)") },
                 declared: declared
             )

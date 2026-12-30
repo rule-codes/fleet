@@ -165,6 +165,7 @@
                 (.repeated(row), "section 1: stated more than once"),
                 (.codeless(row), "section 1: shown without code"),
                 (.testless(row), "section 1: shown without a test"),
+                (.unreached(row), "section 1: its tests run no public code of the package"),
                 (.undeclared("A.b", clause: row), "section 1: no public type, function, computed property or case A.b"),
                 (.untested("a", clause: row), "section 1: no test \"a\""),
                 (.ambiguous("a", clause: row), "section 1: more than one test \"a\"; write its suite and a slash before it"),

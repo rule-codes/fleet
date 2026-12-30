@@ -37,6 +37,8 @@ extension Fleet.Inventory {
         public let clash: Swift.String?
         @Default([])
         public let later: [Later]
+        @Default([])
+        public let excludes: [Exclusion]
         @Default(false)
         public let platform: Swift.Bool
         @Default(nil)

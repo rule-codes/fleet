@@ -10,6 +10,7 @@
             case repeated(Clause.ID)
             case codeless(Clause.ID)
             case testless(Clause.ID)
+            case unreached(Clause.ID)
             case undeclared(Swift.String, clause: Clause.ID)
             case untested(Swift.String, clause: Clause.ID)
             case ambiguous(Swift.String, clause: Clause.ID)
@@ -31,6 +32,7 @@
             case .repeated(let id): "\(id): stated more than once"
             case .codeless(let id): "\(id): shown without code"
             case .testless(let id): "\(id): shown without a test"
+            case .unreached(let id): "\(id): its tests run no public code of the package"
             case .undeclared(let code, let id): "\(id): no public type, function, computed property or case \(code)"
             case .untested(let test, let id): "\(id): no test \"\(test)\""
             case .ambiguous(let test, let id): "\(id): more than one test \"\(test)\"; write its suite and a slash before it"

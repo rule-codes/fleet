@@ -9,6 +9,8 @@
             package let reason: Swift.String
             @Default("")
             package let detail: Swift.String
+            @Default([])
+            package let words: [Swift.String]
         }
     }
 

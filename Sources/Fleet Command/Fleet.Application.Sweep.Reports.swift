@@ -49,8 +49,8 @@
                     rule codes laws --built --json on the record coverage made, \
                     rule codes conformances --json and rule codes standard --json, each for at most 30 minutes, but census interface and \
                     conformances for what is left until --deadline, from 30 minutes to two hours; the last four with one build directory for the shard at \
-                    <work>/reportbuild. The last runs only for a repository with \(Fleet::Fleet.Standard.file); one without it is empty. Nor does it run where \
-                    Package.swift, Sources, Tests, the compiler and the check's revision are those of the line that <work>/last.json, \
+                    <work>/reportbuild. The last runs only for a repository whose tests name a clause, or with \(Fleet::Fleet.Standard.file); any other is empty. Nor does it run where \
+                    Package.swift, Sources, Tests, what the inventory says is left out, the compiler and the check's revision are those of the line that <work>/last.json, \
                     the platform's state, keeps under standard: that line counts again at the new head. With --full it runs all the same. It writes one line for each repository to \
                     <work>/interface-<shard>.jsonl, <work>/readme-<shard>.jsonl, <work>/coverage-<shard>.jsonl, \
                     <work>/laws-<shard>.jsonl, <work>/conformances-<shard>.jsonl and <work>/standard-<shard>.jsonl, \
@@ -371,7 +371,7 @@
             }
             var standard = known ?? unmeasured.standard
             if known == nil {
-                let shown = try await Self.run([rule, "codes", "standard", "--json", "--build", build], in: root)
+                let shown = try await Self.run([rule, "codes", "standard", "--json", "--repository", repository, "--build", build], in: root)
                 try Fleet.Application.Compose.write(shown.out, at: "\(logs)/\(name).standard.jsonl")
                 try Fleet.Application.Compose.write(shown.err, at: "\(logs)/\(name).standard.txt")
                 standard = Fleet::Fleet.Sweep.Reports.standard(name: name, owner: head.owner, sha: commit, status: shown.code, output: shown.out, error: shown.err)
@@ -403,23 +403,33 @@
         ) async throws(Fleet::Fleet.Error) -> (known: Sweep::Sweep.Check?, key: Sweep::Sweep.Measurement) {
             let read = try await run(["git", "ls-tree", "HEAD", "--", "Package.swift", "Sources", "Tests"], in: root)
             guard read.code == 0 else { throw .repository("git cannot read the tree of \(name): \(read.err)") }
+            let asks = File(try Fleet.Application.Compose.path("\(root)/\(Fleet::Fleet.Standard.file)")).stat.isFile
+            let names = asks ? false : try Fleet.Application.Standard.isTagged(in: root)
+            var excluded: [Fleet::Fleet.Inventory.Row.Exclusion]? = []
+            if names {
+                do throws(Fleet::Fleet.Error) {
+                    excluded = try await Fleet.Inventory.obtain("")["\(owner)/\(name)"]?.excludes
+                } catch {
+                    excluded = nil
+                }
+            }
             let key = Sweep::Sweep.Measurement(
-                content: read.out,
+                content: read.out + (excluded ?? []).map { "\($0.what) \($0.reason) \($0.detail)\n" }.joined(),
                 beneath: [:],
                 outside: [:],
                 compiler: measuring.compiler,
                 machine: "",
                 check: Fleet.Application.Sweep.Measuring.check(.standard, [Fleet.Application.Compose.platformName])
             )
-            guard File(try Fleet.Application.Compose.path("\(root)/\(Fleet::Fleet.Standard.file)")).stat.isFile else {
-                var none = Fleet::Fleet.Sweep.Reports.notrun(name: name, owner: owner, sha: sha, detail: "no \(Fleet::Fleet.Standard.file)")
+            guard asks || names else {
+                var none = Fleet::Fleet.Sweep.Reports.notrun(name: name, owner: owner, sha: sha, detail: "no test names a clause")
                 none.state = .empty
                 none.measurement = key
                 return (none, key)
             }
             let kept: Sweep::Sweep.Check?
             do throws(JSON.Error) { kept = last.isNull ? nil : try .init(json: last) } catch { kept = nil }
-            guard var known = kept, known.owner == owner, known.measurement?.key == key.key else { return (nil, key) }
+            guard excluded != nil, var known = kept, known.owner == owner, known.measurement?.key == key.key else { return (nil, key) }
             known.sha = sha
             return (known, key)
         }

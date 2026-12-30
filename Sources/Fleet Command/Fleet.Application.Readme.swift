@@ -71,7 +71,8 @@
                     words on how a newcomer begins, such as a first file and the command that runs it. The other two \
                     stand at the end of the generated README, `## Left out` first: it lists what the \
                     package leaves out of what it implements, with the reason (written from \(Fleet::Fleet.Standard.file) where the package has \
-                    that file, in place of by hand), and `## Notice` holds the licence \
+                    that file, else from what the inventory states under excludes with the signed-in tool census_state, and by hand \
+                    only where neither says anything), and `## Notice` holds the licence \
                     notices of third-party code. Where README.md has one of them no more, the section of the newest \
                     commit of README.md that held it comes back; a package that never had one gets none. A repository \
                     with no interface record gets no Interface section. A module that no library product \
@@ -259,7 +260,10 @@
             let path = try Fleet.Application.Compose.path("README.md")
             let existing = File(path).stat.isFile ? try Fleet.Application.Rename.text(at: path) : nil
             let stated = try Fleet.Application.Compose.path(Fleet::Fleet.Standard.file)
-            let standard = File(stated).stat.isFile ? try Fleet::Fleet.Standard(parsing: Fleet.Application.Rename.text(at: stated)) : nil
+            let excludes = Fleet::Fleet.Standard.omissions(row?.excludes ?? [])
+            let standard =
+                File(stated).stat.isFile
+                ? try Fleet::Fleet.Standard(parsing: Fleet.Application.Rename.text(at: stated)) : excludes.isEmpty ? nil : .init(document: slug.name, omissions: excludes)
             var recovered: [Swift.String] = []
             for kept in Fleet::Fleet.Readme.Kept.allCases where (kept != .leftOut || standard == nil) && kept.section(in: existing) == nil {
                 if let section = try await Self.earlier(kept) { recovered.append(section) }

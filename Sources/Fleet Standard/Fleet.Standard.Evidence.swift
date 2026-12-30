@@ -43,6 +43,7 @@
         }
 
         package func named(_ test: Swift.String) -> [Swift.String] {
+            if tests.contains(test) { return [test] }
             let test = Self.plain(test)
             return tests.filter { id in
                 let plain = Self.plain(id)
@@ -54,6 +55,10 @@
 
         package func isDeclared(_ code: Swift.String) -> Swift.Bool {
             declared.contains { Self.holds($0, Self.plain(code)) }
+        }
+
+        package func isReached(by shown: Fleet.Standard.Shown) -> Swift.Bool {
+            executed[shown]?.contains { name, count in count > 0 && declared.contains { Self.holds(name, Swift.String($0.prefix { $0 != "(" })) } } == true
         }
 
         package func isRun(_ code: Swift.String, by shown: Fleet.Standard.Shown) -> Swift.Bool {

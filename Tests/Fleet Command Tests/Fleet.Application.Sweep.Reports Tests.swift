@@ -108,7 +108,7 @@
             defer { work.remove() }
             let none = try Sweep::Sweep.Check(json: try #require(try await work.lines()["standard"]))
             #expect(none.state == .empty)
-            #expect(none.detail == "no Tests/Fixtures/Standard.json")
+            #expect(none.detail == "no test names a clause")
             #expect(try work.runs() == 0)
 
             let first = try Sweep::Sweep.Check(json: try #require(try await work.lines(standard: "{}")["standard"]))

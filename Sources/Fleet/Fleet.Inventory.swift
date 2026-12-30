@@ -53,6 +53,7 @@ extension Fleet.Inventory {
                     vendor: Swift.String(stated["vendor"] as JSON?),
                     clash: Swift.String(stated["clash"] as JSON?),
                     later: try Self.later(stated["later"].array ?? [], of: repository),
+                    excludes: try Self.excludes(stated["excludes"].array ?? [], of: repository),
                     platform: Swift.Bool(stated["platform"]) ?? false,
                     layer: Swift.String(stated["layer"] as JSON?).flatMap(Fleet.Repository.Layer.init(rawValue:))
                 )
@@ -70,6 +71,17 @@ extension Fleet.Inventory {
             later.append(.init(document: document, follows: follows, reason: reason))
         }
         return later
+    }
+
+    private static func excludes(_ stated: [JSON], of repository: Fleet.Repository.Slug) throws(Fleet.Error) -> [Row.Exclusion] {
+        var excludes: [Row.Exclusion] = []
+        for item in stated {
+            guard let what = item["what"].array, !what.isEmpty, what.allSatisfy(\.isString), let reason = Swift.String(item["reason"] as JSON?),
+                let detail = Swift.String(item["detail"] as JSON?)
+            else { throw .configuration("\(repository) states something left out in rule.codes' inventory that is no what, reason and detail") }
+            excludes.append(.init(what: what.compactMap { Swift.String($0 as JSON?) }, reason: reason, detail: detail))
+        }
+        return excludes
     }
 
     public subscript(repository: Swift.String) -> Row? {

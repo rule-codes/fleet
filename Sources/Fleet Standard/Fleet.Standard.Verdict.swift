@@ -70,7 +70,7 @@
         private static func findings(_ entry: Fleet.Standard.Shown, _ evidence: Fleet.Standard.Evidence) -> [Fleet.Standard.Finding] {
             guard let id = entry.clauses.first else { return [] }
             var findings: [Fleet.Standard.Finding] = []
-            if entry.code.isEmpty { findings += entry.clauses.map { .codeless($0) } }
+            if entry.code?.isEmpty == true { findings += entry.clauses.map { .codeless($0) } }
             if entry.tests.isEmpty { findings += entry.clauses.map { .testless($0) } }
             let tests = entry.tests.compactMap { test -> Fleet.Standard.Finding? in
                 let named = evidence.named(test)
@@ -79,7 +79,8 @@
                 return evidence.passed.contains(only) ? nil : .unpassed(test, clause: id)
             }
             let isMeasured = tests.isEmpty && !entry.tests.isEmpty
-            let code = entry.code.compactMap { code -> Fleet.Standard.Finding? in
+            if entry.code == nil, isMeasured, !evidence.isReached(by: entry) { findings += entry.clauses.map { .unreached($0) } }
+            let code = (entry.code ?? []).compactMap { code -> Fleet.Standard.Finding? in
                 guard evidence.isDeclared(code) else { return .undeclared(code, clause: id) }
                 return isMeasured && !evidence.isRun(code, by: entry) ? .unrun(code, clause: id) : nil
             }

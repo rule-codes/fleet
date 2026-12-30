@@ -120,10 +120,73 @@
                 #expect(try await Self.run(stage, exit: 2).err == "rule codes standard: cannot read https://www.rfc-editor.org/rfc/rfc7.txt: gone\n\n")
             }
 
+            static func tagged(
+                excludes: Swift.String = #"{"what":["section 2","the rest"],"reason":"advice","detail":"It waits."}"#,
+                name: Swift.String = "ietf-rfc-7"
+            ) throws -> Fleet.Application.Stage {
+                let stage = try Self.stage()
+                Fleet.Application.Sweep.remove("\(stage.root)/kit/Tests/Fixtures")
+                try stage.write(
+                    #"let package = Package(name: "\#(name)", products: [.library(name: "Kit", targets: ["Kit"])], targets: [.target(name: "Kit"), .testTarget(name: "Kit Tests")])"#,
+                    to: "kit/Package.swift"
+                )
+                try stage.write("extension Tag {\n    @Tag static var `section 1`: Self\n}\n", to: "kit/Tests/Kit Tests/Tag.swift")
+                try stage.write("1. One\n\n   It parses.\n\n2. Two\n\n   It waits.\n", to: "kit/rfc.txt")
+                try stage.write(
+                    #"{"placement":[{"repository":"rule-codes/\#(name)","class":"standard","excludes":[\#(excludes)]},{"repository":"rule-forks/\#(name)"}]}"#,
+                    to: "inventory.json"
+                )
+                let records = [("works", "\"section 1\",\"slow\""), ("fails", "")].map { test, tags in
+                    #"{"kind":"test","payload":{"kind":"function","id":"Kit_Tests.\#(test)()/Kit.swift:1:1","name":"a","tags":[\#(tags)]}}"#
+                }
+                try stage.write(records.joined(separator: "\n"), to: "tags")
+                try stage.tool(
+                    "runner",
+                    Self.runner.replacing(
+                        "*--list-tests*) printf 'Kit_Tests.works()\\nKit_Tests.fails()\\n';;",
+                        with: "*--list-tests*) printf 'Kit_Tests.works()\\nKit_Tests.fails()\\n'; while [ \"$1\" != --event-stream-output-path ]; do shift; done; cp \"$TMPDIR/tags\" \"$2\";;"
+                    )
+                )
+                return stage
+            }
+
+            static let given = ["--text", "rfc.txt", "--inventory", "../inventory.json"]
+
             @Test
-            func `a package without the file is not asked`() async throws {
+            func `a clause that a test names is shown by the code the test runs, and the inventory says what is left out`() async throws {
+                let stage = try Self.tagged()
+                let green = "green: RFC 7 has 2 clauses: 1 shown, 1 left out, 0 not done yet; 0 findings\n"
+                #expect(try await stage.run(["standard"] + Self.given, in: "kit").out == green)
+                let ran = try stage.calls.filter { $0.hasPrefix("runner ") && $0.contains("--filter") }
+                #expect(ran.map { $0.hasSuffix(#" --filter ^Kit_Tests\.works\(\)/"#) } == [true])
+                #expect(try await stage.run(["standard", "--repository", "rule-codes/ietf-rfc-7"] + Self.given, in: "kit").out == green)
+                try stage.write(try stage.text("export").replacing(#""count":1"#, with: #""count":0"#), to: "export")
+                #expect(
+                    try await stage.run(["standard"] + Self.given, exit: 1, in: "kit").out
+                        == "section 1: its tests run no public code of the package\nred: RFC 7 has 2 clauses: 0 shown, 1 left out, 0 not done yet; 1 findings\n"
+                )
+            }
+
+            @Test
+            func `a clause nobody names, a tag of no clause of the document and a repository without a row or an RFC are said`() async throws {
+                let stage = try Self.tagged(excludes: #"{"what":["section 3"],"reason":"no time","detail":""}"#)
+                let said = try await stage.run(["standard"] + Self.given, exit: 1, in: "kit").out
+                #expect(said.contains("section 3: the document has no such clause\n"))
+                #expect(said.contains("section 3: \"no time\" is no reason; "))
+                #expect(said.contains("section 2 (Two): neither shown nor left out\n"))
+                let absent = try await stage.run(["standard", "--repository", "rule-codes/gone"] + Self.given, exit: 2, in: "kit")
+                #expect(absent.err.contains("../inventory.json has no entry for rule-codes/gone; "))
+                #expect(try await stage.run(["standard", "--repository", "gone"] + Self.given, exit: 2, in: "kit").err.contains("give --repository owner/name"))
+                try stage.write(#"{"placement":[]}"#, to: "inventory.json")
+                #expect(try await stage.run(["standard"] + Self.given, exit: 2, in: "kit").err.contains("the inventory holds 0 repositories named \"ietf-rfc-7\": give --repository"))
+                let other = try Self.tagged(name: "iso-7")
+                #expect(try await other.run(["standard"] + Self.given, exit: 2, in: "kit").err.contains("rule-codes/iso-7 is named after no RFC"))
+            }
+
+            @Test
+            func `a package whose tests name no clause is not asked`() async throws {
                 let stage = try Fleet.Application.Stage()
-                #expect(try await stage.run("standard").out == "not asked: Tests/Fixtures/Standard.json is not there\n")
+                #expect(try await stage.run("standard").out == "not asked: no test names a clause\n")
                 #expect(try await stage.run("standard", "--json").out == #"{"state":"not asked"}"# + "\n")
             }
 

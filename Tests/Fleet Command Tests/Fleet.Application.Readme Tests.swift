@@ -313,13 +313,14 @@
                     #expect(priced.out == both)
                     #expect(try !stage.calls.contains { $0.hasPrefix("curl") })
                     func answered(_ repository: Swift.String) -> Swift.String {
-                        #"[{"repository": "\#(repository)", "visibility": "private", "description": "Two values.", "statement": {"class": null, "vendor": "Pairs"}, "computed": "atom"}]"#
+                        #"[{"repository": "\#(repository)", "visibility": "private", "description": "Two values.", "statement": {"class": null, "vendor": "Pairs", "excludes": [{"what": ["section 1"], "reason": "advice", "detail": "It asks nothing."}]}, "computed": "atom"}]"#
                     }
                     try stage.write(answered("rule-codes/pair"), to: "answer.json")
                     let own = try await Self.run(stage, "--local", "--inventory", "../answer.json")
                     #expect(own.out.contains("\nAn unofficial interface for the Pairs API. "))
                     #expect(own.out.contains("\nTwo values.\n\nClass: atom.\n"))
                     #expect(!own.out.contains("Licence: "))
+                    #expect(own.out.hasSuffix("\n## Left out\n\n- Section 1: advice that code cannot carry out. It asks nothing.\n"))
                     try stage.write(answered("rule-codes/other"), to: "answer.json")
                     let absent = try await Self.run(stage, "--local", "--inventory", "../answer.json", exit: 2)
                     #expect(absent.err.contains("../answer.json has no entry for rule-codes/pair; save what the signed-in tool census_placement answers for it"))

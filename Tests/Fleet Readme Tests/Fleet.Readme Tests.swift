@@ -1103,6 +1103,8 @@
                     .init(clauses: [.section("4")], reason: "not done yet", detail: "owner/Issues#7"),
                     .init(clauses: [.section("5")], reason: "not done yet", detail: "one day"),
                     .init(clauses: [.section("6")], reason: "too hard"),
+                    .init(clauses: [.section("7")], reason: "advice", detail: "It asks nothing.", words: ["reading backwards"]),
+                    .init(clauses: [], reason: "obsolete", detail: "Nobody asks.", words: ["the old form"]),
                 ]
             )
             let written = """
@@ -1114,6 +1116,8 @@
                 - Section 4: not done yet, [owner/Issues#7](https://github.com/owner/Issues/issues/7)
                 - Section 5: not done yet, one day
                 - Section 6: too hard
+                - Section 7 and reading backwards: advice that code cannot carry out. It asks nothing.
+                - The old form: obsolete. Nobody asks.
                 """
             let readme = Self.render(standard, existing: "# clock\n\n" + Self.leftOut + "\n\n" + Self.notice + "\n")
             #expect(readme.hasSuffix("\n\n" + written + "\n\n" + Self.notice + "\n"))

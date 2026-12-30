@@ -44,6 +44,9 @@
                         )
                 )
                 #expect(inventory["rule-codes/iso"]?.kind == "standard")
+                let excluding = #"{"placement":[{"repository":"rule-codes/csv","excludes":[{"what":["section 1"],"reason":"advice","detail":"It asks nothing."}]}]}"#
+                #expect(try Fleet.Inventory(Swift.Array(excluding.utf8))["rule-codes/csv"]?.excludes == [.init(what: ["section 1"], reason: "advice", detail: "It asks nothing.")])
+                #expect(throws: Fleet.Error.self) { try Fleet.Inventory(Swift.Array(excluding.replacing(#"["section 1"]"#, with: "[]").utf8)) }
             }
 
             @Test func `a row holds every key the document states`() throws {

@@ -18,13 +18,12 @@
         static let module: Swift::String = "Standard_Library_Extensions_Test_Support"
 
         func added(to tree: SourceFileSyntax) -> Swift::String? {
-            let text = tree.description
-            guard !isWritten else { return text }
-            let testing = Lint.Syntax.collect(ImportDeclSyntax.self, in: tree, where: { $0.path.first?.name.text == "Testing" })
-            guard let position = testing.first?.positionAfterSkippingLeadingTrivia.utf8Offset else { return nil }
-            let index = text.utf8.index(text.startIndex, offsetBy: position)
-            let indent = text[..<index].reversed().prefix { $0 == " " || $0 == "\t" }
-            return "\(text[..<index])import \(Self.module)\n\(Swift::String(indent.reversed()))\(text[index...])"
+            guard !isWritten else { return tree.description }
+            let testing = Lint.Syntax.first(ImportDeclSyntax.self, in: tree, where: { $0.path.first?.name.text == "Testing" })
+            guard let start = testing?.firstToken(viewMode: .sourceAccurate) else { return nil }
+            let indent = Trivia(pieces: start.leadingTrivia.reversed().prefix(while: \.isSpaceOrTab).reversed())
+            let line = Trivia(pieces: start.leadingTrivia + [.unexpectedText("import \(Self.module)\n")] + indent)
+            return tree.tokens(viewMode: .sourceAccurate).map { ($0.id == start.id ? $0.with(\.leadingTrivia, line) : $0).description }.joined()
         }
     }
 #endif

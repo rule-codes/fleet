@@ -29,10 +29,13 @@
             }
             guard replaced else { return node }
             changed = true
-            if let original = arguments.first { kept[0].leadingTrivia = original.leadingTrivia }
-            if arguments.last?.trailingComma == nil, var last = kept.popLast() {
+            if let original = arguments.first, var first = kept.first {
+                first.leadingTrivia = original.leadingTrivia
+                kept = [first] + kept.dropFirst()
+            }
+            if let original = arguments.last, original.trailingComma == nil, var last = kept.popLast() {
                 last.trailingComma = nil
-                last.trailingTrivia = arguments.last?.trailingTrivia ?? []
+                last.trailingTrivia = original.trailingTrivia
                 kept.append(last)
             }
             return node.with(\.arguments, .argumentList(LabeledExprListSyntax(kept)))

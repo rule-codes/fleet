@@ -302,7 +302,7 @@
         path.split(separator: "\\", omittingEmptySubsequences: false).joined(separator: "/")
     }
 
-    internal func manifestSwiftFiles(under folder: Swift::String) -> [(path: Swift::String, text: Swift::String)] {
+    package func manifestSwiftFiles(under folder: Swift::String) -> [(path: Swift::String, text: Swift::String)] {
         let directory: File.Directory
         do { directory = try File.Directory(validating: folder) } catch { return [] }
         return Lint.Rule.Scope.File.sources(under: directory).compactMap { path in

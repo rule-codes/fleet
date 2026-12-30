@@ -90,16 +90,10 @@
                 Lint.Syntax.contains(
                     AttributeSyntax.self,
                     in: node,
-                    where: { attribute in
-                        ["Test", "Suite"].contains(attribute.attributeName.trimmedDescription)
-                    }
+                    where: { ["Test", "Suite"].contains($0.attributeName.trimmedDescription) }
                 )
             else { return nil }
-            for clause in node.clauses {
-                guard let condition = clause.condition else { continue }
-                if names(in: condition).contains("DEBUG") { return Syntax(condition) }
-            }
-            return nil
+            return node.clauses.compactMap(\.condition).first { names(in: $0).contains("DEBUG") }.map { Syntax($0) }
         }
     }
 #endif

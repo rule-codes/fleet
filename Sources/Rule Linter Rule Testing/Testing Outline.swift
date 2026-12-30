@@ -36,8 +36,6 @@
     }
 
     extension `Testing Outline` {
-        var isEmpty: Swift::Bool { suites.isEmpty && tests.isEmpty }
-
         var loose: [AbsolutePosition] {
             let held = Swift::Set(suites.map(\.names))
             return tests.filter { !held.contains($0.names) }.map(\.position)

@@ -13,14 +13,10 @@
 
     internal func testingBenchmarkAttributeMentionsTimed(_ attribute: AttributeSyntax) -> Swift::Bool {
         guard case .argumentList(let arguments) = attribute.arguments else { return false }
-        for argument in arguments {
-            guard let call = argument.expression.as(FunctionCallExprSyntax.self) else { continue }
-            guard let member = call.calledExpression.as(MemberAccessExprSyntax.self) else { continue }
-            if member.declName.baseName.text == "timed" {
-                return true
-            }
+        return arguments.contains { argument in
+            let callee = argument.expression.as(FunctionCallExprSyntax.self)?.calledExpression
+            return callee?.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "timed"
         }
-        return false
     }
 
     internal struct TestingBenchmarkTimedRequiredVisitor {}
@@ -48,36 +44,15 @@
             return suites
         }
 
-        private func testAttribute(_ attributes: AttributeListSyntax) -> AttributeSyntax? {
-            for attribute in attributes {
-                guard let attr = attribute.as(AttributeSyntax.self) else { continue }
-                let attributeName = attr.attributeName.trimmedDescription
-                if attributeName == "Test" || attributeName.hasSuffix(".Test") { return attr }
-            }
-            return nil
-        }
-
         private func citesVariant(_ trivia: Trivia) -> Swift::Bool {
-            for piece in trivia {
-                switch piece {
-                case .lineComment(let text), .blockComment(let text),
-                    .docLineComment(let text), .docBlockComment(let text):
-                    if text.contains("[BENCH-003]") { return true }
-
-                default:
-                    continue
-                }
-            }
-            return false
+            trivia.contains { $0.isComment && "\($0)".contains("[BENCH-003]") }
         }
 
         private func match(_ node: FunctionDeclSyntax) -> Lint.Rule.Site? {
             let suites = performanceSuites(around: Syntax(node))
-            guard !suites.isEmpty else { return nil }
-            guard !suites.contains(where: citesVariant) else { return nil }
-            guard let attribute = testAttribute(node.attributes) else { return nil }
-            if citesVariant(node.leadingTrivia) { return nil }
-            guard !testingBenchmarkAttributeMentionsTimed(attribute) else { return nil }
+            guard !suites.isEmpty, !(suites + [node.leadingTrivia]).contains(where: citesVariant),
+                let attribute = testingAttribute(node.attributes, named: "Test"), !testingBenchmarkAttributeMentionsTimed(attribute)
+            else { return nil }
             return Lint.Rule.Site(node.name)
         }
     }

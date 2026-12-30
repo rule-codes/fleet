@@ -46,9 +46,8 @@
                 }
                 return
             }
-            let last = Lint.Syntax.Identifier.unescaped(names.last ?? "")
-            let owner = names.dropLast().last ?? ""
-            if owner == "Issue" && last == "record" || last == "confirmation" { direct = true }
+            let last = Lint.Syntax.Identifier.unescaped(names.suffix(1).joined())
+            if names.dropLast().last == "Issue" && last == "record" || last == "confirmation" { direct = true }
             if names.contains(where: { $0 == "Law" || $0.hasSuffix("Laws") || $0.contains("Laws.") || $0.contains("Law.") }) {
                 direct = true
             }
@@ -77,19 +76,15 @@
         }
 
         private static func sides(of expression: ExprSyntax) -> (left: Swift::String, right: Swift::String)? {
-            guard let sequence = expression.as(SequenceExprSyntax.self) else { return nil }
-            let elements = Swift::Array(sequence.elements)
-            let comparisons = elements.indices.filter { index in
-                guard let text = elements[index].as(BinaryOperatorExprSyntax.self)?.operator.text else { return false }
-                return ["==", "!=", "<=", ">=", "===", "<", ">"].contains(text)
-            }
-            guard comparisons.count == 1, let middle = comparisons.first,
+            let comparisons: Swift::Set<Swift::String?> = ["==", "!=", "<=", ">=", "===", "<", ">"]
+            guard let elements = expression.as(SequenceExprSyntax.self)?.elements,
                 !elements.contains(where: { ["&&", "||"].contains($0.as(BinaryOperatorExprSyntax.self)?.operator.text) })
             else { return nil }
-            return (
-                elements[..<middle].map(\.trimmedDescription).joined(separator: " "),
-                elements[(middle + 1)...].map(\.trimmedDescription).joined(separator: " ")
-            )
+            let sides = elements.split(omittingEmptySubsequences: false) { element in
+                element.as(BinaryOperatorExprSyntax.self).map { comparisons.contains($0.operator.text) } == true
+            }.map { $0.map(\.trimmedDescription).joined(separator: " ") }
+            guard sides.count == 2, let left = sides.first, let right = sides.last else { return nil }
+            return (left, right)
         }
     }
 #endif

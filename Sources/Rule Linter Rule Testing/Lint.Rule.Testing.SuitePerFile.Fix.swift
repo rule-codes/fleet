@@ -1,5 +1,4 @@
 #if Command
-    internal import File_System
     internal import Lint
     internal import Lint_Place
     internal import Lint_Rule_Scope
@@ -8,9 +7,8 @@
     internal import SwiftSyntax
 
     internal func testingSuitePerFileRepair(_ source: borrowing Lint.Source.Parsed) -> Lint.Rule.Repair.Proposal {
-        guard let test = Manifest.Test(source) else { return .unchanged }
         var merge = `Testing Suite Merge`(of: source.tree)
-        guard !merge.outline.tests.isEmpty else { return .unchanged }
+        guard let test = Manifest.Test(source), !merge.outline.tests.isEmpty else { return .unchanged }
         let known = Swift::Set(source.index.imports.keys.map(\.portable))
         let home = testingSuiteHome(of: test, suites: merge.outline.suites, known: known)
         var before: [CodeBlockItemSyntax] = []
@@ -37,10 +35,8 @@
         contents += "\n}" + after.map(text).joined() + "\n"
         guard !rewriter.isAmbiguous else { return .unchanged }
         var edits: [Lint.Rule.Repair.Edit<Path::Path, Swift::String>] = [.rewrite(path: source.path, contents: contents)]
-        if home.path != ManifestPackageSources.relative(source) {
-            guard let moved = try? Path::Path(validating: home.path) else { return .unchanged }
-            edits.append(.move(from: source.path, to: moved))
-        }
+        edits += [home.path].filter { $0 != ManifestPackageSources.relative(source) }.compactMap { Path::Path(checking: $0) }
+            .map { .move(from: source.path, to: $0) }
         return .edits(edits)
     }
 
@@ -57,8 +53,7 @@
         guard !sources.contains(where: { $0.stem == test.subject }) else { return stays }
         var subjects: Swift::Set<Swift::String> = []
         for suite in suites {
-            for count in suite.names.indices {
-                let name = suite.names.prefix(count + 1).joined(separator: ".")
+            for name in testingPrefixes(suite.names).map({ $0.joined(separator: ".") }) {
                 for ending in [" Tests", ".Test", ".Tests"] where name.hasSuffix(ending) {
                     subjects.insert(Swift::String(name.dropLast(ending.count)))
                 }
@@ -76,46 +71,37 @@
         source: borrowing Lint.Source.Parsed
     ) -> [Swift::String]? {
         guard !merge.hosts.isEmpty, let root = Lint.Rule.Scope.File.root(of: source) else { return [] }
-        let hosts = Swift::Set(merge.hosts.flatMap { host in host.indices.map { Swift::Array(host.prefix($0 + 1)) } })
+        let hosts = Swift::Set(merge.hosts.flatMap(testingPrefixes))
+        let names = hosts.compactMap(\.last)
         var inherited: [Swift::String] = []
         var hasTraits = false
-        do {
-            let directory = try File.Directory(validating: root + "/" + test.base)
-            for path in Lint.Rule.Scope.File.sources(under: directory) {
-                guard let text = Lint.Rule.Scope.File.text(at: path), hosts.contains(where: { text.contains($0.last ?? "") }) else { continue }
-                Lint.Syntax.walk(in: Parser.parse(source: text)) { node in
-                    if node.is(FunctionDeclSyntax.self) { return .skipChildren }
-                    guard let type = `Testing Outline`.type(node),
-                        hosts.contains(`Testing Outline`.names(of: node) + [Manifest.Test.plain(type.name.text)])
-                    else { return .visitChildren }
-                    for case .attribute(let attribute) in type.attributes {
-                        if !["Suite", "Testing.Suite"].contains(attribute.attributeName.trimmedDescription) {
-                            inherited.append(attribute.trimmedDescription)
-                        } else if attribute.arguments != nil {
-                            hasTraits = true
-                        }
+        for (_, text) in manifestSwiftFiles(under: root + "/" + test.base) where names.contains(where: text.contains) {
+            Lint.Syntax.walk(in: Parser.parse(source: text)) { node in
+                if node.is(FunctionDeclSyntax.self) { return .skipChildren }
+                guard let type = `Testing Outline`.type(node),
+                    hosts.contains(`Testing Outline`.names(of: node) + [Manifest.Test.plain(type.name.text)])
+                else { return .visitChildren }
+                for case .attribute(let attribute) in type.attributes {
+                    if !["Suite", "Testing.Suite"].contains(attribute.attributeName.trimmedDescription) {
+                        inherited.append(attribute.trimmedDescription)
+                    } else if attribute.arguments != nil {
+                        hasTraits = true
                     }
-                    return .visitChildren
                 }
+                return .visitChildren
             }
-        } catch {
-            return nil
         }
         return hasTraits ? nil : inherited
     }
 
     private func testingSuiteReadsHost(_ merge: `Testing Suite Merge`, index: Lint.Source.Index) -> Swift::Bool {
         var inherited: Swift::Set<Swift::String> = []
-        for host in merge.hosts {
-            for count in host.indices {
-                let owner = host.prefix(count + 1).joined(separator: ".")
-                inherited.formUnion(index.members[owner] ?? [])
-                for type in index.kinds.keys where type.hasPrefix(owner + ".") {
-                    inherited.formUnion(type.dropFirst(owner.count + 1).split(separator: ".").prefix(1).map(Swift::String.init))
-                }
+        for owner in merge.hosts.flatMap(testingPrefixes).map({ $0.joined(separator: ".") }) {
+            inherited.formUnion([index.members[owner]].compactMap(\.self).joined())
+            for type in index.kinds.keys where type.hasPrefix(owner + ".") {
+                inherited.formUnion(type.dropFirst(owner.count + 1).split(separator: ".").prefix(1).map(Swift::String.init))
             }
         }
-        guard !inherited.isEmpty else { return false }
         return merge.members.contains { member in
             let isRead = Lint.Syntax.contains(
                 DeclReferenceExprSyntax.self,
@@ -141,14 +127,8 @@
         for path in merge.dissolved where !merge.dissolved.contains(Swift::Array(path.dropLast())) {
             names.insert(path.map { $0.contains(" ") ? "`\($0)`" : $0 }.joined(separator: "."))
         }
-        do {
-            let directory = try File.Directory(validating: root + "/" + test.base)
-            return Lint.Rule.Scope.File.sources(under: directory).contains { path in
-                guard path != own, let text = Lint.Rule.Scope.File.text(at: path) else { return false }
-                return names.contains { text.contains($0) }
-            }
-        } catch {
-            return true
+        return manifestSwiftFiles(under: root + "/" + test.base).contains { path, text in
+            path != own && names.contains(where: text.contains)
         }
     }
 #endif

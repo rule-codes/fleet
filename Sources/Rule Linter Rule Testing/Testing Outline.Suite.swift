@@ -11,6 +11,6 @@
     }
 
     extension `Testing Outline`.Suite {
-        var name: Swift::String { names.last ?? "" }
+        var name: Swift::String { names.suffix(1).joined() }
     }
 #endif

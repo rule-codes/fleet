@@ -25,10 +25,7 @@
             }
             var dissolved: Swift::Set<[Swift::String]> = []
             for suite in outline.suites {
-                for count in suite.names.indices {
-                    let names = Swift::Array(suite.names.prefix(count + 1))
-                    if declared.contains(names) { dissolved.insert(names) }
-                }
+                dissolved.formUnion(testingPrefixes(suite.names).filter(declared.contains))
             }
             self.outline = outline
             self.dissolved = dissolved
@@ -40,7 +37,8 @@
             guard let decl = statement.item.as(DeclSyntax.self) else { return false }
             if let function = decl.as(FunctionDeclSyntax.self) {
                 guard testingHasAttribute(function.attributes, named: "Test") else { return false }
-                return keep(MemberBlockItemSyntax(decl: decl), in: []) ? true : nil
+                members.append(MemberBlockItemSyntax(decl: decl))
+                return true
             }
             if `Testing Outline`.type(Syntax(decl)) != nil {
                 let names = names(of: decl)
@@ -157,12 +155,7 @@
         }
 
         private static func isRemarked(_ decl: DeclSyntax) -> Swift::Bool {
-            decl.leadingTrivia.contains { piece in
-                switch piece {
-                case .lineComment, .blockComment, .docLineComment, .docBlockComment: true
-                default: false
-                }
-            }
+            decl.leadingTrivia.contains(where: \.isComment)
         }
     }
 #endif

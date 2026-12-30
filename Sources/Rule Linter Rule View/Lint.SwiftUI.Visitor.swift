@@ -83,7 +83,7 @@
                     }
                     current = candidate.parent
                 }
-                return innermost ?? false
+                return innermost == true
             }
 
             private mutating func frame(of node: Syntax) -> (view: Swift::Bool, representable: Swift::Bool)? {
@@ -113,13 +113,13 @@
                 inheritance: InheritanceClauseSyntax?,
                 extending: Swift::Bool
             ) -> (view: Swift::Bool, representable: Swift::Bool) {
-                let name = Lint.Scope.Declaration.qualified(type: Syntax(node)) ?? ""
+                let name = Lint.Scope.Declaration.qualified(type: Syntax(node))
                 let isView =
                     Lint.Rule.Scope.Index.conforms(inheritance, to: Lint.Rule.Scope.Index.protocols.view)
-                    || index.views.contains(name)
+                    || name.map(index.views.contains) == true
                 let isRepresentable =
                     Lint.Rule.Scope.Index.conforms(inheritance, to: Lint.Rule.Scope.Index.protocols.representable)
-                    || (extending && index.representables.contains(name))
+                    || (extending && name.map(index.representables.contains) == true)
                 return (isView, isRepresentable)
             }
 
@@ -239,7 +239,7 @@
                 let reads = Lint.Syntax.collect(
                     MemberAccessExprSyntax.self,
                     in: content,
-                    skipping: { $0.parent?.as(MemberAccessExprSyntax.self).map { Self.isRead($0, of: data) } ?? false },
+                    skipping: { $0.parent?.as(MemberAccessExprSyntax.self).map { Self.isRead($0, of: data) } == true },
                     where: { Self.isRead($0, of: data) }
                 )
                 for read in reads { hit(read, .collectionReread, "`\(data)` read again inside `ForEach(\(data))`") }
@@ -285,8 +285,7 @@
             }
 
             mutating func visit(_ node: VariableDeclSyntax) {
-                for element in node.attributes {
-                    guard let attribute = element.as(AttributeSyntax.self) else { continue }
+                for attribute in node.attributes.compactMap({ $0.as(AttributeSyntax.self) }) {
                     let wrapper = Lint.Scope.Declaration.leaf(attribute.attributeName)
                     if Self.wrappers.contains(wrapper) {
                         hit(attribute, .viewState, "`@\(wrapper)` property")
@@ -319,9 +318,7 @@
             }
 
             static func unwrapped(_ name: Swift::String) -> Swift::String {
-                var name = name
-                while name.hasSuffix("?") || name.hasSuffix("!") { name.removeLast() }
-                return name
+                Swift::String(name.reversed().drop { $0 == "?" || $0 == "!" }.reversed())
             }
 
             static func isStored(_ binding: PatternBindingSyntax) -> Swift::Bool {

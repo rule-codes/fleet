@@ -14,8 +14,8 @@
 
         static func found(in tree: some SyntaxProtocol) -> [(position: AbsolutePosition, name: Swift::String)] {
             var found: [(position: AbsolutePosition, name: Swift::String)] = []
-            for function in Lint.Syntax.collect(FunctionDeclSyntax.self, in: tree) {
-                guard let body = function.body else { continue }
+            let functions = Lint.Syntax.collect(FunctionDeclSyntax.self, in: tree)
+            for (function, body) in functions.compactMap({ function in function.body.map { (function, $0) } }) {
                 var bindings: [Swift::String: ExprSyntax] = [:]
                 for binding in Lint.Syntax.collect(PatternBindingSyntax.self, in: body) {
                     guard let pattern = binding.pattern.as(IdentifierPatternSyntax.self), let value = binding.initializer?.value
@@ -51,22 +51,17 @@
 
         private static func enclosing(_ node: Syntax) -> SyntaxIdentifier? {
             var current = node.parent
-            while let candidate = current {
-                if candidate.is(FunctionDeclSyntax.self) { return candidate.id }
-                current = candidate.parent
-            }
-            return nil
+            while let candidate = current, !candidate.is(FunctionDeclSyntax.self) { current = candidate.parent }
+            return current?.id
         }
 
         private static func isExpected(_ node: Syntax) -> Swift::Bool {
             var current = node.parent
-            while let candidate = current, !candidate.is(CodeBlockItemSyntax.self) {
-                if let macro = candidate.asProtocol((any FreestandingMacroExpansionSyntax).self) {
-                    return ["expect", "require"].contains(macro.macroName.text)
-                }
+            while let candidate = current, !candidate.is(CodeBlockItemSyntax.self), !candidate.isProtocol((any FreestandingMacroExpansionSyntax).self) {
                 current = candidate.parent
             }
-            return false
+            let macro = current?.asProtocol((any FreestandingMacroExpansionSyntax).self)?.macroName.text
+            return macro == "expect" || macro == "require"
         }
 
         private static func isRendered(_ expression: ExprSyntax, bindings: [Swift::String: ExprSyntax], depth: Swift::Int) -> Swift::Bool {
@@ -88,7 +83,7 @@
                 return bindings[node.baseName.text].map(rendered) ?? texts.contains(node.baseName.text)
             }
             if let node = expression.as(MemberAccessExprSyntax.self) {
-                return texts.contains(node.declName.baseName.text) || node.base.map(rendered) ?? false
+                return texts.contains(node.declName.baseName.text) || node.base.map(rendered) == true
             }
             guard let node = expression.as(FunctionCallExprSyntax.self) else { return false }
             if let names = TestingUntimedTestSignal.chain(node.calledExpression), let name = names.last {

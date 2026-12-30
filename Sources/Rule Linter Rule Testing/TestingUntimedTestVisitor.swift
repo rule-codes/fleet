@@ -35,12 +35,8 @@
 
         func untimed() -> [Lint.Rule.Site] {
             tests.compactMap { node, context in
-                if let attribute = TestingUncheckedTestVisitor.attribute(node.attributes, named: "Test"), Self.limits(attribute) {
-                    return nil
-                }
-                for count in 1...max(context.count, 1) where limited.contains(Swift::Array(context.prefix(count))) {
-                    return nil
-                }
+                if testingAttribute(node.attributes, named: "Test").map(Self.limits) == true { return nil }
+                if testingPrefixes(context).contains(where: limited.contains) { return nil }
                 let awaits = node.signature.effectSpecifiers?.asyncSpecifier != nil
                 guard let signal = signal(of: node) ?? (awaits ? "is `async`" : nil) else { return nil }
                 let name = TestingUncheckedTestVisitor.plain(node.name)
@@ -50,18 +46,11 @@
 
         private func signal(of test: FunctionDeclSyntax) -> Swift::String? {
             var visited: Swift::Set<SyntaxIdentifier> = [test.id]
-            var queue: [FunctionDeclSyntax] = [test]
-            while !queue.isEmpty {
-                let function = queue.removeFirst()
-                guard let body = function.body else { continue }
-                let scan = TestingUntimedTestSignal(helpers: Swift::Set(functions.keys), in: body)
-                if let found = scan.found { return found }
-                for name in scan.called {
-                    for helper in functions[name] ?? [] where !visited.contains(helper.id) {
-                        visited.insert(helper.id)
-                        queue.append(helper)
-                    }
-                }
+            var level: [FunctionDeclSyntax] = [test]
+            while !level.isEmpty {
+                let scans = level.compactMap(\.body).map { TestingUntimedTestSignal(helpers: Swift::Set(functions.keys), in: $0) }
+                if let found = scans.compactMap(\.found).first { return found }
+                level = scans.flatMap(\.called).compactMap { functions[$0] }.joined().filter { visited.insert($0.id).inserted }
             }
             return nil
         }
@@ -77,9 +66,9 @@
             var depth = 0
             for character in text {
                 switch character {
-                case "`": quoted.toggle()
-                case "<" where !quoted: depth += 1
-                case ">" where !quoted: depth -= 1
+                case "`": quoted = !quoted
+                case "<" where !quoted: depth &+= 1
+                case ">" where !quoted: if depth > 0 { depth -= 1 }
 
                 case "." where !quoted && depth == 0:
                     parts.append(part)

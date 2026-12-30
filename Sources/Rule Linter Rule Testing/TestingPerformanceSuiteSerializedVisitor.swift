@@ -23,35 +23,13 @@
             }
         }
 
-        private func suiteAttribute(_ attributes: AttributeListSyntax) -> AttributeSyntax? {
-            for attribute in attributes {
-                guard let attr = attribute.as(AttributeSyntax.self) else { continue }
-                if attr.attributeName.trimmedDescription == "Suite" { return attr }
-            }
-            return nil
-        }
-
         private func mentionsSerialized(_ attribute: AttributeSyntax) -> Swift::Bool {
             guard case .argumentList(let arguments) = attribute.arguments else { return false }
-            for argument in arguments {
-                if let member = argument.expression.as(MemberAccessExprSyntax.self),
-                    member.declName.baseName.text == "serialized"
-                {
-                    return true
-                }
-            }
-            return false
+            return arguments.contains { $0.expression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "serialized" }
         }
 
         private func hasTestFunction(_ members: MemberBlockItemListSyntax) -> Swift::Bool {
-            for member in members {
-                guard let function = member.decl.as(FunctionDeclSyntax.self) else { continue }
-                for attribute in function.attributes {
-                    guard let attr = attribute.as(AttributeSyntax.self) else { continue }
-                    if attr.attributeName.trimmedDescription == "Test" { return true }
-                }
-            }
-            return false
+            members.contains { $0.decl.as(FunctionDeclSyntax.self).map { testingHasAttribute($0.attributes, named: "Test") } == true }
         }
 
         private func check(
@@ -60,7 +38,7 @@
             members: MemberBlockItemListSyntax
         ) -> Lint.Rule.Site? {
             guard name.text == "Performance" else { return nil }
-            if let attribute = suiteAttribute(attributes) {
+            if let attribute = testingAttribute(attributes, named: "Suite") {
                 guard !mentionsSerialized(attribute) else { return nil }
             } else {
                 guard hasTestFunction(members) else { return nil }

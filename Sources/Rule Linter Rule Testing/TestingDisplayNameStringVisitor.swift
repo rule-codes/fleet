@@ -22,24 +22,12 @@
     ]
 
     internal func testingDisplayNameAttribute(_ attributes: AttributeListSyntax) -> AttributeSyntax? {
-        for attribute in attributes {
-            guard let attr = attribute.as(AttributeSyntax.self) else { continue }
-            let name = attr.attributeName.trimmedDescription
-            for candidate in ["Test", "Suite"]
-            where name == candidate || name.hasSuffix(".\(candidate)") {
-                return attr
-            }
-        }
-        return nil
+        testingAttribute(attributes, named: "Test", "Suite")
     }
 
     internal func testingDisplayNameLiteral(_ attribute: AttributeSyntax) -> StringLiteralExprSyntax? {
         guard case .argumentList(let arguments) = attribute.arguments else { return nil }
-        for argument in arguments {
-            guard argument.label == nil else { continue }
-            if let literal = argument.expression.as(StringLiteralExprSyntax.self) { return literal }
-        }
-        return nil
+        return arguments.filter { $0.label == nil }.compactMap { $0.expression.as(StringLiteralExprSyntax.self) }.first
     }
 
     internal func testingDisplayNameContent(_ literal: StringLiteralExprSyntax) -> Swift::String? {
@@ -61,16 +49,9 @@
     }
 
     internal func displayNameCanBeRawIdentifier(_ text: Swift::String) -> Swift::Bool {
-        guard !text.isEmpty else { return false }
-        for character in text {
-            if character == "`" || character == "\\" { return false }
-            if character.isWhitespace && character != " " { return false }
-        }
-        guard text.contains(where: { $0 != " " }) else { return false }
-        guard text.contains(where: { !displayNameOperatorCharacters.contains($0) }) else {
-            return false
-        }
-        return true
+        text.allSatisfy { $0 == " " || !$0.isWhitespace && $0 != "`" && $0 != "\\" }
+            && text.contains { $0 != " " }
+            && text.contains { !displayNameOperatorCharacters.contains($0) }
     }
 
     internal enum TestingDisplayNameStringVisitor {}
@@ -87,11 +68,10 @@
         }
 
         private static func check(name: TokenSyntax, attributes: AttributeListSyntax) -> Lint.Rule.Site? {
-            guard let attribute = testingDisplayNameAttribute(attributes) else { return nil }
-            guard let literal = testingDisplayNameLiteral(attribute) else { return nil }
-            guard let content = testingDisplayNameContent(literal) else { return nil }
-            guard displayNameCanBeRawIdentifier(content) else { return nil }
-
+            guard let attribute = testingDisplayNameAttribute(attributes),
+                let literal = testingDisplayNameLiteral(attribute),
+                let content = testingDisplayNameContent(literal), displayNameCanBeRawIdentifier(content)
+            else { return nil }
             let isDuplicate = testingDisplayNameDuplicatesDeclaration(name: name, content: content)
             return Lint.Rule.Site(literal, case: isDuplicate ? "duplicate" : "display name")
         }

@@ -15,40 +15,28 @@
     internal final class TestingDisplayNameStringRewriter: SyntaxRewriter {
         var changed: Swift::Bool = false
 
-        private func fixed(
-            name: TokenSyntax,
-            attributes: AttributeListSyntax
-        ) -> AttributeListSyntax {
-            var elements = Swift::Array(attributes)
-            for index in elements.indices {
-                guard case .attribute(let attribute) = elements[index] else { continue }
-                guard let rewritten = fixed(name: name, attribute: attribute) else { continue }
-                elements[index] = .attribute(rewritten)
-                changed = true
-            }
-            return AttributeListSyntax(elements)
+        private func fixed(name: TokenSyntax, attributes: AttributeListSyntax) -> AttributeListSyntax {
+            AttributeListSyntax(
+                attributes.map { element in
+                    guard let attribute = element.as(AttributeSyntax.self), let rewritten = fixed(name: name, attribute: attribute)
+                    else { return element }
+                    changed = true
+                    return .attribute(rewritten)
+                }
+            )
         }
 
         private func fixed(name: TokenSyntax, attribute: AttributeSyntax) -> AttributeSyntax? {
-            let attributeName = attribute.attributeName.trimmedDescription
-            guard
-                ["Test", "Suite"].contains(where: {
-                    attributeName == $0 || attributeName.hasSuffix(".\($0)")
-                })
+            guard testingAttribute([.attribute(attribute)], named: "Test", "Suite") != nil,
+                case .argumentList(let arguments) = attribute.arguments,
+                let argument = arguments.first, argument.label == nil,
+                let literal = argument.expression.as(StringLiteralExprSyntax.self),
+                let content = testingDisplayNameContent(literal),
+                displayNameCanBeRawIdentifier(content),
+                testingDisplayNameDuplicatesDeclaration(name: name, content: content)
             else { return nil }
-            guard case .argumentList(let arguments) = attribute.arguments else { return nil }
-            guard let argument = arguments.first, argument.label == nil else { return nil }
-            guard let literal = argument.expression.as(StringLiteralExprSyntax.self) else { return nil }
-            guard let content = testingDisplayNameContent(literal) else { return nil }
-            guard displayNameCanBeRawIdentifier(content) else { return nil }
-            guard testingDisplayNameDuplicatesDeclaration(name: name, content: content) else {
-                return nil
-            }
-
             let remaining = Swift::Array(arguments.dropFirst())
-            if remaining.isEmpty {
-                return removingOnlyArgument(argument, from: attribute)
-            }
+            if remaining.isEmpty { return removingOnlyArgument(argument, from: attribute) }
             return removingLeadingArgument(argument, remaining: remaining, from: attribute)
         }
 
@@ -56,10 +44,8 @@
             _ argument: LabeledExprSyntax,
             from attribute: AttributeSyntax
         ) -> AttributeSyntax? {
-            guard let leftParen = attribute.leftParen, let rightParen = attribute.rightParen else {
-                return nil
-            }
-            guard attribute.unexpectedBetweenAttributeNameAndLeftParen == nil,
+            guard let leftParen = attribute.leftParen, let rightParen = attribute.rightParen,
+                attribute.unexpectedBetweenAttributeNameAndLeftParen == nil,
                 attribute.unexpectedBetweenLeftParenAndArguments == nil,
                 attribute.unexpectedBetweenArgumentsAndRightParen == nil
             else { return nil }
@@ -87,18 +73,17 @@
             _ argument: LabeledExprSyntax,
             remaining: [LabeledExprSyntax],
             from attribute: AttributeSyntax
-        ) -> AttributeSyntax? {
-            guard let leftParen = attribute.leftParen else { return nil }
-            guard attribute.unexpectedBetweenLeftParenAndArguments == nil else { return nil }
-
-            let before =
-                testingDisplayNameAuthoredTrivia(leftParen.trailingTrivia)
-                + testingDisplayNameAuthoredTrivia(argument.leadingTrivia)
-            let after = testingDisplayNameLayoutTrivia(argument.trailingTrivia)
-            let rewrittenLeftParen = leftParen.with(\.trailingTrivia, before + after)
+        ) -> AttributeSyntax {
+            let leftParen = attribute.leftParen.map { paren in
+                paren.with(
+                    \.trailingTrivia,
+                    testingDisplayNameAuthoredTrivia(paren.trailingTrivia) + testingDisplayNameAuthoredTrivia(argument.leadingTrivia)
+                        + testingDisplayNameLayoutTrivia(argument.trailingTrivia)
+                )
+            }
             return
                 attribute
-                .with(\.leftParen, rewrittenLeftParen)
+                .with(\.leftParen, leftParen)
                 .with(\.arguments, .argumentList(LabeledExprListSyntax(remaining)))
         }
 
@@ -124,32 +109,10 @@
     }
 
     private func testingDisplayNameAuthoredTrivia(_ trivia: Trivia) -> Trivia {
-        for piece in trivia {
-            switch piece {
-            case .spaces, .tabs, .newlines, .carriageReturns, .carriageReturnLineFeeds,
-                .formfeeds, .verticalTabs:
-                continue
-
-            default:
-                return trivia
-            }
-        }
-        return []
+        trivia.allSatisfy(\.isWhitespace) ? [] : trivia
     }
 
     private func testingDisplayNameLayoutTrivia(_ trivia: Trivia) -> Trivia {
-        for piece in trivia {
-            switch piece {
-            case .newlines, .carriageReturns, .carriageReturnLineFeeds:
-                return trivia
-
-            case .spaces, .tabs, .formfeeds, .verticalTabs:
-                continue
-
-            default:
-                return trivia
-            }
-        }
-        return []
+        trivia.allSatisfy { $0.isWhitespace && !$0.isNewline } ? [] : trivia
     }
 #endif

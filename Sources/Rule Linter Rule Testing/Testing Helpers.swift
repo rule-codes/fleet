@@ -1,8 +1,8 @@
 #if Command
-    internal import File_System
     internal import Lint
     internal import Lint_Place
     internal import Lint_Rule_Scope
+    internal import Rule_Linter_Rule_Manifest
     internal import SwiftParser
     internal import SwiftSyntax
     internal import Synchronization
@@ -31,13 +31,7 @@
         static func under(root: Swift::String) -> Self {
             if let hit = cache.withLock({ $0[root] }) { return hit }
             var helpers = Self(in: Parser.parse(source: ""))
-            do {
-                let directory = try File.Directory(validating: root + "/Tests")
-                for path in Lint.Rule.Scope.File.sources(under: directory) {
-                    guard let text = Lint.Rule.Scope.File.text(at: path) else { continue }
-                    helpers.merge(Self(in: Parser.parse(source: text)))
-                }
-            } catch {}
+            for (_, text) in manifestSwiftFiles(under: root + "/Tests") { helpers.merge(Self(in: Parser.parse(source: text))) }
             cache.withLock { $0[root] = helpers }
             return helpers
         }

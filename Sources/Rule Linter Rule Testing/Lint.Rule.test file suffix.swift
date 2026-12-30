@@ -10,14 +10,9 @@
         public static let `test file suffix` = Lint.Rule(.`test file suffix`) { source in
             if Manifest.isUpstream(source.index.license) { return [] }
             let components = source.path.portable.split(separator: "/", omittingEmptySubsequences: true)
-            guard components.contains("Tests") else { return [] }
-            guard !components.contains(where: { $0.hasPrefix(".") }) else { return [] }
-            guard
-                let filename = components.last,
-                filename.hasSuffix(".swift")
-            else {
-                return []
-            }
+            guard components.contains("Tests"), !components.contains(where: { $0.hasPrefix(".") }),
+                let filename = components.last, filename.hasSuffix(".swift")
+            else { return [] }
             let basename = Swift::String(filename.dropLast(".swift".count))
             let hasExactlyOneSpaceBeforeTests =
                 basename.hasSuffix(" Tests") && !basename.hasSuffix("  Tests")
@@ -56,23 +51,12 @@
             guard isFunction || isType,
                 let attributes = node.asProtocol((any WithAttributesSyntax).self)?.attributes
             else { return .visitChildren }
-            if testingFileSuffixHasAttribute(attributes, named: isFunction ? "Test" : "Suite") {
+            if testingHasAttribute(attributes, named: isFunction ? "Test" : "Suite") {
                 first = node.positionAfterSkippingLeadingTrivia
                 return .skipChildren
             }
             return isFunction ? .skipChildren : .visitChildren
         }
         return first
-    }
-
-    private func testingFileSuffixHasAttribute(
-        _ attributes: AttributeListSyntax,
-        named name: Swift::String
-    ) -> Swift::Bool {
-        attributes.contains { attribute in
-            guard case .attribute(let a) = attribute else { return false }
-            let attributeName = a.attributeName.trimmedDescription
-            return attributeName == name || attributeName.hasSuffix(".\(name)")
-        }
     }
 #endif

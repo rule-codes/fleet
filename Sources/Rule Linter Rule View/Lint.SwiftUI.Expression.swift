@@ -16,13 +16,8 @@
             if let reference = callee.as(DeclReferenceExprSyntax.self) {
                 return reference.baseName.text == "withAnimation"
             }
-            if let member = callee.as(MemberAccessExprSyntax.self),
-                member.declName.baseName.text == "withAnimation",
-                member.base?.trimmedDescription == "SwiftUI"
-            {
-                return true
-            }
-            return false
+            let member = callee.as(MemberAccessExprSyntax.self)
+            return member?.declName.baseName.text == "withAnimation" && member?.base?.trimmedDescription == "SwiftUI"
         }
 
         public static func animates(_ call: FunctionCallExprSyntax) -> Swift::Bool {
@@ -41,9 +36,8 @@
 
         public static func isInsideWithAnimation(_ node: some SyntaxProtocol) -> Swift::Bool {
             var current = node.parent
-            while let parent = current {
+            while let parent = current, !parent.is(DeclSyntax.self) {
                 if let call = parent.as(FunctionCallExprSyntax.self), isWithAnimation(call) { return true }
-                if parent.is(DeclSyntax.self) { return false }
                 current = parent.parent
             }
             return false
@@ -143,10 +137,8 @@
             if let annotation = binding.typeAnnotation {
                 return types.contains(Lint.Scope.Declaration.leaf(annotation.type))
             }
-            guard let value = binding.initializer?.value.as(FunctionCallExprSyntax.self),
-                let callee = name(of: value.calledExpression)
-            else { return false }
-            return types.contains(callee)
+            let value = binding.initializer?.value.as(FunctionCallExprSyntax.self)
+            return value.flatMap { name(of: $0.calledExpression) }.map(types.contains) == true
         }
 
         public static func name(of callee: ExprSyntax) -> Swift::String? {
@@ -162,31 +154,9 @@
         public static func isBinding(_ expression: ExprSyntax?) -> Swift::Bool {
             var current = expression
             while let node = current {
-                if let reference = node.as(DeclReferenceExprSyntax.self) {
-                    return reference.baseName.text.hasPrefix("$")
-                }
-                if let member = node.as(MemberAccessExprSyntax.self) {
-                    if member.declName.baseName.text.hasPrefix("$") { return true }
-                    current = member.base
-                    continue
-                }
-                if let call = node.as(FunctionCallExprSyntax.self) {
-                    current = call.calledExpression
-                    continue
-                }
-                if let element = node.as(SubscriptCallExprSyntax.self) {
-                    current = element.calledExpression
-                    continue
-                }
-                if let forced = node.as(ForceUnwrapExprSyntax.self) {
-                    current = forced.expression
-                    continue
-                }
-                if let optional = node.as(OptionalChainingExprSyntax.self) {
-                    current = optional.expression
-                    continue
-                }
-                return false
+                let name = node.as(DeclReferenceExprSyntax.self)?.baseName ?? node.as(MemberAccessExprSyntax.self)?.declName.baseName
+                if name?.text.hasPrefix("$") == true { return true }
+                current = receiver(of: node)
             }
             return false
         }
@@ -217,13 +187,10 @@
 
         public static func isTypeReference(_ expression: ExprSyntax) -> Swift::Bool {
             if let reference = expression.as(DeclReferenceExprSyntax.self) {
-                let text = reference.baseName.text
-                guard let first = text.first else { return false }
-                return text == "Self" || first.isUppercase
+                return reference.baseName.text.first?.isUppercase == true
             }
             if let member = expression.as(MemberAccessExprSyntax.self), let base = member.base {
-                guard let first = member.declName.baseName.text.first, first.isUppercase else { return false }
-                return isTypeReference(base)
+                return member.declName.baseName.text.first?.isUppercase == true && isTypeReference(base)
             }
             if let specialized = expression.as(GenericSpecializationExprSyntax.self) {
                 return isTypeReference(specialized.expression)
@@ -253,10 +220,7 @@
 
         public static func isInsideToolbar(_ node: some SyntaxProtocol) -> Swift::Bool {
             var current: Syntax? = Syntax(node).parent
-            while let ancestor = current {
-                if ancestor.is(DeclSyntax.self) && !ancestor.is(VariableDeclSyntax.self) {
-                    return false
-                }
+            while let ancestor = current, !ancestor.is(DeclSyntax.self) || ancestor.is(VariableDeclSyntax.self) {
                 if let closure = ancestor.as(ClosureExprSyntax.self), isToolbarBuilder(closure) {
                     return true
                 }
@@ -272,15 +236,9 @@
             } else if let element = owner?.as(MultipleTrailingClosureElementSyntax.self) {
                 owner = element.parent?.parent
             }
-            guard let call = owner?.as(FunctionCallExprSyntax.self) else { return false }
-            let callee = call.calledExpression
-            if let member = callee.as(MemberAccessExprSyntax.self) {
-                return member.declName.baseName.text == "toolbar"
-            }
-            if let name = name(of: callee) {
-                return name == "ToolbarItem" || name == "ToolbarItemGroup"
-            }
-            return false
+            let callee = owner?.as(FunctionCallExprSyntax.self)?.calledExpression
+            if let member = callee?.as(MemberAccessExprSyntax.self) { return member.declName.baseName.text == "toolbar" }
+            return callee.flatMap(name).map(["ToolbarItem", "ToolbarItemGroup"].contains) == true
         }
     }
 #endif

@@ -41,15 +41,6 @@
             if let prefix = condition.as(PrefixOperatorExprSyntax.self), prefix.operator.text == "!" {
                 return meets(prefix.expression, declared: declared, defaults: defaults).map { !$0 }
             }
-            if let infix = condition.as(InfixOperatorExprSyntax.self), let operation = infix.operator.as(BinaryOperatorExprSyntax.self) {
-                let left = meets(infix.leftOperand, declared: declared, defaults: defaults)
-                let right = meets(infix.rightOperand, declared: declared, defaults: defaults)
-                switch operation.operator.text {
-                case "&&": return Self.and(left, right)
-                case "||": return Self.or(left, right)
-                default: return nil
-                }
-            }
             if let sequence = condition.as(SequenceExprSyntax.self) {
                 return meets(sequence: Swift::Array(sequence.elements), declared: declared, defaults: defaults)
             }
@@ -90,30 +81,13 @@
             declared: Swift::Set<Swift::String>,
             defaults: Swift::Set<Swift::String>
         ) -> Swift::Bool? {
-            var alternatives: [[ExprSyntax]] = []
-            var current: [ExprSyntax] = []
-            for element in elements {
-                if let operation = element.as(BinaryOperatorExprSyntax.self) {
-                    switch operation.operator.text {
-                    case "||":
-                        alternatives.append(current)
-                        current = []
-
-                    case "&&": continue
-                    default: return nil
-                    }
-                } else {
-                    current.append(element)
-                }
+            let operators = elements.compactMap { $0.as(BinaryOperatorExprSyntax.self)?.operator.text }
+            guard operators.allSatisfy(["&&", "||"].contains) else { return nil }
+            let alternatives = elements.split { $0.as(BinaryOperatorExprSyntax.self)?.operator.text == "||" }
+            return alternatives.reduce(false) { result, alternative in
+                let terms = alternative.filter { !$0.is(BinaryOperatorExprSyntax.self) }
+                return Self.or(result, terms.reduce(true) { Self.and($0, meets($1, declared: declared, defaults: defaults)) })
             }
-            alternatives.append(current)
-            var result: Swift::Bool? = false
-            for alternative in alternatives {
-                var all: Swift::Bool? = true
-                for term in alternative { all = Self.and(all, meets(term, declared: declared, defaults: defaults)) }
-                result = Self.or(result, all)
-            }
-            return result
         }
 
         static func and(_ left: Swift::Bool?, _ right: Swift::Bool?) -> Swift::Bool? {

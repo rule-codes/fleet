@@ -93,8 +93,7 @@
 
         static func isInside(_ node: some SyntaxProtocol, call name: Swift::String) -> Swift::Bool {
             var current = Syntax(node).parent
-            while let ancestor = current {
-                if ancestor.is(DeclSyntax.self), !ancestor.is(VariableDeclSyntax.self) { return false }
+            while let ancestor = current, !ancestor.is(DeclSyntax.self) || ancestor.is(VariableDeclSyntax.self) {
                 if let call = ancestor.as(FunctionCallExprSyntax.self),
                     Lint.SwiftUI.Expression.name(of: call.calledExpression) == name
                 {
@@ -115,8 +114,6 @@
             for node in Lint.Syntax.collect(Syntax.self, in: content) {
                 if let binding = node.as(OptionalBindingConditionSyntax.self) {
                     conditions.append(Syntax(binding))
-                } else if let infix = node.as(InfixOperatorExprSyntax.self) {
-                    read(infix)
                 } else if let sequence = node.as(SequenceExprSyntax.self) {
                     read(sequence)
                 } else if let labeled = node.as(LabeledExprSyntax.self) {
@@ -127,15 +124,6 @@
     }
 
     extension ToolbarReader {
-
-        private mutating func read(_ node: InfixOperatorExprSyntax) {
-            let operation = node.operator.trimmedDescription
-            if operation == "==" || operation == "!=",
-                node.rightOperand.is(NilLiteralExprSyntax.self) || node.leftOperand.is(NilLiteralExprSyntax.self), !Self.isDisabling(node)
-            {
-                conditions.append(Syntax(node))
-            }
-        }
 
         private static func isDisabling(_ node: some SyntaxProtocol) -> Swift::Bool {
             var current = Syntax(node).parent
@@ -148,14 +136,10 @@
         private mutating func read(_ node: SequenceExprSyntax) {
             guard !Self.isDisabling(node) else { return }
             let elements = Swift::Array(node.elements)
-            for (index, element) in elements.enumerated() {
-                guard let operation = element.as(BinaryOperatorExprSyntax.self)?.operator.text, operation == "==" || operation == "!="
-                else { continue }
-                let left = index > 0 ? elements[index - 1] : nil
-                let right = index + 1 < elements.count ? elements[index + 1] : nil
-                if left?.is(NilLiteralExprSyntax.self) == true || right?.is(NilLiteralExprSyntax.self) == true {
-                    conditions.append(Syntax(node))
-                }
+            for ((left, right), element) in zip(zip(elements, elements.dropFirst(2)), elements.dropFirst())
+            where left.is(NilLiteralExprSyntax.self) || right.is(NilLiteralExprSyntax.self) {
+                let operation = element.as(BinaryOperatorExprSyntax.self)?.operator.text
+                if operation == "==" || operation == "!=" { conditions.append(Syntax(node)) }
             }
         }
 

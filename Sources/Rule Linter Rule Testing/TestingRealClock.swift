@@ -37,7 +37,7 @@
                 return .visitChildren
             }
             guard !found.isEmpty else { return [] }
-            return found.filter { site in tree.token(at: site.position).map { !TestingUncheckedTestVisitor.linksIssue(around: Syntax($0)) } ?? true }
+            return found.filter { site in tree.token(at: site.position).map { TestingUncheckedTestVisitor.linksIssue(around: Syntax($0)) } != true }
         }
 
         private func clock(_ node: Syntax) -> Swift::String? {
@@ -47,7 +47,7 @@
                 return "DispatchTime.now"
             }
             let name = node.as(DeclReferenceExprSyntax.self)?.baseName ?? node.as(IdentifierTypeSyntax.self)?.name ?? node.as(MemberTypeSyntax.self)?.name
-            return name.flatMap { Self.clocks.contains($0.text) ? $0.text : nil }
+            return [name?.text].compactMap(\.self).first(where: Self.clocks.contains)
         }
 
         private func date(_ node: Syntax) -> Swift::String? {
@@ -60,10 +60,14 @@
         }
 
         private static func declaresDate(_ tree: SourceFileSyntax) -> Swift::Bool {
-            Lint.Syntax.contains(StructDeclSyntax.self, in: tree, where: { $0.name.text == "Date" })
-                || Lint.Syntax.contains(ClassDeclSyntax.self, in: tree, where: { $0.name.text == "Date" })
-                || Lint.Syntax.contains(EnumDeclSyntax.self, in: tree, where: { $0.name.text == "Date" })
-                || Lint.Syntax.contains(TypeAliasDeclSyntax.self, in: tree, where: { $0.name.text == "Date" })
+            Lint.Syntax.contains(
+                Syntax.self,
+                in: tree,
+                where: { node in
+                    let name = Lint.Scope.Declaration.nominal(node)?.name ?? node.as(TypeAliasDeclSyntax.self)?.name
+                    return name?.text == "Date"
+                }
+            )
         }
 
         private func wait(_ call: FunctionCallExprSyntax) -> Swift::String? {

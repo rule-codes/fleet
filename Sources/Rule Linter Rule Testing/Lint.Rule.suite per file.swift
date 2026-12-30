@@ -13,7 +13,7 @@
         ) { source in
             guard let test = Manifest.Test(source) else { return [] }
             let outline = `Testing Outline`(of: source.tree)
-            guard !outline.isEmpty, !outline.keepsForm(named: test.stem) else { return [] }
+            guard !outline.keepsForm(named: test.stem) else { return [] }
             var sites = outline.suites.filter { !($0.top && $0.name == test.stem) }.map { suite in
                 Lint.Rule.Site(
                     at: suite.position,

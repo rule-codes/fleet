@@ -90,8 +90,8 @@
                     return TestingUncheckedTestVisitor.plain(function.name) == name
                 }
                 return statement.item.as(IfConfigDeclSyntax.self)?.clauses.contains { clause in
-                    clause.elements?.as(CodeBlockItemListSyntax.self).map { declares(name, in: $0) } ?? false
-                } ?? false
+                    clause.elements?.as(CodeBlockItemListSyntax.self).map { declares(name, in: $0) } == true
+                } == true
             }
         }
 
@@ -126,12 +126,8 @@
 
         static func isAwaited(_ node: FunctionCallExprSyntax) -> Swift::Bool {
             var current = node.parent
-            while let candidate = current {
-                if candidate.is(AwaitExprSyntax.self) { return true }
-                guard candidate.is(TryExprSyntax.self) || candidate.is(UnsafeExprSyntax.self) else { return false }
-                current = candidate.parent
-            }
-            return false
+            while let candidate = current, candidate.is(TryExprSyntax.self) || candidate.is(UnsafeExprSyntax.self) { current = candidate.parent }
+            return current?.is(AwaitExprSyntax.self) == true
         }
     }
 #endif

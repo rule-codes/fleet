@@ -14,14 +14,13 @@
                 in: source.tree,
                 where: { testingHasAttribute($0.attributes, named: "Test") }
             )
-            guard !tests.isEmpty else { return [] }
             var helpers = `Testing Helpers`(in: source.tree)
             if let root = Lint.Rule.Scope.File.root(of: source) { helpers.merge(.under(root: root)) }
             let able = helpers.able
             return tests.compactMap { test in
-                guard let body = test.body else { return nil }
-                let checks = `Testing Helpers`.Checks(in: body)
-                guard !checks.direct, able.isDisjoint(with: checks.called) else { return nil }
+                guard let checks = test.body.map({ `Testing Helpers`.Checks(in: $0) }), !checks.direct,
+                    able.isDisjoint(with: checks.called)
+                else { return nil }
                 return Lint.Rule.Site(
                     test.name,
                     case: checks.trivial ? "trivial" : "no expectation",

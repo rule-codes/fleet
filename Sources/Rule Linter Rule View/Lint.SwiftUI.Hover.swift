@@ -37,12 +37,9 @@
         }
 
         static func enclosing(_ node: some SyntaxProtocol) -> StructDeclSyntax? {
-            var parent = node.parent
-            while let current = parent {
-                if let declaration = current.as(StructDeclSyntax.self) { return declaration }
-                parent = current.parent
-            }
-            return nil
+            var current = node.parent
+            while let candidate = current, !candidate.is(StructDeclSyntax.self) { current = candidate.parent }
+            return current?.as(StructDeclSyntax.self)
         }
     }
 #endif

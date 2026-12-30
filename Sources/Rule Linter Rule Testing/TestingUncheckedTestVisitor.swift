@@ -2,6 +2,7 @@
     internal import Lint
     internal import Lint_Place
     internal import Lint_Rule_Scope
+    internal import Rule_Linter_Rule_Manifest
     internal import SwiftSyntax
 
     internal struct TestingUncheckedTestVisitor {
@@ -124,45 +125,27 @@
         }
 
         static func plain(_ name: TokenSyntax) -> Swift::String {
-            Swift::String(name.text.trimmingPrefix("`").reversed().drop { $0 == "`" }.reversed())
+            Manifest.Test.plain(name.text)
         }
 
         static func isTest(_ node: FunctionDeclSyntax) -> Swift::Bool {
             if attribute(node.attributes, named: "Test") != nil { return true }
             guard node.name.text.hasPrefix("test"), node.signature.parameterClause.parameters.isEmpty else { return false }
             var current = node.parent
-            while let candidate = current {
-                if let type = candidate.as(ClassDeclSyntax.self) {
-                    return type.inheritanceClause?.inheritedTypes.contains {
-                        $0.type.trimmedDescription.hasSuffix("XCTestCase")
-                    } ?? false
-                }
-                if candidate.is(MemberBlockItemListSyntax.self) || candidate.is(MemberBlockItemSyntax.self)
-                    || candidate.is(MemberBlockSyntax.self) || candidate.is(IfConfigClauseSyntax.self)
-                    || candidate.is(IfConfigClauseListSyntax.self) || candidate.is(IfConfigDeclSyntax.self)
-                {
-                    current = candidate.parent
-                    continue
-                }
-                return false
-            }
-            return false
+            while let candidate = current, !candidate.is(DeclSyntax.self) || candidate.is(IfConfigDeclSyntax.self) { current = candidate.parent }
+            let inherited = current?.as(ClassDeclSyntax.self)?.inheritanceClause?.inheritedTypes
+            return inherited?.contains { $0.type.trimmedDescription.hasSuffix("XCTestCase") } == true
         }
 
         static func attribute(_ attributes: AttributeListSyntax, named name: Swift::String) -> AttributeSyntax? {
-            for element in attributes {
-                guard case .attribute(let attribute) = element else { continue }
-                let attributeName = attribute.attributeName.trimmedDescription
-                if attributeName == name || attributeName.hasSuffix(".\(name)") { return attribute }
-            }
-            return nil
+            testingAttribute(attributes, named: name)
         }
 
         static func disables(_ attribute: AttributeSyntax) -> Swift::Bool {
             traits(of: attribute).contains { name, arguments in
                 switch name {
                 case "disabled":
-                    return !(arguments?.contains { $0.label?.text == "if" } ?? false)
+                    return arguments?.contains { $0.label?.text == "if" } != true
 
                 case "enabled":
                     guard let arguments, arguments.count == 1, let only = arguments.first, only.label?.text == "if" else { return false }
@@ -176,7 +159,7 @@
 
         static func names(_ attribute: AttributeSyntax) -> Swift::Bool {
             traits(of: attribute).contains { name, arguments in
-                ["bug", "disabled"].contains(name) && arguments.map { linksIssue($0.trimmedDescription) } ?? false
+                ["bug", "disabled"].contains(name) && arguments.map { linksIssue($0.trimmedDescription) } == true
             }
         }
 

@@ -11,6 +11,8 @@
     }
 
     extension Fleet.Limits.Cost {
+        package static let format = "%6U %6S"
+
         package static func processor(_ times: Swift.String) -> Swift.Duration? {
             let fields = times.split(whereSeparator: \.isWhitespace).suffix(2).compactMap { Swift.Double($0) }
             guard fields.count == 2 else { return nil }

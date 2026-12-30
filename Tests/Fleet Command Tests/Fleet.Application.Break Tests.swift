@@ -236,6 +236,38 @@
                 }
             }
 
+            #if os(Linux)
+                @Test(arguments: [
+                    (name: "break", script: Fleet.Application.Break.Timed.script, limits: []),
+                    (name: "limits", script: Fleet.Application.Test.Limits.script(shown: false), limits: ["60"]),
+                ])
+                func `a processor time just below a whole second is read`(name: Swift.String, script: Swift.String, limits: [Swift.String]) async throws {
+                    let directory = "\(try Fleet.Application.Test.Required.here(json: false).root)/.build/timed-\(name)"
+                    try Fleet.Application.Compose.make(directory)
+                    let (source, library, times) = ("\(directory)/usage.c", "\(directory)/usage.so", "\(directory)/times")
+                    try Fleet.Application.Compose.write(
+                        """
+                        #include <string.h>
+                        #include <sys/resource.h>
+                        int getrusage(int who, struct rusage *usage) {
+                            static int asked;
+                            memset(usage, 0, sizeof *usage);
+                            if (who == RUSAGE_CHILDREN && asked++) usage->ru_stime = (struct timeval){11, 999600};
+                            return 0;
+                        }
+
+                        """,
+                        at: source
+                    )
+                    let compiled = try await Fleet.Application.Sweep.Lint.run(["clang", "-shared", "-fPIC", source, "-o", library])
+                    #expect(compiled.code == 0, "\(compiled.err)")
+                    let ended = try await Fleet.Application.Sweep.Lint.ended(
+                        ["env", "LD_PRELOAD=\(library)", "bash", "-c", script, "bash", times] + limits + ["true"]
+                    )
+                    #expect(try Fleet.Application.Break.Timed.processor(times: times, of: "true", ended: ended) == .init(milliseconds: 12_000))
+                }
+            #endif
+
             static func measured(_ script: Swift.String, named name: Swift.String, longest: Swift.Int = 60) async throws -> Fleet.Application.Break.Trial.Runner {
                 let copy = "/tmp/rule-break-\(name)-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
                 defer { Fleet.Application.Sweep.remove(copy) }

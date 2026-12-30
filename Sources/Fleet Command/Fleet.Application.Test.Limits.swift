@@ -30,7 +30,7 @@
             """
             times=$1; seconds=$2; shift 2
             ulimit -S -t "$seconds" && ulimit -H -t "$((seconds + 5))"
-            LC_NUMERIC=C TIMEFORMAT='%3U %3S'
+            LC_NUMERIC=C TIMEFORMAT='\(Fleet::Fleet.Limits.Cost.format)'
             { time "$@" \(shown ? ">&3 2>&3" : "> /dev/null 2>&1"); } 3>&2 2>"$times"
             """
         }

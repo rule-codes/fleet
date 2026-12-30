@@ -7,6 +7,7 @@
         @Test func `the last line's user and system time are added`() {
             #expect(Fleet.Limits.Cost.processor("0.021 0.017\n") == .milliseconds(38))
             #expect(Fleet.Limits.Cost.processor("bash: line 3: 7 CPU time limit exceeded\n2.002 0.001\n") == .milliseconds(2003))
+            #expect(Fleet.Limits.Cost.processor("57.353123 11.999600\n") == .milliseconds(69_353))
             #expect(Fleet.Limits.Cost.processor("") == nil)
         }
 

@@ -10,7 +10,7 @@
     extension Fleet.Application.Break.Timed {
         static let script = """
             times=$1; shift
-            LC_NUMERIC=C TIMEFORMAT='%3U %3S'
+            LC_NUMERIC=C TIMEFORMAT='\(Fleet::Fleet.Limits.Cost.format)'
             { time "$@" 2>&3; } 3>&2 2>"$times"
             """
 

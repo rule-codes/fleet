@@ -4,6 +4,7 @@
     import Path
     import Fleet
     import Fleet_Sweep
+    import Process
     import Testing
     import Version
 
@@ -22,7 +23,7 @@
                 /work/package/Tests/ATests/Two.swift:20:1: warning: unused
                 error: fatalError
                 """
-            let round = Oracle.Round(output: output, succeeded: false, roots: roots, number: 2)
+            let round = Oracle.Round(output: output, status: .exited(code: 1), roots: roots, number: 2)
             #expect(
                 round
                     == .aside(
@@ -53,7 +54,7 @@
 
         @Test func `a module the scan for dependencies cannot find is a gap of the file that imports it`() {
             let output = "error: /work/package/Tests/ATests/Key Tests.swift:2:8 unable to resolve module dependency: 'IssueReporting'\n"
-            let round = Oracle.Round(output: output, succeeded: false, roots: roots, number: 1)
+            let round = Oracle.Round(output: output, status: .exited(code: 1), roots: roots, number: 1)
             #expect(
                 round
                     == .aside(
@@ -78,14 +79,14 @@
                 /work/package/Tests/ATests/One.swift:3:8: error: no such module 'X'
                 /fork/Sources/A/A.swift:7:1: error: cannot find 'b' in scope
                 """
-            let round = Oracle.Round(output: output, succeeded: false, roots: roots, number: 1)
+            let round = Oracle.Round(output: output, status: .exited(code: 1), roots: roots, number: 1)
             #expect(round == .stopped("Sources/A/A.swift:7:1: error: cannot find 'b' in scope"))
         }
 
         @Test func `an error in a test folder beside Tests sets its file aside`() {
             let output = "/work/upstream/BoxTests/One.swift:3:8: error: no such module 'X'\n"
             let roots = ["/work/package": "", "/work/upstream/BoxTests": "BoxTests"]
-            let round = Oracle.Round(output: output, succeeded: false, roots: roots, tests: ["Tests", "BoxTests"], number: 1)
+            let round = Oracle.Round(output: output, status: .exited(code: 1), roots: roots, tests: ["Tests", "BoxTests"], number: 1)
             guard case .aside(_, let files) = round else {
                 Issue.record("\(round)")
                 return
@@ -95,7 +96,7 @@
 
         @Test func `a header that clang cannot find is a gap of the file that includes it`() {
             let output = "/work/package/Tests/ATests/One.m:16:9: fatal error: 'A/A.h' file not found\n"
-            guard case .aside(let gaps, let files) = Oracle.Round(output: output, succeeded: false, roots: roots, number: 1) else {
+            guard case .aside(let gaps, let files) = Oracle.Round(output: output, status: .exited(code: 1), roots: roots, number: 1) else {
                 Issue.record("the build's error names no file")
                 return
             }
@@ -104,9 +105,9 @@
         }
 
         @Test func `a build that fails and names no file stops the oracle with its first error`() {
-            let failed = Oracle.Round(output: "error: no such package\n", succeeded: false, roots: roots, number: 1)
+            let failed = Oracle.Round(output: "error: no such package\n", status: .exited(code: 1), roots: roots, number: 1)
             #expect(failed == .stopped("error: no such package"))
-            #expect(Oracle.Round(output: "Build complete!\n", succeeded: true, roots: roots, number: 1) == .compiled)
+            #expect(Oracle.Round(output: "Build complete!\n", status: .exited(code: 0), roots: roots, number: 1) == .compiled)
         }
 
         @Test func `a test target of the upstream that the fork does not declare is a gap`() {
@@ -261,12 +262,19 @@
             #expect(Oracle.Original.uncompiled(in: "error: the network is down", under: "/work/upstream") == nil)
         }
 
-        @Test func `a failed build whose output names no error, or only a file of no root, stops with what there is`() {
+        @Test func `a failed build whose output names no error says how it ended and quotes its last lines`() {
+            let lines = (1...20).map { "line \($0)" }.joined(separator: "\n")
+            let kept = (6...20).map { "line \($0)" }.joined(separator: "\n")
             #expect(
-                Oracle.Round(output: "Building\n", succeeded: false, roots: roots, number: 1) == .stopped("the build failed and its output names no error")
+                Oracle.Round(output: lines + "\n\n", status: .signaled(signal: 9), roots: roots, number: 1)
+                    == .stopped("the build failed (killed by signal 9) and its output names no error; its output ends:\n" + kept)
+            )
+            #expect(
+                Oracle.Round(output: "", status: .exited(code: 2), roots: roots, number: 1)
+                    == .stopped("the build failed (exit status 2) and its output names no error; it wrote nothing")
             )
             let elsewhere = "/usr/include/a.h:1:2: error: unknown type"
-            #expect(Oracle.Round(output: elsewhere, succeeded: false, roots: roots, number: 1) == .stopped(elsewhere))
+            #expect(Oracle.Round(output: elsewhere, status: .exited(code: 1), roots: roots, number: 1) == .stopped(elsewhere))
         }
 
         @Test(arguments: [

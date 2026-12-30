@@ -3,6 +3,7 @@
     import JSON
     import Package_Manager_Model
     import Path
+    import Process
     import Fleet
     import Fleet_Composition
     import Fleet_Fork
@@ -63,7 +64,7 @@
             )
             let output = Fleet.Application.Fork.Surface.entries(of: logs).filter { $0.hasSuffix(".log") }
                 .compactMap { Fleet.Application.Fork.Surface.text("\(logs)/\($0)") }.joined(separator: "\n")
-            let round = Fleet::Fleet.Fork.Oracle.Round(output: output, succeeded: false, roots: [checkout: "", package: ""], tests: folders, number: 1)
+            let round = Fleet::Fleet.Fork.Oracle.Round(output: output, status: .exited(code: 1), roots: [checkout: "", package: ""], tests: folders, number: 1)
             guard case .aside(_, let files) = round, files.allSatisfy(member.isTest) else { return [] }
             return files
         }

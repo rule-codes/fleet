@@ -1124,6 +1124,7 @@ let package = Package(
         .target(
             name: "Fleet Fork",
             dependencies: [
+                .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
                 .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
@@ -1146,6 +1147,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Fork Tests",
             dependencies: [
+                .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
                 .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),

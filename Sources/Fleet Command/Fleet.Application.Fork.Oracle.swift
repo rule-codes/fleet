@@ -453,7 +453,7 @@
                 builds.append("\(log)-\(number).log")
                 let build = try await Fleet.Application.Compose().swift(["build", "--build-tests"] + options, in: directory, log: "\(log)-\(number).log")
                 Fleet.Application.Fork.tell(build.text)
-                switch Fleet::Fleet.Fork.Oracle.Round(output: build.text, succeeded: build.status == .exited(code: 0), roots: roots, tests: tests, number: number) {
+                switch Fleet::Fleet.Fork.Oracle.Round(output: build.text, status: build.status, roots: roots, tests: tests, number: number) {
                 case .compiled:
                     return (gaps, aside, builds)
 

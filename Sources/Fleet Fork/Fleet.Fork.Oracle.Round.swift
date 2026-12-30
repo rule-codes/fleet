@@ -1,5 +1,6 @@
 #if Command
     internal import Path
+    package import Process
     package import Fleet
     import Fleet_Composition
 
@@ -14,7 +15,7 @@
     extension Fleet.Fork.Oracle.Round {
         package init(
             output: Swift.String,
-            succeeded: Swift.Bool,
+            status: Process.Status,
             roots: [Swift.String: Swift.String],
             tests: Swift.Set<Swift.String> = ["Tests"],
             number: Swift.Int
@@ -24,7 +25,8 @@
             var files: [Swift.String] = []
             var outside: Swift.String?
             var first: Swift.String?
-            for reported in Fleet.Composition.Log.plain(output).split(separator: "\n") {
+            let lines = Fleet.Composition.Log.plain(output).split(separator: "\n")
+            for reported in lines {
                 let line = Swift.Substring(Fleet.Fork.replacing(": fatal error: ", in: Swift.String(reported), with: ": error: "))
                 guard line.contains(": error: ") || line.hasPrefix("error: ") else { continue }
                 if first == nil { first = Swift.String(line) }
@@ -55,11 +57,23 @@
                     .stopped(outside)
                 } else if !files.isEmpty {
                     .aside(gaps: gaps, files: files)
-                } else if succeeded {
+                } else if status == .exited(code: 0) {
                     .compiled
                 } else {
-                    .stopped(first ?? "the build failed and its output names no error")
+                    .stopped(first ?? Self.unexplained(status, lines))
                 }
+        }
+
+        private static func unexplained(_ status: Process.Status, _ lines: [Swift.Substring]) -> Swift.String {
+            let end =
+                switch status {
+                case .exited(let code): "exit status \(code)"
+                case .signaled(let signal): "killed by signal \(signal)"
+                case .stopped(let signal): "stopped by signal \(signal)"
+                }
+            let last = lines.filter { !$0.allSatisfy(\.isWhitespace) }.suffix(15)
+            let quoted = last.isEmpty ? "it wrote nothing" : "its output ends:\n" + last.joined(separator: "\n")
+            return "the build failed (\(end)) and its output names no error; \(quoted)"
         }
 
         private static func root(

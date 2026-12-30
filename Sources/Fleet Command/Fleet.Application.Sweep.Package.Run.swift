@@ -12,6 +12,7 @@
     import Process
     import Fleet
     import Fleet_Composition
+    import Fleet_Fork
     import Fleet_Sweep
     import Sweep
 
@@ -135,17 +136,40 @@
                 for file in (stream == nil ? ["\(xunit)-swift-testing.xml"] : []) + ["\(xunit).xml"] {
                     do { reports.append(try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(file))) } catch {}
                 }
-                unpassed += Fleet::Fleet.Sweep.Unpassed.tests(log: test.text, reports: reports)
-                guard case .exited(let code) = test.status,
-                    Fleet::Fleet.Composition.Log.passed(exit: code, test.text)
+                var found = Fleet::Fleet.Sweep.Unpassed.tests(log: test.text, reports: reports)
+                var passed = false
+                var excused: [Swift.String] = []
+                if case .exited(let code) = test.status {
+                    passed =
+                        Fleet::Fleet.Composition.Log.passed(exit: code, test.text)
                         || (stream != nil && Fleet::Fleet.Composition.Log.ended(exit: code, test.text))
-                else {
+                    if !passed, isFork {
+                        let list = try await swiftpm(
+                            ["test", "list", "--skip-build"] + command.flags + scratch,
+                            in: directory,
+                            log: "\(logs)/\(name).list.log",
+                            seconds: 600
+                        )
+                        let listed = Fleet::Fleet.Fork.Oracle.Listing(output: list.text).tests
+                        found = Fleet::Fleet.Sweep.Unpassed.tests(log: test.text, reports: reports, listed: listed)
+                        excused = Fleet.Application.Sweep.excused(
+                            found,
+                            exit: code,
+                            log: test.text,
+                            of: "\(work)/fleet/\(name)",
+                            on: command.platform
+                        )
+                    }
+                }
+                unpassed += found
+                guard passed || !excused.isEmpty else {
                     judge(name, step: "test", run: test, since: t0)
                     return nil
                 }
                 var proof = Fleet::Fleet.Sweep.Proof(log: test.text)
                 if proof == nil { proof = try Fleet.Application.Sweep.Part.Run.absent(root, on: command.platform, traits: command.platform == Fleet::Fleet.Sweep.defaults) }
-                return (Fleet::Fleet.Composition.Log.note("", test.text), proof, nil)
+                let detail = excused.isEmpty ? "" : Fleet.Application.Sweep.excusing(excused)
+                return (Fleet::Fleet.Composition.Log.note(detail, test.text), excused.isEmpty ? proof : proof?.excusing(excused.count), nil)
 
             default:
                 let toolset = "\(work)/embedded-toolset.json"

@@ -275,12 +275,22 @@
             let second = Self.attempt((run.status, run.text), reports: reports, seconds: seconds, limit: command.alone, hung: run.hung)
             attempts[name]?.append(second)
             let unstable = Self.unstable(first: first, passed: before, second: second, passed: Fleet::Fleet.Sweep.XUnit.outcomes(in: reports))
+            var excused: [Swift.String] = []
+            if heads[name]?.owner == Fleet::Fleet.forks, case .exited(let code) = run.status {
+                excused = Fleet.Application.Sweep.excused(unpassed[name] ?? [], exit: code, log: run.text, of: "\(work)/fleet/\(name)", on: platform)
+            }
+            if !excused.isEmpty { attempts[name] = Self.excused(attempts[name] ?? [], excused, forwarded: forwarded) }
             switch run.status {
             case _ where second.kind == .machine && Fleet::Fleet.Composition.Log.unstarted(in: run.text) != nil:
                 say(name, .notrun, second.detail, tests: count, seconds: seconds, unstable: unstable)
 
             case .exited(let code) where Fleet::Fleet.Composition.Log.passed(exit: code, run.text):
                 say(name, .green, Fleet::Fleet.Composition.Log.note("its tests pass", run.text), proof: .init(log: run.text), seconds: seconds, unstable: unstable)
+
+            case .exited where !excused.isEmpty:
+                let detail = Fleet::Fleet.Composition.Log.note(Fleet.Application.Sweep.excusing(excused), run.text)
+                let proof = Fleet::Fleet.Sweep.Proof(log: run.text)?.excusing(excused.count)
+                say(name, .green, detail, proof: proof, seconds: seconds, unstable: unstable)
 
             case .signaled where Self.silent(run.text):
                 let test = run.hung.map { "after \(Self.short($0)) started" } ?? "and no test had started"
@@ -367,6 +377,22 @@
             tests.map { test in
                 guard let slash = test.test.firstIndex(of: "/"), let own = forwarded[Swift.String(test.test[..<slash])] else { return test }
                 return .init(test: own + test.test[slash...], outcome: test.outcome, reason: test.reason)
+            }
+        }
+
+        static func excused(
+            _ attempts: [Sweep::Sweep.Attempt],
+            _ excused: [Swift.String],
+            forwarded: [Swift.String: Swift.String]
+        ) -> [Sweep::Sweep.Attempt] {
+            let accepted = Swift.Set(excused)
+            return attempts.map { attempt in
+                let failed = (attempt.tests ?? []).map { test in
+                    guard let slash = test.firstIndex(of: "/"), let own = forwarded[Swift.String(test[..<slash])] else { return test }
+                    return own + test[slash...]
+                }
+                guard attempt.kind == .failed, !failed.isEmpty, accepted.isSuperset(of: failed) else { return attempt }
+                return .init(kind: .passed, detail: "", seconds: attempt.seconds)
             }
         }
 

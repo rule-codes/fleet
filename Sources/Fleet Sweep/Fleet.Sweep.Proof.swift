@@ -44,6 +44,12 @@
                 : .builds(because: unmeasured > 0 ? "none of its \(counted) tests ran and could be measured" : "each of its \(counted) tests is skipped on this platform")
         }
 
+        package func excusing(_ count: Swift.Int) -> Self {
+            guard case .tests(let ran, let passed) = self, Fleet.Sweep.rest(of: ran, without: [passed]) <= count else { return self }
+            let counted = Fleet.Sweep.rest(of: ran, without: [count])
+            return counted > 0 ? .tests(ran: counted, passed: counted) : .builds(because: "each test that ran is one its README lists as a difference")
+        }
+
         package static func + (first: Self, second: Self) -> Self {
             switch (first, second) {
             case (.tests(let ran, let passed), .tests(let more, let good)): .tests(ran: Fleet.Sweep.sum([ran, more]), passed: Fleet.Sweep.sum([passed, good]))

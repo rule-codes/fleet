@@ -94,6 +94,13 @@
             #expect(Proof.tests(ran: .max, passed: .max) + .tests(ran: 1, passed: 1) == .tests(ran: .max, passed: .max))
         }
 
+        @Test func `a test that is listed as a difference counts neither as run nor as failed`() {
+            #expect(Proof.tests(ran: 55, passed: 54).excusing(1) == .tests(ran: 54, passed: 54))
+            #expect(Proof.tests(ran: 55, passed: 55).excusing(1) == .tests(ran: 54, passed: 54))
+            #expect(Proof.tests(ran: 55, passed: 53).excusing(1) == .tests(ran: 55, passed: 53))
+            #expect(Proof.tests(ran: 1, passed: 0).excusing(1) == .builds(because: "each test that ran is one its README lists as a difference"))
+        }
+
         @Test func `tests that could not be measured prove nothing, and say so`() {
             #expect(Proof(counted: 2, skipped: 1, failed: 0, unmeasured: 1) == .builds(because: "none of its 2 tests ran and could be measured"))
         }

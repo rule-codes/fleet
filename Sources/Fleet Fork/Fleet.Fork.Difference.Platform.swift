@@ -15,6 +15,14 @@
             self = platform
         }
 
+        package init?(sweep platform: Swift.String) {
+            if platform.hasPrefix("linux") {
+                self = .linux
+            } else {
+                self.init(platform)
+            }
+        }
+
         private func isNamed(_ name: Swift.String) -> Swift.Bool {
             rawValue.lowercased() == name.lowercased()
         }

@@ -251,5 +251,45 @@
             #expect(Swift.String(test.json(of: Self.subject)["file"]).isEmpty)
             #expect(Swift.String(Oracle.Gap(kind: .compile, file: "A.swift", message: "").json(of: Self.subject)["file"]) == "A.swift")
         }
+
+        static let failed = ["ExtrasBase64Tests.Base32Tests/base32DecodingArrayOfNulls()"]
+
+        static let log = """
+            ◇ Test run started.
+            ✘ Test base32DecodingArrayOfNulls() recorded an issue at Base32Tests.swift:47:6: Caught error: invalidCharacter
+            ✘ Test base32DecodingArrayOfNulls() failed after 0.113 seconds with 1 issue.
+            ✘ Test run with 49 tests in 3 suites failed after 0.120 seconds with 1 issue.
+            """
+
+        static func accepted(_ item: Swift.String) -> Fleet.Fork.Accepted {
+            .init(readme: "## What differs from swift-extras-base64 1.2.0\n\n- \(item): a length RFC 4648 does not produce\n")
+        }
+
+        @Test func `a failed test that the README lists is excused`() {
+            let accepted = Self.accepted("test `ExtrasBase64Tests.Base32Tests.base32DecodingArrayOfNulls()`")
+            #expect(accepted.excuses(Self.failed, exit: 1, log: Self.log, on: .windows))
+            #expect(accepted.excuses(Self.failed, exit: 1, log: Self.log, on: .linux))
+        }
+
+        @Test func `a test listed for another platform is not excused`() {
+            let accepted = Self.accepted("test `ExtrasBase64Tests.Base32Tests.base32DecodingArrayOfNulls()` on Linux")
+            #expect(accepted.excuses(Self.failed, exit: 1, log: Self.log, on: .linux))
+            #expect(!accepted.excuses(Self.failed, exit: 1, log: Self.log, on: .windows))
+        }
+
+        @Test func `a test the README does not list is not excused`() {
+            let accepted = Self.accepted("test `ExtrasBase64Tests.Base32Tests.base32DecodingPadding()`")
+            #expect(!accepted.excuses(Self.failed, exit: 1, log: Self.log, on: .windows))
+        }
+
+        @Test func `a run that trapped or did not end, or that names another failure, excuses nothing`() {
+            let accepted = Self.accepted("test `ExtrasBase64Tests.Base32Tests`")
+            #expect(accepted.excuses(Self.failed, exit: 1, log: Self.log, on: .linux))
+            #expect(!accepted.excuses(Self.failed, exit: 1, log: Self.log + "\nFatal error: unwrapped nil", on: .linux))
+            #expect(!accepted.excuses(Self.failed, exit: 1, log: Self.log + "\n◇ Test run started.", on: .linux))
+            #expect(!accepted.excuses(Self.failed, exit: 1, log: Self.log + "\n✘ Test «unknown» recorded an issue: stray", on: .linux))
+            #expect(!accepted.excuses(Self.failed, exit: 134, log: Self.log, on: .linux))
+            #expect(!accepted.excuses([], exit: 1, log: Self.log, on: .linux))
+        }
     }
 #endif

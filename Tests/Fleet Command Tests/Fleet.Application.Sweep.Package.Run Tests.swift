@@ -256,6 +256,18 @@
                         owner: "rule-forks",
                         answers: ["test": "cat \"$TMPDIR/events\" > \"$events\"; echo 'Test run with 1 test in 1 suite failed after 0.1 seconds with 1 issue.'; exit 1"]
                     )
+                    let lost = #"<testsuite><testcase classname="P.A" name="b()"><failure message="no"/></testcase></testsuite>"#
+                    let failing = [
+                        "echo '\(lost)' > \"${xunit%.xml}-swift-testing.xml\"",
+                        "echo 'Test run started.'",
+                        "echo '✘ Test b() failed after 0.1 seconds with 1 issue.'",
+                        "echo 'Test run with 3 tests in 1 suite failed after 0.1 seconds with 1 issue.'",
+                        "exit 1",
+                    ].joined(separator: "; ")
+                    for (name, place) in [("listed", ""), ("elsewhere", " on Windows")] {
+                        let readme = "## What differs from the upstream\n\n- test `P.A.b()`\(place): the upstream reads what no standard holds.\n"
+                        try await fleet.add(name, owner: "rule-forks", answers: ["test": failing], files: ["Sources/P/P.swift": "public let p = 1\n", "README.md": readme])
+                    }
                     let unread = "\(Repositories.passed); echo 'error: Line 5: no such event'; exit 1"
                     try await fleet.add("unread", owner: "rule-forks", answers: ["test": "cat \"$TMPDIR/events\" > \"$events\"; \(unread)"])
                     try await fleet.add("stale", owner: "rule-forks", answers: ["test": Repositories.passed])
@@ -277,6 +289,11 @@
                     #expect(results["ended"]?.state == .red)
                     #expect(results["unread"]?.state == .green)
                     #expect(results["reread"]?.state == .red)
+                    #expect(results["listed"]?.state == .green)
+                    #expect(results["listed"]?.detail == "its tests pass but those its README lists as a difference: P.A/b()")
+                    #expect(results["listed"]?.unpassed == [.init(test: "P.A/b()", outcome: .failed, reason: "no")])
+                    #expect(results["listed"]?.tests == results["listed"]?.passed)
+                    #expect(results["elsewhere"]?.state == .red)
                     #expect(try fleet.stage.calls.contains { $0.contains("swift test --xunit-output ") && $0.contains(" --event-stream-version 6.3 --event-stream-output-path ") })
                 }
 

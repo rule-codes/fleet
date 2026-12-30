@@ -1,5 +1,7 @@
 #if Command
     package import Fleet
+    import Fleet_Composition
+    import Fleet_Sweep
 
     extension Fleet.Fork {
         package struct Accepted: Swift.Sendable, Swift.Hashable {
@@ -60,6 +62,19 @@
 
         package var fallbacks: [Fleet.Fork.Difference] {
             differences.filter { $0.kind == .fallback }
+        }
+
+        package func excuses(
+            _ failed: [Swift.String],
+            exit code: some Swift.BinaryInteger,
+            log: Swift.String,
+            on platform: Fleet.Fork.Difference.Platform
+        ) -> Swift.Bool {
+            guard code == 1, !failed.isEmpty, Fleet.Composition.Log.completed(log) else { return false }
+            let reason = Fleet.Sweep.Reason(log: log)
+            guard reason.error == nil, reason.trap == nil, reason.failures <= failed.count else { return false }
+            let gaps = failed.map { Fleet.Fork.Oracle.Gap(kind: .test, symbol: Fleet.Fork.Oracle.Listing.dotted($0), message: "") }
+            return review(gaps, on: platform).unlisted.isEmpty
         }
 
         package func review(

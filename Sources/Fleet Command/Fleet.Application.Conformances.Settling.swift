@@ -1,0 +1,80 @@
+#if Command
+    import JSON
+    import Fleet
+
+    extension Fleet.Application.Conformances {
+        struct Settling {
+            let copy: Swift.String
+            let probe: Swift.String
+            let scratch: Swift.String
+            let products: [Swift.String]
+            let traits: [Swift.String]
+            let others: [Swift.String]
+        }
+    }
+
+    extension Fleet.Application.Conformances.Settling {
+        init(
+            copy: Swift.String,
+            probe: Swift.String,
+            scratch: Swift.String,
+            versions: Swift.String,
+            products: [Swift.String]
+        ) async throws(Fleet::Fleet.Error) {
+            let dump = try await Fleet.Application.Conformances.dump(of: copy)
+            let directory = "\(probe)/Sources/ConformanceProbe"
+            try Fleet.Application.Allocations.create(directory)
+            try Fleet.Application.Rename.write("", to: Fleet.Application.Compose.path("\(directory)/Probe.swift"))
+            let mirrors = Fleet.Application.Sweep.Pinned.file
+            try Fleet.Application.Allocations.mirror(from: "\(copy)/\(mirrors)", to: "\(probe)/\(mirrors)")
+            try Fleet.Application.Allocations.mirror(from: versions, to: "\(probe)/\(Fleet.Application.Sweep.Pinned.resolved)")
+            self.copy = copy
+            self.probe = probe
+            self.scratch = scratch
+            self.products = products
+            self.traits = try Fleet.Application.Conformances.traits(dumped: dump)
+            self.others = try Self.others(dumped: dump)
+        }
+
+        static func others(dumped text: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String] {
+            do throws(JSON.Error) {
+                let manifest = try JSON.parse(text)
+                var dependencies: [Swift.String: [Swift.String]] = [:]
+                var buildable: [Swift.String] = []
+                for target in manifest["targets"].array ?? [] {
+                    guard let name = Swift.String(target["name"] as JSON?) else { continue }
+                    if ["regular", "executable", "macro"].contains(Swift.String(target["type"] as JSON?) ?? "") { buildable.append(name) }
+                    dependencies[name] = (target["dependencies"].array ?? []).compactMap { dependency in
+                        ["byName", "target"].lazy.compactMap { kind -> Swift.String? in
+                            guard let written = dependency[kind].array, written.count == 2, written[1].isNull else { return nil }
+                            return Swift.String(written[0] as JSON?)
+                        }.first
+                    }
+                }
+                var held: Swift.Set<Swift.String> = []
+                var next = (manifest["products"].array ?? []).filter { $0["type"]["library"].array != nil }
+                    .flatMap { ($0["targets"].array ?? []).compactMap { Swift.String($0 as JSON?) } }
+                while let name = next.popLast() {
+                    if held.insert(name).inserted { next += dependencies[name] ?? [] }
+                }
+                return buildable.filter { !held.contains($0) }.sorted()
+            } catch {
+                throw .configuration("the evaluated manifest is not JSON: \(error)")
+            }
+        }
+
+        func built(everyTrait: Swift.Bool) async throws(Fleet::Fleet.Error) -> (code: Swift.Int, out: Swift.String, err: Swift.String) {
+            try Fleet.Application.Rename.write(
+                Fleet.Application.Conformances.manifest(dependency: copy, products: products, traits: everyTrait ? traits : []),
+                to: Fleet.Application.Compose.path("\(probe)/Package.swift")
+            )
+            let every = everyTrait ? ["--enable-all-traits"] : []
+            var result = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", probe, "--scratch-path", scratch] + every)
+            for target in others where result.code == 0 {
+                let next = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy, "--scratch-path", scratch, "--target", target] + every)
+                result = (next.code, result.out + "\n" + next.out, result.err + "\n" + next.err)
+            }
+            return result
+        }
+    }
+#endif

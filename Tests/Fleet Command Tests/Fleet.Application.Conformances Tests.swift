@@ -210,11 +210,35 @@
                     let folder = "/kit/.build/conformances"
                     let builds = try stage.calls.filter { $0.hasPrefix("swift build ") }
                     #expect(builds.allSatisfy { $0.contains("--scratch-path ") && $0.contains("\(folder)/probe/.build") })
-                    #expect(builds.contains { $0.contains("\(folder)/added-kit ") && !$0.contains("--enable-all-traits") })
-                    for path in ["probe", "added-kit", "probe-removed"] {
+                    #expect(builds.contains { $0.contains("\(folder)/probe-added ") && !$0.contains("--enable-all-traits") })
+                    #expect(try stage.text("kit/.build/conformances/added-kit/Package.resolved") == "versions")
+                    for path in ["probe", "probe-added", "probe-removed"] {
                         #expect(builds.contains { $0.contains("\(folder)/\(path) ") }, "\(path)")
                         #expect(try stage.text("kit/.build/conformances/\(path)/Package.resolved") == "versions", "\(path)")
                     }
+                }
+
+                @Test(.hang)
+                func `a copy with additions is built as a dependency, and in itself only the targets no library product holds`() async throws {
+                    let stage = try Self.stage()
+                    try stage.write(
+                        #"""
+                        {"traits": [], "products": [{"name": "Kit", "targets": ["Kit"], "type": {"library": ["automatic"]}}], "targets": [
+                            {"name": "Kit", "type": "regular", "dependencies": [{"byName": ["Held", null]}]},
+                            {"name": "Held", "type": "regular", "dependencies": []},
+                            {"name": "Narrow", "type": "regular", "dependencies": []},
+                            {"name": "Tool", "type": "executable", "dependencies": [{"target": ["Narrow", null]}]},
+                            {"name": "Kit Tests", "type": "test", "dependencies": []}]}
+                        """#,
+                        to: "answers/dump"
+                    )
+                    _ = try await Self.run(stage, exit: 1)
+                    let folder = "/kit/.build/conformances"
+                    let builds = try stage.calls.filter { $0.hasPrefix("swift build ") }
+                    #expect(builds.contains { $0.contains("\(folder)/probe-added ") })
+                    let inside = builds.filter { $0.contains("\(folder)/added-kit ") }
+                    #expect(inside.allSatisfy { $0.contains("--target ") })
+                    #expect(Swift.Set(inside.map { $0.split(separator: " ").drop { $0 != "--target" }.dropFirst().first }) == ["Narrow", "Tool"])
                 }
 
                 @Test(.hang)

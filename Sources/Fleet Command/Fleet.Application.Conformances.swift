@@ -237,8 +237,9 @@
                 let copy = "\(scratch)/added-\(package)"
                 try await Self.copy(root, to: copy, build: build)
                 try Self.pin(copy, by: versions)
+                let settling = try await Settling(copy: copy, probe: "\(scratch)/probe-added", scratch: shared, versions: versions, products: products)
                 if !syntactic.isEmpty, missing.contains(where: { $0.conformance != .sendable }) {
-                    let nodes = try await Nodes(copy: copy, files: syntactic, scratch: shared).found()
+                    let nodes = try await Nodes(settling: settling, files: syntactic).found()
                     for question in missing where question.conformance != .sendable {
                         guard let holding = whole.node(of: question.subject, among: nodes) else { continue }
                         left[question] = "\(holding.owner) stores \(holding.type): \(Fleet::Fleet.Conformance.Holding.marker), so two equal sources would be unequal"
@@ -250,7 +251,7 @@
                         (question, .init(subject: question.subject, conformance: question.conformance, parameters: $0))
                     }
                 }
-                let failed = try await Self.add(additions.map(\.1), copy: copy, traited: traited, scratch: shared)
+                let failed = try await Self.add(additions.map(\.1), to: settling, traited: traited)
                 for (question, addition) in additions {
                     if let message = failed.unsettled[addition] {
                         unsettled[question] = message
@@ -521,10 +522,10 @@
 
         static func add(
             _ additions: [Fleet::Fleet.Conformance.Addition],
-            copy: Swift.String,
-            traited: Swift.Bool,
-            scratch: Swift.String
+            to settling: Settling,
+            traited: Swift.Bool
         ) async throws(Fleet::Fleet.Error) -> (refused: [Fleet::Fleet.Conformance.Addition: Swift.String], unsettled: [Fleet::Fleet.Conformance.Addition: Swift.String]) {
+            let copy = settling.copy
             var originals: [File.Path: Swift.String] = [:]
             for file in Swift.Set(additions.map(\.subject.file)) {
                 originals[file] = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(copy)/\(file)"))
@@ -546,8 +547,8 @@
                     placed[file] = written.lines
                     try Fleet.Application.Rename.write(written.text, to: Fleet.Application.Compose.path("\(copy)/\(file)"))
                 }
-                var build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy, "--scratch-path", scratch, "--enable-all-traits"])
-                if build.code == 0, traited { build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", copy, "--scratch-path", scratch]) }
+                var build = try await settling.built(everyTrait: true)
+                if build.code == 0, traited { build = try await settling.built(everyTrait: false) }
                 var attributed = false
                 var unattributed: [Fleet::Fleet.Conformance.Diagnostic] = []
                 for diagnostic in Fleet::Fleet.Conformance.Diagnostic.all(in: build.out + "\n" + build.err) {
@@ -630,9 +631,13 @@
         }
 
         static func traits(of package: Swift.String) async throws(Fleet::Fleet.Error) -> [Swift.String] {
+            try Self.traits(dumped: try await Self.dump(of: package))
+        }
+
+        static func dump(of package: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.String {
             let dump = try await Fleet.Application.Sweep.Lint.run(["swift", "package", "--package-path", package, "dump-package"])
             guard dump.code == 0 else { throw .process("the manifest does not evaluate: " + Self.said(dump.err)) }
-            return try Self.traits(dumped: dump.out)
+            return dump.out
         }
 
         static func traits(dumped text: Swift.String) throws(Fleet::Fleet.Error) -> [Swift.String] {

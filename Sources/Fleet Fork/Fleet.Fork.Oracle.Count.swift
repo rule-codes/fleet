@@ -21,17 +21,12 @@
             ) {
                 let suites = extended.suites
                 let theirs = Swift.Set(targets.map { Package::Package.Module(of: $0).name }).union(suites)
-                self.init()
-                for (name, module) in Fleet.Sweep.XUnit(reports: reports, by: { Listing.key(of: Swift.String($0), among: suites) }).modules {
-                    if theirs.contains(name) {
-                        upstream += module.tests
-                    } else {
-                        own += module.tests
-                    }
+                let modules = Fleet.Sweep.XUnit(reports: reports, by: { Listing.key(of: Swift.String($0), among: suites) }).modules
+                func count(_ isCounted: (Swift.String) -> Swift.Bool) -> Swift.Int {
+                    let ends = ended.count { isCounted(Listing.key(of: $0.suite, among: suites)) }
+                    return modules.filter { isCounted($0.key) }.reduce(ends) { $0 &+ $1.value.tests }
                 }
-                for test in ended {
-                    if theirs.contains(Listing.key(of: test.suite, among: suites)) { upstream += 1 } else { own += 1 }
-                }
+                self.init(upstream: count(theirs.contains), own: count { !theirs.contains($0) })
             }
         }
     }

@@ -60,7 +60,7 @@
             var parts: [Fleet.Counted.Forward.Part] = []
             for part in callee.parts(of: inner) {
                 switch part {
-                case .parameter(let place, _): parts += arguments[place]
+                case .parameter(let place, _): parts += arguments.enumerated().filter { $0.offset == place }.flatMap(\.element)
                 case .produced, .result: return nil
                 case .text, .stored: parts.append(part)
                 }
@@ -129,7 +129,7 @@
                     text += token.text
                 }
             }
-            return parts + [.text(text)]
+            return text.isEmpty ? parts : parts + [.text(text)]
         }
     }
 #endif

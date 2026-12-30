@@ -71,18 +71,12 @@
 
         private static func branches(_ decl: DeclSyntax) -> [DeclSyntax]? {
             guard let conditional = decl.as(IfConfigDeclSyntax.self) else { return nil }
-            return conditional.clauses.flatMap { clause -> [DeclSyntax] in
-                switch clause.elements {
-                case .statements(let items):
-                    declarations(items)
-
-                case .decls(let items):
-                    declarations(items)
-
-                default:
-                    []
-                }
+            var found: [DeclSyntax] = []
+            for clause in conditional.clauses {
+                if case .statements(let items)? = clause.elements { found += declarations(items) }
+                if case .decls(let items)? = clause.elements { found += declarations(items) }
             }
+            return found
         }
 
         static func type(_ decl: DeclSyntax) -> Swift.String? {
@@ -96,7 +90,7 @@
         }
 
         static func plain(_ token: TokenSyntax) -> Swift.String {
-            token.text.replacing("`", with: "")
+            token.text.filter { $0 != "`" }
         }
 
         static func access(_ decl: ImportDeclSyntax) -> Access {
@@ -125,7 +119,7 @@
         private func read(_ decl: DeclSyntax, unmarked: Swift.Bool, into names: inout Swift.Set<Swift.String>) {
             if let extended = decl.as(ExtensionDeclSyntax.self) {
                 let root = extended.extendedType.trimmedDescription.prefix { $0 != "." && $0 != "<" }
-                let own = Swift.String(root).replacing("`", with: "")
+                let own = root.filter { $0 != "`" }
                 guard !declared.contains(own) || published.contains(own) else { return }
                 let members = Self.declarations(extended.memberBlock.members)
                 let open = Self.shows(decl, unmarked: false)

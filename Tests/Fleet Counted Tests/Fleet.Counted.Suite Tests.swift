@@ -144,5 +144,13 @@
             )
             #expect(try Self.calls("") == "    }\n#endif\n")
         }
+
+        @Test
+        func `a nested type named Type that only a call names has an alias`() {
+            let source = "extension Kit.`Type` { public static func make() -> Int { 0 } }"
+            let text = Fleet.Counted.Suite(module: "Kit", imports: [], plan: Fleet.Counted.plan(Fleet.Counted.declarations(in: source))).text
+            #expect(text.contains("private typealias Counted_Type1 = Kit.`Type`\n"))
+            #expect(text.contains("Benchmark.consume(Counted_Type1.make())"))
+        }
     }
 #endif

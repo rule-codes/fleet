@@ -9,16 +9,12 @@
         var spent: Swift.Set<Swift.String> = []
         var values: [Fleet.Counted.Plan.Value] = []
         var made: [Swift.String: Swift.String] = [:]
-        var texts: [Swift.String: Swift.String] = [:]
         var imports: Swift.Set<Swift.String> = []
         let owners: Swift.Set<Swift.String>
         let known: Swift.Set<Swift.String>
         let sources: [Swift.String: [Fleet.Counted.Declaration]]
         let declared: Swift.Set<Swift.String>
-        let renamed: Swift.Set<Swift.String>
-        var conforming: [Fleet.Counted.Standard.Candidate]?
         var boxing: Swift.Set<Swift.String> = []
-        var making: Swift.Set<Swift.String> = []
         var building: Swift.Set<Swift.String> = []
         var makers: [Swift.String: [Fleet.Counted.Declaration]]?
         let given: [Swift.String: (type: Swift.String, expression: Swift.String)]
@@ -50,7 +46,6 @@
             self.types = types
             let spelled = Swift.Set(declarations.compactMap { $0.owner.map { Planner.key(of: $0) } })
             self.owners = Swift.Set(spelled.map(types.canonical))
-            self.renamed = Swift.Set(spelled.filter { types.canonical($0) != $0 }.map(types.canonical))
             self.known = Swift.Set(types.declarations.compactMap { $0.owner.map(home) }).subtracting(owners)
             self.sources = Swift.Dictionary(grouping: declarations + types.declarations.filter { !$0.isExcluded }.map(isolated)) {
                 $0.owner.map(home) ?? ""
@@ -65,17 +60,39 @@
     }
 
     private final class Lookup {
+        var texts: [Swift.String: Swift.String] = [:]
         var owners: [Swift.String: Swift.String?]?
         var known: [Swift.String: Swift.String?]?
         var shared: Swift.Set<Swift.String>?
         var inherited: Swift.Set<Swift.String>?
-        var conforming: [Swift.String: [Swift.Int]]?
+        var conforming: [Swift.String: [Fleet.Counted.Conformance]]?
         var candidates: [Swift.String: Fleet.Counted.Standard.Candidate]?
-        var members: [Swift.String: [Swift.String]]?
+        var conformers: [Fleet.Counted.Standard.Candidate]?
+        var members: [Swift.String: [(member: Swift.String, type: Swift.String, levels: [Swift.String])]]?
     }
 
     private struct Reason: Swift.Error {
         let text: Swift.String
+    }
+
+    private struct Level: Equatable {
+        private var count = 0
+    }
+
+    extension Level {
+        var isInside: Swift.Bool { count > 0 }
+
+        var next: Self {
+            var next = self
+            next.enter()
+            return next
+        }
+
+        func isBelow(_ limit: Swift.Int) -> Swift.Bool { count < limit }
+
+        mutating func enter() { count += 1 }
+
+        mutating func leave() { count -= 1 }
     }
 
     private struct Binding {
@@ -97,7 +114,7 @@
             }
             guard let owner else { return copy }
             if isProtocol {
-                copy.owner = copy.types["Self"] ?? owner
+                copy.owner = copy.types["Self"]
                 return copy
             }
             let seals = Swift.Dictionary(
@@ -107,7 +124,7 @@
             let components = Planner.components(of: owner).map { component in
                 let (name, arguments) = Planner.stripped(component)
                 guard !arguments.isEmpty else { return component }
-                let sealed = arguments.map { seals[Fleet.Counted.normalized($0)] ?? $0 }
+                let sealed = arguments.compactMap { seals[Fleet.Counted.normalized($0)] }
                 return "\(name)<\(sealed.joined(separator: ", "))>"
             }
             copy.owner = components.joined(separator: ".")
@@ -129,14 +146,20 @@
         }
     }
 
+    private struct Gathered {
+        var protocols: Swift.Set<Swift.String> = []
+        var associated: [Swift.String: Swift.String] = [:]
+        var needs: [Swift.String: Swift.Set<Swift.String>] = [:]
+    }
+
     private struct Written {
         var expression: Swift.String
         var uses: [Swift.String]
         var expected: Swift.Int
         var setup: [Swift.String]
-        var forwarded: Swift.String? = nil
-        var allowed = 0
-        var owner = ""
+        var forwarded: Swift.String?
+        var allowed: Swift.Int
+        var owner: Swift.String
     }
 
     extension Fleet.Counted {
@@ -154,10 +177,6 @@
             Planner(declarations: declarations, types: types).conformers.map(\.spelled)
         }
 
-        static func expected(_ declaration: Declaration) -> Swift.Int {
-            expected(kind: declaration.kind, isOfClass: declaration.isOfClass, result: declaration.result)
-        }
-
         static func expected(kind: Declaration.Kind, isOfClass: Swift.Bool, result: Swift.String?) -> Swift.Int {
             if kind == .initializer, isOfClass { return 1 }
             guard let result = result.map(Self.normalized) else { return 0 }
@@ -172,31 +191,32 @@
             }
         }
 
-        static func made(_ type: Swift.String) -> Swift.Int {
-            let type = Fleet.Counted.unqualified(type).trimmingPrefix(while: \.isWhitespace)
-            let trimmed = Swift.String(type.reversed().drop(while: \.isWhitespace).reversed())
-            if trimmed == "String" { return 1 }
+        static func made(_ type: Swift.String) -> Swift.Int { makes(type).count }
+
+        private static func makes(_ type: Swift.String) -> [Swift.String] {
+            let trimmed = Fleet.Counted.unqualified(type).trimmed
+            if trimmed == "String" { return [trimmed] }
             if trimmed.hasPrefix("["), trimmed.hasSuffix("]") {
-                let element = (Planner.split(Swift.String(trimmed.dropFirst().dropLast()), on: ":").last ?? "").trimmed
-                return element.hasPrefix("[") ? 1 + made(element) : 1
+                let elements = Planner.split(Swift.String(trimmed.dropFirst().dropLast()), on: ":").suffix(1)
+                return [trimmed] + elements.filter { $0.hasPrefix("[") }.flatMap(makes)
             }
-            if trimmed.hasPrefix("[") { return 1 }
-            if trimmed == "Mirror" { return 4 }
-            for prefix in ["Array<", "ContiguousArray<", "Set<", "Dictionary<"] where trimmed.hasPrefix(prefix) { return 1 }
-            if trimmed.hasSuffix("?") { return made(Swift.String(trimmed.dropLast())) }
+            if trimmed.hasPrefix("[") { return [trimmed] }
+            if trimmed == "Mirror" { return Swift.Array(repeating: trimmed, count: 4) }
+            for prefix in ["Array<", "ContiguousArray<", "Set<", "Dictionary<"] where trimmed.hasPrefix(prefix) { return [trimmed] }
+            if trimmed.hasSuffix("?") { return makes(Swift.String(trimmed.dropLast())) }
             for (open, close) in [("Optional<", ">"), ("Result<", ">"), ("(", ")")] {
                 guard trimmed.hasPrefix(open), trimmed.hasSuffix(close),
                     let parts = Self.parts(Swift.String(trimmed.dropFirst(open.count).dropLast()))
                 else { continue }
-                return open == "(" ? parts.reduce(0) { $0 + made(Self.unlabeled($1)) } : parts.first.map(made) ?? 0
+                return open == "(" ? parts.map(Self.unlabeled).flatMap(makes) : parts.prefix(1).flatMap(makes)
             }
-            return 0
+            return []
         }
 
         static func parts(_ list: Swift.String) -> [Swift.String]? {
             var parts: [Swift.String] = []
             var part = ""
-            var depth = 0
+            var level = Level()
             var previous: Character?
             for character in list {
                 defer { previous = character }
@@ -205,13 +225,13 @@
                     break
 
                 case "<", "[", "(":
-                    depth += 1
+                    level.enter()
 
                 case ">", "]", ")":
-                    guard depth > 0 else { return nil }
-                    depth -= 1
+                    guard level != Level() else { return nil }
+                    level.leave()
 
-                case "," where depth == 0:
+                case "," where level == Level():
                     parts.append(part)
                     part = ""
                     continue
@@ -222,24 +242,20 @@
                 part.append(character)
             }
             parts.append(part)
-            return depth == 0 ? parts : nil
+            return level == Level() ? parts : nil
         }
 
         static func unlabeled(_ part: Swift.String) -> Swift.String {
-            let label = part.trimmingPrefix(while: \.isWhitespace).prefix { $0.isLetter || $0.isNumber || $0 == "_" }
-            let rest = part.trimmingPrefix(while: \.isWhitespace).dropFirst(label.count)
+            let trimmed = part.drop(while: \.isWhitespace)
+            let label = trimmed.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+            let rest = trimmed.dropFirst(label.count)
             guard !label.isEmpty, rest.first == ":" else { return part }
             return Swift.String(rest.dropFirst())
         }
 
         static func normalized(_ type: Swift.String) -> Swift.String {
-            var window: Swift.UInt64 = 0
-            let names = type.utf8.contains {
-                window = (window << 8 | Swift.UInt64($0)) & 0xFF_FFFF_FFFF
-                return window == 0x53_77_69_66_74
-            }
-            guard names else { return type }
-            return type.replacing("Swift::", with: "").replacing("Swift.", with: "")
+            guard type.utf8.contains(Swift.UInt8(ascii: "w")) else { return type }
+            return replacing("Swift.", with: "", in: replacing("Swift::", with: "", in: type))
         }
 
         static let standardNames: Swift.Set<Swift.String> = [
@@ -250,22 +266,20 @@
         ]
 
         package static func qualified(_ type: Swift.String) -> Swift.String {
-            let characters = Swift.Array(type)
-            let masked = Swift.Array(Fleet.Counted.masked(type))
+            var rest = Planner.masked(type)
             var result = ""
-            var index = 0
-            while index < characters.count {
-                let character = masked[index]
-                guard character.isLetter || character == "_" else {
-                    result.append(characters[index])
-                    index += 1
+            var before: Swift.Character?
+            while let next = rest.first {
+                let run = next.shown.isLetter || next.shown == "_" ? rest.prefix { $0.shown.isLetter || $0.shown.isNumber || $0.shown == "_" } : []
+                guard !run.isEmpty else {
+                    result.append(next.written)
+                    before = next.written
+                    rest = rest.dropFirst()
                     continue
                 }
-                let start = index
-                while index < characters.count, masked[index].isLetter || masked[index].isNumber || masked[index] == "_" { index += 1 }
-                let word = Swift.String(characters[start..<index])
-                let before = start > 0 ? characters[start - 1] : nil
-                let selector = index + 1 < characters.count && characters[index] == ":" && characters[index + 1] == ":"
+                rest = rest.dropFirst(run.count)
+                let word = Swift.String(run.map(\.written))
+                let selector = rest.prefix(2).map(\.written) == [":", ":"]
                 let qualifies = standardNames.contains(word) && before != "." && before != ":" && before != "`" && !selector
                 result += qualifies ? "Swift.\(word)" : word
             }
@@ -275,24 +289,13 @@
         static func unqualified(_ type: Swift.String) -> Swift.String {
             guard type.utf8.contains(Swift.UInt8(ascii: ":")) else { return normalized(type) }
             var result = ""
-            var word = ""
-            var index = type.startIndex
-            while index < type.endIndex {
-                let character = type[index]
-                if character.isLetter || character.isNumber || character == "_" {
-                    word.append(character)
-                } else if character == ":", type[index...].hasPrefix("::") {
-                    word = ""
-                    index = type.index(index, offsetBy: 2)
-                    continue
-                } else {
-                    result += word
-                    word = ""
-                    result.append(character)
-                }
-                index = type.index(after: index)
+            var rest = type[...]
+            while let selector = rest.firstRange(of: "::") {
+                let before = rest[..<selector.lowerBound]
+                result += before.dropLast(before.reversed().prefix { $0.isLetter || $0.isNumber || $0 == "_" }.count)
+                rest = rest[selector.upperBound...]
             }
-            return normalized(result + word)
+            return normalized(result + rest)
         }
     }
 
@@ -324,7 +327,7 @@
                     expressions[written.key] = declaration
                     let more = written.allowed == 0 ? "" : " and one more"
                     let bound = written.forwarded == nil ? Fleet.Counted.bound(expected) : "no more allocations than the call it forwards to\(more)"
-                    let base = "\(declaration.spelled.replacing("`", with: "")) makes \(bound)"
+                    let base = "\(declaration.spelled.filter { $0 != "`" }) makes \(bound)"
                     var test = base
                     var index = 2
                     while !tests.insert(test).inserted {
@@ -362,27 +365,17 @@
             for declaration in declarations where declaration.kind != .enumCase && !declaration.stored && declaration.refusal == nil {
                 guard planned.contains(entry(declaration)), !declaration.isLiteral else { continue }
                 var written: [Fleet.Counted.Plan.Growth.Written] = []
-                var measured = true
                 for count in Fleet.Counted.Growth.sizes {
                     (size, sizedParameters, unsizable) = (count, 0, nil)
                     defer { size = nil }
-                    guard case .success(let result) = call(for: declaration) else {
-                        measured = false
-                        break
-                    }
-                    if let reason = unsizable, sizedParameters == 0 {
-                        unsized.append(.init(declaration: entry(declaration), reason: reason))
-                        measured = false
-                        break
-                    }
-                    if sizedParameters == 0 {
-                        measured = false
-                        break
-                    }
+                    guard case .success(let result) = call(for: declaration), sizedParameters > 0 else { break }
                     written.append(.init(size: count, expression: result.expression, uses: result.uses, setup: result.setup))
                 }
-                guard measured else { continue }
-                let base = declaration.spelled.replacing("`", with: "") + " \(Fleet.Counted.Suite.Marker.growing)"
+                guard written.count == Fleet.Counted.Growth.sizes.count else {
+                    if let reason = unsizable { unsized.append(.init(declaration: entry(declaration), reason: reason)) }
+                    continue
+                }
+                let base = declaration.spelled.filter { $0 != "`" } + " \(Fleet.Counted.Suite.Marker.growing)"
                 var test = base
                 var index = 2
                 while !tests.insert(test).inserted {
@@ -430,7 +423,7 @@
                 let made = arguments(
                     for: opened.parameters,
                     rewrite: rewrite,
-                    depth: 0,
+                    depth: Level(),
                     avoiding: nil,
                     labeled: !isOperator,
                     call: true,
@@ -442,7 +435,8 @@
             }
             let arguments = made.arguments
             let list = arguments.joined(separator: ", ")
-            let owner = selecting(binding.owner ?? declaration.owner ?? "")
+            let named = declaration.owner ?? ""
+            let owner = selecting(binding.owner ?? named)
             let attempt = (declaration.throwing ? "try? " : "") + (declaration.isAsync ? "await " : "")
             let result = declaration.kind == .initializer ? owner : declaration.result.map(rewrite)
             if declaration.kind != .initializer, let result, isNonescapable(result) {
@@ -460,15 +454,15 @@
             case .staticFunction:
                 expression = "\(attempt)\(owner).\(declaration.name)(\(list))"
 
-            case .staticProperty:
+            case .staticProperty, .enumCase:
                 expression = "\(attempt)\(owner).\(declaration.name)"
 
             case .freeFunction:
                 expression = "\(attempt)\(declaration.name)(\(list))"
 
             case .instanceFunction, .instanceProperty, .instanceSubscript:
-                guard let receiver = value(of: owner, depth: 0) else {
-                    return .failure(.init(declaration: entry(declaration), reason: "no value of \(declaration.owner ?? owner) to call it on"))
+                guard let receiver = value(of: owner, depth: Level()) else {
+                    return .failure(.init(declaration: entry(declaration), reason: "no value of \(named) to call it on"))
                 }
                 var base = "Self.\(receiver)"
                 if declaration.isMutating {
@@ -496,9 +490,6 @@
             case .postfixOperator:
                 guard arguments.count == 1 else { return .failure(.init(declaration: entry(declaration), reason: "an operator with defaulted operands")) }
                 expression = "\(attempt)(\(arguments[0])\(declaration.name))"
-
-            case .enumCase:
-                return .failure(.init(declaration: entry(declaration), reason: "a case"))
             }
             if !declaration.generics.isEmpty, let written = declaration.result, let result, result != "Void", result != "()", !Planner.isOpaque(result) {
                 let result = Fleet.Counted.qualified(rewrite(reachable(written, declaration: declaration, binding: binding)))
@@ -531,8 +522,10 @@
             } else {
                 guard Planner.key(of: owner) == "GraphQL.Fields" else { return nil }
             }
-            let places = parameters.indices.filter { !parameters[$0].defaulted || Self.isPassed(at: $0, of: parameters) }
-            let passed = Swift.Dictionary(Swift.zip(places, arguments)) { first, _ in first }
+            let passed = zip(Self.passed(parameters), arguments).reduce(into: [Swift.Int: Swift.String]()) { passed, pair in
+                let ((place, parameter), argument) = pair
+                passed[place] = Swift.String(argument.dropFirst(Self.label(of: parameter).count))
+            }
             var uses: [Swift.String] = []
             var expression = ""
             for part in forward.parts {
@@ -541,23 +534,21 @@
                     expression += text
 
                 case .stored(let name):
-                    guard let type = fields[name].map(rewrite), let value = value(of: type, depth: 0) else { return nil }
+                    guard let type = fields[name].map(rewrite), let value = value(of: type, depth: Level()) else { return nil }
                     uses.append(value)
                     expression += "Self.\(value)"
 
                 case .parameter(let place, let fallback):
-                    let label = parameters[place].label.map { "\($0): " } ?? ""
-                    guard let given = passed[place].map({ Swift.String($0.dropFirst(label.count)) }) ?? fallback else { return nil }
-                    expression += given
+                    expression += [passed[place], fallback].compactMap { $0 }.prefix(1).joined()
 
                 case .produced(let place):
-                    guard let closure = parameters[place].closure, let value = value(of: rewrite(closure.result), depth: 1) else { return nil }
+                    let closure = parameters.enumerated().first { $0.offset == place }?.element.closure
+                    guard let made = closure.map({ rewrite($0.result) }), let value = value(of: made, depth: Level().next) else { return nil }
                     uses.append(value)
                     expression += "Self.\(value)"
 
                 case .result:
-                    guard let result else { return nil }
-                    expression += Fleet.Counted.qualified(result)
+                    expression += [result].compactMap { $0 }.map(Fleet.Counted.qualified).joined()
                 }
             }
             return (forward.receiver == nil ? "Self.apart { \(expression) }" : expression, uses)
@@ -578,7 +569,7 @@
         mutating func arguments(
             for parameters: [Fleet.Counted.Parameter],
             rewrite: (Swift.String) -> Swift.String,
-            depth: Swift.Int,
+            depth: Level,
             avoiding: Swift.String?,
             labeled: Swift.Bool = true,
             call: Swift.Bool = false,
@@ -588,16 +579,16 @@
             var uses: [Swift.String] = []
             var arguments: [Swift.String] = []
             var setup: [Swift.String] = []
-            for (position, parameter) in parameters.enumerated() where !parameter.defaulted || Self.isPassed(at: position, of: parameters) {
-                let label = labeled ? parameter.label.map { "\($0): " } ?? "" : ""
+            for (_, parameter) in Self.passed(parameters) {
+                let label = labeled ? Self.label(of: parameter) : ""
                 if let closure = parameter.closure {
                     let result = rewrite(closure.result)
-                    let head = closure.arity == 0 ? "" : " " + Swift.Array(repeating: "_", count: closure.arity).joined(separator: ", ") + " in"
+                    let head = closure.arity < 1 ? "" : " " + Swift.Array(repeating: "_", count: closure.arity).joined(separator: ", ") + " in"
                     if result == "Void" || result == "()" {
                         arguments.append("\(label){\(head) }")
                         continue
                     }
-                    guard let name = value(of: result, depth: depth + 1) else { return nil }
+                    guard let name = value(of: result, depth: depth.next) else { return nil }
                     uses.append(name)
                     arguments.append("\(label){\(head) Self.\(name) }")
                     continue
@@ -606,7 +597,7 @@
                 if let avoiding, own(Planner.key(of: expanded(type) ?? type)) == avoiding { return nil }
                 var chosen: Swift.String?
                 if let length, Planner.isArray(type), case .name(let name) = sized(type, count: length, depth: depth) { chosen = name }
-                if call, let count = size, depth == 0 {
+                if call, let count = size, depth == Level() {
                     switch sized(type, count: count, depth: depth) {
                     case .not: break
 
@@ -636,11 +627,17 @@
             return (arguments, uses, setup)
         }
 
-        static func isPassed(at position: Swift.Int, of parameters: [Fleet.Counted.Parameter]) -> Swift.Bool {
-            guard parameters[position].label == nil else { return false }
-            let next = parameters[(position + 1)...].first { !$0.defaulted }
-            return next.map { $0.label == nil } ?? false
+        static func passed(_ parameters: [Fleet.Counted.Parameter]) -> [(place: Swift.Int, parameter: Fleet.Counted.Parameter)] {
+            var isUnlabeledNext = false
+            let passed = parameters.enumerated().reversed().filter { _, parameter in
+                guard !parameter.defaulted else { return parameter.label == nil && isUnlabeledNext }
+                isUnlabeledNext = parameter.label == nil
+                return true
+            }
+            return passed.reversed().map { ($0.offset, $0.element) }
         }
+
+        static func label(of parameter: Fleet.Counted.Parameter) -> Swift.String { parameter.label.map { "\($0): " } ?? "" }
 
         func closed(_ declaration: Fleet.Counted.Declaration) -> Fleet.Counted.Declaration {
             let generics = declaration.generics + (declaration.owner.map { frame(of: $0).components.flatMap(\.parameters) } ?? [])
@@ -658,7 +655,7 @@
             let owner = declaration.owner.map { types.canonical(Planner.key(of: $0)) } ?? ""
             let labels = declaration.parameters.map { $0.label ?? "_" }
             let required = declaration.parameters.filter { !$0.defaulted }.map { $0.label ?? "_" }
-            let rivals = (sources[owner] ?? []).filter { other in
+            let rivals = [owner].compactMap { sources[$0] }.joined().filter { other in
                 other.kind == declaration.kind && other.name == declaration.name
                     && other.parameters.filter { !$0.defaulted }.map { $0.label ?? "_" } == required
                     && other.parameters.map { $0.label ?? "_" } != labels
@@ -677,7 +674,7 @@
         mutating func value(probing type: Swift.String) -> Swift.String? {
             let saved = (values, made)
             defer { (values, made) = saved }
-            return value(of: type, depth: 0)
+            return value(of: type, depth: Level())
         }
     }
 
@@ -775,7 +772,7 @@
             var found: [Fleet.Counted.Requirement] = []
             for (base, arguments) in written.flatMap(Planner.applications) {
                 let name = Fleet.Counted.unqualified(base)
-                let paths = (0...scope.count).reversed().map { (scope.prefix($0) + [name]).joined(separator: ".") }
+                let paths = (Planner.prefixes(of: scope) + [[]]).map { ($0 + [name]).joined(separator: ".") }
                 guard let path = paths.map(types.canonical).first(where: { shapes[$0] != nil }), let shape = shapes[path],
                     shape.parameters.count == arguments.count
                 else { continue }
@@ -798,21 +795,42 @@
         }
 
         static func applications(in type: Swift.String) -> [(Swift.String, [Swift.String])] {
-            let characters = Swift.Array(type)
-            let masked = Swift.Array(Fleet.Counted.masked(type))
             var found: [(Swift.String, [Swift.String])] = []
-            for open in characters.indices where characters[open] == "<" {
-                var start = open
-                while start > 0, masked[start - 1].isLetter || masked[start - 1].isNumber || "_.`:".contains(masked[start - 1]) { start -= 1 }
-                guard start < open, characters[start] != "." else { continue }
-                var depth = 0
-                for close in open..<characters.count {
-                    if characters[close] == "<" { depth += 1 }
-                    if characters[close] == ">", characters[close - 1] != "-" { depth -= 1 }
-                    guard depth == 0 else { continue }
-                    found.append((Swift.String(characters[start..<open]), split(Swift.String(characters[(open + 1)..<close]), on: ",")))
-                    break
+            var path = ""
+            var rest = masked(type)
+            while let (shown, written) = rest.popFirst() {
+                if written == "<", let first = path.first, first != "." {
+                    found.append((path, split(inside(rest.map(\.written)), on: ",")))
                 }
+                if shown.isLetter || shown.isNumber || "_.`:".contains(shown) { path.append(written) } else { path = "" }
+            }
+            return found
+        }
+
+        static func inside(_ rest: [Swift.Character]) -> Swift.String {
+            var level = Level()
+            var inside = ""
+            for character in rest {
+                if character == "<" { level.enter() }
+                if character == ">", inside.last != "-" {
+                    if level == Level() { break }
+                    level.leave()
+                }
+                inside.append(character)
+            }
+            return inside
+        }
+
+        static func masked(_ type: Swift.String) -> Swift.ArraySlice<(shown: Swift.Character, written: Swift.Character)> {
+            Swift.ArraySlice(zip(Fleet.Counted.masked(type), type).map { ($0, $1) })
+        }
+
+        static func prefixes(of components: [Swift.String]) -> [[Swift.String]] {
+            var found: [[Swift.String]] = []
+            var rest = components
+            while !rest.isEmpty {
+                found.append(rest)
+                rest.removeLast()
             }
             return found
         }
@@ -828,7 +846,7 @@
             let normalized = Fleet.Counted.normalized(subject)
             if isProtocol {
                 if normalized == "Self" || normalized.hasPrefix("Self.") { return normalized }
-                let first = normalized.split(separator: ".").first.map(Swift.String.init) ?? normalized
+                let first = Swift.String(normalized.prefix { $0 != "." })
                 return parameters.contains(first) ? normalized : "Self.\(normalized)"
             }
             return normalized.hasPrefix("Self.") ? Swift.String(normalized.dropFirst(5)) : normalized
@@ -846,7 +864,7 @@
                     if let same = sames.first(where: { $0 != Fleet.Counted.Requirement.unstated }) ?? sames.first {
                         var unbound = false
                         _ = Planner.substitute(same) { path in
-                            let first = Swift.String(path.split(separator: ".").first ?? "")
+                            let first = Swift.String(path.prefix { $0 != "." })
                             if parameters.contains(first), binding.types[first] == nil, first != parameter { unbound = true }
                             return nil
                         }
@@ -870,7 +888,7 @@
                         var entry = associated[name] ?? ([], nil)
                         entry.protocols.formUnion(requirement.protocols)
                         if let same = requirement.same {
-                            let first = Swift.String(same.split(separator: ".").first ?? "")
+                            let first = Swift.String(same.prefix { $0 != "." })
                             if first != parameter, parameters.contains(first), binding.types[first] == nil,
                                 !(bySubject[first] ?? []).contains(where: { $0.same != nil })
                             {
@@ -884,7 +902,7 @@
                         waiting.append(parameter)
                         continue
                     }
-                    guard let (concrete, types) = choose(protocols: protocols, associated: associated, depth: 0) else {
+                    guard let (concrete, types) = choose(protocols: protocols, associated: associated, depth: Level()) else {
                         let named = protocols.sorted().joined(separator: " & ")
                         return .failure(Reason(text: named.isEmpty ? "no known type meets the requirements on \(parameter)'s associated types" : "no known type conforms to \(named)"))
                     }
@@ -897,15 +915,21 @@
             return .failure(Reason(text: "generic parameters that are the same as each other in a loop"))
         }
 
+        func conforming() -> [Fleet.Counted.Standard.Candidate] {
+            if let found = lookup.conformers { return found }
+            let found = types.shared.ordered(conformers).partitioned { $0.needs.isEmpty }
+            lookup.conformers = found
+            return found
+        }
+
         mutating func choose(
             protocols: Swift.Set<Swift.String>,
             associated: [Swift.String: (protocols: Swift.Set<Swift.String>, same: Swift.String?)],
-            depth: Swift.Int
+            depth: Level
         ) -> (Swift.String, [Swift.String: Swift.String])? {
-            guard depth < 3 else { return nil }
+            guard depth.isBelow(3) else { return nil }
             if let empty = empty(protocols: protocols, associated: associated, depth: depth) { return empty }
-            if conforming == nil { conforming = types.shared.ordered(conformers).partitioned { $0.needs.isEmpty } }
-            candidates: for candidate in Fleet.Counted.Standard.candidates + (conforming ?? [])
+            candidates: for candidate in Fleet.Counted.Standard.candidates + conforming()
             where protocols.isSubset(of: candidate.protocols) && candidate.protocols.isDisjoint(with: excluded) {
                 var element = "Int"
                 if candidate.spelled.hasSuffix("<E>") {
@@ -915,17 +939,17 @@
                         element = Fleet.Counted.normalized(same)
                         guard needed.isEmpty || conformance(of: element).map({ needed.isSubset(of: $0.protocols) }) == true else { continue }
                     } else if case let every = needed.union(wanted?.protocols ?? []), !every.isEmpty {
-                        guard let (chosen, _) = choose(protocols: every, associated: [:], depth: depth + 1) else { continue }
+                        guard let (chosen, _) = choose(protocols: every, associated: [:], depth: depth.next) else { continue }
                         element = chosen
                     }
                 }
-                let spelled = candidate.spelled.replacing("<E>", with: "<\(element)>")
+                let spelled = Planner.filled(candidate.spelled, with: element)
                 if !Fleet.Counted.Standard.candidates.contains(candidate), value(probing: spelled) == nil { continue }
-                let types = candidate.associated.mapValues { $0 == "E" ? element : $0.replacing("<E>", with: "<\(element)>") }
+                let types = candidate.associated.mapValues { Planner.filled($0, with: element) }
                 for (name, wanted) in associated {
                     guard let type = types[name] else { continue candidates }
                     if let same = wanted.same, !isSame(same, type) { continue candidates }
-                    if !wanted.protocols.isEmpty, !(Planner.candidate(spelled: type).map { wanted.protocols.isSubset(of: $0.protocols) } ?? false) {
+                    if !wanted.protocols.isEmpty, !(Planner.candidate(spelled: type).map { wanted.protocols.isSubset(of: $0.protocols) } == true) {
                         continue candidates
                     }
                 }
@@ -942,7 +966,7 @@
         mutating func empty(
             protocols: Swift.Set<Swift.String>,
             associated: [Swift.String: (protocols: Swift.Set<Swift.String>, same: Swift.String?)],
-            depth: Swift.Int
+            depth: Level
         ) -> (Swift.String, [Swift.String: Swift.String])? {
             let sequence = Fleet.Counted.Standard.sequence
             guard protocols.contains("AsyncSequence"), protocols.isSubset(of: sequence.protocols),
@@ -950,23 +974,21 @@
                 associated.keys.allSatisfy({ $0 == "Element" || $0 == "Failure" })
             else { return nil }
             var types = ["Element": "Int", "Failure": "Never"]
-            for (name, wanted) in associated {
+            for (name, usual) in types {
+                guard let wanted = associated[name] else { continue }
                 if let same = wanted.same {
                     types[name] = Fleet.Counted.normalized(same)
-                } else if !wanted.protocols.isEmpty, conformance(of: types[name] ?? "").map({ wanted.protocols.isSubset(of: $0.protocols) }) != true {
-                    guard let (chosen, _) = choose(protocols: wanted.protocols, associated: [:], depth: depth + 1) else { return nil }
+                } else if !wanted.protocols.isEmpty, conformance(of: usual).map({ wanted.protocols.isSubset(of: $0.protocols) }) != true {
+                    guard let (chosen, _) = choose(protocols: wanted.protocols, associated: [:], depth: depth.next) else { return nil }
                     types[name] = chosen
                 }
             }
-            return ("\(sequence.spelled)<\(types["Element"] ?? "Int"), \(types["Failure"] ?? "Never")>", types)
+            return ("\(sequence.spelled)<\(types.sorted { $0.key < $1.key }.map(\.value).joined(separator: ", "))>", types)
         }
 
-        mutating func conformance(of type: Swift.String) -> Fleet.Counted.Standard.Candidate? {
-            if conforming == nil { conforming = types.shared.ordered(conformers).partitioned { $0.needs.isEmpty } }
+        func conformance(of type: Swift.String) -> Fleet.Counted.Standard.Candidate? {
             let normalized = Fleet.Counted.normalized(type)
-            let spelled =
-                lookup.candidates
-                ?? Swift.Dictionary((conforming ?? []).map { ($0.spelled, $0) }) { first, _ in first }
+            let spelled = lookup.candidates ?? conforming().reduce(into: [:]) { $0[$1.spelled] = $1 }
             lookup.candidates = spelled
             if let standard = Planner.candidate(spelled: type) {
                 guard let extended = spelled[normalized] else { return standard }
@@ -982,12 +1004,16 @@
                 let generic = spelled["\(base)<E>"]
             else { return nil }
             let element = arguments[0]
-            let given = generic.needs.isEmpty ? [] : conformance(of: element)?.protocols ?? []
+            let given = conformance(of: element)?.protocols ?? []
             return .init(
                 spelled: normalized,
                 protocols: generic.protocols.filter { given.isSuperset(of: generic.needs[$0] ?? []) },
-                associated: generic.associated.mapValues { $0 == "E" ? element : $0.replacing("<E>", with: "<\(element)>") }
+                associated: generic.associated.mapValues { Planner.filled($0, with: element) }
             )
+        }
+
+        static func filled(_ type: Swift.String, with element: Swift.String) -> Swift.String {
+            type == "E" ? element : Fleet.Counted.replacing("<E>", with: "<\(element)>", in: type)
         }
 
         static func candidate(spelled type: Swift.String) -> Fleet.Counted.Standard.Candidate? {
@@ -1007,7 +1033,7 @@
             return .init(
                 spelled: "\(base)<\(element)>",
                 protocols: generic.protocols,
-                associated: generic.associated.mapValues { $0 == "E" ? element : $0.replacing("<E>", with: "<\(element)>") }
+                associated: generic.associated.mapValues { Planner.filled($0, with: element) }
             )
         }
 
@@ -1088,9 +1114,7 @@
         }
 
         var conformers: [Fleet.Counted.Standard.Candidate] {
-            var protocols: [Swift.String: Swift.Set<Swift.String>] = [:]
-            var associated: [Swift.String: [Swift.String: Swift.String]] = [:]
-            var needs: [Swift.String: [Swift.String: Swift.Set<Swift.String>]] = [:]
+            var gathered: [Swift.String: Gathered] = [:]
             var order: [Swift.String] = []
             for conformance in types.conformances {
                 let base = types.canonical(Planner.key(of: conformance.type))
@@ -1129,8 +1153,10 @@
                     open
                     ? Swift.Set((bySubject["Element"] ?? []).flatMap(\.protocols).compactMap { resolve(protocol: $0, from: conformance.scope) })
                     : []
+                if gathered[spelled] == nil { order.append(spelled) }
+                var found = gathered[spelled, default: Gathered()]
                 for name in conformed.subtracting(given).subtracting(["Copyable", "Escapable"]) {
-                    needs[spelled, default: [:]][name] = needs[spelled]?[name].map { $0.isEmpty || needed.isEmpty ? [] : $0 } ?? needed
+                    found.needs[name] = found.needs[name].map { $0.isEmpty || needed.isEmpty ? [] : $0 } ?? needed
                 }
                 conformed.formUnion(given)
                 if base == "ArraySlice" || base == "ContiguousArray", let array = Planner.candidate(spelled: "Array<Int>") {
@@ -1139,15 +1165,14 @@
                 if base == "Optional", let wrapped = arguments.first, let standard = Planner.candidate(spelled: wrapped) {
                     conformed.formUnion(standard.protocols.intersection(Fleet.Counted.Standard.common))
                 }
-                if protocols[spelled] == nil { order.append(spelled) }
-                associated[spelled, default: [:]].merge(zip(parameters, arguments)) { first, _ in first }
-                associated[spelled, default: [:]].merge(aliased(in: base, parameters: parameters, arguments: arguments)) { first, _ in first }
-                protocols[spelled, default: []].formUnion(conformed)
+                found.associated.merge(zip(parameters, arguments)) { first, _ in first }
+                found.associated.merge(aliased(in: base, parameters: parameters, arguments: arguments)) { first, _ in first }
+                found.protocols.formUnion(conformed)
+                gathered[spelled] = found
             }
             return order.compactMap { spelled in
-                guard let conformed = protocols[spelled], conformed.contains(where: { types.protocols[$0] != nil }) else { return nil }
-                let needed = (needs[spelled] ?? [:]).filter { !$0.value.isEmpty }
-                return .init(spelled: spelled, protocols: conformed, associated: associated[spelled] ?? [:], needs: needed)
+                guard let found = gathered[spelled], found.protocols.contains(where: { types.protocols[$0] != nil }) else { return nil }
+                return .init(spelled: spelled, protocols: found.protocols, associated: found.associated, needs: found.needs.filter { !$0.value.isEmpty })
             }.partitioned { $0.needs.isEmpty }
         }
 
@@ -1156,7 +1181,7 @@
             meeting requirements: [Fleet.Counted.Requirement],
             given: some Swift.Sequence<(Swift.String, Swift.String)>
         ) -> Swift.String? {
-            let given = Swift.Dictionary(given) { first, _ in first }
+            let given = given.reduce(into: [:]) { $0[$1.0] = $1.1 }
             var protocols: Swift.Set<Swift.String> = []
             var members: [Swift.String: Swift.String] = [:]
             for requirement in requirements {
@@ -1172,8 +1197,7 @@
                 let element = members["Element"]
                 guard element != nil || !candidate.spelled.contains("<") else { continue }
                 let filled = { (type: Swift.String) in
-                    guard let element else { return type }
-                    return type == "E" ? element : type.replacing("<E>", with: "<\(element)>")
+                    element.map { Planner.filled(type, with: $0) } ?? type
                 }
                 guard members.allSatisfy({ name, same in candidate.associated[name].map(filled) == same }) else { continue }
                 return filled(candidate.spelled)
@@ -1181,25 +1205,24 @@
             return nil
         }
 
-        var aliasMembers: [Swift.String: [Swift.String]] {
+        var aliasMembers: [Swift.String: [(member: Swift.String, type: Swift.String, levels: [Swift.String])]] {
             if let found = lookup.members { return found }
-            var found: [Swift.String: [Swift.String]] = [:]
-            for name in types.aliases.keys {
+            var found: [Swift.String: [(member: Swift.String, type: Swift.String, levels: [Swift.String])]] = [:]
+            for (name, alias) in types.aliases {
                 guard let dot = name.lastIndex(of: ".") else { continue }
-                found[Swift.String(name[..<dot]), default: []].append(name)
+                let member = Swift.String(name[dot...].dropFirst())
+                found[Swift.String(name[..<dot]), default: []].append((member, alias.type, [name].compactMap { types.levels[$0] }.flatMap(\.self)))
             }
             lookup.members = found
             return found
         }
 
         func aliased(in base: Swift.String, parameters: [Swift.String], arguments: [Swift.String]) -> [Swift.String: Swift.String] {
-            let prefix = "\(Fleet.Counted.plain(base))."
             var found: [Swift.String: Swift.String] = [:]
-            for name in aliasMembers[Fleet.Counted.plain(base)] ?? [] {
-                guard let alias = types.aliases[name] else { continue }
-                let target = placed(alias.type, within: types.levels[name] ?? [], besides: parameters)
-                found[Swift.String(name.dropFirst(prefix.count))] = Planner.substitute(Fleet.Counted.normalized(target)) { path in
-                    parameters.firstIndex(of: path).map { arguments[$0] }
+            for alias in aliasMembers[Fleet.Counted.plain(base)] ?? [] {
+                let target = placed(alias.type, within: alias.levels, besides: parameters)
+                found[alias.member] = Planner.substitute(Fleet.Counted.normalized(target)) { path in
+                    zip(parameters, arguments).first { $0.0 == path }?.1
                 }
             }
             return found
@@ -1218,8 +1241,7 @@
                 guard !path.contains("::"), let first = path.split(separator: ".", omittingEmptySubsequences: false).first,
                     !first.isEmpty, binding.types[Swift.String(first)] == nil
                 else { return nil }
-                for count in (1...components.count).reversed() {
-                    let scope = components.prefix(count).joined(separator: ".")
+                for scope in Planner.prefixes(of: components).map({ $0.joined(separator: ".") }) {
                     guard scopes?.contains(Fleet.Counted.plain(types.canonical(Planner.key(of: scope)))) != false else { continue }
                     if types.names("\(Planner.key(of: scope)).\(first)") { return "\(scope).\(path)" }
                 }
@@ -1244,12 +1266,13 @@
                     }
                 }
                 let parts = normalized.split(separator: ".").map(Swift.String.init)
-                if let type = binding.types[parts[0]] {
+                guard let first = parts.first else { return nil }
+                if let type = binding.types[first] {
                     if parts.count == 1 { return type }
-                    if parts.count == 2 { return binding.associated[parts[0]]?[parts[1]] ?? "\(type).\(parts[1])" }
+                    if parts.count == 2 { return binding.associated[first]?[parts[1]] ?? "\(type).\(parts[1])" }
                     return nil
                 }
-                if binding.isProtocol, parts.count == 1 { return binding.associated["Self"]?[parts[0]] }
+                if binding.isProtocol, parts.count == 1 { return binding.associated["Self"]?[first] }
                 return nil
             }
         }
@@ -1276,14 +1299,14 @@
             return nil
         }
 
-        mutating func value(of type: Swift.String, depth: Swift.Int) -> Swift.String? {
+        mutating func value(of type: Swift.String, depth: Level) -> Swift.String? {
             let written = type.trimmed
             let normalized = Fleet.Counted.normalized(written)
             if let name = made[normalized] { return name }
             if let stated = stated(normalized) {
                 return made(normalized, type: stated.type, expression: stated.expression, uses: [])
             }
-            guard depth < 8 else { return nil }
+            guard depth.isBelow(8) else { return nil }
             if normalized.hasPrefix("any "), !normalized.contains("->") {
                 return existential(written: written, depth: depth)
             }
@@ -1313,15 +1336,14 @@
             }
             if normalized.hasPrefix("("), normalized.hasSuffix(")"), !normalized.contains("->") {
                 let parts = Planner.split(Swift.String(written.dropFirst().dropLast()), on: ",")
-                if parts.count == 1, parts[0].hasPrefix("any ") { return value(of: parts[0], depth: depth) }
-                guard parts.count > 1 else { return nil }
+                if parts.count == 1 { return value(of: parts[0], depth: depth) }
                 var names: [Swift.String] = []
                 var elements: [Swift.String] = []
                 var types: [Swift.String] = []
                 for part in parts {
                     let labelled = Planner.split(part, on: ":")
-                    let label = labelled.count == 2 ? "\(labelled[0]): " : ""
-                    guard let name = value(of: labelled.last ?? part, depth: depth + 1) else { return nil }
+                    let (label, type) = labelled.count == 2 ? ("\(labelled[0]): ", labelled[1]) : ("", part)
+                    guard let name = value(of: type, depth: depth.next) else { return nil }
                     names.append(name)
                     elements.append("\(label)Self.\(name)")
                     types.append("\(label)\(typeOf(name))")
@@ -1332,14 +1354,14 @@
                 let inside = Swift.String(written.dropFirst().dropLast())
                 let parts = Planner.split(inside, on: ":")
                 if parts.count == 1 {
-                    guard let element = value(of: parts[0], depth: depth + 1) else { return nil }
+                    guard let element = value(of: parts[0], depth: depth.next) else { return nil }
                     return made(normalized, type: "[\(typeOf(element))]", expression: "[Self.\(element)]", uses: [element])
                 }
-                guard parts.count == 2, let key = value(of: parts[0], depth: depth + 1), let item = value(of: parts[1], depth: depth + 1) else { return nil }
+                guard parts.count == 2, let key = value(of: parts[0], depth: depth.next), let item = value(of: parts[1], depth: depth.next) else { return nil }
                 return made(normalized, type: "[\(typeOf(key)): \(typeOf(item))]", expression: "[Self.\(key): Self.\(item)]", uses: [key, item])
             }
-            if let (base, arguments) = Planner.generic(normalized), Fleet.Counted.Standard.generics[base] != nil {
-                return standard(base: base, arguments: Planner.generic(written)?.1 ?? arguments, written: written, depth: depth)
+            if let (base, _) = Planner.generic(normalized), Fleet.Counted.Standard.generics[base] != nil, let (_, arguments) = Planner.generic(written) {
+                return standard(base: base, arguments: arguments, written: written, depth: depth)
             }
             if let target = expanded(written) {
                 return aliased(written, to: target, depth: depth)
@@ -1347,12 +1369,12 @@
             return own(written: written, depth: depth) ?? answering(written)
         }
 
-        mutating func aliased(_ written: Swift.String, to target: Swift.String, depth: Swift.Int) -> Swift.String? {
+        mutating func aliased(_ written: Swift.String, to target: Swift.String, depth: Level) -> Swift.String? {
             let normalized = Fleet.Counted.normalized(written)
             if let atom = Fleet.Counted.Standard.atom(target) {
                 return made(normalized, type: written, expression: atom, uses: [])
             }
-            guard let name = value(of: target, depth: depth + 1) else { return nil }
+            guard let name = value(of: target, depth: depth.next) else { return nil }
             return made(normalized, type: written, expression: "Self.\(name)", uses: [name])
         }
 
@@ -1360,20 +1382,20 @@
             let components = Planner.components(of: Fleet.Counted.normalized(type.trimmed))
             let whole = components.map { Planner.stripped($0).0 }.joined(separator: ".")
             guard !declared.contains(Fleet.Counted.plain(whole)) else { return nil }
-            for count in (1...components.count).reversed() {
-                let given = Planner.stripped(components[count - 1]).1
-                let path = components.prefix(count).map { Planner.stripped($0).0 }.joined(separator: ".")
+            for prefix in Planner.prefixes(of: components) {
+                let given = prefix.suffix(1).flatMap { Planner.stripped($0).1 }
+                let path = prefix.map { Planner.stripped($0).0 }.joined(separator: ".")
                 let key = Fleet.Counted.plain(path)
                 guard !declared.contains(key), let alias = types.aliases[key] else { continue }
                 let parameters = types.generic[key] ?? []
                 guard given.count == parameters.count else { continue }
-                let named = Swift.Dictionary(Swift.zip(parameters, given)) { first, _ in first }
+                let named = zip(parameters, given).reduce(into: [:]) { $0[$1.0] = $1.1 }
                 let written = named.isEmpty ? alias.type : Planner.substitute(Fleet.Counted.normalized(alias.type), bases: true) { named[$0] }
                 let target =
-                    enclosed(written, under: Swift.Array(components.prefix(count - 1)))
+                    enclosed(written, under: prefix.dropLast())
                     ?? Planner.qualified(Fleet.Counted.normalized(written), from: alias.scope, among: types.aliases, declared: declared, shared: shared)
                 guard Planner.key(of: target) != key else { return nil }
-                return ([target] + components.dropFirst(count)).joined(separator: ".")
+                return ([target] + components.dropFirst(prefix.count)).joined(separator: ".")
             }
             return nil
         }
@@ -1406,8 +1428,8 @@
             return Planner.substitute(type, bases: true) { path in
                 if let module = shadowing[path] { return "\(module)::\(path)" }
                 let components = path.split(separator: ".", maxSplits: 2)
-                guard !path.contains("::"), components.count > 1, let module = shadowing[Swift.String(components[0])],
-                    types.names("\(components[0]).\(components[1])")
+                guard !path.contains("::"), let (root, member) = Swift.Array(zip(components, components.dropFirst())).first, let module = shadowing[Swift.String(root)],
+                    types.names("\(root).\(member)")
                 else { return nil }
                 return "\(module)::\(path)"
             }
@@ -1444,8 +1466,7 @@
             let components = Planner.components(of: owner)
             return Planner.substitute(type, bases: true) { path in
                 guard !path.hasPrefix("."), !path.contains("::"), let first = path.split(separator: ".").first else { return nil }
-                for count in components.indices.reversed() where count > 0 {
-                    let scope = components.prefix(count).joined(separator: ".")
+                for scope in Planner.prefixes(of: components).dropFirst().map({ $0.joined(separator: ".") }) {
                     guard scopes?.contains(Fleet.Counted.plain(types.canonical(Planner.key(of: scope)))) != false,
                         declared.contains(Fleet.Counted.plain("\(Planner.key(of: scope)).\(first)"))
                     else { continue }
@@ -1472,7 +1493,6 @@
                 requirements.append(.init(subject: name, protocols: Planner.constraints(composition)))
                 return .init(label: parameter.label, type: isOptional ? "\(name)?" : name, defaulted: false, isInout: parameter.isInout)
             }
-            guard generics.count > declaration.generics.count else { return declaration }
             var opened = Fleet.Counted.Declaration(
                 kind: declaration.kind,
                 owner: declaration.owner,
@@ -1519,7 +1539,7 @@
                 }
         }
 
-        mutating func existential(written: Swift.String, depth: Swift.Int) -> Swift.String? {
+        mutating func existential(written: Swift.String, depth: Level) -> Swift.String? {
             let normalized = Fleet.Counted.normalized(written)
             guard !normalized.hasSuffix(".Type"), !boxing.contains(normalized) else { return nil }
             boxing.insert(normalized)
@@ -1529,9 +1549,9 @@
             for requirement in requirements.dropFirst() {
                 associated[Swift.String(requirement.subject.dropFirst("Value.".count))] = ([], requirement.same)
             }
-            let protocols = Swift.Set(requirements.first?.protocols ?? [])
-            guard let (concrete, _) = choose(protocols: protocols, associated: associated, depth: 0),
-                let name = value(of: concrete, depth: depth + 1)
+            let protocols = Swift.Set(requirements.prefix(1).flatMap(\.protocols))
+            guard let (concrete, _) = choose(protocols: protocols, associated: associated, depth: Level()),
+                let name = value(of: concrete, depth: depth.next)
             else { return nil }
             return made(normalized, type: written, expression: "Self.\(name)", uses: [name])
         }
@@ -1586,35 +1606,35 @@
             return found
         }
 
-        mutating func standard(base: Swift.String, arguments: [Swift.String], written: Swift.String, depth: Swift.Int) -> Swift.String? {
+        mutating func standard(base: Swift.String, arguments: [Swift.String], written: Swift.String, depth: Level) -> Swift.String? {
             let normalized = Fleet.Counted.normalized(written)
             var names: [Swift.String] = []
             for argument in arguments.prefix(base == "Result" ? 1 : arguments.count) {
-                guard let name = value(of: argument, depth: depth + 1) else { return nil }
+                guard let name = value(of: argument, depth: depth.next) else { return nil }
                 names.append(name)
             }
+            let members = names.map { "Self.\($0)" }
+            let list = members.joined(separator: ": ")
             let expression: Swift.String
-            switch base {
-            case "Array", "ContiguousArray", "ArraySlice", "Set": expression = "[Self.\(names[0])]"
-            case "Dictionary", "KeyValuePairs": expression = "[Self.\(names[0]): Self.\(names[1])]"
-            case "Optional": expression = "Self.\(names[0])"
-            case "Range": expression = "Self.\(names[0])..<Self.\(names[0])"
-            case "ClosedRange": expression = "Self.\(names[0])...Self.\(names[0])"
-            case "Result": expression = ".success(Self.\(names[0]))"
+            switch (base, members.count) {
+            case ("Array", 1), ("ContiguousArray", 1), ("ArraySlice", 1), ("Set", 1), ("Dictionary", 2), ("KeyValuePairs", 2): expression = "[\(list)]"
+            case ("Optional", 1): expression = list
+            case ("Range", 1): expression = "\(list)..<\(list)"
+            case ("ClosedRange", 1): expression = "\(list)...\(list)"
+            case ("Result", 1): expression = ".success(\(list))"
             default: return nil
             }
-            let open = written.firstIndex(of: "<") ?? written.endIndex
             let types = names.map(typeOf) + arguments.dropFirst(names.count)
-            return made(normalized, type: "\(written[..<open])<\(types.joined(separator: ", "))>", expression: expression, uses: names)
+            return made(normalized, type: "\(written.prefix { $0 != "<" })<\(types.joined(separator: ", "))>", expression: expression, uses: names)
         }
 
-        mutating func own(written type: Swift.String, depth: Swift.Int) -> Swift.String? {
+        mutating func own(written type: Swift.String, depth: Level) -> Swift.String? {
             let normalized = Fleet.Counted.normalized(type)
             guard building.insert(normalized).inserted else { return nil }
             defer { building.remove(normalized) }
             guard let full = Planner.selected(normalized) ? exact(Planner.key(of: normalized)) : own(Planner.key(of: normalized)) else { return nil }
             let raw = sources[full]?.first?.owner ?? full
-            let written = Planner.key(of: normalized) == full ? type : raw + (type.firstIndex(of: "<").map { Swift.String(type[$0...]) } ?? "")
+            let written = Planner.key(of: normalized) == full ? type : raw + type.drop { $0 != "<" }
             let frame = frame(of: full)
             let parameters = frame.components.flatMap(\.parameters)
             let (_, arguments) = Planner.stripped(normalized)
@@ -1624,7 +1644,7 @@
                 binding.types[parameter] = argument
                 binding.associated[parameter] = conformance(of: argument)?.associated ?? [:]
             }
-            let fitting = types.shared.ordered(sources[full] ?? []).filter { declaration in
+            let fitting = types.shared.ordered([full].compactMap { sources[$0] }.flatMap(\.self)).filter { declaration in
                 guard let owner = declaration.owner, types.canonical(Planner.key(of: owner)) == full, !declaration.isAsync,
                     !declaration.failable, declaration.unpacked || declaration.refusal == nil && Planner.isBound(declaration),
                     !declaration.parameters.contains(where: { ["IntegerLiteralType", "FloatLiteralType"].contains($0.type) })
@@ -1638,12 +1658,11 @@
                 + usable.filter { $0.kind == .enumCase && !$0.parameters.isEmpty }
                 + usable.filter { $0.kind == .initializer }
                 + usable.filter { $0.kind == .staticFunction && $0.result.map { own(Planner.key(of: $0)) == full } == true }
-            let foreign = known.contains(full) || renamed.contains(full)
             let shared = inherited
             let preferred = ordered.partitioned { $0.kind != .enumCase || !$0.parameters.isEmpty || !shared.contains($0.name) }
             for declaration in preferred.partitioned(first: types.shared.contains).partitioned(first: { !$0.isGated }).partitioned(first: { $0.condition == nil }) {
                 let rewrite = rewriting(declaration, binding: binding)
-                guard let (list, uses, _) = self.arguments(for: declaration.parameters, rewrite: rewrite, depth: depth + 1, avoiding: full) else { continue }
+                guard let (list, uses, _) = self.arguments(for: declaration.parameters, rewrite: rewrite, depth: depth.next, avoiding: full) else { continue }
                 let joined = list.joined(separator: ", ")
                 let expression: Swift.String
                 switch declaration.kind {
@@ -1659,7 +1678,6 @@
                 return lent(of: full, as: normalized, written: written, depth: depth)
                     ?? forced(fitting.filter { $0.throwing && $0.kind == .initializer }, of: full, as: normalized, written: written, binding: binding, depth: depth)
             }
-            if foreign, let module = types.modules[Fleet.Counted.plain(raw)] { imports.insert(module) }
             return made(normalized, type: written, expression: literal, uses: [])
         }
 
@@ -1669,15 +1687,17 @@
             as normalized: Swift.String,
             written: Swift.String,
             binding: Binding,
-            depth: Swift.Int
+            depth: Level
         ) -> Swift.String? {
             func maker(_ declaration: Fleet.Counted.Declaration, length: Swift.Int?) -> Swift.String {
                 "\(full) \(declaration.spelled) \(declaration.parameters.map(\.type).joined(separator: ", ")) \(length ?? 0)"
             }
             let ordered = initializers.partitioned(first: types.shared.contains).partitioned(first: { $0.condition == nil })
-            var untried = ([nil] + Fleet.Counted.Standard.lengths)
-                .flatMap { length in ordered.map { (declaration: $0, length: length) } }
-                .filter { !spent.contains(maker($0.declaration, length: $0.length)) }[...]
+            var untried = Swift.ArraySlice(
+                ([nil] + Fleet.Counted.Standard.lengths)
+                    .flatMap { length in ordered.map { (declaration: $0, length: length) } }
+                    .filter { !spent.contains(maker($0.declaration, length: $0.length)) }
+            )
             while let (declaration, length) = untried.popFirst() {
                 guard let (list, uses, _) = attempt(declaration, length: length, of: full, binding: binding, depth: depth) else { continue }
                 if let module = declaration.module { imports.insert(module) }
@@ -1702,47 +1722,38 @@
             length: Swift.Int?,
             of full: Swift.String,
             binding: Binding,
-            depth: Swift.Int
+            depth: Level
         ) -> (arguments: [Swift.String], uses: [Swift.String], setup: [Swift.String])? {
             let rewrite = rewriting(initializer, binding: binding)
             if length != nil {
                 let saved = (values, made)
                 let lengthened = initializer.parameters.contains { parameter in
                     let type = rewrite(parameter.type)
-                    guard Planner.isArray(type), case .name = sized(type, count: 1, depth: depth + 1) else { return false }
+                    guard Planner.isArray(type), case .name = sized(type, count: 1, depth: depth.next) else { return false }
                     return true
                 }
                 (values, made) = saved
                 guard lengthened else { return nil }
             }
-            return arguments(for: initializer.parameters, rewrite: rewrite, depth: depth + 1, avoiding: full, length: length)
+            return arguments(for: initializer.parameters, rewrite: rewrite, depth: depth.next, avoiding: full, length: length)
         }
 
-        mutating func lent(of full: Swift.String, as normalized: Swift.String, written: Swift.String, depth: Swift.Int) -> Swift.String? {
+        mutating func lent(of full: Swift.String, as normalized: Swift.String, written: Swift.String, depth: Level) -> Swift.String? {
             guard shapes[full]?.isHeldNowhere != true else { return nil }
             if makers == nil { makers = lenders }
-            making.insert(full)
-            defer { making.remove(full) }
             let wanted = Planner.stripped(Fleet.Counted.unqualified(normalized)).1.map(Fleet.Counted.normalized)
             let outer = Planner.components(of: written).dropLast().joined(separator: ".")
             for declaration in makers?[full] ?? [] {
-                guard var owner = declaration.owner, let result = declaration.result else { continue }
-                var binding = Binding(owner: owner)
-                if isGeneric(owner) {
-                    guard let bound = bound(outer, to: declaration) else { continue }
-                    (owner, binding) = (outer, bound)
-                } else {
-                    guard Planner.stripped(Fleet.Counted.unqualified(result)).1.map(Fleet.Counted.normalized) == wanted else { continue }
-                }
+                guard let binding = bound(outer, to: declaration, making: wanted), let owner = binding.owner else { continue }
                 var uses: [Swift.String] = []
                 var base = owner
                 if declaration.kind == .instanceProperty || declaration.kind == .instanceFunction {
-                    guard !making.contains(types.canonical(Planner.key(of: owner))), let receiver = value(of: owner, depth: depth + 1) else { continue }
+                    guard let receiver = value(of: owner, depth: depth.next) else { continue }
                     uses.append(receiver)
                     base = "Self.\(receiver)"
                 }
                 let rewrite = rewriting(declaration, binding: binding)
-                guard let (list, others, _) = arguments(for: declaration.parameters, rewrite: rewrite, depth: depth + 1, avoiding: full) else { continue }
+                guard let (list, others, _) = arguments(for: declaration.parameters, rewrite: rewrite, depth: depth.next, avoiding: full) else { continue }
                 uses += others
                 var expression = "\(base).\(declaration.name)"
                 if declaration.kind == .staticFunction || declaration.kind == .instanceFunction {
@@ -1758,11 +1769,14 @@
             !frame(of: owner).components.allSatisfy { $0.parameters.isEmpty && $0.given.isEmpty }
         }
 
-        mutating func bound(_ outer: Swift.String, to declaration: Fleet.Counted.Declaration) -> Binding? {
-            guard let owner = declaration.owner, types.canonical(Planner.key(of: outer)) == types.canonical(Planner.key(of: owner)) else { return nil }
+        func bound(_ outer: Swift.String, to declaration: Fleet.Counted.Declaration, making wanted: [Swift.String]) -> Binding? {
+            guard let owner = declaration.owner, isGeneric(owner) else {
+                let given = declaration.result.map { Planner.stripped(Fleet.Counted.unqualified($0)).1.map(Fleet.Counted.normalized) }
+                return given == wanted ? Binding(owner: declaration.owner) : nil
+            }
             let parameters = frame(of: owner).components.flatMap(\.parameters)
             let arguments = Planner.components(of: outer).flatMap { Planner.stripped($0).1 }
-            guard arguments.count == parameters.count else { return nil }
+            guard types.canonical(Planner.key(of: outer)) == types.canonical(Planner.key(of: owner)), arguments.count == parameters.count else { return nil }
             var binding = Binding(owner: outer)
             for (parameter, argument) in zip(parameters, arguments) {
                 binding.types[parameter] = argument
@@ -1829,9 +1843,9 @@
             return Fleet.Counted.Standard.literal(conforming: protocols)
         }
 
-        var conformancesByName: [Swift.String: [Swift.Int]] {
+        var conformancesByName: [Swift.String: [Fleet.Counted.Conformance]] {
             if let found = lookup.conforming { return found }
-            let found = Swift.Dictionary(grouping: types.conformances.indices) { types.canonical(Planner.key(of: types.conformances[$0].type)) }
+            let found = Swift.Dictionary(grouping: types.conformances) { types.canonical(Planner.key(of: $0.type)) }
             lookup.conforming = found
             return found
         }
@@ -1839,7 +1853,7 @@
         func conformed(by names: Swift.Set<Swift.String>) -> Swift.Set<Swift.String> {
             var conformed: Swift.Set<Swift.String> = []
             let byName = conformancesByName
-            for conformance in names.flatMap({ byName[$0] ?? [] }).map({ types.conformances[$0] }) {
+            for conformance in names.flatMap({ byName[$0] ?? [] }) {
                 for name in conformance.protocols {
                     if let own = resolve(protocol: name, from: conformance.scope) {
                         conformed.formUnion(lineage(own).map(Fleet.Counted.normalized))
@@ -1855,17 +1869,17 @@
             let (_, given) = Planner.stripped(Fleet.Counted.unqualified(owner))
             guard !given.isEmpty, given.count == parameters.count else { return true }
             return zip(parameters, given).allSatisfy { parameter, argument in
-                binding.types[parameter].map { Fleet.Counted.normalized($0) == Fleet.Counted.normalized(argument) } ?? false
+                binding.types[parameter].map { Fleet.Counted.normalized($0) == Fleet.Counted.normalized(argument) } == true
             }
         }
 
-        mutating func holds(_ requirements: [Fleet.Counted.Requirement], binding: Binding) -> Swift.Bool {
+        func holds(_ requirements: [Fleet.Counted.Requirement], binding: Binding) -> Swift.Bool {
             for requirement in requirements {
                 let subject = Planner.subject(requirement.subject, parameters: Swift.Array(binding.types.keys), protocol: false)
                 let parts = subject.split(separator: ".").map(Swift.String.init)
-                guard let type = binding.types[parts[0]] else { continue }
-                if parts.count > 2, requirement.same == parts[0] { continue }
-                let concrete = parts.count == 1 ? type : binding.associated[parts[0]]?[parts[1]]
+                guard let first = parts.first, let type = binding.types[first] else { continue }
+                if parts.count > 2, requirement.same == first { continue }
+                let concrete = parts.count == 1 ? type : binding.associated[first]?[parts[1]]
                 guard let concrete else { return false }
                 if let same = requirement.same, !isSame(Planner.substitute(same, binding.named), concrete) { return false }
                 if !requirement.protocols.isEmpty {
@@ -1877,26 +1891,21 @@
             return true
         }
 
-        mutating func text(of name: Swift.String) -> Swift.String {
-            if let text = texts[name] { return text }
-            guard let value = values.first(where: { $0.name == name }) else { return name }
-            var text = value.expression.replacing("try! ", with: "")
+        func text(of name: Swift.String) -> Swift.String {
+            if let text = lookup.texts[name] { return text }
+            let text = values.filter { $0.name == name }.map(told).joined()
+            lookup.texts[name] = text
+            return text
+        }
+
+        func told(_ value: Fleet.Counted.Plan.Value) -> Swift.String {
+            var text = Fleet.Counted.replacing("try! ", with: "", in: value.expression)
             if value.uses.isEmpty { text += ": " + Fleet.Counted.Declaration.identified(value.type) }
             for use in Swift.Set(value.uses).sorted() {
-                let inner = self.text(of: use)
-                var result = ""
-                var rest = Swift.Substring(text)
-                while let range = rest.firstRange(of: "Self.\(use)") {
-                    let isWhole = rest[range.upperBound...].first?.isNumber != true
-                    result += rest[..<range.lowerBound] + (isWhole ? inner : Swift.String(rest[range]))
-                    rest = rest[range.upperBound...]
-                }
-                text = result + rest
+                text = Fleet.Counted.replacing("Self.\(use)", with: self.text(of: use), in: text) { _, after in after.first?.isNumber != true }
             }
             text = Fleet.Counted.unqualified(text)
-            if text.utf8.count > 1024 { text = Self.digest(text) }
-            texts[name] = text
-            return text
+            return text.utf8.count > 1024 ? Self.digest(text) : text
         }
 
         static func digest(_ text: Swift.String) -> Swift.String {
@@ -1904,7 +1913,7 @@
         }
 
         func typeOf(_ name: Swift.String) -> Swift.String {
-            values.first { $0.name == name }?.type ?? name
+            values.filter { $0.name == name }.map(\.type).joined()
         }
 
         mutating func made(
@@ -1937,7 +1946,7 @@
         static func isBound(_ declaration: Fleet.Counted.Declaration) -> Swift.Bool {
             declaration.generics.allSatisfy { generic in
                 let named = { (type: Swift.String) in paths(in: type).contains(generic) }
-                let written = declaration.parameters.map { $0.type.replacing("throws(\(generic))", with: "throws") }
+                let written = declaration.parameters.map { Fleet.Counted.replacing("throws(\(generic))", with: "throws", in: $0.type) }
                 return declaration.parameters.contains { $0.type.contains("throws(\(generic))") }
                     && !written.contains(where: named) && declaration.result.map(named) != true
             }
@@ -1948,20 +1957,20 @@
         }
 
         static func stripped(_ type: Swift.String) -> (Swift.String, [Swift.String]) {
-            guard type.utf8.contains(where: { $0 == Swift.UInt8(ascii: "<") || $0 == Swift.UInt8(ascii: ">") }) else { return (type, []) }
+            guard type.utf8.contains(Swift.UInt8(ascii: "<")) else { return (type, []) }
             var name = ""
             var arguments: [Swift.String] = []
-            var depth = 0
+            var level = Level()
             var current = ""
             for character in type {
                 switch character {
                 case "<":
-                    if depth > 0 { current.append(character) }
-                    depth += 1
+                    if level.isInside { current.append(character) }
+                    level.enter()
 
                 case ">":
-                    depth -= 1
-                    if depth == 0 {
+                    level.leave()
+                    if level == Level() {
                         arguments += split(current, on: ",")
                         current = ""
                     } else {
@@ -1969,32 +1978,34 @@
                     }
 
                 default:
-                    if depth == 0 { name.append(character) } else { current.append(character) }
+                    if level == Level() { name.append(character) } else { current.append(character) }
                 }
             }
             return (name, arguments)
         }
 
         static func generic(_ type: Swift.String) -> (Swift.String, [Swift.String])? {
-            guard type.hasSuffix(">"), let open = type.firstIndex(of: "<") else { return nil }
-            var depth = 0
-            for index in type[open...].indices {
-                if type[index] == "<" { depth += 1 }
-                if type[index] == ">" { depth -= 1 }
-                if depth == 0, index != type.index(before: type.endIndex) { return nil }
+            guard type.hasSuffix(">"), type.contains("<") else { return nil }
+            let inner = type.drop { $0 != "<" }.dropFirst().dropLast()
+            var level = Level()
+            for character in inner {
+                if character == "<" { level.enter() }
+                if character == ">" {
+                    guard level != Level() else { return nil }
+                    level.leave()
+                }
             }
-            let inner = Swift.String(type[type.index(after: open)..<type.index(before: type.endIndex)])
-            return (Swift.String(type[..<open]), split(inner, on: ","))
+            return (Swift.String(type.prefix { $0 != "<" }), split(Swift.String(inner), on: ","))
         }
 
         static func components(of type: Swift.String) -> [Swift.String] {
             var parts: [Swift.String] = []
             var current = ""
-            var depth = 0
+            var level = Level()
             for character in type {
-                if character == "<" { depth += 1 }
-                if character == ">" { depth -= 1 }
-                if character == ".", depth == 0 {
+                if character == "<" { level.enter() }
+                if character == ">" { level.leave() }
+                if character == ".", level == Level() {
                     parts.append(current)
                     current = ""
                 } else {
@@ -2008,11 +2019,11 @@
         static func split(_ text: Swift.String, on separator: Swift.Character) -> [Swift.String] {
             var parts: [Swift.String] = []
             var current = ""
-            var depth = 0
+            var level = Level()
             for character in text {
-                if "<([".contains(character) { depth += 1 }
-                if ">)]".contains(character) { depth -= 1 }
-                if character == separator, depth == 0 {
+                if "<([".contains(character) { level.enter() }
+                if ">)]".contains(character) { level.leave() }
+                if character == separator, level == Level() {
                     parts.append(current.trimmed)
                     current = ""
                 } else {
@@ -2024,25 +2035,30 @@
         }
 
         static func substitute(_ type: Swift.String, bases: Swift.Bool = false, _ replace: (Swift.String) -> Swift.String?) -> Swift.String {
-            let characters = Swift.Array(type) + [" "]
-            let masked = Swift.Array(Fleet.Counted.masked(type)) + [" "]
             var result = ""
             var path = ""
-            var index = 0
-            while index < characters.count {
-                let character = masked[index]
-                let selector = character == ":" && index + 1 < characters.count && characters[index + 1] == ":" && !path.isEmpty
-                if character.isLetter || character.isNumber || character == "_" || character == "`" || character == "." || selector {
-                    path += selector ? "::" : Swift.String(characters[index])
-                    index += selector ? 2 : 1
-                    continue
+            var isSelector = false
+            func end(_ character: Swift.Character) {
+                if !path.isEmpty { result += character == "<" && !bases ? path : replace(path) ?? path }
+                path = ""
+                result.append(character)
+            }
+            for (shown, written) in zip(Fleet.Counted.masked(type) + " ", type + " ") {
+                if isSelector {
+                    isSelector = false
+                    if written == ":" {
+                        path += "::"
+                        continue
+                    }
+                    end(":")
                 }
-                if !path.isEmpty {
-                    result += character == "<" && !bases ? path : replace(path) ?? path
-                    path = ""
+                if shown.isLetter || shown.isNumber || "_`.".contains(shown) {
+                    path.append(written)
+                } else if shown == ":", !path.isEmpty {
+                    isSelector = true
+                } else {
+                    end(written)
                 }
-                result.append(characters[index])
-                index += 1
             }
             return Swift.String(result.dropLast())
         }
@@ -2054,7 +2070,8 @@
 
     extension Swift.String {
         fileprivate var trimmed: Swift.String {
-            Swift.String(self.drop { $0.isWhitespace }.reversed().drop { $0.isWhitespace }.reversed())
+            let rest = self.drop { $0.isWhitespace }
+            return Swift.String(rest.dropLast(rest.reversed().prefix { $0.isWhitespace }.count))
         }
     }
 
@@ -2082,7 +2099,7 @@
             "Int64": "Int64", "UInt64": "UInt64", "String": "String",
         ]
 
-        fileprivate mutating func sized(_ type: Swift.String, count: Swift.Int, depth: Swift.Int) -> Sized {
+        fileprivate mutating func sized(_ type: Swift.String, count: Swift.Int, depth: Level) -> Sized {
             let written = type.trimmed
             let normalized = Fleet.Counted.normalized(written)
             let key = "\(normalized)#\(count)"
@@ -2107,7 +2124,7 @@
             }
             switch base {
             case "Array", "ContiguousArray", "ArraySlice":
-                guard arguments.count == 1, let element = value(of: arguments[0], depth: depth + 1) else {
+                guard arguments.count == 1, let element = value(of: arguments[0], depth: depth.next) else {
                     return .cannot("its \(normalized) parameter has no sample value of its element type")
                 }
                 return .name(made(key, type: "\(base)<\(typeOf(element))>", expression: "Swift.\(base)(repeating: Self.\(element), count: \(count))", uses: [element]))
@@ -2119,11 +2136,8 @@
                 return .name(made(key, type: written, expression: "Swift.Set((0..<\(count)).map { \(make) })", uses: []))
 
             default:
-                guard arguments.count == 2, let make = Planner.distinct(arguments[0]) else {
+                guard arguments.count == 2, let make = Planner.distinct(arguments[0]), let item = value(of: arguments[1], depth: depth.next) else {
                     return .cannot("its \(normalized) parameter has no way to make \(count) distinct keys")
-                }
-                guard let item = value(of: arguments[1], depth: depth + 1) else {
-                    return .cannot("its \(normalized) parameter has no sample value of its value type")
                 }
                 return .name(
                     made(
@@ -2154,7 +2168,13 @@
     extension Lookup {
 
         static func suffixes(of name: Swift.String) -> [Swift.String] {
-            name.indices.filter { name[$0] == "." }.map { Swift.String(name[name.index(after: $0)...]) }
+            var found: [Swift.String] = []
+            var rest = name[...]
+            while let dot = rest.firstIndex(of: ".") {
+                rest = rest[dot...].dropFirst()
+                found.append(Swift.String(rest))
+            }
+            return found
         }
 
         static func endings(of names: Swift.Set<Swift.String>) -> [Swift.String: Swift.String?] {

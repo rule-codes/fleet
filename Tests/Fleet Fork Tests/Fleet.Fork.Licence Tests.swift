@@ -39,5 +39,14 @@
             #expect(Licence(text: " \n") == .absent)
             #expect(Licence(text: nil) == .absent)
         }
+
+        @Test func `a licence that adds to another is a question, and one beside a copyleft licence too`() {
+            let mit = "Permission is hereby granted, free of charge, to any person obtaining a copy. The above copyright notice and this permission notice"
+            #expect(Licence(text: "Mozilla Public License 1.1") == .custom("MPL"))
+            #expect(Licence(text: "Commons Clause License Condition. \(mit)") == .custom("a licence with the Commons Clause"))
+            #expect(Licence(text: "\(mit) GNU General Public License") == .custom("MIT beside GPL"))
+            #expect(Licence(text: "\(mit) CC0 1.0 Universal") == .qualifying("MIT, CC0"))
+            #expect(Licence.absent.refusal == "it has no licence, and a package without one is never forked (F1)")
+        }
     }
 #endif

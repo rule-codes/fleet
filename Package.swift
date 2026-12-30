@@ -424,6 +424,8 @@ let package = Package(
         .testTarget(
             name: "Fleet Compare Tests",
             dependencies: [
+                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
+                .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Compare"),
                 .target(name: "Fleet"),
             ]
@@ -1138,6 +1140,8 @@ let package = Package(
                 .product(name: "Package Manager Model", package: "package-manager", condition: .when(traits: ["Command"])),
                 .product(name: "Compiler", package: "compiler", condition: .when(traits: ["Command"])),
                 .product(name: "Compiler Symbol Graph", package: "compiler-symbol-graph", condition: .when(traits: ["Command"])),
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
+                .target(name: "Fleet Composition"),
                 .target(name: "Fleet Fork"),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Sweep"),

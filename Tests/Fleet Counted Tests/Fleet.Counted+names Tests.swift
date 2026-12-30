@@ -85,5 +85,24 @@
             #expect(plan.calls.contains { $0.declaration == "Buffer.Linear.filled(_:)" }, "\(plan.refusals.map(\.reason))")
             #expect(!written.contains { $0.contains("Buffer.Storage<") }, "\(written)")
         }
+
+        @Test
+        func `a declaration alone under its name may be recorded with its types too`() {
+            let declarations = Fleet.Counted.declarations(in: "extension Kit { public func pick(_ index: Int) -> Int { 0 } }")
+            let recorded: Swift.Set<Swift.String> = ["Kit.pick(_: Int)", "Kit.pick(_:)", "Kit.pick(_: UInt)"]
+            #expect(
+                Fleet.Counted.entries(recorded: recorded, in: declarations)
+                    == ["Kit.pick(_: Int)": "Kit.pick(_:)", "Kit.pick(_:)": "Kit.pick(_:)", "Kit.pick(_: UInt)": "Kit.pick(_: UInt)"]
+            )
+        }
+
+        @Test
+        func `a declaration with a clause may be recorded without it when it stands alone`() {
+            let declarations = Fleet.Counted.declarations(in: "extension Kit { public func pick<T>(_ index: T) where T: Hashable {} }")
+            #expect(
+                Fleet.Counted.entries(recorded: ["Kit.pick(_: T)", "Kit.pick(_: T) where T: Hashable"], in: declarations)
+                    == ["Kit.pick(_: T)": "Kit.pick(_:)", "Kit.pick(_: T) where T: Hashable": "Kit.pick(_:)"]
+            )
+        }
     }
 #endif

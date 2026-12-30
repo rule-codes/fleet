@@ -16,8 +16,10 @@
     extension Fleet.Fork.Eval.Measure {
         package var factor: Swift.Int {
             guard before != after else { return 1_000 }
-            let (product, overflow) = after.multipliedReportingOverflow(by: 1_000)
-            return overflow ? after / Swift.max(before, 1) * 1_000 : product / Swift.max(before, 1)
+            let (product, isOver) = after.multipliedReportingOverflow(by: 1_000)
+            guard isOver else { return product / Swift.max(before, 1) }
+            let (factor, isHuge) = (after / Swift.max(before, 1)).multipliedReportingOverflow(by: 1_000)
+            return isHuge ? .max : factor
         }
 
         package var said: Swift.String {

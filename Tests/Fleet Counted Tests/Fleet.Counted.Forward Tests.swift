@@ -281,5 +281,76 @@
             let forward = Self.forward(method)
             #expect(forward == nil, "\(Swift.String(describing: forward))")
         }
+
+        @Test
+        func `a method that forwards a value nothing makes is held to no call`() throws {
+            let source = Self.source.replacing("package let projectId: String", with: "package let projectId: Unknown")
+            let list = try #require(Self.plan(source).calls.first { $0.declaration == "Vault.Path.Project.Secrets.list(filter:size:)" })
+            #expect(list.forwarded == nil)
+        }
+
+        @Test
+        func `a method that calls a private one is read as the private one's call, with its own arguments`() {
+            let asked = "private func asked(_ a: Int, _ b: Int) async { await self.engine.run(b, a) }"
+            let sent = Self.forward("func drive(_ x: Int) async { await self.asked(x, 1) }; \(asked)")
+            #expect(sent?.receiver == "engine")
+            #expect(sent?.parts == [.stored("engine"), .text(".run("), .text("1"), .text(", "), .parameter(0, fallback: nil), .text(")")])
+        }
+
+        @Test
+        func `a method that calls a private one whose body cannot be read is held to the private one`() {
+            for body in ["await self.engine.run(speed)", "await self.engine.run(f())"] {
+                let forward = Self.forward("func drive(_ g: @escaping () -> Int) async { await self.asked(g) }; private func asked(_ f: @escaping () -> Int) async { \(body) }")
+                #expect(forward?.receiver == "asked")
+            }
+            #expect(Self.forward("func drive() async { await self.asked(speed) }; private func asked(_ a: Int) async { await self.engine.run(a) }") == nil)
+        }
+
+        @Test
+        func `a method that calls a function it was given takes one, also through a private method or in a closure`() {
+            let asked = "private func asked(_ a: Int) async { await self.engine.run(a) }"
+            let given = Self.forward("func drive(_ choose: @escaping () -> Int) async { await self.asked(choose()) }; \(asked)")
+            #expect(given?.takesFunction == true)
+            #expect(given?.parts.contains(.produced(0)) == true)
+            #expect(Self.forward("func drive() async { await self.asked(1) }; \(asked)")?.takesFunction == false)
+            for closure in ["{ a in a.run() }", "{ (_ a: Int) in a }", "{ $0 }"] {
+                let forward = Self.forward("func drive() async { await self.asked(\(closure)) }; \(asked)")
+                #expect(forward?.receiver == "engine")
+                #expect(forward?.takesFunction == true)
+            }
+            #expect(Self.forward("func drive() async { await self.asked({ a in b.run(a) }) }; \(asked)") == nil)
+        }
+
+        @Test
+        func `a choice whose initializer takes what cannot be read is held to none, nor is one made outside the fields`() throws {
+            #expect(Self.forward("func label() -> GraphQL.Choice<Shop.Item, String> { .init(language) }") == nil)
+            let elsewhere = Self.graph + "\nextension Shop.Path { public func label() -> GraphQL.Choice<Shop.Item, String> { .init(\"label\") } }"
+            #expect(try #require(Self.plan(elsewhere).calls.first { $0.declaration == "Shop.Path.label()" }).forwarded == nil)
+            let unknown =
+                Self.graph
+                + "\nextension GraphQL.Fields<Shop.Item> { public func open(_ choose: () -> Unknown = { x }) -> GraphQL.Choice<Shop.Item, String> { .init(\"open\", choose()) } }"
+            #expect(try #require(Self.plan(unknown).calls.first { $0.declaration == "GraphQL.Fields<Shop.Item>.open(_:)" }).forwarded == nil)
+        }
+
+        @Test
+        func `the suite allows one more allocation where a generic method takes a function`() throws {
+            let plan = Self.plan(Self.graph)
+            let text = Fleet.Counted.Suite(module: "Shop", imports: [], plan: plan).text
+            let on = try #require(plan.calls.first { $0.declaration == "GraphQL.Fields<Shop.Item>.on(_:_:)" })
+            #expect(on.test == "GraphQL.Fields<Shop.Item>.on(_:_:) makes no more allocations than the call it forwards to and one more")
+            #expect(text.contains("Self.record(\"\(on.test)\", within: { Benchmark.consume(\(try #require(on.forwarded))) }, allowing: 1) {"))
+        }
+
+        @Test
+        func `a choice uses the value of a defaulted function that its initializer takes`() throws {
+            let source =
+                Self.graph
+                + "\nextension GraphQL.Fields<Shop.Item> { public func open(_ choose: () -> Bool = { true }) -> GraphQL.Choice<Shop.Item, String> { .init(\"open\", choose()) } }"
+            let plan = Self.plan(source)
+            let open = try #require(plan.calls.first { $0.declaration == "GraphQL.Fields<Shop.Item>.open(_:)" })
+            let value = try #require(plan.values.first { $0.type == "Bool" }).name
+            #expect(open.forwarded == "Self.apart { GraphQL.Choice<Shop.Item, Swift.String>.init(\"open\", Self.\(value)) }")
+            #expect(open.uses.last == value)
+        }
     }
 #endif

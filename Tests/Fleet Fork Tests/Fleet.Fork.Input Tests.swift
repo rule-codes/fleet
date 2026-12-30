@@ -75,6 +75,7 @@
             #expect(theirs.refused(beside: ours, on: 0, isLast: true) == [Input.before])
             #expect(theirs.refused(beside: ours, on: 1, isLast: true) == [Input.before])
             #expect(theirs.refused(beside: ours, on: 2, isLast: true) == nil)
+            #expect(Self.answers(["0\tgives\tab\t"]).refused(beside: ours, on: 0, isLast: true) == nil)
         }
 
         @Test func `the README accepts a cause by its name, never an input without one`() {
@@ -116,6 +117,57 @@
             #expect(Input.traits(stated: "\n").isEmpty)
             let manifest = Input.Program.manifest(of: "/work/Box", named: "Box", products: ["Box"], traits: [])
             #expect(manifest.contains(#".package(path: "/work/Box", traits: [])"#))
+        }
+
+        static func gives(_ text: Swift.String) -> Input.Answer { .init(kind: .gives, text: text) }
+
+        static func refuses(_ message: Swift.String) -> Input.Answer { .init(kind: .refuses, message: message) }
+
+        @Test func `the difference that is told is the first that is more than another message, named by its operation`() {
+            let operations = ["read", "write", "close"]
+            let theirs = [Self.refuses("1"), Self.gives("a"), Self.gives("b")]
+            let ours = [Self.refuses("2"), Self.gives("c"), Self.gives("d")]
+            #expect(Input.Answer.told(theirs, ours, of: operations) == "write: the original gives a; the fork gives c")
+            #expect(Input.Answer.told([theirs[0]], [ours[0]], of: operations) == "read: the original refuses 1; the fork refuses 2")
+            #expect(Input.Answer.told(theirs, theirs, of: operations) == nil)
+            #expect(Input.Answer.told(theirs, ours, of: ["read"]) == "read: the original refuses 1; the fork refuses 2")
+        }
+
+        @Test func `an answer without a text is said by its kind, and a long one is cut`() {
+            #expect(Input.Answer(kind: .gives).said == "gives")
+            #expect(Input.Answer(kind: .refuses, text: "a", message: "b").said == "refuses a then b")
+            let long = Swift.String(repeating: "x", count: 241)
+            #expect(Input.Answer.cut(long) == Swift.String(repeating: "x", count: 240) + "…")
+            #expect(Input.Answer.cut(Swift.String(repeating: "x", count: 240)) == Swift.String(repeating: "x", count: 240))
+            let shown = Input.Answer.differing("ab", "ac")
+            #expect(shown == ("ab", "ac"))
+        }
+
+        @Test func `a line that is no answer is passed over, and an input without one has none`() {
+            let answers = Self.answers(["", "a\tgives\tab\t", "1\tgives\tab", "1\tother\tab\t", "2\tgives\tab\t"])
+            #expect(answers.cases == [2: [.init(kind: .gives, text: "ab")]])
+            #expect(answers.place(after: 9, of: 2) == (9, 0))
+            #expect(answers.whole(9, from: answers).isEmpty)
+            #expect(answers.whole(2, from: Answers()) == [.init(kind: .gives, text: "ab")])
+        }
+
+        @Test func `two sides with another number of answers differ by no named cause`() {
+            let theirs = Self.answers(["1\trefuses\tab\t1"])
+            #expect(theirs.refused(beside: Answers(), on: 1) == nil)
+            #expect(Answers().refused(beside: theirs, on: 1) == nil)
+            #expect(Answers().refused(beside: Answers(), on: 1) == [])
+        }
+
+        @Test func `after the largest number of an input there is no other`() {
+            let answers = Self.answers(["\(Swift.Int.max)\tgives\tab\t"])
+            #expect(answers.place(after: .max, of: 1) == (.max, 0))
+            #expect(answers.place(after: .max - 1, of: 0) == (.max, 0))
+        }
+
+        @Test func `a gap is named by its cause, else by its first input`() {
+            #expect(Input.Gap(cause: "a tab", numbers: [3], message: "").symbol == "a tab")
+            #expect(Input.Gap(cause: "", numbers: [3, 4], message: "").symbol == "input 3")
+            #expect(Input.Gap(cause: "", numbers: [], message: "").symbol == "input")
         }
     }
 #endif

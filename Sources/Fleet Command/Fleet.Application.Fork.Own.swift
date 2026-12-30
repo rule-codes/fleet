@@ -140,7 +140,7 @@
 
         static func layout(of checkout: Swift.String) throws(Fleet::Fleet.Error) -> Fleet::Fleet.Fork.Layout? {
             guard File(try Fleet.Application.Compose.path("\(checkout)/Package.swift")).stat.isFile else { return nil }
-            return try .init(of: File.Directory(try Fleet.Application.Compose.path(checkout)))
+            return .init(of: try Fleet::Fleet.Composition.Member(checkout: File.Directory(try Fleet.Application.Compose.path(checkout))))
         }
 
         private static func texts(

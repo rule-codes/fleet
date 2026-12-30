@@ -70,5 +70,33 @@
             #expect(apart.next == nil)
             #expect(apart.gaps(trap: "").isEmpty)
         }
+
+        @Test func `a test ends its process where it was the last left in a run that trapped`() {
+            var apart = Oracle.Apart(missing: .init(tests: ["ATests.New/t1()"]))
+            #expect(!apart.ends("ATests.New/t1()"))
+            apart.take(reports: [], trap: "trap")
+            #expect(apart.ends("ATests.New/t1()"))
+            #expect(!apart.ends("ATests.New/t2()"))
+            let before = apart
+            apart.take(reports: ["<testsuites/>"], trap: "trap")
+            #expect(apart == before)
+        }
+
+        @Test func `at most ten of the tests that are left are named`() {
+            func gaps(_ count: Swift.Int) -> [Swift.String] {
+                Oracle.Apart(missing: .init(tests: (1...count).map { "A/t\($0)()" }), runs: 0).gaps(trap: "").map(\.message)
+            }
+            let ten = (1...10).map { "A/t\($0)()" }.joined(separator: ", ")
+            #expect(gaps(10) == ["10 tests gave no result: \(ten)"])
+            #expect(gaps(11) == ["11 tests gave no result: \(ten), …"])
+        }
+
+        @Test func `a test that ended is counted on the side its module is of`() {
+            let report = #"<testsuites><testcase classname="ATests.New" name="a()"/><testcase classname="Own.New" name="b()"/></testsuites>"#
+            let ended = ["ATests.New", "Own.New", "Own.New"].map { Fleet.Sweep.XUnit.Failure(suite: $0, name: "c()", message: "") }
+            let count = Oracle.Count(reports: [report], ended: ended, upstream: ["ATests"])
+            #expect(count.upstream == 2)
+            #expect(count.own == 3)
+        }
     }
 #endif

@@ -210,5 +210,73 @@
             #expect(labels[suites[1]] == "Swift.Int in A_Tests")
             #expect(labels[other] == "Swift.Int in B_Tests")
         }
+
+        static let huge = "9223372036854775807"
+
+        @Test func `counts whose sum is larger than a number can be are no count`() {
+            #expect(Amounts(probe: "{\"cpu\":\(Self.huge)}\n{\"cpu\":1}") == nil)
+            #expect(Amounts(probe: "{\"cpu\":\(Self.huge)}")?.values == [.cpu: .max])
+            #expect(Amounts.instructions(valgrind: "==1== I refs: \(Self.huge)\n==2== I refs: 1\n==3== I refs: 1") == nil)
+            #expect(Amounts.nanoseconds(collections: "{\"tasks\":[{\"results\":{\"1\":[[\(Self.huge),0],[9223372036,\(Self.huge)],[2,5000000000]]}}]}") == 2_000_000_005)
+        }
+
+        @Test func `what a tool writes that holds no count gives none`() {
+            for text in ["no json", "[]", "{}", "{\"cpuTotal\":0}"] { #expect(Amounts(thresholds: text) == nil, "\(text)") }
+            for text in ["no json", "{}", "{\"tasks\":[{}]}", "{\"tasks\":[{\"results\":{\"1\":2,\"2\":[[1],[\"a\",1]]}}]}"] {
+                #expect(Amounts.nanoseconds(collections: text) == nil, "\(text)")
+            }
+            #expect(Amounts(probe: "{\"cpu\":0,\"wall\":-1}") == nil)
+            #expect(Amounts.instructions(valgrind: "==7== I refs: none\n==7== D refs: 9\nI refs: 9") == nil)
+        }
+
+        @Test func `the least of two runs holds the smaller of each count`() {
+            let least = Amounts([.cpu: 4, .wall: 9]).least(.init([.cpu: 5, .wall: 8, .allocations: 1]))
+            #expect(least.values == [.cpu: 4, .wall: 8, .allocations: 1])
+        }
+
+        @Test func `a difference larger than a number can be, and a run of no passes, are no count`() {
+            #expect(Amounts([.cpu: .max, .wall: 5]).less(.init([.cpu: -1, .wall: 2])).values == [.wall: 3])
+            #expect(Amounts([.cpu: 5]).less(.init([.cpu: 1]), over: 0).values.isEmpty)
+        }
+
+        @Test func `a count of nothing is a measure of allocations alone, and only where the run spent time`() {
+            #expect(Amounts([.allocations: 0, .cpu: 1]).measured(.allocations) == 0)
+            #expect(Amounts([.allocations: 0, .cpu: 0]).measured(.allocations) == nil)
+            #expect(Amounts([.instructions: 0, .cpu: 1]).measured(.instructions) == nil)
+        }
+
+        @Test func `a factor is found for the largest counts, and is the largest number where it would pass that`() {
+            #expect(Self.measure(from: .max / 2, to: .max).factor == 2_000)
+            #expect(Self.measure(from: 1, to: .max).factor == .max)
+            #expect(Self.measure(from: 4, to: 9_223_372_036_854_776).factor == 2_305_843_009_213_694_000)
+        }
+
+        @Test func `a bound far above what is reached leaves a measure as good as before`() {
+            let row = JSON.object([("suite", "a"), ("metric", "allocations"), ("platform", "linux"), ("load", "tests"), ("reached", .number(Swift.Int.max))])
+            let reached = Reached(comparison: .object([("measures", .array([row]))]), on: "linux", under: .tests)
+            #expect(reached.worse(in: [Self.measure(from: 1, to: 9)]).isEmpty)
+        }
+
+        @Test func `a measure is said with its unit and its factor, and a load with what it is`() {
+            #expect(Self.measure(from: 100, to: 205).said == "a: 205 allocations, 100 in the original (×2.05)")
+            #expect(Self.measure("b", .wall, from: 10, to: 15).said == "b: 15 ns of wall time, 10 in the original (×1.50)")
+            #expect(
+                Fleet.Fork.Eval.Load.allCases.map(\.said) == ["the original's own benchmarks", "the fork's own load", "the original's tests, a weak load"]
+            )
+        }
+
+        @Test(arguments: [
+            ("platforms: [.macOS(.init(\"13\"))]", "platforms: [.macOS(\"15.0\")]"), ("platforms: [.macOS(.v14", "platforms: [.macOS(.v14"),
+            ("platforms: [.macOS(.init(\"13\")", "platforms: [.macOS(.init(\"13\")"),
+        ])
+        func `a version written as a call is raised whole, and a manifest that is cut off stays as it is`(manifest: Swift.String, raised: Swift.String) {
+            #expect(Harness.raised(manifest) == raised)
+        }
+
+        @Test func `a line that names no suite is none, and a suite named twice has one label`() {
+            #expect(Listed.all(listed: ".start\nno dot\nA B.c()\nFile.swift\nA.B/c d\nA.B/c", runner: "R").map(\.name) == ["A.B"])
+            let suite = Listed(name: "A.B", library: .xctest, runner: "R")
+            #expect(Listed.labels([suite, suite]) == [suite: "A.B in R"])
+        }
     }
 #endif

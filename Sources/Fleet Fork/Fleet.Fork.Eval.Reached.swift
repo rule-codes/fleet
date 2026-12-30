@@ -27,8 +27,8 @@
         package func worse(in measures: [Fleet.Fork.Eval.Measure]) -> [(measure: Fleet.Fork.Eval.Measure, reached: Swift.Int)] {
             measures.compactMap { measure in
                 guard measure.metric.judged, let reached = factors[Self.key(measure.suite, measure.metric)] else { return nil }
-                let bound = reached / 1_000 * Fleet.Fork.Eval.noise + reached % 1_000 * Fleet.Fork.Eval.noise / 1_000
-                return measure.factor > bound ? (measure, reached) : nil
+                let bound = Swift.Double(reached) * Swift.Double(Fleet.Fork.Eval.noise) / 1_000
+                return Swift.Double(measure.factor) > bound ? (measure, reached) : nil
             }
         }
     }

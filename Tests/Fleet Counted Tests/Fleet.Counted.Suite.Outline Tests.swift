@@ -14,12 +14,6 @@
             #expect(!text.contains("throwTyped"))
         }
 
-        @Test func `a generic function keeps its parameters and what they require`() {
-            #expect(Fleet.Counted.Suite.Outline.text.contains("static func apart<Value>(_ make: () -> Value) -> Value { fatalError() }"))
-            let suite = "struct Allocations { static func both<A, B>(_ a: A, _ b: B) where A: Equatable, B == Int {} }"
-            #expect(Fleet.Counted.Suite.Outline.text(of: suite).contains("static func both<A, B>(_ a: A, _ b: B) where A: Equatable, B == Int { fatalError() }"))
-        }
-
         @Test func `the settings of a target become the compiler's arguments`() {
             let settings = [
                 ".enableUpcomingFeature(\"ExistentialAny\")", ".enableExperimentalFeature(\"Lifetimes\")", ".strictMemorySafety()",
@@ -42,6 +36,19 @@
             #expect(lines.contains("    typealias Amounts = (calls: Swift.UInt, bytes: Swift.UInt)"))
             #expect(!lines.contains { $0.contains("Counted_Count") || $0.contains("least") })
             #expect(lines.last == "}")
+        }
+
+        @Test func `a generic function keeps its parameters and what it asks of them`() {
+            let suite = "struct \(Fleet.Counted.Suite.name) { static func a<Value>(_ make: () -> Value) -> Value where Value: Equatable { make() }; static func b() {} }"
+            #expect(
+                Fleet.Counted.Suite.Outline.text(of: suite) == """
+                    struct \(Fleet.Counted.Suite.name) {
+                        static func a<Value>(_ make: () -> Value) -> Value where Value: Equatable { fatalError() }
+                        static func b() { fatalError() }
+                    }
+
+                    """
+            )
         }
     }
 #endif

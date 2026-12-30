@@ -39,21 +39,21 @@
             return found
         }
 
-        private mutating func surface(_ node: Closure.Upstream) -> Closure.Surface {
+        private mutating func surface(_ node: Closure.Upstream, of package: Closure.Package) -> Closure.Surface {
             if let known = surfaces[node] { return known }
-            let found = Closure.Surface(read(node)?.library ?? [:])
+            let found = Closure.Surface(package.library)
             surfaces[node] = found
             return found
         }
 
-        private mutating func published(_ node: Closure.Upstream) -> Swift.Set<Swift.String> {
+        private mutating func published(_ node: Closure.Upstream, of package: Closure.Package) -> Swift.Set<Swift.String> {
             if let known = names[node] { return known }
-            let surface = surface(node)
+            let surface = surface(node, of: package)
             names[node] = surface.published
             var found = surface.published
-            for edge in Closure.edges(in: read(node)?.manifest ?? "") {
-                guard let package = read(edge.upstream), !package.modules.isDisjoint(with: surface.exported) else { continue }
-                found.formUnion(published(edge.upstream))
+            for edge in Closure.edges(in: package.manifest) {
+                guard let other = read(edge.upstream), !other.modules.isDisjoint(with: surface.exported) else { continue }
+                found.formUnion(published(edge.upstream, of: other))
             }
             names[node] = found
             return found
@@ -62,20 +62,22 @@
         private mutating func related(_ node: Closure.Upstream) -> [(upstream: Closure.Upstream, use: Closure.Use)] {
             if let known = relations[node] { return known }
             var found: [(upstream: Closure.Upstream, use: Closure.Use)] = []
-            for edge in Closure.edges(in: read(node)?.manifest ?? "") where edge.upstream != node {
-                found.append((edge.upstream, use(of: edge, in: node)))
+            if let package = read(node) {
+                for edge in Closure.edges(in: package.manifest) where edge.upstream != node {
+                    found.append((edge.upstream, use(of: edge, in: node, package)))
+                }
             }
             relations[node] = found
             return found
         }
 
-        private mutating func use(of edge: Closure.Edge, in node: Closure.Upstream) -> Closure.Use {
+        private mutating func use(of edge: Closure.Edge, in node: Closure.Upstream, _ user: Closure.Package) -> Closure.Use {
             let other: Closure.Use = edge.need == .library ? .inner(to: node) : .tests(of: node)
             guard let package = read(edge.upstream) else {
                 return edge.need == .library ? .noticed(in: node, sign: "links it") : other
             }
-            let surface = surface(node)
-            if let sign = surface.sign(of: package.modules, names: published(edge.upstream)) {
+            let surface = surface(node, of: user)
+            if let sign = surface.sign(of: package.modules, names: published(edge.upstream, of: package)) {
                 return .noticed(in: node, sign: sign)
             }
             let imported = surface.files.contains { !package.modules.isDisjoint(with: $0.imports.keys) }
@@ -132,18 +134,19 @@
                     record(upstream, use)
                 }
                 noticed.removeAll { !brought.contains($0.upstream) }
-                guard let (index, fork) = clash(in: kept.map(\.upstream), with: taken) else { break }
-                let (upstream, use) = kept.remove(at: index)
+                guard let (upstream, fork) = clash(in: kept.map(\.upstream), with: taken), let use = kept.first(where: { $0.upstream == upstream })?.use
+                else { break }
+                kept.removeAll { $0.upstream == upstream }
                 taken.formUnion(settle(upstream))
                 taken.insert(upstream)
                 if case .noticed(let user, let sign) = use { record(upstream, .bringing(fork, in: user, sign: sign)) }
             }
             for (upstream, use) in kept { record(upstream, use) }
             for (upstream, _) in noticed {
-                guard let by = kept.first(where: { originals($0.upstream).contains(upstream) })?.upstream else { continue }
-                record(upstream, .brought(by: by, in: node))
+                if let by = kept.first(where: { originals($0.upstream).contains(upstream) })?.upstream { record(upstream, .brought(by: by, in: node)) }
             }
-            forks[node] = taken
+            let settled = taken
+            forks[node] = settled
             taken.insert(node)
             for upstream in tests where Closure.reason(upstream) == nil && fork(upstream) != nil {
                 taken.formUnion(settle(upstream))
@@ -151,23 +154,23 @@
                 record(upstream, .tests(of: node))
             }
             tests.removeAll { taken.contains($0) }
-            while let (index, brought) = clash(in: tests, with: taken) {
-                let upstream = tests.remove(at: index)
+            while let (upstream, brought) = clash(in: tests, with: taken) {
+                tests.removeAll { $0 == upstream }
                 taken.formUnion(settle(upstream))
                 taken.insert(upstream)
                 record(upstream, .tested(by: node, bringing: brought))
             }
             for upstream in tests { record(upstream, .tests(of: node)) }
-            return forks[node] ?? []
+            return settled
         }
 
         private mutating func clash(
             in tests: [Closure.Upstream],
             with taken: Swift.Set<Closure.Upstream>
-        ) -> (index: Swift.Int, brought: Closure.Upstream)? {
-            for (index, upstream) in tests.enumerated() where Closure.reason(upstream) == nil {
+        ) -> (upstream: Closure.Upstream, brought: Closure.Upstream)? {
+            for upstream in tests where Closure.reason(upstream) == nil {
                 let met = originals(upstream).intersection(taken)
-                if let brought = met.min(by: { $0.repository.description < $1.repository.description }) { return (index, brought) }
+                if let brought = met.min(by: { $0.repository.description < $1.repository.description }) { return (upstream, brought) }
             }
             return nil
         }

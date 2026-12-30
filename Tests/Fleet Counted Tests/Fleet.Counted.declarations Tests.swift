@@ -301,5 +301,18 @@
                 """
             #expect(Fleet.Counted.declarations(in: source).map(\.isIsolable) == [true, false, false, true, false])
         }
+
+        @Test
+        func `a property that is observed is stored, one with a getter is not`() {
+            let source = """
+                @Memberwise
+                public struct Box {
+                    public var a: Int { didSet {} }
+                    public var b: Int { willSet {} }
+                    public var c: Int { get { 0 } }
+                }
+                """
+            #expect(Fleet.Counted.declarations(in: source).first?.spelled == "Box.init(a:b:)")
+        }
     }
 #endif

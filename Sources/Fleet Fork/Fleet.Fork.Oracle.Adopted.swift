@@ -38,8 +38,9 @@
             var arguments = ["name: \(Fleet.Composition.literal(Swift.String(target["name"])))", "dependencies: [\(dependencies.joined(separator: ", "))]"]
             if let path = Swift.String(target["path"] as JSON?) { arguments.append("path: \(Fleet.Composition.literal(path))") }
             for key in ["exclude", "sources"] {
-                guard let values = target[key].array else { continue }
-                arguments.append("\(key): [\(values.map { Fleet.Composition.literal(Swift.String($0)) }.joined(separator: ", "))]")
+                if let values = target[key].array {
+                    arguments.append("\(key): [\(values.map { Fleet.Composition.literal(Swift.String($0)) }.joined(separator: ", "))]")
+                }
             }
             let resources = (target["resources"].array ?? []).compactMap { resource in
                 resource["rule"].object?.first.map { ".\($0.key)(\(Fleet.Composition.literal(Swift.String(resource["path"]))))" }

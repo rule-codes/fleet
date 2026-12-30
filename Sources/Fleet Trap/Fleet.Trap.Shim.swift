@@ -7,17 +7,42 @@
 
     extension Fleet.Trap.Shim {
         package static func total(in headers: [(name: Swift.String, text: Swift.String)]) -> Swift.Set<Swift.String> {
+            let own = Swift.Set(headers.flatMap { owned($0.text) })
             var functions: [Swift.String: Swift.Bool] = [:]
             for header in headers {
+                let isLent = header.text.split(whereSeparator: \.isNewline).contains { $0.filter { !$0.isWhitespace } == "#include<math.h>" }
+                let known = isLent ? library.subtracting(own) : []
                 for line in header.text.split(whereSeparator: \.isNewline) where line.contains("(") && !line.contains("#") {
                     guard let name = named(line) else { continue }
-                    functions["c:\(header.name)@F@\(name)", default: true] = functions["c:\(header.name)@F@\(name)", default: true] && hands(line)
+                    functions["c:\(header.name)@F@\(name)", default: true] = functions["c:\(header.name)@F@\(name)", default: true] && hands(line, known)
                 }
             }
             return .init(functions.filter(\.value).map(\.key))
         }
 
         private static var numbers: Swift.Set<Swift.Substring> { ["float", "double"] }
+
+        private static var results: Swift.Set<Swift.Substring> { numbers.union(["int", "long"]) }
+
+        private static var library: Swift.Set<Swift.String> {
+            let functions = builtins.subtracting(["exp10"]).union(["lgamma", "lrint", "llrint", "lround", "llround", "nextafter", "nexttoward"])
+            let questions = [
+                "isfinite", "isinf", "isnan", "isnormal", "signbit", "isgreater", "isgreaterequal", "isless", "islessequal", "islessgreater", "isunordered",
+            ]
+            return .init(functions.flatMap { name in ["", "f", "l"].map { name + $0 } } + questions)
+        }
+
+        private static func owned(_ text: Swift.String) -> [Swift.String] {
+            text.split(whereSeparator: \.isNewline).compactMap { line in
+                if line.contains("#") {
+                    let words = words(line)
+                    return words.first == "define" ? words.dropFirst().first.map(Swift.String.init) : nil
+                }
+                let head = line.prefix { $0 != "(" }
+                let declared = words(head)
+                return line.contains("(") && !head.contains("=") && declared.count > 1 && !declared.contains("return") ? declared.last.map(Swift.String.init) : nil
+            }
+        }
 
         private static var builtins: Swift.Set<Swift.Substring> {
             [
@@ -35,19 +60,21 @@
             words(line.prefix { $0 != "(" }).last.map(Swift.String.init)
         }
 
-        private static func hands(_ line: Swift.Substring) -> Swift.Bool {
+        private static func hands(_ line: Swift.Substring, _ library: Swift.Set<Swift.String>) -> Swift.Bool {
             let written = line.filter { !$0.isWhitespace }
             let head = line.prefix { $0 != "(" }
             let inside = line.dropFirst(head.count).dropFirst().prefix { $0 != ")" }
             let between = line.dropFirst(head.count).dropFirst().dropFirst(inside.count).prefix { $0 != "{" }
             let taken = inside.split(separator: ",").map(words)
-            guard !(head + inside).contains(where: { ")*{".contains($0) }), !between.contains("*"), words(head).dropLast().last.map(numbers.contains) == true,
+            guard !(head + inside).contains(where: { ")*{".contains($0) }), !between.contains("*"), let result = words(head).dropLast().last, results.contains(result),
                 taken.allSatisfy({ ($0.count == 2 || $0.count == 3 && $0.first == "long") && $0.dropLast().last.map(numbers.contains) == true })
             else { return false }
             let given = taken.compactMap(\.last).joined(separator: ",")
-            return builtins.contains { builtin in
-                ["", "f", "l"].contains { written.hasSuffix("{return__builtin_\(builtin)\($0)(\(given));}") }
-            }
+            if library.contains(where: { written.hasSuffix("{return\($0)(\(given));}") }) { return true }
+            return numbers.contains(result)
+                && builtins.contains { builtin in
+                    ["", "f", "l"].contains { written.hasSuffix("{return__builtin_\(builtin)\($0)(\(given));}") }
+                }
         }
     }
 #endif

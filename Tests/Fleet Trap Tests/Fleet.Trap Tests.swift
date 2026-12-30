@@ -1873,6 +1873,50 @@
             #expect(Fleet.Trap.Shim.total(in: [("a.h", header)]) == ["c:a.h@F@a_exp", "c:a.h@F@a_atan2f", "c:a.h@F@a_logl"])
         }
 
+        @Test func `a C function whose one line hands numbers on to a function of math takes every value, and one of characters does not`() {
+            let header = """
+                #if defined(_WIN32)
+                    # include <math.h>
+                #else
+                    #include <math.h>
+                #endif
+                #include <ctype.h>
+                static inline double a_acosh(double x) { return acosh(x); }
+                static inline float a_powf(float x, float y) { return powf(x, y); }
+                static inline long a_lround(double x) { return lround(x); }
+                static inline long long a_llrintf(float x) { return llrintf(x); }
+                static inline int a_isnan(double x) { return isnan(x); }
+                static inline int a_isalpha(int c) { return isalpha(c); }
+                static inline int a_letter(double c) { return isalpha(c); }
+                static inline double a_nan(const char *tag) { return nan(tag); }
+                static inline double a_swap(double x, double y) { return pow(y, x); }
+                static inline double a_sum(double x) { return 1 + exp(x); }
+                static inline double a_other(double x) { return expo(x); }
+                static inline void a_drop(double x) { return exp(x); }
+                static inline int a_count(double x) { return __builtin_exp(x); }
+                """
+            #expect(
+                Fleet.Trap.Shim.total(in: [("a.h", header)]) == [
+                    "c:a.h@F@a_acosh", "c:a.h@F@a_powf", "c:a.h@F@a_lround", "c:a.h@F@a_llrintf", "c:a.h@F@a_isnan",
+                ]
+            )
+        }
+
+        @Test func `a function of math is known only where its header comes in and no header here gives the name another meaning`() {
+            let line = "static inline double a_exp(double x) { return exp(x); }"
+            func total(_ headers: Swift.String...) -> Swift.Set<Swift.String> {
+                Fleet.Trap.Shim.total(in: headers.enumerated().map { ("\($0.offset).h", $0.element) })
+            }
+            #expect(total("#include <math.h>\n\(line)") == ["c:0.h@F@a_exp"])
+            #expect(total(line).isEmpty)
+            #expect(total("#include \"math.h\"\n\(line)").isEmpty)
+            #expect(total("#include <math.h>\n\(line)", "double exp(double x);").isEmpty)
+            #expect(total("#include <math.h>\n#define exp(x) other(x)\n\(line)").isEmpty)
+            #expect(total("#include <math.h>\n#define EXP 1\n\(line)") == ["c:0.h@F@a_exp"])
+            #expect(total("#include <math.h>\ndouble b(double x) {\n    return exp(x);\n}\n\(line)") == ["c:0.h@F@a_exp"])
+            #expect(total("#include <math.h>\nvoid c(double x) {\n    x = exp(x);\n    exp(x);\n}\n\(line)") == ["c:0.h@F@a_exp"])
+        }
+
         @Test func `a count is no place where it cannot be negative, and is one where it can`() throws {
             let split = try Self.split(
                 """

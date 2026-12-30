@@ -4,7 +4,7 @@
     extension Fleet.Trap.Reading {
         func reaches(_ node: Fleet.Trap.Node, _ truth: Swift.Bool, _ facts: Fleet.Trap.Facts) -> Swift.Set<Swift.String>? {
             let bare = Self.bare(node)
-            if bare.kind == "autoclosure_expr", let body = bare["single_expr_body"] ?? bare["body"] { return reaches(body, truth, facts) }
+            if bare.kind == "autoclosure_expr", let body = bare["single_expr_body"] { return reaches(body, truth, facts) }
             if bare.type == "$sSbD", let open = open(bare, facts) { return open }
             if truth, let roots = overflowing(bare, facts) { return roots }
             if bare.kind == "member_ref_expr", let reference = bare.reference, reference.name == "isEmpty", let base = bare["base"] {
@@ -12,7 +12,7 @@
             }
             guard let callee = Self.callee(bare)?.reference else { return nil }
             let arguments = Self.arguments(bare)
-            if let range = Self.ranged(bare), Self.arguments(range).allSatisfy(Self.constant) { return open(arguments[0], facts) }
+            if let range = Self.ranged(bare), Self.arguments(range).allSatisfy(Self.constant), let value = arguments.first { return open(value, facts) }
             if callee.name == "!", arguments.count == 1 { return reaches(arguments[0], !truth, facts) }
             if arguments.count == 2, callee.name == "&&" || callee.name == "||" {
                 let first = reaches(arguments[0], truth, facts)
@@ -57,7 +57,8 @@
             _ truth: Swift.Bool,
             _ facts: Fleet.Trap.Facts
         ) -> Swift.Set<Swift.String>? {
-            var relation = truth ? sign : Self.negated[sign] ?? sign
+            var relation = sign
+            if !truth, let opposite = Self.negated[sign] { relation = opposite }
             var left = left
             var right = right
             for (value, other) in [(left, right), (right, left)] where Self.bare(other).kind == "nil_literal_expr" { return open(value, facts) }
@@ -76,7 +77,7 @@
             let first = reach(left, facts)
             let second = reach(right, facts)
             func apart(_ low: Swift.Int128, _ high: Swift.Int128) -> Swift.Bool { relation == "<" ? low < high : low <= high }
-            let separate = first.flatMap { one in second.map { one.roots.isDisjoint(with: $0.roots) } } ?? false
+            let separate = first.flatMap { one in second.map { one.roots.isDisjoint(with: $0.roots) } } == true
             let both = (first?.roots ?? []).union(second?.roots ?? [])
             switch relation {
             case "<", "<=":
@@ -96,7 +97,7 @@
                 if shared { return nil }
                 if let first, let second, first.exact, second.exact { return first.low == second.low ? nil : both }
                 return [first, second].compactMap { $0 }.first { reach in
-                    reach.low.flatMap { low in reach.high.map { low < $0 } } ?? false
+                    reach.low.flatMap { low in reach.high.map { low < $0 } } == true
                 }?.roots
             }
         }
@@ -107,7 +108,7 @@
 
         func narrow(_ node: Fleet.Trap.Node, _ truth: Swift.Bool?, _ facts: inout Fleet.Trap.Facts) {
             let bare = Self.bare(node)
-            if bare.kind == "autoclosure_expr", let body = bare["single_expr_body"] ?? bare["body"] { return narrow(body, truth, &facts) }
+            if bare.kind == "autoclosure_expr", let body = bare["single_expr_body"] { return narrow(body, truth, &facts) }
             guard let truth, let sign = Self.callee(bare)?.reference?.name else { return test(bare, &facts) }
             let arguments = Self.arguments(bare)
             if sign == "!", arguments.count == 1 { return narrow(arguments[0], !truth, &facts) }
@@ -154,7 +155,7 @@
         func outside(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Set<Swift.String>? {
             let bare = Self.bare(node)
             if let reach = reach(bare, facts) {
-                return (reach.low ?? 0) < 0 || (reach.high ?? 0) > Fleet.Trap.Interval.bound ? reach.roots : nil
+                return reach.low.map { $0 < 0 } == true || reach.high.map { $0 > Fleet.Trap.Interval.bound } == true ? reach.roots : nil
             }
             if let sign = Self.callee(bare)?.reference, Fleet.Trap.Standard.declares(sign.usr), sign.name == "..<" || sign.name == "..." {
                 for bound in Self.arguments(bare) {

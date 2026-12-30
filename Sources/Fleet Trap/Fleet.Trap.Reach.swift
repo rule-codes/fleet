@@ -27,7 +27,7 @@
         }
 
         func leaves(_ type: Fleet.Trap.Interval) -> Swift.Bool {
-            (low.map { $0 < type.low } ?? false) || (high.map { $0 > type.high } ?? false)
+            low.map { $0 < type.low } == true || high.map { $0 > type.high } == true
         }
 
         func holds(_ value: Swift.Int128) -> Swift.Bool {

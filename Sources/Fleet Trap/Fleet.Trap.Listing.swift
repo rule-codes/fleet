@@ -35,11 +35,11 @@
             let record = Record(gathering, texts: texts, reasons: reasons, exposed: exposed)
             let safe = record.sites { $0.claim == .safe }
             let written = record.reasons.filter { gathering.bodies[$0.key.body].own }
-            var needless: Swift.Set<Fleet.Trap.Site> = []
+            var needless: [Fleet.Trap.Site: Fleet.Reason] = [:]
             var lists: [List: [Fleet.Trap]] = [:]
             var seen: Swift.Set<Swift.String> = []
             func list(_ cleared: [Swift.Int: Swift.Set<Fleet.Trap.Spot>], _ holds: (Fleet.Trap.Site) -> Swift.Bool) {
-                let recorded = Swift.Set(written.filter { $0.value.claim == .precondition && !needless.contains($0.key) }.map(\.key.body))
+                let recorded = Swift.Set(written.filter { $0.value.claim == .precondition && needless[$0.key] == nil }.map(\.key.body))
                 var scan = Scan(gathering.without(cleared), recorded: recorded)
                 for (number, body) in gathering.bodies.enumerated() where body.own {
                     guard let text = texts[.init(package: body.package, path: body.file)] else { continue }
@@ -75,19 +75,25 @@
                     }
                 }
             }
-            func left() -> Swift.Set<Fleet.Trap.Site> {
+            func left() -> [Fleet.Trap.Site: Fleet.Reason] {
                 let used = Swift.Set(((lists[.harmless] ?? []) + (lists[.stated] ?? [])).map(\.place))
-                return .init(written.filter { !used.contains($0.value.place) }.keys)
+                return written.filter { !used.contains($0.value.place) && needless[$0.key] == nil }
             }
             while true {
                 (lists, seen) = ([:], [])
                 list(safe) { _ in true }
                 let unused = left()
-                if !unused.subtracting(needless).isEmpty { list(record.apart(from: unused, safe)) { unused.contains($0) } }
-                let more = left().subtracting(needless)
-                needless.formUnion(more)
-                if !more.contains(where: { written[$0]?.claim == .precondition }) { break }
+                if !unused.isEmpty {
+                    let apart = Swift.Set(unused.keys).union(needless.keys)
+                    list(record.apart(from: apart, safe)) { apart.contains($0) }
+                }
+                let more = left()
+                for (site, reason) in more { needless[site] = reason }
+                if !more.values.contains(where: { $0.claim == .precondition }) { break }
             }
+            var faults: [Fleet.Reason.Place: Fleet.Reason.Fault] = [:]
+            for reason in needless.values { faults[reason.place] = .needless }
+            for place in record.shares { faults[place] = .shared }
             func sorted(_ list: List) -> [Fleet.Trap] {
                 (lists[list] ?? []).sorted { ($0.file.description, $0.line, $0.column, $0.kind.rawValue) < ($1.file.description, $1.line, $1.column, $1.kind.rawValue) }
             }
@@ -96,7 +102,7 @@
                 undecided: sorted(.undecided),
                 stated: sorted(.stated),
                 harmless: sorted(.harmless),
-                faults: record.shares.reduce(into: Swift.Dictionary(needless.compactMap { written[$0]?.place }.map { ($0, .needless) }) { first, _ in first }) { $0[$1] = .shared },
+                faults: faults,
                 below: record.reasons.keys.count { !gathering.bodies[$0.body].own }
             )
         }

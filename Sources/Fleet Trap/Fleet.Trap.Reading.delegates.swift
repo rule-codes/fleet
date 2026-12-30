@@ -4,7 +4,7 @@
     extension Fleet.Trap.Reading {
         mutating func store(_ target: Fleet.Trap.Node, _ range: Fleet.Trap.Interval?) {
             guard let usr = Self.bare(target).reference?.usr, index.floors.contains(usr) else { return }
-            if (range?.low ?? -1) < 0 { broken.insert(usr) }
+            if range.map({ $0.low >= 0 }) != true { broken.insert(usr) }
         }
 
         mutating func check(_ facts: Fleet.Trap.Facts) {
@@ -43,18 +43,17 @@
 
                 case "binary_expr":
                     if let sign = Self.callee(node)?.reference, sign.name.count == 2, sign.name.hasSuffix("="), Fleet.Trap.Standard.declares(sign.usr),
-                        Fleet.Trap.Standard.arithmetic.contains(sign.name)
+                        Fleet.Trap.Standard.arithmetic.contains(sign.name), let target = Self.arguments(node).first, let step = Self.arguments(node).last
                     {
-                        let arguments = Self.arguments(node)
-                        written(arguments[0], checked: true, inner: inner)
-                        visit(arguments[1], inner)
+                        written(target, checked: true, inner: inner)
+                        visit(step, inner)
                         return
                     }
 
                 case "inout_expr": node["sub_expr"].map { written($0, checked: false, inner: inner) }
 
                 default:
-                    if node.kind.hasPrefix("keypath") || node.kind.hasPrefix("key_path") {
+                    if node.kind.hasPrefix("keypath") {
                         for usr in Self.usrs(node) {
                             broken.insert(usr)
                             broken.formUnion(index.caps.filter { $0.low == usr || $0.high == usr }.map(\.name))
@@ -99,17 +98,14 @@
                 return given.compactMap { key == $0.key ? $0.name : key.hasPrefix("\($0.key).") ? "\($0.name)\(key.dropFirst($0.key.count))" : nil }
             }
             for relation in facts.relations(where: { !$0.contains("()") }) {
-                switch relation {
-                case .below(let low, let high):
+                if case .below(let low, let high) = relation {
                     for low in named(low) { for high in named(high) { entry.relations.insert(.below(low, high)) } }
-
-                case .most(let low, let high):
-                    for low in named(low) { for high in named(high) { entry.relations.insert(.most(low, high)) } }
-
-                case .from(let key, let bound): for key in named(key) { entry.relations.insert(.from(key, bound)) }
-                case .upTo(let key, let bound): for key in named(key) { entry.relations.insert(.upTo(key, bound)) }
-                case .apart: continue
                 }
+                if case .most(let low, let high) = relation {
+                    for low in named(low) { for high in named(high) { entry.relations.insert(.most(low, high)) } }
+                }
+                if case .from(let key, let bound) = relation { for key in named(key) { entry.relations.insert(.from(key, bound)) } }
+                if case .upTo(let key, let bound) = relation { for key in named(key) { entry.relations.insert(.upTo(key, bound)) } }
             }
             return entry
         }

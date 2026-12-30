@@ -43,9 +43,9 @@
             let given = Fleet.Trap.Index.parameters(closure)
             let writes = written(closure)
             if Self.counting(name, receiver), given.count == 2 {
-                lent[given[1]] = .init(kind: .count(of: given[0]), writes: writes[given[1]] ?? 0)
+                lent[given[1]] = .init(kind: .count(of: given[0]), writes: writes[given[1], default: 0])
             } else if Self.lending(name, receiver), given.count == 1 {
-                lent[given[0]] = .init(kind: .buffer, writes: writes[given[0]] ?? 0)
+                lent[given[0]] = .init(kind: .buffer, writes: writes[given[0], default: 0])
             }
         }
 
@@ -61,7 +61,7 @@
         private func loosened(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Bool {
             let bare = Self.bare(node)
             guard bare.kind == "declref_expr", let name = bare.reference?.name else { return false }
-            return loose.contains(name) || facts.made[name].map { loosened($0, facts) } ?? false
+            return loose.contains(name) || facts.made[name].map { loosened($0, facts) } == true
         }
 
         mutating func pass(on node: Fleet.Trap.Node, _ function: Fleet.Trap.Node?, _ arguments: [Fleet.Trap.Node], _ facts: Fleet.Trap.Facts) {

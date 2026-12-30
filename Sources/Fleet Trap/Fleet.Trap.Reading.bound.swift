@@ -48,7 +48,7 @@
             for (name, up) in rising where !other.contains(name) {
                 guard let known = facts.ranges[name] else { continue }
                 let bound = Fleet.Trap.Interval.bound
-                counters[name] = up ? .init(known.low, Fleet.Trap.Interval.sum(known.high, bound)) : .init(Fleet.Trap.Interval.sum(known.low, -bound), known.high)
+                counters[name] = up ? .init(known.low, Fleet.Trap.Interval.sum(known.high, bound)) : .init(Fleet.Trap.Interval.sum(known.low, Fleet.Trap.Interval.opposite(bound)), known.high)
             }
             facts.forget(changes)
             facts.fresh = facts.fresh.filter { !names($0, in: node) }
@@ -68,7 +68,7 @@
             guard node.kind == "brace_stmt" else {
                 return ["return_stmt", "throw_stmt", "break_stmt", "continue_stmt", "fail_stmt"].contains(node.kind) || node.type == "$ss5NeverOD"
             }
-            return node.all("elements").last.map(leaves) ?? false
+            return node.all("elements").last.map(leaves) == true
         }
 
         private mutating func condition(_ node: Fleet.Trap.Node, _ facts: inout Fleet.Trap.Facts) {
@@ -144,9 +144,9 @@
             guard ["firstIndex", "lastIndex"].contains(sign) else { return }
             facts.set(name, below: end)
             let searched = Self.bare(base)
-            let whole = searched.kind == "subscript_expr" ? searched["base"].map(Self.bare) ?? searched : searched
-            if whole.type.hasPrefix("$sSa") || whole.type.hasPrefix("$ss10ArraySliceV") { facts.ranges[name] = .count }
-            if whole.type.hasPrefix("$sSa") {
+            let whole = (searched.kind == "subscript_expr" ? searched["base"] : searched).map(Self.bare)
+            if whole?.type.hasPrefix("$sSa") == true || whole?.type.hasPrefix("$ss10ArraySliceV") == true { facts.ranges[name] = .count }
+            if whole?.type.hasPrefix("$sSa") == true {
                 facts.set(name, below: "\(collection).count")
             }
             if searched.kind == "subscript_expr", let range = Self.arguments(searched).first.map(Self.bare), range.kind == "postfix_unary_expr",
@@ -175,8 +175,8 @@
             let otherwise = node["else_stmt"]
             if let then { value(then, &taken) }
             if let otherwise { value(otherwise, &other) }
-            let thenLeaves = then.map(leaves) ?? false
-            let elseLeaves = otherwise.map(leaves) ?? false
+            let thenLeaves = then.map(leaves) == true
+            let elseLeaves = otherwise.map(leaves) == true
             if thenLeaves, !elseLeaves {
                 other.unless = facts.unless
                 facts = other
@@ -259,7 +259,7 @@
             func visit(_ node: Fleet.Trap.Node) {
                 if node.kind == "assign_expr" || node.kind == "inout_expr", let target = node["dest"] ?? node["sub_expr"] {
                     let bare = Self.bare(target)
-                    if bare.kind == "declref_expr", let name = bare.reference?.name { count[name, default: 0] += 1 }
+                    if bare.kind == "declref_expr", let name = bare.reference?.name { count[name, default: 0] &+= 1 }
                 }
                 for child in node.children { visit(child) }
             }
@@ -286,10 +286,10 @@
                 let bare = Self.bare(node)
                 return Self.callee(bare)?.reference?.name == "index" && Self.labels(bare) == ["after"] && written(Self.arguments(bare).first)
             }
-            if node.kind == "call_expr", Self.callee(node)?.reference?.name == "formIndex", Self.labels(node) == ["after"], written(Self.arguments(node)[0]["sub_expr"]) {
+            if node.kind == "call_expr", Self.callee(node)?.reference?.name == "formIndex", Self.labels(node) == ["after"], written(Self.arguments(node).first?["sub_expr"]) {
                 return true
             }
-            if node.kind == "assign_expr", written(node["dest"]) { return node["src"].map(step) ?? false }
+            if node.kind == "assign_expr", written(node["dest"]) { return node["src"].map(step) == true }
             if node.kind == "inout_expr", written(node["sub_expr"]) { return false }
             return node.children.allSatisfy { rises(name, in: $0) }
         }
@@ -338,9 +338,7 @@
             {
                 inside.forget([name])
                 inside.ranges[name] = .count
-                var receiver = bare["fn"]
-                while let applied = receiver, Self.arguments(applied).isEmpty { receiver = applied["fn"] }
-                if let base = receiver.flatMap({ Self.arguments($0).first }), base.type.hasPrefix("$sSa"),
+                if let base = Self.receiver(bare), base.type.hasPrefix("$sSa"),
                     let collection = key(base, inside)
                 {
                     inside.set(name, below: "\(collection).count")
@@ -386,12 +384,12 @@
                     inside.ranges[subject] = literal
                 }
                 for label in labels {
-                    if let filter = label["guard_expr"] {
-                        value(filter, &inside)
-                        learn(filter, true, &inside)
-                        narrow(filter, labels.count == 1 ? true : nil, &inside)
-                        inside.path = nil
-                    }
+                    guard let filter = label["where_expr"] else { continue }
+                    var tried = inside
+                    value(filter, &tried)
+                    if labels.count == 1 { learn(filter, true, &inside) }
+                    narrow(filter, labels.count == 1 ? true : nil, &inside)
+                    inside.path = nil
                 }
                 if let body = item["body"] { value(body, &inside) }
             }
@@ -444,8 +442,8 @@
                 }
                 let known = initial.map { bounds(of: $0, facts) }
                 let start = initial.flatMap { preceding($0, facts)?.start }
-                let edge = initial.map(Self.bare).flatMap { $0.kind == "member_ref_expr" ? $0.reference?.name : nil }.map { $0 == "startIndex" || $0 == "endIndex" } ?? false
-                let soon = initial.map { self.soon($0, facts) } ?? false
+                let edge = initial.map(Self.bare).flatMap { $0.kind == "member_ref_expr" ? $0.reference?.name : nil }.map { $0 == "startIndex" || $0 == "endIndex" } == true
+                let soon = initial.map { self.soon($0, facts) } == true
                 let same = initial.flatMap { edge || index.numeric($0.type) || Self.abstract($0.type) || Fleet.Trap.Interval.of(type: $0.type) != nil ? key($0, facts) : nil }
                 facts.forget([name], fresh: true)
                 facts.shadow([name])
@@ -481,7 +479,7 @@
 
         private func risen(_ name: Swift.String, _ source: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Set<Swift.String> {
             let bare = Self.bare(source)
-            guard Self.callee(bare)?.reference?.name == "index", Self.labels(bare) == ["after"], Fleet.Trap.Standard.declares(Self.callee(bare)?.reference?.usr ?? ""),
+            guard Self.callee(bare)?.reference?.name == "index", Self.labels(bare) == ["after"], (Self.callee(bare)?.reference?.usr).map(Fleet.Trap.Standard.declares) == true,
                 Self.arguments(bare).first.flatMap({ key($0, facts) }) == name
             else { return [] }
             return facts.beneath(name)
@@ -502,7 +500,7 @@
             let untested = facts
             let values = values(source, &facts)
             store(target, values)
-            if nested == 0, Self.isSelf(target) || making && index.sole.contains(Self.bare(target).reference?.usr ?? "") { conclude(source, facts, from: untested) }
+            if nested == 0, Self.isSelf(target) || making && (Self.bare(target).reference?.usr).map(index.sole.contains) == true { conclude(source, facts, from: untested) }
             let before = found.count
             storing = true
             stored = source

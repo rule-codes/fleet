@@ -84,7 +84,8 @@
             if let declaration = index.declarations[usr] {
                 let before = calls.count
                 defer {
-                    let total = calls.count == before + 1 && calls[before].needs == [] && calls[before].callees.allSatisfy(index.bodied.contains)
+                    let added = calls.dropFirst(before)
+                    let total = added.count == 1 && added.allSatisfy { $0.needs == [] && $0.callees.allSatisfy(index.bodied.contains) }
                     for part in receivers + arguments.filter({ !total || $0.kind == "inout_expr" }) { test(part, &facts) }
                 }
                 if declaration.requirement {
@@ -141,8 +142,7 @@
         ) -> Fleet.Trap.Interval? {
             let type = Fleet.Trap.Interval.of(type: node.type)
             if let kind = Fleet.Trap.Standard.traps[name] {
-                if kind == .precondition || kind == .assertion, name == "precondition" || name == "assert", let condition = arguments.first {
-                    let body = Self.bare(condition)["single_expr_body"] ?? Self.bare(condition)["body"] ?? condition
+                if kind == .precondition || kind == .assertion, name == "precondition" || name == "assert", let body = arguments.first.map(Self.bare)?["single_expr_body"] {
                     if !holds(body, facts) { add(kind, node, "the condition may not hold", stated: true, shown: broken(body, facts), needs: steady(relations(body, true, facts), facts)) }
                     let before = facts
                     narrow(body, true, &facts)
@@ -165,37 +165,36 @@
                 }
                 return nil
             }
-            if name == "abs", let value = values.first ?? nil, let whole = Fleet.Trap.Interval.of(type: arguments[0].type) {
-                if value.low <= whole.low, whole.low < 0 { add(.arithmetic, node, "the smallest value has no negation", shown: lowest(arguments[0], whole, facts)) }
+            if name == "abs", let given = arguments.first, let value = values.first.flatMap(\.self), let whole = Fleet.Trap.Interval.of(type: given.type) {
+                if value.low <= whole.low, whole.low < 0 { add(.arithmetic, node, "the smallest value has no negation", shown: lowest(given, whole, facts)) }
                 return .init(0, Swift.max(value.high, Fleet.Trap.Interval.opposite(value.low)))
             }
             if let read = pointer(node, name, arguments, labels, values, receivers.first, facts) { return read ?? type }
             if name == "init" { return initialize(node, arguments, labels, values, &facts) }
             if name == "insert", labels == ["", "at"], arguments.last.flatMap(Self.literal) == .exactly(0) { return type }
-            if name == "remove", labels == ["at"], let collection = receivers.first.flatMap({ searched($0, facts) }),
-                within(arguments[0], values[0], collection, slice: receivers[0].type.hasPrefix("$ss10ArraySliceV"), facts)
+            if name == "remove", labels == ["at"], let base = receivers.first, let collection = searched(base, facts), let position = arguments.first,
+                within(position, values.first.flatMap(\.self), collection, slice: base.type.hasPrefix("$ss10ArraySliceV"), facts)
             {
                 return type
             }
-            if let place = Fleet.Trap.Standard.counted(name, labels) {
-                if let count = values[place], count.low >= 0, count.high <= Fleet.Trap.Interval.bound || !name.hasPrefix("with") { return type }
-                let below = (values[place]?.low ?? -1) < 0
+            if let place = Fleet.Trap.Standard.counted(name, labels), let (given, known) = Self.pair(at: place, arguments, values) {
+                if let count = known, count.low >= 0, count.high <= Fleet.Trap.Interval.bound || !name.hasPrefix("with") { return type }
+                let below = known.map { $0.low >= 0 } != true
                 let reason = below ? "a count may be negative" : "the count may be more than memory holds"
-                add(.precondition, node, reason, shown: below ? negative(arguments[place], facts) : nil)
+                add(.precondition, node, reason, shown: below ? negative(given, facts) : nil)
                 for argument in arguments { test(argument, &facts) }
                 return type
             }
-            if labels.contains("at") {
-                let position = arguments[labels.firstIndex(of: "at") ?? 0]
+            if let position = zip(labels, arguments).first(where: { $0.0 == "at" })?.1 {
                 let shown = receivers.first.flatMap { base in writing(base) { $0.missing(base, position, facts) } }
                 add(.index, node, "the index may be out of bounds", shown: shown)
                 for argument in arguments { test(argument, &facts) }
                 return type
             }
             if Fleet.Trap.Standard.countTaking.contains(name) {
-                if arguments.first?.kind != "default_argument_expr", let first = values.first ?? nil, first.low < 0, !labels.contains("while") {
-                    add(.precondition, node, "a count may be negative", shown: negative(arguments[0], facts))
-                    test(arguments[0], &facts)
+                if let given = arguments.first, given.kind != "default_argument_expr", let known = values.first.flatMap(\.self), known.low < 0, !labels.contains("while") {
+                    add(.precondition, node, "a count may be negative", shown: negative(given, facts))
+                    test(given, &facts)
                 }
                 return type
             }
@@ -204,9 +203,9 @@
             {
                 return type
             }
-            if name == "quotientAndRemainder", labels == ["dividingBy"], let dividend = receivers.first {
-                if let divisor = values[0], divisor.low > 0 || divisor.high < -1 { return type }
-                let shown = overflow("/", dividend, arguments[0], Fleet.Trap.Interval.of(type: dividend.type), facts)
+            if name == "quotientAndRemainder", labels == ["dividingBy"], let dividend = receivers.first, let given = arguments.first {
+                if let divisor = values.first.flatMap(\.self), divisor.low > 0 || divisor.high < -1 { return type }
+                let shown = overflow("/", dividend, given, Fleet.Trap.Interval.of(type: dividend.type), facts)
                 add(.arithmetic, node, "the divisor may be zero", shown: shown)
                 for argument in arguments { test(argument, &facts) }
                 return type
@@ -217,20 +216,22 @@
                 let removed = arguments.first.map { Self.literal($0)?.high ?? Swift.Int128.max } ?? 1
                 let affix = collection.flatMap { facts.ranges["\($0).hasSuffix"]?.low ?? facts.ranges["\($0).hasPrefix"]?.low } ?? 0
                 if Swift.max(least, affix) < removed {
-                    let one = arguments.isEmpty || Self.literal(arguments[0]) != nil
+                    let one = arguments.first.map { Self.literal($0) != nil } != false
                     let shown = one ? receivers.first.flatMap { base in writing(base) { $0.empty(base, facts) } } : nil
                     add(.precondition, node, "the collection may be too short", shown: shown)
                 }
                 return type
             }
             if name == "stride" {
-                if let last = arguments.last, let step = Self.literal(last), step.low != 0 { return nil }
+                if let known = values.last.flatMap(\.self), known.low > 0 || known.high < 0 { return nil }
                 let step = arguments.last.flatMap { reach($0, facts) }
                 add(.precondition, node, "the step may be zero", shown: step.flatMap { $0.holds(0) ? $0.roots : nil })
                 return nil
             }
-            if name == "split", let place = labels.firstIndex(of: "maxSplits"), arguments[place].kind != "default_argument_expr" {
-                if (values[place]?.low ?? -1) < 0 { add(.precondition, node, "a count may be negative", shown: negative(arguments[place], facts)) }
+            if name == "split", let place = labels.firstIndex(of: "maxSplits"), let (given, known) = Self.pair(at: place, arguments, values),
+                given.kind != "default_argument_expr"
+            {
+                if known.map({ $0.low >= 0 }) != true { add(.precondition, node, "a count may be negative", shown: negative(given, facts)) }
                 return type
             }
             if name == "distance", let base = receivers.first, ["$sSS", "$sSs"].contains(where: { base.type.hasPrefix($0) }) {
@@ -241,9 +242,8 @@
             }
             if name == "extracting" || name == "swapAt", let base = receivers.first, let collection = searched(base, facts), !arguments.isEmpty {
                 let slice = Self.bare(base).kind == "subscript_expr" || base.type.hasPrefix("$ss10ArraySliceV")
-                let outside = arguments.indices.filter { !within(arguments[$0], values[$0], collection, slice: slice, facts) }
-                if let place = outside.first {
-                    add(.index, node, "the index may be out of bounds", shown: missing(base, arguments[place], facts))
+                if let outside = zip(arguments, values).first(where: { !within($0, $1, collection, slice: slice, facts) }) {
+                    add(.index, node, "the index may be out of bounds", shown: missing(base, outside.0, facts))
                     for argument in arguments { test(argument, &facts) }
                 }
                 return type
@@ -284,6 +284,14 @@
             ["$sSdD", "$sSfD", "$ss7Float16VD", "$ss7Float80VD", "$s14CoreFoundation7CGFloatVD", "$s10Foundation7CGFloatVD"].contains(type)
         }
 
+        static func pair(
+            at place: Swift.Int,
+            _ arguments: [Fleet.Trap.Node],
+            _ values: [Fleet.Trap.Interval?]
+        ) -> (argument: Fleet.Trap.Node, value: Fleet.Trap.Interval?)? {
+            zip(arguments, values).enumerated().first { $0.offset == place }.map { ($0.element.0, $0.element.1) }
+        }
+
         private mutating func initialize(
             _ node: Fleet.Trap.Node,
             _ arguments: [Fleet.Trap.Node],
@@ -292,43 +300,44 @@
             _ facts: inout Fleet.Trap.Facts
         ) -> Fleet.Trap.Interval? {
             let type = Fleet.Trap.Interval.of(type: node.type)
-            let same = labels == [""] && (type.flatMap { type in Fleet.Trap.Interval.of(type: arguments[0].type)?.within(type) } ?? false)
+            let same = labels == [""] && arguments.first.flatMap { given in type.flatMap { Fleet.Trap.Interval.of(type: given.type)?.within($0) } } == true
             defer { if !same { for argument in arguments { test(argument, &facts) } } }
             if labels.contains("uniqueKeysWithValues") { add(.precondition, node, "two keys may be equal", shown: arguments.first.flatMap { open($0, facts) }) }
-            for (place, label) in labels.enumerated()
-            where ["count", "capacity", "byteCount"].contains(label) && (values[place]?.low ?? -1) < 0 {
-                add(.precondition, node, "the count may be negative", shown: negative(arguments[place], facts))
+            for (label, (given, known)) in zip(labels, zip(arguments, values))
+            where ["count", "capacity", "byteCount"].contains(label) && known.map({ $0.low >= 0 }) != true {
+                add(.precondition, node, "the count may be negative", shown: negative(given, facts))
             }
-            if labels == ["ascii"], !Self.constant(arguments[0]) {
-                add(.precondition, node, "the character may not be ASCII", shown: open(arguments[0], facts))
+            if labels == ["ascii"], let given = arguments.first, !Self.constant(given) {
+                add(.precondition, node, "the character may not be ASCII", shown: open(given, facts))
             }
             if labels.contains("unsafeUninitializedCapacity") { add(.unseen, node, "memory the closure fills") }
-            if node.type == "$sSJD", arguments.first?.type == "$sSSD" { add(.precondition, node, "the string may hold other than one character", shown: open(arguments[0], facts)) }
-            if let type, labels == ["clamping"], let value = values[0] { return value.clipped(type) }
-            guard let type, arguments.count == 1, labels.first == "" else { return type }
-            let source = arguments[0].type
+            if node.type == "$sSJD", let given = arguments.first, given.type == "$sSSD" { add(.precondition, node, "the string may hold other than one character", shown: open(given, facts)) }
+            let known = values.first.flatMap(\.self)
+            if let type, labels == ["clamping"], let known { return known.clipped(type) }
+            guard let type, let given = arguments.first, labels == [""] else { return type }
+            let source = given.type
             if Self.abstract(source) {
-                add(.conversion, node, "the value may not fit", shown: open(arguments[0], facts))
+                add(.conversion, node, "the value may not fit", shown: open(given, facts))
                 return type
             }
             if source == "$ss7UnicodeO6ScalarVD" { return type }
             if Self.isFraction(source) {
-                add(.conversion, node, "the number may not fit, or be no number", shown: number(arguments[0], facts))
+                add(.conversion, node, "the number may not fit, or be no number", shown: number(given, facts))
                 return type
             }
-            guard Fleet.Trap.Interval.of(type: source) != nil else {
-                add(.conversion, node, "the value may not fit", shown: open(arguments[0], facts))
+            guard let known, Fleet.Trap.Interval.of(type: source) != nil else {
+                add(.conversion, node, "the value may not fit", shown: open(given, facts))
                 return type
             }
-            let wide = source == "$ss7UInt128VD" && node.type != source && values[0]?.high == Swift.Int128.max
-            guard let value = values[0], value.within(type), !wide else {
-                let reach = reach(arguments[0], facts)
-                let place = key(arguments[0], facts)
+            let wide = source == "$ss7UInt128VD" && node.type != source && known.high == Swift.Int128.max
+            guard known.within(type), !wide else {
+                let reach = reach(given, facts)
+                let place = key(given, facts)
                 var needs: Swift.Set<Fleet.Trap.Relation> = []
                 if let place, !wide {
-                    if (values[0]?.low ?? .min) < type.low { needs.insert(.from(place, type.low)) }
-                    if (values[0]?.high ?? .max) > type.high { needs.insert(.upTo(place, type.high)) }
-                    if needs.allSatisfy(facts.proves) { return values[0]?.clipped(type) ?? type }
+                    if known.low < type.low { needs.insert(.from(place, type.low)) }
+                    if known.high > type.high { needs.insert(.upTo(place, type.high)) }
+                    if needs.allSatisfy(facts.proves) { return known.clipped(type) }
                 }
                 add(
                     .conversion,
@@ -338,9 +347,9 @@
                     needs: place == nil || wide ? nil : steady(needs, facts)
                 )
                 if let place, !wide { for relation in needs where Swift.Int128(place) == nil { facts.take(relation) } }
-                return values[0].map { $0.clipped(type) } ?? type
+                return known.clipped(type)
             }
-            return value
+            return known
         }
 
         private mutating func arithmetic(
@@ -359,7 +368,7 @@
             if duration, node.type == "$sSdD" { return nil }
             if arguments.count == 1 {
                 guard name == "-" else { return nil }
-                if let value = values.first ?? nil, let whole, value.low > whole.low || whole.low == 0 {
+                if let value = values.first.flatMap(\.self), let whole, value.low > whole.low || whole.low == 0 {
                     return .init(Fleet.Trap.Interval.opposite(value.high), Fleet.Trap.Interval.opposite(value.low))
                 }
                 add(.arithmetic, node, "the smallest value has no negation", shown: whole.flatMap { lowest(first, $0, facts) })
@@ -367,18 +376,16 @@
             }
             let compound = name.count == 2
             let sign = Swift.String(name.prefix(1))
-            var left = values[0]
+            var left = values.first.flatMap(\.self)
             let target = key(first, facts)
             if compound, let target, let known = facts.ranges[target] { left = known }
-            let right = values[1]
+            let right = values.last.flatMap(\.self)
             var result: Fleet.Trap.Interval?
             if whole != nil, let left, let right { result = left.applying(sign, right) }
             if compound { store(first, result.flatMap { known in whole.map { known.clipped($0) } }) }
-            if sign == "-", let low = target, let high = key(arguments[1], facts), let whole {
-                if facts.isAtMost(high, low), whole.low == 0 { result = .init(0, left?.high ?? whole.high) }
-            }
+            if sign == "-", whole?.low == 0, let left, let low = target, let high = key(arguments[1], facts), facts.isAtMost(high, low) { result = .init(0, left.high) }
             if compound, sign == "+" || sign == "-", let whole, whole.high > Swift.Int128(Swift.Int32.max), Self.literal(arguments[1]) != nil,
-                let counted = Self.bare(first).reference?.usr ?? Self.bare(first)["sub_expr"].map(Self.bare)?.reference?.usr,
+                let counted = Self.bare(first).reference?.usr,
                 index.counters.contains(counted), sign == "+" || whole.low < 0
             {
                 if let target { move(target, sign, arguments[1], &facts) }
@@ -412,7 +419,7 @@
 
         private func move(_ target: Swift.String, _ sign: Swift.String, _ step: Fleet.Trap.Node, _ facts: inout Fleet.Trap.Facts) {
             let one = Self.literal(step) == .exactly(1)
-            let falls = sign == "-" && (interval(step, facts)?.low ?? -1) >= 0
+            let falls = sign == "-" && interval(step, facts).map { $0.low >= 0 } == true
             let above = facts.below[target] ?? []
             let most = facts.atMost[target] ?? []
             facts.forget([target])

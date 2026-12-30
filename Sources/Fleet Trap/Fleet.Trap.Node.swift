@@ -65,17 +65,15 @@
         private func take(_ value: JSON, as key: Swift.String) {
             if value.isObject {
                 parts.append((key, Self.of(value)))
-            } else if value.isArray {
-                let labels = key == "args" ? (value.array ?? []).filter(\.isString).compactMap { Swift.String($0 as JSON?) } : []
+            } else if let elements = value.array {
+                let labels = key == "args" ? elements.filter(\.isString).compactMap { Swift.String($0 as JSON?) } : []
                 if !labels.isEmpty {
                     texts[key] = labels.map { $0.isEmpty ? "_:" : "\($0):" }.joined()
                     return
                 }
-                for element in value.array ?? [] {
-                    take(element, as: key)
-                }
+                for element in elements { take(element, as: key) }
             } else if value.isString {
-                texts[key] = Swift.String(value as JSON?) ?? ""
+                texts[key] = Swift.String(value as JSON?)
             } else if value.isBool {
                 if value.serialize() == "true" { flags.insert(key) }
             } else if value.isNumber {

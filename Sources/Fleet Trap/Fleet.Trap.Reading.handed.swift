@@ -15,7 +15,7 @@
             for (type, argument) in zip(index.taken[usr] ?? [], arguments) where Self.generic(type) {
                 let name = Fleet.Trap.Handed.unmarked(type)
                 let given = Fleet.Trap.Handed.unmarked(argument.type)
-                if given.isEmpty || handed.types[name].map({ $0 != given }) ?? false { apart.insert(name) }
+                if given.isEmpty || handed.types[name].map({ $0 != given }) == true { apart.insert(name) }
                 handed.types[name] = given
             }
             for name in apart { handed.types[name] = nil }

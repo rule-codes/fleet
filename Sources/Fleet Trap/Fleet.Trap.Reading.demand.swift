@@ -76,7 +76,7 @@
                 if name.hasPrefix("/") || name.hasPrefix("%") { return fixed ? nil : open(arguments[1], facts) }
                 return fixed && !name.hasPrefix("*") ? open(arguments[0], facts) : nil
             }
-            if name == "init" { return Self.isFraction(arguments[0].type) ? number(arguments[0], facts) : open(arguments[0], facts) }
+            if name == "init", let value = arguments.first { return Self.isFraction(value.type) ? number(value, facts) : open(value, facts) }
             guard let receiver, let place = arguments.first.map(Self.bare), place.kind == "member_ref_expr", let base = place["base"],
                 let edge = place.reference?.name, key(base, facts) == key(receiver, facts), key(base, facts) != nil
             else { return arguments.lazy.compactMap { reach($0, facts) == nil ? nil : outside($0, facts) }.first }
@@ -90,7 +90,7 @@
             let bare = Self.bare(place)
             if let sign = Self.callee(bare)?.reference?.name, sign == "..<" || sign == "..." {
                 let bounds = Self.arguments(bare).map { key($0, facts) }
-                guard let first = bounds.first ?? nil, let last = bounds.last ?? nil else { return false }
+                guard let first = bounds.first.flatMap(\.self), let last = bounds.last.flatMap(\.self) else { return false }
                 if bounds.count == 2 { return sign == "..<" && facts.isAtMost(start, first) && facts.isAtMost(first, last) && facts.isAtMost(last, end) }
                 return (bare.kind == "postfix_unary_expr" || sign == "..<") && facts.isAtMost(start, first) && facts.isAtMost(first, end)
             }

@@ -32,6 +32,7 @@
             }
             if name == "append", let receiver, ["$ss10OutputSpanV", "$ss13OutputRawSpanV"].contains(where: { receiver.type.hasPrefix($0) }) {
                 if let span = key(receiver, facts), (facts.ranges["\(span).freeCapacity"]?.low ?? 0) >= 1, labels == [""] { return .some(nil) }
+                if labels == ["repeating", "count"], let span = key(receiver, facts), fits(arguments[1], in: "\(span).freeCapacity", facts) { return .some(nil) }
                 add(.precondition, node, "the span may be full", shown: open(receiver, facts))
                 return .some(nil)
             }

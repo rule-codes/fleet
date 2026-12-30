@@ -23,6 +23,7 @@
             var depth = 0
             var writable: Swift.String?
             var nested = 0
+            var yields = false
             var deferred: Swift.Set<Swift.String> = []
             var storing = false
             var stored: Fleet.Trap.Node?

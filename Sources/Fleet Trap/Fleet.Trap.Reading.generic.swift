@@ -174,6 +174,7 @@
                 if value.low <= whole.low, whole.low < 0 { add(.arithmetic, node, "the smallest value has no negation", shown: lowest(given, whole, facts)) }
                 return .init(0, Swift.max(value.high, Fleet.Trap.Interval.opposite(value.low)))
             }
+            if name == "abs", let given = arguments.first, isFraction(given.type) { return nil }
             if let read = pointer(node, name, arguments, labels, values, receivers.first, facts) { return read ?? type }
             if name == "init" { return initialize(node, arguments, labels, values, &facts) }
             if name == "insert", labels == ["", "at"], arguments.last.flatMap(Self.literal) == .exactly(0) { return nil }
@@ -219,6 +220,7 @@
             }
             if Fleet.Trap.Standard.removing.contains(name) {
                 let collection = receivers.first.flatMap { key($0, facts) }
+                if let taken = arguments.first, let collection, fits(taken, in: "\(collection).count", facts) { return nil }
                 let least = collection.flatMap { facts.ranges["\($0).count"]?.low } ?? 0
                 let removed = arguments.first.map { Self.literal($0)?.high ?? Swift.Int128.max } ?? 1
                 let affix = collection.flatMap { facts.ranges["\($0).hasSuffix"]?.low ?? facts.ranges["\($0).hasPrefix"]?.low } ?? 0
@@ -236,9 +238,9 @@
                 add(.precondition, node, "the step may be zero", shown: step.flatMap { $0.holds(0) ? $0.roots : nil })
                 return nil
             }
-            if name == "split", let place = labels.firstIndex(of: "maxSplits"), let (given, known) = Self.pair(at: place, arguments, values),
-                given.kind != "default_argument_expr"
-            {
+            let replaces = Self.callee(Self.bare(node))?.reference?.usr.hasPrefix("s:Sm17_StringProcessingSQ7ElementRpzrlE9replacing_4with") == true
+            if name == "split" || replaces, let place = labels.firstIndex(of: replaces ? "maxReplacements" : "maxSplits"), let (given, known) = Self.pair(at: place, arguments, values) {
+                if given.kind == "default_argument_expr" { return nil }
                 if known.map({ $0.low >= 0 }) != true { add(.precondition, node, "a count may be negative", shown: negative(given, facts)) }
                 return nil
             }
@@ -319,6 +321,7 @@
             if labels == ["ascii"], let given = arguments.first, !Self.constant(given) {
                 add(.precondition, node, "the character may not be ASCII", shown: open(given, facts))
             }
+            if let code = Self.literal(node) { return code }
             if labels.contains("unsafeUninitializedCapacity") { add(.unseen, node, "memory the closure fills") }
             if node.type == "$sSJD", let given = arguments.first, given.type == "$sSSD" { add(.precondition, node, "the string may hold other than one character", shown: open(given, facts)) }
             let known = values.first.flatMap(\.self)

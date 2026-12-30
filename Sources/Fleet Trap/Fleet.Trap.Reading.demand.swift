@@ -25,11 +25,21 @@
                 if name == "formIndex" { sink(before, "\(collection).startIndex", &facts) }
                 return
             }
+            if Fleet.Trap.Standard.removing.contains(name), labels == [""], let receiver, let collection = key(receiver, facts),
+                fits(arguments[0], in: "\(collection).count", facts)
+            {
+                return
+            }
             if name == "subscript", let receiver, arguments.count == 1, reached(arguments[0], receiver, facts) { return }
             let shown = on ? again ? opened(arguments.filter { !(reach($0, facts)?.exact ?? Self.constant($0)) }, facts) : [] : strayed(name, arguments, receiver, facts)
             let kind: Fleet.Trap.Kind = Fleet.Trap.Standard.arithmetic.contains(name) ? .arithmetic : name == "init" ? .conversion : .index
             add(kind, node, "a generic type may not accept the value", shown: shown)
             if !found.isEmpty { found[found.count - 1].carried = on }
+        }
+
+        func fits(_ count: Fleet.Trap.Node, in room: Swift.String, _ facts: Fleet.Trap.Facts) -> Swift.Bool {
+            guard let spelled = key(count, facts), interval(count, facts).map({ $0.low >= 0 }) == true else { return false }
+            return facts.isAtMost(spelled, room)
         }
 
         func walked(_ position: Swift.String, in collection: Swift.String, _ facts: Fleet.Trap.Facts) -> Swift.Bool {

@@ -145,6 +145,12 @@
             let library = [
                 "s:s6HasherV8finalize", "s:s9UnmanagedV12passRetained", "s:s9UnmanagedV14passUnretained", "s:s9UnmanagedV8toOpaque",
                 "s:s9UnmanagedV10fromOpaque", "s:s20withExtendedLifetime", "s:s6ResultOsRi_zRi0_zrlE3get", "s:s9_typeName_9qualified",
+                "s:s17withUnsafePointer2to", "s:s24withUnsafeMutablePointer2to", "s:s13ManagedBufferCsRi__rlE34withUnsafeMutablePointerToElements",
+                "s:s25isKnownUniquelyReferenced", "s:s8exchange_4with", "s:s8sequence5first4next", "s:Sb6toggle", "s:Sa20isTriviallyIdentical2to",
+                "s:Sn7clamped2to", "s:SN7clamped2to", "s:s13DecodingErrorO", "s:s13EncodingErrorO", "s:12_Concurrency21withUnsafeCurrentTask4body",
+                "s:ScS10makeStream2of15bufferingPolicy", "s:ScS_15bufferingPolicy", "s:ScS12ContinuationV15BufferingPolicyO", "s:16SwiftDiagnostics9MessageIDV6domain2id",
+                "s:SS11SwiftParserE07isValidA10Identifier3for",
+                "s:16SwiftDiagnostics10DiagnosticV4node8position7message", "s:17SwiftSyntaxMacros21MacroExpansionContextP8diagnose",
                 "s:12_Concurrency9TaskLocalC9withValue", "s:17SwiftSyntaxMacros26MacroExpansionErrorMessageVyACSScfc",
             ]
             if library.contains(where: usr.hasPrefix) { return true }

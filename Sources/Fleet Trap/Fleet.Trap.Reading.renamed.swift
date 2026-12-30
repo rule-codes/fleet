@@ -29,8 +29,11 @@
         func present(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Set<Fleet.Trap.Relation>? {
             let bare = Self.bare(node)
             if Self.exact(bare) {
-                guard let type = Fleet.Trap.Interval.of(type: "\(bare.type.dropLast(3))D"), let key = Self.arguments(bare).first.flatMap({ key($0, facts) }) else { return nil }
-                return [.from(key, type.low), .upTo(key, type.high)]
+                guard let type = Fleet.Trap.Interval.of(type: "\(bare.type.dropLast(3))D"), let given = Self.arguments(bare).first,
+                    let key = key(given, facts)
+                else { return nil }
+                let least = Fleet.Trap.Interval.of(type: given.type).map { Swift.max($0.low, type.low) } ?? type.low
+                return [.from(key, least), .upTo(key, type.high)]
             }
             guard let (summary, name) = summary(of: bare, facts) else { return nil }
             return summary.fails ? summary.holds.flatMap { Self.renamed($0, name) } : []

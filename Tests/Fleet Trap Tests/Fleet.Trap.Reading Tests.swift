@@ -209,7 +209,65 @@
                 """
             )
             #expect(split.findings == ["arithmetic 10 / x"])
-            #expect(split.undecided == ["arithmetic 10 / n", "arithmetic 12 / n", "arithmetic 12 / n", "arithmetic 10 / x", "arithmetic 11 / n"])
+            #expect(split.undecided == ["arithmetic 10 / n", "arithmetic 12 / n", "arithmetic 10 / x", "arithmetic 11 / n"])
+        }
+
+        @Test func `a case holds its subject within its numbers and ranges, and only where every one of them is known`() throws {
+            let places = try Main.places(
+                """
+                public func digit(_ b: UInt8) -> UInt8 { switch b { case 0x30...0x39: b - 0x30; default: 0 } }
+                public func some(_ b: UInt8) -> UInt8 { switch b { case 0x30..<0x3A, 0x41: b - 0x30; default: 0 } }
+                public func zero(_ b: UInt8) -> UInt8 { switch b { case UInt8(ascii: "0")...UInt8(ascii: "9"): b - UInt8(ascii: "0"); default: 0 } }
+                public func one(_ b: UInt8) -> UInt8 { switch b { case 0x30...0x39: b - 0x31; default: 0 } }
+                public func low(_ b: UInt8) -> UInt8 { switch b { case 0x30...0x39, 0x10: b - 0x32; default: 0 } }
+                public func open(_ b: UInt8, _ c: UInt8) -> UInt8 { switch b { case 0x30...0x39, c: b - 0x33; default: 0 } }
+                public func rest(_ b: UInt8) -> UInt8 { switch b { case 0x30...0x39: 0; default: b - 0x34 } }
+                """
+            )
+            #expect(places == ["arithmetic b - 0x31", "arithmetic b - 0x32", "arithmetic b - 0x33", "arithmetic b - 0x34"])
+        }
+
+        @Test func `the code of an ASCII character is a number, and a range of two such codes can still be crossed`() throws {
+            let places = try Main.places(
+                """
+                public func a(_ b: UInt8) -> Bool { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(b) }
+                public func b(_ b: UInt8) -> Bool { (UInt8(ascii: "9")...UInt8(ascii: "0")).contains(b) }
+                public func c(_ b: UInt8) -> UInt8 { b >= UInt8(ascii: "0") ? b - UInt8(ascii: "0") : 0 }
+                public func d() -> UInt8 { UInt8(ascii: "\\n") - 10 }
+                public func e() -> UInt8 { UInt8(ascii: "\\n") - 11 }
+                public func f(_ s: Unicode.Scalar) -> UInt8 { UInt8(ascii: s) }
+                """
+            )
+            #expect(
+                places == [
+                    #"range UInt8(ascii: "9")...UInt8(ascii: "0")"#, #"arithmetic UInt8(ascii: "\n") - 11"#, "precondition UInt8(ascii: s)",
+                ]
+            )
+        }
+
+        @Test func `a body that is one choice without return gives the values of its branches`() throws {
+            let places = try Main.places(
+                """
+                public enum K { case a, b }
+                extension K {
+                    var one: Int { switch self { case .a: 1; case .b: 2 } }
+                    func two() -> Int { if self == .a { 1 } else { 2 } }
+                    func three(_ y: Int) -> Int { switch self { case .a: 1; case .b: if y > 0 { y } else { 3 } } }
+                    var four: Int { switch self { case .a: 0; case .b: 2 } }
+                    func five(_ y: Int) -> Int { switch self { case .a: 1; case .b: if y > 0 { y } else { 0 } } }
+                    func six(_ y: Int) -> Int { let z = if y > 0 { 5 } else { 0 }; return z }
+                }
+                public func f(_ x: UInt, _ k: K) {
+                    _ = x / UInt(k.one)
+                    _ = x / UInt(k.two())
+                    _ = x / UInt(k.three(4))
+                    _ = x / UInt(k.four)
+                    _ = 1 / k.five(4)
+                    _ = 1 / k.six(4)
+                }
+                """
+            )
+            #expect(places == ["arithmetic x / UInt(k.four)", "arithmetic 1 / k.five(4)", "arithmetic 1 / k.six(4)"])
         }
 
         @Test func `a remainder and a kept count bound an index`() throws {

@@ -374,11 +374,7 @@
                 var inside = facts
                 let labels = item.all("case_label_items")
                 match(node["subject_expr"], labels, &inside)
-                if labels.count == 1, let subject, let match = labels[0]["pattern"]?["match_expr"],
-                    let literal = Self.arguments(match).first.flatMap(Self.literal)
-                {
-                    inside.ranges[subject] = literal
-                }
+                if let subject, let known = matched(labels, facts) { inside.ranges[subject] = known }
                 for label in labels {
                     guard let filter = label["where_expr"] else { continue }
                     var tried = inside
@@ -389,6 +385,26 @@
                 }
                 if let body = item["body"] { value(body, &inside) }
             }
+        }
+
+        private func matched(_ labels: [Fleet.Trap.Node], _ facts: Fleet.Trap.Facts) -> Fleet.Trap.Interval? {
+            var whole: Fleet.Trap.Interval?
+            for label in labels {
+                guard let match = label["pattern"]?["match_expr"], let given = Self.arguments(match).first, let one = spanned(given, facts) else { return nil }
+                whole = whole.map(one.joined) ?? one
+            }
+            return whole
+        }
+
+        private func spanned(_ pattern: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Fleet.Trap.Interval? {
+            let bare = Self.bare(pattern)
+            let ends = Self.arguments(bare)
+            guard let sign = Self.callee(bare)?.reference, sign.name == "..." || sign.name == "..<", Fleet.Trap.Standard.declares(sign.usr), ends.count == 2 else {
+                return Self.literal(bare)
+            }
+            guard Fleet.Trap.Interval.of(type: ends[0].type) != nil, let low = interval(ends[0], facts), let high = interval(ends[1], facts) else { return nil }
+            let last = sign.name == "..." ? high.high : Fleet.Trap.Interval.sum(high.high, -1)
+            return low.low <= last ? .init(low.low, last) : nil
         }
 
         mutating func ternary(_ node: Fleet.Trap.Node, _ facts: inout Fleet.Trap.Facts) -> Fleet.Trap.Interval? {

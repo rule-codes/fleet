@@ -1915,6 +1915,75 @@
             )
         }
 
+        @Test func `a call of the library that takes every value is no place, and one that asks something of its value is`() throws {
+            let source = """
+                final class Box {}
+                public struct Wide { var pair = (0, 0) }
+                public func f<T: FloatingPoint>(_ a: [Int], _ b: [Int], _ r: Range<Int>, _ x: Double, _ t: T, _ path: [any CodingKey]) throws -> Bool {
+                    var wide = Wide()
+                    _ = withUnsafePointer(to: wide) { UnsafeRawPointer($0) }
+                    _ = withUnsafeMutablePointer(to: &wide) { UnsafeMutableRawPointer($0) }
+                    var box = Box()
+                    _ = isKnownUniquelyReferenced(&box)
+                    _ = exchange(&wide, with: Wide())
+                    _ = sequence(first: 1.0) { $0 + $0 }
+                    _ = r.clamped(to: a.indices)
+                    var flag = a.isTriviallyIdentical(to: b)
+                    flag.toggle()
+                    _ = (abs(x), abs(t))
+                    _ = AsyncStream.makeStream(of: Int.self, bufferingPolicy: .bufferingNewest(1))
+                    _ = AsyncStream<Never> { _ in }
+                    _ = "a.b".replacing(".", with: "")
+                    if flag { throw DecodingError.dataCorrupted(.init(codingPath: path, debugDescription: "")) }
+                    throw EncodingError.invalidValue(x, .init(codingPath: path, debugDescription: ""))
+                }
+                public func g(_ x: Int, _ p: UnsafeMutableRawPointer, _ b: AnyObject) {
+                    _ = abs(x)
+                    _ = "a.b".replacing(".", with: "", maxReplacements: x)
+                    _ = p.bindMemory(to: Int.self, capacity: x)
+                    _ = unsafeDowncast(b, to: Box.self)
+                }
+                """
+            #expect(
+                try Self.places(source) == [
+                    "arithmetic abs(x)", "precondition \"a.b\".replacing(\".\", with: \"\", maxReplacements: x)", "unseen p.bindMemory(to: Int.self, capacity: x)",
+                    "unseen unsafeDowncast(b, to: Box.self)",
+                ]
+            )
+        }
+
+        @Test func `what the closure of such a call does is still a place`() throws {
+            let source = "public func f(_ a: [Int], _ i: Int) -> Int { withUnsafePointer(to: a) { $0.pointee[i] } }"
+            #expect(try Self.places(source) == ["index $0.pointee[i]"])
+        }
+
+        @Test func `a tested count of elements can be removed or appended, and an untested, a negative or an old one cannot`() throws {
+            let source = """
+                extension Array {
+                    public mutating func a(_ k: Int) { guard k >= 0, k <= count else { return }; removeLast(k) }
+                    public mutating func b(_ k: UInt) { guard let n = Int(exactly: k), n <= count else { return }; removeFirst(n) }
+                    public mutating func c(_ k: Int) { guard k <= count else { return }; removeLast(k) }
+                    public mutating func d(_ k: Int) { guard k >= 0, k <= count + 1 else { return }; removeLast(k) }
+                    public mutating func e(_ k: Int) { guard k >= 0, k <= count else { return }; removeAll(); removeLast(k) }
+                    public mutating func f(_ k: Int, _ o: [Int]) { guard k >= 0, k <= o.count else { return }; removeFirst(k) }
+                }
+                extension RangeReplaceableCollection {
+                    public mutating func g(_ k: UInt) { guard let n = Int(exactly: k), n <= count else { return }; self.removeFirst(n) }
+                    public mutating func h(_ k: Int) { guard k >= 0, k <= count else { return }; self.removeAll(); self.removeFirst(k) }
+                }
+                extension OutputSpan {
+                    public mutating func i(_ x: Element, _ k: UInt) { guard let n = Int(exactly: k), n <= freeCapacity else { return }; append(repeating: x, count: n) }
+                    public mutating func j(_ x: Element, _ k: UInt) { guard let n = Int(exactly: k), n <= capacity else { return }; append(repeating: x, count: n) }
+                }
+                """
+            #expect(
+                try Self.places(source).filter { !$0.hasPrefix("arithmetic") } == [
+                    "precondition removeLast(k)", "precondition removeLast(k)", "precondition removeLast(k)", "precondition removeFirst(k)",
+                    "index self.removeFirst(k)", "precondition append(repeating: x, count: n)",
+                ]
+            )
+        }
+
         @Test func `a C function whose one line hands numbers on to a math builtin takes every value, and any other does not`() {
             let header = """
                 #define S static inline

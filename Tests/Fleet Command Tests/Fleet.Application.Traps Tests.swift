@@ -371,7 +371,7 @@
                 let stage = try await Self.stage()
                 try stage.write(
                     """
-                    public func turned(_ a: Swift.String) -> Swift.String { a.replacing("a", with: "b") }
+                    public func bound(_ a: UnsafeMutableRawPointer) { _ = a.bindMemory(to: Swift.Int.self, capacity: 1) }
                     protocol Part<Value> { associatedtype Value; func value() -> Value }
                     """,
                     to: "kit/Sources/Kit/Kit.swift"

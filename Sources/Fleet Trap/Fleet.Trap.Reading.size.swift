@@ -21,10 +21,16 @@
             case "force_value_expr": unwrap(node, &facts)
 
             case "return_stmt":
-                let before = facts
+                if let result = node["result"] { give(result, &facts) } else { check(facts) }
+
+            case "single_value_stmt_expr":
+                let outer = yields
+                yields = false
                 descend(node, &facts)
-                if let result = node["result"] { conclude(result, facts, from: before) }
-                check(facts)
+                yields = outer
+
+            case "then_stmt":
+                if yields, let result = node["result"] { give(result, &facts) } else { descend(node, &facts) }
 
             case "fail_stmt": if nested == 0 { outcomes.append(.init(absent: true, holds: facts.unless)) }
 
@@ -80,6 +86,20 @@
                 descend(node, &facts)
             }
             return nil
+        }
+
+        private mutating func give(_ result: Fleet.Trap.Node, _ facts: inout Fleet.Trap.Facts) {
+            let before = facts
+            let choice = Self.bare(result)
+            guard choice.kind == "single_value_stmt_expr" else {
+                value(result, &facts)
+                if choice.type != "$ss5NeverOD" { conclude(result, facts, from: before) }
+                return check(facts)
+            }
+            let outer = yields
+            yields = true
+            descend(choice, &facts)
+            yields = outer
         }
 
         @discardableResult
@@ -324,6 +344,10 @@
 
         static func literal(_ node: Fleet.Trap.Node) -> Fleet.Trap.Interval? {
             let node = bare(node)
+            if labels(node) == ["ascii"], node.type == "$ss5UInt8VD", let callee = callee(node)?.reference, callee.name == "init", Fleet.Trap.Standard.declares(callee.usr) {
+                let text = arguments(node).first.map(bare)?.texts["value"]
+                return text.flatMap { $0.utf8.count == 1 ? $0.utf8.first : nil }.map { .exactly(Swift.Int128($0)) }
+            }
             guard node.kind == "integer_literal_expr", let text = node.texts["value"], let number = number(text) else { return nil }
             return .exactly(node.flags.contains("negative") ? Fleet.Trap.Interval.opposite(number) : number)
         }

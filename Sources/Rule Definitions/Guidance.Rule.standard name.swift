@@ -8,7 +8,8 @@
             let edition = Lint.Place.Repository("nist-fips-186-5", kind: "standard", namespaces: ["nist", "nist-fips"])
             let statement =
                 "a standards package is named for its standard's body and number without the edition, `{body}-{identifier}` in "
-                + "lowercase words, and its primary target is the same words in the standard's spelling."
+                + "lowercase words, and its primary target is the same words in the standard's spelling, a compound word written "
+                + "as one or apart."
             return Self(
                 "standard name",
                 statement: statement,
@@ -41,6 +42,11 @@
                         "another spelling",
                         at: "Package.swift",
                         "let package = Package(name: \"swift-rfc-3986\", targets: [.target(name: \"RFC 3986\")])"
+                    ),
+                    .passes(
+                        "a compound written apart",
+                        at: "Package.swift",
+                        "let package = Package(name: \"akamai-edgegrid\", targets: [.target(name: \"Akamai Edge Grid\")])"
                     ),
                     .passes(
                         "body and number",

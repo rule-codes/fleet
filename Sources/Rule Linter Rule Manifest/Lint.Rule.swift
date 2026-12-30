@@ -1035,10 +1035,27 @@
     }
 
     private func standardNameHasPrimary(_ graph: Manifest.Graph, named name: Swift::String) -> Swift::Bool {
-        let spelled = standardNameSpelled(name)
+        let spelled = standardNameSpelled(name).split(separator: " ", omittingEmptySubsequences: false)
         return graph.targets.contains { target in
-            target.kind == .regular && Swift::String(target.name.lowercased().map { $0 == "-" ? " " : $0 }) == spelled
+            target.kind == .regular
+                && standardNameMatches(
+                    target.name.lowercased().split(omittingEmptySubsequences: false) { $0 == " " || $0 == "-" },
+                    spelled: spelled
+                )
         }
+    }
+
+    /// A word of letters may be written apart, as `edge grid` for `edgegrid`; a number never is.
+    private func standardNameMatches(_ words: [Swift::Substring], spelled: [Swift::Substring]) -> Swift::Bool {
+        var rest = words[...]
+        for word in spelled {
+            guard var written = rest.popFirst().map({ Swift::String($0) }) else { return false }
+            while written != word, word.allSatisfy(\.isLetter), word.hasPrefix(written), let next = rest.popFirst() {
+                written += next
+            }
+            guard written == word else { return false }
+        }
+        return rest.isEmpty
     }
 
     extension Lint.Rule {

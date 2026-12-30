@@ -94,11 +94,13 @@
             return
         }
         #expect(counting.plan.bare(under: test) == ["bare Big"])
-        #expect(counting.take(again: test))
+        let isTaken = counting.take(again: test)
+        #expect(isTaken)
         #expect(counting.spent == ["bare Big"])
         #expect(counting.plan.calls.contains { $0.test == test })
         #expect(counting.plan.bare(under: test).isEmpty)
-        #expect(!counting.take(again: test))
+        let isTakenAgain = counting.take(again: test)
+        #expect(!isTakenAgain)
     }
 
     @Test

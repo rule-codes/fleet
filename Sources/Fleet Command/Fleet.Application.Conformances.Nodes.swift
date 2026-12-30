@@ -19,7 +19,8 @@
             }
             var nodes: Swift.Set<Fleet::Fleet.Conformance.Holding> = []
             var answered = nodes
-            for _ in 0..<12 {
+            // Each round that goes on has answered a stored type.
+            while true {
                 var placed: [File.Path: [Swift.Int: Fleet::Fleet.Conformance.Holding]] = [:]
                 for (file, original) in originals {
                     let asked = Fleet::Fleet.Conformance.Holding.asked(in: original, without: answered)
@@ -50,7 +51,6 @@
                     throw .process("the copy that asks which stored types are syntax nodes does not build: \(why)")
                 }
             }
-            throw .process("the copy that asks which stored types are syntax nodes did not settle in 12 builds")
         }
     }
 #endif

@@ -246,15 +246,21 @@
                 }
 
                 @Test(.hang)
-                func `what a build blames on no addition fails those of its file, or all of them`() async throws {
+                func `what a build blames on no addition fails those of its file, and else leaves all not judged`() async throws {
                     let refused = [Self.refuses("Equatable", "Plain"), Self.refuses("Hashable", "Plain")]
                     let filed = try Self.stage("public struct Plain { let c: C }\n", rules: refused + ["added-kit/\tlet c\terror: C is gone"])
                     let first = try await Self.run(filed, "--json", exit: 0)
                     #expect(first.out.split(separator: "\n").count { $0.contains(#""message":"the build failed in its file: C is gone"}"#) } == 2)
                     let other = try Self.stage("public struct Plain { let c: C }\n", rules: refused + ["added-kit/\telsewhere\terror: it is broken"])
                     try other.write("let elsewhere = 1\n", to: "kit/Sources/Other/Other.swift")
-                    let second = try await Self.run(other, "--json", exit: 0)
+                    let second = try await Self.run(other, "--json", exit: 1)
                     #expect(second.out.split(separator: "\n").count { $0.contains("the copy does not build: ") && $0.contains("Other.swift:1: it is broken") } == 2)
+                    #expect(second.out.contains(#""state":"red""#))
+                    #expect(second.out.contains(#""not judged":2,"#))
+                    let told = try await Self.run(other, exit: 1).out
+                    #expect(told.contains("    not judged\tPlain\tEquatable\tthe copy does not build: "))
+                    #expect(told.contains("    not judged\tPlain\tHashable\tthe copy does not build: "))
+                    #expect(told.contains("(2 not judged)"))
                 }
 
                 @Test(.hang)
@@ -360,7 +366,10 @@
                     #expect(try await Self.run(filed, exit: 0).out.contains("; 0 possible and missing, 0 declared and inferred, "))
                     let other = try Self.stage(source, rules: ["removed-kit/\telsewhere\terror: it is broken"])
                     try other.write("let elsewhere = 1\n", to: "kit/Sources/Other/Other.swift")
-                    #expect(try await Self.run(other, exit: 0).out.contains("; 0 possible and missing, 0 declared and inferred, "))
+                    let left = try await Self.run(other, exit: 1).out
+                    #expect(left.contains("    not judged\tColor\tSendable\tthe copy without the declared Sendable does not build: "))
+                    #expect(left.contains("Other.swift:1: it is broken"))
+                    #expect(left.contains("red: 2 types; 0 possible and missing, 0 declared and inferred, "))
                 }
 
                 @Test(.hang)
@@ -445,44 +454,39 @@
                 private static func types(_ count: Swift.Int) -> [Swift.String] { (1...count).map { "T\($0)" } }
 
                 @Test(.hang)
-                func `answers that come one at a time are waited for eight builds long, and the copy's twelve`() async throws {
+                func `answers that come one at a time are waited for as long as one comes, in the probe and in the copy`() async throws {
                     let many = Self.types(9)
                     let source = many.map { "public struct \($0) { let c: C }\n" }.joined()
-                    let equatable = many.map { Self.refuses("Equatable", $0) }
-                    let probed = try Self.stage(source, rules: equatable)
+                    let probed = try Self.stage(source, rules: many.map { Self.refuses("Equatable", $0) })
                     try probed.write("probe", to: "answers/single")
-                    #expect(try await Self.run(probed, exit: 2).err.contains("the probe did not settle in 8 builds"))
-                    #expect(try probed.calls.count { $0.hasPrefix("swift build ") } == 8)
+                    #expect(try await Self.run(probed, exit: 0).out.contains("; 0 possible and missing, "))
 
                     let rules = many.flatMap { [Self.refuses("Equatable", $0), Self.refuses("Hashable", $0)] }
                     let added = ["Equatable", "Hashable"].flatMap { name in many.map { "added-kit/\textension \($0): Swift.\(name)\terror: \($0) is not \(name)" } }
                     let copied = try Self.stage(source, rules: rules + added)
                     try copied.write("added", to: "answers/single")
                     let ended = try await Self.run(copied, "--json", exit: 0)
-                    let lines = ended.out.split(separator: "\n")
-                    #expect(lines.count { $0.contains(#""message":"the copy did not settle in 12 builds"}"#) } == 6)
-                    #expect(lines.count { $0.contains(#" is not "#) } == 12)
+                    #expect(ended.out.split(separator: "\n").count { $0.contains(#" is not "#) } == 18)
                 }
 
                 @Test(.hang)
-                func `stored types that the compiler refuses one at a time are asked twelve builds long`() async throws {
+                func `stored types that the compiler refuses one at a time are asked until each is answered`() async throws {
                     let many = Self.types(13)
                     let source = "import SwiftSyntax\n" + many.map { "public struct \($0) { let c: C\($0) }\n" }.joined()
                     let stage = try Self.stage(source, rules: [Self.refuses("Equatable", "T1")] + many.map { "added-kit/\tconformanceNode((C\($0)).self)\terror: cannot find 'C\($0)'" })
                     try stage.write("added", to: "answers/single")
-                    let ended = try await Self.run(stage, exit: 2)
-                    #expect(ended.err.contains("the copy that asks which stored types are syntax nodes did not settle in 12 builds"))
+                    #expect(try await Self.run(stage, exit: 1).out.contains("    possible and missing\tT1\tEquatable\n"))
                 }
 
                 @Test(.hang)
-                func `declared conformances that are needed one at a time stay after eight builds`() async throws {
+                func `declared conformances that are needed one at a time are each restored`() async throws {
                     let many = Self.types(9)
                     let stage = try Self.stage("", rules: many.map { "removed-kit/\tpublic enum \($0) {\terror: a value is not Sendable" })
                     for type in many { try stage.write("public enum \(type): Sendable { case a }\n", to: "kit/Sources/Kit/\(type).swift") }
                     try stage.write("probe-removed", to: "answers/single")
                     let ended = try await Self.run(stage, exit: 0)
                     #expect(ended.out.contains("green: 9 types; 0 possible and missing, 0 declared and inferred, "))
-                    #expect(try stage.calls.count { $0.contains("/probe-removed") && $0.hasPrefix("swift build ") } == 8)
+                    #expect(try stage.calls.count { $0.contains("/probe-removed") && $0.hasPrefix("swift build ") } == 9)
                 }
 
                 @Test(.hang)
@@ -500,7 +504,7 @@
                 func `a build that ends without an error line is told by its last lines`() async throws {
                     let plain = "public struct Plain { let c: C }\n"
                     let copied = try Self.stage(plain, rules: [Self.refuses("Equatable", "Plain"), "added-kit/\tlet c\tfatal: the compiler stopped"])
-                    #expect(try await Self.run(copied, "--json", exit: 0).out.contains(":1:5: fatal: the compiler stopped\"}"))
+                    #expect(try await Self.run(copied, "--json", exit: 1).out.contains(":1:5: fatal: the compiler stopped\"}"))
                     let asked = try Self.stage("import SwiftSyntax\n" + plain, rules: [Self.refuses("Equatable", "Plain"), "added-kit/\tlet c\tfatal: the compiler stopped"])
                     let ended = try await Self.run(asked, exit: 2)
                     #expect(ended.err.contains("syntax nodes does not build: "))

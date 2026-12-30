@@ -72,9 +72,10 @@
                     owner/name#number or by its URL is open: a compiler fault needs the declaration. A Sendable written under another `#if`, such as a trait's, has a condition \
                     and is not asked: the trait's code may need it. A type under `#if os(...)` or `#if canImport(...)` whose condition does \
                     not hold here is absent and not asked. A conformance that the package marks unavailable is refused on \
-                    purpose: it is answered so, and is no finding. Nothing is written into this package. It prints, per \
+                    purpose: it is answered so, and is no finding. A copy is built again as long as a round settles something: a \
+                    conformance still open after a round that settles nothing is named as not judged, with the reason. Nothing is written into this package. It prints, per \
                     target, each finding and each conformance that could not be asked, and a last line with the \
-                    state: green when there is no finding, red when there is one, empty when the libraries have no \
+                    state: green when there is no finding, red when there is one or a question is not judged, empty when the libraries have no \
                     package struct or enum with a value. --json prints instead one JSON object per type and \
                     conformance (target, type, conformance, state declared, inferred, missing, unavailable, absent or unknown, \
                     frozen, generic, finding, message) and last the package's state with its totals. --write writes each finding into this \
@@ -243,6 +244,7 @@
             var possible: Swift.Set<Fleet::Fleet.Conformance.Question> = []
             var impossible: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
             var added: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Addition] = [:]
+            var unsettled: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
             if !missing.isEmpty {
                 let copy = "\(scratch)/added-\(package)"
                 try await Self.copy(root, to: copy, build: build)
@@ -262,7 +264,13 @@
                 }
                 let failed = try await Self.add(additions.map(\.1), copy: copy, traited: traited, scratch: shared)
                 for (question, addition) in additions {
-                    if let message = failed[addition] { impossible[question] = message } else { possible.insert(question) }
+                    if let message = failed.unsettled[addition] {
+                        unsettled[question] = message
+                    } else if let message = failed.refused[addition] {
+                        impossible[question] = message
+                    } else {
+                        possible.insert(question)
+                    }
                     added[question] = addition
                 }
             }
@@ -273,7 +281,7 @@
                 let copy = "\(scratch)/removed-\(package)"
                 try await Self.copy(root, to: copy, build: build)
                 try Self.pin(copy, by: versions)
-                inferred = try await Self.removed(
+                let removal = try await Self.removed(
                     candidates,
                     copy: copy,
                     files: targets.flatMap(\.files),
@@ -284,6 +292,8 @@
                     scratch: shared,
                     versions: versions
                 )
+                inferred = removal.inferred
+                unsettled.merge(removal.unsettled) { first, _ in first }
             }
 
             let judged = Fleet::Fleet.Reason.Judged(
@@ -349,8 +359,9 @@
                         message = why
                     }
                     if finding != nil { findings += 1 }
+                    if let why = unsettled[question] { message = why }
                     let blind =
-                        answer.broken(given: target.reading.conformers.map(\.type))
+                        unsettled[question] != nil || answer.broken(given: target.reading.conformers.map(\.type))
                         || (answer.spelled == "unknown" && target.reading.classed(question.subject))
                     if blind { unjudged += 1 }
                     if json {
@@ -375,6 +386,8 @@
                     } else if let finding {
                         let place = told[question].map { "\t\(question.subject.place.name)\t\(question.subject.place.digest)\t\($0)" } ?? ""
                         lines.append("    \(finding)\t\(question.subject.name)\t\(question.conformance.spelled)\(place)")
+                    } else if let why = unsettled[question] {
+                        lines.append("    not judged\t\(question.subject.name)\t\(question.conformance.spelled)\t\(why)")
                     } else if let why = left[question] {
                         lines.append("    left out\t\(question.subject.name)\t\(question.conformance.spelled)\t\(why)")
                     } else if reasoned.contains(question), let why = told[question] {
@@ -469,7 +482,8 @@
             try Fleet.Application.Rename.write(Self.manifest(dependency: dependency, products: products, traits: traits), to: Fleet.Application.Compose.path("\(probe)/Package.swift"))
             var answers: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Answer] = [:]
             var remaining = questions
-            for _ in 0..<8 {
+            // Each round that goes on has answered a question of `remaining`.
+            while true {
                 let source = Fleet::Fleet.Conformance.Probe(imports: modules, outside: outside, questions: remaining)
                 try Fleet.Application.Rename.write(source.text, to: Fleet.Application.Compose.path("\(directory)/Probe.swift"))
                 let build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", probe, "--scratch-path", scratch])
@@ -495,7 +509,6 @@
                     return (answers, errors.isEmpty ? [.init(file: try Fleet.Application.Compose.path(dependency), line: 0, error: true, message: Self.said(build.err + "\n" + build.out))] : errors)
                 }
             }
-            throw .process("the probe did not settle in 8 builds")
         }
 
         static func ask(
@@ -524,15 +537,15 @@
             copy: Swift.String,
             traited: Swift.Bool,
             scratch: Swift.String
-        ) async throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Conformance.Addition: Swift.String] {
+        ) async throws(Fleet::Fleet.Error) -> (refused: [Fleet::Fleet.Conformance.Addition: Swift.String], unsettled: [Fleet::Fleet.Conformance.Addition: Swift.String]) {
             var originals: [File.Path: Swift.String] = [:]
             for file in Swift.Set(additions.map(\.subject.file)) {
                 originals[file] = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(copy)/\(file)"))
             }
             var failed: [Fleet::Fleet.Conformance.Addition: Swift.String] = [:]
             var remaining = additions
-            for _ in 0..<12 {
-                guard !remaining.isEmpty else { return failed }
+            // Each round that goes on has taken an addition out of `remaining`.
+            while !remaining.isEmpty {
                 var placed: [File.Path: [Swift.Int: Fleet::Fleet.Conformance.Addition]] = [:]
                 var byFile: [File.Path: [Fleet::Fleet.Conformance.Addition]] = [:]
                 var sendables: [Swift.String: [Fleet::Fleet.Conformance.Addition]] = [:]
@@ -566,7 +579,7 @@
                         unattributed.append(diagnostic)
                     }
                 }
-                if build.code == 0 { return failed }
+                if build.code == 0 { return (failed, [:]) }
                 if attributed { continue }
                 var blamed = false
                 for diagnostic in unattributed {
@@ -579,12 +592,10 @@
                 }
                 if !blamed {
                     let why = unattributed.first.map { "\($0.file):\($0.line): \($0.message)" } ?? Self.said(build.err + "\n" + build.out)
-                    for addition in remaining { failed[addition] = "the copy does not build: \(why)" }
-                    return failed
+                    return (failed, Swift.Dictionary(remaining.map { ($0, "the copy does not build: \(why)") }) { first, _ in first })
                 }
             }
-            for addition in remaining { failed[addition] = "the copy did not settle in 12 builds" }
-            return failed
+            return (failed, [:])
         }
 
         static func removed(
@@ -597,15 +608,15 @@
             probe: Swift.String,
             scratch: Swift.String,
             versions: Swift.String
-        ) async throws(Fleet::Fleet.Error) -> Swift.Set<Fleet::Fleet.Conformance.Question> {
+        ) async throws(Fleet::Fleet.Error) -> (inferred: Swift.Set<Fleet::Fleet.Conformance.Question>, unsettled: [Fleet::Fleet.Conformance.Question: Swift.String]) {
             var originals: [File.Path: Swift.String] = [:]
             for file in files {
                 originals[file] = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(copy)/\(file)"))
             }
             var keys = Swift.Set(candidates.map(\.subject.key))
             var asked = candidates
-            for _ in 0..<8 {
-                guard !keys.isEmpty else { return [] }
+            // Each round that goes on has restored a declaration.
+            while !keys.isEmpty {
                 for (file, original) in originals {
                     try Fleet.Application.Rename.write(
                         Fleet::Fleet.Conformance.text(removingSendableFrom: original, keys: keys),
@@ -614,7 +625,7 @@
                 }
                 let result = try await Self.asked(asked, dependency: copy, products: products, modules: modules, outside: outside, probe: probe, scratch: scratch, versions: versions)
                 guard let failure = result.failure else {
-                    return Swift.Set(result.answers.filter { $0.value == .holds }.keys).intersection(asked)
+                    return (Swift.Set(result.answers.filter { $0.value == .holds }.keys).intersection(asked), [:])
                 }
                 var restored: Swift.Set<Swift.String> = []
                 for diagnostic in failure {
@@ -623,11 +634,14 @@
                         restored.insert(question.subject.key)
                     }
                 }
-                guard !restored.isEmpty else { return [] }
+                guard !restored.isEmpty else {
+                    let why = failure.first.map { "\($0.file):\($0.line): \($0.message)" } ?? "no error was named"
+                    return ([], Swift.Dictionary(asked.map { ($0, "the copy without the declared Sendable does not build: \(why)") }) { first, _ in first })
+                }
                 keys.subtract(restored)
                 asked.removeAll { restored.contains($0.subject.key) }
             }
-            return []
+            return ([], [:])
         }
 
         static func traits(of package: Swift.String) async throws(Fleet::Fleet.Error) -> [Swift.String] {

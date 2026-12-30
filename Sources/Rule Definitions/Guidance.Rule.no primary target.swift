@@ -22,7 +22,8 @@
                 applies: .all([.manifest, .atPackageRoot]),
                 check: .detector(
                     sees: "the targets and products of a library's root manifest; a package with no library product, and one named for a "
-                        + "module of the platform's SDK, are passed over",
+                        + "module of the platform's SDK, are passed over, as is one whose products are areas of its name and whose "
+                        + "namespace a product of another package of its publisher gives",
                     repair: .cheap
                 ),
                 examples: [
@@ -67,6 +68,16 @@
                         "let package = Package(name: \"darwin\", products: ["
                             + ".library(name: \"Darwin Kernel\", targets: [\"Darwin Kernel\"])], targets: ["
                             + ".target(name: \"Darwin Kernel\")])"
+                    ),
+                    .passes(
+                        "areas whose namespace another package gives",
+                        at: "Package.swift",
+                        "let package = Package(name: \"acme-selling-partner\", products: ["
+                            + ".library(name: \"Acme Selling Partner Orders\", targets: [\"Acme Selling Partner Orders\"]), "
+                            + ".library(name: \"Acme Selling Partner Feeds\", targets: [\"Acme Selling Partner Feeds\"])], targets: ["
+                            + ".target(name: \"Acme Selling Partner Orders\", dependencies: ["
+                            + ".product(name: \"Acme Login Selling Partner Failure\", package: \"acme-login\")]), "
+                            + ".target(name: \"Acme Selling Partner Feeds\")])"
                     ),
                     .outside(
                         "nested package",

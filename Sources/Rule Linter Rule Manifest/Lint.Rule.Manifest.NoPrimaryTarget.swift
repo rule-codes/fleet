@@ -12,6 +12,7 @@
             if packageTargetImportEdgeToolchainModules.contains(where: { Package.Concept(type: [$0]) == concept }) {
                 return nil
             }
+            if manifestSplitsAreas(graph, package: package) { return nil }
             let products = graph.products.map { "`\($0.name)`" }.joined(separator: ", ")
             return definition.message(case: "no target", ["package": package, "products": products])
         }
@@ -23,5 +24,23 @@
             here: "No library product exposes `\(primary.name)`; add `.library(name: \"\(primary.name)\", "
                 + "targets: [\"\(primary.name)\"])`."
         )
+    }
+
+    private func manifestSplitsAreas(_ graph: Manifest.Graph, package: Swift::String) -> Swift::Bool {
+        let name = package.lowercased().split(separator: "-")
+        guard let publisher = name.first, name.count > 1, graph.products.count > 1 else { return false }
+        let isSplit = graph.products.allSatisfy { product in
+            let words = product.name.lowercased().split(separator: " ")
+            return words.count > name.count && words.starts(with: name)
+        }
+        return isSplit
+            && graph.targets.contains { target in
+                target.kind == .regular
+                    && target.edges.contains { edge in
+                        guard case .product(let product, let owner) = edge.reference, owner != package else { return false }
+                        let words = product.lowercased().split(separator: " ")
+                        return words.first == publisher && !words.starts(with: name) && words.contains(name.dropFirst())
+                    }
+            }
     }
 #endif

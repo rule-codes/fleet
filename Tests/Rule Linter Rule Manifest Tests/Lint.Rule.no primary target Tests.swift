@@ -209,6 +209,38 @@
             #expect(nested.applicability == .inapplicable)
         }
 
+        @Test(arguments: [
+            ("Acme Login Selling Partner Failure", "Acme Selling Partner Feeds", 0),
+            ("Acme Login Failure", "Acme Selling Partner Feeds", 1),
+            ("Other Login Selling Partner Failure", "Acme Selling Partner Feeds", 1),
+            ("Acme Login Selling Partner Failure", "Acme Feeds", 1),
+        ])
+        func `areas of a package pass only where another package of the publisher gives their namespace`(
+            dependency: Swift::String,
+            area: Swift::String,
+            count: Swift::Int
+        ) {
+            let messages = `Lint.Rule Tests`.`no primary target Tests`.findings(
+                """
+                let package = Package(
+                    name: "acme-selling-partner",
+                    products: [
+                        .library(name: "Acme Selling Partner Orders", targets: ["Acme Selling Partner Orders"]),
+                        .library(name: "\(area)", targets: ["\(area)"]),
+                    ],
+                    targets: [
+                        .target(
+                            name: "Acme Selling Partner Orders",
+                            dependencies: [.product(name: "\(dependency)", package: "acme-login")]
+                        ),
+                        .target(name: "\(area)"),
+                    ]
+                )
+                """
+            )
+            #expect(messages.count == count)
+        }
+
         @Test
         func `a primary product that holds other targets but not the primary target is found`() {
             let messages = `Lint.Rule Tests`.`no primary target Tests`.findings(

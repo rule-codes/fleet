@@ -36,9 +36,11 @@
                 outer.formUnion(further)
             }
             func plugins(_ graph: Graph) -> [Swift.String] { graph.targets.filter { $0.value.kind == .plugin }.map(\.key) }
-            let further = nested.map { $0.reached(from: outer.union(plugins($0))) } ?? []
+            func programs(_ graph: Graph) -> [Swift.String] { graph.targets.filter { $0.value.kind == .executable }.map(\.key) }
+            let further = nested.map { $0.reached(from: outer.union(plugins($0)).union(programs($0))) } ?? []
             let taken = further.compactMap { nested?.targets[$0] }.flatMap(Graph.named).flatMap { root.products[$0] ?? [] }
-            let kept = root.reached(from: targets.map(\.target) + own + taken + plugins(root))
+            let started = programs(root).filter { name in root.targets[name].map { Graph.path(of: $0).hasPrefix("Tests/") } ?? false }
+            let kept = root.reached(from: targets.map(\.target) + own + taken + plugins(root) + started)
             var cuts = [".": Self.cut(root, to: kept)]
             if let nested { cuts["Tests"] = Self.cut(nested, to: further) }
             self.init(

@@ -80,6 +80,30 @@
             #expect(outer.cuts["."]?.contains("\"Lines\"") == true)
         }
 
+        static let helped = """
+            // swift-tools-version: 6.2
+            import PackageDescription
+            let package = Package(
+                name: "locks",
+                targets: [
+                    .target(name: "Lock"), .target(name: "File"), .executableTarget(name: "Tool", path: "Sources/Tool"),
+                    .executableTarget(name: "Lock Helper", dependencies: ["File"], path: "Tests/Support/Lock Helper"),
+                    .testTarget(name: "Lock Tests", dependencies: ["Lock"]),
+                ]
+            )
+            """
+
+        @Test(.hang)
+        func `the copy keeps a program under Tests that a test may start, and what it needs`() throws {
+            let folder = "/tmp/rule-break-helper-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
+            defer { Fleet.Application.Sweep.remove(folder) }
+            for name in ["Sources/Lock", "Sources/File", "Sources/Tool", "Tests/Support/Lock Helper"] { try Fleet.Application.Compose.make("\(folder)/\(name)") }
+            let part = try Narrowed(to: ["Lock"], root: try Self.graph(Self.helped, at: folder), nested: nil)
+            #expect(part.targets.map(\.target) == ["Lock"])
+            let cut = try Self.graph(Self.helped + (part.cuts["."] ?? ""), at: folder)
+            #expect(cut.targets.keys.sorted() == ["File", "Lock", "Lock Helper", "Lock Tests"])
+        }
+
         @Test(.hang)
         func `a target without code to break, or without a test, is refused by its name`() throws {
             let folder = "/tmp/rule-break-refused-\(Swift.UInt.random(in: 0...Swift.UInt.max))"

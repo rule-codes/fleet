@@ -73,7 +73,7 @@
                     left the given commit (origin/main for what a push brings), --public only inside public and open \
                     declarations, and --target only in the target it names; repeat it for \
                     several. With --target the unrun code too is listed only there, and only a copy of the package is built that holds \
-                    these targets, their tests and what those need, so a package that is too large to be measured whole can be \
+                    these targets, their tests, what those need and the programs under Tests that a test may start, so a package that is too large to be measured whole can be \
                     measured target by target. The tests that run are those of the test target named for the target (Kit Tests \
                     for Kit), and where it has none, those of each test target that names it as a dependency. The tests of another \
                     target do not run, and may still notice a break or run a stretch that is listed so. With --since, standard output has one line for each unnoticed break, with its file, line and \
@@ -85,6 +85,8 @@
                     stretch is then printed as reasoned. Neither digest holds other declarations, so such a reason names \
                     the ones it rests on. Code that a test could reach gets a test, and code that can be written without \
                     the stretch is written so.
+
+                    The run reads the checkout until its end, so do not edit it meanwhile: an edit can end the run as a package that does not build.
 
                     \(Fleet.Application.Reasons.help)
 

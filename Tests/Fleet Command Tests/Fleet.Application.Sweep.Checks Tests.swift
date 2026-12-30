@@ -111,8 +111,8 @@
                 let root = "WORK/checkfleet/core"
                 #expect(
                     fleet.asked == [
-                        ["rule", "codes", "allocations", "--count", "--json", "--build", "WORK/checkbuild", "--baselines", "WORK/baselines", root],
                         ["rule", "codes", "ci", "--", "package", "validate", "--repository", "rule-codes/core", "--root", root, root],
+                        ["rule", "codes", "allocations", "--count", "--json", "--build", "WORK/checkbuild", "--baselines", "WORK/baselines", root],
                         ["rule", "codes", "unused", "--json", "--fleet", "WORK/userfleet", "--build", "WORK/checkbuild", root],
                         [
                             "WORK/census", "report", "--kind", "unused", "--repository", "rule-codes/core", "--run", "runs/1", "--platform", "linux",
@@ -163,14 +163,41 @@
                 #expect(fleet.asked.map { $0[2] } == ["ci"])
             }
 
-            @Test(.timeLimit(.minutes(5)), arguments: ["allocations", "ci", "unused", "report"])
-            func `a command that the shard's time stops leaves no line of the repository measured`(_ stopped: Swift.String) async throws {
+            @Test(.timeLimit(.minutes(5)), arguments: ["allocations", "unused", "report"])
+            func `a count that the shard's time stops leaves no count of the repository measured, and keeps validate`(_ stopped: Swift.String) async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
                 fleet.answers[stopped] = (124, "", "", true)
                 let lines = try await fleet.check(census: true)
-                #expect(lines.values.map(Repositories.said) == Swift.Array(repeating: "notrun: \(Checks.cut)", count: 3))
+                #expect(["allocations", "unused"].map { Repositories.said(lines[$0]) } == Swift.Array(repeating: "notrun: \(Checks.cut)", count: 2))
+                #expect(Repositories.said(lines["validate"]) == "green: valid")
                 #expect(!fleet.holds("checkfleet/core"))
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `every repository of the shard is validated before any is counted`() async throws {
+                let fleet = try await Repositories()
+                defer { fleet.remove() }
+                try await fleet.prepare("checks")
+                try fleet.write(#"{"shards": [["core", "leaf"]]}"#, at: "checks.json")
+                var asked: [Swift.String] = []
+                try await Checks(work: fleet.work, rule: "rule").check { program, _, _ async throws(Fleet.Error) in
+                    guard program.first == "rule" else { return (0, "Swift version 6.4\n", "", false) }
+                    asked.append(program[2])
+                    return program[2] == "ci" ? (0, "valid\n", "", false) : (124, "", "", true)
+                }
+                #expect(Swift.Array(asked.prefix(2)) == ["ci", "ci"])
+                let lines = try fleet.text("validate-1.jsonl").split(separator: "\n").map { try JSON.parse(Swift.String($0)) }
+                #expect(lines.map(Repositories.said) == ["green: valid", "green: valid"])
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `a validate that the shard's time stops is notrun`() async throws {
+                var fleet = try await Repositories()
+                defer { fleet.remove() }
+                fleet.answers["ci"] = (124, "", "", true)
+                let lines = try await fleet.check()
+                #expect(Repositories.said(lines["validate"]) == "notrun: \(Checks.cut)")
             }
 
             @Test(.timeLimit(.minutes(5)))
@@ -195,7 +222,8 @@
                 let heads = fleet.heads
                 fleet.heads["leaf"] = .init(sha: try #require(heads["leaf"]).sha, owner: Self.owner)
                 let below = try await fleet.check()
-                #expect(below.values.map(Repositories.said) == Swift.Array(repeating: "notrun: a dependency could not be fetched at the sweep's head", count: 3))
+                #expect(["allocations", "unused"].map { Repositories.said(below[$0]) } == Swift.Array(repeating: "notrun: a dependency could not be fetched at the sweep's head", count: 2))
+                #expect(Repositories.said(below["validate"]) == "green: valid")
                 #expect(try fleet.text("checklogs/core.fetch.txt").contains("is no remote of leaf"))
                 #expect(!fleet.holds("checkfleet/core"))
                 fleet.heads = heads
@@ -361,7 +389,7 @@
                 let first = try await fleet.check()
                 #expect(Repositories.said(first["allocations"]).hasPrefix("green: 2 calls counted"))
                 #expect(Repositories.said(first["unused"]) == "notrun: a sweep of a list reads no unused name")
-                let baselines = try #require(fleet.asked.first.flatMap { asked in asked.firstIndex(of: "--baselines").map { asked[$0 + 1] } })
+                let baselines = try #require(fleet.asked.first { $0.contains("--baselines") }.flatMap { asked in asked.firstIndex(of: "--baselines").map { asked[$0 + 1] } })
                 #expect(baselines.hasPrefix("WORK/baselines-"))
                 let counted = try await fleet.check(hidden: true)
                 for (kind, id) in [("allocations", "checks"), ("validate", "checks"), ("hidden", "hidden"), ("hops", "hidden")] {
@@ -465,7 +493,7 @@
                         "core: hidden green (0 of 4 functions read state they are not given, 1 could not be followed; 2 functions take a secret: 0 steps depend on it, 1 unknown (rule codes secrets))",
                         "core: hops green (2 of 4 functions can change executor)",
                         "core: \(Checks.late)", shard,
-                        "core: \(Checks.cut)", shard,
+                        "core: allocations green (\(calls)), validate notrun, unused green (1 of 3 public names used by none of 1 dependents), some s", shard,
                         "core: allocations green (\(calls)), validate green, unused notrun (a sweep of a list reads no unused name), some s", shard,
                         "core: allocations and validate reused from ", shard,
                     ]

@@ -42,7 +42,8 @@
                     <work>/checkfleet. For the allocation, hop and hidden-dependency counts its dependencies are taken at their commits of \
                     heads.json, fetched into <work>/pinned and given to SwiftPM as mirrors; a count in which one resolves to \
                     another commit is notrun. These run in it: rule codes allocations --count --json, with one build directory for the \
-                    whole shard at <work>/checkbuild, rule codes ci -- package validate (with <work>/inventory.json when the work holds it), and rule codes unused --json with the repository's dependents of graph.json fetched into \
+                    whole shard at <work>/checkbuild, rule codes ci -- package validate (with <work>/inventory.json when the work holds it; it runs for every repository of the shard \
+                    before the first count, so the time the others take drops none of its lines), and rule codes unused --json with the repository's dependents of graph.json fetched into \
                     <work>/userfleet. It writes one line for each repository to <work>/allocations-<shard>.jsonl, \
                     <work>/validate-<shard>.jsonl, in the shape census record reads, \
                     <work>/unused-<shard>.jsonl, and each command's output to <work>/checklogs. With --census and --run, it \
@@ -177,45 +178,100 @@
             func measured(_ name: Swift.String, _ check: Swift.String) -> Sweep::Sweep.Measurement? {
                 measuring.measurement(of: name, check: check, roots: ["\(build)/allocations"], checkouts: "\(build)/allocations/.build/checkouts")
             }
-            func notrun(_ name: Swift.String, _ head: Fleet.Application.Sweep.Head, _ detail: Swift.String) throws(Fleet::Fleet.Error) {
+            func refused(
+                _ name: Swift.String,
+                _ head: Fleet.Application.Sweep.Head,
+                _ detail: Swift.String
+            ) throws(Fleet::Fleet.Error) -> (
+                allocations: Sweep::Sweep.Allocations, validate: Sweep::Sweep.Check
+            ) {
                 var lines = Fleet::Fleet.Sweep.Checks.notrun(name: name, owner: head.owner, sha: try head.commit(of: name), detail: detail)
                 lines.allocations.measurement = measured(name, allocationsCheck)
                 lines.validate.measurement = measured(name, validating(name, head))
-                allocations += lines.allocations.json.serialize() + "\n"
-                validate += lines.validate.json.serialize() + "\n"
+                return (lines.allocations, lines.validate)
+            }
+            func uncounted(_ name: Swift.String, _ head: Fleet.Application.Sweep.Head, _ detail: Swift.String) throws(Fleet::Fleet.Error) {
+                allocations += try refused(name, head, detail).allocations.json.serialize() + "\n"
                 unused += Fleet::Fleet.Sweep.Unused.notrun(name: name, sha: Git.Object.ID(rawValue: head.sha), detail: detail).owned(by: head.owner).serialize() + "\n"
                 try Fleet.Application.Compose.write(allocations, at: allocationsFile)
-                try Fleet.Application.Compose.write(validate, at: validateFile)
                 try Fleet.Application.Compose.write(unused, at: unusedFile)
             }
             let absent = listed == nil ? [] : Fleet::Fleet.Counted.Scratch.measuring.filter { heads[$0] == nil }
+            let unlisted = "the list does not hold \(absent.joined(separator: ", ")), which the count is made with"
+            var states: [Swift.String: Sweep::Sweep.Check] = [:]
+            var unfetched: Swift.Set<Swift.String> = []
+            var reused: [Swift.String: [Fleet::Fleet.Sweep.List.Kept.Line]] = [:]
+            func validated(_ said: Sweep::Sweep.Check, of name: Swift.String) throws(Fleet::Fleet.Error) {
+                states[name] = said
+                validate += said.json.serialize() + "\n"
+                try Fleet.Application.Compose.write(validate, at: validateFile)
+            }
             for name in names {
                 let head = heads[name] ?? .init(sha: "")
-                let sha = head.sha
                 let commit = try head.commit(of: name)
-                let kept = try listed?.lines(of: name, owner: head.owner, checks: [("allocations", allocationsCheck), ("validate", validating(name, head))])
-                if let counted = kept?.first, let validated = kept?.last {
-                    allocations += counted.reused(at: commit).serialize() + "\n"
-                    validate += validated.reused(at: commit).serialize() + "\n"
-                    try Fleet.Application.Compose.write(allocations, at: allocationsFile)
+                if let lines = try listed?.lines(of: name, owner: head.owner, checks: [("allocations", allocationsCheck), ("validate", validating(name, head))]),
+                    let line = lines.last
+                {
+                    reused[name] = lines
+                    validate += line.reused(at: commit).serialize() + "\n"
                     try Fleet.Application.Compose.write(validate, at: validateFile)
-                    print("\(name): allocations and validate reused from \(counted.origin.run)")
                     continue
                 }
                 guard absent.isEmpty else {
-                    try notrun(name, head, "the list does not hold \(absent.joined(separator: ", ")), which the count is made with")
+                    try validated(try refused(name, head, unlisted).validate, of: name)
                     continue
                 }
                 if Swift.ContinuousClock.now >= end {
-                    try notrun(name, head, Self.late)
-                    print("\(name): \(Self.late)")
+                    try validated(try refused(name, head, Self.late).validate, of: name)
                     continue
                 }
                 do throws(Fleet::Fleet.Error) {
                     try await Fleet.Application.Sweep.fetch(name, at: head, into: fleet)
                 } catch {
                     try Fleet.Application.Compose.write("\(error)\n", at: "\(logs)/\(name).fetch.txt")
-                    try notrun(name, head, "not fetched")
+                    unfetched.insert(name)
+                    try validated(try refused(name, head, "not fetched").validate, of: name)
+                    continue
+                }
+                let root = "\(fleet)/\(name)"
+                let stated = File(try Fleet.Application.Compose.path("\(work)/inventory.json")).stat.isFile
+                let package = try await step(
+                    [rule, "codes", "ci", "--", "package", "validate", "--repository", "\(head.owner)/\(name)", "--root", root]
+                        + (stated ? ["--inventory", "\(work)/inventory.json"] : []),
+                    root,
+                    end
+                )
+                try Fleet.Application.Compose.write(package.out + package.err, at: "\(logs)/\(name).validate.txt")
+                if package.late {
+                    try validated(try refused(name, head, Self.cut).validate, of: name)
+                    continue
+                }
+                var said = Fleet::Fleet.Sweep.Checks.validate(name: name, owner: head.owner, sha: commit, status: package.code, output: package.out + package.err)
+                said.measurement = measured(name, validating(name, head))
+                try listed?.keep(said.json, as: "validate", of: name, owner: head.owner, check: validating(name, head))
+                try validated(said, of: name)
+            }
+            for name in names {
+                let head = heads[name] ?? .init(sha: "")
+                let sha = head.sha
+                let commit = try head.commit(of: name)
+                if let counted = reused[name]?.first {
+                    allocations += counted.reused(at: commit).serialize() + "\n"
+                    try Fleet.Application.Compose.write(allocations, at: allocationsFile)
+                    print("\(name): allocations and validate reused from \(counted.origin.run)")
+                    continue
+                }
+                guard absent.isEmpty else {
+                    try uncounted(name, head, unlisted)
+                    continue
+                }
+                if Swift.ContinuousClock.now >= end {
+                    try uncounted(name, head, Self.late)
+                    print("\(name): \(Self.late)")
+                    continue
+                }
+                if unfetched.contains(name) {
+                    try uncounted(name, head, "not fetched")
                     continue
                 }
                 let root = "\(fleet)/\(name)"
@@ -231,7 +287,7 @@
                         try Fleet.Application.Sweep.Form.apply(to: root, renames: pinned.renames)
                     } catch {
                         try Fleet.Application.Compose.write("\(error)\n", at: "\(logs)/\(name).fetch.txt")
-                        try notrun(name, head, "a dependency could not be fetched at the sweep's head")
+                        try uncounted(name, head, "a dependency could not be fetched at the sweep's head")
                         Fleet.Application.Sweep.remove(root)
                         continue
                     }
@@ -255,15 +311,6 @@
                         mirrors: pinned.directory
                     )
                 }
-                let stated = File(try Fleet.Application.Compose.path("\(work)/inventory.json")).stat.isFile
-                let package = try await step(
-                    [rule, "codes", "ci", "--", "package", "validate", "--repository", "\(head.owner)/\(name)", "--root", root]
-                        + (stated ? ["--inventory", "\(work)/inventory.json"] : []),
-                    root,
-                    end
-                )
-                late = late || package.late
-                try Fleet.Application.Compose.write(package.out + package.err, at: "\(logs)/\(name).validate.txt")
                 let named =
                     listed != nil || head.isUnreadable
                     ? (
@@ -284,7 +331,7 @@
                         by: step
                     )
                 if late || named.late {
-                    try notrun(name, head, Self.cut)
+                    try uncounted(name, head, Self.cut)
                     print("\(name): \(Self.cut)")
                     Fleet.Application.Sweep.remove(root)
                     continue
@@ -296,20 +343,15 @@
                 } else if let unpinned {
                     counted = Fleet::Fleet.Sweep.Checks.notrun(name: name, owner: head.owner, sha: commit, detail: Self.unpinned + unpinned).allocations
                 }
-                var validated = Fleet::Fleet.Sweep.Checks.validate(name: name, owner: head.owner, sha: commit, status: package.code, output: package.out + package.err)
                 counted.measurement = measured(name, allocationsCheck)
-                validated.measurement = measured(name, validating(name, head))
                 try listed?.keep(counted.json, as: "allocations", of: name, owner: head.owner, check: allocationsCheck)
-                try listed?.keep(validated.json, as: "validate", of: name, owner: head.owner, check: validating(name, head))
                 allocations += counted.json.serialize() + "\n"
-                validate += validated.json.serialize() + "\n"
                 unused += named.line.owned(by: head.owner).serialize() + "\n"
                 try Fleet.Application.Compose.write(allocations, at: allocationsFile)
-                try Fleet.Application.Compose.write(validate, at: validateFile)
                 try Fleet.Application.Compose.write(unused, at: unusedFile)
                 let seconds = (Swift.ContinuousClock.now - t0).components.seconds
                 print(
-                    "\(name): allocations \(counted.check.state) (\(counted.check.detail)), validate \(validated.state), unused \(Swift.String(named.line["state"])) (\(Swift.String(named.line["detail"]))), \(seconds) s"
+                    "\(name): allocations \(counted.check.state) (\(counted.check.detail)), validate \(states[name].map { "\($0.state)" } ?? "notrun"), unused \(Swift.String(named.line["state"])) (\(Swift.String(named.line["detail"]))), \(seconds) s"
                 )
                 Fleet.Application.Sweep.remove(root)
             }

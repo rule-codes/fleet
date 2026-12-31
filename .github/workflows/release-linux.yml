@@ -70,6 +70,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # GitHub now and then answers an upload with a server error (run 52859151479: HTTP 500), after --clobber
+          # may already have removed the old asset, so each upload is tried up to four times.
+          publish() {
+            for attempt in 1 2 3; do
+              gh release upload build "$@" --clobber && return 0
+              sleep $((attempt * 20))
+            done
+            gh release upload build "$@" --clobber
+          }
           notes="rule for Linux (x86_64, static standard library), built from ${GITHUB_SHA}."
           if gh release view build > /dev/null 2>&1; then
             gh release edit build --notes "$notes"
@@ -78,7 +87,7 @@ jobs:
           fi
           # The compressed copy (about a sixth of the size) is what a cloud session fetches.
           xz -T0 -9 -k -c "$RUNNER_TEMP/out/rule-linux-x86_64" > "$RUNNER_TEMP/out/rule-linux-x86_64.xz"
-          gh release upload build "$RUNNER_TEMP/out/rule-linux-x86_64" "$RUNNER_TEMP/out/rule-linux-x86_64.xz" --clobber
+          publish "$RUNNER_TEMP/out/rule-linux-x86_64" "$RUNNER_TEMP/out/rule-linux-x86_64.xz"
           # The list goes up after the binary, so a rule that reads a commit in it finds that binary or a newer one.
           git rev-list HEAD > "$RUNNER_TEMP/out/rule-linux-x86_64.commits"
-          gh release upload build "$RUNNER_TEMP/out/rule-linux-x86_64.commits" --clobber
+          publish "$RUNNER_TEMP/out/rule-linux-x86_64.commits"

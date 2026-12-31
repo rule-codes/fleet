@@ -1,7 +1,7 @@
 #if Command
     extension Swift.String {
         static let ietf = """
-            Copyright (c) 2011 IETF Trust and the persons identified as
+            Copyright (c) <insert year> IETF Trust and the persons identified as
             authors of the code.  All rights reserved.
 
             Redistribution and use in source and binary forms, with or

@@ -65,12 +65,13 @@
             @Test(arguments: [
                 "// SOURCE: the Unicode Character Database 17.0.0 (Scripts.txt)",
                 "// SOURCE: RFC 9110, the table of section 18",
+                "// SOURCE: ISO 639-3, the code set of 15 October 2026",
             ])
             func `a source that names a body's material asks for its notice`(source: Swift.String) {
                 #expect(Self.codes("core", source: source) == ["NOTICE-001"])
             }
 
-            @Test(arguments: ["// SOURCE: RFC 3986, Appendix A", "// SOURCE: ISO 4217", "let unicode = 1"])
+            @Test(arguments: ["// SOURCE: RFC 3986, Appendix A", "// SOURCE: ISO 4217", "// SOURCE: ISO 639-2", "let unicode = 1"])
             func `a source that names free material asks for none`(source: Swift.String) {
                 #expect(Self.codes("core", source: source).isEmpty)
             }
@@ -90,9 +91,10 @@
 
             @Test
             func `each notice read from a body holds the copyright line the check looks for`() {
-                let read = Fleet.Repository.Policy.Body.all.filter { $0.notice != nil }
-                #expect(read.map(\.name) == ["Unicode", "IETF", "WHATWG", "Ecma International", "NIST", "Adobe"])
-                #expect(read.allSatisfy { $0.notice?.contains($0.marker) == true })
+                let bodies = Fleet.Repository.Policy.Body.all
+                #expect(bodies.map(\.name) == ["Unicode", "IETF", "W3C", "WHATWG", "Ecma International", "NIST", "Adobe", "SIL Global"])
+                #expect(bodies.map(\.notices.count) == [1, 1, 2, 1, 3, 1, 1, 1])
+                #expect(bodies.allSatisfy { body in body.notices.allSatisfy { $0.text.contains(body.marker) } })
             }
 
             @Test

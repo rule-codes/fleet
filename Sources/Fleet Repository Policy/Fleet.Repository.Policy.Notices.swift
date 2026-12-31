@@ -51,10 +51,10 @@
                 let notice = [root + file, file].lazy.compactMap { kept[$0] }.first.flatMap(contents) ?? ""
                 return Fleet.Repository.Policy.Body.all.compactMap { body -> Fleet.Repository.Policy.Index.Finding? in
                     guard let found = evidence[root]?[body], !notice.contains(body.marker) else { return nil }
-                    let text = body.notice == nil ? "whose text rule.codes has not read, at \(body.address)" : "read at \(body.address)"
+                    let addresses = body.notices.map(\.address).joined(separator: ", ")
                     return Fleet.Repository.Policy.Index.Finding(
                         code: "NOTICE-001",
-                        message: "`\(root)\(file)` does not hold the notice of \(body.name) (`\(body.marker)`), \(text); the package "
+                        message: "`\(root)\(file)` does not hold the notice of \(body.name) (`\(body.marker)`), read at \(addresses); the package "
                             + "holds its material: \(found).",
                         refuses: false
                     )

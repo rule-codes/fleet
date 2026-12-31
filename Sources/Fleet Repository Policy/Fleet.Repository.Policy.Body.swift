@@ -6,9 +6,7 @@
             public let name: Swift.String
             public let material: Swift.String
             public let marker: Swift.String
-            public let notice: Swift.String?
-            public let address: Swift.String
-            public let unread: [Swift.String]
+            public let notices: [Notice]
             public let prefix: Swift.String?
             public let citations: [Swift.String]
             public let files: [Swift.String]

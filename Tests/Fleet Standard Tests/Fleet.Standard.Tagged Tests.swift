@@ -7,7 +7,9 @@
         typealias Standard = Fleet.Standard
 
         @Test func `a repository named after an RFC gives its document, and any other none`() {
-            #expect(["ietf-rfc-4180", "ietf-rfc-07", "ietf-rfc", "ietf-rfc-4180-csv", "iso-4180"].map(Standard.document) == ["RFC 4180", nil, nil, nil, nil])
+            #expect(
+                ["ietf-rfc-4180", "ietf-rfc-07", "ietf-rfc", "ietf-rfc-4180-csv", "iso-4180"].map { Standard.document(of: .init(owner: "rule-codes", name: $0)) } == ["RFC 4180", nil, nil, nil, nil]
+            )
         }
 
         @Test(arguments: [

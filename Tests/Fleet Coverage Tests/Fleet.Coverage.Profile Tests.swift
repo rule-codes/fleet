@@ -20,6 +20,8 @@
             let limit = Fleet.Coverage.Profile.limit
             let capped = try #require(Fleet.Coverage.Profile(capping: Self.profile(counters: [0, 1, limit, limit + 1, .max])))
             #expect(capped.bytes == Self.profile(counters: [0, 1, limit, limit, limit]))
+            let names = [Byte](repeating: Byte(bitPattern: 0x5a), count: 5)
+            #expect(Fleet.Coverage.Profile(capping: Self.profile(counters: [.max]) + names)?.bytes == Self.profile(counters: [limit]) + names)
         }
 
         @Test func `what is no raw profile of the known version is left alone`() {

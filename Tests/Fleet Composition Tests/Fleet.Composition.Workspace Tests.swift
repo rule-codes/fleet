@@ -41,6 +41,14 @@
             }
         }
 
+        @Test func `the repositories of a group stand by the name of their folder, in small letters, and not by the path to it`() throws {
+            let files = Self.files.merging(["fleet/aft/Zoom/.git": "", "fleet/aft/Zoom/Package.swift": "", "fleet/z/bell/.git": "", "fleet/z/bell/Package.swift": ""]) { $1 }
+            try Fixture.folder(files) { root in
+                let groups = try Workspace.Group.groups(try Self.settings(at: root), only: [], root: root)
+                #expect(groups.first?.locations == ["fleet/deep/Alpha", "fleet/z/bell", "fleet/lens", "fleet/aft/Zoom"])
+            }
+        }
+
         @Test func `asked for some members, the last group holds those alone`() throws {
             try Fixture.folder(Self.files) { root in
                 let groups = try Workspace.Group.groups(try Self.settings(at: root), only: ["fleet/old", "gone"], root: root)

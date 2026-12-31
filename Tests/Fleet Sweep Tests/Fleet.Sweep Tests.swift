@@ -427,6 +427,8 @@
             #expect(stopped.state == .notrun)
             #expect(stopped.detail == "Package.swift names no package")
             #expect(Fleet.Sweep.Checks.validate(name: "kit", owner: "stack", sha: sha, status: 0, output: "").state == .green)
+            #expect(Fleet.Sweep.Checks.validate(name: "kit", owner: "stack", sha: sha, status: 0, output: "").detail == "")
+            #expect(Fleet.Sweep.Checks.validate(name: "kit", owner: "stack", sha: sha, status: 2, output: "").detail == "rule codes ci -- package validate ended with 2")
             #expect(Fleet.Sweep.Checks.validate(name: "kit", owner: "stack", sha: sha, status: 1, output: "a finding\n").detail == "a finding")
             #expect(Fleet.Sweep.Checks.validate(name: "kit", owner: "stack", sha: sha, status: 2, output: "").state == .notrun)
             let green = Fleet.Sweep.Checks.readme(

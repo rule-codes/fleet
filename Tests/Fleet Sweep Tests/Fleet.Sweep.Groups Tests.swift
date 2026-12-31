@@ -14,6 +14,15 @@
             #expect(groups.parts == [.init(id: "linux-01", tested: ["a"], members: ["a", "gone"], files: 3)])
         }
 
+        @Test func `the members of a package are all that it reaches, and its cost is that of all of them`() {
+            let nodes: [Node] = [
+                .init(name: "a", kind: .atom, files: 1, dependencies: ["b"]), .init(name: "b", kind: .atom, files: 2, dependencies: ["c", "a"]),
+                .init(name: "c", kind: .atom, files: 4, dependencies: []),
+            ]
+            let groups = Fleet.Sweep.Groups(nodes: nodes, platform: "linux", budget: 10, most: 4, tested: ["a"])
+            #expect(groups.parts == [.init(id: "linux-01", tested: ["a"], members: ["a", "b", "c"], files: 7)])
+        }
+
         @Test func `packages of equal cost go by name, the first to the first group, and the tenth group has two digits`() {
             let nodes = (0..<11).reversed().map { Node(name: "n\($0 < 10 ? "0" : "")\($0)", kind: .atom, files: 5, dependencies: []) }
             let groups = Fleet.Sweep.Groups(nodes: nodes, platform: "linux", budget: 6, most: 10)

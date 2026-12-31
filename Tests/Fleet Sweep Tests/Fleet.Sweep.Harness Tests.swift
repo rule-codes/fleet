@@ -192,6 +192,7 @@
 
         @Test func `only the asked line is lowered, and a line before the first is none`() {
             #expect(Fleet.Sweep.Harness.lowered("public import A\n\tpublic import B", line: 2) == "public import A\n\timport B")
+            #expect(Fleet.Sweep.Harness.lowered("public import A\npublic import B", line: 1) == "import A\npublic import B")
             #expect(Fleet.Sweep.Harness.lowered("public import A", line: 0) == "public import A")
             #expect(Fleet.Sweep.Harness.lowered("public import A", line: .min) == "public import A")
         }

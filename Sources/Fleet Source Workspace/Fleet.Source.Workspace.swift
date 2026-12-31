@@ -103,10 +103,9 @@
                     throw .filesystem("source artifact is missing or not a regular file: \(path)")
                 }
                 let canonical = try canonical(file.path)
-                let fileComponents = Array(canonical.components)
-                guard fileComponents.count > rootComponents.count,
-                    fileComponents.prefix(rootComponents.count).elementsEqual(rootComponents)
-                else { throw .configuration("source artifact escapes workspace member: \(path)") }
+                guard Array(canonical.components).starts(with: rootComponents) else {
+                    throw .configuration("source artifact escapes workspace member: \(path)")
+                }
                 guard canonicalFiles.insert(canonical.description).inserted else {
                     throw .configuration("duplicate canonical source artifact: \(path)")
                 }

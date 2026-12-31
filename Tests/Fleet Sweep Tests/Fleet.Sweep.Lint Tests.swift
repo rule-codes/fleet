@@ -21,6 +21,17 @@
             #expect(lint.total == 0)
         }
 
+        @Test func `a package is measured where its report is complete and the lint did not end with 2`() throws {
+            func isMeasured(_ report: Swift.String, _ source: Swift.Int) throws -> Swift.Bool {
+                try lint(report).line(name: "a", owner: "stack", sha: sha, source: source, package: 0, first: "", packageFirst: "", seconds: 1).measured
+            }
+            let clean = #"{"measurements": [{"engine": "t", "verdict": {"state": "clean"}}]}"#
+            #expect(try isMeasured(clean, 0))
+            #expect(try isMeasured(clean, 1))
+            #expect(try !isMeasured(clean, 2))
+            #expect(try !isMeasured("{}", 0))
+        }
+
         @Test func `a finding without a rule is unknown, and errors and warnings of one rule count together`() throws {
             let lint = try lint(
                 #"""

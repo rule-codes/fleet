@@ -15,6 +15,26 @@
             #expect(Log.tests(in: "✔ Test run with many tests\nExecuted by hand\n") == nil)
         }
 
+        @Test(arguments: [
+            ("◇ Test run started.\n✔ Test run with 2 tests in 1 suite passed after 0.1 seconds.\n", true),
+            ("◇ Test run started.\n✘ Test run with 2 tests in 1 suite failed after 0.1 seconds with 1 issue.\n", true),
+            ("◇ Test run started.\n✔ Test run with 2 tests in 1 suite passed after 0.1 seconds.\n◇ Test run started.\n", false), ("◇ Test run started.\n", false),
+            ("Test Suite 'All tests' started at 2026-01-01\nTest Suite 'All tests' passed at 2026-01-01\n", true),
+            ("Test Suite 'Selected tests' started at 2026-01-01\nTest Suite 'Selected tests' failed at 2026-01-01\n", true),
+            ("Test Suite 'All tests' started at 2026-01-01\nTest Suite 'P' passed at 2026-01-01\n", false),
+            ("Test Suite 'All tests' started at 2026-01-01\n✔ Test run with 0 tests in 0 suites passed after 0.1 seconds.\n", false),
+            ("Test Suite 'All tests' passed at 2026-01-01\n◇ Test run started.\n", false), ("Build complete!\n", false), ("", false),
+        ])
+        func `the tests are complete where each run that began has ended, and one did`(log: Swift.String, isComplete: Swift.Bool) {
+            #expect(Log.completed(log) == isComplete, "\(log)")
+        }
+
+        @Test func `a log is quoted by its last 15 lines that say something`() {
+            #expect(Log.quoted(" \n\t\n") == "it wrote nothing")
+            let lines = (1...17).map { "line \($0)" }
+            #expect(Log.quoted(lines.joined(separator: "\n \n") + "\n\n") == "its output ends:\n" + lines.suffix(15).joined(separator: "\n"))
+        }
+
         @Test func `a link that ends with a bell and a short escape are taken out too`() {
             #expect(Log.plain("\u{1B}]8;;https://a.b\u{07}text\u{1B}]8;;\u{07} on") == "text on")
             #expect(Log.plain("\u{1B}7kept\u{1B}8") == "kept")

@@ -14,11 +14,8 @@
     }
 
     extension Fleet.Shell.Write {
-        init(_ stated: Git.Pathspec, below directories: [Swift.String], manner: Manner, of shell: Fleet.Shell, in folder: File.Directory) {
-            let word = directories.reversed().reduce(stated.rawValue) { word, directory in
-                directory.isEmpty || Fleet.Shell.isRooted(word) ? word : directory + "/" + word
-            }
-            self.init(path: shell.absolute(word, in: folder), manner: manner)
+        init(_ stated: Git.Pathspec, manner: Manner, of shell: Fleet.Shell, in folder: File.Directory) {
+            self.init(path: shell.absolute(stated.rawValue, in: folder), manner: manner)
         }
     }
 

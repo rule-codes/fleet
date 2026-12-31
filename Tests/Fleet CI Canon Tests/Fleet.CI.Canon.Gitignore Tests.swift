@@ -84,6 +84,9 @@
                 #expect(Class.of(repository: .init(owner: "rule-codes", name: "x"), manifest: "…") == .package)
                 #expect(Class.of(repository: .init(owner: "rule-codes", name: "x"), manifest: nil) == .scaffold)
                 #expect(Class.of(repository: .init(owner: "rule-forks", name: "x"), manifest: "…") == .fork)
+                #expect(Class.of(repository: .init(owner: "rule-interfaces", name: "x"), manifest: "…") == .interface)
+                #expect(Class.of(repository: .init(owner: "rule-interfaces", name: "x"), manifest: #"name: "X Generator""#) == .interface)
+                #expect(Class.of(repository: .init(owner: "rule-interfaces", name: "x"), manifest: nil) == .scaffold)
                 #expect(
                     Class.of(
                         repository: .init(owner: "rule-codes", name: "x"),

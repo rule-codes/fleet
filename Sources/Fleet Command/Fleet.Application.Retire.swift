@@ -1,4 +1,7 @@
 #if Command
+    internal import Source
+    internal import Source_Swift
+    internal import Source_Swift_Rename
     package import Command
     import Console
     import File_System
@@ -89,9 +92,9 @@
                     if let place { done.insert(place) }
                 }
             }
-            var used: Swift.Set<Fleet::Fleet.Rename.Forwarder.Key> = []
+            var used: Swift.Set<Source::Source.Swift.Rename.Forwarder.Key> = []
             for log in logs {
-                for site in Fleet::Fleet.Rename.Site.all(in: try Rename.text(at: try Rename.resolved(log))) {
+                for site in Source::Source.Swift.Rename.Site.all(in: try Rename.text(at: try Rename.resolved(log)), marker: Fleet::Fleet.Rename.marker) {
                     var path = "\(site.path)"
                     do { path = "\(try Rename.resolved(path))" } catch {}
                     guard !done.contains("\(path):\(site.line):\(site.column)") else { continue }
@@ -108,7 +111,7 @@
                     let path = "\(root)/\(relative)"
                     let before = try Rename.text(at: try Rename.path(path))
                     guard before.contains("deprecated") else { continue }
-                    let retirement = Fleet::Fleet.Rename.retire(before, keeping: used)
+                    let retirement = Source::Source.Swift.Rename.retire(before, keeping: used, marker: Fleet::Fleet.Rename.marker)
                     for forwarder in retirement.deleted {
                         print("deleted \(path):\(forwarder.line): \(forwarder.name)")
                         deleted += 1

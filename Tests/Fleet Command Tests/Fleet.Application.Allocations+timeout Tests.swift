@@ -1,4 +1,6 @@
 #if Command
+    import Source
+    import Source_Swift
     import Tagged
     import Git
     import Fleet
@@ -36,19 +38,19 @@
             for (dynamic, output, unlinked) in [(true, failed, true), (false, failed, false), (true, "error: Build failed\n", false)] {
                 var counting = Fleet.Application.Allocations.Counting(
                     library: .init(product: "Gate", target: "Gate", path: "Sources/Gate", dynamic: dynamic),
-                    declarations: Fleet.Counted.declarations(in: Self.gate),
-                    types: Fleet.Counted.types(in: Self.gate),
+                    declarations: Source::Source.Swift.declarations(in: Self.gate),
+                    types: Source::Source.Swift.types(in: Self.gate),
                     written: [],
                     recorded: []
                 )
                 let taken = counting.take(unlinked: output)
                 #expect(taken == unlinked)
                 #expect(counting.live == !unlinked)
-                #expect(counting.uncounted.contains { $0.declaration == "Gate.run()" && $0.reason == Fleet.Counted.Refusal.unlinked } == unlinked)
+                #expect(counting.uncounted.contains { $0.declaration == "Gate.run()" && $0.reason == Source::Source.Swift.Plan.Refusal.unlinked } == unlinked)
                 let again = counting.take(unlinked: output)
                 #expect(!again)
             }
-            #expect(Fleet.Counted.Refusal.Cause(reason: Fleet.Counted.Refusal.unlinked) == .tool)
+            #expect(Source::Source.Swift.Plan.Refusal.Cause(reason: Source::Source.Swift.Plan.Refusal.unlinked) == .tool)
         }
 
         @Test
@@ -56,8 +58,8 @@
             let library = Fleet.Counted.Manifest.Library(product: "Gate", target: "Gate", path: "Sources/Gate")
             var counting = Fleet.Application.Allocations.Counting(
                 library: library,
-                declarations: Fleet.Counted.declarations(in: Self.gate),
-                types: Fleet.Counted.types(in: Self.gate),
+                declarations: Source::Source.Swift.declarations(in: Self.gate),
+                types: Source::Source.Swift.types(in: Self.gate),
                 written: [],
                 recorded: []
             )
@@ -68,7 +70,7 @@
             let unknown = counting.take(timedOut: [run.test, "a hand-written call"])
             #expect(unknown == ["a hand-written call"])
             #expect(!counting.plan.calls.contains { $0.test == run.test })
-            #expect(counting.uncounted.contains { $0.declaration == "Gate.run()" && $0.reason == Fleet.Counted.Refusal.timedOut })
+            #expect(counting.uncounted.contains { $0.declaration == "Gate.run()" && $0.reason == Source::Source.Swift.Plan.Refusal.timedOut })
         }
 
         @Test
@@ -80,8 +82,8 @@
                 """
             var counting = Fleet.Application.Allocations.Counting(
                 library: .init(product: "Kit", target: "Kit", path: "Sources/Kit"),
-                declarations: Fleet.Counted.declarations(in: source),
-                types: Fleet.Counted.types(in: source),
+                declarations: Source::Source.Swift.declarations(in: source),
+                types: Source::Source.Swift.types(in: source),
                 written: [],
                 recorded: []
             )
@@ -95,7 +97,7 @@
             #expect(taken)
             #expect(counting.plan.growth.isEmpty)
             #expect(counting.plan.calls.count == 1)
-            #expect(counting.unmeasured.map(\.reason) == [Fleet.Counted.Refusal.stopped])
+            #expect(counting.unmeasured.map(\.reason) == [Source::Source.Swift.Plan.Refusal.stopped])
         }
 
         @Test
@@ -107,8 +109,8 @@
                 """
             var counting = Fleet.Application.Allocations.Counting(
                 library: .init(product: "Kit", target: "Kit", path: "Sources/Kit"),
-                declarations: Fleet.Counted.declarations(in: source),
-                types: Fleet.Counted.types(in: source),
+                declarations: Source::Source.Swift.declarations(in: source),
+                types: Source::Source.Swift.types(in: source),
                 written: [],
                 recorded: []
             )
@@ -124,7 +126,7 @@
             let again = counting.take(timedOut: [test])
             #expect(again.isEmpty)
             #expect(counting.plan.growth.isEmpty)
-            #expect(counting.unmeasured.map(\.reason) == [Fleet.Counted.Refusal.timedOut])
+            #expect(counting.unmeasured.map(\.reason) == [Source::Source.Swift.Plan.Refusal.timedOut])
         }
 
         @Test
@@ -141,8 +143,8 @@
                 """
             var counting = Fleet.Application.Allocations.Counting(
                 library: .init(product: "Kit", target: "Kit", path: "Sources/Kit"),
-                declarations: Fleet.Counted.declarations(in: source),
-                types: Fleet.Counted.types(in: source),
+                declarations: Source::Source.Swift.declarations(in: source),
+                types: Source::Source.Swift.types(in: source),
                 written: [],
                 recorded: []
             )
@@ -159,7 +161,7 @@
             #expect(counting.plan.calls.contains { $0.declaration == "Kit.read(_:)" })
             let last = counting.take(trapped: second.name)
             #expect(last)
-            #expect(counting.uncounted.contains { $0.declaration == "Kit.read(_:)" && $0.reason == Fleet.Counted.Refusal.threw })
+            #expect(counting.uncounted.contains { $0.declaration == "Kit.read(_:)" && $0.reason == Source::Source.Swift.Plan.Refusal.threw })
         }
 
         @Test
@@ -175,8 +177,8 @@
                 """
             var counting = Fleet.Application.Allocations.Counting(
                 library: .init(product: "Kit", target: "Kit", path: "Sources/Kit"),
-                declarations: Fleet.Counted.declarations(in: source),
-                types: Fleet.Counted.types(in: source),
+                declarations: Source::Source.Swift.declarations(in: source),
+                types: Source::Source.Swift.types(in: source),
                 written: [],
                 recorded: []
             )
@@ -237,7 +239,7 @@
                 return
             }
             let uncounted = countings.flatMap(\.uncounted)
-            #expect(uncounted.contains { $0.declaration == "Gate.run()" && $0.reason == Fleet.Counted.Refusal.timedOut })
+            #expect(uncounted.contains { $0.declaration == "Gate.run()" && $0.reason == Source::Source.Swift.Plan.Refusal.timedOut })
             #expect(countings.flatMap(\.results).contains { $0.call == "Gate.stop()" })
         }
     }

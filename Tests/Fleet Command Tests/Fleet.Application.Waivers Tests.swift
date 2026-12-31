@@ -1,9 +1,12 @@
 #if Command
+    import Fleet_Reason
+    import Source_Identity
+    import Source
+    import Source_Swift
+    import Source_Swift_Safety
     import JSON
     import Path
     import Fleet
-    import Fleet_Reason
-    import Fleet_Waiver
     import Standard_Library_Extensions_Test_Support
     import Testing
 
@@ -14,21 +17,21 @@
             @Suite struct Test {
                 static let text = "final class A: @unchecked Sendable {}\nnonisolated(unsafe) var b = 0\n"
 
-                static func reasons(_ place: Fleet::Fleet.Waiver) -> Swift.String {
+                static func reasons(_ place: Source::Source.Swift.Safety.Waiver) -> Swift.String {
                     """
-                    [{"place": "\(place.place.name)", "digest": "\(place.place.digest)", "claim": "lock", "reason": "one lock", "writer": 1},
+                    [{"place": "\(place.identity.name)", "digest": "\(place.identity.digest)", "claim": "lock", "reason": "one lock", "writer": 1},
                      {"place": "gone", "digest": "ab", "claim": "lock", "reason": "old", "writer": 1},
                      {"place": "elsewhere", "digest": "ab", "claim": "safe", "reason": "a trap's", "writer": 1}]
                     """
                 }
 
-                static func stage() async throws -> (Fleet.Application.Stage, [Fleet::Fleet.Waiver]) {
+                static func stage() async throws -> (Fleet.Application.Stage, [Source::Source.Swift.Safety.Waiver]) {
                     let stage = try Fleet.Application.Stage()
                     try stage.write(text, to: "p/Sources/A/A.swift")
                     try stage.write("let c = 0\n", to: "p/Sources/A/C.swift")
                     _ = try await stage.repository("p")
                     try stage.write(text, to: "p/Untracked.swift")
-                    return (stage, Fleet::Fleet.Waiver.places(in: [.init(path: "Sources/A/A.swift", text: text)]))
+                    return (stage, Source::Source.Swift.Safety.Waiver.places(in: [.init(path: "Sources/A/A.swift", text: text)]))
                 }
 
                 @Test(.hang)
@@ -41,7 +44,7 @@
                     let lines = try await stage.run("waivers", "--reasons", "reasons.json", in: "p").out.split(separator: "\n").map { $0.split(separator: "\t").map(Swift.String.init) }
                     try #require(lines.count == 5)
                     for (line, place) in zip(lines, places) {
-                        #expect(line.prefix(4) == ["Sources/A/A.swift:\(place.line)", place.kind.rawValue, place.place.name, "\(place.place.digest)"])
+                        #expect(line.prefix(4) == ["Sources/A/A.swift:\(place.line)", place.kind.rawValue, place.identity.name, "\(place.identity.digest)"])
                     }
                     #expect(lines[0].last?.contains("one lock") == true)
                     #expect(lines[2] == ["reason that does not count", "gone", "ab", "its code changed or is gone", "old"])
@@ -57,7 +60,7 @@
                     try #require(objects.count == 4)
                     for (object, place) in zip(objects, places) {
                         let said = ["kind", "file", "subject", "text", "place", "digest"].map { Swift.String(object[$0]) }
-                        #expect(said == [place.kind.rawValue, "Sources/A/A.swift", place.subject, place.text, place.place.name, "\(place.place.digest)"])
+                        #expect(said == [place.kind.rawValue, "Sources/A/A.swift", place.subject, place.text, place.identity.name, "\(place.identity.digest)"])
                         #expect(Swift.Int(object["line"]) == place.line)
                         #expect(Swift.String(object["fault"]).isEmpty)
                     }

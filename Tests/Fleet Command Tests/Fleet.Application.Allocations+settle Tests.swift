@@ -1,4 +1,6 @@
 #if Command && os(Linux)
+    import Source
+    import Source_Swift
     import Fleet
     import Fleet_Counted
     import Testing
@@ -10,7 +12,7 @@
         typealias Scene = Fleet.Application.Allocations.Scene
         typealias Counting = Fleet.Application.Allocations.Counting
         typealias Settled = Fleet.Application.Allocations.Settled
-        typealias Refusal = Fleet::Fleet.Counted.Refusal
+        typealias Refusal = Source::Source.Swift.Plan.Refusal
 
         static func settled(in scene: Scene) async throws -> (settled: Settled, counting: Counting) {
             try scene.enter()

@@ -1,8 +1,9 @@
 #if Command
+    package import Source
+    package import Source_Identity
     import Product_Macro
     package import Path
     package import Fleet
-    package import Fleet_Reason
 
     extension Fleet {
         @Memberwise
@@ -13,7 +14,7 @@
             package let column: Swift.Int
             package let code: Swift.String
             package let reason: Swift.String
-            package let place: Fleet.Reason.Place
+            package let place: Source::Source.Identity
             package let causes: [Cause]
             package let partial: Swift.Bool
         }

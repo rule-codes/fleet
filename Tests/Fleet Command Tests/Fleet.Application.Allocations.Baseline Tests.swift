@@ -1,4 +1,6 @@
 #if Command
+    import Source
+    import Source_Swift
     import Cardinal
     import Git
     import JSON

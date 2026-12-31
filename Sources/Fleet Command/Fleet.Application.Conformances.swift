@@ -1,4 +1,8 @@
 #if Command
+    internal import Source_Identity
+    internal import Source
+    internal import Source_Swift
+    internal import Source_Swift_Conformance
     package import Command
     import Console
     import File_System
@@ -9,7 +13,6 @@
     import Process_Current
     package import Fleet
     import Fleet_Composition
-    import Fleet_Conformance
     import Fleet_Counted
     import Fleet_Reason
 
@@ -131,7 +134,7 @@
             Process.Exit.normal(code)
         }
 
-        private func judges(_ subject: Fleet::Fleet.Conformance.Subject) -> Swift.Bool {
+        private func judges(_ subject: Source::Source.Swift.Conformance.Subject) -> Swift.Bool {
             files.isEmpty || files.contains(subject.file.description)
         }
 
@@ -141,23 +144,23 @@
             let manifest = Fleet::Fleet.Counted.Manifest(written)
             guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
             var targets: [Target] = []
-            var whole = Fleet::Fleet.Conformance.Reading()
+            var whole = Source::Source.Swift.Conformance.Reading()
             var syntactic: [File.Path] = []
             let traits = written.contains("trait") ? Swift.Set(try await Self.traits(of: root)) : []
             for file in try Fleet.Application.Allocations.swiftFiles(under: "\(root)/Sources") {
                 let path = try Fleet.Application.Compose.path(Fleet.Application.Traps.relative(file, to: root))
-                let reading = Fleet::Fleet.Conformance.Reading(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)), file: path, traits: traits)
+                let reading = Source::Source.Swift.Conformance.Reading(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)), file: path, traits: traits)
                 if reading.importsSyntax { syntactic.append(path) }
                 whole.merge(reading)
             }
             for library in manifest.libraries {
-                var reading = Fleet::Fleet.Conformance.Reading()
+                var reading = Source::Source.Swift.Conformance.Reading()
                 var files: [File.Path] = []
                 for file in try Fleet.Application.Allocations.swiftFiles(under: library.path.description) {
                     let path = try Fleet.Application.Compose.path(Fleet.Application.Traps.relative(file, to: root))
                     files.append(path)
                     let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
-                    reading.merge(Fleet::Fleet.Conformance.Reading(text, file: path, traits: traits))
+                    reading.merge(Source::Source.Swift.Conformance.Reading(text, file: path, traits: traits))
                 }
                 targets.append(.init(library: library, reading: reading, files: files))
             }
@@ -167,18 +170,18 @@
                 reading.borrow(from: whole, libraries: libraries)
                 return .init(library: target.library, reading: reading, files: target.files)
             }
-            var answers: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Answer] = [:]
-            var questions: [Fleet::Fleet.Conformance.Question] = []
-            var unasked: [(target: Swift.String, subject: Fleet::Fleet.Conformance.Subject)] = []
-            var owners: [Fleet::Fleet.Conformance.Question: Target] = [:]
+            var answers: [Source::Source.Swift.Conformance.Question: Source::Source.Swift.Conformance.Answer] = [:]
+            var questions: [Source::Source.Swift.Conformance.Question] = []
+            var unasked: [(target: Swift.String, subject: Source::Source.Swift.Conformance.Subject)] = []
+            var owners: [Source::Source.Swift.Conformance.Question: Target] = [:]
             for target in targets {
                 for subject in target.reading.resolved where judges(subject) {
                     guard let type = target.reading.expression(of: subject, module: target.module) else {
                         unasked.append((target.library.target, subject))
                         continue
                     }
-                    for name in Fleet::Fleet.Conformance.Name.allCases where subject.asks(name) {
-                        let question = Fleet::Fleet.Conformance.Question(subject: subject, conformance: name, type: type)
+                    for name in Source::Source.Swift.Conformance.Name.allCases where subject.asks(name) {
+                        let question = Source::Source.Swift.Conformance.Question(subject: subject, conformance: name, type: type)
                         questions.append(question)
                         owners[question] = target
                     }
@@ -206,7 +209,7 @@
                 if case .unknown = answers[question], let owner = owners[question] { unshaped.formUnion(owner.reading.unshaped(question.subject)) }
             }
             let beneath = try Self.readings(declaring: unshaped, under: "\(shared)/checkouts")
-            let generic = questions.compactMap { question -> (Fleet::Fleet.Conformance.Question, Fleet::Fleet.Conformance.Question)? in
+            let generic = questions.compactMap { question -> (Source::Source.Swift.Conformance.Question, Source::Source.Swift.Conformance.Question)? in
                 guard let answer = answers[question], case .unknown(let why) = answer, let owner = owners[question] else { return nil }
                 if let again = owner.reading.selected(question, module: owner.module, after: answer) { return (question, again) }
                 var reading = owner.reading
@@ -237,12 +240,12 @@
             }
 
             let traited = !traits.isEmpty
-            var left: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
+            var left: [Source::Source.Swift.Conformance.Question: Swift.String] = [:]
             var missing = questions.filter { answers[$0] == .missing }
-            var possible: Swift.Set<Fleet::Fleet.Conformance.Question> = []
-            var impossible: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
-            var added: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Addition] = [:]
-            var unsettled: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
+            var possible: Swift.Set<Source::Source.Swift.Conformance.Question> = []
+            var impossible: [Source::Source.Swift.Conformance.Question: Swift.String] = [:]
+            var added: [Source::Source.Swift.Conformance.Question: Source::Source.Swift.Conformance.Addition] = [:]
+            var unsettled: [Source::Source.Swift.Conformance.Question: Swift.String] = [:]
             for question in missing where question.subject.declares(question.conformance) {
                 left[question] =
                     "it declares \(question.conformance.spelled) under a condition that the given types do not meet, "
@@ -258,18 +261,18 @@
                 let foreign = try await settling.declared(Swift.Set(held.values.flatMap { $0.map(\.name) }))
                 for question in missing {
                     guard let found = held[question]?.first(where: { foreign.contains($0.name) }) else { continue }
-                    left[question] = "\(found.holding.owner) stores \(found.holding.type): \(Fleet::Fleet.Conformance.Foreign.marker)"
+                    left[question] = "\(found.holding.owner) stores \(found.holding.type): \(Source::Source.Swift.Conformance.Foreign.marker)"
                 }
                 missing.removeAll { left[$0] != nil }
                 if !syntactic.isEmpty, missing.contains(where: { $0.conformance != .sendable }) {
                     let nodes = try await Nodes(settling: settling, files: syntactic).found()
                     for question in missing where question.conformance != .sendable {
                         guard let holding = whole.node(of: question.subject, among: nodes) else { continue }
-                        left[question] = "\(holding.owner) stores \(holding.type): \(Fleet::Fleet.Conformance.Holding.marker), so two equal sources would be unequal"
+                        left[question] = "\(holding.owner) stores \(holding.type): \(Source::Source.Swift.Conformance.Holding.marker), so two equal sources would be unequal"
                     }
                     missing.removeAll { left[$0] != nil }
                 }
-                let additions = missing.compactMap { question -> (Fleet::Fleet.Conformance.Question, Fleet::Fleet.Conformance.Addition)? in
+                let additions = missing.compactMap { question -> (Source::Source.Swift.Conformance.Question, Source::Source.Swift.Conformance.Addition)? in
                     owners[question]?.reading.parameters(of: question.subject).map {
                         (question, .init(subject: question.subject, conformance: question.conformance, parameters: $0))
                     }
@@ -288,7 +291,7 @@
             }
 
             let candidates = questions.filter { $0.conformance == .sendable && $0.subject.sendableWritten && answers[$0] == .holds }
-            var inferred: Swift.Set<Fleet::Fleet.Conformance.Question> = []
+            var inferred: Swift.Set<Source::Source.Swift.Conformance.Question> = []
             if !candidates.isEmpty {
                 let copy = "\(scratch)/removed-\(package)"
                 try await Self.copy(root, to: copy, build: build)
@@ -310,20 +313,20 @@
 
             let judged = Fleet::Fleet.Reason.Judged(
                 try Fleet.Application.Reasons.read(reasons, in: root, claims: Fleet::Fleet.Reason.Claim.conformances),
-                at: Swift.Set(candidates.map(\.subject.place))
+                at: Swift.Set(candidates.map(\.subject.identity))
             )
-            var told: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
-            var reasoned: Swift.Set<Fleet::Fleet.Conformance.Question> = []
+            var told: [Source::Source.Swift.Conformance.Question: Swift.String] = [:]
+            var reasoned: Swift.Set<Source::Source.Swift.Conformance.Question> = []
             for question in inferred {
-                told[question] = judged.said(at: question.subject.place)
-                guard let reason = judged.reason(at: question.subject.place) else { continue }
+                told[question] = judged.said(at: question.subject.identity)
+                guard let reason = judged.reason(at: question.subject.identity) else { continue }
                 if let fault = await Fleet.Application.Reasons.fault(in: reason) { told[question] = fault } else { reasoned.insert(question) }
             }
             inferred.subtract(reasoned)
 
-            var unwritten: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
+            var unwritten: [Source::Source.Swift.Conformance.Question: Swift.String] = [:]
             if write {
-                let changes: [(question: Fleet::Fleet.Conformance.Question, change: Fleet::Fleet.Conformance.Change)] =
+                let changes: [(question: Source::Source.Swift.Conformance.Question, change: Source::Source.Swift.Conformance.Change)] =
                     questions.filter(inferred.contains).map { ($0, .removal($0)) }
                     + questions.filter(possible.contains).compactMap { question in added[question].map { (question, .addition($0)) } }
                 if !changes.isEmpty {
@@ -389,14 +392,14 @@
                         }
                         if let told = told[question] {
                             fields += [
-                                ("place", .string(question.subject.place.name)), ("digest", .string(question.subject.place.digest.description)),
+                                ("place", .string(question.subject.identity.name)), ("digest", .string(question.subject.identity.digest.description)),
                                 ("reason", .string(told)),
                             ]
                         }
                         if let message { fields.append(("message", .string(message))) }
                         print(JSON.object(fields).serialize())
                     } else if let finding {
-                        let place = told[question].map { "\t\(question.subject.place.name)\t\(question.subject.place.digest)\t\($0)" } ?? ""
+                        let place = told[question].map { "\t\(question.subject.identity.name)\t\(question.subject.identity.digest)\t\($0)" } ?? ""
                         lines.append("    \(finding)\t\(question.subject.name)\t\(question.conformance.spelled)\(place)")
                     } else if let why = unsettled[question] {
                         lines.append("    not judged\t\(question.subject.name)\t\(question.conformance.spelled)\t\(why)")
@@ -424,7 +427,7 @@
                 }
                 for subject in target.reading.resolved where judges(subject) {
                     guard let secret = subject.secret else { continue }
-                    for name in Fleet::Fleet.Conformance.Name.allCases where !subject.asks(name) && !subject.declares(name) {
+                    for name in Source::Source.Swift.Conformance.Name.allCases where !subject.asks(name) && !subject.declares(name) {
                         let why = "it holds a secret, \(secret), and the equality the compiler writes stops at the first difference"
                         withheld += 1
                         if json {
@@ -473,7 +476,7 @@
 
     extension Fleet.Application.Conformances {
         static func asked(
-            _ questions: [Fleet::Fleet.Conformance.Question],
+            _ questions: [Source::Source.Swift.Conformance.Question],
             dependency: Swift.String,
             products: [Swift.String],
             modules: [Swift.String],
@@ -481,7 +484,7 @@
             probe: Swift.String,
             scratch: Swift.String,
             versions: Swift.String? = nil
-        ) async throws(Fleet::Fleet.Error) -> (answers: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Answer], failure: [Fleet::Fleet.Conformance.Diagnostic]?) {
+        ) async throws(Fleet::Fleet.Error) -> (answers: [Source::Source.Swift.Conformance.Question: Source::Source.Swift.Conformance.Answer], failure: [Source::Source.Swift.Conformance.Diagnostic]?) {
             let directory = "\(probe)/Sources/ConformanceProbe"
             try Fleet.Application.Allocations.create(directory)
             let mirrors = Fleet.Application.Sweep.Pinned.file
@@ -492,20 +495,20 @@
             )
             let traits = try await Self.traits(of: dependency)
             try Fleet.Application.Rename.write(Self.manifest(dependency: dependency, products: products, traits: traits), to: Fleet.Application.Compose.path("\(probe)/Package.swift"))
-            var answers: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Answer] = [:]
+            var answers: [Source::Source.Swift.Conformance.Question: Source::Source.Swift.Conformance.Answer] = [:]
             var remaining = questions
             while true {
-                let source = Fleet::Fleet.Conformance.Probe(imports: modules, outside: outside, questions: remaining)
+                let source = Source::Source.Swift.Conformance.Probe(imports: modules, outside: outside, questions: remaining)
                 try Fleet.Application.Rename.write(source.text, to: Fleet.Application.Compose.path("\(directory)/Probe.swift"))
                 let build = try await Fleet.Application.Sweep.Lint.run(["swift", "build", "--package-path", probe, "--scratch-path", scratch])
-                let diagnostics = Fleet::Fleet.Conformance.Diagnostic.all(in: build.out + "\n" + build.err)
-                var placed: [Fleet::Fleet.Conformance.Question: [Fleet::Fleet.Conformance.Diagnostic]] = [:]
+                let diagnostics = Source::Source.Swift.Conformance.Diagnostic.all(in: build.out + "\n" + build.err)
+                var placed: [Source::Source.Swift.Conformance.Question: [Source::Source.Swift.Conformance.Diagnostic]] = [:]
                 for diagnostic in diagnostics where diagnostic.file.description.hasSuffix("ConformanceProbe/Probe.swift") {
                     if let question = source.lines[diagnostic.line] { placed[question, default: []].append(diagnostic) }
                 }
                 var refused = false
                 for (question, found) in placed {
-                    if let answer = Fleet::Fleet.Conformance.Answer.reading(found, question: question) {
+                    if let answer = Source::Source.Swift.Conformance.Answer.reading(found, question: question) {
                         answers[question] = answer
                         if answer != .absent { refused = true }
                     }
@@ -523,14 +526,14 @@
         }
 
         static func ask(
-            _ questions: [Fleet::Fleet.Conformance.Question],
+            _ questions: [Source::Source.Swift.Conformance.Question],
             dependency: Swift.String,
             products: [Swift.String],
             modules: [Swift.String],
             outside: Swift.Set<Swift.String>,
             probe: Swift.String,
             scratch: Swift.String
-        ) async throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Answer] {
+        ) async throws(Fleet::Fleet.Error) -> [Source::Source.Swift.Conformance.Question: Source::Source.Swift.Conformance.Answer] {
             let result = try await asked(questions, dependency: dependency, products: products, modules: modules, outside: outside, probe: probe, scratch: scratch)
             if let failure = result.failure {
                 throw .process(Self.unbuilt(failure, at: dependency))
@@ -541,14 +544,14 @@
         static func readings(
             declaring keys: Swift.Set<Swift.String>,
             under checkouts: Swift.String
-        ) throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Conformance.Reading] {
+        ) throws(Fleet::Fleet.Error) -> [Source::Source.Swift.Conformance.Reading] {
             guard !keys.isEmpty, File(try Fleet.Application.Compose.path(checkouts)).stat.isDirectory else { return [] }
             let names = Swift.Set(keys.compactMap { $0.split(separator: ".").last.map(Swift.String.init) })
-            var readings: [Fleet::Fleet.Conformance.Reading] = []
+            var readings: [Source::Source.Swift.Conformance.Reading] = []
             for file in try Fleet.Application.Allocations.swiftFiles(under: checkouts) where file.contains("/Sources/") {
                 let path = try Fleet.Application.Compose.path(file)
                 let text = try Fleet.Application.Rename.text(at: path)
-                if names.contains(where: text.contains) { readings.append(Fleet::Fleet.Conformance.Reading(text, file: path)) }
+                if names.contains(where: text.contains) { readings.append(Source::Source.Swift.Conformance.Reading(text, file: path)) }
             }
             return readings
         }
@@ -559,21 +562,21 @@
         }
 
         static func add(
-            _ additions: [Fleet::Fleet.Conformance.Addition],
+            _ additions: [Source::Source.Swift.Conformance.Addition],
             to settling: Settling,
             traited: Swift.Bool
-        ) async throws(Fleet::Fleet.Error) -> (refused: [Fleet::Fleet.Conformance.Addition: Swift.String], unsettled: [Fleet::Fleet.Conformance.Addition: Swift.String]) {
+        ) async throws(Fleet::Fleet.Error) -> (refused: [Source::Source.Swift.Conformance.Addition: Swift.String], unsettled: [Source::Source.Swift.Conformance.Addition: Swift.String]) {
             let copy = settling.copy
             var originals: [File.Path: Swift.String] = [:]
             for file in Swift.Set(additions.map(\.subject.file)) {
                 originals[file] = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(copy)/\(file)"))
             }
-            var failed: [Fleet::Fleet.Conformance.Addition: Swift.String] = [:]
+            var failed: [Source::Source.Swift.Conformance.Addition: Swift.String] = [:]
             var remaining = additions
             while !remaining.isEmpty {
-                var placed: [File.Path: [Swift.Int: Fleet::Fleet.Conformance.Addition]] = [:]
-                var byFile: [File.Path: [Fleet::Fleet.Conformance.Addition]] = [:]
-                var sendables: [Swift.String: [Fleet::Fleet.Conformance.Addition]] = [:]
+                var placed: [File.Path: [Swift.Int: Source::Source.Swift.Conformance.Addition]] = [:]
+                var byFile: [File.Path: [Source::Source.Swift.Conformance.Addition]] = [:]
+                var sendables: [Swift.String: [Source::Source.Swift.Conformance.Addition]] = [:]
                 for addition in remaining {
                     byFile[addition.subject.file, default: []].append(addition)
                     if addition.conformance == .sendable {
@@ -581,15 +584,15 @@
                     }
                 }
                 for (file, original) in originals {
-                    let written = Fleet::Fleet.Conformance.Addition.appended(byFile[file] ?? [], to: original)
+                    let written = Source::Source.Swift.Conformance.Addition.appended(byFile[file] ?? [], to: original)
                     placed[file] = written.lines
                     try Fleet.Application.Rename.write(written.text, to: Fleet.Application.Compose.path("\(copy)/\(file)"))
                 }
                 var build = try await settling.built(everyTrait: true)
                 if build.code == 0, traited { build = try await settling.built(everyTrait: false) }
                 var attributed = false
-                var unattributed: [Fleet::Fleet.Conformance.Diagnostic] = []
-                for diagnostic in Fleet::Fleet.Conformance.Diagnostic.all(in: build.out + "\n" + build.err) {
+                var unattributed: [Source::Source.Swift.Conformance.Diagnostic] = []
+                for diagnostic in Source::Source.Swift.Conformance.Diagnostic.all(in: build.out + "\n" + build.err) {
                     guard diagnostic.error || diagnostic.sendableSubject != nil else { continue }
                     let file = originals.keys.first { diagnostic.file.description.hasSuffix("/\($0)") }
                     var culprit = file.flatMap { placed[$0]?[diagnostic.line] }
@@ -607,7 +610,7 @@
                 if build.code == 0 { return (failed, [:]) }
                 if attributed { continue }
                 if try await Self.built(settling, originals: originals, adding: [], traited: traited) == nil {
-                    let narrowed = try await Fleet::Fleet.Conformance.settled(remaining) { tried async throws(Fleet::Fleet.Error) in
+                    let narrowed = try await Source::Source.Swift.Conformance.settled(remaining) { tried async throws(Fleet::Fleet.Error) in
                         try await Self.built(settling, originals: originals, adding: tried, traited: traited)
                     }
                     for (addition, message) in narrowed.refused { failed[addition] = message }
@@ -633,16 +636,16 @@
         static func built(
             _ settling: Settling,
             originals: [File.Path: Swift.String],
-            adding additions: [Fleet::Fleet.Conformance.Addition],
+            adding additions: [Source::Source.Swift.Conformance.Addition],
             traited: Swift.Bool
         ) async throws(Fleet::Fleet.Error) -> Swift.String? {
             for (file, original) in originals {
-                let written = Fleet::Fleet.Conformance.Addition.appended(additions.filter { $0.subject.file == file }, to: original)
+                let written = Source::Source.Swift.Conformance.Addition.appended(additions.filter { $0.subject.file == file }, to: original)
                 try Fleet.Application.Rename.write(written.text, to: Fleet.Application.Compose.path("\(settling.copy)/\(file)"))
             }
             var build = try await settling.built(everyTrait: true)
             if build.code == 0, traited { build = try await settling.built(everyTrait: false) }
-            let diagnostics = Fleet::Fleet.Conformance.Diagnostic.all(in: build.out + "\n" + build.err)
+            let diagnostics = Source::Source.Swift.Conformance.Diagnostic.all(in: build.out + "\n" + build.err)
             let sendables = Swift.Set(additions.filter { $0.conformance == .sendable }.map(\.subject.simple))
             let warned = diagnostics.first { diagnostic in diagnostic.sendableSubject.map(sendables.contains) == true }
             if build.code == 0 { return warned?.message }
@@ -650,7 +653,7 @@
         }
 
         static func removed(
-            _ candidates: [Fleet::Fleet.Conformance.Question],
+            _ candidates: [Source::Source.Swift.Conformance.Question],
             copy: Swift.String,
             files: [File.Path],
             products: [Swift.String],
@@ -659,7 +662,7 @@
             probe: Swift.String,
             scratch: Swift.String,
             versions: Swift.String
-        ) async throws(Fleet::Fleet.Error) -> (inferred: Swift.Set<Fleet::Fleet.Conformance.Question>, unsettled: [Fleet::Fleet.Conformance.Question: Swift.String]) {
+        ) async throws(Fleet::Fleet.Error) -> (inferred: Swift.Set<Source::Source.Swift.Conformance.Question>, unsettled: [Source::Source.Swift.Conformance.Question: Swift.String]) {
             var originals: [File.Path: Swift.String] = [:]
             for file in files {
                 originals[file] = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(copy)/\(file)"))
@@ -667,12 +670,14 @@
             var keys = Swift.Set(candidates.map(\.subject.key))
             var asked = candidates
             func ask(
-                _ questions: [Fleet::Fleet.Conformance.Question],
+                _ questions: [Source::Source.Swift.Conformance.Question],
                 removing keys: Swift.Set<Swift.String>
-            ) async throws(Fleet::Fleet.Error) -> (answers: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Answer], failure: [Fleet::Fleet.Conformance.Diagnostic]?) {
+            ) async throws(Fleet::Fleet.Error) -> (
+                answers: [Source::Source.Swift.Conformance.Question: Source::Source.Swift.Conformance.Answer], failure: [Source::Source.Swift.Conformance.Diagnostic]?
+            ) {
                 for (file, original) in originals {
                     try Fleet.Application.Rename.write(
-                        Fleet::Fleet.Conformance.text(removingSendableFrom: original, keys: keys),
+                        Source::Source.Swift.Conformance.text(removingSendableFrom: original, keys: keys),
                         to: Fleet.Application.Compose.path("\(copy)/\(file)")
                     )
                 }
@@ -695,7 +700,7 @@
                 }
                 guard !restored.isEmpty else {
                     if try await ask(asked, removing: []).failure == nil {
-                        let narrowed = try await Fleet::Fleet.Conformance.settled(keys.sorted()) { tried async throws(Fleet::Fleet.Error) in
+                        let narrowed = try await Source::Source.Swift.Conformance.settled(keys.sorted()) { tried async throws(Fleet::Fleet.Error) in
                             let removed = Swift.Set(tried)
                             let result = try await ask(asked.filter { removed.contains($0.subject.key) }, removing: removed)
                             return result.failure?.first?.message
@@ -796,7 +801,7 @@
             return (errors.isEmpty ? Swift.Array(lines.suffix(5)) : Swift.Array(errors.prefix(5))).joined(separator: " ")
         }
 
-        static func unbuilt(_ failure: [Fleet::Fleet.Conformance.Diagnostic], at root: Swift.String) -> Swift.String {
+        static func unbuilt(_ failure: [Source::Source.Swift.Conformance.Diagnostic], at root: Swift.String) -> Swift.String {
             let told = failure.prefix(5).map { diagnostic in
                 guard diagnostic.line > 0 else { return diagnostic.message }
                 let place = Fleet.Application.Traps.relative(diagnostic.file.description, to: root)

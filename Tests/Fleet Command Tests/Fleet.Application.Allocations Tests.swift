@@ -1,4 +1,7 @@
 #if Command
+    import Source
+    import Source_Identity
+    import Source_Swift
     import Tagged
     import Git
     import Fleet
@@ -15,8 +18,8 @@
         static func counting(_ source: Swift.String, recorded: Swift.Set<Swift.String>) -> Fleet.Application.Allocations.Counting {
             .init(
                 library: library,
-                declarations: Fleet.Counted.declarations(in: source),
-                types: Fleet.Counted.types(in: source),
+                declarations: Source::Source.Swift.declarations(in: source),
+                types: Source::Source.Swift.types(in: source),
                 written: ["Tests/Allocations/Kit/Picker.swift"],
                 recorded: recorded
             )
@@ -143,7 +146,7 @@
             let counting = Self.counting("public enum Kit { public static func run(_ value: inout Int) {} }", recorded: [])
             let declaration = try #require(counting.uncounted.first).declaration
             let place = try #require(counting.places[declaration])
-            func judged(at digest: Fleet::Fleet.Reason.Digest) -> Fleet::Fleet.Reason.Judged {
+            func judged(at digest: Source::Source.Identity.Digest) -> Fleet::Fleet.Reason.Judged {
                 let reason = Fleet::Fleet.Reason(
                     place: .init(name: place.name, digest: digest),
                     claim: .uncounted,
@@ -214,7 +217,7 @@
         func `a declaration without a hand-written call is no failure`() {
             let counting = Self.counting("public enum Kit { public static func run(_ value: inout Int) {} }", recorded: [])
             #expect(counting.failures.isEmpty)
-            #expect(counting.uncounted.allSatisfy { Fleet::Fleet.Counted.Refusal.Cause(reason: $0.reason) != .written })
+            #expect(counting.uncounted.allSatisfy { Source::Source.Swift.Plan.Refusal.Cause(reason: $0.reason) != .written })
         }
 
         @Test

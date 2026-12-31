@@ -29,7 +29,7 @@
   },
   {
     "place": "Sources/Fleet Standard/Fleet.Standard.Text.swift match unseen",
-    "digest": "7159e338233f03c8-7cd49e1424798b76",
+    "digest": "7159e338233f03c8-ba2865d6003bac4b",
     "claim": "safe",
     "reason": "wholeMatch(of:) takes every text and returns nil where nothing matches; it can only fail in a closure of the pattern. match is not public to other packages, and its five callers, heading, listed and rule here, issue of Fleet.Standard.Omission and document(of:) of Fleet.Standard, each hand over a literal pattern that has no closure.",
     "writer": 10103

@@ -189,6 +189,14 @@
                         return .refused("the patch did not apply: \(Self.first(error))")
                     }
 
+                case .ignore:
+                    try Fleet.Application.Compose.write(try Fleet::Fleet.Composition.text(at: file), at: "\(checkouts)/\(name)/.gitignore")
+                    do throws(Git.Client.Error) {
+                        try client.add(at: root)
+                    } catch {
+                        return .refused("git could not take the .gitignore: \(Self.first(error))")
+                    }
+
                 case .readme, .licence:
                     let written = "\(checkouts)/\(name)/README.md"
                     var text = try Fleet::Fleet.Composition.text(at: file)

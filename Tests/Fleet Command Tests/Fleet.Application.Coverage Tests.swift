@@ -1,4 +1,6 @@
 #if Command
+    import Source
+    import Source_Swift
     import Fleet
     import Fleet_Counted
     import Standard_Library_Extensions_Test_Support
@@ -25,7 +27,7 @@
                 """
             let traits = Swift.Set(Fleet::Fleet.Counted.Manifest(manifest).traits)
             #expect(traits == ["SomeTrait"])
-            let declarations = Fleet::Fleet.Counted.declarations(in: source, traits: traits)
+            let declarations = Source::Source.Swift.declarations(in: source, traits: traits)
             #expect(declarations.map(\.spelled) == ["linked()"])
             #expect(declarations.map(\.condition) == ["(true)"])
             #expect(Fleet::Fleet.Counted.Platform.absent(declarations, decided: ["(true)": true]).isEmpty)

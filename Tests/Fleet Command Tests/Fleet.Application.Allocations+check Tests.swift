@@ -1,4 +1,6 @@
 #if Command
+    import Source
+    import Source_Swift
     import Command
     import File_System
     import Fleet
@@ -84,8 +86,8 @@
             """
         var counting = Fleet.Application.Allocations.Counting(
             library: library,
-            declarations: Fleet::Fleet.Counted.declarations(in: source),
-            types: Fleet::Fleet.Counted.types(in: source),
+            declarations: Source::Source.Swift.declarations(in: source),
+            types: Source::Source.Swift.types(in: source),
             written: [],
             recorded: []
         )
@@ -120,10 +122,10 @@
             @freestanding(expression)
             public macro splat<each T>(_ value: repeat each T) -> (repeat each T) = #externalMacro(module: "M", type: "S")
             """
-        let expanded = Fleet::Fleet.Counted.declarations(in: macro)
+        let expanded = Source::Source.Swift.declarations(in: macro)
         let macroOnly = Fleet.Application.Allocations.Counting(
             library: library,
-            plan: Fleet::Fleet.Counted.plan(expanded),
+            plan: Source::Source.Swift.plan(expanded, vocabulary: .fleet),
             declared: expanded.count { $0.kind != .enumCase && !$0.stored },
             written: []
         )
@@ -135,10 +137,10 @@
                 public static func mode(_ value: some Sendable) -> Int { 0 }
             }
             """
-        let declarations = Fleet::Fleet.Counted.declarations(in: source)
+        let declarations = Source::Source.Swift.declarations(in: source)
         var counting = Fleet.Application.Allocations.Counting(
             library: library,
-            plan: Fleet::Fleet.Counted.plan(declarations),
+            plan: Source::Source.Swift.plan(declarations, vocabulary: .fleet),
             declared: declarations.count,
             written: ["/kit/Tests/Allocations/Kit/Kit.run.swift"]
         )
@@ -151,8 +153,8 @@
         #expect(counting.uncounted.map(\.declaration) == ["Kit.mode(_:)"])
         #expect(counting.uncounted.map(\.reason) == ["its call printed no count"])
 
-        let listed = Fleet::Fleet.Counted.declarations(in: "public enum Kit { public static func size() -> Int { 0 } }")
-        let unrun = Fleet.Application.Allocations.Counting(library: library, plan: Fleet::Fleet.Counted.plan(listed), declared: 1, written: [])
+        let listed = Source::Source.Swift.declarations(in: "public enum Kit { public static func size() -> Int { 0 } }")
+        let unrun = Fleet.Application.Allocations.Counting(library: library, plan: Source::Source.Swift.plan(listed, vocabulary: .fleet), declared: 1, written: [])
         #expect(unrun.uncounted.map(\.reason) == ["its call printed no count"])
 
         var silent = Fleet.Application.Allocations.Counting(library: library, plan: .init(values: [], calls: [], refusals: []), declared: 1, written: ["/kit/x.swift"])

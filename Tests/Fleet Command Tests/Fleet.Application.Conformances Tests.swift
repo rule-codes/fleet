@@ -1,8 +1,11 @@
 #if Command
+    import Fleet_Reason
+    import Source_Identity
+    import Source
+    import Source_Swift
+    import Source_Swift_Conformance
     import Path
     import Fleet
-    import Fleet_Conformance
-    import Fleet_Reason
     import Standard_Library_Extensions_Test_Support
     import Testing
 
@@ -30,13 +33,18 @@
                 let said = Fleet.Application.Conformances.said(log)
                 #expect(said == "error: Dependencies could not be resolved because no versions of 'ietf' match the requirement 0.1.0..<0.2.0.")
                 let root = "/home/runner/work/.github/.github/work/reportfleet/apple-darwin"
-                let failure = Fleet.Conformance.Diagnostic(file: try Fleet.Application.Compose.path(root), line: 0, error: true, message: said)
+                let failure = Source::Source.Swift.Conformance.Diagnostic(file: try Fleet.Application.Compose.path(root), line: 0, error: true, message: said)
                 let line = "rule codes conformances: " + Fleet.Application.Conformances.unbuilt([failure], at: root)
                 #expect(line.prefix(300).contains("no versions of 'ietf' match the requirement 0.1.0..<0.2.0"))
             }
 
             @Test func `a compile error of the probe leads with its message, and its file is named from the package`() throws {
-                let failure = Fleet.Conformance.Diagnostic(file: try Fleet.Application.Compose.path("/w/pair/Sources/Pair/A.swift"), line: 3, error: true, message: "cannot find 'x' in scope")
+                let failure = Source::Source.Swift.Conformance.Diagnostic(
+                    file: try Fleet.Application.Compose.path("/w/pair/Sources/Pair/A.swift"),
+                    line: 3,
+                    error: true,
+                    message: "cannot find 'x' in scope"
+                )
                 #expect(
                     Fleet.Application.Conformances.unbuilt([failure], at: "/w/pair")
                         == "the package does not build: error: cannot find 'x' in scope (Sources/Pair/A.swift:3)"
@@ -55,7 +63,7 @@
 
             @Test func `a failure outside the package keeps its whole path, and five are told at most`() throws {
                 let failures = try (1...6).map { line in
-                    Fleet.Conformance.Diagnostic(file: try Fleet.Application.Compose.path("/other/A.swift"), line: line, error: true, message: "m\(line)")
+                    Source::Source.Swift.Conformance.Diagnostic(file: try Fleet.Application.Compose.path("/other/A.swift"), line: line, error: true, message: "m\(line)")
                 }
                 #expect(
                     Fleet.Application.Conformances.unbuilt(failures, at: "/w/pair")
@@ -144,7 +152,7 @@
                 func `a conformance that could be added and one the compiler infers are findings, and nothing is written`() async throws {
                     let stage = try Self.stage()
                     let ended = try await Self.run(stage, exit: 1)
-                    let color = Fleet::Fleet.Conformance.Reading(Self.kit, file: "Sources/Kit/Kit.swift").resolved[1].place
+                    let color = Source::Source.Swift.Conformance.Reading(Self.kit, file: "Sources/Kit/Kit.swift").resolved[1].identity
                     #expect(
                         ended.out == """
                             Kit: 3 public structs and enums with a value
@@ -199,7 +207,7 @@
                     let stage = try Self.stage("public enum Color: Sendable { case red }\n", rules: [])
                     try stage.write("mirrors", to: "kit/.swiftpm/configuration/mirrors.json")
                     try stage.write("versions", to: "kit/.swiftpm/configuration/versions.json")
-                    let place = Fleet::Fleet.Conformance.Reading("public enum Color: Sendable { case red }\n", file: "Sources/Kit/Kit.swift").resolved[0].place
+                    let place = Source::Source.Swift.Conformance.Reading("public enum Color: Sendable { case red }\n", file: "Sources/Kit/Kit.swift").resolved[0].identity
                     try stage.write(
                         #"[{"place": "\#(place.name)", "digest": "\#(place.digest)", "claim": "toolchain", "reason": "no issue", "writer": 1}]"#,
                         to: "reasons.json"
@@ -395,7 +403,7 @@
                     )
                     try stage.write("siginfo_t pthread_t", to: "answers/foreign")
                     let ended = try await Self.run(stage, "--write", exit: 0)
-                    #expect(ended.out.contains("    left out\tInformation\tSendable\tInformation stores siginfo_t: \(Fleet::Fleet.Conformance.Foreign.marker)\n"))
+                    #expect(ended.out.contains("    left out\tInformation\tSendable\tInformation stores siginfo_t: \(Source::Source.Swift.Conformance.Foreign.marker)\n"))
                     #expect(ended.out.contains("    left out\tHandle\tEquatable\tHandle stores pthread_t: "))
                     #expect(ended.out.contains("    left out\tHandle\tHashable\tHandle stores pthread_t: "))
                     #expect(ended.out.contains("0 possible and missing"))
@@ -430,7 +438,7 @@
                 func `a type that stores a syntax node gets no equality, and the copy is as it was`() async throws {
                     let source = "import SwiftSyntax\npublic struct Call { let node: TokenSyntax }\npublic struct Around { let call: Call }\npublic struct Plain { let a: Int }\n"
                     let types = ["Call", "Around", "Plain"]
-                    let marker = Fleet::Fleet.Conformance.Holding.marker
+                    let marker = Source::Source.Swift.Conformance.Holding.marker
                     let stage = try Self.stage(source, rules: types.map { Self.refuses("Equatable", $0) } + ["added-kit/\tconformanceNode((TokenSyntax).self)\twarning: \(marker)"])
                     let ended = try await Self.run(stage, exit: 1)
                     let why = "Call stores TokenSyntax: \(marker), so two equal sources would be unequal"
@@ -526,7 +534,7 @@
                 @Test(.hang)
                 func `a declared Sendable with a reason that names an open issue is no finding`() async throws {
                     let source = "public enum Color: Sendable { case red }\n"
-                    let place = Fleet::Fleet.Conformance.Reading(source, file: "Sources/Kit/Kit.swift").resolved[0].place
+                    let place = Source::Source.Swift.Conformance.Reading(source, file: "Sources/Kit/Kit.swift").resolved[0].identity
                     let reason = #"[{"place": "\#(place.name)", "digest": "\#(place.digest)", "claim": "toolchain", "reason": "rule-codes/toolchain-issues#1 needs it", "writer": 1}]"#
                     let stage = try Self.stage(source, rules: [])
                     try stage.tool("gh", "cat \"$ANSWERS/issue\"")
@@ -692,8 +700,8 @@
                     try stage.write("public struct\n", to: "answers/untested")
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
                         try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"])
-                        let subject = Fleet::Fleet.Conformance.Subject(name: "Plain", kind: .struct, file: "Sources/Kit/Kit.swift")
-                        let change = Fleet::Fleet.Conformance.Change.addition(.init(subject: subject, conformance: .equatable, parameters: []))
+                        let subject = Source::Source.Swift.Conformance.Subject(name: "Plain", kind: .struct, file: "Sources/Kit/Kit.swift")
+                        let change = Source::Source.Swift.Conformance.Change.addition(.init(subject: subject, conformance: .equatable, parameters: []))
                         let refused = try await Fleet.Application.Conformances.written([change, change], root: "\(root)/kit", files: ["Sources/Kit/Kit.swift"], traited: false)
                         #expect(refused.count == 1)
                     }

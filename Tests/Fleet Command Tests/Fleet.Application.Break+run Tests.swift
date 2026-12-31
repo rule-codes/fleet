@@ -1,4 +1,5 @@
 #if Command && os(Linux)
+    import Source_Identity
     import Command
     import Git
     import JSON

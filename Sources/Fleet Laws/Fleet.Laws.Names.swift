@@ -1,10 +1,11 @@
 #if Command
+    internal import Source
+    internal import Source_Swift
     internal import Fleet
-    internal import Fleet_Counted
 
     extension Fleet.Laws {
         struct Names {
-            let types: Fleet.Counted.Types
+            let types: Source::Source.Swift.Types
             var protocols: [[Swift.String]: Subject] = [:]
             var hidden: Swift.Set<[Swift.String]> = []
             var aliases: [[Swift.String]: [Reference]] = [:]
@@ -13,7 +14,7 @@
     }
 
     extension Fleet.Laws.Names {
-        init(_ files: [Fleet.Laws.Visitor], types: Fleet.Counted.Types) {
+        init(_ files: [Fleet.Laws.Visitor], types: Source::Source.Swift.Types) {
             self.init(types: types)
             for file in files {
                 for alias in file.aliases { aliases[alias.path, default: []] += alias.targets }

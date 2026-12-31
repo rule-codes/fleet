@@ -63,8 +63,7 @@
 
                 case .conformances:
                     reporting + [
-                        command + "Conformances", command + "Allocations", command + "Sweep.Lint.swift", "Sources/Fleet Conformance/",
-                        "Sources/Fleet Counted/",
+                        command + "Conformances", command + "Allocations", command + "Sweep.Lint.swift", "Sources/Fleet Counted/",
                     ]
 
                 case .laws:

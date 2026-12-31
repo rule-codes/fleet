@@ -1,4 +1,6 @@
 #if Command
+    internal import Source
+    internal import Source_Swift
     import File_System
     import Fleet
     import Fleet_Counted
@@ -19,13 +21,13 @@
             var beside: [Swift.String] = []
             for file in try Self.swiftFiles(under: folder) {
                 let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
-                guard !Fleet::Fleet.Counted.written(in: text).contains(where: { ["Testing", "XCTest"].contains($0) }) else { continue }
+                guard !Source::Source.Swift.written(in: text).contains(where: { ["Testing", "XCTest"].contains($0) }) else { continue }
                 beside.append(file)
                 texts.append(text)
             }
             var counting = Counting(library: library, declarations: [], types: .init(), written: written, recorded: records.names)
             counting.unread = records.unread
-            counting.modules = Swift.Set(texts.flatMap(Fleet::Fleet.Counted.written(in:)))
+            counting.modules = Swift.Set(texts.flatMap(Source::Source.Swift.written(in:)))
             counting.beside = beside
             counting.limit = limit
             return counting

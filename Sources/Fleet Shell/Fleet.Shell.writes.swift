@@ -20,7 +20,7 @@
 
         private func stated(_ run: Run) -> [Write] {
             var words = run.command.words
-            if let rule = table.rules[run.tool], case .operands = rule.effect {} else { words = [] }
+            if run.tool != "patch", let rule = table.rules[run.tool], case .operands = rule.effect {} else { words = [] }
             let command = ISO.`9945`.ShellCommandLanguage.Command.Simple(words: words, redirections: run.command.redirections)
             return table.writes(of: [.init(folder: run.folder.path, command: command)], home: home) { Disk.isFolder($0) }
                 .map { write in
@@ -32,47 +32,35 @@
         }
 
         private func versioned(_ run: Run) -> [Write] {
-            var words = ["git"] + run.arguments
-            var input = run.input
-            if words.contains("apply") || words.contains("am") {
-                let patches = words.dropFirst().compactMap { word in
-                    word.hasPrefix("-") ? nil : script(word, in: run.folder).map { (word: word, text: $0) }
-                }
-                if !patches.isEmpty {
-                    words.removeAll { word in patches.contains { $0.word == word } }
-                    input = patches.map(\.text).joined(separator: "\n")
-                }
-            }
-            return [Git.Command(words: words, input: input)].compactMap(\.self).flatMap { effects(of: $0, in: run.folder) }
+            Git.Command(words: ["git"] + run.arguments, input: run.input) { script($0.description, in: run.folder) }
+                .map { effects(of: $0, in: run.folder) } ?? []
         }
 
         private func patched(_ run: Run) -> [Write] {
-            var strip: Swift.String?
-            var below: Swift.String?
-            var text = run.input
-            var rest = run.arguments[...]
+            var words = Swift.Array(run.command.words.prefix(1))
+            var input = run.input
+            var rest = run.command.words.dropFirst()
             while let word = rest.popFirst() {
-                if word == "-d" || word == "--directory" {
-                    below = rest.popFirst() ?? below
-                } else if word == "-p" {
-                    strip = rest.popFirst()
-                } else if word.hasPrefix("-p") {
-                    strip = Swift.String(word.dropFirst(2))
-                } else if word == "-i" || word == "--input" {
-                    text = rest.popFirst().flatMap { script($0, in: run.folder) }
-                } else if !word.hasPrefix("-") {
-                    text = script(word, in: run.folder) ?? text
+                if !word.text.hasPrefix("-") {
+                    input = script(word.text, in: run.folder) ?? input
+                } else {
+                    words.append(word)
+                    if table.rules[run.tool]?.values.contains(word.text) == true, let value = rest.popFirst() { words.append(value) }
                 }
             }
-            guard let text else { return [] }
-            let strips = strip ?? (text.contains("+++ b/") ? "1" : "0")
-            return [Git.Command(words: ["git", "apply", "-p", strips], input: text)].compactMap(\.self).flatMap { effects(of: $0, below: below, in: run.folder) }
+            return table.writes(
+                of: [.init(folder: run.folder.path, command: .init(words: words))],
+                home: home,
+                input: input,
+                reading: { Disk.script($0) },
+                isFolder: { Disk.isFolder($0) }
+            )
+            .map { Write(path: $0.path.description, manner: $0.manner == .removed ? .removed : .patched) }
         }
 
-        private func effects(of command: Git.Command, below: Swift.String? = nil, in folder: File.Directory) -> [Write] {
-            let directories = [below].compactMap(\.self) + command.directories.map(\.description)
+        private func effects(of command: Git.Command, in folder: File.Directory) -> [Write] {
             func write(_ path: Git.Pathspec, _ manner: Write.Manner) -> Write {
-                Write(path, below: directories, manner: manner, of: self, in: folder)
+                Write(command.resolved(path), manner: manner, of: self, in: folder)
             }
             return command.effects.flatMap { effect -> [Write] in
                 switch effect {

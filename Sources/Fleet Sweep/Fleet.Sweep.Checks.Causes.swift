@@ -1,6 +1,8 @@
 #if Command
-    internal import Fleet
     internal import Fleet_Counted
+    internal import Source
+    internal import Source_Swift
+    internal import Fleet
     internal import Sweep
 
     extension Fleet.Sweep.Checks {
@@ -12,13 +14,13 @@
             var uncounted = 0
 
             init(_ lines: [Sweep::Sweep.Allocations.Line]) {
-                for case .uncounted(let line) in lines where line.reason != Fleet.Counted.Refusal.same {
+                for case .uncounted(let line) in lines where line.reason != Source::Source.Swift.Plan.Refusal.same {
                     guard line.recorded == nil else {
                         recorded += 1
                         continue
                     }
                     uncounted += 1
-                    let cause = Fleet.Counted.Refusal.Cause(rawValue: line.cause) ?? .init(reason: line.reason)
+                    let cause = Source::Source.Swift.Plan.Refusal.Cause(rawValue: line.cause) ?? .init(reason: line.reason)
                     switch cause {
                     case .hand: hand.append(line.declaration)
                     case .tool: failures.append(line.reason)

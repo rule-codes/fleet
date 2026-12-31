@@ -1,4 +1,6 @@
 #if Command && !os(Windows)
+    import Source
+    import Source_Swift
     import File_System
     import Fleet
     import Fleet_Composition

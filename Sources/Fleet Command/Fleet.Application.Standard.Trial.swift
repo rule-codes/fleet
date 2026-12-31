@@ -1,4 +1,6 @@
 #if Command
+    internal import Source
+    internal import Source_Swift
     import File_System
     import JSON
     import Fleet
@@ -79,7 +81,7 @@
             for library in package.libraries {
                 for file in try Fleet.Application.Allocations.swiftFiles(under: "\(root)/\(library.path)") {
                     let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
-                    for declaration in Fleet::Fleet.Counted.declarations(in: text, traits: Swift.Set(package.traits)) {
+                    for declaration in Source::Source.Swift.declarations(in: text, traits: Swift.Set(package.traits)) {
                         declared.insert(Fleet::Fleet.Standard.Evidence.plain(declaration.spelled))
                     }
                 }

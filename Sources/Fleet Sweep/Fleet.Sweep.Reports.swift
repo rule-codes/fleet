@@ -45,7 +45,7 @@
                 }
             var after = readme
             let ending = Swift.String("; \(told)".prefix(300))
-            after.check.detail = Swift.String(readme.check.detail.prefix(300 - ending.count)) + ending
+            after.check.detail = Swift.String(readme.check.detail.prefix(Swift.max(300 - ending.count, 0))) + ending
             return after
         }
 
@@ -222,8 +222,15 @@
             return nil
         }
 
+        package static func outside(_ target: Swift.String) -> Swift.String {
+            "rule codes coverage: \(target)\(unheld)"
+        }
+
+        static let unheld = " is not measured: it is no library target"
+
         static func why(_ error: Swift.String, _ command: Swift.String, _ status: Swift.Int) -> Swift.String {
-            let said = Fleet.Sweep.Checks.first(error)
+            let ran = error.split(separator: "\n").filter { !$0.hasSuffix(unheld) }.joined(separator: "\n")
+            let said = Fleet.Sweep.Checks.first(ran)
             return said.isEmpty ? "\(command) ended with \(status)" : said
         }
 

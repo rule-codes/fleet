@@ -1,8 +1,9 @@
 #if Command
+    package import Source
+    package import Source_Identity
     internal import Git
     package import Fleet
     package import Fleet_Coverage
-    package import Fleet_Reason
     internal import SwiftParser
     internal import SwiftSyntax
 
@@ -10,7 +11,7 @@
         package struct Unrun: Sendable, Hashable {
             package let region: Fleet.Coverage.Region
             package let text: Swift.String
-            package let place: Fleet.Reason.Place
+            package let place: Source::Source.Identity
         }
     }
 
@@ -27,7 +28,7 @@
             }
         }
 
-        private static func place(of region: Fleet.Coverage.Region, in tree: SourceFileSyntax) -> Fleet.Reason.Place {
+        private static func place(of region: Fleet.Coverage.Region, in tree: SourceFileSyntax) -> Source::Source.Identity {
             let converter = SourceLocationConverter(fileName: region.file.description, tree: tree)
             let start = converter.position(ofLine: region.start.line, column: region.start.column)
             let end = converter.position(ofLine: region.end.line, column: region.end.column)

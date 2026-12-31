@@ -19,18 +19,20 @@
     extension Fleet.Composition {
         package var stages: [Stage] {
             let named = members.reduce(into: [:]) { $0[$1.name] = $1 }
-            var parts: [[Member]] = [[]]
+            var parts: [[Member]] = []
+            var part: [Member] = []
             var files = 0
             for member in Self.layers(of: members).joined().compactMap({ named[$0] }) where member.hasSources {
-                if files > 0 && member.files > 0 && files + member.files > Stage.most {
-                    parts.append([])
+                if files > 0 && member.files > 0 && files &+ member.files > Stage.most {
+                    parts.append(part)
+                    part = []
                     files = 0
                 }
-                parts[parts.count - 1].append(member)
-                files += member.files
+                part.append(member)
+                files &+= member.files
             }
-            guard parts.count > 1 else { return [] }
-            return parts.enumerated().map { .init(target: .init(_unchecked: "Composed Stage \($0 + 1)"), members: $1) }
+            guard !parts.isEmpty else { return [] }
+            return (parts + [part]).enumerated().map { .init(target: .init(_unchecked: "Composed Stage \($0 &+ 1)"), members: $1) }
         }
     }
 
@@ -44,7 +46,7 @@
                 var next = [member]
                 var files = 0
                 while let member = next.popLast() {
-                    files += member.files
+                    files &+= member.files
                     next += member.dependencies.filter { reached.insert($0).inserted }.compactMap { named[$0] }
                 }
                 return files > Stage.linked

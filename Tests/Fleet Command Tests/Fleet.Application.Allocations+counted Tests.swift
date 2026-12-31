@@ -1,9 +1,12 @@
 #if Command && os(Linux)
+    import Fleet_Reason
+    import Source_Identity
+    import Source
+    import Source_Swift
     import Command
     import JSON
     import Fleet
     import Fleet_Counted
-    import Fleet_Reason
     import Testing
 
     @testable import Fleet_Command
@@ -94,7 +97,7 @@
 
         @Test
         func `the line of a refused call has the compiler's message`() {
-            let line = Fleet.Application.Allocations.line(target: "Kit", declaration: "Kit.size()", reason: Fleet::Fleet.Counted.Refusal.refused, message: "no such call")
+            let line = Fleet.Application.Allocations.line(target: "Kit", declaration: "Kit.size()", reason: Source::Source.Swift.Plan.Refusal.refused, message: "no such call")
             #expect(line.hasSuffix(#","cause":"tool failed","message":"no such call"}"#))
         }
 

@@ -1,4 +1,6 @@
 #if Command && os(Linux)
+    import Source
+    import Source_Swift
     import File_System
     import Fleet
     import Fleet_Counted

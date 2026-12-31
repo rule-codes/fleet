@@ -387,7 +387,7 @@
                     unused += kept.owned(by: head.owner).serialize() + "\n"
                     try Fleet.Application.Compose.write(allocations, at: allocationsFile)
                     try Fleet.Application.Compose.write(unused, at: unusedFile)
-                    let seconds = (now() - t0).components.seconds
+                    let seconds = (now() - t0).attoseconds / 1_000_000_000_000_000_000
                     print(
                         "\(name): allocations \(counted.check.state) (\(counted.check.detail)), validate \(validation), unused \(Swift.String(kept["state"])) (\(Swift.String(kept["detail"]))), \(seconds) s"
                     )
@@ -397,7 +397,7 @@
                 due = cut
                 isAgain = true
             }
-            print("shard \(shard): \(names.count) repositories in \((Swift.ContinuousClock.now - started).components.seconds) s")
+            print("shard \(shard): \(names.count) repositories in \((Swift.ContinuousClock.now - started).attoseconds / 1_000_000_000_000_000_000) s")
         }
 
         private func unused(

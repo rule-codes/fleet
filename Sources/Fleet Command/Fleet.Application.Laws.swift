@@ -1,4 +1,6 @@
 #if Command
+    internal import Source
+    internal import Source_Swift
     package import Command
     import Console
     import File_System
@@ -105,7 +107,7 @@
                 measured = Fleet::Fleet.Coverage.Export(read.exports)
                     .functions(root: root, libraries: supports.map { (target: $0, directory: "\(root)/\($0)") })
                 let traits = Swift.Set(manifest.traits)
-                let declared = sources.flatMap { Fleet::Fleet.Counted.declarations(in: $0.text, traits: traits) }
+                let declared = sources.flatMap { Source::Source.Swift.declarations(in: $0.text, traits: traits) }
                 absent = Swift.Set(try await Fleet.Application.Coverage.absent(["": declared], scratch: "\(build)/laws").values.joined())
             }
             let counted = laws.functions.map { (law: $0, count: $0.count(in: measured) ?? 0) }

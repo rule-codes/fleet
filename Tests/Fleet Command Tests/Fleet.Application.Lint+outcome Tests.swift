@@ -459,6 +459,14 @@
             }
 
             @Test
+            func `what was compared counts as notes`() {
+                let report = `Policy Report`.report()
+                let lines = Lint.lines(report, root: "/r", overruns: [], compared: ["a: note: b", "c: note: d"], subject: "s", exitCode: 0)
+                #expect(lines.suffix(3).first == "a: note: b")
+                #expect(lines.last == "rule codes lint: s: 0 errors, 0 warnings, 2 notes, 0 rules over their limit; Quality · source would pass (exit 0)")
+            }
+
+            @Test
             func `findings stand by severity, then file, then place, then the rule that found them`() {
                 func found(_ error: Swift.Bool, _ file: Swift.String, line: Swift.Int, _ text: Swift.String) -> Lint.Found {
                     (error, file, `Policy Report`.finding(.error, line: line).diagnostic, text)

@@ -1,4 +1,5 @@
 #if Command
+    import Environment
     import File_System
     import Fleet
     import Git
@@ -28,6 +29,27 @@
                 #expect(files == ["Sources/Core/Core.swift"])
                 return root.hasSuffix("/base") ? try before() : now
             }
+        }
+
+        @Test
+        func `an answer with a line that is no JSON is refused by that reason`() {
+            #expect { try Conformed.Finding.all(in: "not JSON\n") } throws: { "\($0)".contains("rule codes conformances gave a line that is no JSON: ") }
+        }
+
+        @Test(.hang)
+        func `the running rule is asked about the named files of a folder, and refuse with its words`() async throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.tool("rule", "case \"$*\" in *Bad*) echo first >&2; echo second >&2; exit 2 ;; *) echo \"$PWD $CI\"; exit 1 ;; esac")
+            await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
+                try Fleet.Application.Stage.enter(root)
+                let asking = Fleet.Application.Lint.Conformed.asking("rule", in: Environment.read("PATH"))
+                #expect(try await asking(root, ["Sources/A.swift"]) == "\(root) true\n")
+                await #expect(throws: Fleet.Error.process("first second")) { try await asking(root, ["Bad.swift"]) }
+            }
+            await #expect { try await Fleet.Application.Lint.Steps.pinned.conformances("\(stage.root)/absent", []) } throws: {
+                "\($0)".contains("cannot change directory to '\(stage.root)/absent'")
+            }
+            #expect(try stage.calls.contains("rule codes conformances --json --file Sources/A.swift"))
         }
 
         @Test(.hang)

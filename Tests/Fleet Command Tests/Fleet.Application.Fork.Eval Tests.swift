@@ -203,6 +203,45 @@
             }
 
             @Test(.timeLimit(.minutes(5)))
+            func `the forks that the fork's manifest takes stand in the place of their originals in its benchmarks`() async throws {
+                let taking = Measured.library.replacing(
+                    #"name: "m", "#,
+                    with: #"name: "m", dependencies: [.package(url: "https://github.com/rule-forks/dep", branch: "main")], "#
+                )
+                let measured = try await Measured(
+                    original: [:],
+                    fork: ["Package.swift": taking, "Benchmarks/Package.swift": Self.benchmarks()],
+                    programs: ["KitBenchmarks": Measured.counting]
+                )
+                try measured.stage.write(
+                    #"{"placement": [{"repository": "rule-forks/a-m", "class": "fork", "upstream": "file://\#(measured.stage.root)/upstream/m", "matches": "1.0.0", "baseline": "\#(measured.baseline)"}, {"repository": "rule-forks/dep", "class": "fork", "upstream": "https://github.com/o/dep"}]}"#,
+                    to: "inventory.json"
+                )
+                _ = try await measured.eval()
+                let mirrors = try measured.stage.text("work/rule-forks-a-m/fork/m/Benchmarks/.swiftpm/configuration/mirrors.json")
+                #expect(mirrors.contains("o/dep"))
+                #expect(mirrors.contains("rule-forks"))
+            }
+
+            @Test(.hang)
+            func `a package that only the fork's checkouts hold is raised there alone, and a copy that is not made stops the load`() async throws {
+                let measured = try await Measured(original: ["Benchmarks/Package.swift": Self.package], fork: [:])
+                let resolve = """
+                    [ "$2" = resolve ] && case "$PWD/" in */fork/*)
+                        mkdir -p .build/checkouts/package-benchmark
+                        echo 'let package = Package(name: "x", dependencies: [.package(url: "https://github.com/a/m", from: "1.0.0")])' > .build/checkouts/package-benchmark/Package.swift ;;
+                    esac
+
+                    """
+                try measured.stage.write(resolve + "[ \"$2\" != edit ] || { mkdir -p \"$5\" && cp \".build/checkouts/$3/Package.swift\" \"$5/\"; }\n", to: "answers/package")
+                _ = try await measured.eval(exit: 2)
+                #expect(try measured.stage.exists("work/rule-forks-a-m/fork/m/Benchmarks/.build/raised/package-benchmark/Package.swift"))
+                #expect(try !measured.stage.exists("work/rule-forks-a-m/original/m/Benchmarks/.build/raised"))
+                try measured.stage.write(resolve + "true\n", to: "answers/package")
+                #expect(try await measured.eval(exit: 2).contains("swift package edit left no copy of package-benchmark"))
+            }
+
+            @Test(.timeLimit(.minutes(5)))
             func `where no load gives a measure, each load's reason is said and the command ends with 2`() async throws {
                 let measured = try await Measured(original: ["Package.swift": Self.package], fork: [:])
                 let said = try await measured.eval(exit: 2)

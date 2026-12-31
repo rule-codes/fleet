@@ -158,7 +158,7 @@
             let taken = try await sides.take(checkout, at: revision.isEmpty ? subject.revision.description : revision, beside: subject.upstream, at: baseline)
             guard let measured = Git::Git.Object.ID(rawValue: taken) else { throw .repository("\(taken) is not a commit") }
             subject.revision = measured
-            let manifest = Fleet.CI.Command.text(atPath: "\(sides.fork)/Package.swift") ?? ""
+            let manifest = [Fleet.CI.Command.text(atPath: "\(sides.fork)/Package.swift")].compactMap(\.self).joined()
             sides.swaps = Fleet::Fleet.Fork.Eval.Swap.forks(in: manifest).compactMap { fork in
                 stated[fork]?.upstream.map { .init(original: $0, fork: "https://github.com/\(fork)") }
             }
@@ -168,10 +168,6 @@
             var unmeasured: [Fleet::Fleet.Fork.Eval.Unmeasured] = []
             var absent: [Fleet::Fleet.Fork.Eval.Unmeasured] = []
             for load in Fleet::Fleet.Fork.Eval.Load.allCases {
-                guard clock.now < end else {
-                    unmeasured.append(.init(suite: load.said, reason: "the time was up"))
-                    continue
-                }
                 let reached = Fleet::Fleet.Fork.Eval.Reached(comparison: stored, on: platform, under: load)
                 let found: Found
                 do throws(Fleet::Fleet.Error) {

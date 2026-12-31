@@ -146,7 +146,7 @@
             let present = await Fleet.Application.Sweep.Fetch.present(of: former, at: heads, asking: asking).present
             if !present.isEmpty {
                 for (name, slug) in present.sorted(by: { $0.key < $1.key }) { print("\(name) is now \(slug)") }
-                renames = .init(renames.present.merging(present) { known, _ in known })
+                renames = .init(present.reduce(into: renames.present) { $0[$1.key] = $1.value })
                 sides = try await self.sides(of: changes, tested: rows.intersection(names), site: site, renames: renames)
             }
             let taken = sides.joined().reduce(into: Swift.Set<Swift.String>()) { $0.formUnion($1.dependencies) }
@@ -237,7 +237,7 @@
             guard !asking.isEmpty else { return nil }
             let leaving = Swift.Set((asking + Fleet::Fleet.Composition.dependents(of: Swift.Set(asking), among: members)).map { "\($0)" })
             guard leaving.isDisjoint(with: names) else { return nil }
-            print("resolved without \(leaving.sorted().joined(separator: ", ")): \(undeclared.map(\.reason).first ?? "")")
+            print("resolved without \(leaving.sorted().joined(separator: ", ")): \(undeclared.prefix(1).map(\.reason).joined())")
             return members.filter { !leaving.contains("\($0.name)") }
         }
 

@@ -1,5 +1,6 @@
 #if Command && !os(Windows)
     import Command
+    import File_System
     import Git
     import JSON
     import NIST_FIPS_180
@@ -315,6 +316,93 @@
             for refused in [resolved("acme/codec", state: #","branch":"main""#), resolved("rule-codes/meta")] {
                 #expect(throws: Fleet::Fleet.Error.self) { try Fleet.Application.Tag.packages(in: refused) }
             }
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `former names no head lists are asked of GitHub, and each that moved is said in order and composed`() async throws {
+            let stage = try Fleet.Application.Stage()
+            typealias Outside = Fleet.Application.Sweep.Outside.Test
+            let origin = "\(stage.root)/origin/rule-codes"
+            func fleet(_ name: Swift.String) -> Swift.String { ".package(url: \"https://github.com/rule-codes/\(name)\", branch: \"main\")" }
+            var heads: [Swift.String] = []
+            for (name, dependencies) in [("side", []), ("extra", []), ("leaf", [fleet("old-side"), fleet("old-extra")]), ("app", [fleet("leaf")])] {
+                let sha = try await Outside.package(name, taking: dependencies, in: origin)
+                heads.append(#"{"name": "\#(name)", "sha": "\#(sha)"}"#)
+            }
+            let before = try await `Fleet.Application.Sweep.Pinned Tests`.run(["git", "rev-parse", "HEAD"], in: "\(origin)/leaf")
+            let after = try await `Fleet.Application.Sweep.Listing Tests`.move("leaf", in: stage.root).description
+            try stage.write("[\(heads.joined(separator: ","))]", to: "work/heads.json")
+            try stage.write(#"[{"name": "side"}, {"name": "extra"}, {"name": "leaf", "deps": ["side", "extra"]}, {"name": "app", "deps": ["leaf"]}]"#, to: "work/graph.json")
+            try stage.tool("curl", "case \"$*\" in *old-side*) echo https://github.com/rule-codes/side ;; *old-extra*) echo https://github.com/rule-codes/extra ;; esac")
+            let out = try await stage.run(["sweep", "change", "leaf", "--before", before, "--after", after], environment: stage.redirected).out
+            #expect(out.hasPrefix("rule-codes/old-extra is now rule-codes/extra\nrule-codes/old-side is now rule-codes/side\ndependents: app\n"))
+        }
+
+        @Test
+        func `what is resolved without is said by name, with the reason`() async throws {
+            let ended = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+                typealias Compose = Fleet.Application.Compose.Test
+                let text = "error: Trait 'XML' enabled by package 'app' (app) is not declared by package 'core' (core)."
+                _ = Fleet.Application.Sweep.Change.fitting([Compose.member("leaf"), Compose.member("app", depending: ["leaf"])], after: text, keeping: [])
+            }
+            let said = Swift.String(decoding: try #require(ended).standardOutputContent, as: Swift.UTF8.self)
+            #expect(said.contains("resolved without app: "))
+            #expect(said.contains("XML"))
+        }
+
+        @Test
+        func `an address that names no repository on GitHub is no stranger`() throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.write(
+                """
+                // swift-tools-version: 6.2
+                import PackageDescription
+                let package = Package(name: "a", dependencies: [.package(url: "https://example.com/codec", branch: "main"), .package(url: "https://github.com/rule-codes/gone", branch: "main")], targets: [])
+                """,
+                to: "a/Package.swift"
+            )
+            let member = try Fleet::Fleet.Composition.Member(checkout: File.Directory(try Fleet.Application.Compose.path("\(stage.root)/a")))
+            #expect(member.addresses.count == 2)
+            #expect(Fleet.Application.Sweep.Change.strangers(among: [member], at: [:], renamed: .init()) == ["rule-codes/gone"])
+        }
+
+        @Test
+        func `an answer is given only for a commit that Git can name`() throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.write(#"[{"name": "leaf", "sha": "a"}]"#, to: "heads.json")
+            var command = Fleet.Application.Sweep.Change()
+            command.repository = "leaf"
+            command.before = "x"
+            command.after = "y"
+            command.work = stage.root
+            #expect(throws: Fleet::Fleet.Error.configuration("\"x\" is no commit of leaf")) { try command.answers() }
+        }
+
+        @Test(.timeLimit(.minutes(5)))
+        func `packages that do not resolve, and ask nothing that can be left out, stop with the resolution's words`() async throws {
+            let work = try Listings.folder()
+            defer { Fleet.Application.Sweep.remove(work) }
+            typealias Outside = Fleet.Application.Sweep.Outside.Test
+            let origin = "\(work)/origin/rule-codes"
+            let leaf = try await Outside.package("leaf", taking: [], in: origin)
+            func asking(_ traits: Swift.String) async throws -> Swift.String {
+                try await Outside.package("asking", taking: [".package(url: \"https://github.com/rule-codes/leaf\", branch: \"main\"\(traits))"], in: origin)
+            }
+            let before = try await asking(", traits: [\"XML\"]")
+            let after = try await Listings.move("asking", in: work).description
+            let app = try await Outside.package("app", taking: [".package(url: \"https://github.com/rule-codes/asking\", branch: \"main\")"], in: origin)
+            try Fleet.Application.Compose.write(
+                Fleet.Application.Sweep.Heads.text([("app", app), ("asking", after), ("leaf", leaf)].map { .init(name: $0.0, owner: "rule-codes", sha: $0.1) }),
+                at: "\(work)/heads.json"
+            )
+            try Fleet.Application.Compose.write(#"[{"name": "app", "deps": ["asking"]}, {"name": "asking", "deps": ["leaf"]}, {"name": "leaf"}]"#, at: "\(work)/graph.json")
+            var command = Fleet.Application.Sweep.Change()
+            command.repository = "asking"
+            command.before = before
+            command.after = after
+            command.work = work
+            command.fleet = "\(work)/fleet"
+            await #expect { try await command.lists(site: "\(work)/origin") } throws: { "\($0)".contains("the packages do not resolve together: ") }
         }
 
         @Test(.timeLimit(.minutes(5)))

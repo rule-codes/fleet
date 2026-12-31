@@ -16,9 +16,7 @@
 
     extension Fleet.Application.Runner {
         static func isInvoked(as arguments: [Swift.String]) -> Swift.Bool {
-            guard let first = arguments.first else { return false }
-            let name = first.split(separator: "/").last.map(Swift.String.init) ?? first
-            return name.hasPrefix(Fleet.Source.Application.Executable.runner)
+            arguments.first?.split(separator: "/").last?.hasPrefix(Fleet.Source.Application.Executable.runner) == true
         }
 
         static func main(_ arguments: [Swift.String]) {

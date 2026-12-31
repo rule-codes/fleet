@@ -184,6 +184,41 @@
             }
 
             @Test
+            func `--list prints every clause of the document and sentence of its text, from the file or from the name of the package`() async throws {
+                let listed = try Self.stage(document: "RFC 7")
+                try listed.write("1. One\n\n   A reader MUST stop.\n\n2. Two\n\n   It waits.\n", to: "kit/rfc.txt")
+                let out = try await listed.run(["standard", "--list", "--text", "rfc.txt"], in: "kit").out
+                #expect(out.hasPrefix("section 1: One\nsection 2: Two\n"))
+                #expect(out.hasSuffix("RFC 7 has 2 sections, 0 rules and 1 sentences\n"))
+                let named = try Self.tagged()
+                let json = try await named.run(["standard", "--list", "--json"] + Self.given, in: "kit").out
+                #expect(json.hasPrefix(#"{"clause":"section 1","says":"One"}"# + "\n"))
+                #expect(json.hasSuffix(#"{"document":"RFC 7","sections":2,"rules":0,"sentences":0}"# + "\n"))
+                let other = try Self.tagged(name: "iso-7")
+                #expect(try await other.run(["standard", "--list"] + Self.given, exit: 2, in: "kit").err.contains("iso-7 is named after no RFC"))
+            }
+
+            @Test
+            func `a manifest without a name has no repository to be found by`() async throws {
+                let stage = try Self.tagged()
+                try stage.write("let package = Package(targets: [])", to: "kit/Package.swift")
+                #expect(try await stage.run(["standard"] + Self.given, exit: 2, in: "kit").err.contains("the inventory holds 0 repositories named \"\""))
+            }
+
+            @Test
+            func `only the record of a test function with its tags names a test, by its identifier without the place`() throws {
+                let records = [
+                    #"{"kind":"test","payload":{"kind":"function","id":"Kit.works()/Kit.swift:1:1","tags":["a"]}}"#,
+                    #"{"kind":"test","payload":{"kind":"function","id":"nameless","tags":["b"]}}"#,
+                    #"{"kind":"test","payload":{"kind":"function","id":"Kit.untagged()"}}"#,
+                    #"{"kind":"test","payload":{"kind":"suite","id":"Kit","tags":["c"]}}"#,
+                ]
+                let tagged = Fleet.Application.Standard.Trial.tagged(try records.map { try JSON.parse($0) })
+                #expect(tagged.map(\.id) == ["Kit.works()", "nameless"])
+                #expect(tagged.map(\.tags) == [["a"], ["b"]])
+            }
+
+            @Test
             func `a package whose tests name no clause is not asked`() async throws {
                 let stage = try Fleet.Application.Stage()
                 #expect(try await stage.run("standard").out == "not asked: no test names a clause\n")

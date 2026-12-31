@@ -75,6 +75,15 @@
             }
 
             @Test
+            func `a program of the toolchain that does not start is named with the step`() throws {
+                let equipment = Fleet.Application.Shader.Equipment(
+                    root: try Fleet.Application.Compose.path("/"),
+                    toolchain: try Fleet.Application.Compose.path("/absent")
+                )
+                #expect { try equipment.install() } throws: { "\($0)".contains("cannot list the Swift SDKs: /absent/swift did not start: ") }
+            }
+
+            @Test
             func `an SDK that is not listed or has another checksum stops the command, and is not installed`() async throws {
                 let stage = try await Self.stage()
                 let home = ["HOME": stage.root]

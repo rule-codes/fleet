@@ -296,6 +296,64 @@
                 }
 
                 @Test(.hang)
+                func `a target that is mostly generated and is no product is listed by its count`() async throws {
+                    let stage = try await Self.stage()
+                    try stage.write(
+                        Self.manifest.replacing(#"targets: [.target(name: "Pair")]"#, with: #"targets: [.target(name: "Pair"), .target(name: "Codes")]"#),
+                        to: "pair/Package.swift"
+                    )
+                    try stage.write("public struct One {}\n", to: "pair/Sources/Codes/Generated/Codes.swift")
+                    try stage.write(
+                        #"{"modules": [{"module": "Codes", "symbols": [{"kind": "struct", "name": "One"}, {"kind": "struct", "name": "Two"}]}]}"#,
+                        to: "interface.json"
+                    )
+                    let ended = try await stage.run(["readme", "--repository", "rule-codes/pair"] + Self.files, in: "pair")
+                    #expect(ended.out.contains("### Codes\n\n- `2` (generated declarations)\n"))
+                }
+
+                @Test(.hang)
+                func `a suite is found by the name of a file of a workflow and by the words in it`() throws {
+                    let stage = try Fleet.Application.Stage()
+                    try stage.write("run: wycheproof\n", to: "pair/.github/workflows/ci.yml")
+                    try stage.write("test262\n", to: "pair/Tests/bogo/notes")
+                    let found = try Fleet.Application.Readme.suites(in: "\(stage.root)/pair").map(\.name)
+                    #expect(found == ["BoGo", "Wycheproof"])
+                }
+
+                @Test
+                func `an inventory that is not given is called the public one`() throws {
+                    let pair = try #require(Fleet.Repository.Slug("rule-codes/pair"))
+                    #expect(Fleet.Application.Readme.unlisted(pair, in: "").hasPrefix("the public inventory has no entry for rule-codes/pair, as for every private repository; "))
+                    #expect(Fleet.Application.Readme.unlisted(pair, in: "saved.json").hasPrefix("saved.json has no entry for rule-codes/pair; "))
+                }
+
+                @Test(.hang, arguments: [
+                    ("echo broken >&2; exit 1", "swift package describe failed: broken"),
+                    ("echo x", "cannot read what swift package describe printed: "),
+                ])
+                func `a package that swift cannot describe stops the reading of the checkout`(script: Swift.String, says: Swift.String) async throws {
+                    let stage = try await Self.stage()
+                    try stage.tool("swift", script)
+                    let ended = try await Self.run(stage, "--local", "--inventory", "../inventory.json", exit: 2)
+                    #expect(ended.err.contains(says))
+                }
+
+                @Test(.hang)
+                func `a module that the description does not name is left out, and a description of no target names none`() async throws {
+                    let stage = try await Self.stage()
+                    try stage.tool("swift", "case \"$*\" in *describe*) cat '\(stage.root)/described.json';; *) echo 'Files written to \(stage.root)/graphs';; esac")
+                    let pair = (name: "Pair", file: "\(stage.root)/pair/Sources/Pair/Pair.swift")
+                    try stage.write(Self.graph(of: "Alone", declaring: [pair]), to: "graphs/Alone.symbols.json")
+                    try stage.write(Self.graph(of: "Pair", declaring: [pair]), to: "graphs/Pair.symbols.json")
+                    try stage.write(#"{"targets": [{"c99name": "Pair", "path": "Sources/Pair"}]}"#, to: "described.json")
+                    let out = try await Self.run(stage, "--local", "--inventory", "../inventory.json").out
+                    #expect(out.contains("### Pair\n\n- `Pair` (struct)\n"))
+                    #expect(!out.contains("Alone"))
+                    try stage.write("{}", to: "described.json")
+                    #expect(try await !Self.run(stage, "--local", "--inventory", "../inventory.json").out.contains("## Interface"))
+                }
+
+                @Test(.hang)
                 func `the operations of a declared interface are listed`() async throws {
                     let stage = try await Self.stage()
                     try stage.write("@Interface\nstruct Orders: Orders.Interface {\n    protocol Interface {\n        func cancel(id: Int) async\n    }\n}\n", to: "pair/Sources/Pair/Orders.swift")

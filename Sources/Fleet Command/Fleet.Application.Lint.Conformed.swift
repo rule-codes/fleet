@@ -55,17 +55,19 @@
             )
         }
 
-        @Sendable static func asked(at root: Swift.String, of files: [Swift.String]) async throws(Fleet::Fleet.Error) -> Swift.String {
-            let rule = "\(try Fleet::Fleet.Source.Application.Executable.path())"
-            let ended = try await Fleet.Application.Sweep.step(
-                ["env", "-C", root, "CI=true", rule, "codes", "conformances", "--json"] + files.flatMap { ["--file", $0] },
-                until: .now + limit
-            )
-            guard !ended.late else {
-                throw .process("they took longer than \(limit.components.seconds) s; rule codes conformances judges them, and the sweep does")
+        static func asking(_ command: Swift.String?, in search: Swift.String?) -> Asking {
+            { root, files async throws(Fleet::Fleet.Error) in
+                let rule = "\(try Fleet::Fleet.Source.Application.Executable.path(of: command, in: search))"
+                let ended = try await Fleet.Application.Sweep.step(
+                    ["env", "-C", root, "CI=true", rule, "codes", "conformances", "--json"] + files.flatMap { ["--file", $0] },
+                    until: .now + limit
+                )
+                guard !ended.late else {
+                    throw .process("they took longer than \(limit.components.seconds) s; rule codes conformances judges them, and the sweep does")
+                }
+                guard ended.code < 2 else { throw .process(ended.err.split(separator: "\n").suffix(3).joined(separator: " ")) }
+                return ended.out
             }
-            guard ended.code < 2 else { throw .process(ended.err.split(separator: "\n").suffix(3).joined(separator: " ")) }
-            return ended.out
         }
     }
 #endif

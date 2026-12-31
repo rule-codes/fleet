@@ -1,4 +1,5 @@
 #if Command
+    import Environment
     import Git
     import Fleet
     import Fleet_Source
@@ -25,7 +26,7 @@
             mend: Fleet.Application.Lint.Setting.mended,
             repair: Fleet.Application.Lint.Setting.repaired,
             measure: Fleet.Application.Lint.Setting.measured,
-            conformances: Fleet.Application.Lint.Conformed.asked,
+            conformances: Fleet.Application.Lint.Conformed.asking(Swift.CommandLine.arguments.first, in: Environment.read("PATH")),
             compare: Fleet.Application.Lint.Setting.overruns
         )
     }

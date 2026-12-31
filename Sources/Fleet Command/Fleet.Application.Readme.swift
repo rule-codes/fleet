@@ -454,7 +454,7 @@
                 throw .process("cannot read what swift package describe printed: \(error)")
             }
             var directories: [Swift.String: Path::Path] = [:]
-            for target in package["targets"].array ?? [] {
+            for target in [package["targets"].array].compactMap(\.self).joined() {
                 directories[Swift.String(target["c99name"])] = try Fleet.Application.Compose.path("\(root)/\(Swift.String(target["path"]))")
             }
             return directories

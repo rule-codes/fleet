@@ -41,16 +41,26 @@
                 }
             }
 
-            static func planned(_ versions: [Swift.String: Swift.String], released: Swift.Set<Swift.String> = [], in root: Swift.String) async throws -> [Swift.String] {
+            static func planned(
+                _ versions: [Swift.String: Swift.String],
+                released: Swift.Set<Swift.String> = [],
+                unversioned: Swift.Set<Swift.String> = [],
+                uncompared: Swift.Set<Swift.String> = [],
+                takers: [(Swift.String, [Swift.String])] = [("low", ["rule-codes/middle"]), ("middle", ["rule-codes/top"])],
+                catalogue: Swift.String = "packages.json",
+                in root: Swift.String
+            ) async throws -> [Swift.String] {
                 let entries = try Outer.Commands.entries(in: root).map { entry in
                     let role = released.contains(entry.name) ? "released" : "row"
-                    return "{\"name\": \"\(entry.name)\", \"sha\": \"\(entry.sha)\", \"role\": \"\(role)\", \"version\": \"\(versions[entry.name] ?? "0.1.0")\"}"
+                    let version = unversioned.contains(entry.name) ? "" : ", \"version\": \"\(versions[entry.name] ?? "0.1.0")\""
+                    return "{\"name\": \"\(entry.name)\", \"sha\": \"\(entry.sha)\", \"role\": \"\(role)\"\(version)}"
                 }
                 try Fleet.Application.Compose.write("[\(entries.joined(separator: ","))]", at: "\(root)/next.json")
                 let list = try Release.list(at: "\(root)/next.json")
                 let rows = list.repositories.map { entry in
                     let changes = entry.name == "low" ? "[{\"kind\": \"func\", \"name\": \"init\", \"isBreaking\": true}]" : "[]"
-                    return "{\"repository\": \"rule-codes/\(entry.name)\", \"head\": \"\(entry.sha)\", \"ready\": true, \"missing\": [], \"changes\": \(changes)}"
+                    let compared = uncompared.contains(entry.name) ? "" : ", \"changes\": \(changes)"
+                    return "{\"repository\": \"rule-codes/\(entry.name)\", \"head\": \"\(entry.sha)\", \"ready\": true, \"missing\": []\(compared)}"
                 }
                 try Fleet.Application.Compose.write("{\"ready\": [\(rows.joined(separator: ","))]}", at: "\(root)/ready.json")
                 for entry in list.repositories {
@@ -63,15 +73,15 @@
                     try Fleet.Application.Compose.make("\(root)/interfaces/rule-codes/\(entry.name)")
                     try Fleet.Application.Compose.write("{\"head\": \"\(entry.sha)\", \"symbols\": [\(symbol)]}", at: "\(root)/interfaces/rule-codes/\(entry.name)/interface.json")
                 }
-                let takers = [("low", "middle"), ("middle", "top")].map { "{\"repository\": \"rule-codes/\($0.0)\", \"taken\": [\"rule-codes/\($0.1)\"]}" }
-                try Fleet.Application.Compose.write("{\"entries\": [\(takers.joined(separator: ","))]}", at: "\(root)/packages.json")
+                let entered = takers.map { "{\"repository\": \"rule-codes/\($0.0)\", \"taken\": [\($0.1.map { "\"\($0)\"" }.joined(separator: ","))]}" }
+                try Fleet.Application.Compose.write("{\"entries\": [\(entered.joined(separator: ","))]}", at: "\(root)/packages.json")
                 let plan = Release.Plan(
                     list: "\(root)/next.json",
                     measured: "\(root)/next.json",
                     ready: "\(root)/ready.json",
                     into: "\(root)/planned",
                     site: "\(root)/site",
-                    catalogue: "\(root)/packages.json",
+                    catalogue: "\(root)/\(catalogue)",
                     interfaces: "\(root)/interfaces"
                 )
                 return try await plan.versions(list, in: try Fleet.Application.Tag.root("\(root)/planned"))
@@ -85,6 +95,56 @@
                     let middle = try await Self.planned(["low": "0.2.0", "middle": "0.1.1", "top": "0.1.1"], in: root)
                     #expect(middle == ["rule-codes/middle: the list gives it 0.1.1, and it needs 0.2.0 or higher: rule-codes/low breaks, and its part shows Low"])
                     #expect(try await Self.planned(["low": "0.2.0", "middle": "0.2.0", "top": "0.1.1"], in: root) == [])
+                }
+            }
+
+            @Test
+            func `a row that the list gives no version is compared with none, and the rows above it still are`() async throws {
+                try await Self.released { root in
+                    let reasons = try await Self.planned(["middle": "0.1.1", "top": "0.1.1"], unversioned: ["low"], in: root)
+                    #expect(reasons == ["rule-codes/middle: the list gives it 0.1.1, and it needs 0.2.0 or higher: rule-codes/low breaks, and its part shows Low"])
+                }
+            }
+
+            @Test
+            func `a version that cannot be decided is refused by that reason`() async throws {
+                try await Self.released { root in
+                    let reasons = try await Self.planned(["low": "0.1.1", "middle": "0.1.1", "top": "0.1.1"], uncompared: ["low"], in: root)
+                    #expect(reasons.first == "rule-codes/low: its next version cannot be decided: census has not compared its head with 0.1.0")
+                }
+            }
+
+            @Test
+            func `without a breaking version census's catalogue is not asked for`() async throws {
+                try await Self.released { root in
+                    let reasons = try await Self.planned(["low": "0.1.1", "middle": "0.1.1", "top": "0.1.1"], catalogue: "absent.json", in: root)
+                    #expect(reasons.map { $0.prefix(while: { $0 != ":" }) } == ["rule-codes/low", "rule-codes/middle"])
+                }
+            }
+
+            @Test
+            func `a breaking release says who takes it from outside, and names each row's takers in the order of the rows`() async throws {
+                try await Self.released { root in
+                    let reasons = try await Self.planned(
+                        ["low": "0.2.0", "middle": "0.2.0"],
+                        released: ["top"],
+                        takers: [("middle", ["rule-codes/top"]), ("low", ["rule-codes/other", "apple/x"])],
+                        in: root
+                    )
+                    let refused = [
+                        "low: 0.2.0 breaks 0.1.0, and these take it and are not in the release: other",
+                        "middle: 0.2.0 breaks 0.1.0, and these take it and are not in the release: top",
+                    ]
+                    #expect(reasons == refused)
+                    let ended = try await Fleet.Application.Stage().run(
+                        [
+                            "release", "plan", "--list", "\(root)/next.json", "--measured", "\(root)/next.json", "--ready", "\(root)/ready.json",
+                            "--into", "\(root)/said", "--site", "\(root)/site", "--catalogue", "\(root)/packages.json", "--interfaces", "\(root)/interfaces",
+                        ],
+                        exit: 1
+                    )
+                    let said = ["low: 0.2.0 breaks 0.1.0; outside rule-codes, these take it: apple/x"] + refused + ["the release may not start, for 2 reasons"]
+                    #expect(ended.out == said.joined(separator: "\n") + "\n")
                 }
             }
 

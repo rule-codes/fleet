@@ -43,6 +43,30 @@
             }
         }
 
+        @Test func `test data that cannot be copied, and a folder of tests that cannot be listed, stop with their names`() throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.write("{}", to: "Tests/ATests/Tests.json")
+            try stage.write("", to: ".build/out/Products/Debug/ATests.xctest/Contents/MacOS/ATests")
+            let resources = "\(stage.root)/.build/out/Products/Debug/ATests.xctest/Contents/Resources"
+            try Fleet.Application.Compose.make(resources)
+            try File.System.Link.Symbolic.create(
+                at: try Fleet.Application.Compose.path("\(resources)/Tests.json"),
+                pointingTo: try Fleet.Application.Compose.path("\(stage.root)/absent/Tests.json")
+            )
+            #expect { try Fleet.Application.Fork.Oracle.lay(fixtures: stage.root) } throws: { "\($0)".contains("cannot copy ") }
+
+            let file = try Fleet.Application.Stage()
+            try file.write("", to: "Tests")
+            #expect { try Fleet.Application.Fork.Oracle.lay(fixtures: file.root) } throws: { "\($0)".contains("cannot list ") }
+        }
+
+        @Test func `a package without a folder of tests is left as it is`() throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.write("", to: ".build/out/Products/Debug/ATests.xctest/Contents/MacOS/ATests")
+            try Fleet.Application.Fork.Oracle.lay(fixtures: stage.root)
+            #expect(try !stage.exists(".build/out/Products/Debug/ATests.xctest/Contents/Resources"))
+        }
+
         @Test func `a package without test data or without bundles is left as it is`() throws {
             let stage = try Fleet.Application.Stage()
             try stage.write("", to: "Tests/ATests/One.swift")

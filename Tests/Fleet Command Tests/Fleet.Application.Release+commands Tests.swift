@@ -210,6 +210,33 @@
             }
 
             @Test
+            func `a run that goes on does not move a tag that was put at another commit meanwhile`() async throws {
+                try await Self.fixture { _, root, copies in
+                    try await Outer.plan(in: root)
+                    let steps = try Release.Step.steps(at: "\(root)/plan.json")
+                    try Fleet.Application.Compose.write(Release.Step.text(Swift.Array(steps.prefix(1))), at: "\(root)/made.json")
+                    let main = try await Release.Derived.git(["-C", "\(copies)/rule-codes/middle", "rev-parse", "main"])
+                    _ = try await Release.Derived.git(["-C", "\(copies)/rule-codes/middle", "tag", "0.1.0", "main"])
+                    let planned = try #require(steps.first { $0.name == "middle" }).release
+                    await #expect(throws: Fleet::Fleet.Error.repository("middle 0.1.0 is there at \(main), and the plan has \(planned): a version is never moved")) {
+                        try await Release.Make(into: root, remote: copies).made()
+                    }
+                    #expect(try await Outer.tag("top", in: copies).isEmpty)
+                }
+            }
+
+            @Test
+            func `a package that the remote does not hold yet is copied from its checkout before the set is built`() async throws {
+                try await Self.fixture { _, root, copies in
+                    try await Outer.plan(in: root)
+                    let steps = try Release.Step.steps(at: "\(root)/plan.json")
+                    Fleet.Application.Sweep.remove("\(copies)/rule-codes/top")
+                    try await Release.Make.proven(steps, in: root, beside: copies)
+                    #expect(try await Outer.tag("top", in: "\(root)/before") == (try #require(steps.last)).release)
+                }
+            }
+
+            @Test
             func `a remote that stays at its limit is given up after six waits, and a cancelled wait stops the run`() async throws {
                 try await Self.fixture { _, root, copies in
                     try await Outer.plan(in: root)
@@ -319,6 +346,21 @@
                 )
                 #expect(lines.last?.hasPrefix("built 1 of 7, ") == true)
                 #expect(try await Self.run(stage, "c", exit: 1).count == 4)
+            }
+
+            @Test
+            func `the whole set fails at the first package whose README has no line that names a version`() async throws {
+                let stage = try Fleet.Application.Stage()
+                for (name, readme) in [("e", "# e\n"), ("m", Self.readme.replacing(".upToNextMinor(from: \"0.1.0\")", with: "branch: \"main\""))] {
+                    try stage.write(readme, to: "copies/rule-codes/\(name)/README.md")
+                    _ = try await stage.repository("copies/rule-codes/\(name)", tags: ["0.1.0"])
+                }
+                let project = Fleet.Application.Release.Try(copies: "\(stage.root)/copies", into: "\(stage.root)/whole", timeout: 600)
+                func whole(_ name: Swift.String) async throws -> Swift.String? {
+                    try await project.whole([.init(name: name, version: "0.1.0", sha: "a", release: "b")])
+                }
+                #expect(try await whole("e") == "e: the README has no line a user can copy to take the package")
+                #expect(try await whole("m") == "m: the README's line names no version: .package(url: \"https://github.com/rule-codes/a\", branch: \"main\")")
             }
 
             @Test

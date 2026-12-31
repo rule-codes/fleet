@@ -385,6 +385,21 @@
             }
 
             @Test(.hang)
+            func `the surface of an upstream without a manifest names its targets by the usual folders`() async throws {
+                let stage = try Fleet.Application.Stage()
+                try stage.write("import Foundation\npublic struct Kit {}\n", to: "upstream/Sources/Kit/Kit.swift")
+                let head = try await stage.repository("upstream")
+                await #expect(processExitsWith: .success) { [root = stage.root as Swift.String, head = head as Swift.String] in
+                    try Fleet.Application.Stage.enter(root)
+                    let row = Fleet::Fleet.Inventory.Row(repository: .init(owner: "rule-forks", name: "a-m"), upstream: "file://\(root)/upstream", baseline: head)
+                    let found = Fleet.Application.Fork.standing(.init(kind: "fork"), of: row, at: "\(root)/upstream")
+                    let surface = try #require(found.standing.upstream)
+                    #expect(surface.folders == [:])
+                    #expect(surface.imports == ["Kit": ["Foundation"]])
+                }
+            }
+
+            @Test(.hang)
             func `an upstream declares traits when a manifest names them and its dump holds one`() async throws {
                 let (stage, _) = try await Self.upstream("let package = Package(name: \"m\")")
                 try stage.write("noise\n{\"traits\": [{\"name\": \"A\", \"enabledTraits\": []}]}", to: "answers/dump")

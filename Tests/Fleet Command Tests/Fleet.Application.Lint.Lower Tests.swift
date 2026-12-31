@@ -62,6 +62,19 @@
                 )
             }
 
+            @Test(.hang) func `the place of a candidate is found in the folder its module is named after`() async throws {
+                let fixture = try Self.fixture()
+                defer { try? fixture.root.delete.recursive() }
+                try Fixture.write(Self.resolved, to: "Package.resolved", in: fixture.checkout)
+                let sources = File.Path("\(fixture.checkout)/.build/checkouts/a/Sources/A B")
+                try File.Directory(sources).create.recursive()
+                try Fixture.write("extension Name {\n    func reversedLabels() -> [String] { [] }\n}\n", to: "Name.swift", in: sources)
+                let lower = await Fleet.Application.Lint.Lower.measure(at: fixture.checkout, git: Git.Client()) { location throws(Fleet.Error) in
+                    try Self.answer(location).replacing(#""module":"A""#, with: #""module":"A_B""#)
+                }
+                #expect(lower.notes.map { $0.contains("(a/Sources/A B/Name.swift:2)") } == [true])
+            }
+
             @Test(.hang) func `census is not asked about a function that a generator wrote`() async throws {
                 let fixture = try Fixture()
                 defer { try? fixture.root.delete.recursive() }

@@ -19,6 +19,7 @@
             against: Swift.String
         ) async throws(Fleet::Fleet.Error) {
             var parts: [Swift.String: Part] = [:]
+            var released: [Part] = []
             for step in steps {
                 let part = try Part(
                     owner: Fleet.organization,
@@ -29,6 +30,7 @@
                     isReleased: true
                 )
                 parts[part.key] = part
+                released.append(part)
             }
             for entry in list.entries where entry.role != .row {
                 let into = "\(root)/taken/\(entry.owner)"
@@ -54,8 +56,7 @@
                 }
             }
             let index = Copies.Index(outside)
-            for step in steps {
-                guard let part = parts["\(Fleet.organization)/\(step.name)".lowercased()] else { continue }
+            for part in released {
                 let folder = "\(root)/evidence/\(part.name)/\(part.version)"
                 Fleet.Application.Sweep.remove(folder)
                 try Fleet.Application.Compose.make(folder)

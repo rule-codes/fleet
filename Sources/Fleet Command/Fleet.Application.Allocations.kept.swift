@@ -19,7 +19,8 @@
             var keys: [Swift.String] = []
             var done: [Swift.Int: Part] = [:]
             for index in countings.indices {
-                let key = "\(revision?.commit ?? "") \(upstream?.commit ?? "") \(try await key([countings[index]], source: source))"
+                let counted = try await key([countings[index]], source: source)
+                let key = ([revision?.commit, upstream?.commit].compactMap { $0 } + [counted]).joined(separator: " ")
                 keys.append(key)
                 guard countings[index].live else {
                     done[index] = Part(countings[index])

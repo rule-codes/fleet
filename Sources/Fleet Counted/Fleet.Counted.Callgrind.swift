@@ -14,15 +14,10 @@
 
             """
 
-        package static let source = """
-            #define _GNU_SOURCE
-            #include "callgrind.h"
-
-            #if defined(__linux__) && __has_include(<valgrind/callgrind.h>)
+        package static let sigsuspend = """
             #include <signal.h>
             #include <sys/syscall.h>
             #include <unistd.h>
-            #include <valgrind/callgrind.h>
 
             /* valgrind 3.22 writes to the mask a program hands to sigsuspend. libdispatch hands one in read-only
                memory when the main thread of an async program parks, and valgrind then crashes: pass a copy. */
@@ -31,6 +26,15 @@
                 return (int)syscall(SYS_rt_sigsuspend, &copy, _NSIG / 8);
             }
 
+            """
+
+        package static let source = """
+            #define _GNU_SOURCE
+            #include "callgrind.h"
+
+            #if defined(__linux__) && __has_include(<valgrind/callgrind.h>)
+            #include <valgrind/callgrind.h>
+            \(sigsuspend)
             void counted_callgrind_toggle(void) { CALLGRIND_TOGGLE_COLLECT; }
             void counted_callgrind_dump(const char *name) { CALLGRIND_DUMP_STATS_AT(name); }
             #else

@@ -315,7 +315,8 @@
                     processor += ended.processor
                     let built = ended.code == 0
                     if built {
-                        let events = "\(scratch)/coverage/events-\(name).jsonl"
+                        let first = "\(scratch)/coverage/events-\(name).jsonl"
+                        var events = first
                         let test =
                             ["env", "-C", root, "LLVM_PROFILE_FILE=\(raw)/%m-%p.profraw", "swift", "test", "--skip-build"]
                             + suite.arguments + traits
@@ -334,7 +335,7 @@
                             Console.Output.error(
                                 "rule codes coverage: only the time limit failed \(stream.late.count) tests; they run again, \(again.width) at a time\n"
                             )
-                            (width, selected) = (again.width, again.selected)
+                            (width, selected, events) = (again.width, again.selected, "\(first).again")
                         }
                     }
                     if failed == 0 { failed = ended.code }

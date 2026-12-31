@@ -128,13 +128,16 @@
             return failing
         }
 
-        private static func failed(
+        static func failed(
             _ runner: Runner,
             root: Swift.String,
-            events: Swift.String
+            events: Swift.String,
+            selected: [Swift.String] = [],
+            seconds: Swift.Int? = nil
         ) async throws(Fleet::Fleet.Error) -> Swift.Set<Fleet::Fleet.Limits.Test> {
             defer { Fleet.Application.Sweep.remove(events) }
-            let run = try await run(nil, [runner], seconds: runner.seconds, clock: clock(beside: runner.seconds), times: "\(events)-times", events: events)
+            let limit = seconds ?? runner.seconds
+            let run = try await run(nil, [runner], seconds: limit, clock: clock(beside: limit), times: "\(events)-times", events: events, selected: selected)
             guard run.verdict != .unnoticed else { return [] }
             let failed = Fleet::Fleet.Limits.Stream(try Fleet.Application.Test.Limits.records(events), root: root).failed
             guard !failed.isEmpty else { throw .unmeasured("\(runner.path) fails with every break switched off, and names no test") }

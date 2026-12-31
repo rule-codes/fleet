@@ -25,6 +25,10 @@
             var changes: Fleet::Fleet.Break.Changes? = nil
             var reasons: [Fleet::Fleet.Reason] = []
             var part: Fleet.Application.Break.Narrowed? = nil
+            var files: [Swift.String] = []
+            var most = 0
+            var record: Swift.String? = nil
+            var apart = longest
         }
     }
 
@@ -194,39 +198,49 @@
             let every = read.flatMap(\.source.breaks)
             let found = every.filter { candidate in
                 (candidate.kind == .body) == bodies && (!exported || candidate.isPublic) && (changes.map(candidate.isOn) ?? true)
+                    && (files.isEmpty || files.contains(candidate.file.description))
             }
             var left = Fleet::Fleet.Break.chosen(found, in: regions).enumerated().reduce(into: [Swift.Int: Fleet::Fleet.Break]()) { $0[$1.offset] = $1.element }
             var outcome = Fleet.Application.Break.Outcome()
             outcome.breaks = left.count
             outcome.judged = .init(reasons.filter { $0.claim == .unnoticeable }, at: Swift.Set(every.map(\.place)))
-            try await prepare(copy)
-            let release = try await built(left, read, in: copy, .release)
-            outcome.builds = release.builds
-            outcome.building = release.processor
-            outcome.refused = release.refused.named.sorted().compactMap { left.removeValue(forKey: $0) }
-            outcome.beside = release.refused.beside.sorted().compactMap { left.removeValue(forKey: $0) }
+            var record: Fleet.Application.Break.Record?
+            if let file = self.record { record = try .init(at: file) }
+            let keys = Fleet.Application.Break.Record.keys(every)
+            var known: [Swift.Int: Verdict] = [:]
+            for (number, candidate) in left { known[number] = keys[candidate].flatMap { record?.verdicts[$0] } }
+            let fresh = left.keys.filter { known[$0] == nil }.sorted()
+            if most > 0 {
+                for number in fresh.dropFirst(most) { left.removeValue(forKey: number) }
+                outcome.waiting = Swift.max(0, fresh.count - most)
+            }
+            var todo = left.filter { known[$0.key] == nil }
+            var verdicts = known
+            func keep(_ judged: [(number: Swift.Int, verdict: Verdict)]) throws(Fleet::Fleet.Error) {
+                try record?.add(judged.compactMap { entry in left[entry.number].flatMap { keys[$0] }.map { ($0, entry.verdict) } })
+            }
             outcome.tried = left.count
-            guard !left.isEmpty else { return outcome }
-            let debug = try await built(left, read, in: copy, .debug)
-            outcome.debug.builds = debug.builds
-            outcome.debug.building = debug.processor
-            let ready = try await limited(try runners(in: copy, .debug), in: copy, .debug)
-            let first = try await judged(left, try await limited(try runners(in: copy, .release), in: copy, .release), in: copy, .release)
-            outcome.running = first.processor
-            outcome.unsteady = first.unsteady.map { ($0, .release) }
-            outcome.switched = first.switched.map { ($0, .release) }
-            let missed = left.filter { first.verdicts[$0.key] == .unnoticed }
-            var verdicts = first.verdicts
-            if !missed.isEmpty {
-                do throws(Fleet::Fleet.Error) {
-                    let second = try await judged(missed.filter { !debug.refused.named.contains($0.key) && !debug.refused.beside.contains($0.key) }, ready, in: copy, .debug)
-                    outcome.debug.running = second.processor
-                    outcome.unsteady += second.unsteady.map { ($0, .debug) }
-                    outcome.switched += second.switched.map { ($0, .debug) }
-                    outcome.debug.noticed = second.verdicts.count { $0.value != .unnoticed }
-                    verdicts.merge(second.verdicts) { $1 }
-                } catch {
-                    outcome.failure = error
+            if !todo.isEmpty {
+                try await prepare(copy)
+                let release = try await built(todo, read, in: copy, .release)
+                outcome.builds = release.builds
+                outcome.building = release.processor
+                outcome.refused = release.refused.named.sorted().compactMap { todo.removeValue(forKey: $0) }
+                outcome.beside = release.refused.beside.sorted().compactMap { todo.removeValue(forKey: $0) }
+                for number in release.refused.named.union(release.refused.beside) { left.removeValue(forKey: number) }
+                outcome.tried = left.count
+            }
+            if !todo.isEmpty {
+                let spent = try seconds()
+                if spent.tests > .seconds(apart) {
+                    try await grouped(todo, read, spent.files, into: &outcome, verdicts: &verdicts, keeping: keep)
+                } else {
+                    try await whole(todo, read, into: &outcome, verdicts: &verdicts)
+                    var tried: [(number: Swift.Int, verdict: Verdict)] = []
+                    for number in todo.keys.sorted() {
+                        if let verdict = verdicts[number] { tried.append((number, verdict)) }
+                    }
+                    try keep(tried)
                 }
             }
             for (number, candidate) in left.sorted(by: { $0.key < $1.key }) {
@@ -245,6 +259,68 @@
                 }
             }
             return outcome
+        }
+
+        private func whole(
+            _ breaks: [Swift.Int: Fleet::Fleet.Break],
+            _ read: [(file: Git::Git.Path, source: Fleet::Fleet.Break.Source)],
+            into outcome: inout Fleet.Application.Break.Outcome,
+            verdicts: inout [Swift.Int: Verdict]
+        ) async throws(Fleet::Fleet.Error) {
+            let debug = try await built(breaks, read, in: copy, .debug)
+            outcome.debug.builds = debug.builds
+            outcome.debug.building = debug.processor
+            let ready = try await limited(try runners(in: copy, .debug), in: copy, .debug)
+            let first = try await judged(breaks, try await limited(try runners(in: copy, .release), in: copy, .release), in: copy, .release)
+            outcome.running = first.processor
+            outcome.unsteady = first.unsteady.map { ($0, .release) }
+            outcome.switched = first.switched.map { ($0, .release) }
+            let missed = breaks.filter { first.verdicts[$0.key] == .unnoticed }
+            verdicts.merge(first.verdicts) { $1 }
+            guard !missed.isEmpty else { return }
+            do throws(Fleet::Fleet.Error) {
+                let second = try await judged(missed.filter { !debug.refused.named.contains($0.key) && !debug.refused.beside.contains($0.key) }, ready, in: copy, .debug)
+                outcome.debug.running = second.processor
+                outcome.unsteady += second.unsteady.map { ($0, .debug) }
+                outcome.switched += second.switched.map { ($0, .debug) }
+                outcome.debug.noticed = second.verdicts.count { $0.value != .unnoticed }
+                verdicts.merge(second.verdicts) { $1 }
+            } catch {
+                outcome.failure = error
+            }
+        }
+
+        private func grouped(
+            _ breaks: [Swift.Int: Fleet::Fleet.Break],
+            _ read: [(file: Git::Git.Path, source: Fleet::Fleet.Break.Source)],
+            _ files: [Swift.String],
+            into outcome: inout Fleet.Application.Break.Outcome,
+            verdicts: inout [Swift.Int: Verdict],
+            keeping keep: ([(number: Swift.Int, verdict: Verdict)]) throws(Fleet::Fleet.Error) -> Void
+        ) async throws(Fleet::Fleet.Error) {
+            Console.Output.error("rule codes break: the tests take more than \(apart) seconds; each change is tried with the tests of its file first\n")
+            let ordered = breaks.sorted { $0.key < $1.key }.map { (number: $0.key, found: $0.value) }
+            let first = try await judged(ordered, files, try runners(in: copy, .release), in: copy, wholly: true) { judged throws(Fleet::Fleet.Error) in
+                try keep(judged.filter { $0.verdict != .unnoticed })
+            }
+            outcome.unsteady = first.unsteady.map { ($0, .release) }
+            verdicts.merge(first.verdicts) { $1 }
+            let missed = breaks.filter { first.verdicts[$0.key] == .unnoticed }
+            guard !missed.isEmpty else { return }
+            do throws(Fleet::Fleet.Error) {
+                let debug = try await built(missed, read, in: copy, .debug)
+                outcome.debug.builds = debug.builds
+                outcome.debug.building = debug.processor
+                let remaining = missed.filter { !debug.refused.named.contains($0.key) && !debug.refused.beside.contains($0.key) }
+                    .sorted { $0.key < $1.key }.map { (number: $0.key, found: $0.value) }
+                let second = try await judged(remaining, files, try runners(in: copy, .debug), in: copy, wholly: false) { _ in }
+                outcome.unsteady += second.unsteady.map { ($0, .debug) }
+                outcome.debug.noticed = second.verdicts.count { $0.value != .unnoticed }
+                verdicts.merge(second.verdicts) { $1 }
+                try keep(missed.keys.sorted().compactMap { number in verdicts[number].map { (number, $0) } })
+            } catch {
+                outcome.failure = error
+            }
         }
 
         typealias Built = (refused: Fleet::Fleet.Break.Refused, builds: Swift.Int, processor: Fleet.Application.Break.Spent)
@@ -398,19 +474,21 @@
             seconds: Swift.Int,
             clock: Swift.Int,
             times: Swift.String,
-            events: Swift.String? = nil
+            events: Swift.String? = nil,
+            selected: [Swift.String] = []
         ) async throws(Fleet::Fleet.Error) -> Run {
             defer { Fleet.Application.Sweep.remove(times) }
             var processor = Fleet.Application.Break.Spent.zero
             for runner in runners {
-                let program =
+                var program: [Swift.String] =
                     [
                         "bash", "-c", Self.share, "bash", "\(runner.capped ? Self.shares : 0)", "env", "-C", runner.place, "\(Fleet::Fleet.Break.Switch.variable)=\(number.map { "\($0)" } ?? "")",
                         "timeout", "-k", "1", "\(clock)",
                     ]
                     + [runner.path, "--testing-library", "swift-testing", "--no-parallel"]
-                    + runner.skipped.flatMap { ["--skip", $0.filter] }
-                    + (events.map { Fleet.Application.Test.events(at: $0) } ?? [])
+                program += runner.skipped.flatMap { ["--skip", $0.filter] }
+                program += events.map { Fleet.Application.Test.events(at: $0) } ?? []
+                program += selected
                 let ended = try await Fleet.Application.Break.Timed.run(
                     program,
                     script: Fleet.Application.Test.Limits.script(shown: false),
@@ -541,18 +619,20 @@
             let untouched = outcome.breaks == 0 ? changes?.sources ?? [] : []
             if json {
                 print(
-                    JSON.object([
-                        ("breaks", .number(outcome.breaks)), ("refused", .number(outcome.refused.count)), ("tried", .number(outcome.tried)),
-                        ("noticed", .number(outcome.noticed)), ("stopped", .number(outcome.stopped)), ("unnoticed", .number(outcome.unnoticed.count)),
-                        ("reasoned", .number(outcome.reasoned.count)),
-                        ("builds", .number(outcome.builds)), ("build processor", .number(outcome.building.milliseconds)),
-                        ("run processor", .number(outcome.running.milliseconds)),
-                        ("noticed in debug", .number(outcome.debug.noticed)), ("debug builds", .number(outcome.debug.builds)),
-                        ("debug build processor", .number(outcome.debug.building.milliseconds)),
-                        ("debug run processor", .number(outcome.debug.running.milliseconds)),
-                        ("targets not measured", .array(outcome.unmeasured.map { .string($0) })), ("changed with nothing to break", .array(untouched.map { .string($0) })),
-                        ("not tried in debug", .number(outcome.untried.count)), ("not measured", .number(outcome.beside.count)),
-                    ]).serialize()
+                    JSON.object(
+                        [
+                            ("breaks", .number(outcome.breaks)), ("refused", .number(outcome.refused.count)), ("tried", .number(outcome.tried)),
+                            ("noticed", .number(outcome.noticed)), ("stopped", .number(outcome.stopped)), ("unnoticed", .number(outcome.unnoticed.count)),
+                            ("reasoned", .number(outcome.reasoned.count)),
+                            ("builds", .number(outcome.builds)), ("build processor", .number(outcome.building.milliseconds)),
+                            ("run processor", .number(outcome.running.milliseconds)),
+                            ("noticed in debug", .number(outcome.debug.noticed)), ("debug builds", .number(outcome.debug.builds)),
+                            ("debug build processor", .number(outcome.debug.building.milliseconds)),
+                            ("debug run processor", .number(outcome.debug.running.milliseconds)),
+                            ("targets not measured", .array(outcome.unmeasured.map { .string($0) })), ("changed with nothing to break", .array(untouched.map { .string($0) })),
+                            ("not tried in debug", .number(outcome.untried.count)), ("not measured", .number(outcome.beside.count)),
+                        ] + (outcome.waiting > 0 ? [("not judged yet", .number(outcome.waiting))] : [])
+                    ).serialize()
                 )
             } else {
                 tell(
@@ -562,6 +642,7 @@
                 if !outcome.untried.isEmpty {
                     tell("\(outcome.untried.count) more were noticed by no test in the release build and not tried in a debug build")
                 }
+                if outcome.waiting > 0 { tell("\(outcome.waiting) more are not judged yet; a run with the same --record takes the next ones") }
                 if !untouched.isEmpty {
                     print(Self.untouched(untouched))
                 } else if changes != nil, outcome.failure == nil {

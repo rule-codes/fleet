@@ -18,6 +18,7 @@
             var unmeasured: [Swift.String] = []
             var breaks = 0
             var tried = 0
+            var waiting = 0
             var noticed = 0
             var stopped = 0
             var builds = 0

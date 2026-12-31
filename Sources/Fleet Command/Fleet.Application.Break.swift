@@ -19,6 +19,9 @@
             package var json: Swift.Bool = false
             package var since: Swift.String = ""
             package var targets: [Swift.String] = []
+            package var files: [Swift.String] = []
+            package var most: Swift.Int = 0
+            package var record: Swift.String = ""
             package var exported: Swift.Bool = false
             package var reasons: Swift.String = Fleet::Fleet.Reason.file
         }
@@ -68,6 +71,13 @@
                     A macro's code runs where a test calls it, not where the compiler expands it. A target whose code the tests are built without, \
                     or that holds no Swift file, is named on standard error as not measured, in the totals too; where that is all \
                     the code there is, the package could not be measured.
+
+                    Where the tests of what is broken take more than \(Trial.longest) seconds, added up, each break is tried with the tests of \
+                    the test files named for its file first (X Tests.swift and X+y Tests.swift for X.swift), and with the other test files, one \
+                    after another, only where those do not notice it; the debug build then tries the survivors with the tests of their file \
+                    alone. Each test file runs \(Trial.baselines) times with nothing broken first, and a test that fails there is left out. \
+                    --file narrows the breaks to one source file, --most tries that many and --record keeps the verdicts in a file, so that \
+                    a later run takes the next ones; delete the file when the tests changed.
 
                     Three ways narrow what is broken: --since breaks only on the lines that differ from where the checkout \
                     left the given commit (origin/main for what a push brings), --public only inside public and open \
@@ -127,6 +137,24 @@
                     placeholder: "target",
                     help: .init(abstract: "Break and list only the code of this target, with its own tests. Repeat it.")
                 )
+                Command::Command.Option<Self, Swift.String>.Many(
+                    \.files,
+                    name: .long(.literal("file")),
+                    placeholder: "file",
+                    help: .init(abstract: "Break only in this source file, given from the package's root. Repeat it.")
+                )
+                Command::Command.Option(
+                    \.most,
+                    name: .long(.literal("most")),
+                    placeholder: "count",
+                    help: .init(abstract: "Try at most this many breaks that the record does not hold yet.")
+                )
+                Command::Command.Option(
+                    \.record,
+                    name: .long(.literal("record")),
+                    placeholder: "file",
+                    help: .init(abstract: "Keep each break's verdict in this file and try no break it already holds.")
+                )
                 Command::Command.Flag(
                     \.exported,
                     name: .long(.literal("public")),
@@ -151,6 +179,11 @@
                 let root = try Fleet.Application.Test.Required.here(json: json).root
                 var trial = try await Trial(root: root, build: build.hasPrefix("/") ? build : "\(root)/\(build)", bodies: bodies, exported: exported)
                 if !targets.isEmpty { trial = try await trial.narrowed(to: targets) }
+                let unknown = files.filter { trial.sources[$0] == nil }
+                guard unknown.isEmpty else { throw .configuration("no source file that is measured is named \(unknown.joined(separator: ", "))") }
+                trial.files = files
+                trial.most = most
+                if !record.isEmpty { trial.record = record.hasPrefix("/") ? record : "\(root)/\(record)" }
                 trial.reasons = try Fleet.Application.Reasons.read(reasons, in: root, claims: Fleet::Fleet.Reason.Claim.breaks).filter(trial.holds)
                 if !since.isEmpty { trial.changes = try await trial.changes(since: since) }
                 let regions = try await trial.regions()

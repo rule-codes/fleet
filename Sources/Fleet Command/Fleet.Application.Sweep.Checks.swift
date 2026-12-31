@@ -303,7 +303,8 @@
                         let inventory = File(try Fleet.Application.Compose.path("\(kept)/inventory.json")).stat.isFile
                         let ran = try await step(
                             [rule, "codes", "allocations", "--count", "--json", "--build", build, "--baselines", "\(kept)/baselines\(listed.map { "-\($0.listing.list.digest.hex)" } ?? "")"]
-                                + (inventory ? ["--inventory", "\(kept)/inventory.json"] : []),
+                                + (inventory ? ["--inventory", "\(kept)/inventory.json"] : [])
+                                + (head.owner == Fleet.Application.Allocations.forks ? ["--parts", "4"] : []),
                             root,
                             share
                         )

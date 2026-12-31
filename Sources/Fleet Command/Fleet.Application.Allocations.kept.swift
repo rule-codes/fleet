@@ -6,18 +6,19 @@
         func parted(
             _ countings: inout [Counting],
             source: inout Source,
-            scratch: Swift.String
+            scratch: Swift.String,
+            upstream: Upstream?
         ) async throws(Fleet::Fleet.Error) -> (parts: [Part], settled: Settled) {
             let chosen = try chosen(among: countings)
             if let failed = try await prepared(&countings, source: &source, scratch: scratch) { return ([], failed) }
             let revision = try await Self.revision(of: source, scratch: scratch)
-            let folder = "\(build)/\(Self.kept)"
+            let folder = baselines.isEmpty ? "\(build)/\(Self.kept)" : "\(baselines)/\(Self.kept)/\(source.identity)"
             let isKept = revision != nil && revision?.uncommitted != true
             if !isKept { Self.step("no part is kept or taken from an earlier run: this checkout has uncommitted changes, or its commit cannot be read") }
             var keys: [Swift.String] = []
             var done: [Swift.Int: Part] = [:]
             for index in countings.indices {
-                let key = "\(revision?.commit ?? "") \(try await key([countings[index]], source: source))"
+                let key = "\(revision?.commit ?? "") \(upstream?.commit ?? "") \(try await key([countings[index]], source: source))"
                 keys.append(key)
                 guard countings[index].live else {
                     done[index] = Part(countings[index])
@@ -35,9 +36,19 @@
                 var part = countings.enumerated().map { now.contains($0.offset) ? $0.element : $0.element.waiting }
                 let settled = try await settle(&part, source: source, scratch: scratch, keepsPins: true)
                 if settled.isRun { try await Self.execute(&part, scratch: scratch, limit: limit) }
-                for index in now where settled.isRun { done[index] = Part(part[index]) }
+                var baseline: Fleet::Fleet.Counted.Baseline?
+                if settled.isRun, let upstream {
+                    var compared = now.sorted().map { part[$0] }
+                    baseline = await self.baseline(of: &compared, source: source, scratch: scratch, from: upstream.narrowed(to: compared))
+                    for (index, counting) in zip(now.sorted(), compared) { part[index] = counting }
+                }
+                for index in now where settled.isRun {
+                    var counted = Part(part[index])
+                    counted.baseline = baseline
+                    done[index] = counted
+                }
                 guard case .ran = settled else { return (done.sorted { $0.key < $1.key }.map(\.value), settled) }
-                guard isKept else { continue }
+                guard isKept, baseline?.unavailable == nil else { continue }
                 try Self.create(folder)
                 for index in now {
                     guard let part = done[index] else { continue }

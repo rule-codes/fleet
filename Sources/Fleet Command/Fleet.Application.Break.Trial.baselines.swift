@@ -73,11 +73,12 @@
             in copy: Swift.String,
             wholly: Swift.Bool,
             keeping keep: ([(number: Swift.Int, verdict: Verdict)]) throws(Fleet::Fleet.Error) -> Void
-        ) async throws(Fleet::Fleet.Error) -> (verdicts: [Swift.Int: Verdict], unsteady: [Fleet::Fleet.Limits.Test]) {
+        ) async throws(Fleet::Fleet.Error) -> (verdicts: [Swift.Int: Verdict], unsteady: [Fleet::Fleet.Limits.Test], processor: Fleet.Application.Break.Spent) {
             let kept = try await Fleet.Application.Break.Kept(copy)
             var groups: [Swift.String: Group?] = [:]
             var unsteady: Swift.Set<Fleet::Fleet.Limits.Test> = []
             var verdicts: [Swift.Int: Verdict] = [:]
+            var processor = Fleet.Application.Break.Spent.zero
 
             func prepared(_ wanted: [Swift.String]) async throws(Fleet::Fleet.Error) {
                 let missing = Swift.Set(wanted.filter { groups[$0] == nil }).sorted()
@@ -107,8 +108,9 @@
                     let chunk = Swift.Array(round[start..<Swift.min(start + 4, round.endIndex)])
                     start += chunk.count
                     let own = groups
-                    let runs: [Swift.Result<Verdict, Fleet::Fleet.Error>] = await Async.Fanout(jobs: 4).map(chunk) { entry in
+                    let runs: [Swift.Result<Run, Fleet::Fleet.Error>] = await Async.Fanout(jobs: 4).map(chunk) { entry in
                         do throws(Fleet::Fleet.Error) {
+                            var spent = Fleet.Application.Break.Spent.zero
                             for file in entry.files {
                                 guard let group = own[file] ?? nil else { continue }
                                 let run = try await Self.run(
@@ -119,9 +121,10 @@
                                     times: "\(copy)/times-\(entry.number)",
                                     selected: Self.filter(file)
                                 )
-                                if run.verdict != .unnoticed { return .success(run.verdict) }
+                                spent += run.processor
+                                if run.verdict != .unnoticed { return .success((run.verdict, spent)) }
                             }
-                            return .success(.unnoticed)
+                            return .success((.unnoticed, spent))
                         } catch {
                             return .failure(error)
                         }
@@ -129,7 +132,10 @@
                     var found: [(number: Swift.Int, verdict: Verdict)] = []
                     for (entry, result) in zip(chunk, runs) {
                         switch result {
-                        case .success(let verdict): found.append((entry.number, verdict))
+                        case .success(let run):
+                            found.append((entry.number, run.verdict))
+                            processor += run.processor
+
                         case .failure(let error): throw error
                         }
                     }
@@ -143,11 +149,11 @@
             try await prepared(ordered.flatMap(\.order.own))
             try await tried(ordered.map { ($0.number, $0.order.own) })
             let survivors = ordered.filter { verdicts[$0.number] == .unnoticed }
-            guard wholly, !survivors.isEmpty else { return (verdicts, unsteady.sorted { $0.id < $1.id }) }
+            guard wholly, !survivors.isEmpty else { return (verdicts, unsteady.sorted { $0.id < $1.id }, processor) }
             Console.Output.error("rule codes break: \(survivors.count) changes passed the tests of their file; they are tried with the other test files\n")
             try await prepared(survivors.flatMap(\.order.rest))
             try await tried(survivors.map { ($0.number, $0.order.rest) })
-            return (verdicts, unsteady.sorted { $0.id < $1.id })
+            return (verdicts, unsteady.sorted { $0.id < $1.id }, processor)
         }
     }
 #endif

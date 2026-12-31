@@ -130,28 +130,38 @@
 
         package func expression(of subject: Fleet.Conformance.Subject, module: Swift.String) -> Swift.String? {
             written(subject, module: module) { key, shape in
-                requirements[key]?.map(argument(meeting:)) ?? shape.map { _ in "Swift.Int" }
+                shape.indices.map { index in
+                    shape[index].hasPrefix(Fleet.Conformance.value) ? "1" : argument(meeting: required(of: key, at: index, named: shape[index]))
+                }
             }
         }
 
         package func generic(
             _ question: Fleet.Conformance.Question,
-            module: Swift.String
+            module: Swift.String,
+            after failure: Swift.String? = nil
         ) -> Fleet.Conformance.Question? {
+            let isStandIn = failure.map { $0.contains("be equivalent") || Fleet.Conformance.Diagnostic.unmet($0) } == true
+            let isBeneath = Fleet.Conformance.path(question.subject.name).contains { reached.contains($0.key) }
             var parameters: [Swift.String] = []
             var constraints: [Swift.String] = []
-            let isBeneath = Fleet.Conformance.path(question.subject.name).contains { reached.contains($0.key) }
-            let type = written(question.subject, module: module) { key, shape in
-                for (index, name) in shape.enumerated() {
-                    let required = requirements[key].map { $0.dropFirst(index).prefix(1).joined() } ?? ""
+            var standard: [Swift.String] = []
+            let type = written(question.subject, module: module) { key in
+                guard let given = Fleet.Conformance.standardParameters[key] else { return nil }
+                standard += given.map { "\($0.name): " + ($0.required + ["Swift.Sendable", "Swift.Hashable"]).joined(separator: " & ") }
+                return given.map(\.name)
+            } given: { key, shape in
+                for (index, name) in shape.enumerated() where !name.hasPrefix(Fleet.Conformance.value) {
+                    let required = required(of: key, at: index, named: name)
                     let met = Fleet.Conformance.unsuppressed(required)
                     let own = Swift.Set(met.map(Fleet.Conformance.key)).intersection(protocols)
-                    guard own.isEmpty || isBeneath || !conformers.contains(where: { own.isSubset(of: $0.protocols) }) else { return nil }
+                    guard own.isEmpty || isBeneath || isStandIn || !conformers.contains(where: { own.isSubset(of: $0.protocols) }) else { return nil }
                     parameters.append("\(name): " + (met.filter { !$0.isEmpty } + ["Swift.Sendable", "Swift.Hashable"]).joined(separator: " & "))
                 }
                 constraints += self.constraints[key] ?? []
-                return shape
+                return shape.map { $0.hasPrefix(Fleet.Conformance.value) ? "1" : $0 }
             }
+            parameters = standard + parameters
             guard let type, !parameters.isEmpty else { return nil }
             constraints = (constraints + question.subject.extended).compactMap(Fleet.Conformance.unsuppressing)
             return .init(
@@ -162,9 +172,27 @@
             )
         }
 
+        package func selected(
+            _ question: Fleet.Conformance.Question,
+            module: Swift.String,
+            after answer: Fleet.Conformance.Answer
+        ) -> Fleet.Conformance.Question? {
+            guard case .unknown(let why) = answer, why.hasPrefix("ambiguous use of"), !question.type.contains("::"),
+                shapes[module] != nil, Fleet.Conformance.path(question.subject.name).first?.key == module
+            else { return nil }
+            return .init(subject: question.subject, conformance: question.conformance, type: "\(module)::\(question.type)")
+        }
+
+        private func required(of key: Swift.String, at index: Swift.Int, named name: Swift.String) -> Swift.String {
+            let written = requirements[key].map { $0.dropFirst(index).prefix(1).joined() } ?? ""
+            let isClassed = extensions.contains { $0.type == key && $0.classed.contains(name) }
+            return isClassed && Fleet.Conformance.unsuppressed(written).isEmpty ? "AnyObject" : written
+        }
+
         private func written(
             _ subject: Fleet.Conformance.Subject,
             module: Swift.String,
+            standard: (_ key: Swift.String) -> [Swift.String]? = { _ in nil },
             given arguments: (_ key: Swift.String, _ shape: [Swift.String]) -> [Swift.String]?
         ) -> Swift.String? {
             let path = Fleet.Conformance.path(subject.name)
@@ -177,7 +205,7 @@
                 } else if part.contains("<") {
                     given = []
                 } else {
-                    given = Fleet.Conformance.standard[key] ?? []
+                    given = standard(key) ?? Fleet.Conformance.standard[key] ?? []
                 }
                 written.append(given.isEmpty ? part : part + "<" + given.joined(separator: ", ") + ">")
             }
@@ -211,17 +239,26 @@
             for (_, key) in Fleet.Conformance.path(subject.name) {
                 guard let shape = shapes[key] ?? borrowed[key] else { continue }
                 guard let shape else { return nil }
-                all += shape
+                all += shape.filter { !$0.hasPrefix(Fleet.Conformance.value) }
             }
             return all
         }
     }
 
     extension Fleet.Conformance {
+        static let value = "let "
+
         static let standard: [Swift.String: [Swift.String]] = [
             "Array": ["Swift.Int"], "ArraySlice": ["Swift.Int"], "ContiguousArray": ["Swift.Int"], "Set": ["Swift.Int"], "Optional": ["Swift.Int"],
             "Dictionary": ["Swift.Int", "Swift.Int"], "CollectionOfOne": ["Swift.Int"], "EmptyCollection": ["Swift.Int"], "Range": ["Swift.Int"],
-            "ClosedRange": ["Swift.Int"],
+            "ClosedRange": ["Swift.Int"], "Slice": ["Swift.Array<Swift.Int>"], "Result": ["Swift.Int", "Swift.Never"],
+        ]
+
+        static let standardParameters: [Swift.String: [(name: Swift.String, required: [Swift.String])]] = [
+            "Array": [("Element", [])], "ArraySlice": [("Element", [])], "ContiguousArray": [("Element", [])], "Set": [("Element", [])],
+            "Optional": [("Wrapped", [])], "Dictionary": [("Key", []), ("Value", [])], "CollectionOfOne": [("Element", [])],
+            "EmptyCollection": [("Element", [])], "Range": [("Bound", ["Swift.Comparable"])], "ClosedRange": [("Bound", ["Swift.Comparable"])],
+            "Slice": [("Base", ["Swift.Collection"])], "Result": [("Success", []), ("Failure", ["Swift.Error"])],
         ]
 
         static func argument(meeting required: Swift.String) -> Swift.String {

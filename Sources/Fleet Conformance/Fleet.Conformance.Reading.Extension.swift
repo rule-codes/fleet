@@ -9,6 +9,8 @@
             package let protocols: Swift.Set<Swift.String>
             package let sendableWritten: Swift.Bool
             package let written: Swift.String
+            @Default([])
+            package let classed: Swift.Set<Swift.String>
         }
     }
 #endif

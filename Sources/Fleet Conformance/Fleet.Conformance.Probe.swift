@@ -26,7 +26,7 @@
                 for (index, question) in questions.enumerated() {
                     var type = question.type
                     var call: [Swift.String] = []
-                    if Self.isNamedProtocol(type) {
+                    if Self.isMetatypeNamed(type) {
                         call.append("    typealias \(Self.alias)\(index) = \(type)")
                         type = "\(Self.alias)\(index)"
                     }
@@ -84,8 +84,9 @@
             return [header] + body.map { "    " + $0 } + ["    }"]
         }
 
-        private static func isNamedProtocol(_ type: Swift.String) -> Swift.Bool {
-            Fleet.Conformance.parts(Fleet.Conformance.unspecialized(type)).last?.filter { $0 != "`" } == "Protocol"
+        private static func isMetatypeNamed(_ type: Swift.String) -> Swift.Bool {
+            Fleet.Conformance.parts(Fleet.Conformance.unspecialized(type)).dropFirst()
+                .contains { ["Protocol", "Type"].contains($0.filter { $0 != "`" }) }
         }
     }
 #endif

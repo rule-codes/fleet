@@ -19,7 +19,7 @@
                 let why = "the package does not pass before the change: \(failure)"
                 return changes.reduce(into: [:]) { $0[$1] = why }
             }
-            let settled = try await Fleet::Fleet.Conformance.Change.settled(changes) { tried async throws(Fleet::Fleet.Error) in
+            let settled = try await Fleet::Fleet.Conformance.settled(changes) { tried async throws(Fleet::Fleet.Error) in
                 try await writer.proof(tried)
             }
             try await writer.apply(settled.kept)

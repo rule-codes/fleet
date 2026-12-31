@@ -623,14 +623,14 @@
                 try Self.change("Plain", .sendable, removal: true), try Self.change("Boxed", .hashable, removal: false),
             ]
             var tried: [[Fleet.Conformance.Change]] = []
-            let settled = await Fleet.Conformance.Change.settled(changes) { attempt async -> String? in
+            let settled = await Fleet.Conformance.settled(changes) { attempt async -> String? in
                 tried.append(attempt)
                 return attempt.contains(failing) ? "it does not build: Kit.swift:1: type 'Plain' does not conform to protocol 'Hashable'" : nil
             }
             #expect(settled.kept == [changes[0], changes[2], changes[3]])
             #expect(settled.refused == [failing: "it does not build: Kit.swift:1: type 'Plain' does not conform to protocol 'Hashable'"])
             #expect(tried.count == 5)
-            #expect(await Fleet.Conformance.Change.settled(changes) { _ async -> String? in nil }.kept == changes)
+            #expect(await Fleet.Conformance.settled(changes) { _ async -> String? in nil }.kept == changes)
         }
 
         @Test
@@ -648,6 +648,52 @@
             #expect(subjects.map { reading.expression(of: $0, module: "Kit") } == ["Kit::Weak<ProbeObject>", "Kit::Held<Base>", "Kit::Plain<Swift.Int>"])
             #expect(subjects.map(reading.classed) == [true, true, false])
             #expect(Fleet.Conformance.Probe(imports: ["Kit"], questions: []).text.contains("final class ProbeObject: Swift.Sendable, Swift.Hashable"))
+        }
+
+        @Test
+        func `a type named Type on the path is asked through an alias`() throws {
+            let reading = Fleet.Conformance.Reading("public enum H { public enum `Type` { public struct Attribute {} } }\n", file: "Sources/Kit/Kit.swift")
+            let subject = try #require(reading.resolved.last)
+            let type = try #require(reading.expression(of: subject, module: "Kit"))
+            let probe = Fleet.Conformance.Probe(imports: ["Kit"], questions: [.init(subject: subject, conformance: .sendable, type: type)])
+            #expect(probe.text.contains("typealias ProbeAsked0 = Kit::H.`Type`.Attribute\n    ask(sendable: ProbeAsked0.self)"))
+        }
+
+        @Test
+        func `an ambiguous root type named like its module is asked again with the module selector`() throws {
+            let reading = Fleet.Conformance.Reading("public enum Test { public struct Case {} }\n", file: "Sources/Test/Test.swift")
+            let subject = try #require(reading.resolved.last)
+            let question = Fleet.Conformance.Question(subject: subject, conformance: .sendable, type: "Test.Case")
+            let again = reading.selected(question, module: "Test", after: .unknown("ambiguous use of 'Test'"))
+            #expect(again?.type == "Test::Test.Case")
+            #expect(reading.selected(question, module: "Test", after: .unknown("other")) == nil)
+        }
+
+        @Test
+        func `an extension of a standard type is asked inside a function with the standard type's parameters`() throws {
+            let reading = Fleet.Conformance.Reading(
+                """
+                public protocol Parsing {}
+                extension Swift.Optional where Wrapped: Parsing { public struct Parser {} }
+                extension Swift.Array where Element: Equatable { public struct Parser<Input: Swift.Collection> where Input.Element == Element {} }
+                """,
+                file: "Sources/Kit/Kit.swift"
+            )
+            let questions = reading.resolved.map { subject in
+                reading.generic(.init(subject: subject, conformance: .sendable, type: "A"), module: "Kit", after: "be equivalent")
+            }
+            #expect(questions.map { $0?.type } == ["Swift.Optional<Wrapped>.Parser", "Swift.Array<Element>.Parser<Input>"])
+            #expect(questions.first??.generics?.constraints == ["Wrapped: Parsing"])
+            #expect(questions.last??.generics?.parameters == ["Element: Swift.Sendable & Swift.Hashable", "Input: Swift.Collection & Swift.Sendable & Swift.Hashable"])
+        }
+
+        @Test
+        func `a parameter that only a conditional conformance constrains to a class is given a class`() {
+            let reading = Fleet.Conformance.Reading(
+                "public struct Incoming<V: ~Copyable> {}\nextension Incoming: Sendable where V: AnyObject {}\n",
+                file: "Sources/Kit/Kit.swift"
+            )
+            #expect(reading.resolved.map { reading.expression(of: $0, module: "Kit") } == ["Kit::Incoming<ProbeObject>"])
         }
     }
 #endif

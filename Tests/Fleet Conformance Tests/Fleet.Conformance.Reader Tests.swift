@@ -103,13 +103,12 @@
             #expect(question.generics?.constraints == ["C.D == Never"])
         }
 
-        @Test func `a parameter that is a value or a pack has no type to give`() {
-            let reading = Self.read("public struct A<let b: Int> {}\npublic struct C<each D> {}\npublic struct E<F, G: Hashable> where F: Error, F: Sendable, G == Int {}")
-            #expect(reading.shapes == ["A": nil as [Swift.String]?, "C": nil as [Swift.String]?, "E": ["F", "G"]])
+        @Test func `a value parameter is given a value, and a pack has no type to give`() {
+            let reading = Self.read("public struct A<let b: Int> { public struct H {} }\npublic struct C<each D> {}\npublic struct E<F, G: Hashable> where F: Error, F: Sendable, G == Int {}")
+            #expect(reading.shapes == ["A": ["let b"], "A.H": [], "C": nil as [Swift.String]?, "E": ["F", "G"]])
             #expect(reading.requirements["E"] == [" & Error & Sendable", "Hashable"])
-            #expect(reading.subjects.map(\.parameters) == [nil, nil, ["F", "G"]] as [[Swift.String]?])
-            #expect(reading.subjects.map { reading.expression(of: $0, module: "Kit") } == [nil, nil, "Kit::E<Swift.Never, Swift.Int>"])
-            #expect(reading.subjects.map { reading.parameters(of: $0) } == [nil, nil, ["F", "G"]] as [[Swift.String]?])
+            #expect(reading.subjects.map { reading.expression(of: $0, module: "Kit") } == ["Kit::A<1>", "Kit::A<1>.H", nil, "Kit::E<Swift.Never, Swift.Int>"])
+            #expect(reading.subjects.map { reading.parameters(of: $0) } == [[], [], nil, ["F", "G"]] as [[Swift.String]?])
         }
 
         @Test func `a protocol is remembered by its whole name, and what an equality is written for too`() {

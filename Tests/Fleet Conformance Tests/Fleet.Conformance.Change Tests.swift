@@ -48,12 +48,12 @@
 
         @Test(.timeLimit(.minutes(1)))
         func `no change needs no proof, and the same change twice is refused once`() async throws {
-            let none = await Fleet.Conformance.Change.settled([]) { _ async -> String? in "never asked" }
+            let none = await Fleet.Conformance.settled([Fleet.Conformance.Change]()) { _ async -> String? in "never asked" }
             #expect(none.kept.isEmpty)
             #expect(none.refused.isEmpty)
             let change = try Self.change(0, .equatable)
             var tried = 0
-            let twice = await Fleet.Conformance.Change.settled([change, change]) { _ async -> String? in
+            let twice = await Fleet.Conformance.settled([change, change]) { _ async -> String? in
                 tried += 1
                 return "\(tried)"
             }

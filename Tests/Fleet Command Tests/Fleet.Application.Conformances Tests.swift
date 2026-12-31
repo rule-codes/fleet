@@ -327,14 +327,14 @@
                 }
 
                 @Test(.hang)
-                func `a type of another platform is absent, and one with a value generic on its path is not asked`() async throws {
-                    let source = "#if os(macOS)\npublic struct Apple { let a: Int }\n#endif\npublic struct Fixed<let n: Int> { let a: Int }\n"
+                func `a type of another platform is absent, and one with a pack on its path is not asked`() async throws {
+                    let source = "#if os(macOS)\npublic struct Apple { let a: Int }\n#endif\npublic struct Fixed<each T> { let a: Int }\n"
                     let stage = try Self.stage(source, rules: ["probe/\t#warning(\"absent\twarning: absent on this platform"])
                     let ended = try await Self.run(stage, exit: 0)
-                    #expect(ended.out.contains("    unknown\tFixed\ta type on its path has a value generic or a pack\n"))
+                    #expect(ended.out.contains("    unknown\tFixed\ta type on its path has a pack\n"))
                     #expect(ended.out.contains("green: 2 types; 0 possible and missing, 0 declared and inferred, 1 not asked (0 not judged), 3 absent on this platform, "))
                     let json = try await Self.run(stage, "--json", exit: 0)
-                    #expect(json.out.contains(#"{"target":"Kit","type":"Fixed","state":"unknown","message":"a type on its path has a value generic or a pack"}"#))
+                    #expect(json.out.contains(#"{"target":"Kit","type":"Fixed","state":"unknown","message":"a type on its path has a pack"}"#))
                     #expect(json.out.contains(#""type":"Apple","conformance":"Sendable","state":"absent""#))
                 }
 
@@ -374,6 +374,45 @@
                     let ended = try await Self.run(broken, exit: 2)
                     #expect(ended.err.contains("the copy that asks which stored types are syntax nodes does not build: "))
                     #expect(ended.err.contains("/Sources/Kit/Kit.swift:1: no such module"))
+                }
+
+                @Test(.hang)
+                func `a removal whose error names no judged type is narrowed to the declaration the package needs`() async throws {
+                    let stage = try Self.stage(
+                        "public enum Color: Sendable { case red }\n",
+                        rules: ["removed-kit/\tpublic enum Color {\tmacro /other/Path.swift:1:5: error: a path captured in a @Sendable closure"]
+                    )
+                    try stage.write("public enum Shade: Sendable { case dark }\n", to: "kit/Sources/Kit/Shade.swift")
+                    let ended = try await Self.run(stage, exit: 1)
+                    #expect(ended.out.contains("    declared and inferred\tShade\tSendable\t"))
+                    #expect(!ended.out.contains("declared and inferred\tColor"))
+                    #expect(ended.out.contains("0 not asked (0 not judged)"))
+                }
+
+                @Test(.hang)
+                func `an addition that fails with an error that names no file is not possible and leaves the others judged`() async throws {
+                    let stage = try Self.stage(
+                        "public struct Plain { let c: C }\n",
+                        rules: [
+                            Self.refuses("Equatable", "Plain"), Self.refuses("Hashable", "Plain"),
+                            "added-kit/\textension Plain: Swift.Hashable\tmacro <unknown>:0: error: expression uses unsafe constructs",
+                        ]
+                    )
+                    let ended = try await Self.run(stage, "--json", exit: 1)
+                    #expect(ended.out.contains(#""possible and missing":1,"#))
+                    #expect(ended.out.contains(#""not judged":0,"#))
+                    #expect(ended.out.contains("expression uses unsafe constructs"))
+                }
+
+                @Test(.hang)
+                func `a conformance declared under a condition that the given types miss is no finding`() async throws {
+                    let stage = try Self.stage(
+                        "public struct Held<T> { let t: T }\nextension Held: Sendable where T: Sendable {}\n",
+                        rules: ["probe/\task(sendable: Kit::Held\terror: type 'Held<Int>' does not conform to protocol 'Sendable'"]
+                    )
+                    let ended = try await Self.run(stage, exit: 0)
+                    #expect(ended.out.contains("    left out\tHeld\tSendable\tit declares Sendable under a condition"))
+                    #expect(ended.out.contains("0 possible and missing"))
                 }
 
                 @Test(.hang)

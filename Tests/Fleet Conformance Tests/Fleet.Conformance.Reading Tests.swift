@@ -104,6 +104,9 @@
             #expect(reading.generic(question, module: "Kit")?.type == "Kit::A<B>")
             reading.conformers = [.init(type: "C", protocols: ["P", "Q"])]
             #expect(reading.generic(question, module: "Kit") == nil)
+            #expect(reading.generic(question, module: "Kit", after: "type 'C' does not conform to protocol 'Q'") == nil)
+            #expect(reading.generic(question, module: "Kit", after: "type 'Int' does not conform to protocol 'P'")?.type == "Kit::A<B>")
+            #expect(reading.generic(question, module: "Kit", after: "requires the types 'C.Output' and 'C.Input' be equivalent")?.type == "Kit::A<B>")
             #expect(reading.expression(of: subject, module: "Kit") == "Kit::A<C>")
         }
 

@@ -204,10 +204,11 @@
             }
             let beneath = try Self.readings(declaring: unshaped, under: "\(shared)/checkouts")
             let generic = questions.compactMap { question -> (Fleet::Fleet.Conformance.Question, Fleet::Fleet.Conformance.Question)? in
-                guard case .unknown = answers[question], let owner = owners[question] else { return nil }
+                guard let answer = answers[question], case .unknown(let why) = answer, let owner = owners[question] else { return nil }
+                if let again = owner.reading.selected(question, module: owner.module, after: answer) { return (question, again) }
                 var reading = owner.reading
                 reading.borrow(Swift.Set(reading.unshaped(question.subject)), beneath: beneath)
-                guard let again = reading.generic(question, module: owner.module)
+                guard let again = reading.generic(question, module: owner.module, after: why)
                 else { return nil }
                 return (question, again)
             }
@@ -239,6 +240,12 @@
             var impossible: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
             var added: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Addition] = [:]
             var unsettled: [Fleet::Fleet.Conformance.Question: Swift.String] = [:]
+            for question in missing where question.subject.declares(question.conformance) {
+                left[question] =
+                    "it declares \(question.conformance.spelled) under a condition that the given types do not meet, "
+                    + "and the compiler ignores a second conformance"
+            }
+            missing.removeAll { left[$0] != nil }
             if !missing.isEmpty {
                 let copy = "\(scratch)/added-\(package)"
                 try await Self.copy(root, to: copy, build: build)
@@ -393,7 +400,7 @@
                 }
                 for entry in unasked where entry.target == target.library.target {
                     unknown += 1
-                    let why = "a type on its path has a value generic or a pack"
+                    let why = "a type on its path has a pack"
                     if json {
                         print(
                             JSON.object([
@@ -589,6 +596,13 @@
                 }
                 if build.code == 0 { return (failed, [:]) }
                 if attributed { continue }
+                if try await Self.built(settling, originals: originals, adding: [], traited: traited) == nil {
+                    let narrowed = try await Fleet::Fleet.Conformance.settled(remaining) { tried async throws(Fleet::Fleet.Error) in
+                        try await Self.built(settling, originals: originals, adding: tried, traited: traited)
+                    }
+                    failed.merge(narrowed.refused) { first, _ in first }
+                    return (failed, [:])
+                }
                 var blamed = false
                 for diagnostic in unattributed {
                     guard let file = originals.keys.first(where: { diagnostic.file.description.hasSuffix("/\($0)") }) else { continue }
@@ -604,6 +618,25 @@
                 }
             }
             return (failed, [:])
+        }
+
+        static func built(
+            _ settling: Settling,
+            originals: [File.Path: Swift.String],
+            adding additions: [Fleet::Fleet.Conformance.Addition],
+            traited: Swift.Bool
+        ) async throws(Fleet::Fleet.Error) -> Swift.String? {
+            for (file, original) in originals {
+                let written = Fleet::Fleet.Conformance.Addition.appended(additions.filter { $0.subject.file == file }, to: original)
+                try Fleet.Application.Rename.write(written.text, to: Fleet.Application.Compose.path("\(settling.copy)/\(file)"))
+            }
+            var build = try await settling.built(everyTrait: true)
+            if build.code == 0, traited { build = try await settling.built(everyTrait: false) }
+            let diagnostics = Fleet::Fleet.Conformance.Diagnostic.all(in: build.out + "\n" + build.err)
+            let sendables = Swift.Set(additions.filter { $0.conformance == .sendable }.map(\.subject.simple))
+            let warned = diagnostics.first { diagnostic in diagnostic.sendableSubject.map(sendables.contains) == true }
+            if build.code == 0 { return warned?.message }
+            return diagnostics.first(where: \.error)?.message ?? Self.said(build.err + "\n" + build.out)
         }
 
         static func removed(
@@ -623,14 +656,20 @@
             }
             var keys = Swift.Set(candidates.map(\.subject.key))
             var asked = candidates
-            while !keys.isEmpty {
+            func ask(
+                _ questions: [Fleet::Fleet.Conformance.Question],
+                removing keys: Swift.Set<Swift.String>
+            ) async throws(Fleet::Fleet.Error) -> (answers: [Fleet::Fleet.Conformance.Question: Fleet::Fleet.Conformance.Answer], failure: [Fleet::Fleet.Conformance.Diagnostic]?) {
                 for (file, original) in originals {
                     try Fleet.Application.Rename.write(
                         Fleet::Fleet.Conformance.text(removingSendableFrom: original, keys: keys),
                         to: Fleet.Application.Compose.path("\(copy)/\(file)")
                     )
                 }
-                let result = try await Self.asked(asked, dependency: copy, products: products, modules: modules, outside: outside, probe: probe, scratch: scratch, versions: versions)
+                return try await Self.asked(questions, dependency: copy, products: products, modules: modules, outside: outside, probe: probe, scratch: scratch, versions: versions)
+            }
+            while !keys.isEmpty {
+                let result = try await ask(asked, removing: keys)
                 guard let failure = result.failure else {
                     return (Swift.Set(result.answers.filter { $0.value == .holds }.keys).intersection(asked), [:])
                 }
@@ -645,6 +684,18 @@
                     }
                 }
                 guard !restored.isEmpty else {
+                    if try await ask(asked, removing: []).failure == nil {
+                        let narrowed = try await Fleet::Fleet.Conformance.settled(keys.sorted()) { tried async throws(Fleet::Fleet.Error) in
+                            let removed = Swift.Set(tried)
+                            let result = try await ask(asked.filter { removed.contains($0.subject.key) }, removing: removed)
+                            return result.failure.map { $0.first?.message ?? "no error was named" }
+                        }
+                        let removable = Swift.Set(narrowed.kept)
+                        guard !removable.isEmpty else { return ([], [:]) }
+                        asked = asked.filter { removable.contains($0.subject.key) }
+                        let proven = try await ask(asked, removing: removable)
+                        return (Swift.Set(proven.answers.filter { $0.value == .holds }.keys).intersection(asked), [:])
+                    }
                     let why = failure.first.map { "\($0.file):\($0.line): \($0.message)" } ?? "no error was named"
                     return ([], Swift.Dictionary(asked.map { ($0, "the copy without the declared Sendable does not build: \(why)") }) { first, _ in first })
                 }

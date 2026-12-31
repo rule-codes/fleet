@@ -82,7 +82,8 @@
             ) -> [Swift.String]? {
                 let parameters: [Swift.String]? =
                     generics.map { clause in
-                        clause.parameters.contains { $0.specifier != nil } ? nil : clause.parameters.map(\.name.text)
+                        clause.parameters.contains { $0.specifier.map { $0.text != "let" } ?? false }
+                            ? nil : clause.parameters.map { $0.specifier == nil ? $0.name.text : Fleet.Conformance.value + $0.name.text }
                     } ?? []
                 reading.shapes[Fleet.Conformance.key(full)] = parameters
                 reading.requirements[Fleet.Conformance.key(full)] = Self.requirements(generics, where: clause)
@@ -175,7 +176,8 @@
                             type: Fleet.Conformance.key(extended),
                             protocols: protocols,
                             sendableWritten: sendable && node.genericWhereClause == nil && !traited,
-                            written: Self.written(node, before: node.memberBlock)
+                            written: Self.written(node, before: node.memberBlock),
+                            classed: Self.classed(node.genericWhereClause)
                         )
                     )
                 }
@@ -265,6 +267,17 @@
                     let required = Fleet.Conformance.unsuppressed(conformance.rightType.trimmedDescription)
                     return required.isEmpty ? nil : "\(conformance.leftType.trimmedDescription): \(required.joined(separator: " & "))"
                 }
+            }
+
+            static func classed(_ clause: GenericWhereClauseSyntax?) -> Swift.Set<Swift.String> {
+                Swift.Set(
+                    (clause?.requirements ?? []).compactMap { element in
+                        guard case .conformanceRequirement(let conformance) = element.requirement,
+                            Fleet.Conformance.key(conformance.rightType.trimmedDescription) == "AnyObject"
+                        else { return nil }
+                        return conformance.leftType.trimmedDescription
+                    }
+                )
             }
 
             static let access = ["private", "fileprivate", "internal", "package", "public", "open"]

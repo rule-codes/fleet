@@ -52,6 +52,16 @@
             self.init(differences: differences)
         }
 
+        package init(stated: [Swift.String]) {
+            self.init(
+                differences: stated.enumerated().map { index, text in
+                    var difference = Fleet.Fork.Difference(item: "- \(text)", line: index + 1)
+                    difference.source = .inventory
+                    return difference
+                }
+            )
+        }
+
         package var unchecked: [Fleet.Fork.Difference] {
             differences.filter { $0.kind == nil && $0.fault == nil }
         }

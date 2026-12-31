@@ -79,7 +79,15 @@ extension Fleet.Inventory {
             guard let what = item["what"].array, !what.isEmpty, what.allSatisfy({ $0.isString }), let reason = Swift.String(item["reason"] as JSON?),
                 let detail = Swift.String(item["detail"] as JSON?)
             else { throw .configuration("\(repository) states something left out in rule.codes' inventory that is no what, reason and detail") }
-            excludes.append(.init(what: what.compactMap { Swift.String($0 as JSON?) }, reason: reason, detail: detail))
+            excludes.append(
+                .init(
+                    what: what.compactMap { Swift.String($0 as JSON?) },
+                    reason: reason,
+                    detail: detail,
+                    kind: Swift.String(item["kind"] as JSON?),
+                    platform: Swift.String(item["platform"] as JSON?)
+                )
+            )
         }
         return excludes
     }

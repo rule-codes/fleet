@@ -53,16 +53,13 @@
         }
 
         @Test
-        func `a package that is no fork reads no item`() throws {
-            let folder = "/tmp/rule-allocations-allowance-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
-            defer { Fleet.Application.Sweep.remove(folder) }
-            try Fleet.Application.Allocations.create(folder)
-            try Fleet.Application.Rename.write(Self.readme, to: Fleet.Application.Compose.path("\(folder)/README.md"))
-            var none = Fleet.Application.Allocations.Allowance(of: folder, isFork: false, on: .linux)
-            #expect(none.stated(target: "Kit", call: "Box.value()", count: 3, original: nil) == nil)
-            #expect(none.failures.isEmpty)
-            var fork = Fleet.Application.Allocations.Allowance(of: folder, isFork: true, on: .linux)
-            #expect(fork.stated(target: "Kit", call: "Box.value()", count: 3, original: nil) == 3)
+        func `a stated difference is named by its number in the inventory`() {
+            var allowance = Fleet.Application.Allocations.Allowance(
+                .init(stated: ["allocates `Kit.Box.value()`: 3 against 2: held ready.", "allocates `Kit.Box.gone()`: 1 against 0: held ready."]),
+                on: .linux
+            )
+            #expect(allowance.stated(target: "Kit", call: "Box.value()", count: 3, original: .counted(2)) == 3)
+            #expect(allowance.failures == ["difference 2 in rule.codes' inventory: no counted call is named `Kit.Box.gone()`"])
         }
     }
 #endif

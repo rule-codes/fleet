@@ -278,7 +278,7 @@
             let unstable = Self.unstable(first: first, passed: before, second: second, passed: Fleet::Fleet.Sweep.XUnit.outcomes(in: reports))
             var excused: [Swift.String] = []
             if heads[name]?.owner == Fleet::Fleet.forks, case .exited(let code) = run.status {
-                excused = Fleet.Application.Sweep.excused(left, exit: code, log: run.text, of: "\(work)/fleet/\(name)", on: platform)
+                excused = Fleet.Application.Sweep.excused(left, exit: code, log: run.text, of: "\(work)/fleet/\(name)", stating: graph[name]?.differences ?? [], on: platform)
             }
             if !excused.isEmpty { attempts[name] = attempts[name].map { Self.excused($0, excused, forwarded: forwarded) } }
             switch run.status {

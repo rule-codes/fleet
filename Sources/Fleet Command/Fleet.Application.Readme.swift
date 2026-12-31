@@ -60,7 +60,9 @@
                     of a repository of rule-forks is made otherwise, of the title, an opening that says whose work the original is, \
                     which version the fork matches and which licence covers what, and the section `\(Fleet::Fleet.Readme.Fork.Page.licence)`. \
                     These come from the inventory, from what GitHub records of the original, from the licence files at the root of the \
-                    checkout and from the published offer. All else in it is a person's and stays word for word in its order; what a \
+                    checkout and from the published offer. The items under `\(Fleet::Fleet.Readme.Fork.Page.differs)…` are the accepted differences that the \
+                    inventory states under excludes with a kind: an item it does not state goes, one that is missing is added after the last, and the \
+                    text around the items stays; while the inventory states none, the section stays as it is. All else in it is a person's and stays word for word in its order; what a \
                     person wrote in the licence section moves to `## Notice`. Where no line of it gives the fork's address to a manifest, \
                     the generator adds `\(Fleet::Fleet.Readme.Fork.Page.swap)`. A fork whose licence files hold no AGPL text has only the \
                     original's code: the opening says that it is not finished, and the README it had follows whole under \

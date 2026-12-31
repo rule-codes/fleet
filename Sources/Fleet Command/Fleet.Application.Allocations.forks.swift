@@ -6,6 +6,7 @@
     import Fleet
     import Fleet_Composition
     import Fleet_Counted
+    import Fleet_Fork
     import Fleet_Sweep
     internal import NIST_FIPS_180
 
@@ -35,6 +36,13 @@
             } catch {
                 return .unavailable(Self.unavailable("\(stated): \(error)", commit: nil))
             }
+        }
+
+        func accepted(of source: Source) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Fork.Accepted {
+            guard let repository = try await Fleet.Application.origin(of: source.folder).flatMap(Fleet::Fleet.Repository.Slug.init(remote:)) else {
+                return Fleet.Application.Fork.accepted(of: source.folder)
+            }
+            return try await Fleet.Application.Fork.accepted(of: repository, at: source.folder, inventory: inventory)
         }
 
         private static func unavailable(_ reason: Swift.String, commit: Swift.String?) -> Fleet::Fleet.Counted.Baseline {

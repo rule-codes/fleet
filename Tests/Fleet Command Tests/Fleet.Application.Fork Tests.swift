@@ -207,6 +207,24 @@
             }
 
             @Test(.hang)
+            func `the inventory's differences come before the README's, and without the inventory there are none`() async throws {
+                let stage = try Fleet.Application.Stage()
+                let stated = #"{"what": ["A.b"], "reason": "on purpose", "detail": "gone", "kind": "missing"}"#
+                try stage.write(
+                    Self.inventory(#"{"repository": "rule-forks/a-m", "class": "fork", "excludes": [\#(stated)]}"#, #"{"repository": "rule-forks/a-n", "class": "fork"}"#),
+                    to: "inventory.json"
+                )
+                try stage.write("## What differs from it\n\n- added `A.c`: new\n", to: "fork/README.md")
+                func accepted(_ name: Swift.String, _ inventory: Swift.String = "inventory.json") async throws(Fleet.Error) -> [Swift.String] {
+                    try await Fork.accepted(of: .init(owner: "rule-forks", name: name), at: "\(stage.root)/fork", inventory: "\(stage.root)/\(inventory)")
+                        .differences.map(\.text)
+                }
+                #expect(try await accepted("a-m") == ["- missing `A.b`: gone"])
+                #expect(try await accepted("a-n") == ["- added `A.c`: new"])
+                #expect(await !Self.refusal { () async throws(Fleet.Error) in _ = try await accepted("a-m", "gone.json") }.isEmpty)
+            }
+
+            @Test(.hang)
             func `the differences a README lists are printed and written, and a fallback without an open issue fails`() async throws {
                 let stage = try Fleet.Application.Stage()
                 try stage.write(Self.inventory(#"{"repository": "rule-codes/box", "class": "atom"}"#), to: "inventory.json")

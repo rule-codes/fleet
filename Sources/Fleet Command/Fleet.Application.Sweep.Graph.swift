@@ -163,7 +163,8 @@
                 target: row?.embeddedTarget ?? "",
                 content: derived.content,
                 nested: derived.nested,
-                outside: derived.outside
+                outside: derived.outside,
+                differences: row?.differences ?? []
             )
         }
 

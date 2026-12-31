@@ -190,7 +190,7 @@
             let sides = (original: try Fleet.Application.given(await first), fork: try Fleet.Application.given(await second))
             let ready = Swift.ContinuousClock.now
             let (found, unsteady) = try await Self.gaps(sides, over: numbers)
-            let accepted = Fleet.Application.Fork.accepted(of: checkout)
+            let accepted = try await Fleet.Application.Fork.accepted(of: subject.repository, at: checkout, inventory: inventory)
             var review = accepted.review(found)
             if count < Fleet::Fleet.Fork.Input.checked { review.stale = [] }
             for gap in found {

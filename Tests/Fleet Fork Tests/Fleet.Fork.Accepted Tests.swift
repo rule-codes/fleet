@@ -315,5 +315,23 @@
             #expect(!accepted.excuses(Self.failed, exit: 134, log: Self.log, on: .linux))
             #expect(!accepted.excuses([], exit: 1, log: Self.log, on: .linux))
         }
+
+        @Test func `a difference the inventory states is read as the same item of a README`() throws {
+            let items = [
+                "missing `A.b`: gone", "test `A.c()` on macOS: as RFC 1 says", "allocates `A.d`: 3 against 2: held ready", "allocates `A.e`: three: held ready",
+                "wrong `A.f`: x",
+            ]
+            let stated = Fleet.Fork.Accepted(stated: items)
+            let read = Fleet.Fork.Accepted(readme: "## What differs from it\n\n" + items.map { "- \($0)\n" }.joined())
+            #expect(stated.differences.map(\.text) == read.differences.map(\.text))
+            #expect(stated.differences.map(\.kind) == read.differences.map(\.kind))
+            #expect(stated.differences.map(\.platform) == read.differences.map(\.platform))
+            #expect(stated.differences.map(\.fault) == read.differences.map(\.fault))
+            #expect(stated.differences.map(\.held) == read.differences.map(\.held))
+            #expect(
+                stated.differences.first?.message
+                    == "difference 1 in rule.codes' inventory: the inventory lists missing `A.b`, and the tool finds no such gap"
+            )
+        }
     }
 #endif

@@ -28,7 +28,8 @@
                 original: try .init(json: record, stated: stated, fork: slug),
                 version: row?.matches,
                 documents: documents,
-                product: manifest.libraries.first
+                product: manifest.libraries.first,
+                differences: row?.differences ?? []
             )
             let path = try Fleet.Application.Compose.path("README.md")
             let existing = File(path).stat.isFile ? try Fleet.Application.Rename.text(at: path) : nil

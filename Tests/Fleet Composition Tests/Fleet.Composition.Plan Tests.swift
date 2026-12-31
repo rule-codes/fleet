@@ -76,6 +76,9 @@
             )
             #expect(Plan.Node(json: node.json) == node)
             #expect(Plan.Node(json: Self.node("a").json) == Self.node("a"))
+            var differing = Self.node("a")
+            differing.differences = ["missing `A.b`: gone"]
+            #expect(Plan.Node(json: differing.json) == differing)
             #expect(Plan.Node(json: .object([("name", .string("a"))])) == Self.node("a", 0))
             let plan = Plan(nodes: [node], budget: 40, prefix: "p")
             #expect(Plan(json: plan.json) == plan)

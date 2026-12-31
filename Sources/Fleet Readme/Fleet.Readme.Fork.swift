@@ -13,6 +13,8 @@
             package let documents: [Document]
             @Default(nil)
             package let product: Swift.String?
+            @Default([])
+            package let differences: [Swift.String]
         }
     }
 

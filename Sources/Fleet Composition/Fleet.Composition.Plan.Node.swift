@@ -15,6 +15,7 @@
             package var content: Swift.String
             package var nested: [Swift.String]
             package var outside: [Swift.String]
+            package var differences: [Swift.String]
 
             package init(
                 name: Swift.String,
@@ -26,7 +27,8 @@
                 target: Swift.String = "",
                 content: Swift.String = "",
                 nested: [Swift.String] = [],
-                outside: [Swift.String] = []
+                outside: [Swift.String] = [],
+                differences: [Swift.String] = []
             ) {
                 self.name = name
                 self.kind = kind
@@ -38,6 +40,7 @@
                 self.content = content
                 self.nested = nested
                 self.outside = outside
+                self.differences = differences
             }
         }
     }

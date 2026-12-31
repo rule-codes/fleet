@@ -43,7 +43,8 @@
                     a target or the second package of tests left out, an #if that is false) makes the exit status 1, except \
                     in a fork, where it is only named. A test skipped by its own condition is named with that condition's \
                     comment, and the exit status stays as it was. Files of a nested package other than Tests and of a folder \
-                    named Fixtures are not read. With --part or --limits it does not judge, and in a checkout without \
+                    named Fixtures are not read. A file under Tests/Allocations that no target of the manifest holds does not \
+                    fail it: rule codes allocations --count compiles and runs those. With --part or --limits it does not judge, and in a checkout without \
                     origin/main it says so.
 
                     The tests of a package may take \(Fleet::Fleet.Limits.tests.components.seconds / 60) minutes, counted apart from the build. When that time ends, \
@@ -248,7 +249,10 @@
             forked: Swift.Bool
         ) {
             do throws(Fleet::Fleet.Error) {
-                let unrun = Unrun(of: try Unrun.declared(at: "."), contained: contained, skipped: skipped)
+                let declared = try Unrun.declared(at: ".")
+                let counting = declared.contains { test in Unrun.isCounting(test.place.source) && !contained.contains(test.place) }
+                let holds: (Swift.String) -> Swift.Bool = if counting { try Unrun.holding(at: ".") } else { { _ in true } }
+                let unrun = Unrun(of: declared, contained: contained, skipped: skipped, holds: holds)
                 for line in unrun.lines(forked: forked) { Console.Output.error("rule codes test: \(line)\n") }
                 if unrun.fails(forked: forked) { Process.Exit.normal(1) }
             } catch {

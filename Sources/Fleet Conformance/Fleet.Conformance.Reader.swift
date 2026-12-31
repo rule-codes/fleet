@@ -10,6 +10,7 @@
                 let name: Swift.String
                 let open: Swift.Bool
                 let defaultPublic: Swift.Bool
+                var requirements: [Swift.String] = []
             }
 
             let file: Path::Path
@@ -66,6 +67,7 @@
                         nested: guards.isEmpty ? nil : guards.joined(separator: " && "),
                         holdsWeakly: Self.holdsWeakly(items),
                         deinitializes: items.contains { $0.is(DeinitializerDeclSyntax.self) },
+                        extended: scopes.flatMap(\.requirements),
                         declared: declared,
                         sendableWritten: sendable,
                         written: sendable ? [written] : []
@@ -181,7 +183,8 @@
                     .init(
                         name: extended,
                         open: !Self.hidden(node.attributes) && !Self.has(node.modifiers, ["private", "fileprivate", "internal", "package"]),
-                        defaultPublic: Self.has(node.modifiers, ["public"])
+                        defaultPublic: Self.has(node.modifiers, ["public"]),
+                        requirements: Self.requirements(extending: node.genericWhereClause)
                     )
                 )
                 return .visitChildren
@@ -251,6 +254,16 @@
                         return nil
                     }
                     return element.requirement.trimmedDescription.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                }
+            }
+
+            static func requirements(extending clause: GenericWhereClauseSyntax?) -> [Swift.String] {
+                (clause?.requirements ?? []).compactMap { element in
+                    guard case .conformanceRequirement(let conformance) = element.requirement else {
+                        return element.requirement.trimmedDescription.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                    }
+                    let required = Fleet.Conformance.unsuppressed(conformance.rightType.trimmedDescription)
+                    return required.isEmpty ? nil : "\(conformance.leftType.trimmedDescription): \(required.joined(separator: " & "))"
                 }
             }
 

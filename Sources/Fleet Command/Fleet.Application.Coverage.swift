@@ -1,4 +1,5 @@
 #if Command
+    import ECMA_48
     package import Command
     import Console
     import File_System
@@ -273,7 +274,7 @@
         ]
 
         static func failures(_ output: Swift.String) -> [Swift.String] {
-            let plain = Fleet::Fleet.Coverage.State.plain(output)
+            let plain = ECMA.`48`.Control.stripping(output)
             let found = Fleet.Application.Sweep.Failures.lines(plain)
             return found.isEmpty ? plain.split(separator: "\n").suffix(20).map(Swift.String.init) : found
         }

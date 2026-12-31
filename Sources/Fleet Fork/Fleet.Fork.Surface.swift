@@ -1,4 +1,5 @@
 #if Command
+    import ECMA_48
     package import Compiler
     package import Compiler_Symbol_Graph
     package import Fleet
@@ -348,28 +349,7 @@
             return "\(status), no line says error; the output ends: \(last)"
         }
 
-        static func plain(_ text: Swift.String) -> Swift.String {
-            var bytes: [Swift.UInt8] = []
-            var iterator = text.utf8.makeIterator()
-            while let byte = iterator.next() {
-                guard byte == 0x1B else {
-                    bytes.append(byte)
-                    continue
-                }
-                switch iterator.next() {
-                case 0x5B:
-                    while let next = iterator.next(), !(0x40...0x7E).contains(next) {}
-
-                case 0x5D:
-                    var previous: Swift.UInt8 = 0
-                    while let next = iterator.next(), next != 0x07, !(previous == 0x1B && next == 0x5C) { previous = next }
-
-                default:
-                    break
-                }
-            }
-            return Swift.String(decoding: bytes, as: Swift.UTF8.self)
-        }
+        static func plain(_ text: Swift.String) -> Swift.String { ECMA.`48`.Control.printable(text) }
     }
 
     extension Fleet.Fork.Surface {

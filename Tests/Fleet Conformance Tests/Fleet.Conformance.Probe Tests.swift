@@ -91,6 +91,55 @@
             #expect(question.generics?.constraints == ["B.Q == Never"])
         }
 
+        @Test func `a type in an extension of a dependency's generic type is asked inside a function with the extension's requirements`() throws {
+            var reading = Fleet.Conformance.Reading(
+                """
+                public import Either
+                public protocol P { associatedtype Q }
+                public struct Given: P { public typealias Q = Int }
+                extension Either where Left: P & ~Copyable, Right: P, Left.Q == Right.Q, Left.Q: ~Copyable {
+                    public struct Coder<Upstream: P>: ~Copyable where Upstream.Q: ~Copyable, Upstream.Q == Left.Q {}
+                }
+                """,
+                file: "A.swift"
+            )
+            let subject = try #require(reading.resolved.last)
+            reading.borrow(from: reading, libraries: [(reading, "Kit")])
+            let asked = Fleet.Conformance.Question(subject: subject, conformance: .sendable, type: "Either.Coder")
+            #expect(reading.generic(asked, module: "Kit") == nil)
+            #expect(reading.unshaped(subject) == ["Either"])
+            let beneath = Fleet.Conformance.Reading("public enum Either<Left: ~Copyable, Right: ~Copyable>: ~Copyable {}", file: "Either.swift")
+            reading.borrow(["Either"], beneath: [beneath])
+            let question = try #require(reading.generic(asked, module: "Kit"))
+            #expect(question.type == "Either<Left, Right>.Coder<Upstream>")
+            #expect(
+                question.generics?.parameters == [
+                    "Left: Swift.Sendable & Swift.Hashable", "Right: Swift.Sendable & Swift.Hashable", "Upstream: P & Swift.Sendable & Swift.Hashable",
+                ]
+            )
+            #expect(question.generics?.constraints == ["Upstream.Q == Left.Q", "Left: P", "Right: P", "Left.Q == Right.Q"])
+        }
+
+        @Test func `a requirement of a dependency's type names its neighbour by the neighbour's path`() throws {
+            var reading = Fleet.Conformance.Reading("extension Space.Box { public struct A {} }", file: "A.swift")
+            let subject = try #require(reading.resolved.first)
+            let beneath = Fleet.Conformance.Reading(
+                "public enum Space {}\nextension Space { public protocol Symbol {}\n public struct Box<T: Symbol & Swift.Sendable> {} }",
+                file: "Space.swift"
+            )
+            reading.borrow(["Space", "Space.Box"], beneath: [beneath])
+            let question = try #require(reading.generic(.init(subject: subject, conformance: .sendable, type: "A"), module: "Kit"))
+            #expect(question.generics?.parameters == ["T: Space.Symbol & Swift.Sendable & Swift.Sendable & Swift.Hashable"])
+        }
+
+        @Test func `a name two dependencies declare differently is not borrowed`() throws {
+            var reading = Fleet.Conformance.Reading("extension Box { public struct A {} }", file: "A.swift")
+            let subject = try #require(reading.resolved.first)
+            let sources = ["public struct Box<T> {}", "public struct Box {}"].map { Fleet.Conformance.Reading($0, file: "Box.swift") }
+            reading.borrow(["Box"], beneath: sources)
+            #expect(reading.unshaped(subject) == ["Box"])
+        }
+
         @Test func `a type without a generic parameter is not asked again`() throws {
             let reading = Fleet.Conformance.Reading("public struct A {}", file: "A.swift")
             let subject = try #require(reading.resolved.first)

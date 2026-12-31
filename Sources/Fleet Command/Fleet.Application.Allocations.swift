@@ -124,7 +124,8 @@
                     every target counted so far; while a target is left the state is part, which names those targets, and the exit \
                     status is 2. Only a package whose every target was counted at the same commit is green. Nothing is kept of a \
                     checkout with uncommitted changes. Each run takes the newest dependencies; to go on at those of the run before, \
-                    copy <build>/allocations/Package.resolved to .swiftpm/configuration/versions.json first. A fork is counted whole.
+                    copy <build>/allocations/Package.resolved to .swiftpm/configuration/versions.json first. In a fork each target is kept with its original's counts, and with --baselines the parts are kept \
+                    under that folder, so that a run elsewhere goes on with what is left.
 
                     In a fork (rule.codes' inventory, --inventory, or a checkout of rule-forks) each call is judged \
                     against the same call of the untouched original at the baseline the inventory states, not against \
@@ -378,8 +379,7 @@
             let settled: Settled
             var counted: [Part]?
             if isParted {
-                guard upstream == nil else { throw .configuration("a fork is counted whole, beside its original: leave out --parts and --targets") }
-                let joined = try await parted(&countings, source: &source, scratch: scratch)
+                let joined = try await parted(&countings, source: &source, scratch: scratch, upstream: upstream)
                 settled = joined.settled
                 counted = joined.parts
             } else {
@@ -388,7 +388,13 @@
             }
             let revision = try await Self.revision(of: source, scratch: scratch)
             var baseline: Fleet::Fleet.Counted.Baseline?
-            if settled.isRun, let upstream { baseline = await self.baseline(of: &countings, source: source, scratch: scratch, from: upstream) }
+            if settled.isRun, let upstream {
+                if let counted {
+                    baseline = upstream.joined(counted.compactMap(\.baseline))
+                } else {
+                    baseline = await self.baseline(of: &countings, source: source, scratch: scratch, from: upstream)
+                }
+            }
             var tally = Tally()
             tally.unwritten = source.unread
             let judged = Fleet::Fleet.Reason.Judged(
@@ -414,7 +420,7 @@
                     )
                 }
                 for result in results {
-                    let original = baseline?.original(of: result.named, alone: alone, on: result.values)
+                    let original = (part.baseline ?? baseline)?.original(of: result.named, alone: alone, on: result.values)
                     let stated = allowance.stated(target: part.target, call: result.call, count: result.count, original: original)
                     let holds = Fleet::Fleet.Counted.Original.holds(count: result.count, expected: result.expected, original: original, stated: stated)
                     if !holds { tally.over += 1 }

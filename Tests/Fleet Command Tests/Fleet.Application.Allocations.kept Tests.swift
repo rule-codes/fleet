@@ -40,7 +40,7 @@
             ]
             let low = Scene.counted(try #require(tests["Low.depth()"]), 0).replacing("\tKit'", with: "\tLow'")
             let printed = """
-                all="$root/kit/.build/allocations"
+                case "$PWD $*" in *comparisons*) all="$root/kit/.build/comparisons" ;; *) all="$root/kit/.build/allocations" ;; esac
                 if grep -q '"Kit Allocations"' "$all/Package.swift"; then
                 \(kit.joined(separator: "\n"))
                 fi
@@ -49,7 +49,7 @@
                 \(low)
                 fi
                 """
-            let pins = #"echo '{"pins":[]}' > "$root/kit/.build/allocations/Package.resolved""#
+            let pins = #"for dir in allocations comparisons; do [ -d "$root/kit/.build/$dir" ] && echo '{"pins":[]}' > "$root/kit/.build/$dir/Package.resolved"; done; true"#
             try scene.answer(["test": printed, "update": pins])
             try await scene.stand(in: "valgrind", "#!/bin/bash\nexit 1\n")
             try await scene.commit()
@@ -71,6 +71,22 @@
             #expect(scene.calls.last { $0.hasPrefix("build ") }?.hasSuffix(" --jobs 2") == true)
             #expect(try await Counted.run(.init(json: json, parts: 1), in: scene, exits: 1).lines == whole)
             #expect(Self.builds(scene) == before + 2)
+        }
+
+        @Test
+        func `the parts of a fork give the lines and the verdict of one whole count, and keep the original's counts`() async throws {
+            let scene = try await Self.scene()
+            defer { scene.remove() }
+            _ = try await Counted.original(of: scene) { #", "baseline": "\#($0)""# }
+            let inventory = "\(scene.root)/inventory.json"
+            let whole = try await Counted.run(.init(inventory: inventory, baselines: "\(scene.root)/whole"), in: scene, exits: 1).lines
+            #expect(whole.last?.contains("a fork: ") == true, "\(whole)")
+            let stated = Fleet.Application.Allocations.Stated(inventory: inventory, baselines: "\(scene.root)/parted", parts: 1)
+            let parts = try await Counted.run(stated, in: scene, exits: 1).lines
+            #expect(parts == whole)
+            let builds = Self.builds(scene)
+            #expect(try await Counted.run(stated, in: scene, exits: 1).lines == whole)
+            #expect(Self.builds(scene) == builds)
         }
 
         @Test

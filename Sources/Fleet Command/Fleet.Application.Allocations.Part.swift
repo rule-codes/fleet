@@ -1,4 +1,5 @@
 #if Command
+    import Git
     import JSON
     import Product_Macro
     import Fleet
@@ -15,6 +16,7 @@
             var absent: Swift.Int = 0
             var growth: [Counting.Growth] = []
             var unsized: [(declaration: Swift.String, reason: Swift.String)] = []
+            var baseline: Fleet::Fleet.Counted.Baseline? = nil
             let places: [Swift.String: Fleet::Fleet.Reason.Place]
             let alone: Swift.Set<Swift.String>
         }
@@ -41,41 +43,51 @@
 
         func kept(as key: Swift.String) -> Swift.String {
             func pair(_ small: Amounts, _ large: Amounts) -> JSON { .array([Self.json(small), Self.json(large)]) }
-            return JSON.object([
-                ("key", .string(key)),
-                (
-                    "results",
-                    .array(
-                        results.map {
-                            .object([("call", .string($0.call)), ("count", .number($0.count)), ("expected", .number($0.expected)), ("by hand", .bool($0.byHand))])
-                        }
-                    )
-                ),
-                (
-                    "missing",
-                    .array(
-                        missing.map { row in
-                            .object(
-                                [("declaration", .string(row.declaration)), ("reason", .string(row.reason))] + (row.message.map { [("message", .string($0))] } ?? [])
-                            )
-                        }
-                    )
-                ),
-                ("failures", .array(failures.map { .string($0) })),
-                ("absent", .number(absent)),
-                (
-                    "growth",
-                    .array(
-                        growth.map { row in
-                            .object(
-                                [("call", .string(row.call)), ("alone", pair(row.small, row.large))]
-                                    + (row.product.map { [("product", pair($0.small, $0.large))] } ?? [])
-                            )
-                        }
-                    )
-                ),
-                ("unsized", .array(unsized.map { .object([("declaration", .string($0.declaration)), ("reason", .string($0.reason))]) })),
-            ]).serialize()
+            var compared: [(Swift.String, JSON)] = []
+            if let baseline {
+                compared.append(("baseline", .string(baseline.kept)))
+                if let commit = baseline.commit { compared.append(("baseline commit", .string("\(commit)"))) }
+            }
+            return JSON.object(
+                compared + [
+                    ("key", .string(key)),
+                    (
+                        "results",
+                        .array(
+                            results.map {
+                                .object([
+                                    ("call", .string($0.call)), ("count", .number($0.count)), ("expected", .number($0.expected)), ("by hand", .bool($0.byHand)),
+                                    ("named", .string($0.named.call)), ("labels", .string($0.named.labels)), ("values", .string($0.values)),
+                                ])
+                            }
+                        )
+                    ),
+                    (
+                        "missing",
+                        .array(
+                            missing.map { row in
+                                .object(
+                                    [("declaration", .string(row.declaration)), ("reason", .string(row.reason))] + (row.message.map { [("message", .string($0))] } ?? [])
+                                )
+                            }
+                        )
+                    ),
+                    ("failures", .array(failures.map { .string($0) })),
+                    ("absent", .number(absent)),
+                    (
+                        "growth",
+                        .array(
+                            growth.map { row in
+                                .object(
+                                    [("call", .string(row.call)), ("alone", pair(row.small, row.large))]
+                                        + (row.product.map { [("product", pair($0.small, $0.large))] } ?? [])
+                                )
+                            }
+                        )
+                    ),
+                    ("unsized", .array(unsized.map { .object([("declaration", .string($0.declaration)), ("reason", .string($0.reason))]) })),
+                ]
+            ).serialize()
         }
 
         init?(kept text: Swift.String, as key: Swift.String, of counting: Fleet.Application.Allocations.Counting) {
@@ -92,12 +104,26 @@
             let target = counting.library.target
             self.init(target: target, places: counting.places, alone: counting.alone)
             self.absent = absent
+            if let compared = Swift.String(document["baseline"] as JSON?) {
+                let commit = Swift.String(document["baseline commit"] as JSON?).flatMap { Git::Git.Object.ID(rawValue: $0) }
+                guard let baseline = Fleet::Fleet.Counted.Baseline(kept: compared, commit: commit) else { return nil }
+                self.baseline = baseline
+            }
             for row in results {
                 guard let call = Swift.String(row["call"] as JSON?), let count = Swift.Int(row["count"]), let expected = Swift.Int(row["expected"]),
-                    let byHand = Swift.Bool(row["by hand"])
+                    let byHand = Swift.Bool(row["by hand"]), let named = Swift.String(row["named"] as JSON?),
+                    let labels = Swift.String(row["labels"] as JSON?), let values = Swift.String(row["values"] as JSON?)
                 else { return nil }
                 self.results.append(
-                    .init(call: call, count: count, expected: expected, byHand: byHand, key: call, named: .init(target: target, call: call), values: "")
+                    .init(
+                        call: call,
+                        count: count,
+                        expected: expected,
+                        byHand: byHand,
+                        key: call,
+                        named: .init(target: target, call: named, labels: labels),
+                        values: values
+                    )
                 )
             }
             for row in missing {

@@ -1,4 +1,5 @@
 #if Command
+    import ECMA_48
     package import File_System
     package import Fleet
 
@@ -26,7 +27,7 @@
         package static func build(_ output: Swift.String, file: File.Path.Component, suite: Fleet.Counted.Suite) -> Self {
             var outcome = Self()
             var expanded: Swift.Substring?
-            for line in plain(output).split(separator: "\n") {
+            for line in ECMA.`48`.Control.printable(output).split(separator: "\n") {
                 let owner = Self.place(line, file: file).flatMap { suite.owners[$0] }
                 guard line.contains(": error:") else {
                     guard let error = expanded, let owner, Self.isExpansion(line) else { continue }
@@ -57,7 +58,7 @@
         package static func run(_ output: Swift.String, file: File.Path.Component, suite: Fleet.Counted.Suite) -> Self {
             var outcome = Self()
             var open: [Swift.String] = []
-            for line in plain(output).split(separator: "\n") {
+            for line in ECMA.`48`.Control.printable(output).split(separator: "\n") {
                 if let test = Self.test(in: line).map(Self.named) {
                     if line.contains("\" started") {
                         open.append(test)
@@ -98,7 +99,7 @@
         package static func errors(_ output: Swift.String) -> [Swift.String] {
             var seen: Swift.Set<Swift.String> = []
             var lines: [Swift.String] = []
-            let all = plain(output).split(separator: "\n").map(Swift.String.init)
+            let all = ECMA.`48`.Control.printable(output).split(separator: "\n").map(Swift.String.init)
             for line in all where line.contains("error:") && !line.hasPrefix("error: Build failed") && !line.contains("failed with a nonzero exit code") {
                 if seen.insert(line).inserted { lines.append(line) }
             }
@@ -117,7 +118,7 @@
         package static func written(_ output: Swift.String, test: Swift.String) -> Swift.String? {
             let folder = "/Tests/\(test)/Written/"
             let target = test.hasSuffix(" Allocations") ? Swift.String(test.dropLast(12)) : test
-            for line in plain(output).split(separator: "\n") where line.contains(": error: ") {
+            for line in ECMA.`48`.Control.printable(output).split(separator: "\n") where line.contains(": error: ") {
                 guard let start = line.firstRange(of: folder) else { continue }
                 let rest = line[start.upperBound...]
                 guard let end = rest.firstRange(of: ".swift:") else { continue }
@@ -131,11 +132,11 @@
         }
 
         package static func unnamed(_ output: Swift.String, test: Swift.String) -> Swift.Bool {
-            plain(output).split(separator: "\n").contains { $0.contains("/Tests/\(test)/\(Fleet.Counted.Suite.names):") && $0.contains(": error: ") }
+            ECMA.`48`.Control.printable(output).split(separator: "\n").contains { $0.contains("/Tests/\(test)/\(Fleet.Counted.Suite.names):") && $0.contains(": error: ") }
         }
 
         package static func unlinked(_ output: Swift.String) -> Swift.Bool {
-            plain(output).split(separator: "\n").contains { $0.contains("error: module name \"") && $0.hasSuffix("\" is not a valid identifier") }
+            ECMA.`48`.Control.printable(output).split(separator: "\n").contains { $0.contains("error: module name \"") && $0.hasSuffix("\" is not a valid identifier") }
         }
 
         static func ambiguous(_ line: Swift.Substring) -> Swift.String? {
@@ -147,46 +148,12 @@
 
         package static func dependencies(_ output: Swift.String, package: Swift.String) -> [Swift.String] {
             var found: Swift.Set<Swift.String> = []
-            for line in plain(output).split(separator: "\n") where line.contains(": error:") {
+            for line in ECMA.`48`.Control.printable(output).split(separator: "\n") where line.contains(": error:") {
                 guard let range = line.firstRange(of: "/checkouts/") else { continue }
                 let name = line[range.upperBound...].prefix { $0 != "/" }
                 if !name.isEmpty, name.lowercased() != package.lowercased() { found.insert(Swift.String(name)) }
             }
             return found.sorted()
-        }
-
-        static func plain(_ text: Swift.String) -> Swift.String {
-            var result = Swift.String.UnicodeScalarView()
-            var rest = Swift.Substring(text).unicodeScalars
-            while let scalar = rest.popFirst() {
-                if scalar.value == 0x1B {
-                    skip(&rest)
-                } else if scalar == "\n" || scalar == "\t" || scalar.properties.generalCategory != .control {
-                    result.append(scalar)
-                }
-            }
-            return Swift.String(result)
-        }
-
-        private static func skip(_ rest: inout Swift.Substring.UnicodeScalarView) {
-            guard let kind = rest.popFirst() else { return }
-            switch kind {
-            case "[":
-                while let scalar = rest.popFirst(), !(0x40...0x7E).contains(scalar.value) {}
-
-            case "]", "P", "^", "_":
-                while let scalar = rest.popFirst(), scalar != "\u{07}" {
-                    guard scalar == "\u{1B}" else { continue }
-                    _ = rest.popFirst()
-                    return
-                }
-
-            case " "..."/":
-                while let scalar = rest.popFirst(), (0x20...0x2F).contains(scalar.value) {}
-
-            default:
-                return
-            }
         }
 
         static func place(_ line: Swift.Substring, file: File.Path.Component) -> Swift.Int? {

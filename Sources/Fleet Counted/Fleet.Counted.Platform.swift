@@ -1,4 +1,5 @@
 #if Command
+    import ECMA_48
     package import Fleet
 
     extension Fleet.Counted {
@@ -44,7 +45,7 @@
 
         package static func decided(_ output: Swift.String, conditions: [Swift.String], module: Swift.String) -> [Swift.String: Swift.Bool] {
             var decided: [Swift.String: Swift.Bool] = [:]
-            for line in Fleet.Counted.Outcome.plain(output).split(separator: "\n") {
+            for line in ECMA.`48`.Control.printable(output).split(separator: "\n") {
                 let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
                 guard fields.count == 4, fields[0].hasSuffix(marker), fields[3] == module,
                     let place = Swift.Int(fields[1]), conditions.indices.contains(place),

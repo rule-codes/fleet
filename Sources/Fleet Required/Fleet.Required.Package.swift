@@ -25,6 +25,7 @@
             let live: [Swift.String: Swift.String]
             let constructible: Swift.Set<Swift.String>
             let lawful: Swift.Set<Swift.String>
+            let forced: Swift.Set<Swift.String>
         }
     }
 
@@ -114,12 +115,24 @@
                 sources: sources,
                 live: live,
                 constructible: Self.suffixes(of: declared.filter { Self.types.contains($0.symbol.kind) }.map(\.symbol.components)),
-                lawful: laws.suites.values.reduce(into: []) { $0.formUnion($1) }
+                lawful: laws.suites.values.reduce(into: []) { $0.formUnion($1) },
+                forced: Self.forced(declared, parents: parents)
             )
         }
     }
 
     extension Fleet.Required.Package {
+        static func forced(_ declared: [Declared], parents: [Swift.String: Swift.String]) -> Swift.Set<Swift.String> {
+            let members = Dictionary(grouping: declared.map(\.symbol)) { parents[$0.identifier] ?? "" }
+            var found: Swift.Set<Swift.String> = []
+            for type in declared.map(\.symbol) where type.kind == "enum" {
+                let own = members[type.identifier] ?? []
+                guard let forced = Fleet.Required.Forced(type, cases: own.filter { $0.kind == "enum.case" }) else { continue }
+                found.formUnion(own.filter { $0.kind == "method" || $0.kind == "type.method" }.filter { forced.leaves(oneWay: $0) }.map(\.identifier))
+            }
+            return found
+        }
+
         func isOwed(_ symbol: Compiler.Symbol) -> Swift.Bool {
             guard symbol.access == "public" || symbol.access == "open" || isProduct && symbol.access == "package" else { return false }
             guard !symbol.spi, !symbol.availability.contains("unavailable") else { return false }
@@ -301,7 +314,7 @@
                             shown["\(parent ?? "")\n\(entry.file)\n\(fact.name)", default: []].append(entry)
                             continue
                         }
-                        if fact.isLiteral || fact.isHandover { continue }
+                        if fact.isLiteral || fact.isHandover || forced.contains(symbol.identifier) { continue }
                         owed += single(entry, fact: fact, requirements: conformances.isEmpty ? [] : witnesses[symbol.identifier] ?? [])
                     }
 

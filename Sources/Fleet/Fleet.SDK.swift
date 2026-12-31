@@ -2,7 +2,7 @@ public import Product_Macro
 
 extension Fleet {
     @Memberwise
-    public struct SDK {
+    public struct SDK: Swift.Sendable, Swift.Hashable {
         public let url: Swift.String
         public let checksum: Swift.String
         public let archive: Swift.String

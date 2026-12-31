@@ -38,7 +38,7 @@
         }
 
         @Test func `the digest of a profile is the SHA-256 of its written form, whatever the order of its engines`() throws {
-            #expect(Self.profile.digest == .init(NIST.FIPS.`180`.SHA256.digest(Self.form.utf8.map(Byte.init(_:))).hex))
+            #expect(try Self.profile.digest == .init(NIST.FIPS.`180`.SHA256.digest(Self.form.utf8.map(Byte.init(_:))).hex))
             #expect(try Profile(revision: .init("7"), engines: [Self.engine("a"), Self.engine("b")]).digest == Self.profile.digest)
             #expect(try Profile(revision: .init("8"), engines: Self.profile.engines).digest != Self.profile.digest)
         }

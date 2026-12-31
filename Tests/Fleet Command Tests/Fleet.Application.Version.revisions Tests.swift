@@ -82,7 +82,8 @@
         }
 
         static let plumbing: Swift.Set<Swift.String> = [
-            "ascii", "async", "byte", "cardinal", "command", "console", "diagnostic", "either", "environment", "file-system", "git",
+            "ascii", "async", "byte", "cardinal", "command", "console", "diagnostic", "ecma-48", "either", "environment",
+            "file-system", "git",
             "ietf-rfc-4648", "ietf-rfc-9923", "iso-4217", "iso-8601-1", "iso-9945", "json", "nist-fips-180", "path", "process", "product",
             "standard-library-extensions", "sweep", "tagged", "text", "thread", "time", "version",
         ]

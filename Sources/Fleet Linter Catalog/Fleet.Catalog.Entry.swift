@@ -103,8 +103,8 @@
             let kinds = Swift::Set(
                 Fleet.Source.Kind.allCases.filter { kind in
                     rule.controls.contains { control in
-                        guard let path = Fleet.Catalog.relocating(control.path, to: kind) else { return false }
-                        return Self.observe(control, at: path, with: rule, severity: severity).applicability.isApplicable
+                        Fleet.Catalog.relocating(control.path, to: kind)
+                            .map { Self.observe(control, at: $0, with: rule, severity: severity).applicability.isApplicable } == true
                     }
                 }
             )

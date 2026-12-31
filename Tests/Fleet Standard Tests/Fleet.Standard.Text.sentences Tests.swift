@@ -54,6 +54,15 @@
         }
 
         @Test
+        func `a page that ends right below a heading tears nothing, and a paragraph over a page break is one`() {
+            let page = "RFC 1                             Rows                      October 2005"
+            func titles(_ text: Swift.String) -> [Swift.String] { Fleet.Standard.Text(text).sentences.map(\.title) }
+            #expect(titles("1.  Rows\n\(page)\n\n   A row MUST end.\n") == ["A row MUST end."])
+            #expect(titles("1.  Rows\n\n   A row\n\n\(page)\n\n   MUST end.\n\n   It MUST NOT grow\n") == ["A row MUST end.", "It MUST NOT grow"])
+            #expect(titles("1.  Rows\n\n   A row ends.\n\n\(page)\n\n   it MUST end\n") == ["it MUST end"])
+        }
+
+        @Test
         func `the sentences are clauses only once one of them is named`() throws(Fleet.Error) {
             let plain = Fleet.Standard(document: "RFC 1")
             #expect(plain.clauses(in: Self.text).map(\.id.description) == ["section 1", "section 2"])

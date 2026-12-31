@@ -1117,6 +1117,7 @@
                     .init(clauses: [.section("6")], reason: "too hard"),
                     .init(clauses: [.section("7")], reason: "advice", detail: "It asks nothing.", words: ["reading backwards"]),
                     .init(clauses: [], reason: "obsolete", detail: "Nobody asks.", words: ["the old form"]),
+                    .init(clauses: [.sentence("1-a"), .sentence("2-b")], reason: "too hard"),
                 ]
             )
             let written = """
@@ -1130,6 +1131,7 @@
                 - Section 6: too hard
                 - Section 7 and reading backwards: advice that code cannot carry out. It asks nothing.
                 - The old form: obsolete. Nobody asks.
+                - The sentences `1-a` and `2-b`: too hard
                 """
             let readme = Self.render(standard, existing: "# clock\n\n" + Self.leftOut + "\n\n" + Self.notice + "\n")
             #expect(readme.hasSuffix("\n\n" + written + "\n\n" + Self.notice + "\n"))
@@ -1222,6 +1224,10 @@
                 line.replacing("€2,000", with: "€1,000").replacing(" a year.", with: " a year. Ask us."),
                 line.replacing("AGPL 3.0 only", with: "MIT").replacing("€2,000", with: "€1,000"),
                 line.replacing("€2,000", with: "€1,000") + " ",
+                line.replacing("€2,000", with: "€"),
+                line.replacing("€2,000", with: "€no"),
+                line.replacing("€2,000", with: "x-y 1,000"),
+                line.replacing(" a year.", with: " each year."),
                 line,
             ]
             for line in own { #expect(Fleet.Readme.renewed(readme(line), offer: offer) == readme(line), "\(line)") }

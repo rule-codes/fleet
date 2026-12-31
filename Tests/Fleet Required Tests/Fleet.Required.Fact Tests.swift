@@ -84,6 +84,62 @@
             #expect(Fleet.Required.facts(in: text).map(\.isLiteral) == [false])
         }
 
+        @Test(arguments: [
+            "var description: String { rawValue }", "var a: B { get { self.rawValue } }", "var a: B { return storage.value }", "var a: String { String(count) }",
+            "func a() -> B { b }", "func a(_ x: B) -> C { x.c }",
+        ])
+        func `a body that only hands over what it is given is told`(text: Swift.String) {
+            #expect(Fleet.Required.facts(in: text).map(\.isHandover) == [true])
+        }
+
+        @Test(arguments: [
+            "var a: B { b.c() }", "var a: B { b + c }", "var a: B { b ?? c }", "var a: B { c ? d : e }", "var a: B { b?.c }", "var a: B { b[0] }",
+            "var a: String { String(describing: b) }", "var a: B { B(b) }", "var a: B { B.c }", "var a: B { .c }", "var a: B { get { b } set {} }",
+            "func a(_ x: B, _ y: B) -> B { x }", "func a(_ x: B) -> C { c }",
+        ])
+        func `a body that changes, chooses or combines values is no hand-over`(text: Swift.String) {
+            #expect(Fleet.Required.facts(in: text).map(\.isHandover) == [false])
+        }
+
+        @Test(arguments: [
+            ("contentType: B", "self.rawValue = contentType.headerValue"), ("integerLiteral value: Int", "self.rawValue = String(value)"),
+            ("size: B", "self.width = size.width; self.height = size.height"), ("x: Int, y: B", "self.a = x.c; self.b = String(y)"),
+        ])
+        func `an initializer that stores a part or the text of what it is given assigns`(parameters: Swift.String, body: Swift.String) {
+            #expect(Self.bodies("struct A { init(\(parameters)) { \(body) } }") == ["init": .assigning])
+        }
+
+        @Test(arguments: [
+            ("size: B", "self.a = size.height; self.b = size.width"), ("x: B, y: B", "self.a = x.c; self.b = y.c"), ("x: B", "self.a = x.c()"),
+            ("x: B", "self.a = String(x, radix: 2)"), ("x: B", "self.a = D(x)"), ("x: B", "self.a = y.c"), ("x: B", "self.a = x.c + 1"),
+        ])
+        func `an initializer that changes, combines or could cross what it is given has a body`(parameters: Swift.String, body: Swift.String) {
+            #expect(Self.bodies("struct A { init(\(parameters)) { \(body) } }") == ["init": .written])
+        }
+
+        @Test(arguments: [
+            "struct A { static func a(_ name: B) -> Self { .init(kind: .c, name: name) } }",
+            "extension A.B { static func a(name: C) -> B { B(kind: C.d, name: name) } }",
+            "extension A { static func a(x: B, y: C) -> Self { Self(x: x, y: y, z: 1) } }",
+        ])
+        func `a factory that puts constants and its parameters into its own type is a hand-over`(text: Swift.String) {
+            #expect(Fleet.Required.facts(in: text).map(\.isHandover) == [true])
+        }
+
+        @Test(arguments: [
+            "struct A { static func a(_ name: B) -> Self { .init(name: name.c()) } }",
+            "struct A { static func a(_ name: B) -> Self { .init(name: name, other: c) } }",
+            "struct A { static func a(x: B, y: B) -> Self { .init(x: y, y: x) } }",
+            "struct A { static func a(x: B) -> Self { .init(x: x, y: x) } }",
+            "struct A { static func a(x: B, y: C) -> Self { .init(x: x) } }",
+            "struct A { static func a(x: B) -> C { C(x: x) } }",
+            "struct A { static func a(x: B) -> Self { .make(x: x) } }",
+            "struct A { func a(x: B) -> Self { .init(x: x) } }",
+        ])
+        func `a factory that changes, chooses or combines, or builds another type, is no hand-over`(text: Swift.String) {
+            #expect(Fleet.Required.facts(in: text).map(\.isHandover) == [false])
+        }
+
         @Test func `a stored property has no body, one that observes its changes has`() {
             #expect(Self.bodies("struct A { var a = 1; var b: Int { didSet { log() } }; var c: Int { 1 } }") == ["a": .stored, "b": .written, "c": .written])
             #expect(Self.bodies("protocol P { var a: Int { get }; func f() }") == ["a": .absent, "f": .absent])

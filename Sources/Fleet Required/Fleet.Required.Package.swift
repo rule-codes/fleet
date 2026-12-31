@@ -301,7 +301,7 @@
                             shown["\(parent ?? "")\n\(entry.file)\n\(fact.name)", default: []].append(entry)
                             continue
                         }
-                        if fact.isLiteral { continue }
+                        if fact.isLiteral || fact.isHandover { continue }
                         owed += single(entry, fact: fact, requirements: conformances.isEmpty ? [] : witnesses[symbol.identifier] ?? [])
                     }
 

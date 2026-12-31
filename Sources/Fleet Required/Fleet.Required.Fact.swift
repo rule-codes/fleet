@@ -14,6 +14,8 @@
             package let isFailable: Swift.Bool
             @Default(false)
             package let isLiteral: Swift.Bool
+            @Default(false)
+            package let isHandover: Swift.Bool
             @Default(nil)
             package let construction: Fleet.Required.Construction?
             @Default(nil)

@@ -243,6 +243,13 @@
             #expect(Self.said(report) == (owes ? ["A.a | example | "] : []))
         }
 
+        @Test(arguments: [("rawValue", false), ("rawValue.lowercased()", true)])
+        func `a property that only hands over owes no example, one that changes it does`(value: Swift.String, owes: Swift.Bool) {
+            let symbols = [Self.symbol("s:3Kit1AV1a", "property", "A.a", line: 2)]
+            let report = Self.report([Self.file: "extension A {\n    var a: String { \(value) }\n}"], symbols)
+            #expect(Self.said(report) == (owes ? ["A.a | example | "] : []))
+        }
+
         @Test func `two declarations of one name are told apart by their requirements`() {
             let symbols = [
                 Self.symbol("s:3Kit1AV1f1", "method", "A.f()", line: 1, requirements: ["B: Hashable", "C: Equatable"]),

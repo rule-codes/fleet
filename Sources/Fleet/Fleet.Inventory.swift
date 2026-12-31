@@ -76,7 +76,7 @@ extension Fleet.Inventory {
     private static func excludes(_ stated: [JSON], of repository: Fleet.Repository.Slug) throws(Fleet.Error) -> [Row.Exclusion] {
         var excludes: [Row.Exclusion] = []
         for item in stated {
-            guard let what = item["what"].array, !what.isEmpty, what.allSatisfy(\.isString), let reason = Swift.String(item["reason"] as JSON?),
+            guard let what = item["what"].array, !what.isEmpty, what.allSatisfy({ $0.isString }), let reason = Swift.String(item["reason"] as JSON?),
                 let detail = Swift.String(item["detail"] as JSON?)
             else { throw .configuration("\(repository) states something left out in rule.codes' inventory that is no what, reason and detail") }
             excludes.append(.init(what: what.compactMap { Swift.String($0 as JSON?) }, reason: reason, detail: detail))

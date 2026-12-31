@@ -23,7 +23,7 @@ extension Fleet.SDK {
     }
 
     public func refusal(of measured: Swift.String) -> Swift.String? {
-        if measured.split(whereSeparator: \.isNewline).contains(where: { $0 == checksum }) { return nil }
+        if measured.split(whereSeparator: { $0.isNewline }).contains(where: { $0 == checksum }) { return nil }
         return "\(url) does not have the checksum \(checksum):\n\(measured)"
     }
 }

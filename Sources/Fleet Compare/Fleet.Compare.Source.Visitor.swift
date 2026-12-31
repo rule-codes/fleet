@@ -69,7 +69,8 @@
             override func visitPost(_ node: ProtocolDeclSyntax) { close(node.name.text) }
             override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
                 let kind = open(node.extendedType.trimmedDescription)
-                exposed[exposed.endIndex - 1] = Self.isPublic(node.modifiers)
+                _ = exposed.popLast()
+                exposed.append(Self.isPublic(node.modifiers))
                 return kind
             }
             override func visitPost(_ node: ExtensionDeclSyntax) { close(node.extendedType.trimmedDescription) }

@@ -82,7 +82,7 @@
                 do {
                     let folder = File.Directory(try Fleet.Composition.path("\(checkout.path)/\(folder(of: target, at: checkout))"))
                     guard File(folder.path).stat.isDirectory else { return }
-                    count += try Fleet.Composition.swiftFiles(in: folder).count
+                    count &+= try Fleet.Composition.swiftFiles(in: folder).count
                 } catch {}
             }
         }

@@ -45,7 +45,7 @@
                 }
             var after = readme
             let ending = Swift.String("; \(told)".prefix(300))
-            after.check.detail = Swift.String(readme.check.detail.prefix(300 - ending.count)) + ending
+            after.check.detail = Swift.String(readme.check.detail.prefix(Swift.max(300 - ending.count, 0))) + ending
             return after
         }
 

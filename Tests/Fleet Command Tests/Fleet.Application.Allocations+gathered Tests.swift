@@ -120,6 +120,30 @@
         }
 
         @Test
+        func `a hand-written call takes a module that only the package's tests take`() throws {
+            let manifest = """
+                let package = Package(
+                    name: "kit",
+                    products: [.library(name: "Kit", targets: ["Kit"])],
+                    dependencies: [.package(url: "https://github.com/rule-codes/chance", branch: "main")],
+                    targets: [.target(name: "Kit"), .testTarget(name: "Kit Tests", dependencies: ["Kit", .product(name: "Chance", package: "chance")])]
+                )
+
+                """
+            let root = try Self.placed([
+                "kit/Package.swift": manifest,
+                "kit/Sources/Kit/Kit.swift": "public enum Kit { public static func one() -> Int { 1 } }\n",
+                "kit/Tests/Allocations/Kit/Kit.one.swift": "import Chance\nextension Allocations {}\n",
+                "checkouts/chance/Package.swift": #"let package = Package(name: "chance", products: [.library(name: "Chance", targets: ["Chance"])], targets: [.target(name: "Chance")])"#,
+                "checkouts/chance/Sources/Chance/Chance.swift": "public struct Chance {}\n",
+            ])
+            defer { Fleet.Application.Sweep.remove(root) }
+            var (source, countings) = try Allocations(count: true, path: "\(root)/kit").gathered()
+            try Allocations.learn(&countings, from: "\(root)/checkouts", package: "kit", locations: source.locations)
+            #expect(countings.flatMap(\.foreign).map { "\($0.product) \($0.location)" } == ["Chance https://github.com/rule-codes/chance"])
+        }
+
+        @Test
         func `a name of the standard library that targets declare too is that of the own target, then of another`() throws {
             let root = try Self.placed([
                 "Package.swift": Self.manifest,

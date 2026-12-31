@@ -19,6 +19,27 @@
             )
         }
 
+        static func issue(_ text: Swift.String, _ name: Swift.String, line: Swift.Int) throws -> JSON {
+            try JSON.parse(
+                #"{"kind":"event","payload":{"kind":"issueRecorded","testID":"A.\#(name)()/A Tests.swift:\#(line):6","#
+                    + #""issue":{"isKnown":false,"severity":"error"},"messages":[{"text":"\#(text)"}],"instant":{"absolute":1}},"version":0}"#
+            )
+        }
+
+        @Test func `a test is late when every failure of it is its time limit`() throws {
+            let limit = "Time limit was exceeded: 60.000 seconds"
+            let stream = Fleet.Limits.Stream(
+                [
+                    try Self.test("one", line: 3), try Self.test("two", line: 7),
+                    try Self.issue(limit, "one", line: 3),
+                    try Self.issue(limit, "two", line: 7), try Self.issue("Expectation failed: false", "two", line: 7),
+                ],
+                root: "/kit"
+            )
+            #expect(stream.failed.count == 2)
+            #expect(stream.late.map(\.name) == ["one()"])
+        }
+
         @Test func `a test's time is from its start to its end, and the test without an end is the one that ran`() throws {
             let stream = Fleet.Limits.Stream(
                 [

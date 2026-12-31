@@ -619,9 +619,11 @@
                 let started = Swift.ContinuousClock.now
                 try await Checks(shard: 2, work: fleet.work, rule: "rule", deadline: 100).check { program, _, _ async throws(Fleet.Error) in
                     guard program.first == "rule" else { return (0, "Swift version 6.4\n", "", false) }
-                    if program[2] == "allocations" { return (124, "", "", true) }
-                    if program[2] == "unused" { spent.withLock { $0 = true } }
-                    return (0, program[2] == "ci" ? "valid\n" : #"{"package":"core","names":1,"unused names":0,"dependents":[]}"#, "", false)
+                    if program[2] == "allocations" {
+                        spent.withLock { $0 = true }
+                        return (124, "", "", true)
+                    }
+                    return (0, "valid\n", "", false)
                 } now: {
                     spent.withLock { $0 } ? started + .seconds(101) : started
                 }

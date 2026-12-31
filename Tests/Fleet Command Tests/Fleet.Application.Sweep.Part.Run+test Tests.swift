@@ -337,7 +337,8 @@
             for (name, module) in [("silent", "Silent_Tests"), ("unfetched", "Unfetched_Tests")] {
                 try await part.add(name, ["\(module).S/a()"], files: ["\(tests)/A.swift": "import Combine\n"], head: "\(Self.fork), \"main\": \"\(main)\"")
             }
-            try part.stage.write("", to: "work/forks")
+            try part.stage.write("ref: refs/heads/main\n", to: "work/forks/silent/.git/HEAD")
+            try part.stage.write("", to: "work/forks/unfetched")
             try part.stage.write(
                 "state silent red 'its tests do not compile: silent/x'\n"
                     + "echo \"$into/packages/unfetched/\(tests)/A.swift:1:8: error: no such module 'Combine'\" >> \"$into/logs/build-1.log\"\n"
@@ -346,6 +347,7 @@
             )
             let ended = try await part.sweep()
             #expect(ended.out.contains("the fork's test files are not at hand: "))
+            #expect(try !part.stage.exists("work/logs/original-1"))
             for name in ["silent", "unfetched"] {
                 #expect(try part.results()[name]?.state == .red, "\(name)")
                 #expect(try part.stage.text("work/fleet/\(name)/\(tests)/A.swift") == "import Combine\n", "\(name)")

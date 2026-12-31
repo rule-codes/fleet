@@ -83,11 +83,11 @@
         }
 
         @Test func `a target that is named only as a dependency has nothing beneath it`() {
-            let log = Log(Self.graph([("Top", ["Lost"])]) + Self.call("Top"))
+            let log = Log(Self.graph([("Top", ["Lost"]), ("Z", [])]) + Self.call("Top") + "\n" + Self.call("Z"))
             let top = Log.Target(spelled: "'Top' in project 'kit'")
             let lost = Log.Target(spelled: "'Lost' in project 'kit'")
             #expect(log.isWhole)
-            #expect(log.invocations.map(\.module) == ["Top"])
+            #expect(log.invocations.map(\.module) == ["Top", "Z"])
             #expect(log.below(top) == [lost])
             #expect(log.below(lost) == [])
             #expect(log.reached(from: ["Top"]).invocations.map(\.module) == ["Top"])

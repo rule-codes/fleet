@@ -2,6 +2,7 @@
     package import Command
     import Compiler
     import Compiler_Symbol_Graph
+    import Compiler_Symbol_Graph_Usage
     import Console
     import File_System
     import JSON
@@ -11,7 +12,6 @@
     package import Fleet
     import Fleet_Composition
     import Fleet_Counted
-    import Fleet_Usage
 
     extension Fleet.Application {
         package struct Unused: Sendable, Command::Command.`Protocol` {
@@ -88,16 +88,16 @@
             )
             guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
             let graphs = try await Self.graphs(build: build)
-            var names: [Fleet::Fleet.Usage.Name] = []
+            var names: [Compiler.Symbol.Graph.Usage.Name] = []
             for library in manifest.libraries {
                 for graph in graphs.sorted(by: { $0.module < $1.module }) {
                     for symbol in graph.declared(in: "\(root)/\(library.path)") {
-                        if let name = Fleet::Fleet.Usage.Name(module: library.target, symbol: symbol) { names.append(name) }
+                        if let name = Compiler.Symbol.Graph.Usage.Name(module: library.target, symbol: symbol) { names.append(name) }
                     }
                 }
             }
             let dependents = try await Self.dependents(of: package, in: fleet)
-            let uses = Fleet::Fleet.Usage.uses(of: names, by: dependents)
+            let uses = Compiler.Symbol.Graph.Usage.uses(of: names, by: dependents)
             let unused = uses.filter(\.unused)
             let words = Swift.Set(uses.map(\.name.word))
             let unusedWords = words.subtracting(uses.filter { !$0.unused }.map(\.name.word))
@@ -167,7 +167,7 @@
                 var words: Swift.Set<Swift.String> = []
                 for directory in ["Sources", "Tests"] {
                     for file in try Fleet.Application.Allocations.swiftFiles(under: "\(fleet)/\(name)/\(directory)") {
-                        words.formUnion(Fleet::Fleet.Usage.words(in: try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))))
+                        words.formUnion(Compiler.Symbol.Graph.Usage.words(in: try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))))
                     }
                 }
                 dependents.append((name, words))

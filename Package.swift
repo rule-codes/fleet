@@ -113,7 +113,11 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/tagged", branch: "main"),
         .package(url: "https://github.com/rule-codes/shader-compiler", branch: "main"),
         .package(url: "https://github.com/rule-codes/compiler", branch: "main"),
-        .package(url: "https://github.com/rule-codes/compiler-symbol-graph", branch: "main"),
+        .package(
+            url: "https://github.com/rule-codes/compiler-symbol-graph",
+            branch: "main",
+            traits: [.trait(name: "Usage", condition: .when(traits: ["Command"]))]
+        ),
         .package(url: "https://github.com/swiftlang/swift-syntax.git", "604.0.0"..<"605.0.0"),
         .package(
             url: "https://github.com/rule-codes/standard-library-extensions",
@@ -1100,26 +1104,6 @@ let package = Package(
             ]
         ),
         .target(
-            name: "Fleet Usage",
-            dependencies: [
-                .target(name: "Fleet"),
-                .product(name: "Compiler", package: "compiler", condition: .when(traits: ["Command"])),
-                .product(name: "Compiler Symbol Graph", package: "compiler-symbol-graph", condition: .when(traits: ["Command"])),
-                .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-                .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
-            ]
-        ),
-        .testTarget(
-            name: "Fleet Usage Tests",
-            dependencies: [
-                .target(name: "Fleet Usage"),
-                .target(name: "Fleet"),
-                .product(name: "Compiler", package: "compiler", condition: .when(traits: ["Command"])),
-                .product(name: "Compiler Symbol Graph", package: "compiler-symbol-graph", condition: .when(traits: ["Command"])),
-            ]
-        ),
-        .target(
             name: "Fleet Rename",
             dependencies: [
                 .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
@@ -1226,7 +1210,7 @@ let package = Package(
                 .target(name: "Fleet Index"),
                 .target(name: "Fleet Limits"),
                 .target(name: "Fleet Required"),
-                .target(name: "Fleet Usage"),
+                .product(name: "Compiler Symbol Graph Usage", package: "compiler-symbol-graph", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Waiver"),
                 .product(name: "Compiler", package: "compiler", condition: .when(traits: ["Command"])),
                 .product(name: "Compiler Symbol Graph", package: "compiler-symbol-graph", condition: .when(traits: ["Command"])),

@@ -1,4 +1,6 @@
 #if Command
+    package import Source
+    package import Source_Identity
     internal import Path
     package import Fleet
     package import Fleet_Reason
@@ -9,7 +11,7 @@
             package let undecided: [Fleet.Trap]
             package let stated: [Fleet.Trap]
             package let harmless: [Fleet.Trap]
-            package let faults: [Fleet.Reason.Place: Fleet.Reason.Fault]
+            package let faults: [Source::Source.Identity: Fleet.Reason.Fault]
             package let below: Swift.Int
         }
     }
@@ -91,7 +93,7 @@
                 for (site, reason) in more { needless[site] = reason }
                 if !more.values.contains(where: { $0.claim == .precondition }) { break }
             }
-            var faults: [Fleet.Reason.Place: Fleet.Reason.Fault] = [:]
+            var faults: [Source::Source.Identity: Fleet.Reason.Fault] = [:]
             for reason in needless.values { faults[reason.place] = .needless }
             for place in record.shares { faults[place] = .shared }
             func sorted(_ list: List) -> [Fleet.Trap] {

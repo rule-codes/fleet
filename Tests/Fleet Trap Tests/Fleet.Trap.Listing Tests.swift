@@ -1,4 +1,6 @@
 #if Command
+    import Source
+    import Source_Identity
     import Fleet
     import Fleet_Reason
     import Testing
@@ -17,7 +19,7 @@
             public func g(_ a: Int?) -> Int { a! }
             """
 
-        static func place(_ callee: Swift.String, in caller: Swift.String, _ source: Swift.String, own: Swift.Bool = true) throws -> Fleet.Reason.Place {
+        static func place(_ callee: Swift.String, in caller: Swift.String, _ source: Swift.String, own: Swift.Bool = true) throws -> Source::Source.Identity {
             let module = Trap.Module(name: "t", package: "t", own: own, files: try Main.module(source).files)
             let gathering = Gathering.gathering(module)
             let number = try #require(gathering.bodies.numbers.first { gathering.bodies[$0].name == caller })
@@ -86,7 +88,7 @@
                 public func ping(_ i: Int) -> Int { i > 9 ? pong(i &+ 1) : 0 }
                 public func pong(_ i: Int) -> Int { low(i); return ping(i) }
                 """
-            func place(_ low: Swift.String) throws -> Fleet.Reason.Place {
+            func place(_ low: Swift.String) throws -> Source::Source.Identity {
                 let below = try Main.module(low, named: "low")
                 let own = try Main.module("import low\n\(user)", over: low)
                 let modules = [Trap.Module(name: "low", package: "low", own: false, files: below.files), own]

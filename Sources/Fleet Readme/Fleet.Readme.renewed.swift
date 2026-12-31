@@ -8,8 +8,14 @@
         }
 
         package static func renewed(_ readme: Swift.String, from source: Swift.String) -> Swift.String? {
-            guard let line = licences(in: source).first else { return nil }
-            return licences(in: readme).isEmpty ? nil : renewed(readme, licence: line)
+            let licence = licences(in: source).first.flatMap { line in
+                licences(in: readme).isEmpty ? nil : renewed(readme, licence: line)
+            }
+            let affiliation = independence(in: source).flatMap { line in
+                states(affiliation: readme) ? nil : line
+            }
+            guard let affiliation else { return licence }
+            return placed(independence: affiliation, in: licence ?? readme)
         }
 
         private static func licences(in readme: Swift.String) -> [Swift.String] {

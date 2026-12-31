@@ -1,4 +1,6 @@
 #if Command
+    internal import Source
+    internal import Source_Swift
     internal import Fleet
     import SwiftParser
     import SwiftSyntax
@@ -9,7 +11,7 @@
 
     extension Fleet.Counted.Suite.Outline {
         package static var text: Swift.String {
-            let empty = Fleet.Counted.Plan(values: [], calls: [], refusals: [])
+            let empty = Source::Source.Swift.Plan(values: [], calls: [], refusals: [])
             return text(of: Fleet.Counted.Suite(module: "Swift", imports: [], plan: empty).text)
         }
 

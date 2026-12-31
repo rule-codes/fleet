@@ -1,7 +1,9 @@
 #if Command
+    internal import Source
+    internal import Source_Swift
+    internal import Source_Swift_Conformance
     import JSON
     import Fleet
-    import Fleet_Conformance
 
     extension Fleet.Application.Conformances {
         struct Settling {
@@ -67,11 +69,11 @@
         func declared(_ names: Swift.Set<Swift.String>) async throws(Fleet::Fleet.Error) -> Swift.Set<Swift.String> {
             guard !names.isEmpty else { return [] }
             let file = try Fleet.Application.Compose.path("\(probe)/Sources/ConformanceProbe/Probe.swift")
-            let asked = Fleet::Fleet.Conformance.Foreign(asking: names)
+            let asked = Source::Source.Swift.Conformance.Foreign(asking: names)
             try Fleet.Application.Rename.write(asked.text, to: file)
             let build = try await built(everyTrait: true)
             try Fleet.Application.Rename.write("", to: file)
-            let diagnostics = Fleet::Fleet.Conformance.Diagnostic.all(in: build.out + "\n" + build.err)
+            let diagnostics = Source::Source.Swift.Conformance.Diagnostic.all(in: build.out + "\n" + build.err)
             guard let found = asked.declared(in: diagnostics) else {
                 let why = Fleet.Application.Conformances.said(build.err + "\n" + build.out)
                 throw .process("the probe that asks which stored types are of the C library does not build: \(why)")

@@ -1,4 +1,6 @@
 #if Command
+    internal import Source
+    internal import Source_Swift
     import ECMA_48
     package import Command
     import Console
@@ -59,8 +61,8 @@
                     function with a record ran, red when one never ran, when a library target that declares functions \
                     has none measured (its code is under a condition the build did not enable), or when the tests gave \
                     no record while the libraries declare package functions, notbuilt when the tests gave no record \
-                    because a package it depends on does not compile, and empty when they declare none. A target that is no test and no test support and that no library product \
-                    written out in Package.swift holds, such as a macro, is not measured, and named on standard error and in the totals of --json. --json prints instead one \
+                    because a package it depends on does not compile, and empty when they declare none. A library target is every target that is no test, no \
+                    test support, no executable, no macro and no plugin, whether a product holds it or not; an executable and a macro are not measured, and named on standard error and in the totals of --json. --json prints instead one \
                     JSON object per function (target, function, file, line, count, state executed or never executed), \
                     one per exception (target, function, file, line, reason, state exception), one per declaration \
                     absent on this platform (target, declaration, state absent), and last the \
@@ -102,12 +104,13 @@
             let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("Package.swift"))
             let manifest = Fleet::Fleet.Counted.Manifest(text)
             guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
-            let libraries = manifest.libraries
+            let code = try await Fleet.Application.Break.Graph.of(root).code
+            let libraries = Self.libraries(of: manifest, code: code)
             let held = Swift.Set(libraries.map(\.target))
-            let outside = try await Fleet.Application.Break.Graph.of(root).code.map { "\($0.name)" }.filter { !held.contains($0) }
-            for target in outside { Console.Output.error("rule codes coverage: \(target) is not measured: no library product that Package.swift writes out holds it\n") }
+            let outside = code.map { "\($0.name)" }.filter { !held.contains($0) }
+            for target in outside { Console.Output.error("rule codes coverage: \(target) is not measured: it is no library target\n") }
             let traits = Swift.Set(manifest.traits)
-            var declarations: [Swift.String: [Fleet::Fleet.Counted.Declaration]] = [:]
+            var declarations: [Swift.String: [Source::Source.Swift.Declaration]] = [:]
             var unrecordable: [Swift.String: Fleet::Fleet.Coverage.Unrecordable] = [:]
             var uncounted: [Swift.String: Fleet::Fleet.Coverage.Uncounted] = [:]
             func vendored(_ file: Git::Git.Path) -> Swift.Bool { libraries.contains { $0.excludes(file) } }
@@ -115,7 +118,7 @@
                 for file in try Fleet.Application.Allocations.swiftFiles(under: library.path.description)
                 where !file.split(separator: "/").dropLast().contains("Generated") {
                     let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
-                    declarations[library.target, default: []] += Fleet::Fleet.Counted.declarations(in: text, traits: traits)
+                    declarations[library.target, default: []] += Source::Source.Swift.declarations(in: text, traits: traits)
                     unrecordable[file] = .init(source: text)
                     uncounted[file] = .init(source: text)
                 }
@@ -126,7 +129,7 @@
                 let gone = Swift.Set(absent[target] ?? [])
                 declared[target] = found.count { $0.kind != .enumCase && !$0.stored && !gone.contains($0.spelled) }
             }
-            let (exports, failed, output, _) = try await Self.exports(manifest: text, root: root, build: build)
+            let (exports, failed, output, _) = try await Self.exports(manifest: text, root: root, build: build, holding: libraries.map(\.path.description))
             var functions: [Fleet::Fleet.Coverage.Function]?
             var lines: [Swift.String: (count: Swift.Int, covered: Swift.Int)] = [:]
             if !exports.isEmpty {
@@ -251,6 +254,25 @@
                 }
             }
             return state == .red || state == .notbuilt ? 1 : 0
+        }
+
+        static func libraries(
+            of manifest: Fleet::Fleet.Counted.Manifest,
+            code: [Package.Manifest.Target]
+        ) -> [(target: Swift.String, path: Git::Git.Path, excludes: @Sendable (Git::Git.Path) -> Swift.Bool)] {
+            let declared = manifest.libraries.map { library in
+                (target: library.target, path: library.path, excludes: { @Sendable file in library.excludes(file) })
+            }
+            let held = Swift.Set(declared.map(\.target))
+            let others = code.filter { $0.kind == .regular && !held.contains("\($0.name)") }.compactMap { target in
+                let name = "\(target.name)"
+                return Git::Git.Path(rawValue: Fleet::Fleet.Counted.Manifest.trimmed(Fleet.Application.Break.Graph.path(of: target))).map { path in
+                    let excluded = target.exclude.map(Fleet::Fleet.Counted.Manifest.trimmed)
+                    let library = Fleet::Fleet.Counted.Manifest.Library(product: .init(_unchecked: name), target: name, path: path, excluded: excluded)
+                    return (target: name, path: path, excludes: { @Sendable file in library.excludes(file) })
+                }
+            }
+            return declared + others
         }
 
         package static func suites(
@@ -443,7 +465,7 @@
         }
 
         static func absent(
-            _ declarations: [Swift.String: [Fleet::Fleet.Counted.Declaration]],
+            _ declarations: [Swift.String: [Source::Source.Swift.Declaration]],
             scratch: Swift.String
         ) async throws(Fleet::Fleet.Error) -> [Swift.String: [Swift.String]] {
             let conditions = Swift.Array(Swift.Set(declarations.values.joined().compactMap(\.condition))).sorted()

@@ -1,7 +1,8 @@
 #if Command
-    internal import Fleet
+    internal import Source
+    internal import Source_Swift
 
-    extension Fleet.Counted.Refusal {
+    extension Source.Swift.Plan.Refusal {
         package enum Cause: Swift.String, Sendable, Hashable {
             case hand = "count by hand"
             case tool = "tool failed"
@@ -9,17 +10,17 @@
         }
     }
 
-    extension Fleet.Counted.Refusal.Cause {
+    extension Source.Swift.Plan.Refusal.Cause {
         package init(reason: Swift.String) {
             let tool: Swift.Set<Swift.String> = [
-                Fleet.Counted.Refusal.unprinted, Fleet.Counted.Refusal.refused, Fleet.Counted.Refusal.stopped, Fleet.Counted.Refusal.unlinked,
+                Source.Swift.Plan.Refusal.unprinted, Source.Swift.Plan.Refusal.refused, Source.Swift.Plan.Refusal.stopped, Source.Swift.Plan.Refusal.unlinked,
             ]
-            let written: Swift.Set<Swift.String> = [Fleet.Counted.Refusal.silent, Fleet.Counted.Refusal.unbuilt]
+            let written: Swift.Set<Swift.String> = [Source.Swift.Plan.Refusal.silent, Source.Swift.Plan.Refusal.unbuilt]
             self = tool.contains(reason) ? .tool : written.contains(reason) ? .written : .hand
         }
     }
 
-    extension Fleet.Counted.Refusal.Cause: Swift.CustomStringConvertible {
+    extension Source.Swift.Plan.Refusal.Cause: Swift.CustomStringConvertible {
         package var description: Swift.String { rawValue }
     }
 #endif

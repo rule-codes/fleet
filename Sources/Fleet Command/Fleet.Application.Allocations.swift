@@ -1,4 +1,7 @@
 #if Command
+    internal import Source
+    internal import Source_Identity
+    internal import Source_Swift
     import Cardinal
     package import Command
     import Console
@@ -144,7 +147,7 @@
                     above it; the check is red when such an item names no counted call, or its call makes no more than the \
                     original.
 
-                    A call that takes a string or a collection is also counted at \(Fleet::Fleet.Counted.Growth.size) and twice as many \
+                    A call that takes a string or a collection is also counted at \(Source::Source.Swift.Plan.Growth.size) and twice as many \
                     elements: its growth line has the allocation calls and the bytes at both sizes and, on Linux where valgrind is \
                     installed, the instructions the call executes, which callgrind counts in the call alone. A line without \
                     instructions says that they were not counted. When one of these numbers grows by more than two and a half times, the line has \
@@ -419,7 +422,7 @@
                 if settled.isWhole { tally.unwritten += part.failures }
                 let missing = part.missing
                 let places = part.places
-                for (declaration, reason, _) in missing where reason != Fleet::Fleet.Counted.Refusal.same {
+                for (declaration, reason, _) in missing where reason != Source::Source.Swift.Plan.Refusal.same {
                     tally.take(uncounted: reason, recorded: places[declaration].flatMap(judged.reason(at:)) != nil)
                 }
                 if !json {
@@ -616,11 +619,11 @@
             declaration: Swift.String,
             reason: Swift.String,
             message: Swift.String? = nil,
-            place: Fleet::Fleet.Reason.Place? = nil,
+            place: Source::Source.Identity? = nil,
             recorded: Swift.String? = nil,
             revision: Revision? = nil
         ) -> Swift.String {
-            let cause = "\(Fleet::Fleet.Counted.Refusal.Cause(reason: reason))"
+            let cause = "\(Source::Source.Swift.Plan.Refusal.Cause(reason: reason))"
             var fields: [(Swift.String, JSON)] = [
                 ("target", .string(target)), ("declaration", .string(declaration)), ("reason", .string(reason)), ("cause", .string(cause)),
             ]
@@ -670,7 +673,7 @@
                         let grown = Swift.Set(countings[index].plan.growth.map(\.test))
                         for call in growing where !grown.contains(call.test) {
                             let message = outcome.messages[call.test] ?? call.uses.lazy.compactMap { outcome.messages[$0] }.first
-                            countings[index].unmeasured.append((call.declaration, Fleet::Fleet.Counted.Refusal.refused(growth: message)))
+                            countings[index].unmeasured.append((call.declaration, Source::Source.Swift.Plan.Refusal.refused(growth: message)))
                         }
                         let kept = Swift.Set(countings[index].plan.calls.map(\.test))
                         for call in before where !kept.contains(call.test) {
@@ -895,21 +898,21 @@
                     if modules[module] == nil { modules[module] = (folder, library, manifest.traits) }
                 }
             }
-            typealias Read = (types: Fleet::Fleet.Counted.Types, passed: [Swift.String])
+            typealias Read = (types: Source::Source.Swift.Types, passed: [Swift.String])
             func read(_ module: Swift.String, of found: (folder: Swift.String, library: Fleet::Fleet.Counted.Manifest.Library, traits: [Swift.String])) throws(Fleet::Fleet.Error) -> Read {
-                var types = Fleet::Fleet.Counted.Types()
+                var types = Source::Source.Swift.Types()
                 var passed: [Swift.String] = []
                 for file in try Self.swiftFiles(under: "\(found.folder)/\(found.library.path.description)") {
                     let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
                     types.merge(.known(in: text, module: module, traits: Swift.Set(found.traits)))
-                    passed += Fleet::Fleet.Counted.passed(in: text)
+                    passed += Source::Source.Swift.passed(in: text)
                 }
                 return (types, passed)
             }
             var known: [Swift.String: Read] = [:]
             for index in countings.indices {
                 var pending = countings[index].imports + countings[index].guarded + countings[index].passed
-                var reached: [Swift.String: Fleet::Fleet.Counted.Types] = [:]
+                var reached: [Swift.String: Source::Source.Swift.Types] = [:]
                 while let module = pending.popLast() {
                     guard let found = modules[module], reached[module] == nil else { continue }
                     let read = if let earlier = known[module] { earlier } else { try read(module, of: found) }
@@ -917,7 +920,7 @@
                     reached[module] = read.types
                     pending += read.passed
                 }
-                var more = Fleet::Fleet.Counted.Types()
+                var more = Source::Source.Swift.Types()
                 for (_, types) in reached.sorted(by: { $0.key < $1.key }) { more.merge(types) }
                 if !more.declarations.isEmpty || !more.conformances.isEmpty { countings[index].replan(knowing: more) }
                 countings[index].foreign = countings[index].modules.sorted().compactMap { module in
@@ -928,7 +931,7 @@
         }
 
         static func shown(by targets: [Swift.String: [Swift.String]]) -> [Swift.String: [Swift.String]] {
-            targets.mapValues { $0.flatMap(Fleet::Fleet.Counted.passed(in:)) }
+            targets.mapValues { $0.flatMap(Source::Source.Swift.passed(in:)) }
         }
 
         static func passed(through imports: Swift.Set<Swift.String>, among targets: [Swift.String: [Swift.String]]) -> [Swift.String] {
@@ -1001,16 +1004,16 @@
             Console.Output.error("rule codes allocations: \(doing)\n")
         }
 
-        static func known(_ text: Swift.String, module: Swift.String, traits: Swift.Set<Swift.String>) -> Fleet::Fleet.Counted.Types {
-            var types = Fleet::Fleet.Counted.Types.known(in: text, module: module, traits: traits)
-            types.shadowing = Fleet::Fleet.Counted.Types.shadowing(in: text, module: module)
+        static func known(_ text: Swift.String, module: Swift.String, traits: Swift.Set<Swift.String>) -> Source::Source.Swift.Types {
+            var types = Source::Source.Swift.Types.known(in: text, module: module, traits: traits)
+            types.shadowing = Source::Source.Swift.Types.shadowing(in: text, module: module)
             return types
         }
 
         func gathered(
             at checkout: Swift.String?,
             written fork: Swift.String?,
-            reading: (Swift.String, Swift.String, Swift.Set<Swift.String>) -> Fleet::Fleet.Counted.Types = Self.known(_:module:traits:)
+            reading: (Swift.String, Swift.String, Swift.Set<Swift.String>) -> Source::Source.Swift.Types = Self.known(_:module:traits:)
         ) throws(Fleet::Fleet.Error) -> (source: Source, countings: [Counting]) {
             let inside = { (relative: Swift.String) in checkout.map { "\($0)/\(relative)" } ?? relative }
             let manifest = Fleet::Fleet.Counted.Manifest(
@@ -1029,13 +1032,13 @@
                 }
                 texts[library.target] = read
                 libraries.append((library, read))
-                reached += manifest.libraries(exporting: read.flatMap(Fleet::Fleet.Counted.exported(in:)), of: library.product)
+                reached += manifest.libraries(exporting: read.flatMap(Source::Source.Swift.exported(in:)), of: library.product)
             }
-            var stated = Fleet::Fleet.Counted.Types()
+            var stated = Source::Source.Swift.Types()
             let stating = { (relative: Swift.String) in fork.map { "\($0)/\(relative)" } ?? inside(relative) }
             let values = try Fleet.Application.Compose.path(stating(Fleet::Fleet.Counted.values))
             if File(values).stat.isFile {
-                stated.values = Fleet::Fleet.Counted.values(in: try Fleet.Application.Rename.text(at: values))
+                stated.values = Source::Source.Swift.values(in: try Fleet.Application.Rename.text(at: values))
             }
             for support in manifest.supporting {
                 let module = Package::Package.Module(of: support.target).name
@@ -1047,7 +1050,7 @@
             Self.step("reading \(texts.count) targets")
             let elsewhere = texts.sorted { $0.key < $1.key }.map { target, files in
                 let module = Package::Package.Module(of: target).name
-                var types = Fleet::Fleet.Counted.Types()
+                var types = Source::Source.Swift.Types()
                 for text in files { types.merge(reading(text, module, Swift.Set(traits))) }
                 return (target: target, types: types)
             }
@@ -1055,17 +1058,17 @@
             var countings: [Counting] = []
             for (position, (library, own)) in libraries.enumerated() {
                 Self.step("planning \(position + 1) of \(libraries.count): \(library.target)")
-                var declarations: [Fleet::Fleet.Counted.Declaration] = []
-                var types = Fleet::Fleet.Counted.Types()
+                var declarations: [Source::Source.Swift.Declaration] = []
+                var types = Source::Source.Swift.Types()
                 var imports: Swift.Set<Swift.String> = []
                 var guarded: Swift.Set<Swift.String> = []
                 for text in own {
-                    declarations += Fleet::Fleet.Counted.declarations(in: text, traits: Swift.Set(traits), flags: true)
-                    types.merge(Fleet::Fleet.Counted.types(in: text))
+                    declarations += Source::Source.Swift.declarations(in: text, traits: Swift.Set(traits), flags: .accepted)
+                    types.merge(Source::Source.Swift.types(in: text))
                     let module = Package::Package.Module(of: library.target).name
-                    types.shadowing.merge(Fleet::Fleet.Counted.Types.shadowing(in: text, module: module)) { first, _ in first }
-                    imports.formUnion(Fleet::Fleet.Counted.imports(in: text))
-                    guarded.formUnion(Fleet::Fleet.Counted.guarded(in: text, traits: Swift.Set(traits), manifest: manifest))
+                    types.shadowing.merge(Source::Source.Swift.Types.shadowing(in: text, module: module)) { first, _ in first }
+                    imports.formUnion(Source::Source.Swift.imports(in: text))
+                    guarded.formUnion(Source::Source.Swift.guarded(in: text, traits: Swift.Set(traits), unset: { !manifest.canSet($0) }))
                 }
                 types.merge(stated)
                 for other in elsewhere where other.target != library.target { types.merge(other.types) }
@@ -1075,7 +1078,7 @@
                 for file in written {
                     let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
                     hands.append(text)
-                    modules.formUnion(Fleet::Fleet.Counted.written(in: text))
+                    modules.formUnion(Source::Source.Swift.written(in: text))
                 }
                 let records = Fleet::Fleet.Counted.Records(in: hands)
                 var counting = Counting(library: library, declarations: declarations, types: types, written: written, recorded: records.names)

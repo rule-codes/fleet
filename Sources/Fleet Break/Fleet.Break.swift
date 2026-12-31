@@ -1,9 +1,10 @@
 #if Command
+    package import Source
+    package import Source_Identity
     import ECMA_48
     package import Git
     package import Fleet
     package import Fleet_Coverage
-    package import Fleet_Reason
 
     extension Fleet {
         package struct Break: Sendable, Hashable {
@@ -14,7 +15,7 @@
             let declared: Swift.ClosedRange<Swift.Int>?
             package let change: Swift.String
             package let isPublic: Swift.Bool
-            package let place: Fleet.Reason.Place
+            package let place: Source::Source.Identity
             let span: Swift.Range<Swift.Int>
             let pieces: [Piece]
         }

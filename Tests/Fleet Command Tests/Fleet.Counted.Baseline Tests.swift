@@ -1,4 +1,6 @@
 #if Command && !os(Windows)
+    import Source
+    import Source_Swift
     import Fleet
     import Fleet_Counted
     import Testing

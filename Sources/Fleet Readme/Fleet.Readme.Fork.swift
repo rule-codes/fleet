@@ -21,7 +21,7 @@
             "rule.codes' inventory names no original of this repository, so there is no README of a fork to generate"
 
         package static func empty(_ repository: Fleet.Repository.Slug) -> JSON {
-            let none = ["README-GENERATED", "README-INTERFACE-STALE", "README-NOTICE", "README-START", "README-LEFT-OUT", "README-HANDWRITTEN"]
+            let none = ["README-GENERATED", "README-INTERFACE-STALE", "README-NOTICE", "README-START", "README-LEFT-OUT", "README-HANDWRITTEN", "README-INDEPENDENCE"]
             return .object([("package", .string(repository.description)), ("state", .string("empty")), ("ground", .string(unnamed))] + none.map { ($0, .number(0)) })
         }
 

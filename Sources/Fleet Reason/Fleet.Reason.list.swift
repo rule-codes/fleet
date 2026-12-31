@@ -1,4 +1,5 @@
 #if Command
+    internal import Source_Identity
     internal import JSON
     package import Fleet
 

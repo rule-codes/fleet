@@ -1,6 +1,8 @@
 #if Command
+    package import Source
+    package import Source_Swift
     import ECMA_48
-    package import Fleet
+    internal import Fleet
 
     extension Fleet.Counted {
         package enum Platform {}
@@ -56,19 +58,19 @@
             return decided
         }
 
-        package static func absent(_ declarations: [Fleet.Counted.Declaration], decided: [Swift.String: Swift.Bool]) -> Swift.Set<Swift.String> {
+        package static func absent(_ declarations: [Source::Source.Swift.Declaration], decided: [Swift.String: Swift.Bool]) -> Swift.Set<Swift.String> {
             absent(declarations, decided: decided) { $0.spelled }
         }
 
-        package static func absent(entries declarations: [Fleet.Counted.Declaration], decided: [Swift.String: Swift.Bool]) -> Swift.Set<Swift.String> {
-            let names = Fleet.Counted.Names(declarations)
+        package static func absent(entries declarations: [Source::Source.Swift.Declaration], decided: [Swift.String: Swift.Bool]) -> Swift.Set<Swift.String> {
+            let names = Source::Source.Swift.Declaration.Names(declarations)
             return absent(declarations, decided: decided) { names.name(of: $0) }
         }
 
         private static func absent(
-            _ declarations: [Fleet.Counted.Declaration],
+            _ declarations: [Source::Source.Swift.Declaration],
             decided: [Swift.String: Swift.Bool],
-            name: (Fleet.Counted.Declaration) -> Swift.String
+            name: (Source::Source.Swift.Declaration) -> Swift.String
         ) -> Swift.Set<Swift.String> {
             var absent: Swift.Set<Swift.String> = []
             var present: Swift.Set<Swift.String> = []

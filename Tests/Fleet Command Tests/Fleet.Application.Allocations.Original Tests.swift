@@ -1,4 +1,6 @@
 #if Command
+    import Source
+    import Source_Swift
     import Fleet
     import Fleet_Counted
     import Tagged
@@ -14,8 +16,8 @@
             let source = "public struct Token { public init() {} }\npublic enum Kit { public static func read(_ token: Token) -> Int { 0 } }"
             return .init(
                 library: .init(product: "\(target)", target: "\(target)", path: "Sources/\(target)"),
-                declarations: Fleet.Counted.declarations(in: source),
-                types: Fleet.Counted.types(in: source),
+                declarations: Source::Source.Swift.declarations(in: source),
+                types: Source::Source.Swift.types(in: source),
                 written: [],
                 recorded: []
             )

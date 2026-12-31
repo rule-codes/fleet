@@ -1240,6 +1240,28 @@
         }
 
         @Test
+        func `the affiliation line goes below the title of a person's README, which keeps its text`() throws {
+            let line = "Not affiliated with or endorsed by Google."
+            let person = "# google-protocol-buffers\n\nOwn words.  \n\n## Notes\n\n- one\n"
+            let placed = Fleet.Readme.placed(independence: line, in: person)
+            #expect(placed == "# google-protocol-buffers\n\n\(line)\n\nOwn words.  \n\n## Notes\n\n- one\n")
+            #expect(Fleet.Readme.placed(independence: line, in: placed) == placed)
+            #expect(Fleet.Readme.placed(independence: line, in: "Own words.\n") == "\(line)\n\nOwn words.\n")
+            let own = "# google-x\n\nThis is not affiliated with Google.\n"
+            #expect(Fleet.Readme.placed(independence: line, in: own) == own)
+            #expect(Fleet.Readme.renewed(person, from: placed) == placed)
+            #expect(Fleet.Readme.renewed(placed, from: placed) == nil)
+        }
+
+        @Test
+        func `the check asks a README for the affiliation line that the generator writes`() {
+            let generated = "# google-x\n\nNot affiliated with or endorsed by Google.\n"
+            let findings = Fleet.Readme.findings(existing: "# google-x\n\nOwn words.\n", generated: generated)
+            #expect(findings.map(\.code) == ["README-GENERATED", "README-HANDWRITTEN", "README-INDEPENDENCE"])
+            #expect(!Fleet.Readme.findings(existing: generated, generated: generated).map(\.code).contains("README-INDEPENDENCE"))
+        }
+
+        @Test
         func `a section, a paragraph, a code block and a remark on an item are a person's text`() {
             let generated = "# clock\n\nA clock.\n\nLicence: AGPL 3.0 only.\n\n## Products\n\n- `Clock` (library)\n"
             #expect(Fleet.Readme.handwritten(in: generated).isEmpty)

@@ -1,22 +1,8 @@
 #if Command
-    internal import Fleet
+    internal import Source
+    package import Source_Swift
 
-    extension Fleet.Counted {
-        package struct Refusal: Swift.Error, Sendable, Hashable {
-            package let declaration: Swift.String
-            package let reason: Swift.String
-            package let detail: Swift.String?
-
-            package init(declaration: Swift.String, reason: Swift.String, detail: Swift.String? = nil) {
-                self.declaration = declaration
-                self.reason = reason
-                self.detail = detail
-            }
-        }
-    }
-
-    extension Fleet.Counted.Refusal {
-        package static let same = "its call is the same as another declaration's, and no standard type tells them apart"
+    extension Source.Swift.Plan.Refusal {
         package static let byHand = "its call is counted by hand, so no growth is measured"
         package static let unprinted = "its call printed no count"
         package static let refused = "the compiler refused its call"
@@ -29,13 +15,13 @@
         package static let unbound = "its owner is generic in a way the tool cannot read, so no type fills a generic parameter of its call"
     }
 
-    extension Fleet.Counted.Refusal {
+    extension Source.Swift.Plan.Refusal {
         package static func refused(growth message: Swift.String?) -> Swift.String {
-            "the compiler refused its call with a collection or string of \(Fleet.Counted.Growth.size) elements" + (message.map { ": \($0)" } ?? "")
+            "the compiler refused its call with a collection or string of \(Source.Swift.Plan.Growth.size) elements" + (message.map { ": \($0)" } ?? "")
         }
     }
 
-    extension Fleet.Counted.Refusal {
+    extension Source.Swift.Plan.Refusal {
         package static func reason(refused message: Swift.String?) -> Swift.String {
             guard let message, message.hasPrefix("generic parameter '"), message.hasSuffix("' could not be inferred") else { return refused }
             return unbound

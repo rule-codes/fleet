@@ -1,4 +1,8 @@
 #if Command
+    internal import Source_Identity
+    internal import Source
+    internal import Source_Swift
+    internal import Source_Swift_Safety
     package import Command
     import Console
     import JSON
@@ -6,7 +10,6 @@
     import Process_Current
     package import Fleet
     import Fleet_Reason
-    import Fleet_Waiver
 
     extension Fleet.Application {
         package struct Waivers: Sendable, Command::Command.`Protocol` {
@@ -79,34 +82,34 @@
         private func report() async throws(Fleet::Fleet.Error) {
             let listed = try await Fleet.Application.Sweep.Lint.run(["git", "ls-files", "-z", "--", "*.swift"])
             guard listed.code == 0 else { throw .process("git ls-files failed: \(listed.err.suffix(800))") }
-            var sources: [Fleet::Fleet.Waiver.Source] = []
+            var sources: [Source::Source.Swift.Safety.File] = []
             for path in listed.out.split(separator: "\0").map(Swift.String.init).sorted() {
                 let file = try Fleet.Application.Compose.path(path)
                 sources.append(.init(path: file, text: try Fleet.Application.Rename.text(at: file)))
             }
-            let places = Fleet::Fleet.Waiver.places(in: sources)
+            let places = Source::Source.Swift.Safety.Waiver.places(in: sources)
             let judged = Fleet::Fleet.Reason.Judged(
                 try Fleet.Application.Reasons.read(reasons, in: ".", claims: Fleet::Fleet.Reason.Claim.waivers),
-                at: Swift.Set(places.map(\.place))
+                at: Swift.Set(places.map(\.identity))
             )
             for place in places {
                 if json {
-                    let reason = judged.reason(at: place.place)
+                    let reason = judged.reason(at: place.identity)
                     print(
                         JSON.object([
                             ("kind", .string(place.kind.rawValue)), ("file", .string(place.file.description)), ("line", .number(place.line)),
-                            ("subject", .string(place.subject)), ("text", .string(place.text)), ("place", .string(place.place.name)),
-                            ("digest", .string(place.place.digest.description)), ("claim", .string(reason?.claim.spelled ?? "")),
-                            ("reason", .string(reason?.text ?? "")), ("fault", .string(judged.fault(at: place.place)?.spelled ?? "")),
+                            ("subject", .string(place.subject)), ("text", .string(place.text)), ("place", .string(place.identity.name)),
+                            ("digest", .string(place.identity.digest.description)), ("claim", .string(reason?.claim.spelled ?? "")),
+                            ("reason", .string(reason?.text ?? "")), ("fault", .string(judged.fault(at: place.identity)?.spelled ?? "")),
                         ]).serialize()
                     )
                 } else {
-                    print("\(place.file):\(place.line)\t\(place.kind.rawValue)\t\(place.place.name)\t\(place.place.digest)\t\(judged.said(at: place.place))")
+                    print("\(place.file):\(place.line)\t\(place.kind.rawValue)\t\(place.identity.name)\t\(place.identity.digest)\t\(judged.said(at: place.identity))")
                 }
             }
             for line in Fleet.Application.Reasons.lines(judged, json: json) { print(line) }
             if !json {
-                let explained = places.count { judged.reason(at: $0.place) != nil }
+                let explained = places.count { judged.reason(at: $0.identity) != nil }
                 print("\(places.count) opt-outs in \(sources.count) files, \(explained) with a reason that counts")
             }
         }

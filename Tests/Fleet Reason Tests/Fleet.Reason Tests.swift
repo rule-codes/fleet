@@ -1,12 +1,14 @@
 #if Command
+    import Source
+    import Source_Identity
     import Fleet
     import Fleet_Reason
     import Testing
 
     @Suite struct `Fleet.Reason Tests` {
-        static let place = Fleet.Reason.Place(["A.swift", "", "f"], code: ["a + 1"])
+        static let place = Source::Source.Identity(["A.swift", "", "f"], code: ["a + 1"])
 
-        static func reason(_ place: Fleet.Reason.Place = Self.place) throws -> Fleet.Reason {
+        static func reason(_ place: Source::Source.Identity = Self.place) throws -> Fleet.Reason {
             .init(place: place, claim: .safe, text: "bounded", writer: try #require(.init(1)))
         }
 
@@ -18,7 +20,7 @@
         }
 
         @Test func `a reason whose code changed does not count, and its place says so`() throws {
-            let changed = Fleet.Reason.Place(["A.swift", "f"], code: ["a + 2"])
+            let changed = Source::Source.Identity(["A.swift", "f"], code: ["a + 2"])
             let judged = Fleet.Reason.Judged([try Self.reason()], at: [changed])
             #expect(changed.name == Self.place.name)
             #expect(judged.reason(at: changed) == nil)
@@ -33,8 +35,8 @@
         }
 
         @Test func `a reason speaks of its own place only`() throws {
-            let elsewhere = Fleet.Reason.Place(["B.swift", "f"], code: ["a + 1"])
-            let twin = Fleet.Reason.Place(["A.swift", "f"], code: ["b + 1"])
+            let elsewhere = Source::Source.Identity(["B.swift", "f"], code: ["a + 1"])
+            let twin = Source::Source.Identity(["A.swift", "f"], code: ["b + 1"])
             let judged = Fleet.Reason.Judged([try Self.reason()], at: [Self.place, elsewhere, twin])
             #expect(judged.said(at: elsewhere) == "no reason")
             #expect(judged.said(at: twin) == "no reason")
@@ -44,7 +46,7 @@
             let read = try Fleet.Reason.list(
                 parsing: #"[{"place": "A.swift f", "digest": "ab", "claim": "lock", "reason": "one lock", "writer": 1}]"#
             )
-            let place = Fleet.Reason.Place(name: "A.swift f", digest: "ab")
+            let place = Source::Source.Identity(name: "A.swift f", digest: "ab")
             #expect(read == [.init(place: place, claim: .lock, text: "one lock", writer: try #require(.init(1)))])
         }
 
@@ -65,7 +67,7 @@
         }
 
         @Test func `two judgements joined count the reasons of both`() throws {
-            let other = Fleet.Reason.Place(["B.swift", "g"], code: ["c"])
+            let other = Source::Source.Identity(["B.swift", "g"], code: ["c"])
             let joined = Fleet.Reason.Judged([try Self.reason()], at: [Self.place]).joined(.init([try Self.reason(other)], at: []))
             #expect(joined.reason(at: Self.place) == (try Self.reason()))
             #expect(joined.fault(at: other) == .changed)
@@ -74,8 +76,8 @@
         }
 
         @Test func `the digest of a place is the first 16 digits of the SHA-256 of its code`() {
-            #expect(Fleet.Reason.Place(["A"], code: ["abc"]).digest.description == "ba7816bf8f01cfea")
-            #expect(Fleet.Reason.Place(["A"], code: ["a", "b"]).digest != Fleet.Reason.Place(["A"], code: ["ab"]).digest)
+            #expect(Source::Source.Identity(["A"], code: ["abc"]).digest.description == "ba7816bf8f01cfea")
+            #expect(Source::Source.Identity(["A"], code: ["a", "b"]).digest != Source::Source.Identity(["A"], code: ["ab"]).digest)
         }
 
         @Test func `each claim belongs to one command`() {

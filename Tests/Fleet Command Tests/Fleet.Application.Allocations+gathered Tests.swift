@@ -1,4 +1,6 @@
 #if Command
+    import Source
+    import Source_Swift
     import File_System
     import Git
     import Fleet

@@ -1,4 +1,6 @@
 #if Command
+    internal import Source
+    internal import Source_Identity
     internal import Path
     internal import Fleet
     internal import Fleet_Reason
@@ -12,8 +14,8 @@
             private var named: Under
             private var answered: Under
             private(set) var reasons: [Fleet.Trap.Site: Fleet.Reason] = [:]
-            private(set) var shares: Swift.Set<Fleet.Reason.Place> = []
-            private var settled: [Fleet.Trap.Site: Fleet.Reason.Place] = [:]
+            private(set) var shares: Swift.Set<Source::Source.Identity> = []
+            private var settled: [Fleet.Trap.Site: Source::Source.Identity] = [:]
 
             init(
                 _ gathering: Gathering,
@@ -46,13 +48,13 @@
             }
             guard !candidates.isEmpty else { return }
             let owned = Swift.Set(gathering.bodies.filter(\.own).map(\.package))
-            typealias Named = [Fleet.Reason.Place: Fleet.Trap.Site]
-            var settling: [Fleet.Trap.Site: Fleet.Reason.Place] = [:]
+            typealias Named = [Source::Source.Identity: Fleet.Trap.Site]
+            var settling: [Fleet.Trap.Site: Source::Source.Identity] = [:]
             for _ in 0...candidates.count {
                 var next: [Fleet.Trap.Site: Fleet.Reason] = [:]
                 settling = [:]
                 var first: [Swift.String: Named] = [:]
-                var shared: [Swift.String: Swift.Set<Fleet.Reason.Place>] = [:]
+                var shared: [Swift.String: Swift.Set<Source::Source.Identity>] = [:]
                 let places = candidates.map { place($0.found, in: $0.site.body) }
                 for (candidate, place) in zip(candidates, places) {
                     let package = gathering.bodies[candidate.site.body].package
@@ -98,17 +100,17 @@
         }
 
         private static func name(_ found: Fleet.Trap.Found, in body: Fleet.Trap.Body) -> Swift.String {
-            Fleet.Reason.Place([body.file.description, body.name, found.kind.rawValue], code: []).name
+            Source::Source.Identity([body.file.description, body.name, found.kind.rawValue], code: []).name
         }
 
-        func place(_ found: Fleet.Trap.Found, in number: Swift.Int) -> Fleet.Reason.Place {
+        func place(_ found: Fleet.Trap.Found, in number: Swift.Int) -> Source::Source.Identity {
             if let place = settled[.init(body: number, spot: found.spot)] { return place }
             let body = gathering.bodies[number]
             let text = ground.text(of: .init(package: body.package, path: body.file))
             let kind = found.kind.rawValue
             let beside = ground.beside(number, constant: found.constant)
             let below = found.vague ? [] : named.bodies(found, in: number)
-            let place = Fleet.Reason.Place(
+            let place = Source::Source.Identity(
                 [body.file.description, body.name, kind],
                 code: [
                     kind, text.quoted(found.start, found.end), "\(found.start &- body.start)", text.quoted(body.start, body.end),

@@ -1,4 +1,6 @@
 #if Command
+    import Source
+    import Source_Swift
     import Fleet
     import Fleet_Counted
     import Testing
@@ -7,7 +9,7 @@
     struct `Fleet.Counted.Suite Tests` {
         static func call(_ expression: Swift.String, module: Swift.String = "Kit", selected: [Swift.String] = []) -> [Swift.String] {
             let source = "public func run(_ value: Token) -> Int { 0 }"
-            let plan = Fleet.Counted.plan(Fleet.Counted.declarations(in: source), types: .init(values: ["Token": expression]))
+            let plan = Source::Source.Swift.plan(Source::Source.Swift.declarations(in: source), types: .init(values: ["Token": expression]), vocabulary: .fleet)
             return Fleet.Counted.Suite(module: module, imports: [], plan: plan, selected: selected).text.split(separator: "\n").map(Swift.String.init)
         }
 
@@ -29,7 +31,7 @@
 
         @Test
         func `the counted module is imported unless another file does that`() {
-            let plan = Fleet.Counted.plan([])
+            let plan = Source::Source.Swift.plan([], vocabulary: .fleet)
             #expect(Fleet.Counted.Suite(module: "Kit", imports: ["Low"], plan: plan).text.contains("    import Kit\n"))
             let apart = Fleet.Counted.Suite(module: "Kit", imports: ["Low"], plan: plan, isImported: false).text
             #expect(!apart.contains("    import Kit\n") && apart.contains("    import Low\n"))
@@ -89,7 +91,7 @@
         @Test
         func `an empty sequence is declared only for a plan that uses it`() {
             let source = "public func read<S: AsyncSequence<Int, any Error>>(_ rows: S) -> Int { 0 }"
-            let used = Fleet.Counted.Suite(module: "Kit", imports: [], plan: Fleet.Counted.plan(Fleet.Counted.declarations(in: source))).text
+            let used = Fleet.Counted.Suite(module: "Kit", imports: [], plan: Source::Source.Swift.plan(Source::Source.Swift.declarations(in: source), vocabulary: .fleet)).text
             #expect(used.contains("private struct Counted_Sequence<Element, Failure: Swift.Error>") == used.contains("Counted_Sequence<Swift.Int"))
             #expect(!Self.call("Token()").contains { $0.contains("Counted_Sequence") })
         }
@@ -102,7 +104,7 @@
                     public mutating func add(_ names: [String]) -> Int { 0 }
                 }
                 """
-            let plan = Fleet.Counted.plan(Fleet.Counted.declarations(in: source))
+            let plan = Source::Source.Swift.plan(Source::Source.Swift.declarations(in: source), vocabulary: .fleet)
             let growth = try #require(plan.growth.first)
             let setups = growth.sizes.map(\.setup)
             #expect(setups.allSatisfy { !$0.isEmpty })
@@ -111,7 +113,7 @@
         }
 
         static func calls(_ source: Swift.String) throws -> Swift.String {
-            var plan = Fleet.Counted.plan(Fleet.Counted.declarations(in: source))
+            var plan = Source::Source.Swift.plan(Source::Source.Swift.declarations(in: source), vocabulary: .fleet)
             for index in plan.growth.indices { _ = plan.growth[index].keep(first: 2) }
             plan = plan.removing(values: [], calls: [])
             let text = Fleet.Counted.Suite(module: "Kit", imports: [], plan: plan).text
@@ -166,7 +168,7 @@
         @Test
         func `a nested type named Type that only a call names has an alias`() {
             let source = "extension Kit.`Type` { public static func make() -> Int { 0 } }"
-            let text = Fleet.Counted.Suite(module: "Kit", imports: [], plan: Fleet.Counted.plan(Fleet.Counted.declarations(in: source))).text
+            let text = Fleet.Counted.Suite(module: "Kit", imports: [], plan: Source::Source.Swift.plan(Source::Source.Swift.declarations(in: source), vocabulary: .fleet)).text
             #expect(text.contains("private typealias Counted_Type1 = Kit.`Type`\n"))
             #expect(text.contains("Benchmark.consume(Counted_Type1.make())"))
         }

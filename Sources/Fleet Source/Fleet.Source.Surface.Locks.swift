@@ -1,4 +1,5 @@
 #if Command
+    internal import Source_Swift
     internal import Fleet
     internal import Fleet_Counted
     internal import SwiftSyntax

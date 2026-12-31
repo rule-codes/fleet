@@ -1,4 +1,6 @@
 #if Command
+    internal import Source
+    internal import Source_Swift
     import Git
     import Fleet
     import Fleet_Counted
@@ -18,8 +20,8 @@
     }
 
     extension Fleet.Application.Allocations.Tally {
-        func missing(by cause: Fleet::Fleet.Counted.Refusal.Cause) -> [Swift.String] {
-            missing.filter { Fleet::Fleet.Counted.Refusal.Cause(reason: $0) == cause }
+        func missing(by cause: Source::Source.Swift.Plan.Refusal.Cause) -> [Swift.String] {
+            missing.filter { Source::Source.Swift.Plan.Refusal.Cause(reason: $0) == cause }
         }
 
         mutating func take(uncounted reason: Swift.String, recorded isRecorded: Swift.Bool) {

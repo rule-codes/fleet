@@ -1,4 +1,6 @@
 #if Command
+    import Source
+    import Source_Swift
     import Fleet
     import Fleet_Counted
     import Standard_Library_Extensions_Test_Support
@@ -25,7 +27,7 @@
                 """
             let traits = Swift.Set(Fleet::Fleet.Counted.Manifest(manifest).traits)
             #expect(traits == ["SomeTrait"])
-            let declarations = Fleet::Fleet.Counted.declarations(in: source, traits: traits)
+            let declarations = Source::Source.Swift.declarations(in: source, traits: traits)
             #expect(declarations.map(\.spelled) == ["linked()"])
             #expect(declarations.map(\.condition) == ["(true)"])
             #expect(Fleet::Fleet.Counted.Platform.absent(declarations, decided: ["(true)": true]).isEmpty)
@@ -120,7 +122,7 @@
             }
 
             @Test
-            func `a target that no library product holds is named as not measured`() async throws {
+            func `a target that is no library target is named as not measured`() async throws {
                 let stage = try Self.stage(functions: [("used", 1, 3), ("unused", 2, 1)])
                 let target = #""type": "macro", "dependencies": [], "exclude": [], "settings": []"#
                 try stage.write(
@@ -128,8 +130,26 @@
                     to: "answers/dump"
                 )
                 let ended = try await Self.run(stage, "--json", exit: 0)
-                #expect(ended.err == "rule codes coverage: Kit Macro is not measured: no library product that Package.swift writes out holds it\n")
+                #expect(ended.err == "rule codes coverage: Kit Macro is not measured: it is no library target\n")
                 #expect(ended.out.contains(#""targets not measured":["Kit Macro"]"#))
+            }
+
+            @Test
+            func `a library target that no product holds is judged`() async throws {
+                let stage = try Self.stage(source: "public func used() -> Int { 1 }\n", functions: [("used", 1, 1)], nested: true)
+                let target = #""type": "regular", "dependencies": [], "exclude": [], "settings": []"#
+                try stage.write(
+                    #"{"name": "kit", "toolsVersion": {"_version": "6.4.0"}, "dependencies": [], "products": [], "targets": [{"name": "Core", \#(target)}, {"name": "Kit", \#(target)}]}"#,
+                    to: "answers/dump"
+                )
+                try stage.write("public func alone() -> Int { 1 }\n", to: "kit/Sources/Core/Core.swift")
+                let export = Self.export([("alone", 1, 0)], at: stage.root).replacing("Kit/Kit.swift", with: "Core/Core.swift")
+                try stage.write(export, to: "answers/export-tests")
+                let ended = try await Self.run(stage, exit: 1)
+                #expect(ended.out.contains("Core: 0 of 1 functions executed, "))
+                #expect(ended.out.contains("never executed\talone()\tSources/Core/Core.swift:1\n"))
+                #expect(ended.err.isEmpty)
+                #expect(try stage.calls.contains { $0.hasPrefix("llvm-cov export ") && $0.hasSuffix("/kit/Sources/Core \(stage.root)/kit/Sources/Kit") })
             }
 
             @Test

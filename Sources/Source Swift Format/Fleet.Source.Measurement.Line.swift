@@ -26,7 +26,13 @@
             return nil
         }
 
-        var isOpen: Swift.Bool { message.count { $0 == "'" } % 2 == 1 }
+        var isOpen: Swift.Bool {
+            let head = message.prefix { $0 != "\n" }
+            let quotes = head.count { $0 == "'" }
+            return quotes > 0 && (quotes % 2 == 1 || head.last != "'")
+        }
+
+        var isUnterminated: Swift.Bool { isOpen && !message.drop { $0 != "\n" }.contains("'") }
 
         var isHeader: Swift.Bool { message.first == "[" }
 

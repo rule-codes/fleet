@@ -181,6 +181,15 @@
         }
 
         @Test
+        func `apostrophes inside a quoted text do not end the message`() throws {
+            let head = "/w/p/Sources/A.swift:3:4: error: [NeverForceUnwrap] do not force unwrap 'self.read("
+            let quoted = ["    // 'count' is in range", "    // and can't overflow", "    at: index", ")'"]
+            let next = "/w/p/Sources/B.swift:1:1: error: [Spacing] x"
+            let findings = Support.findings(Support.measurement(of: try Support.subject(), [head] + quoted + [next]))
+            #expect(findings.map(\.diagnostic.message) == [(["do not force unwrap 'self.read("] + quoted).joined(separator: "\n"), "x"])
+        }
+
+        @Test
         func `a line after a finding that belongs to no quote is malformed`() throws {
             let measurement = Support.measurement(of: try Support.subject(), ["/w/p/Sources/A.swift:1:1: error: [Spacing] x", "stray", "more"])
             #expect(Support.reasons(measurement) == [.init(code: "malformed-output", detail: "stray")])

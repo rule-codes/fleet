@@ -57,7 +57,7 @@
                     records += [last, line]
                 }
             }
-            if let last = records.last, last.contains("\n"), Line(last)?.isOpen == true {
+            if let last = records.last, last.contains("\n"), Line(last)?.isUnterminated == true {
                 return sourceSwiftFormatUnmeasured(engine, subject, rules, "malformed-output", last)
             }
 

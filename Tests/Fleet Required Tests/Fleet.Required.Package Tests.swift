@@ -534,6 +534,41 @@
             )
         }
 
+        static func requirement(calling: Swift.String, in file: Swift.String, result: Swift.String = "[Violation]") -> [Swift.String] {
+            let support = """
+                public enum Laws {
+                    public static func violations(of store: some P) -> \(result) { check(store) }
+                    static func check(_ store: some P) -> \(result) { [store.newest()] }
+                }
+                """
+            let symbols = [symbol("s:3Kit1PP", "protocol", "P", line: 1), symbol("s:3Kit1PP6newest", "method", "P.newest()", line: 2)]
+            let relationships = [Compiler.Symbol.Relationship(kind: "requirementOf", source: "s:3Kit1PP6newest", target: "s:3Kit1PP")]
+            let records = [
+                file: [
+                    use("s:law", "violations(of:)", line: 2, roles: .definition),
+                    use("s:helper", "check(_:)", line: 3, roles: .definition),
+                    use("s:helper", "check(_:)", line: 2),
+                    use(calling, "newest()", line: 3),
+                ]
+            ]
+            return said(
+                report([Self.file: "public protocol P {\n    func newest() -> Int\n}"], symbols, relationships, tests: [file: support], records: records)
+            )
+        }
+
+        @Test func `a requirement that a law function of a Test Support target calls owes nothing`() {
+            #expect(Self.requirement(calling: "s:3Kit1PP6newest", in: "Sources/Kit Test Support/Laws.swift") == [])
+        }
+
+        @Test(arguments: [
+            ("s:3Kit1PP5other", "Sources/Kit Test Support/Laws.swift", "[Violation]"),
+            ("s:3Kit1PP6newest", "Sources/Kit Test Support/Laws.swift", "[Int]"),
+            ("s:3Kit1PP6newest", "Tests/Kit Tests/Laws.swift", "[Violation]"),
+        ])
+        func `a requirement that no law function calls owes what it owed`(calling: Swift.String, file: Swift.String, result: Swift.String) {
+            #expect(Self.requirement(calling: calling, in: file, result: result) == ["P.newest() | example | , on one value that conforms to the protocol"])
+        }
+
         @Test func `a witness of the package's own protocol is known by the name of the requirement`() {
             let symbols = [
                 Self.symbol("s:3Kit1PP", "protocol", "P", line: 1), Self.symbol("s:3Kit1PP1f", "method", "P.`f`()", line: 1),

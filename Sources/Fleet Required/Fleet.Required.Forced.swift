@@ -9,6 +9,7 @@
         struct Forced {
             let name: Swift.String
             let parameters: [Swift.String]
+            let isUnconstrained: Swift.Bool
         }
     }
 
@@ -28,7 +29,7 @@
                 held.append(value.type.trimmedDescription)
             }
             guard held.count == parameters.count, Swift.Set(held) == Swift.Set(parameters) else { return nil }
-            self.init(name: name, parameters: parameters)
+            self.init(name: name, parameters: parameters, isUnconstrained: type.constraints.isEmpty)
         }
 
         static func declaration<Declaration: SyntaxProtocol>(_ text: Swift.String, as type: Declaration.Type) -> Declaration? {
@@ -46,7 +47,7 @@
             let failure = effect?.type?.trimmedDescription
             guard failure.map(generics.contains) ?? true, function.constraints.allSatisfy({ $0 == failure.map { "\($0): Error" } }) else { return false }
             var mapped: [Swift.String: Swift.String] = [:]
-            var values = node.modifiers.contains { $0.name.text == "static" || $0.name.text == "class" } ? 0 : 1
+            var values = Self.isStatic(node.modifiers) ? 0 : 1
             for parameter in node.signature.parameterClause.parameters {
                 guard parameter.ellipsis == nil, let type = Self.bare(parameter.type) else { return false }
                 if isWhole(type, of: parameters) {
@@ -67,6 +68,31 @@
                 return false
             }
             return isWhole(result, of: parameters.map { mapped[$0] ?? $0 })
+        }
+
+        func gives(onlyValueOf member: Compiler.Symbol) -> Swift.Bool {
+            let demanded = Swift.Set(member.requirements)
+            let never = Swift.Set(parameters.filter { demanded.contains("\($0) == Never") || demanded.contains("\($0) == Swift.Never") })
+            guard isUnconstrained, !never.isEmpty, never.count == member.requirements.count,
+                Swift.Set(member.constraints).isSubset(of: member.requirements)
+            else { return false }
+            let left = parameters.filter { !never.contains($0) }
+            guard left.count == 1, let only = left.first else { return false }
+            if let property = Self.declaration(member.declaration, as: VariableDeclSyntax.self) {
+                guard !Self.isStatic(property.modifiers), property.bindings.count == 1, let binding = property.bindings.first,
+                    binding.accessorBlock?.tokens(viewMode: .sourceAccurate).contains(where: { $0.text == "set" }) != true
+                else { return false }
+                return binding.typeAnnotation?.type.trimmedDescription == only
+            }
+            guard let function = Self.declaration(member.declaration, as: FunctionDeclSyntax.self) else { return false }
+            guard !Self.isStatic(function.modifiers), function.genericParameterClause == nil,
+                function.signature.parameterClause.parameters.isEmpty, function.signature.effectSpecifiers?.throwsClause == nil
+            else { return false }
+            return function.signature.returnClause?.type.trimmedDescription == only
+        }
+
+        static func isStatic(_ modifiers: DeclModifierListSyntax) -> Swift.Bool {
+            modifiers.contains { $0.name.text == "static" || $0.name.text == "class" }
         }
 
         func isWhole(_ type: TypeSyntax, of arguments: [Swift.String]) -> Swift.Bool {

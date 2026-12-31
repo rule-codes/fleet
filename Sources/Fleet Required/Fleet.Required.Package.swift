@@ -26,6 +26,7 @@
             let constructible: Swift.Set<Swift.String>
             let lawful: Swift.Set<Swift.String>
             let forced: Swift.Set<Swift.String>
+            let exercised: Swift.Set<Swift.String>
         }
     }
 
@@ -116,7 +117,8 @@
                 live: live,
                 constructible: Self.suffixes(of: declared.filter { Self.types.contains($0.symbol.kind) }.map(\.symbol.components)),
                 lawful: laws.suites.values.reduce(into: []) { $0.formUnion($1) },
-                forced: Self.forced(declared, parents: parents)
+                forced: Self.forced(declared, parents: parents),
+                exercised: Self.exercised(requirements, in: input)
             )
         }
     }
@@ -129,6 +131,7 @@
                 let own = members[type.identifier] ?? []
                 guard let forced = Fleet.Required.Forced(type, cases: own.filter { $0.kind == "enum.case" }) else { continue }
                 found.formUnion(own.filter { $0.kind == "method" || $0.kind == "type.method" }.filter { forced.leaves(oneWay: $0) }.map(\.identifier))
+                found.formUnion(own.filter { $0.kind == "method" || $0.kind == "property" }.filter { forced.gives(onlyValueOf: $0) }.map(\.identifier))
             }
             return found
         }
@@ -300,7 +303,7 @@
                 switch symbol.kind {
                 case "method", "type.method", "func", "func.op", "init", "property", "type.property", "var", "subscript", "type.subscript":
                     if requirements.contains(symbol.identifier) {
-                        owed += requirement(entry)
+                        if !exercised.contains(symbol.identifier) { owed += requirement(entry) }
                         continue
                     }
                     guard let fact = fact(entry), result(symbol) != "s:s5NeverO", !isUnfailing(entry, fact) else { continue }

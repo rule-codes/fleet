@@ -1018,6 +1018,7 @@ let package = Package(
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Index"),
+                .target(name: "Fleet Laws"),
                 .product(name: "Compiler", package: "compiler", condition: .when(traits: ["Command"])),
                 .product(name: "Compiler Symbol Graph", package: "compiler-symbol-graph", condition: .when(traits: ["Command"])),
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),

@@ -75,5 +75,63 @@
             #expect(Self.owed(Self.map, constraints: ["E: Error", "Right: Numeric"]) == ["Either.map(_:right:)"])
             #expect(Self.owed(Self.map, requirements: ["Left == Right"]) == ["Either.map(_:right:)"])
         }
+
+        static func value(
+            _ declaration: Swift.String,
+            kind: Swift.String = "property",
+            requirements: [Swift.String] = ["Left == Never"],
+            constraints: [Swift.String] = []
+        ) -> [Swift.String] {
+            typealias Package = `Fleet.Required.Package Tests`
+            let type = Package.symbol("s:3Kit6EitherO", "enum", "Either", line: 1, declaration: "enum Either\(generics)")
+            let members = ["case left(Left)", "case right(Right)"].enumerated().map { index, declaration in
+                Package.symbol("s:3Kit6EitherO\(index)", "enum.case", "Either.c\(index)", line: 2, declaration: declaration)
+            }
+            let member = Compiler.Symbol(
+                identifier: "s:3Kit6EitherO5value",
+                kind: kind,
+                components: ["Either", "value"],
+                access: "public",
+                declaration: declaration,
+                requirements: requirements,
+                constraints: constraints,
+                location: "file:///kit/\(Package.file)",
+                line: 4
+            )
+            let report = Package.report(
+                [Package.file: "enum Either\(generics) {\n\n}\nextension Either { var value: Right { switch self { default: compute(self) } } }"],
+                [type] + members + [member],
+                (members + [member]).map { Package.of($0.identifier, type.identifier) }
+            )
+            return report.obligations.filter { $0.kind == .example }.map(\.declaration)
+        }
+
+        @Test(arguments: [
+            ("var value: Right { get }", "property", "Left == Never"),
+            ("consuming func value() -> Right", "method", "Left == Swift.Never"),
+        ])
+        func `a member that Never leaves one result owes no example`(declaration: Swift.String, kind: Swift.String, requirement: Swift.String) {
+            #expect(Self.value(declaration, kind: kind, requirements: [requirement]) == [])
+        }
+
+        @Test(arguments: [
+            ("var value: Right? { get }", "property"),
+            ("var value: Int { get }", "property"),
+            ("var value: Right { get set }", "property"),
+            ("func value(_ other: Right) -> Right", "method"),
+            ("func value<New>() -> Right", "method"),
+            ("func value() throws -> Right", "method"),
+        ])
+        func `a member under Never that could be written wrongly owes its example`(declaration: Swift.String, kind: Swift.String) {
+            #expect(Self.value(declaration, kind: kind) == ["Either.value"])
+        }
+
+        @Test func `a member that no Never or a further constraint leaves open owes its example`() {
+            let declaration = "var value: Right { get }"
+            #expect(Self.value(declaration, requirements: []) == ["Either.value"])
+            #expect(Self.value(declaration, requirements: ["Left == Int"]) == ["Either.value"])
+            #expect(Self.value(declaration, requirements: ["Left == Never", "Right: Numeric"]) == ["Either.value"])
+            #expect(Self.value(declaration, constraints: ["Right: Numeric"]) == ["Either.value"])
+        }
     }
 #endif

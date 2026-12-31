@@ -417,7 +417,7 @@
                 try part.stage.tool("docker", "case \"$1\" in image) echo 'box@sha256:1' ;; run) exit 7 ;; esac")
                 _ = try await part.sweep("--container", "box", "--seccomp", "/s.json", exit: 7)
                 let call = try #require(try part.stage.calls.first { $0.hasPrefix("docker run ") })
-                #expect(call.hasPrefix("docker run --rm --security-opt seccomp=/s.json ") && call.contains(" box bash -ec "))
+                #expect(call.hasPrefix("docker run --rm --security-opt seccomp=/s.json ") && call.contains(" --memory ") && call.contains(" box bash -ec "))
                 let long = Swift.String(repeating: "x", count: 200_000)
                 #expect(try await part.sweep("--container", long, exit: 2).err.hasPrefix("rule codes sweep part: "))
             }

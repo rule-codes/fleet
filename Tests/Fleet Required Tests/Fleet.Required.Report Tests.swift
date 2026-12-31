@@ -14,6 +14,7 @@
             symbols: [(identifier: Swift.String, kind: Swift.String, components: [Swift.String], line: Swift.Int)],
             relationships: [Compiler.Symbol.Relationship] = [],
             laws: Fleet.Required.Laws = .init(),
+            access: Swift.String = "public",
             isProduct: Swift.Bool = false
         ) -> Fleet.Required.Report {
             let file = "Sources/Kit/A.swift"
@@ -24,6 +25,7 @@
                         identifier: $0.identifier,
                         kind: $0.kind,
                         components: $0.components,
+                        access: access,
                         declaration: "",
                         location: "file:///kit/\(file)",
                         line: .init(exactly: $0.line) ?? 0
@@ -86,8 +88,9 @@
             #expect(Self.called("(@Builder _ content: () -> some View)", "Tag.Element(for: Self.self) { content() }") == [])
         }
 
-        @Test func `a method that takes a value, or drops its content, still owes an example`() {
-            #expect(Self.called("(_ value: Int)", "Tag.Element(value)") == [.example])
+        @Test func `a method that changes its value, or drops its content, still owes an example`() {
+            #expect(Self.called("(_ value: Int)", "Tag.Element(value + 1)") == [.example])
+            #expect(Self.called("(_ value: Int)", "Tag.Element(value)") == [])
             #expect(Self.called("(_ content: () -> some View)", "Tag.Element(for: Self.self)") == [.example])
         }
 
@@ -205,10 +208,27 @@
             ).obligations.map(\.kind)
         }
 
-        @Test func `a one-line forwarder owes nothing in a product, and an example elsewhere or when it decides`() {
-            #expect(Self.forwarder("try await migrator(for: Database.self).migrate(database)", isProduct: true) == [])
-            #expect(Self.forwarder("try await migrator(for: Database.self).migrate(database)", isProduct: false) == [.example])
-            #expect(Self.forwarder("migrator(limit: 3).migrate(database)", isProduct: true) == [.example])
+        @Test(arguments: [true, false])
+        func `a one-line forwarder owes nothing, and an example when it decides`(isProduct: Swift.Bool) {
+            #expect(Self.forwarder("try await migrator(for: Database.self).migrate(database)", isProduct: isProduct) == [])
+            #expect(Self.forwarder("migrator(limit: 3).migrate(database)", isProduct: isProduct) == [.example])
+        }
+
+        static func filter(_ signature: Swift.String, isProduct: Swift.Bool) -> [Fleet.Required.Kind] {
+            report(
+                "extension A {\n    \(signature) { self.where { $0.owner.eq(member.owner) } }\n}",
+                symbols: [("s:3Kit1AV2of", "method", ["A", "of(_:)"], 2)],
+                access: "package",
+                isProduct: isProduct
+            ).obligations.map(\.kind)
+        }
+
+        @Test func `a package-internal one-line query filter owes nothing in a product`() {
+            #expect(Self.filter("package func of(_ member: Member) -> Self", isProduct: true) == [])
+        }
+
+        @Test func `a filter on two parameters owes its example`() {
+            #expect(Self.filter("package func of(_ member: Member, _ other: Member) -> Self", isProduct: true) == [.example])
         }
     }
 #endif

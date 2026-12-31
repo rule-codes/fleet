@@ -256,39 +256,96 @@
             }
             if let member = expression.as(MemberAccessExprSyntax.self), member.base.map(isType) ?? true { return .fixed }
             let names = Swift.Set(parameters.map { ($0.secondName ?? $0.firstName).text })
-            var passed: Swift.Set<Swift.String> = []
-            guard expression.is(FunctionCallExprSyntax.self), passes(expression, names: names, into: &passed), names.isSubset(of: passed)
+            if filters(expression, names: names) { return .filtering }
+            guard let call = expression.as(FunctionCallExprSyntax.self), isDistinct(parameters) else { return nil }
+            var passage = Passage(names: names, isBinding: call.calledExpression.trimmedDescription == "self.init")
+            guard passes(expression, &passage), names.isSubset(of: passage.passed), passage.others <= 1, !names.isEmpty || passage.constants == 0
             else { return nil }
             return .forwarding
+        }
+
+        static func filters(_ expression: ExprSyntax, names: Swift.Set<Swift.String>) -> Swift.Bool {
+            guard names.count == 1, let call = expression.as(FunctionCallExprSyntax.self), call.arguments.isEmpty,
+                call.additionalTrailingClosures.isEmpty, ["where", "self.where", "filter", "self.filter"].contains(call.calledExpression.trimmedDescription),
+                let closure = call.trailingClosure, closure.signature == nil, let condition = only(closure.statements),
+                let sides = compared(condition), root(sides.column) == "$0", let value = root(sides.value)
+            else { return false }
+            return names.contains(value)
+        }
+
+        static func compared(_ expression: ExprSyntax) -> (column: ExprSyntax, value: ExprSyntax)? {
+            if let sequence = expression.as(SequenceExprSyntax.self), case let elements = Swift.Array(sequence.elements), elements.count == 3,
+                elements[1].as(BinaryOperatorExprSyntax.self)?.operator.text == "=="
+            {
+                return (elements[0], elements[2])
+            }
+            guard let call = expression.as(FunctionCallExprSyntax.self), call.trailingClosure == nil, call.arguments.count == 1,
+                let argument = call.arguments.first, argument.label == nil,
+                let member = call.calledExpression.as(MemberAccessExprSyntax.self), member.declName.baseName.text == "eq", let column = member.base
+            else { return nil }
+            return (column, argument.expression)
+        }
+
+        static func root(_ expression: ExprSyntax) -> Swift.String? {
+            if let node = expression.as(DeclReferenceExprSyntax.self) { return node.baseName.text }
+            return expression.as(MemberAccessExprSyntax.self)?.base.flatMap(root)
         }
 
         static func assigned(_ item: CodeBlockItemSyntax) -> ExprSyntax? {
             guard case .expr(let expression) = item.item, let sequence = bare(expression).as(SequenceExprSyntax.self), case let elements = Swift.Array(sequence.elements),
                 elements.count == 3
             else { return nil }
-            guard elements[0].trimmedDescription == "self", elements[1].is(AssignmentExprSyntax.self) else { return nil }
-            return bare(elements[2])
+            guard elements[1].is(AssignmentExprSyntax.self) else { return nil }
+            let isMember = elements[0].as(MemberAccessExprSyntax.self)?.base?.trimmedDescription == "self"
+            guard isMember || elements[0].trimmedDescription == "self" else { return nil }
+            let value = bare(elements[2])
+            guard !isMember || value.is(FunctionCallExprSyntax.self) else { return nil }
+            return value
         }
 
-        static func passes(_ expression: ExprSyntax, names: Swift.Set<Swift.String>, into passed: inout Swift.Set<Swift.String>) -> Swift.Bool {
+        static func passes(_ expression: ExprSyntax, _ passage: inout Passage) -> Swift.Bool {
             let value = bare(expression)
             if let node = value.as(DeclReferenceExprSyntax.self) {
-                passed.insert(node.baseName.text)
+                passage.passed.insert(node.baseName.text)
                 return true
             }
-            if let node = value.as(GenericSpecializationExprSyntax.self) { return passes(node.expression, names: names, into: &passed) }
-            if let node = value.as(MemberAccessExprSyntax.self) {
-                return node.base.map { passes($0, names: names, into: &passed) } ?? true
-            }
-            guard let call = value.as(FunctionCallExprSyntax.self), call.trailingClosure == nil,
-                passes(call.calledExpression, names: names, into: &passed)
+            if let node = value.as(GenericSpecializationExprSyntax.self) { return passes(node.expression, &passage) }
+            if let node = value.as(MemberAccessExprSyntax.self) { return node.base.map { passes($0, &passage) } ?? true }
+            guard let call = value.as(FunctionCallExprSyntax.self), call.trailingClosure == nil, passes(call.calledExpression, &passage)
             else { return false }
-            for argument in call.arguments {
-                let taken = bare(argument.expression)
-                let isPlain = taken.is(DeclReferenceExprSyntax.self) || taken.is(MemberAccessExprSyntax.self)
-                guard isPlain, passes(taken, names: names, into: &passed) else { return false }
+            return call.arguments.allSatisfy { takes($0.expression, &passage) }
+        }
+
+        static func takes(_ argument: ExprSyntax, _ passage: inout Passage) -> Swift.Bool {
+            var taken = bare(argument)
+            if let node = taken.as(InOutExprSyntax.self) { taken = bare(node.expression) }
+            if passage.isBinding { taken = bound(taken, names: passage.names) ?? taken }
+            guard taken.is(DeclReferenceExprSyntax.self) || taken.is(MemberAccessExprSyntax.self) else { return false }
+            if let name = taken.as(DeclReferenceExprSyntax.self)?.baseName.text, passage.names.contains(name) {
+                passage.passed.insert(name)
+                return true
             }
-            return true
+            if isConstant(taken) {
+                passage.constants += 1
+            } else if !isType(taken) || taken.is(MemberAccessExprSyntax.self) {
+                passage.others += 1
+            }
+            return passes(taken, &passage)
+        }
+
+        static func bound(_ expression: ExprSyntax, names: Swift.Set<Swift.String>) -> ExprSyntax? {
+            if let closure = expression.as(ClosureExprSyntax.self) {
+                guard closure.signature == nil, let value = only(closure.statements),
+                    let name = value.as(DeclReferenceExprSyntax.self)?.baseName.text, names.contains(name)
+                else { return nil }
+                return value
+            }
+            guard let call = expression.as(FunctionCallExprSyntax.self), call.trailingClosure == nil, call.arguments.count == 1,
+                let argument = call.arguments.first, argument.label == nil, let built = built(call.calledExpression), let type = built.last,
+                !["Int", "UInt", "Float", "Double", "Bool", "Character"].contains(where: type.hasPrefix),
+                let name = argument.expression.as(DeclReferenceExprSyntax.self)?.baseName.text, names.contains(name)
+            else { return nil }
+            return argument.expression
         }
 
         static func isClosure(_ type: TypeSyntax) -> Swift.Bool {

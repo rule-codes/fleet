@@ -3,6 +3,7 @@
 
     extension Fleet.Required {
         package enum Delegation: Hashable, Sendable {
+            case filtering
             case fixed
             case forwarding
         }

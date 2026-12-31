@@ -305,7 +305,8 @@
                         let isUnlawful = conformances.contains { entry in
                             Fleet.Required.Conformance.kind(of: entry.name) == .law && !isLawful(entry.identifier)
                         }
-                        if isThin || isUnlawful && fact.delegation != nil || isProduct && fact.delegation == .forwarding { continue }
+                        let isProven = isProduct && symbol.access == "package" && fact.delegation == .filtering
+                        if isThin || isUnlawful && fact.delegation != nil || fact.delegation == .forwarding || isProven { continue }
                         if let parent, isUnlawful, fact.name == "body" {
                             owed.append(.init(spelled(symbol), .example, .type(parent), ", through the type", file: entry.file, line: entry.line))
                             continue

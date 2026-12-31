@@ -124,14 +124,13 @@
                     Self.lines(report) == [
                         "Box.map(_:), example: met by maps", "Box.add(_:), example: met by adds", "Box.add(_:), example: unmet",
                         "Box: Swift.Equatable, law: met by laws", "Box: Swift.Hashable, law: met by laws", "Box: Swift.Comparable, law: unmet",
-                        "Box.init(integerLiteral:), example: met by literal",
                         "Box.text, example: elsewhere in Tests/Kit Tests/Box Tests.swift",
                         "Box.only() where Value == Int, example: unmet", "Box.only() where Value == String, example: unmet",
                     ]
                 )
                 #expect(report.strays.map(\.test.name) == ["apart"])
                 #expect(report.obligations.first { $0.declaration == "Box.text" }?.place == "Tests/Kit Tests/Box+Text Tests.swift")
-                #expect(report.declarations == (owed: 10, met: 5, elsewhere: 1, unmet: 4))
+                #expect(report.declarations == (owed: 9, met: 4, elsewhere: 1, unmet: 4))
             }
 
             @Test(.timeLimit(.minutes(5))) func `a protocol owes a law for each requirement and an example for each default`() async throws {
@@ -268,7 +267,7 @@
                         "Reading.init(text:), example: met by empty",
                         "Reading.Error.empty, refusal: met by empty", "Reading.Error.long, refusal: unmet",
                         "Reading.half, example: unmet", "Reading.subscript(_:), example: met by index",
-                        "List.buildBlock(_:), example: met by builds", "list(_:), example: met by builds",
+                        "List.buildBlock(_:), example: met by builds",
                     ]
                 )
             }

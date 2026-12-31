@@ -164,6 +164,27 @@
                         #expect(try await Fleet.Inventory.obtain("\(root)/placement")["rule-codes/a"]?.kind == "atom")
                     }
                 }
+
+                @Test(.hang) func `a check of a fork outlasts census answering 503 for minutes`() async throws {
+                    let stage = try Fleet.Application.Stage()
+                    try stage.write(#"{"placement":[{"repository":"rule-forks/kit","class":"fork"}]}"#, to: "placement")
+                    try stage.write(#"{"entries":[]}"#, to: "classes")
+                    try stage.tool(
+                        "curl",
+                        """
+                        case "$*" in *\(Fleet.Inventory.catalogue)) cat '\(stage.root)/classes'; exit 0;; esac
+                        echo asked >> '\(stage.root)/asked'
+                        [ "$(wc -l < '\(stage.root)/asked')" -gt 8 ] || { echo '\(Self.unavailable)' >&2; exit 22; }
+                        cat '\(stage.root)/placement'
+                        """
+                    )
+                    await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
+                        try Fleet.Application.Stage.enter(root)
+                        let clock = Fleet.Application.Stage.Still()
+                        #expect(try await Fleet.Application.Fork.inventory("", clock: clock)["rule-forks/kit"]?.kind == "fork")
+                        #expect(clock.slept.withLock { $0 } == [5, 10, 15, 30, 60, 60, 60, 60].map { .seconds($0) })
+                    }
+                }
             #endif
         }
     }

@@ -68,7 +68,7 @@
             guard let repository = Fleet::Fleet.Repository.Slug(remote: remote) else {
                 throw .repository("cannot tell the repository from origin's URL \(remote); expected …/owner/name")
             }
-            let row = try await Fleet.Inventory.obtain(inventory)["\(repository)"]
+            let row = try await Self.inventory(inventory)["\(repository)"]
             guard let row, row.kind == "fork", let upstream = row.upstream, let matches = row.matches else {
                 throw .configuration("rule.codes' inventory states no fork \(repository) with an upstream and the version it matches")
             }
@@ -109,6 +109,17 @@
     }
 
     extension Fleet.Application.Fork {
+        static let waits: [Swift.UInt8] = Fleet.Inventory.waits + [30, 60, 60, 60, 60, 60, 60, 60]
+
+        static func inventory(
+            _ path: Swift.String,
+            clock: some Swift.Clock<Swift.Duration> = Swift.ContinuousClock()
+        ) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Inventory {
+            try await Fleet.Inventory.obtain(path, waits: waits, clock: clock)
+        }
+    }
+
+    extension Fleet.Application.Fork {
         static func accepted(of checkout: Swift.String) -> Fleet::Fleet.Fork.Accepted {
             guard let readme = Fleet.CI.Command.text(atPath: "\(checkout)/README.md") else { return .init() }
             return Fleet::Fleet.Fork.Accepted(readme: readme)
@@ -133,7 +144,7 @@
             tool: Swift.String
         ) async throws(Fleet::Fleet.Error) -> (lines: Swift.String, failed: Swift.Bool) {
             guard !accepted.fallbacks.isEmpty else { return ("", false) }
-            let packages = try await Fleet.Inventory.obtain(inventory)
+            let packages = try await Self.inventory(inventory)
             let fallbacks = await Self.fallbacks(of: accepted, packages: packages)
             for fallback in fallbacks { print(fallback.message) }
             if let summary = Fleet::Fleet.Fork.Fallback.summary(fallbacks, of: subject) {

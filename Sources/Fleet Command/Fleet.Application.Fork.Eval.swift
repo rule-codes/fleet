@@ -149,7 +149,7 @@
             guard !isOver else { throw .configuration("--minutes \(minutes) is longer than a clock counts") }
             let end = started + .seconds(seconds)
             var (subject, checkout) = try await Fleet.Application.Fork.subject(of: directory, inventory: inventory)
-            guard let baseline = try await Fleet.Inventory.obtain(inventory)[subject.repository.description]?.baseline else {
+            guard let baseline = try await Fleet.Application.Fork.inventory(inventory)[subject.repository.description]?.baseline else {
                 throw .configuration("rule.codes' inventory states no baseline of \(subject.repository) at \(subject.matches), the version it matches")
             }
             let work = try Fleet.Application.Fork.work(self.work, tool: "eval", for: subject.repository.description)

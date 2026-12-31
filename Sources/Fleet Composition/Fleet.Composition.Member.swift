@@ -12,6 +12,7 @@
             package var entries: [Swift.String]
             package var manifest: Package.Manifest.Evaluation
             package let implicit: [Package.Target.Name]
+            package var files: Swift.Int
             package var tested: Swift.Bool = true
             package var traited: Swift.Bool = true
             package var forked: Swift.Bool = false
@@ -28,6 +29,7 @@
                 self.entries = entries
                 self.manifest = manifest
                 self.implicit = Self.implicit(in: manifest, at: checkout)
+                self.files = Self.files(in: manifest, at: checkout)
             }
         }
     }
@@ -73,6 +75,16 @@
 
         static func implicit(in manifest: Package.Manifest.Evaluation, at checkout: File.Directory) -> [Package.Target.Name] {
             manifest.targets.filter { $0.kind == .regular && holdsMain($0, at: checkout) }.map(\.name)
+        }
+
+        static func files(in manifest: Package.Manifest.Evaluation, at checkout: File.Directory) -> Swift.Int {
+            manifest.targets.filter { $0.kind == .regular }.reduce(into: 0) { count, target in
+                do {
+                    let folder = File.Directory(try Fleet.Composition.path("\(checkout.path)/\(folder(of: target, at: checkout))"))
+                    guard File(folder.path).stat.isDirectory else { return }
+                    count += try Fleet.Composition.swiftFiles(in: folder).count
+                } catch {}
+            }
         }
 
         package static let roots = ["Sources", "Source", "src", "srcs"]

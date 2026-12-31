@@ -62,19 +62,22 @@
             }
         }
 
-        @Test func `each full stage has a target with a source of its own`() throws {
+        @Test func `each stage has a target with a source of its own`() throws {
             try Fixture.folder(["p/Package.swift": ""]) { root in
-                let members = try (0...Fleet.Composition.Stage.most).map { index in
-                    try Fixture.member(
+                let members = try (0...1).map { index in
+                    var member = try Fixture.member(
                         .init(_unchecked: "p\(index)"),
                         at: "\(root)/p",
                         entries: ["Package.swift"],
                         .init(name: "p", toolsVersion: Fixture.tools, targets: [.init(name: .init(_unchecked: "T\(index)"), kind: .regular)])
                     )
+                    member.files = Fleet.Composition.Stage.most
+                    return member
                 }
                 try Self.write(members, into: "\(root)/fleet")
                 #expect(try Fixture.text("\(root)/fleet/Sources/Composed Stage 1/Composed Stage 1.swift") == Self.note)
-                #expect(try !Fixture.exists("\(root)/fleet/Sources/Composed Stage 2"))
+                #expect(try Fixture.exists("\(root)/fleet/Sources/Composed Stage 2"))
+                #expect(try !Fixture.exists("\(root)/fleet/Sources/Composed Stage 3"))
             }
         }
 

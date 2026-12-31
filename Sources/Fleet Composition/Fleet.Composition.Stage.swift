@@ -11,22 +11,25 @@
     }
 
     extension Fleet.Composition.Stage {
-        package static let most = 150
+        /// The Swift files of one stage. The memory of `swift build` grows with what one run of it compiles.
+        package static let most = 6000
     }
 
     extension Fleet.Composition {
         package var stages: [Stage] {
             let named = members.reduce(into: [:]) { $0[$1.name] = $1 }
-            var stages: [Stage] = []
-            var next: [Member] = []
+            var parts: [[Member]] = [[]]
+            var files = 0
             for member in Self.layers(of: members).joined().compactMap({ named[$0] }) where member.hasSources {
-                if next.count == Stage.most {
-                    stages.append(.init(target: .init(_unchecked: "Composed Stage \(stages.count + 1)"), members: next))
-                    next = []
+                if files > 0 && member.files > 0 && files + member.files > Stage.most {
+                    parts.append([])
+                    files = 0
                 }
-                next.append(member)
+                parts[parts.count - 1].append(member)
+                files += member.files
             }
-            return stages
+            guard parts.count > 1 else { return [] }
+            return parts.enumerated().map { .init(target: .init(_unchecked: "Composed Stage \($0 + 1)"), members: $1) }
         }
     }
 #endif

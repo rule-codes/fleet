@@ -3,6 +3,7 @@
     import Lint_Place
     import Fleet
     import Fleet_Linter_Catalog
+    import Fleet_Policy
     import Testing
 
     @Suite(.tested) struct `Fleet.Catalog.Entry Tests` {
@@ -63,6 +64,37 @@
             #expect(entry.written == [.test])
             #expect(entry.kinds == [.test])
             #expect(!Fleet.Catalog.Entry(.enable(Self.rule([]))).applies)
+        }
+
+        static func definition(_ check: Guidance.Rule<Lint.Place>.Check, examples: [Guidance.Rule<Lint.Place>.Example] = []) -> Guidance.Rule<Lint.Place> {
+            .init("wanted thing", statement: "It is made once.", reason: nil, basis: .judgement(nil), fix: nil, applies: .directory("Sources"), check: check, examples: examples)
+        }
+
+        @Test(.tested) func `only a rule whose check is wanted gives an entry for it, and without examples it holds for every kind of file`() throws {
+            #expect(Fleet.Catalog.Entry(wanted: Self.definition(.none(why: "a person judges it"))) == nil)
+            let entry = try #require(Fleet.Catalog.Entry(wanted: Self.definition(.wanted(issue: "a/b#1"))))
+            #expect(entry.kinds == Swift::Set(Fleet.Source.Kind.allCases))
+            #expect(entry.applies)
+            #expect(entry.waiting == ["- wanted thing: It is made once.", "  Check wanted: a/b#1"])
+        }
+
+        @Test(.tested) func `the examples of a rule whose check is wanted are those that pass`() throws {
+            let examples: [Guidance.Rule<Lint.Place>.Example] = [
+                .breach("twice", at: "Sources/Kit/Kit.swift", "let a = 1\nlet a = 1"), .passes("once", at: "Sources/Kit/Kit.swift", "let a = 1"),
+            ]
+            let entry = try #require(Fleet.Catalog.Entry(wanted: Self.definition(.wanted(issue: "a/b#1"), examples: examples)))
+            #expect(entry.examples.map(\.source) == ["let a = 1"])
+        }
+
+        @Test(.tested) func `a rule that has its check waits for none, and one without a statement says so`() {
+            #expect(Self.entry(message: "keep it.").waiting.isEmpty)
+            let entry = Fleet.Catalog.Entry(id: "made up", severity: .warning, message: nil, wanted: "a/b#1", written: [], kinds: [], examples: [])
+            #expect(entry.waiting == ["- made up: not stated", "  Check wanted: a/b#1"])
+        }
+
+        @Test(.tested) func `the stated rules are those of the policy`() {
+            #expect(!Fleet.Catalog.stated.isEmpty)
+            #expect(Fleet.Catalog.stated.map(\.id) == Fleet.Policy.tested.definitions.map(\.id))
         }
 
         @Test(.tested) func `an example of the kind the rule is written for, without facts and not flagged elsewhere, comes first`() {

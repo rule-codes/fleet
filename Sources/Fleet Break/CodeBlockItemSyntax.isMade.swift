@@ -12,12 +12,7 @@
                 if case .value(_, isBuilt: true) = declared { return true }
                 return false
             }
-            var current = owner.parent
-            while let node = current {
-                if let item = node.as(Self.self) { return item.isElement }
-                current = node.parent
-            }
-            return false
+            return sequence(first: owner, next: \.parent).lazy.compactMap { $0.as(Self.self) }.first?.isElement == true
         }
 
         private static func isMade(_ expression: ExprSyntax) -> Swift.Bool {

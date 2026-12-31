@@ -54,6 +54,7 @@
             ("#if os(Linux)\nfunc a() {}\n#endif", true), ("#if os(macOS)\nlet a = 1\n#else\nfunc a() {}\n#endif", true),
             ("#if os(macOS)\nfunc a() {}\n#endif", false), ("enum A { case b }", false), ("let a = 1", false), ("protocol A { var b: Int { get } }", false),
             ("@Flag({ 1 }) struct A {}", false), ("struct A { #make { 1 } }", false), ("", false),
+            ("func a() { b <+> c }", true),
         ])
         func `a file runs code where a body that this platform compiles stands in it`(text: Swift.String, runs: Swift.Bool) {
             #expect(Fleet.Break.Platform(system: "Linux", architecture: "x86_64").runs(text) == runs, "\(text)")

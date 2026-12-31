@@ -3,28 +3,33 @@
 
     extension Fleet.Standard.Text {
         struct Body {
-            private(set) var paragraphs: [[Swift.Substring]] = []
-            private var isClosed = true
+            private var closed: [[Swift.Substring]] = []
+            private var open: [Swift.Substring] = []
             private var isTorn = false
         }
     }
 
     extension Fleet.Standard.Text.Body {
+        var paragraphs: [[Swift.Substring]] { open.isEmpty ? closed : closed + [open] }
+
         mutating func add(_ line: Swift.Substring) {
             guard line.contains(where: { !$0.isWhitespace }) else {
-                if !isTorn { isClosed = true }
+                if !isTorn, !open.isEmpty {
+                    closed.append(open)
+                    open = []
+                }
                 return
             }
-            if isClosed || paragraphs.isEmpty { paragraphs.append([]) }
-            paragraphs = paragraphs.dropLast() + [(paragraphs.last ?? []) + [line]]
-            isClosed = false
+            open.append(line)
             isTorn = false
         }
 
         mutating func interrupt() {
-            guard let end = paragraphs.last?.last?.last(where: { !$0.isWhitespace }), !".:?!".contains(end) else { return }
+            let read = paragraphs
+            guard let last = read.last, let end = last.last?.last(where: { !$0.isWhitespace }), !".:?!".contains(end) else { return }
+            closed = read.dropLast()
+            open = last
             isTorn = true
-            isClosed = false
         }
     }
 #endif

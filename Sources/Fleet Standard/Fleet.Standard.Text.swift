@@ -54,7 +54,7 @@
             let missed = contents.filter { !Self.isBackMatter($0.title) && seen.insert(.section($0.number)).inserted }
             return (
                 (counted + missed).map { .init(id: .section($0.number), title: $0.title) } + rules,
-                counted.map { ($0.number, bodies[$0.number] ?? .init()) }
+                counted.compactMap { heading in bodies[heading.number].map { (heading.number, $0) } }
             )
         }
 

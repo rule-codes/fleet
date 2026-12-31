@@ -25,7 +25,7 @@
                 var parts = line.split(whereSeparator: \.isWhitespace).map(Swift.String.init)
                 if isBroken, let first = parts.first, let head = words.popLast() { parts = [head + first] + parts.dropFirst() }
                 words += parts
-                isBroken = parts.last.map { $0.count > 1 && $0.hasSuffix("-") && !$0.hasSuffix("--") } ?? false
+                isBroken = parts.last.map { $0.count > 1 && $0.hasSuffix("-") && !$0.hasSuffix("--") } == true
             }
             var sentences: [[Swift.String]] = []
             var sentence: [Swift.String] = []
@@ -36,7 +36,7 @@
                     sentence = []
                 }
             }
-            return sentence.isEmpty ? sentences : sentences + [sentence]
+            return sentences + [sentence]
         }
 
         private static func ends(_ word: Swift.String, before next: Swift.String?) -> Swift.Bool {

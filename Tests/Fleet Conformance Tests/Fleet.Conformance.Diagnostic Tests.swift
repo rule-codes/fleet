@@ -62,6 +62,7 @@
         @Test func `a generic type is named by its own name and by each name among its arguments`() {
             let needs = Self.message("stored property 'content' of 'Sendable'-conforming class 'Live' has non-Sendable type 'Kit<Kit<Value>.Source<Failure>.Content>'")
             #expect(needs.qualified(among: ["Kit", "Kit.Source.Content", "Live"]) == ["Kit", "Kit.Source.Content"])
+            #expect(Self.message("type 'Box<Kit.A").qualified(among: ["Box", "Kit.A"]) == ["Box", "Kit.A"])
         }
 
         @Test func `the subject of a failed Sendable is the name in quotes after it`() {

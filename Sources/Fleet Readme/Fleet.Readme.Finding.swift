@@ -36,7 +36,7 @@
 
             case .handwritten(let lines):
                 "\(Self.own), so --write renews its licence line and leaves the rest as it is: "
-                    + "\(Self.shown(lines)). Move what must stay to `## Start`, `## Left out`, `## Notice`, the description rule.codes holds "
+                    + "\(Self.shown(lines)). Move what must stay to `## Start`, NOTICE.md, what rule.codes states as left out, the description it holds "
                     + "or the code, and delete the rest; then the generator writes the README again."
 
             case .interfaceStale:

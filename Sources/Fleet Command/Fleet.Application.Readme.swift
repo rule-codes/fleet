@@ -54,7 +54,7 @@
                     Laws. The Laws section lists the law functions only, and a package with none has no Laws \
                     section. --write writes the generated README to README.md, \
                     which it reads first; a shell redirect to README.md empties the file before it can be read, \
-                    so its `## Start`, `## Left out` and `## Notice` sections would be lost. A README.md that holds other text the \
+                    so a section of it that has no source elsewhere would be lost. A README.md that holds other text the \
                     generator does not write (a section, a paragraph or a remark on an item) is left as it is, save its licence line: --write \
                     renews that line where it is one the generator wrote, then stops and names that text, and --check names it as README-HANDWRITTEN beside README-GENERATED. The README \
                     of a repository of rule-forks is made otherwise, of the title, an opening that says whose work the original is, \
@@ -66,15 +66,16 @@
                     original's code: the opening says that it is not finished, and the README it had follows whole under \
                     `\(Fleet::Fleet.Readme.Fork.Page.original)`. An original whose address leads to the fork was transferred, and is \
                     named as maintained there. A repository of rule-forks without an original in the inventory has nothing to judge \
-                    (state empty). In every other README `## Start`, `## Left out` and \
-                    `## Notice` stay word for word. `## Start` stands under the install lines: it is the package's own \
-                    words on how a newcomer begins, such as a first file and the command that runs it. The other two \
-                    stand at the end of the generated README, `## Left out` first: it lists what the \
-                    package leaves out of what it implements, with the reason (written from \(Fleet::Fleet.Standard.file) where the package has \
-                    that file, else from what the inventory states under excludes with the signed-in tool census_state, and by hand \
-                    only where neither says anything), and `## Notice` holds the licence \
-                    notices of third-party code. Where README.md has one of them no more, the section of the newest \
-                    commit of README.md that held it comes back; a package that never had one gets none. A repository \
+                    (state empty). In every other README `## Start` stays word for word. It stands under the install lines: it is \
+                    the package's own words on how a newcomer begins, such as a first file and the command that runs it. \
+                    `## Left out` and `## Notice` stand at the end of the generated README, `## Left out` first. `## Left out` \
+                    lists what the package leaves out of what it implements, with the reason: written from \
+                    \(Fleet::Fleet.Standard.file) where the package has that file, else from what the inventory states under \
+                    excludes with the signed-in tool census_state. `## Notice` points to \(Fleet::Fleet.Readme.notices) at the \
+                    package's root, which holds the notices of third-party material in full. Where a package has no such \
+                    source for one of the two, the section of README.md stays word for word, and where README.md has it no \
+                    more, the section of the newest commit of README.md that held it comes back; a package that never had \
+                    one gets none. A repository \
                     with no interface record gets no Interface section. A module that no library product \
                     names, of a target whose Swift files mostly stand in a folder named Generated, is not listed: under its \
                     name stands the count of its declarations. --local makes the \
@@ -192,7 +193,7 @@
                 Command::Command.Flag(
                     \.write,
                     name: .long(.literal("write")),
-                    help: .init(abstract: "Write the generated README to README.md, keeping its Start, Left out and Notice sections.")
+                    help: .init(abstract: "Write the generated README to README.md, keeping what of it has no source elsewhere.")
                 )
                 Command::Command.Flag(
                     \.json,
@@ -266,12 +267,14 @@
                 }
             }
             let stated = try Fleet.Application.Compose.path(Fleet::Fleet.Standard.file)
-            let excludes = Fleet::Fleet.Standard.omissions(row?.excludes ?? [])
-            let standard =
-                File(stated).stat.isFile
-                ? try Fleet::Fleet.Standard(parsing: Fleet.Application.Rename.text(at: stated)) : excludes.isEmpty ? nil : .init(document: slug.name, omissions: excludes)
+            let standard = try Fleet::Fleet.Readme.omitting(
+                file: File(stated).stat.isFile ? try Fleet.Application.Rename.text(at: stated) : nil,
+                excludes: row?.excludes ?? [],
+                of: slug.name
+            )
+            let noticed = File(try Fleet.Application.Compose.path(Fleet::Fleet.Readme.notices)).stat.isFile
             var recovered: [Swift.String] = []
-            for kept in Fleet::Fleet.Readme.Kept.allCases where (kept != .leftOut || standard == nil) && kept.section(in: existing) == nil {
+            for kept in Fleet::Fleet.Readme.lacking(in: existing, standard: standard, noticed: noticed) {
                 if let section = try await Self.earlier(kept) { recovered.append(section) }
             }
             let earlier = recovered.isEmpty ? nil : recovered.joined(separator: "\n\n")
@@ -290,6 +293,7 @@
                 suites: try Self.suites(),
                 existing: existing,
                 earlier: earlier,
+                noticed: noticed,
                 released: version
             )
             if write {

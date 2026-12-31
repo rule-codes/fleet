@@ -12,6 +12,7 @@
                 case .elsewhere: "\(opening): in another package: \(omission.detail)"
                 case .advice: "\(opening): advice that code cannot carry out. \(omission.detail)"
                 case .later: "\(opening): not done yet, \(omission.issue.map(link) ?? omission.detail)"
+                case nil where omission.reason == Fleet.Standard.Omission.onPurpose && omission.clauses.isEmpty: "\(opening): \(omission.detail)"
                 case nil: "\(opening): \(omission.reason)"
                 }
             }

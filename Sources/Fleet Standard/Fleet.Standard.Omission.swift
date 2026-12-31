@@ -15,6 +15,8 @@
     }
 
     extension Fleet.Standard.Omission {
+        package static let onPurpose: Swift.String = "on purpose"
+
         package var known: Fleet.Standard.Reason? { .init(rawValue: reason) }
 
         package var isExplained: Swift.Bool {

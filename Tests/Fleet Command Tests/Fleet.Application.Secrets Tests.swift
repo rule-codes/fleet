@@ -63,12 +63,12 @@
 
         @Test func `each kind of step and each reason that it is unknown has its own words`() {
             let kinds: [`Object Code`.Secret.Finding.Kind] = [
-                .address, .time, .unknown(.indirect), .unknown(.pointer), .unknown(.extent), .unknown(.instruction), .unknown(.depth), .unknown(.call("given")),
+                .address, .time, .unknown(.indirect), .unknown(.pointer), .unknown(.extent), .unknown(.instruction), .unknown(.depth), .unknown(.size), .unknown(.call("given")),
             ]
             let findings = kinds.map { `Object Code`.Secret.Finding(kind: $0, function: "inner", address: 1, line: nil) }
             let verdict = `Object Code`.Secret.Verdict(function: "f", object: "kit.o", marks: [nil], findings: findings, escapes: false)
             let lines = Fleet.Application.Secrets.lines("kit", [verdict], names: ["inner": "Kit.inner()", "given": "Kit.given()"], json: false)
-            #expect(lines.first == "kit: 1 functions take a secret; 2 steps depend on it (branch 0, address 1, time 1); 6 unknown; 0 traps; 0 releases; 0 clean")
+            #expect(lines.first == "kit: 1 functions take a secret; 2 steps depend on it (branch 0, address 1, time 1); 7 unknown; 0 traps; 0 releases; 0 clean")
             #expect(
                 lines.dropFirst(2) == [
                     "    address (no line) in Kit.inner()", "    time (no line) in Kit.inner()",
@@ -77,6 +77,7 @@
                     "    unknown (no line) in Kit.inner(): a pointer with too many or no known origins, while memory holds a secret",
                     "    unknown (no line) in Kit.inner(): a secret is written to the stack without a visible bound",
                     "    unknown (no line) in Kit.inner(): an instruction that is not known is given a secret",
+                    "    unknown (no line) in Kit.inner(): following it holds more than the check keeps, so the check stops here and is not finished",
                     "    unknown (no line) in Kit.inner(): the calls go deeper than is followed",
                 ]
             )

@@ -46,7 +46,8 @@
                     unknown and never passes: a call outside the build (the standard library, the C library) or through \
                     a pointer that is given a secret, a pointer with too many origins, a write to the stack without a \
                     visible bound (after it everything above counts as secret, so what follows may be a false alarm), an \
-                    instruction it does not know. A function whose result may still hold a secret is said to; its \
+                    instruction it does not know. Where following a function holds more than the check keeps (large code inlined into \
+                    a long computation), the check stops and names that function. A function whose result may still hold a secret is said to; its \
                     callers are checked only where they hold a mark of their own.
 
                     It does not see: speculative execution; power, heat and radiation; the time of a multiplication, \

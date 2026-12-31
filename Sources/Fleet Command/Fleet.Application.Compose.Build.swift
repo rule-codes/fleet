@@ -233,10 +233,11 @@
             for suspect in composition.suspects(in: text) where !build.removed.contains("\(suspect.member.name)") {
                 let member = suspect.member
                 let folder = "\(directory.path)/own/\(member.name)"
+                let apart = File.Directory(try Fleet.Application.Compose.path(folder))
                 Fleet.Application.Sweep.remove(folder)
                 let alone = try await rerunning(
                     command + (defaults || !member.traited ? [] : ["--enable-all-traits"]),
-                    in: try member.unpinned(at: folder),
+                    in: try member.unpinned(at: apart),
                     log: "\(logs)/own-\(member.name).log",
                     timeout: .seconds(600)
                 )

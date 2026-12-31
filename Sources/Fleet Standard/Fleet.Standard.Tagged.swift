@@ -6,8 +6,8 @@
     }
 
     extension Fleet.Standard {
-        package static func document(of repository: Swift.String) -> Swift.String? {
-            Text.match(repository[...], /ietf-rfc-([1-9]\d*)/).map { "RFC \($0.1)" }
+        package static func document(of repository: Fleet.Repository.Slug) -> Swift.String? {
+            Text.match(repository.name[...], /ietf-rfc-([1-9]\d*)/).map { "RFC \($0.1)" }
         }
 
         package static func isTagged(_ source: Swift.String) -> Swift.Bool {

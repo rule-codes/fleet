@@ -487,11 +487,10 @@
     }
 
     extension Fleet.Composition.Member {
-        package func unpinned(at folder: Swift.String) throws(Fleet.Error) -> File.Directory {
-            let place = try Fleet.Composition.path(folder)
-            try Fleet.Composition.make(place)
-            for entry in linked + manifests { try Fleet.Composition.link(at: "\(folder)/\(entry)", to: "\(checkout.path)/\(entry)") }
-            return File.Directory(place)
+        package func unpinned(at folder: File.Directory) throws(Fleet.Error) -> File.Directory {
+            try Fleet.Composition.make(folder.path)
+            for entry in linked + manifests { try Fleet.Composition.link(at: "\(folder.path)/\(entry)", to: "\(checkout.path)/\(entry)") }
+            return folder
         }
     }
 

@@ -1,5 +1,6 @@
 import File_System
 import Foundation
+import Git
 import Testing
 
 @testable import Fleet_Commit_Writer
@@ -40,12 +41,14 @@ import Testing
     }
 
     @Test func `three arguments name a package, six its engine too, and any other number is refused`() throws {
-        let alone = try #require(Writer(["c", "p", "o"]))
-        #expect([alone.commit, alone.package, alone.output, alone.engine] == ["c", "p", "o", ""])
+        let (commit, below) = (Swift.String(repeating: "c", count: 40), Swift.String(repeating: "d", count: 40))
+        let alone = try #require(Writer([commit, "p", "o"]))
+        #expect(alone.commit == Git.Object.ID(rawValue: commit))
+        #expect([alone.package, alone.output, alone.engine] == ["p", "o", ""])
         #expect(alone.lower == nil)
-        let both = try #require(Writer(["c", "p", "o", "fleet", "d", "q"]))
+        let both = try #require(Writer([commit, "p", "o", "fleet", below, "q"]))
         #expect(both.engine == "fleet")
-        #expect(both.lower?.commit == "d")
+        #expect(both.lower?.commit == Git.Object.ID(rawValue: below))
         #expect(both.lower?.package == "q")
         for count in [0, 2, 4, 5, 7] { #expect(Writer(Swift.Array(repeating: "x", count: count)) == nil) }
     }
@@ -87,9 +90,10 @@ import Testing
     @Test func `a commit git does not know gives no files, and a git that does not start says so`() throws {
         let folder = try Folder()
         var said: [Swift.String] = []
-        #expect(Writer.files(of: "nothing", at: folder.path) { said.append($0) } == "")
+        let absent = Git.Object.ID(rawValue: Swift.String(repeating: "0", count: 40))
+        #expect(Writer.files(of: absent, at: folder.path) { said.append($0) } == "")
         #expect(said.isEmpty)
-        #expect(Writer.files(of: "nothing", at: folder.path, by: "\(folder.path)/no-git") { said.append($0) } == "")
+        #expect(Writer.files(of: absent, at: folder.path, by: "\(folder.path)/no-git") { said.append($0) } == "")
         #expect(said.count == 1 && said[0].hasPrefix("Fleet Commit Writer: cannot run git: "))
     }
 

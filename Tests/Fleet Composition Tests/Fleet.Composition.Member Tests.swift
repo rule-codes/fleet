@@ -94,7 +94,7 @@
                     entries: ["Package.swift", "Package.resolved", "README.md"],
                     .init(name: "optics", toolsVersion: Fixture.tools)
                 )
-                let copy = try optics.unpinned(at: "\(root)/copy")
+                let copy = try optics.unpinned(at: File.Directory(try File.Path("\(root)/copy")))
                 #expect("\(copy.path)" == "\(root)/copy")
                 #expect(try Fixture.text("\(root)/copy/Package.swift") == "a")
                 #expect(try Fixture.text("\(root)/copy/README.md") == "c")

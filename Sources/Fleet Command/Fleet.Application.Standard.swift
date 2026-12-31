@@ -128,7 +128,7 @@
                 trial = try await Trial.built(in: build)
             } else if try Self.isTagged(in: ".") {
                 let row = try await row()
-                guard let document = Fleet::Fleet.Standard.document(of: row.repository.name) else {
+                guard let document = Fleet::Fleet.Standard.document(of: row.repository) else {
                     throw .configuration("the tests name clauses, and \(row.repository) is named after no RFC, whose text would give them")
                 }
                 trial = try await Trial.built(in: build)
@@ -148,9 +148,9 @@
             if File.System.Stat.exists(at: file) {
                 standard = try Fleet::Fleet.Standard(parsing: Fleet.Application.Rename.text(at: file))
             } else {
-                let name = try await row().repository.name
-                guard let document = Fleet::Fleet.Standard.document(of: name) else {
-                    throw .configuration("\(name) is named after no RFC, whose text would give the clauses")
+                let repository = try await row().repository
+                guard let document = Fleet::Fleet.Standard.document(of: repository) else {
+                    throw .configuration("\(repository.name) is named after no RFC, whose text would give the clauses")
                 }
                 standard = .init(document: document)
             }

@@ -1,14 +1,15 @@
 import Byte
 import File_System
+import Git
 import Process
 import Process_Current
 
 @main struct Writer {
-    let commit: Swift.String
+    let commit: Git.Object.ID?
     let package: Swift.String
     let output: Swift.String
     let engine: Swift.String
-    let lower: (commit: Swift.String, package: Swift.String)?
+    let lower: (commit: Git.Object.ID?, package: Swift.String)?
 }
 
 extension Writer {
@@ -35,11 +36,11 @@ extension Writer {
         else { return nil }
         let engine = rest.popFirst()
         self.init(
-            commit: commit,
+            commit: Git.Object.ID(rawValue: commit),
             package: package,
             output: output,
             engine: engine ?? "",
-            lower: rest.first.flatMap { commit in rest.last.map { (commit, $0) } }
+            lower: rest.first.flatMap { commit in rest.last.map { (Git.Object.ID(rawValue: commit), $0) } }
         )
     }
 
@@ -61,13 +62,13 @@ extension Writer {
         }
     }
 
-    static func files(of commit: Swift.String, at package: Swift.String, by git: Swift.String = "git", saying say: (Swift.String) -> Swift.Void) -> Swift.String {
-        guard !commit.isEmpty else { return "" }
+    static func files(of commit: Git.Object.ID?, at package: Swift.String, by git: Swift.String = "git", saying say: (Swift.String) -> Swift.Void) -> Swift.String {
+        guard let commit else { return "" }
         do throws(Process.Error) {
             let read = try Process.Spawn.run(
                 .init(
                     executable: git,
-                    arguments: ["-c", "safe.directory=*", "-C", package, "ls-tree", "-r", commit, "--", "Sources", "Package.swift"],
+                    arguments: ["-c", "safe.directory=*", "-C", package, "ls-tree", "-r", commit.description, "--", "Sources", "Package.swift"],
                     stdin: .null,
                     stdout: .pipe,
                     stderr: .null
@@ -116,7 +117,7 @@ extension Writer {
         extension Fleet.Identity {
             /// What this binary was built from; a part is empty when the build could not read it.
             static let built = Fleet.Identity(
-                commit: "\(commit)",
+                commit: "\(commit?.description ?? "")",
                 listing: \(Swift.String(reflecting: listing)),
                 resolved: \(Swift.String(reflecting: resolved)),
                 engine: "\(engine)"

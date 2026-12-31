@@ -1218,6 +1218,7 @@ let package = Package(
             dependencies: [
                 .product(name: "Byte", package: "byte"),
                 .product(name: "File System", package: "file-system"),
+                .product(name: "Git", package: "git"),
                 .product(name: "Process", package: "process"),
                 .product(name: "Process Current", package: "process"),
             ]
@@ -1226,6 +1227,7 @@ let package = Package(
             name: "Fleet Commit Writer Tests",
             dependencies: [
                 .target(name: "Fleet Commit Writer"),
+                .product(name: "Git", package: "git"),
                 .product(name: "File System", package: "file-system"),
             ]
         ),

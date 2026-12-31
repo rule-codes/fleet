@@ -17,7 +17,7 @@
             let folder = Self.directory(of: into)
             try Fleet.Application.Compose.make(folder)
             try Fleet.Application.Compose.write(list.text, at: "\(folder)/\(Fleet.Application.Sweep.Listing.file)")
-            let held = Swift.Set(list.repositories.map(\.repository))
+            let held = Swift.Set(list.repositories.map(\.repository.name))
             let unknown = Fleet.Application.Sweep.Part.names([only ?? ""]).filter { !held.contains($0) }
             guard unknown.isEmpty else { throw .configuration("--only names \(unknown.joined(separator: ", ")), which the list does not hold") }
             for file in await Self.results(of: repository) {
@@ -35,7 +35,7 @@
         }
 
         static func entries(of list: Fleet::Fleet.Sweep.List) -> [Entry] {
-            list.repositories.map { .init(name: $0.repository, owner: $0.owner, sha: $0.sha.description) }
+            list.repositories.map { .init(name: $0.repository.name, owner: $0.repository.owner, sha: $0.sha.description) }
         }
 
         func tools() async throws(Fleet::Fleet.Error) -> [Entry] {

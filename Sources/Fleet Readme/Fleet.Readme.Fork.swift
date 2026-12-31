@@ -1,5 +1,7 @@
 #if Command
     package import JSON
+    package import Package
+    package import Version
     import Product_Macro
     package import Fleet
 
@@ -9,10 +11,10 @@
             package let repository: Fleet.Repository.Slug
             package let original: Original
             @Default(nil)
-            package let version: Swift.String?
+            package let version: Version.Semantic?
             package let documents: [Document]
             @Default(nil)
-            package let product: Swift.String?
+            package let product: Package.Product.Name?
         }
     }
 

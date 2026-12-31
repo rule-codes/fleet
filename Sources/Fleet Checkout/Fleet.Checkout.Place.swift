@@ -8,10 +8,8 @@ extension Fleet.Checkout {
 }
 
 extension Fleet.Checkout.Place {
-    // swift-linter:disable:next raw concept
-    // REASON: a path as stated on the command line or written by a session, read by its components; it may be empty or name no file in a repository
-    public init(_ path: Swift.String) {
-        let parts = path.split(separator: "/")
+    public init(_ path: Fleet.Word) {
+        let parts = path.text.split(separator: "/")
         let name = parts.last ?? ""
         let held = parts.drop { !Self.holds($0) }
         guard let holder = held.first else {

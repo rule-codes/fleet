@@ -12,7 +12,7 @@ import Testing
         ] as [(Swift.String, Swift.String?, Fleet.Source.Kind?)]
     )
     func `a path gives the target it lies in and the kind of its file`(path: Swift.String, target: Swift.String?, kind: Fleet.Source.Kind?) {
-        let place = Fleet.Checkout.Place(path)
+        let place = Fleet.Checkout.Place(.init(path))
         #expect(place.target == target)
         #expect(place.kind == kind)
     }

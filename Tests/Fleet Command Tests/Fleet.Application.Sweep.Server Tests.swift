@@ -38,7 +38,7 @@
                 static let swift = """
                     case "$*" in
                       --version) echo 'Swift version 6.4.4';;
-                      "package compute-checksum"*) cat "$TMPDIR/checksum" 2> /dev/null || echo c;;
+                      "package compute-checksum"*) cat "$TMPDIR/checksum" 2> /dev/null || echo cacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacaca;;
                       "sdk install"*) for last; do :; done; mkdir -p "$last/static.artifactbundle";;
                       "package resolve"*) mkdir -p .build/checkouts/json; echo resolved;;
                       "package edit"*) mkdir -p Packages/path;;
@@ -46,7 +46,9 @@
                     esac
                     """
 
-                static let options = ["--product", "host", "--sdk", "static", "--bundle", "https://b", "--checksum", "c", "--triple", "musl"]
+                static let options = [
+                    "--product", "host", "--sdk", "static", "--bundle", "https://b", "--checksum", "cacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacaca", "--triple", "musl",
+                ]
 
                 static func stage() async throws -> (stage: Fleet.Application.Stage, head: Swift.String) {
                     let stage = try Fleet.Application.Stage()

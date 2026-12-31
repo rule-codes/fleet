@@ -50,7 +50,7 @@
 
         package var repositories: [Entry] { entries.filter { $0.role != .package } }
 
-        package var rows: [Swift.String] { entries.filter { $0.role == .row }.map(\.repository) }
+        package var rows: [Swift.String] { entries.filter { $0.role == .row }.map(\.repository.name) }
 
         package var versions: [Swift.String: Swift.String] {
             entries.filter { $0.role == .package }.reduce(into: [:]) { $0[$1.key] = $1.sha.description }
@@ -66,7 +66,7 @@
         package var resolved: Swift.String {
             let pins = entries.filter { $0.role == .package }.map { entry in
                 JSON.object([
-                    ("identity", .string(entry.repository.lowercased())),
+                    ("identity", .string(entry.repository.name.lowercased())),
                     ("kind", .string("remoteSourceControl")),
                     ("location", .string("https://github.com/\(entry.name)")),
                     ("state", .object([("revision", .string(entry.sha.description))] + (entry.version.map { [("version", .string($0.description))] } ?? []))),
@@ -80,7 +80,7 @@
         }
 
         package func departure(name: Swift.String, sha: Git.Object.ID?, outside: Swift.String) -> Swift.String? {
-            guard let entry = repositories.first(where: { $0.repository == name }) else { return "the list does not hold \(name)" }
+            guard let entry = repositories.first(where: { $0.repository.name == name }) else { return "the list does not hold \(name)" }
             if let sha, sha != entry.sha {
                 return "\(name) was measured at \(sha.description.prefix(7)), not at the list's \(entry.sha.description.prefix(7))"
             }
@@ -129,16 +129,16 @@
             let changes = try changes(to: after)
             let dependents = repositories.filter { $0.role == .row }.map { row in
                 func result(_ results: [Swift.String: [Sweep::Sweep.Result]], on platform: Swift.String) -> Sweep::Sweep.Result? {
-                    results[platform]?.last { $0.name == row.repository && $0.owner == row.owner }
+                    results[platform]?.last { $0.name == row.repository.name && $0.owner == row.repository.owner }
                 }
                 return Sweep::Sweep.Comparison.Dependent(
-                    name: row.repository,
-                    owner: row.owner,
+                    name: row.repository.name,
+                    owner: row.repository.owner,
                     measured: platforms.map { .init(platform: $0, before: result(results, on: $0), after: result(later, on: $0)) }
                 )
             }
             return changes.map {
-                .init(name: $0.before.repository, owner: $0.before.owner, before: $0.before.sha, after: $0.after.sha, dependents: dependents)
+                .init(name: $0.before.repository.name, owner: $0.before.repository.owner, before: $0.before.sha, after: $0.after.sha, dependents: dependents)
             }
         }
     }

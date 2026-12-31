@@ -369,7 +369,7 @@
             try Fleet.Application.Compose.make(root)
             let log = "\(logs)/released.log"
             var swift = "swift"
-            let sdk = Fleet::Fleet.SDK(url: Fleet::Fleet.Shader.download, checksum: Fleet::Fleet.Shader.checksum, archive: "\(root)/sdk.tar.gz")
+            let sdk = Fleet::Fleet.Shader.SDK(url: Fleet::Fleet.Shader.download, checksum: Fleet::Fleet.Shader.checksum, archive: "\(root)/sdk.tar.gz")
             var steps = [sdk.download]
             if !Fleet.Application.Sweep.Released.runs(measuring?.compiler ?? "") {
                 swift = "\(root)/usr/bin/swift"

@@ -1,6 +1,7 @@
 #if Command
     import Product_Macro
     package import Fleet
+    package import Git
     import SwiftParser
     import SwiftSyntax
     internal import Package
@@ -90,8 +91,8 @@
 
         package var libraries: [Swift.String] { products.filter { $0.kind == "library" }.map(\.name) }
 
-        package func counted(_ folder: Swift.String, files: [Swift.String]) -> Swift.String? {
-            guard let name = targets[folder], !libraries.contains(name) else { return nil }
+        package func counted(_ folder: Git.Path, files: [Swift.String]) -> Swift.String? {
+            guard let name = targets[folder.description], !libraries.contains(name) else { return nil }
             guard files.count(where: { $0.contains("/Generated/") }) * 2 > files.count else { return nil }
             return Package::Package.Module(of: name).name
         }

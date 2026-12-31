@@ -57,8 +57,8 @@
             @Test func `the folder above that holds a name is found, and none above the top`() throws {
                 let scratch = try Scratch()
                 let file = scratch.package + "/Sources/Shop SQL/Order.swift"
-                #expect(Fleet.Shell.ancestor(of: file, holding: "Package.swift") == scratch.package)
-                #expect(Fleet.Shell.ancestor(of: file, holding: "no such name") == nil)
+                #expect(Fleet.Shell.ancestor(of: .init(file), holding: "Package.swift") == .init(scratch.package))
+                #expect(Fleet.Shell.ancestor(of: .init(file), holding: "no such name") == nil)
                 #expect(Fleet.Shell.ancestor(of: "Sources/A.swift", holding: "Package.swift") == nil)
             }
 

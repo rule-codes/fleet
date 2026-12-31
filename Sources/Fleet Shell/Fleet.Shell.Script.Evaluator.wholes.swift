@@ -67,7 +67,7 @@
             let sources = value(parts[0])?.texts ?? []
             for path in target.texts {
                 let isFolder = path.hasSuffix("/") || Fleet.Shell.Disk.isFolder(File.Path(checking: Fleet.Shell.Script.Value.path(script.folder.description, path)))
-                result.paths += isFolder ? sources.map { Fleet.Shell.Script.Value.path(path, Fleet.Shell.name(of: $0)) } : [path]
+                result.paths += isFolder ? sources.map { Fleet.Shell.Script.Value.path(path, Fleet.Shell.name(of: .init($0)).text) } : [path]
             }
         }
 

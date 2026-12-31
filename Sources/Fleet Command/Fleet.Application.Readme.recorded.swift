@@ -3,6 +3,8 @@
     import JSON
     import Fleet
     import Fleet_Readme
+    import Package
+    import Version
 
     extension Fleet.Application.Readme {
         func fork(_ slug: Fleet::Fleet.Repository.Slug) async throws(Fleet::Fleet.Error) -> Swift.Int32 {
@@ -23,12 +25,17 @@
                 let path = try Fleet.Application.Compose.path(name)
                 if File(path).stat.isFile { documents.append(.init(name: name, text: try Fleet.Application.Rename.text(at: path))) }
             }
+            let matches = row?.matches
+            let version = matches.flatMap(Version.Semantic.init(release:))
+            guard matches == nil || version != nil else {
+                throw .configuration("the inventory says \(slug) matches \(matches ?? ""), which is no semantic version")
+            }
             let fork = Fleet::Fleet.Readme.Fork(
                 repository: slug,
                 original: try .init(json: record, stated: stated, fork: slug),
-                version: row?.matches,
+                version: version,
                 documents: documents,
-                product: manifest.libraries.first
+                product: manifest.libraries.first.map { .init(_unchecked: $0) }
             )
             let path = try Fleet.Application.Compose.path("README.md")
             let existing = File(path).stat.isFile ? try Fleet.Application.Rename.text(at: path) : nil

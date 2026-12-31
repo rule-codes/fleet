@@ -1,5 +1,7 @@
 #if Command
     package import Command
+    import IETF_RFC_3986
+    import NIST_FIPS_180
     import Console
     import File_System
     import Process
@@ -7,6 +9,7 @@
     import Product_Macro
     package import Fleet
     import Fleet_Composition
+    import Fleet_Shader
 
     extension Fleet.Application.Sweep {
         // UNFROZEN: the command will gain options.
@@ -105,7 +108,11 @@
             try await Self.need(["git", "clone", "--depth", "1", "https://github.com/\(repository)", server], &log)
             try await Self.need(["swift", "--version"], &log)
             if !File(try Fleet.Application.Compose.path("\(keep)/sdks/\(sdk).artifactbundle")).stat.isDirectory {
-                let archive = Fleet::Fleet.SDK(url: bundle, checksum: checksum, archive: "\(work)/sdk.tar.gz")
+                guard let digest = NIST.FIPS.`180`.Digest(hex: checksum) else { throw .configuration("--checksum \(checksum) is no digest") }
+                let url = try Fleet::Fleet.Error.naming("--bundle \(bundle) is no URI", as: Fleet::Fleet.Error.configuration) { () throws(IETF.RFC.`3986`.Error) in
+                    try IETF.RFC.`3986`.URI(bundle)
+                }
+                let archive = Fleet::Fleet.Shader.SDK(url: url, checksum: digest, archive: "\(work)/sdk.tar.gz")
                 try await Self.need(archive.download, &log)
                 let before = log.text.count
                 try await Self.need(["swift"] + archive.measurement, &log)

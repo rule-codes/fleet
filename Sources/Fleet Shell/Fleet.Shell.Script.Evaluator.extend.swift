@@ -44,7 +44,7 @@
 
         private func property(_ name: Swift.String, of value: Fleet.Shell.Script.Value) -> Fleet.Shell.Script.Value? {
             switch name {
-            case "parent", "dirname": value.mapped(Fleet.Shell.folder)
+            case "parent", "dirname": value.mapped(parent)
             case "to_s", "to_path": value
             default: nil
             }
@@ -72,7 +72,7 @@
                 return parts.isEmpty ? .init(script.folder.description) : first.flatMap { joined($0, parts.dropFirst()) }
 
             case "os.path.expanduser", "File.expand_path": return first?.mapped(expanded)
-            case "os.path.dirname", "path.dirname", "File.dirname": return first?.mapped(Fleet.Shell.folder)
+            case "os.path.dirname", "path.dirname", "File.dirname": return first?.mapped(parent)
             case "sorted", "list", "set", "tuple", "Array.from": return first
             case "os.getcwd", "Path.cwd", "pathlib.Path.cwd", "process.cwd", "Dir.pwd": return .init(script.folder.description)
             case "Path.home", "pathlib.Path.home", "os.homedir", "Dir.home": return .init(script.home)
@@ -92,10 +92,10 @@
             return value
         }
 
-        // swift-linter:disable:next raw concept
-        // REASON: a string the script holds, which may be empty or no path
-        private func expanded(_ path: Swift.String) -> Swift.String {
-            path == "~" || path.hasPrefix("~/") ? script.home + path.dropFirst() : path
+        private func expanded(_ text: Swift.String) -> Swift.String {
+            text == "~" || text.hasPrefix("~/") ? script.home + text.dropFirst() : text
         }
+
+        private func parent(_ text: Swift.String) -> Swift.String { Fleet.Shell.folder(of: .init(text)).text }
     }
 #endif

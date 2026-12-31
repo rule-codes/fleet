@@ -51,7 +51,7 @@
         @Test func `a list says which repositories are tested, whose they are and which versions it holds`() throws {
             let list = try Self.list()
             #expect(list.rows == ["app", "unrelated"])
-            #expect(list.repositories.map { "\($0.owner)/\($0.repository)" } == ["rule-codes/app", "rule-forks/base", "rule-codes/unrelated"])
+            #expect(list.repositories.map(\.repository.description) == ["rule-codes/app", "rule-forks/base", "rule-codes/unrelated"])
             #expect(list.versions == ["swiftlang/swift-syntax": Self.commit("5")])
             let pin = try JSON.parse(list.resolved)["pins"][0]
             #expect(Swift.String(pin["identity"]) == "swift-syntax")

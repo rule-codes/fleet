@@ -16,7 +16,7 @@
             let name = Fleet::Fleet.Shader.sdk
             let installed = try run("\(toolchain)/swift", ["sdk", "list"], as: "list the Swift SDKs")
             guard !installed.split(separator: "\n").contains(where: { $0 == name }) else { return }
-            let sdk = Fleet::Fleet.SDK(url: Fleet::Fleet.Shader.download, checksum: Fleet::Fleet.Shader.checksum, archive: "\(root)/.build/sdk.tar.gz")
+            let sdk = Fleet::Fleet.Shader.SDK(url: Fleet::Fleet.Shader.download, checksum: Fleet::Fleet.Shader.checksum, archive: "\(root)/.build/sdk.tar.gz")
             try run("curl", Swift.Array(sdk.download.dropFirst()), as: "download \(name)")
             let measured = try run("\(toolchain)/swift", sdk.measurement, as: "measure \(sdk.archive)")
             if let refusal = sdk.refusal(of: measured) { throw .process("cannot install \(name): \(refusal)") }

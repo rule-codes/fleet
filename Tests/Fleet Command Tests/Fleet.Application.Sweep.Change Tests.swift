@@ -20,7 +20,7 @@
             let entries = try await Listings.list(in: work).entries
             let after = try await Listings.move("leaf", in: work)
             let second = if let also { try await Listings.move(also, in: work).description } else { "" }
-            let heads = entries.map { Fleet.Application.Sweep.Heads.Entry(name: $0.repository, owner: $0.owner, sha: $0.sha.description) }
+            let heads = entries.map { Fleet.Application.Sweep.Heads.Entry(name: $0.repository.name, owner: $0.repository.owner, sha: $0.sha.description) }
             try Fleet.Application.Compose.make("\(work)/work")
             try Fleet.Application.Compose.write(Fleet.Application.Sweep.Heads.text(heads), at: "\(work)/work/heads.json")
             let read = try Fleet.Application.Sweep.heads("\(work)/work/heads.json")

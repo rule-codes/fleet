@@ -64,8 +64,8 @@ import Testing
         #expect(written.code == 0)
         #expect(written.said.isEmpty)
         let text = try #require(folder.text("built.swift"))
-        #expect(text.hasPrefix("import Fleet\n\nextension Fleet.Identity {\n"))
-        #expect(text.contains("        commit: \"\(own)\",\n"))
+        #expect(text.hasPrefix("import Fleet\nimport Git\n\nextension Fleet.Identity {\n"))
+        #expect(text.contains("        commit: Git.Object.ID(rawValue: \"\(own)\"),\n"))
         #expect(text.contains("\\tSources/A.swift\\n") && text.contains("\\tPackage.swift\\n"))
         #expect(!text.contains("README.md"))
         #expect(text.contains("        resolved: \"{\\\"pins\\\":[]}\",\n"))
@@ -102,7 +102,7 @@ import Testing
         #expect(Swift.String(decoding: try #require(refused).standardOutputContent, as: Swift.UTF8.self) == Writer.usage + "\n")
         let folder = try Folder()
         await #expect(processExitsWith: .success) { [path = folder.path as Swift.String] in Writer.main(["", path, "\(path)/built.swift"]) }
-        #expect(folder.text("built.swift")?.contains("commit: \"\"") == true)
+        #expect(folder.text("built.swift")?.contains("commit: nil") == true)
         let failed = await #expect(processExitsWith: .exitCode(1), observing: [\.standardOutputContent]) { [path = folder.path as Swift.String] in
             Writer.main(["", path, "\(path)/none/built.swift"])
         }

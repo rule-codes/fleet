@@ -52,7 +52,10 @@
                     <work>/hiddenbuild rule codes hidden --json and, on the same build, rule codes hops --json, with one line for each \
                     repository to <work>/hidden-<shard>.jsonl and to <work>/hops-<shard>.jsonl, from hidden.json. Without --hidden, each repository's allocation count and unused report may take an \
                     equal share of the time then left, among those not yet counted; one that its share stops is counted again after the others, with shares of \
-                    what they left. A repository it reaches after --deadline seconds from its start is \
+                    what they left. The allocation count runs in parts of four targets (--parts), kept in <work>/parts/<name> while its \
+                    count is stopped by its time, so that a later run that has that folder goes on with what is left; a count that \
+                    ends removes it, so that the next count is made against the newest dependencies. <work>/parts-names-<shard>.txt \
+                    names the repositories of the shard, and no other folder stays in <work>/parts. A repository it reaches after --deadline seconds from its start is \
                     not run: each of its lines is notrun. The exit status is 0 when the lines are written, 2 when the work \
                     directory could not be read.
                     """
@@ -176,6 +179,13 @@
                     .validate,
                     [Fleet.Application.Compose.platformName] + Fleet::Fleet.Sweep.Checks.stated(in: inventory?["\(head.owner)/\(name)"])
                 )
+            }
+            let counts = "\(work)/parts"
+            if listed == nil {
+                for folder in try Fleet.Application.Allocations.folders(of: counts) where !names.contains(Fleet.Application.Allocations.basename(folder)) {
+                    Fleet.Application.Sweep.remove(folder)
+                }
+                try Fleet.Application.Compose.write(names.map { $0 + "\n" }.joined(), at: "\(work)/parts-names-\(shard).txt")
             }
             func measured(_ name: Swift.String, _ check: Swift.String) -> Sweep::Sweep.Measurement? {
                 measuring.measurement(of: name, check: check, roots: ["\(build)/allocations"], checkouts: "\(build)/allocations/.build/checkouts")
@@ -304,7 +314,7 @@
                         let ran = try await step(
                             [rule, "codes", "allocations", "--count", "--json", "--build", build, "--baselines", "\(kept)/baselines\(listed.map { "-\($0.listing.list.digest.hex)" } ?? "")"]
                                 + (inventory ? ["--inventory", "\(kept)/inventory.json"] : [])
-                                + (head.owner == Fleet.Application.Allocations.forks ? ["--parts", "4"] : []),
+                                + ["--parts", "4"] + (listed == nil ? ["--keep", "\(counts)/\(name)"] : []),
                             root,
                             share
                         )
@@ -350,11 +360,17 @@
                             cut.append(name)
                             continue
                         }
+                    }
+                    if late {
                         try uncounted(name, head, Self.cut)
                         print("\(name): \(Self.cut)")
                         Fleet.Application.Sweep.remove(root)
                         continue
                     }
+                    let kept =
+                        named.late
+                        ? Fleet::Fleet.Sweep.Unused.notrun(name: name, sha: commit, detail: Self.cut)
+                        : named.line
                     var counted =
                         offplatform ?? Fleet::Fleet.Sweep.Checks.allocations(name: name, owner: head.owner, sha: commit, status: count.code, output: count.out, error: count.err)
                     if offplatform == nil, head.isUnreadable {
@@ -365,13 +381,14 @@
                     counted.measurement = measured(name, allocationsCheck)
                     try listed?.keep(try counted.written(), as: "allocations", of: name, owner: head.owner, check: allocationsCheck)
                     allocations += try counted.written().serialize() + "\n"
-                    unused += named.line.owned(by: head.owner).serialize() + "\n"
+                    unused += kept.owned(by: head.owner).serialize() + "\n"
                     try Fleet.Application.Compose.write(allocations, at: allocationsFile)
                     try Fleet.Application.Compose.write(unused, at: unusedFile)
                     let seconds = (Swift.ContinuousClock.now - t0).components.seconds
                     print(
-                        "\(name): allocations \(counted.check.state) (\(counted.check.detail)), validate \(states[name].map { "\($0.state)" } ?? "notrun"), unused \(Swift.String(named.line["state"])) (\(Swift.String(named.line["detail"]))), \(seconds) s"
+                        "\(name): allocations \(counted.check.state) (\(counted.check.detail)), validate \(states[name].map { "\($0.state)" } ?? "notrun"), unused \(Swift.String(kept["state"])) (\(Swift.String(kept["detail"]))), \(seconds) s"
                     )
+                    if listed == nil { Fleet.Application.Sweep.remove("\(counts)/\(name)") }
                     Fleet.Application.Sweep.remove(root)
                 }
                 due = cut

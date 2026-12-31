@@ -112,7 +112,7 @@
                 #expect(
                     fleet.asked == [
                         ["rule", "codes", "ci", "--", "package", "validate", "--repository", "rule-codes/core", "--root", root, root],
-                        ["rule", "codes", "allocations", "--count", "--json", "--build", "WORK/checkbuild", "--baselines", "WORK/baselines", root],
+                        ["rule", "codes", "allocations", "--count", "--json", "--build", "WORK/checkbuild", "--baselines", "WORK/baselines", "--parts", "4", "--keep", "WORK/parts/core", root],
                         ["rule", "codes", "unused", "--json", "--fleet", "WORK/userfleet", "--build", "WORK/checkbuild", root],
                         [
                             "WORK/census", "report", "--kind", "unused", "--repository", "rule-codes/core", "--run", "runs/1", "--platform", "linux",
@@ -164,14 +164,31 @@
             }
 
             @Test(.timeLimit(.minutes(5)), arguments: ["allocations", "unused", "report"])
-            func `a count that the shard's time stops leaves no count of the repository measured, and keeps validate`(_ stopped: Swift.String) async throws {
+            func `an allocation count that the shard's time stops is notrun, and a finished one stays when a later step is stopped`(_ stopped: Swift.String) async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
                 fleet.answers[stopped] = (124, "", "", true)
                 let lines = try await fleet.check(census: true)
-                #expect(["allocations", "unused"].map { Repositories.said(lines[$0]) } == Swift.Array(repeating: "notrun: \(Checks.cut)", count: 2))
+                let allocations = Repositories.said(lines["allocations"])
+                #expect(stopped == "allocations" ? allocations == "notrun: \(Checks.cut)" : allocations.hasPrefix("green: "))
+                #expect(Repositories.said(lines["unused"]) == "notrun: \(Checks.cut)")
                 #expect(Repositories.said(lines["validate"]) == "green: valid")
                 #expect(!fleet.holds("checkfleet/core"))
+            }
+
+            @Test(.timeLimit(.minutes(5)), arguments: [true, false])
+            func `the parts of a count are kept while the shard's time stops it, and removed when it ends`(stopped: Swift.Bool) async throws {
+                var fleet = try await Repositories()
+                defer { fleet.remove() }
+                try Fleet.Application.Compose.make("\(fleet.work)/parts/core")
+                try Fleet.Application.Compose.make("\(fleet.work)/parts/elsewhere")
+                try fleet.write("{}", at: "parts/core/Core.json")
+                try fleet.write("{}", at: "parts/elsewhere/Other.json")
+                if stopped { fleet.answers["allocations"] = (124, "", "", true) }
+                _ = try await fleet.check()
+                #expect(fleet.holds("parts/core/Core.json") == stopped)
+                #expect(!fleet.holds("parts/elsewhere"))
+                #expect(try fleet.text("parts-names-2.txt") == "core\n")
             }
 
             @Test(.timeLimit(.minutes(5)))

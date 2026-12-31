@@ -28,6 +28,7 @@
             package var limit: Limit = 30
             package var inventory: Swift.String = ""
             package var baselines: Swift.String = ""
+            package var keep: Swift.String = ""
             package var targets: Swift.String = ""
             package var parts: Swift.UInt16 = 0
             package var jobs: Swift.UInt16 = 0
@@ -126,7 +127,7 @@
                     status is 2. Only a package whose every target was counted at the same commit is green. Nothing is kept of a \
                     checkout with uncommitted changes. Each run takes the newest dependencies; to go on at those of the run before, \
                     copy <build>/allocations/Package.resolved to .swiftpm/configuration/versions.json first. In a fork each target is kept with its original's counts, and with --baselines the parts are kept \
-                    under that folder, so that a run elsewhere goes on with what is left.
+                    under that folder, so that a run elsewhere goes on with what is left. --keep names the folder the parts are kept in instead.
 
                     In a fork (rule.codes' inventory, --inventory, or a checkout of rule-forks) each call is judged \
                     against the same call of the untouched original at the baseline the inventory states, not against \
@@ -221,6 +222,12 @@
                     name: .long(.literal("inventory")),
                     placeholder: "path",
                     help: .init(abstract: Fleet.Inventory.help)
+                )
+                Command::Command.Option(
+                    \.keep,
+                    name: .long(.literal("keep")),
+                    placeholder: "directory",
+                    help: .init(abstract: "With --count and --parts or --targets, keep the counted parts in this directory.")
                 )
                 Command::Command.Option(
                     \.baselines,

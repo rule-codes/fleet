@@ -12,7 +12,8 @@
             let chosen = try chosen(among: countings)
             if let failed = try await prepared(&countings, source: &source, scratch: scratch) { return ([], failed) }
             let revision = try await Self.revision(of: source, scratch: scratch)
-            let folder = baselines.isEmpty ? "\(build)/\(Self.kept)" : "\(baselines)/\(Self.kept)/\(source.identity)"
+            let usual = baselines.isEmpty ? "\(build)/\(Self.kept)" : "\(baselines)/\(Self.kept)/\(source.identity)"
+            let folder = keep.isEmpty ? usual : keep
             let isKept = revision != nil && revision?.uncommitted != true
             if !isKept { Self.step("no part is kept or taken from an earlier run: this checkout has uncommitted changes, or its commit cannot be read") }
             var keys: [Swift.String] = []

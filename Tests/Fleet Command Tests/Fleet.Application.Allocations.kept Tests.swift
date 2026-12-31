@@ -74,6 +74,18 @@
         }
 
         @Test
+        func `the parts are kept in the folder named to keep them, and taken from there`() async throws {
+            let scene = try await Self.scene()
+            defer { scene.remove() }
+            let stated = Fleet.Application.Allocations.Stated(keep: "\(scene.root)/elsewhere", parts: 1)
+            let lines = try await Counted.run(stated, in: scene, exits: 1).lines
+            #expect(Fleet.CI.Command.text(atPath: "\(scene.root)/elsewhere/Low.json") != nil)
+            let builds = Self.builds(scene)
+            #expect(try await Counted.run(stated, in: scene, exits: 1).lines == lines)
+            #expect(Self.builds(scene) == builds)
+        }
+
+        @Test
         func `the parts of a fork give the lines and the verdict of one whole count, and keep the original's counts`() async throws {
             let scene = try await Self.scene()
             defer { scene.remove() }

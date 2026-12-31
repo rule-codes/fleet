@@ -77,7 +77,7 @@
         func `the parts of a fork give the lines and the verdict of one whole count, and keep the original's counts`() async throws {
             let scene = try await Self.scene()
             defer { scene.remove() }
-            _ = try await Counted.original(of: scene) { #", "baseline": "\($0)""# }
+            _ = try await Counted.original(of: scene) { #", "baseline": "\#($0)""# }
             let inventory = "\(scene.root)/inventory.json"
             let whole = try await Counted.run(.init(inventory: inventory, baselines: "\(scene.root)/whole"), in: scene, exits: 1).lines
             #expect(whole.last?.contains("a fork: ") == true, "\(whole)")

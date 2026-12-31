@@ -112,6 +112,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/ietf-rfc-4648", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9923", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-9945", branch: "main", traits: ["ShellCommandLanguage"]),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-3986", branch: "main"),
         .package(url: "https://github.com/rule-codes/nist-fips-180", branch: "main"),
         .package(url: "https://github.com/rule-codes/dwarf", branch: "main"),
         .package(url: "https://github.com/rule-codes/ecma-48", branch: "main"),
@@ -250,6 +251,7 @@ let package = Package(
         .target(
             name: "Fleet",
             dependencies: [
+                .product(name: "Git", package: "git"),
                 .product(name: "Product Macro", package: "product"),
                 .product(name: "Cardinal", package: "cardinal"),
                 .product(name: "JSON", package: "json"),
@@ -690,12 +692,17 @@ let package = Package(
         .target(
             name: "Fleet Shader",
             dependencies: [
-                .target(name: "Fleet")
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Command"])),
+                .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
+                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
+                .target(name: "Fleet"),
             ]
         ),
         .testTarget(
             name: "Fleet Shader Tests",
             dependencies: [
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Command"])),
+                .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Shader"),
             ]
@@ -1094,6 +1101,7 @@ let package = Package(
         .target(
             name: "Fleet Command",
             dependencies: [
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift Safety", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift Conformance", package: "source", condition: .when(traits: ["Command"])),
@@ -1238,6 +1246,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Command Tests",
             dependencies: [
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift Safety", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift Conformance", package: "source", condition: .when(traits: ["Command"])),

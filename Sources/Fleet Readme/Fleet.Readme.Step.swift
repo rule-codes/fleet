@@ -1,5 +1,6 @@
 #if Command
     package import Fleet
+    import Version
 
     extension Fleet.Readme {
         package struct Step: Sendable, Hashable {
@@ -63,18 +64,18 @@
         }
 
         package static func project(taking steps: [Self]) -> Swift.String {
-            var newest: [Swift.String: Swift.String] = [:]
+            var newest: [Swift.String: Version.Tools] = [:]
             var order: [Swift.String] = []
             for platform in steps.flatMap(\.platforms) {
                 let parts = platform.split(separator: " ").map(Swift.String.init)
                 guard parts.count == 2, let name = parts.first, let written = parts.last else { continue }
-                let version = written.contains(".") ? written : "\(written).0"
+                guard let version = Version.Tools(parsing: written.contains(".") ? written : "\(written).0") else { continue }
                 guard let held = newest[name] else {
                     order.append(name)
                     newest[name] = version
                     continue
                 }
-                if Self.numbers(held).lexicographicallyPrecedes(Self.numbers(version)) { newest[name] = version }
+                if held < version { newest[name] = version }
             }
             let named = order.compactMap { name in newest[name].map { ".\(name)(\"\($0)\")" } }.joined(separator: ", ")
             let platforms = named.isEmpty ? "" : "\n    platforms: [\(named)],"
@@ -99,8 +100,6 @@
 
                 """
         }
-
-        private static func numbers(_ version: Swift.String) -> [Swift.Int] { version.split(separator: ".").compactMap { Swift.Int($0) } }
 
         private static func codes(in line: Swift.Substring) -> [Swift.String] {
             line.split(separator: "`", omittingEmptySubsequences: false).enumerated().compactMap { index, part in

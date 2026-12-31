@@ -72,7 +72,7 @@
         }
 
         private init(targets: [Swift.String], kinds: [Fleet::Fleet.Source.Kind], paths: [Swift.String], from source: Swift.String) {
-            let read = paths.map(Fleet::Fleet.Checkout.Place.init)
+            let read = paths.map { Fleet::Fleet.Checkout.Place(.init($0)) }
             let targets = Swift.Set(targets + read.compactMap(\.target)).sorted()
             let known = Swift.Set(kinds + read.compactMap(\.kind))
             let kinds = Fleet::Fleet.Source.Kind.allCases.filter(known.contains)

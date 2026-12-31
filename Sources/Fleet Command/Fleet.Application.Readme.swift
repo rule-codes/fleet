@@ -266,7 +266,7 @@
             var counted: Swift.Set<Swift.String> = []
             for directory in manifest.sources {
                 let files = try Fleet.Application.Allocations.swiftFiles(under: directory)
-                if let module = manifest.counted(directory, files: files) { counted.insert(module) }
+                if let folder = Git::Git.Path(rawValue: directory), let module = manifest.counted(folder, files: files) { counted.insert(module) }
                 for file in files {
                     declarations.append(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)))
                 }

@@ -23,9 +23,9 @@
             deriving: Swift.Bool = true
         ) async throws(Fleet::Fleet.Error) {
             let pins = try list.repositories.map { entry throws(Fleet::Fleet.Error) in
-                guard entry.owner == Fleet.organization else { throw .configuration("\(entry.name) is not of \(Fleet.organization)") }
+                guard entry.repository.owner == Fleet.organization else { throw .configuration("\(entry.name) is not of \(Fleet.organization)") }
                 let role: Fleet.Application.Tag.Pin.Role = entry.role == .row ? .row : entry.role == .released ? .released : .outside
-                return Fleet.Application.Tag.Pin(name: entry.repository, sha: entry.sha.description, role: role, version: entry.version)
+                return Fleet.Application.Tag.Pin(name: entry.repository.name, sha: entry.sha.description, role: role, version: entry.version)
             }
             let rows = try pins.filter { $0.role == .row }.map { pin throws(Fleet::Fleet.Error) in
                 guard let version = pin.version else { throw .configuration("the list gives \(pin.name) no version") }

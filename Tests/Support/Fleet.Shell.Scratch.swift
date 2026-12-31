@@ -51,16 +51,19 @@
 
         public func make(_ path: Swift.String, _ text: Swift.String) throws {
             let file = root.path.description + "/" + path
-            try File.Directory(validating: Fleet.Shell.folder(of: file)).create.recursive()
+            try File.Directory(validating: Fleet.Shell.folder(of: .init(file)).text).create.recursive()
             try File(try File.Path(file)).write.atomic(text, options: .init(durability: .none))
         }
 
         public func writes(_ command: Swift.String, following: Fleet.Shell.Following = .files) -> [Swift.String] {
             let shell = Fleet.Shell(home: home, following: following)
             var seen: Swift.Set<Swift.String> = []
-            return shell.runs(command, in: shop).flatMap(shell.writes)
-                .filter { $0.manner != .removed && $0.path.hasSuffix(".swift") && seen.insert($0.path).inserted }
-                .map { $0.path.hasPrefix(package + "/") ? Swift.String($0.path.dropFirst(package.count + 1)) : $0.path }
+            let written = shell.runs(command, in: shop).flatMap(shell.writes).filter { $0.manner != .removed }.map(\.path.text)
+            let prefix = package + "/"
+            return
+                written
+                .filter { $0.hasSuffix(".swift") && seen.insert($0).inserted }
+                .map { $0.hasPrefix(prefix) ? Swift.String($0.dropFirst(prefix.count)) : $0 }
         }
     }
 #endif

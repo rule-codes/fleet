@@ -100,7 +100,7 @@
             )
             var refusals = Self.differences(between: list, and: try Fleet.Application.Release.list(at: measured))
             for entry in list.repositories where entry.role == .row {
-                refusals += readiness.missing(entry.repository, at: entry.sha.description).map { "\(entry.name): \($0)" }
+                refusals += readiness.missing(entry.repository.name, at: entry.sha.description).map { "\(entry.name): \($0)" }
             }
             guard refusals.isEmpty else { return Self.refused(refusals) }
             let derived = try await Fleet.Application.Release.Derived(list, in: root, site: site)
@@ -139,12 +139,12 @@
             var versions: [Swift.String: Version.Semantic] = [:]
             var pins: [Fleet.Application.Tag.Pin] = []
             for entry in list.repositories where entry.role == .row {
-                let name = "\(entry.owner)/\(entry.repository)".lowercased()
-                let listed = try await Fleet.Application.Release.Derived.git(["ls-remote", "\(site)/\(entry.owner)/\(entry.repository)", "refs/tags/*"])
+                let name = entry.repository.description.lowercased()
+                let listed = try await Fleet.Application.Release.Derived.git(["ls-remote", "\(site)/\(entry.repository)", "refs/tags/*"])
                 let tag = Fleet::Fleet.Sweep.Tag.latest(in: listed)
                 tags[name] = tag
                 versions[name] = entry.version
-                pins.append(.init(name: entry.repository, sha: entry.sha.description, version: entry.version, earlier: tag?.version))
+                pins.append(.init(name: entry.repository.name, sha: entry.sha.description, version: entry.version, earlier: tag?.version))
             }
             guard !tags.isEmpty else { return [] }
 

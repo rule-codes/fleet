@@ -1,5 +1,6 @@
 #if Command
     package import Fleet
+    import Version
 
     extension Fleet.Readme.Fork {
         package func render(offer: Fleet.Readme.Offer?, existing: Swift.String?) -> Swift.String {
@@ -103,7 +104,7 @@
 
     extension Fleet.Readme.Fork {
         private var swap: Swift.String? {
-            guard !original.isTransferred, let product, let from = version.flatMap(Self.whole) else { return nil }
+            guard !original.isTransferred, let product, let from = version, from.prerelease.isEmpty, from.build.isEmpty else { return nil }
             let (theirs, ours) = ("https://github.com/\(original.repository)", "https://github.com/\(repository)")
             let name =
                 original.repository.name.lowercased() == repository.name.lowercased()
@@ -136,10 +137,5 @@
                     .contains { line.hasPrefix($0) }
         }
 
-        private static func whole(_ version: Swift.String) -> Swift.String? {
-            let parts = version.split(separator: ".", omittingEmptySubsequences: false)
-            guard parts.count <= 3, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }) else { return nil }
-            return (parts + Swift.Array(repeating: "0", count: 3 - parts.count)).joined(separator: ".")
-        }
     }
 #endif

@@ -3,6 +3,7 @@
     import Fleet_Readme
     import JSON
     import Testing
+    import Version
 
     @Suite struct `Fleet.Readme.Fork Tests` {
         typealias Fork = Fleet.Readme.Fork
@@ -30,7 +31,7 @@
             .init(
                 repository: .init(owner: "rule-forks", name: name),
                 original: original,
-                version: version,
+                version: version.flatMap(Version.Semantic.init(release:)),
                 documents: files.map { .init(name: $0.name, text: $0.text) },
                 product: "Yams"
             )
@@ -124,7 +125,7 @@
                 written == """
                     # swift-log
 
-                    A fork of [apple/swift-log](https://github.com/apple/swift-log) 1.18: its API over rule.codes' packages. Not affiliated with apple.
+                    A fork of [apple/swift-log](https://github.com/apple/swift-log) 1.18.0: its API over rule.codes' packages. Not affiliated with apple.
 
                     The original is the work of apple, under the Apache 2.0 licence, and is available at the link above. Its code in this fork keeps that licence and its notice (`LICENSE-APACHE` and `NOTICE`). A part of it is under the MIT licence (`LICENSE-MIT`). rule.codes' own code is under the AGPL 3.0 only, so the package as a whole is under the AGPL 3.0 (`LICENSE`), or under the [commercial licence](https://rule.codes/licence), which is not on sale yet.
 

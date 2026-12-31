@@ -33,14 +33,14 @@
                 released.append(part)
             }
             for entry in list.entries where entry.role != .row {
-                let into = "\(root)/taken/\(entry.owner)"
-                try await Fleet.Application.Sweep.fetch(entry.repository, at: .init(sha: entry.sha.description, owner: entry.owner), into: into, site: site)
+                let into = "\(root)/taken/\(entry.repository.owner)"
+                try await Fleet.Application.Sweep.fetch(entry.repository.name, at: .init(sha: entry.sha.description, owner: entry.repository.owner), into: into, site: site)
                 let part = try Part(
-                    owner: entry.owner,
-                    name: entry.repository,
+                    owner: entry.repository.owner,
+                    name: entry.repository.name,
                     version: entry.version?.description ?? "",
                     sha: entry.sha.description,
-                    checkout: "\(into)/\(entry.repository)",
+                    checkout: "\(into)/\(entry.repository.name)",
                     isReleased: entry.role != .package
                 )
                 parts[part.key] = part

@@ -16,7 +16,7 @@
 
         public var tool: Swift.String {
             guard let first = command.words.first, first.isLiteral else { return "" }
-            return Fleet.Shell.name(of: first.text)
+            return Fleet.Shell.name(of: .init(first.text)).text
         }
 
         public var arguments: [Swift.String] { Swift.Array(words.dropFirst()) }

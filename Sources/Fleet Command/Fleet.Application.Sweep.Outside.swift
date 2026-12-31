@@ -71,8 +71,8 @@
             Fleet.Application.Sweep.remove(folder)
             let fleet = "\(folder)/fleet"
             let members = try await Fleet.Application.Tag.members(
-                list.repositories.map(\.repository),
-                at: list.repositories.map { .init(sha: $0.sha.description, owner: $0.owner) },
+                list.repositories.map(\.repository.name),
+                at: list.repositories.map { .init(sha: $0.sha.description, owner: $0.repository.owner) },
                 tested: Swift.Set(list.rows),
                 in: fleet,
                 site: site

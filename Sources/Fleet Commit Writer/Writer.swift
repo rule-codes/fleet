@@ -113,11 +113,12 @@ extension Writer {
     func source(listing: Swift.String, resolved: Swift.String) -> Swift.String {
         """
         import Fleet
+        import Git
 
         extension Fleet.Identity {
             /// What this binary was built from; a part is empty when the build could not read it.
             static let built = Fleet.Identity(
-                commit: "\(commit?.description ?? "")",
+                commit: \(commit.map { "Git.Object.ID(rawValue: \"\($0)\")" } ?? "nil"),
                 listing: \(Swift.String(reflecting: listing)),
                 resolved: \(Swift.String(reflecting: resolved)),
                 engine: "\(engine)"

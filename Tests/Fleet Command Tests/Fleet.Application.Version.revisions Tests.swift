@@ -1,7 +1,9 @@
 #if Command
+    import Fleet_Counted
+    import Source
+    import Source_Swift
     import File_System
     import Fleet
-    import Fleet_Counted
     import Fleet_Sweep
     import Git
     import Git_Client
@@ -101,7 +103,7 @@
                 let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
                 return (
                     path: Swift.String(file.dropFirst(root.count + 1)),
-                    imports: Fleet::Fleet.Counted.imports(in: text) + Fleet::Fleet.Counted.guarded(in: text)
+                    imports: Source::Source.Swift.imports(in: text) + Source::Source.Swift.guarded(in: text)
                 )
             }
             let keys =

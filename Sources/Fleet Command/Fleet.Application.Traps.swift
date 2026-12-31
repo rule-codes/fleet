@@ -1,4 +1,5 @@
 #if Command
+    internal import Source_Identity
     package import Command
     import Console
     import JSON

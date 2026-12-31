@@ -1,4 +1,6 @@
 #if Command
+    internal import Source
+    internal import Source_Swift
     import File_System
     import Git
     import Git_Client
@@ -53,7 +55,7 @@
                 var imported: Swift.Set<Swift.String> = []
                 for file in files {
                     let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
-                    imported.formUnion(Fleet::Fleet.Counted.written(in: text))
+                    imported.formUnion(Source::Source.Swift.written(in: text))
                 }
                 targets.append(
                     Target(

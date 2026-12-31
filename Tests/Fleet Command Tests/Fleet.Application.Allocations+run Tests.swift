@@ -1,5 +1,8 @@
 #if Command
     #if os(Linux)
+        import Fleet_Counted
+        import Source
+        import Source_Swift
         import Glibc
     #elseif os(Windows)
         import ucrt
@@ -9,7 +12,6 @@
     import Git
     import JSON
     import Fleet
-    import Fleet_Counted
     import Tagged
     import Testing
 
@@ -242,8 +244,8 @@
         func `a hand-written count of a call takes the place of the tool's own`() {
             var counting = Fleet.Application.Allocations.Counting(
                 library: .init(product: "Gate", target: "Gate", path: "Sources/Gate"),
-                declarations: Fleet.Counted.declarations(in: Self.contracts),
-                types: Fleet.Counted.types(in: Self.contracts),
+                declarations: Source::Source.Swift.declarations(in: Self.contracts),
+                types: Source::Source.Swift.types(in: Self.contracts),
                 written: [],
                 recorded: []
             )
@@ -283,7 +285,7 @@
             let uncounted = countings.flatMap(\.uncounted)
             let results = countings.flatMap(\.results).map(\.call)
             let failures = countings.flatMap(\.failures)
-            #expect(uncounted.contains { $0.declaration == "Gate.fall(_:)" && $0.reason == Fleet.Counted.Refusal.stopped }, "\(uncounted)")
+            #expect(uncounted.contains { $0.declaration == "Gate.fall(_:)" && $0.reason == Source::Source.Swift.Plan.Refusal.stopped }, "\(uncounted)")
             #expect(results.contains("Contract.init()") && results.contains("Contract.signed()"), "\(results)")
             #expect(failures.contains("the hand-written counted call \"Contract.signed() falls\" stopped the run"), "\(failures)")
             #expect(failures.contains("the hand-written counted call \"Gate.kept() waits before it is counted\" timed out"), "\(failures)")

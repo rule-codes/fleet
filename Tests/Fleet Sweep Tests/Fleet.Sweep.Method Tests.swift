@@ -14,7 +14,7 @@
             "Sources/Fleet Sweep/Fleet.Sweep.Proof.swift", "Sources/Rule Linter Rule Byte/Lint.Byte.swift",
             "Sources/Fleet Command/Fleet.Application.Secrets.swift", "Sources/Fleet Sweep/Fleet.Sweep.Method.revision.swift",
             "Sources/Fleet Command/Fleet.Application.Sweep.Reports.swift", "Sources/Fleet Readme/Fleet.Readme.swift",
-            "Sources/Fleet Command/Fleet.Application.Coverage.swift", "Sources/Fleet Conformance/Fleet.Conformance.Probe.swift",
+            "Sources/Fleet Command/Fleet.Application.Coverage.swift", "Sources/Fleet Command/Fleet.Application.Conformances.swift",
             "Sources/Fleet Laws/Fleet.Laws.swift", "Sources/Fleet Standard/Fleet.Standard.swift",
         ]
 

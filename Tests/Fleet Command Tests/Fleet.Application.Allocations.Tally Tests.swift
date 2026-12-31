@@ -1,4 +1,6 @@
 #if Command
+    import Source
+    import Source_Swift
     import Git
     import Fleet
     import Fleet_Counted
@@ -8,7 +10,7 @@
 
     @Suite struct `Fleet.Application.Allocations.Tally Tests` {
         typealias Tally = Fleet.Application.Allocations.Tally
-        typealias Refusal = Fleet::Fleet.Counted.Refusal
+        typealias Refusal = Source::Source.Swift.Plan.Refusal
 
         @Test
         func `each cause of a missing count is summed apart, and the tool's own by reason`() {

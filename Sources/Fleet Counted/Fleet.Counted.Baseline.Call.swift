@@ -1,4 +1,6 @@
 #if Command
+    internal import Source
+    internal import Source_Swift
     import Fleet
 
     extension Fleet.Counted.Baseline {
@@ -16,8 +18,8 @@
     }
 
     extension Fleet.Counted.Baseline.Call {
-        package var signature: Swift.String { Fleet.Counted.Declaration.signature(of: call) }
+        package var signature: Swift.String { Source::Source.Swift.Declaration.signature(of: call) }
 
-        var unqualified: Self { .init(target: target, call: Fleet.Counted.unqualified(call), labels: Fleet.Counted.unqualified(labels)) }
+        var unqualified: Self { .init(target: target, call: Source::Source.Swift.unqualified(call), labels: Source::Source.Swift.unqualified(labels)) }
     }
 #endif

@@ -1,4 +1,7 @@
 #if Command
+    internal import Source
+    internal import Source_Swift
+    internal import Source_Swift_Rename
     import Byte
     package import Command
     import Console
@@ -88,9 +91,9 @@
         }
 
         func outcome() throws(Fleet::Fleet.Error) -> Swift.Int32 {
-            var sites: [Swift.String: [Fleet::Fleet.Rename.Site]] = [:]
+            var sites: [Swift.String: [Source::Source.Swift.Rename.Site]] = [:]
             for log in logs {
-                for site in Fleet::Fleet.Rename.Site.all(in: try Self.text(at: try Self.resolved(log))) {
+                for site in Source::Source.Swift.Rename.Site.all(in: try Self.text(at: try Self.resolved(log)), marker: Fleet::Fleet.Rename.marker) {
                     let path: File.Path
                     do { path = try Self.resolved("\(site.path)") } catch { continue }
                     sites["\(path)", default: []].append(site)
@@ -134,10 +137,10 @@
                     let own = sites[path] ?? []
                     guard !own.isEmpty || map != nil else { continue }
                     let before = try Self.text(at: try Self.path(path))
-                    let outcome = Fleet::Fleet.Rename.apply(own, to: before)
+                    let outcome = Source::Source.Swift.Rename.apply(own, to: before)
                     var after = outcome.text
                     if let map {
-                        after = relative == "Package.swift" || relative.hasSuffix("/Package.swift") ? map.manifest(after) : map.source(after)
+                        after = relative == "Package.swift" || relative.hasSuffix("/Package.swift") ? map.manifest(after) : Source::Source.Swift.Rename.apply(modules: map.modules, to: after)
                     }
                     for site in outcome.applied {
                         print("renamed \(path):\(site.line):\(site.column): \(site.old) -> \(site.new)")

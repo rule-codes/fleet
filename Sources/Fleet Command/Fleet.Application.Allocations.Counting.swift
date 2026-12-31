@@ -1,13 +1,15 @@
 #if Command
+    internal import Source
+    internal import Source_Identity
+    internal import Source_Swift
     package import Fleet
     import Fleet_Counted
-    import Fleet_Reason
     internal import Package
 
     extension Fleet.Application.Allocations {
         struct Counting {
             let library: Fleet::Fleet.Counted.Manifest.Library
-            var plan: Fleet::Fleet.Counted.Plan
+            var plan: Source::Source.Swift.Plan
             let declared: Swift.Int
             var written: [Swift.String]
             var byHand: [Swift.String] = []
@@ -29,10 +31,10 @@
             var expected: [Swift.String: Swift.Int] = [:]
             var grown: [Swift.String: Fleet::Fleet.Counted.Outcome.Grown] = [:]
             var unmeasured: [(declaration: Swift.String, reason: Swift.String)] = []
-            var declarations: [Fleet::Fleet.Counted.Declaration] = []
+            var declarations: [Source::Source.Swift.Declaration] = []
             var decided: [Swift.String: Swift.Bool] = [:]
             var entries: [Swift.String: Swift.String] = [:]
-            var types = Fleet::Fleet.Counted.Types()
+            var types = Source::Source.Swift.Types()
             var recorded: Swift.Set<Swift.String> = []
             var shadowed: [Swift.String] = []
             var unnamed = false
@@ -52,20 +54,20 @@
 
         init(
             library: Fleet::Fleet.Counted.Manifest.Library,
-            declarations: [Fleet::Fleet.Counted.Declaration],
-            types: Fleet::Fleet.Counted.Types,
+            declarations: [Source::Source.Swift.Declaration],
+            types: Source::Source.Swift.Types,
             written: [Swift.String],
             recorded: Swift.Set<Swift.String>,
             spent: Swift.Set<Swift.String> = []
         ) {
-            let declarations = Fleet::Fleet.Counted.distinguishing(results: declarations)
-            var plan = Fleet::Fleet.Counted.plan(declarations, types: types, spent: spent)
-            let entries = Fleet::Fleet.Counted.entries(recorded: recorded, in: declarations)
+            let declarations = Source::Source.Swift.distinguishing(results: declarations)
+            var plan = Source::Source.Swift.plan(declarations, types: types, vocabulary: .fleet, spent: spent)
+            let entries = Source::Source.Swift.entries(recorded: recorded, in: declarations)
             let named = Swift.Set(entries.values)
             let byHand = plan.calls.filter { named.contains($0.declaration) }
             let grown = plan.growth.filter { named.contains($0.declaration) }
             plan = plan.removing(values: [], calls: Swift.Set(byHand.map(\.test) + grown.map(\.test)))
-            plan.unsized += Swift.Set(grown.map(\.declaration)).sorted().map { .init(declaration: $0, reason: Fleet::Fleet.Counted.Refusal.byHand) }
+            plan.unsized += Swift.Set(grown.map(\.declaration)).sorted().map { .init(declaration: $0, reason: Source::Source.Swift.Plan.Refusal.byHand) }
             self.init(
                 library: library,
                 plan: plan,
@@ -80,13 +82,13 @@
             self.spent = spent
         }
 
-        mutating func share(_ shared: Fleet::Fleet.Counted.Shared, spent: Swift.Set<Swift.String> = []) {
+        mutating func share(_ shared: Source::Source.Swift.Types.Shared, spent: Swift.Set<Swift.String> = []) {
             types.shared = shared
             self.spent.formUnion(spent)
             replan(knowing: .init())
         }
 
-        mutating func replan(knowing more: Fleet::Fleet.Counted.Types) {
+        mutating func replan(knowing more: Source::Source.Swift.Types) {
             var types = self.types
             types.merge(more)
             var again = planned(knowing: types, spent: spent)
@@ -102,7 +104,7 @@
             self = again
         }
 
-        private func planned(knowing types: Fleet::Fleet.Counted.Types, spent: Swift.Set<Swift.String>) -> Self {
+        private func planned(knowing types: Source::Source.Swift.Types, spent: Swift.Set<Swift.String>) -> Self {
             .init(library: library, declarations: declarations, types: types, written: written, recorded: recorded, spent: spent)
         }
 
@@ -161,8 +163,8 @@
             Fleet::Fleet.Counted.Suite.names(shadowed, module: module, imports: imports, guarded: guarded + plan.imports)
         }
 
-        var places: [Swift.String: Fleet::Fleet.Reason.Place] {
-            let names = Fleet::Fleet.Counted.Names(declarations)
+        var places: [Swift.String: Source::Source.Identity] {
+            let names = Source::Source.Swift.Declaration.Names(declarations)
             let counted = declarations.filter { $0.kind != .enumCase && !$0.stored }
             return Swift.Dictionary(grouping: counted, by: names.name(of:)).reduce(into: [:]) { places, entry in
                 places[entry.key] = .init([library.target, entry.key], code: entry.value.map(\.code).sorted())
@@ -203,7 +205,7 @@
         static let byHand = "written by hand"
 
         func named(_ entry: Swift.String) -> [Fleet::Fleet.Counted.Baseline.Call] {
-            let names = Fleet::Fleet.Counted.Names(declarations)
+            let names = Source::Source.Swift.Declaration.Names(declarations)
             let named = declarations.filter { $0.kind != .enumCase && !$0.stored && !$0.isExcluded && names.name(of: $0) == entry }
             return Swift.Set(named.map { .init(target: library.target, call: $0.identity, labels: $0.labels) }).sorted { $0.call < $1.call }
         }
@@ -215,10 +217,10 @@
 
         var alone: Swift.Set<Swift.String> {
             let live = declarations.filter { $0.kind != .enumCase && !$0.stored && !$0.isExcluded }
-            func single(_ name: (Fleet::Fleet.Counted.Declaration) -> Swift.String) -> [Swift.String] {
+            func single(_ name: (Source::Source.Swift.Declaration) -> Swift.String) -> [Swift.String] {
                 Swift.Dictionary(grouping: live, by: name).filter { Swift.Set($0.value.map(\.identity)).count == 1 }.map(\.key)
             }
-            return Swift.Set(single(\.labels) + single { Fleet::Fleet.Counted.Declaration.signature(of: $0.identity) })
+            return Swift.Set(single(\.labels) + single { Source::Source.Swift.Declaration.signature(of: $0.identity) })
         }
 
         var growth: [Growth] {
@@ -253,7 +255,7 @@
             let unread = unread.map(Fleet::Fleet.Counted.Records.advice(for:))
             if let broken { return ["the hand-written file of \(library.target) does not compile: \(broken)"] + unread }
             return halted.map(\.text) + unread + unprinted.map { "the hand-written counted call for \($0) printed no count" }
-                + uncounted.filter { $0.reason == Fleet::Fleet.Counted.Refusal.silent }.map {
+                + uncounted.filter { $0.reason == Source::Source.Swift.Plan.Refusal.silent }.map {
                     "the hand-written counted call for \($0.declaration) printed no count"
                 }
         }
@@ -269,16 +271,16 @@
             var uncounted: [(declaration: Swift.String, reason: Swift.String, message: Swift.String?)] =
                 plan.refusals.filter { !done.contains($0.declaration) }.map { ($0.declaration, $0.reason, $0.detail) }
             uncounted += refused.filter { !done.contains($0.declaration) }.map {
-                ($0.declaration, Fleet::Fleet.Counted.Refusal.reason(refused: $0.message), $0.message)
+                ($0.declaration, Source::Source.Swift.Plan.Refusal.reason(refused: $0.message), $0.message)
             }
-            let silent = broken == nil ? Fleet::Fleet.Counted.Refusal.silent : Fleet::Fleet.Counted.Refusal.unbuilt
-            let why = unlinked ? Fleet::Fleet.Counted.Refusal.unlinked : silent
+            let silent = broken == nil ? Source::Source.Swift.Plan.Refusal.silent : Source::Source.Swift.Plan.Refusal.unbuilt
+            let why = unlinked ? Source::Source.Swift.Plan.Refusal.unlinked : silent
             uncounted += lost.sorted().map { ($0, why, broken) }
-            uncounted += timedOut.filter { !done.contains($0) }.map { ($0, Fleet::Fleet.Counted.Refusal.timedOut, nil) }
-            uncounted += threw.filter { !done.contains($0) }.map { ($0, Fleet::Fleet.Counted.Refusal.threw, nil) }
-            uncounted += stopped.filter { !done.contains($0) }.map { ($0, Fleet::Fleet.Counted.Refusal.stopped, nil) }
+            uncounted += timedOut.filter { !done.contains($0) }.map { ($0, Source::Source.Swift.Plan.Refusal.timedOut, nil) }
+            uncounted += threw.filter { !done.contains($0) }.map { ($0, Source::Source.Swift.Plan.Refusal.threw, nil) }
+            uncounted += stopped.filter { !done.contains($0) }.map { ($0, Source::Source.Swift.Plan.Refusal.stopped, nil) }
             uncounted += plan.calls.filter { counts[$0.test] == nil && !done.contains($0.declaration) }.map {
-                ($0.declaration, unlinked ? Fleet::Fleet.Counted.Refusal.unlinked : Fleet::Fleet.Counted.Refusal.unprinted, nil)
+                ($0.declaration, unlinked ? Source::Source.Swift.Plan.Refusal.unlinked : Source::Source.Swift.Plan.Refusal.unprinted, nil)
             }
             return uncounted
         }
@@ -288,7 +290,7 @@
         mutating func take(unlinked output: Swift.String) -> Swift.Bool {
             guard library.dynamic, live, Fleet::Fleet.Counted.Outcome.unlinked(output) else { return false }
             unlinked = true
-            unmeasured += plan.growth.map { ($0.declaration, Fleet::Fleet.Counted.Refusal.unlinked) }
+            unmeasured += plan.growth.map { ($0.declaration, Source::Source.Swift.Plan.Refusal.unlinked) }
             return true
         }
 
@@ -324,7 +326,7 @@
             let calls = Swift.Set(plan.calls.map(\.test))
             let growth = Swift.Set(plan.growth.map(\.test))
             threw += before.calls.filter { !calls.contains($0.test) }.map(\.declaration)
-            unmeasured += before.growth.filter { !growth.contains($0.test) }.map { ($0.declaration, Fleet::Fleet.Counted.Refusal.threw) }
+            unmeasured += before.growth.filter { !growth.contains($0.test) }.map { ($0.declaration, Source::Source.Swift.Plan.Refusal.threw) }
             return true
         }
 
@@ -339,7 +341,7 @@
             if keep(measured: test) { return true }
             let growth = plan.growth.filter { $0.test == test }
             guard !growth.isEmpty else { return false }
-            unmeasured += growth.map { ($0.declaration, Fleet::Fleet.Counted.Refusal.stopped) }
+            unmeasured += growth.map { ($0.declaration, Source::Source.Swift.Plan.Refusal.stopped) }
             plan = plan.removing(values: [], calls: [test])
             return true
         }
@@ -354,7 +356,7 @@
 
         private mutating func keep(measured test: Swift.String) -> Swift.Bool {
             guard let index = plan.growth.firstIndex(where: { $0.test == test }) else { return false }
-            return plan.growth[index].keep(first: grown[test]?.amounts.count ?? 0)
+            return plan.growth[index].keep(first: Cardinal(Swift.UInt(grown[test]?.amounts.count ?? 0)))
         }
 
         mutating func take(timedOut all: Swift.Set<Swift.String>) -> [Swift.String] {
@@ -363,7 +365,7 @@
             let calls = plan.calls.filter { tests.contains($0.test) }
             let growth = plan.growth.filter { tests.contains($0.test) }
             timedOut += calls.map(\.declaration)
-            unmeasured += growth.map { ($0.declaration, Fleet::Fleet.Counted.Refusal.timedOut) }
+            unmeasured += growth.map { ($0.declaration, Source::Source.Swift.Plan.Refusal.timedOut) }
             plan = plan.removing(values: [], calls: tests)
             let known = Swift.Set(calls.map(\.test) + growth.map(\.test))
             return tests.subtracting(known).sorted()

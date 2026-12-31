@@ -1,7 +1,8 @@
 #if Command
+    internal import Source
+    internal import Source_Swift
     package import Git
     package import Fleet
-    import Fleet_Counted
 
     extension Fleet {
         // UNFROZEN: the laws record is still being designed and will gain fields.
@@ -21,8 +22,8 @@
 
         package init(supports: [Source], libraries: [Source] = []) {
             let supporting = supports.map { Visitor.read($0, isSupport: true) }
-            var types = Fleet.Counted.Types()
-            for source in supports + libraries { types.merge(Fleet.Counted.types(in: source.text)) }
+            var types = Source::Source.Swift.Types()
+            for source in supports + libraries { types.merge(Source::Source.Swift.types(in: source.text)) }
             let names = Names(supporting + libraries.map { Visitor.read($0, isSupport: false) }, types: types)
             let functions = supporting.flatMap(\.functions).map { found in
                 var function = found.function

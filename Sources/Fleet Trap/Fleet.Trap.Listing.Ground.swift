@@ -1,7 +1,8 @@
 #if Command
+    internal import Source
+    internal import Source_Identity
     internal import Path
     internal import Fleet
-    internal import Fleet_Reason
 
     extension Fleet.Trap.Listing {
         final class Ground {
@@ -113,9 +114,9 @@
 
         static var base: Swift.Int { 16 }
 
-        func base(_ digest: Fleet.Reason.Digest) -> Fleet.Reason.Digest { .init(Swift.String("\(digest)".prefix(Self.base))) }
+        func base(_ digest: Source::Source.Identity.Digest) -> Source::Source.Identity.Digest { .init(Swift.String("\(digest)".prefix(Self.base))) }
 
-        func joined(_ digest: Fleet.Reason.Digest, _ above: Swift.UInt64) -> Fleet.Reason.Digest {
+        func joined(_ digest: Source::Source.Identity.Digest, _ above: Swift.UInt64) -> Source::Source.Identity.Digest {
             let hex = Swift.String(repeating: "0", count: Self.base) + Swift.String(above, radix: 16)
             return .init("\(digest)-\(hex.suffix(Self.base))")
         }

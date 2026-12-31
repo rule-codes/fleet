@@ -1,4 +1,6 @@
 #if Command
+    package import Source
+    package import Source_Identity
     package import Fleet
 
     extension Fleet.Reason {
@@ -9,7 +11,7 @@
     }
 
     extension Fleet.Reason.Judged {
-        package init(_ reasons: [Fleet.Reason], at places: Swift.Set<Fleet.Reason.Place>, faults: [Fleet.Reason.Place: Fleet.Reason.Fault] = [:]) {
+        package init(_ reasons: [Fleet.Reason], at places: Swift.Set<Source::Source.Identity>, faults: [Source::Source.Identity: Fleet.Reason.Fault] = [:]) {
             var counted: [Fleet.Reason] = []
             var refused: [(reason: Fleet.Reason, fault: Fleet.Reason.Fault)] = []
             for reason in reasons {
@@ -22,17 +24,17 @@
             .init(counted: counted + other.counted, refused: refused + other.refused)
         }
 
-        package func reason(at place: Fleet.Reason.Place) -> Fleet.Reason? {
+        package func reason(at place: Source::Source.Identity) -> Fleet.Reason? {
             counted.first { $0.place == place }
         }
 
-        package func fault(at place: Fleet.Reason.Place) -> Fleet.Reason.Fault? {
+        package func fault(at place: Source::Source.Identity) -> Fleet.Reason.Fault? {
             guard reason(at: place) == nil else { return nil }
             let exact = refused.first { $0.reason.place == place }
             return (exact ?? refused.first { $0.fault == .changed && $0.reason.place.name == place.name })?.fault
         }
 
-        package func said(at place: Fleet.Reason.Place) -> Swift.String {
+        package func said(at place: Source::Source.Identity) -> Swift.String {
             if let reason = reason(at: place) { return "\(reason.claim.spelled): \(reason.text)" }
             return fault(at: place).map { "a reason that does not count: \($0.spelled)" } ?? "no reason"
         }

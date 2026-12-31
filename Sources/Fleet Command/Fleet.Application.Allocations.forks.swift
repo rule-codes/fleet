@@ -1,4 +1,6 @@
 #if Command
+    internal import Source
+    internal import Source_Swift
     import Byte
     import Console
     import File_System

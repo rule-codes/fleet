@@ -1,4 +1,6 @@
 #if Command
+    import Source
+    import Source_Swift
     import Git
     import Fleet
     import Fleet_Counted
@@ -8,13 +10,13 @@
     @testable import Fleet_Command
 
     @Suite struct `Fleet.Application.Allocations.Counting Tests` {
-        typealias Refusal = Fleet::Fleet.Counted.Refusal
+        typealias Refusal = Source::Source.Swift.Plan.Refusal
 
         static func counting(_ source: Swift.String, recorded: Swift.Set<Swift.String> = []) -> Fleet.Application.Allocations.Counting {
             .init(
                 library: .init(product: "Kit", target: "Kit", path: "Sources/Kit"),
-                declarations: Fleet.Counted.declarations(in: source),
-                types: Fleet.Counted.types(in: source),
+                declarations: Source::Source.Swift.declarations(in: source),
+                types: Source::Source.Swift.types(in: source),
                 written: [],
                 recorded: recorded
             )

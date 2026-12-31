@@ -1,7 +1,9 @@
 #if Command
+    internal import Fleet_Counted
+    internal import Source
+    internal import Source_Swift
     import Product_Macro
     import Fleet
-    import Fleet_Counted
 
     extension Fleet.Application.Allocations {
         @Memberwise
@@ -18,7 +20,7 @@
         mutating func share(with fork: inout [Fleet.Application.Allocations.Counting]) {
             for index in countings.indices {
                 guard let other = fork.firstIndex(where: { $0.library.target == countings[index].library.target }) else { continue }
-                let shared = Fleet::Fleet.Counted.Shared(
+                let shared = Source::Source.Swift.Types.Shared(
                     original: (countings[index].declarations, countings[index].types),
                     fork: (fork[other].declarations, fork[other].types)
                 )

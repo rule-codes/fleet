@@ -1,4 +1,6 @@
 #if Command
+    import Source
+    import Source_Identity
     import Fleet
     import Fleet_Reason
     import Path
@@ -1293,7 +1295,7 @@
             #expect(split.undecided.contains("precondition InlineArray<3, Int>(initializingWith: { $0.append(1) })"))
         }
 
-        static func agreed(_ place: Fleet.Reason.Place, _ claim: Fleet.Reason.Claim) throws -> [Fleet.Reason] {
+        static func agreed(_ place: Source::Source.Identity, _ claim: Fleet.Reason.Claim) throws -> [Fleet.Reason] {
             [.init(place: place, claim: claim, text: "a is bounded", writer: try #require(.init(1)))]
         }
 
@@ -1326,7 +1328,7 @@
             )
         }
 
-        static func lowest(_ low: Swift.String) throws -> Fleet.Reason.Place {
+        static func lowest(_ low: Swift.String) throws -> Source::Source.Identity {
             let below = try Self.module(low, named: "low")
             return try #require(Fleet.Trap.Listing.of([.init(name: "low", package: "low", own: true, files: below.files)]).places.first?.place)
         }
@@ -1459,7 +1461,7 @@
         }
 
         @Test func `the digest of a call stays when only a harmless part below changed, and ends when a part that can trap did`() throws {
-            func digest(_ low: Swift.String, _ reasons: [Fleet.Reason] = []) throws -> Fleet.Reason.Digest? {
+            func digest(_ low: Swift.String, _ reasons: [Fleet.Reason] = []) throws -> Source::Source.Identity.Digest? {
                 try Self.stacked(low, Self.chain.user, reasons: ["low": reasons]).places.first?.place.digest
             }
             let first = try #require(try digest(Self.chain.low))
@@ -1472,7 +1474,7 @@
             let low =
                 "public func low(_ a: [Int]) -> Int { a[0] }\npublic func more(_ a: [Int]) -> Int { precondition(a.count > 3); return 1 }\npublic func both(_ a: [Int]) -> Int { more(a) &+ low(a) }"
             let changed = low.replacing("a[0]", with: "a[2]")
-            func digest(_ low: Swift.String) throws -> Fleet.Reason.Digest? {
+            func digest(_ low: Swift.String) throws -> Source::Source.Identity.Digest? {
                 try Self.stacked(low, Self.chain.user, reasons: ["low": Self.agreed(try Self.lowest(low), .safe)]).places.first?.place.digest
             }
             let first = try #require(try digest(low))

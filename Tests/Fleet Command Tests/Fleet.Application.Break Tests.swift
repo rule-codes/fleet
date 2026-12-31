@@ -1,5 +1,7 @@
 #if Command
     #if os(Linux)
+        import Source
+        import Source_Identity
         import Git
         import Fleet
         import Fleet_Break

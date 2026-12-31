@@ -1,4 +1,6 @@
 #if Command
+    import Source
+    import Source_Swift
     import File_System
     import Fleet
     import Fleet_Counted
@@ -16,7 +18,7 @@
         static let file = File.Path.Component(unchecked: "Kit Allocations.swift")
 
         static func placed() throws -> (suite: Fleet.Counted.Suite, test: Swift.String, line: Swift.Int) {
-            let plan = Fleet.Counted.plan(Fleet.Counted.declarations(in: source))
+            let plan = Source::Source.Swift.plan(Source::Source.Swift.declarations(in: source), vocabulary: .fleet)
             let suite = Fleet.Counted.Suite(module: "Kit", imports: [], plan: plan)
             let test = try #require(plan.calls.first?.test)
             return (suite, test, try #require(suite.owners.first { $0.value == test }?.key))

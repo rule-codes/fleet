@@ -1,4 +1,5 @@
 #if Command
+    internal import Source_Identity
     import Async_Fanout
     import Console
     import File_System

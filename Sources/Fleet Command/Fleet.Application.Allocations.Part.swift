@@ -1,10 +1,11 @@
 #if Command
+    internal import Source
+    internal import Source_Identity
     import Git
     import JSON
     import Product_Macro
     import Fleet
     import Fleet_Counted
-    import Fleet_Reason
 
     extension Fleet.Application.Allocations {
         @Memberwise
@@ -17,7 +18,7 @@
             var growth: [Counting.Growth] = []
             var unsized: [(declaration: Swift.String, reason: Swift.String)] = []
             var baseline: Fleet::Fleet.Counted.Baseline? = nil
-            let places: [Swift.String: Fleet::Fleet.Reason.Place]
+            let places: [Swift.String: Source::Source.Identity]
             let alone: Swift.Set<Swift.String>
         }
     }

@@ -1,11 +1,13 @@
 #if Command
+    import Source
+    import Source_Swift
     import Fleet
     import Fleet_Counted
     import Testing
 
     @Suite
-    struct `Fleet.Counted.Refusal Tests` {
-        typealias Refusal = Fleet.Counted.Refusal
+    struct `Source.Swift.Plan.Refusal Tests` {
+        typealias Refusal = Source::Source.Swift.Plan.Refusal
 
         @Test
         func `a sized call the compiler refused is told with the compiler's message`() {

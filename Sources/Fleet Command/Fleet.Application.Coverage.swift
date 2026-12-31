@@ -1,4 +1,6 @@
 #if Command
+    internal import Source
+    internal import Source_Swift
     import ECMA_48
     package import Command
     import Console
@@ -108,7 +110,7 @@
             let outside = code.map { "\($0.name)" }.filter { !held.contains($0) }
             for target in outside { Console.Output.error("rule codes coverage: \(target) is not measured: it is no library target\n") }
             let traits = Swift.Set(manifest.traits)
-            var declarations: [Swift.String: [Fleet::Fleet.Counted.Declaration]] = [:]
+            var declarations: [Swift.String: [Source::Source.Swift.Declaration]] = [:]
             var unrecordable: [Swift.String: Fleet::Fleet.Coverage.Unrecordable] = [:]
             var uncounted: [Swift.String: Fleet::Fleet.Coverage.Uncounted] = [:]
             func vendored(_ file: Git::Git.Path) -> Swift.Bool { libraries.contains { $0.excludes(file) } }
@@ -116,7 +118,7 @@
                 for file in try Fleet.Application.Allocations.swiftFiles(under: library.path.description)
                 where !file.split(separator: "/").dropLast().contains("Generated") {
                     let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
-                    declarations[library.target, default: []] += Fleet::Fleet.Counted.declarations(in: text, traits: traits)
+                    declarations[library.target, default: []] += Source::Source.Swift.declarations(in: text, traits: traits)
                     unrecordable[file] = .init(source: text)
                     uncounted[file] = .init(source: text)
                 }
@@ -463,7 +465,7 @@
         }
 
         static func absent(
-            _ declarations: [Swift.String: [Fleet::Fleet.Counted.Declaration]],
+            _ declarations: [Swift.String: [Source::Source.Swift.Declaration]],
             scratch: Swift.String
         ) async throws(Fleet::Fleet.Error) -> [Swift.String: [Swift.String]] {
             let conditions = Swift.Array(Swift.Set(declarations.values.joined().compactMap(\.condition))).sorted()

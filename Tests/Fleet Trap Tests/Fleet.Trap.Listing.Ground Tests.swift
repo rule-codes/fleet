@@ -1,4 +1,6 @@
 #if Command
+    import Source
+    import Source_Identity
     import Fleet
     import Fleet_Reason
     import Path
@@ -115,7 +117,7 @@
         @Test func `a reason of the whole package counts in a part where only the callers can differ, and nowhere else`() throws {
             let place = try #require(try Self.listing(Self.shared).all.first { $0.code == "a[i]" }?.place)
             let digest = Swift.String("\(place.digest)".prefix(16))
-            let whole = Fleet.Reason.Place(name: place.name, digest: .init("\(digest)-0123456789abcdef"))
+            let whole = Source::Source.Identity(name: place.name, digest: .init("\(digest)-0123456789abcdef"))
             let reasons = try Main.agreed(whole, .safe)
             let part = try Self.listing(Self.shared, reasons, exposed: ["t"])
             #expect(part.harmless.map(\.code) == ["a[i]"])
@@ -149,7 +151,7 @@
                 public protocol Row { func at() -> Int }
                 package func read(_ row: some Row) -> Int { [1][row.at()] }
                 """
-            func place(_ value: Swift.Int) throws -> Fleet.Reason.Place {
+            func place(_ value: Swift.Int) throws -> Source::Source.Identity {
                 let below = try Main.module(low, named: "low")
                 let user = try Main.module("import low\npublic struct Cup: Row { public func at() -> Int { \(value) } }\npublic func f() -> Int { read(Cup()) }", over: low)
                 let listing = Trap.Listing.of([.init(name: "low", package: "t", own: true, files: below.files.map { (path: "low.swift", tree: $0.tree, text: $0.text) }), user])
@@ -180,7 +182,7 @@
                 let listing = Trap.Listing.of([.init(name: "low", package: "low", own: true, files: below.files)])
                 return try Main.agreed(try #require(listing.all.first { $0.code == "UInt8(i)" }?.place), claim)
             }
-            func place(_ low: Swift.String, _ reasons: [Fleet.Reason]) throws -> Fleet.Reason.Place {
+            func place(_ low: Swift.String, _ reasons: [Fleet.Reason]) throws -> Source::Source.Identity {
                 try #require(try Main.stacked(low, "public func f(_ n: Int) -> UInt { both(n) }", reasons: ["low": reasons]).all.first { $0.code == "both(n)" }?.place)
             }
             let bare = try place(low, [])

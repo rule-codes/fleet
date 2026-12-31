@@ -1,4 +1,6 @@
 #if Command
+    import Source
+    import Source_Swift
     import File_System
     import Package
     import Fleet
@@ -107,8 +109,8 @@
                     public func pick(_ index: Swift.Int) -> Int { index }
                 }
                 """
-            let declarations = Fleet.Counted.declarations(in: source).map {
-                Fleet.Counted.Declaration(
+            let declarations = Source::Source.Swift.declarations(in: source).map {
+                Source::Source.Swift.Declaration(
                     kind: $0.kind,
                     owner: "`Kit Core`.Picker",
                     name: $0.name,
@@ -116,7 +118,7 @@
                     result: $0.result
                 )
             }
-            let entries = Fleet.Counted.entries(
+            let entries = Source::Source.Swift.entries(
                 recorded: ["Kit Core.Picker.init(selected: Swift.Int)", "Kit Core.Picker.pick(_:)", "Kit Core.Picker.init(selected:)"],
                 in: declarations
             )

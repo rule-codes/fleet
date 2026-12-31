@@ -1,5 +1,7 @@
 #if Command
-    package import Fleet
+    package import Source
+    package import Source_Swift
+    internal import Fleet
     internal import Standard_Library_Extensions
 
     extension Fleet.Counted {
@@ -13,7 +15,7 @@
                 module: Swift.String,
                 imports: [Swift.String],
                 guarded: [Swift.String] = [],
-                plan: Fleet.Counted.Plan,
+                plan: Source::Source.Swift.Plan,
                 shadowed: [Swift.String] = [],
                 selected: [Swift.String] = [],
                 limit: Swift.UInt16 = Self.limit,
@@ -42,7 +44,7 @@
                 if !plan.values.isEmpty { line("") }
                 for value in plan.values {
                     line(
-                        "        nonisolated(unsafe) private static let \(value.name): \(Self.selecting(selected, of: module, in: Fleet.Counted.qualified(value.type))) = \(written(value.expression))",
+                        "        nonisolated(unsafe) private static let \(value.name): \(Self.selecting(selected, of: module, in: Source::Source.Swift.qualified(value.type))) = \(written(value.expression))",
                         owner: value.name
                     )
                 }
@@ -115,7 +117,7 @@
 
         private static let sequence = #"""
                 /// An empty sequence whose iterator allocates nothing, where one of the standard library's makes allocations of its own.
-                private struct \#(Fleet.Counted.Standard.empty)<Element, Failure: Swift.Error>: Swift.AsyncSequence, Swift.Sendable {
+                private struct \#(Source::Source.Swift.Standard.empty)<Element, Failure: Swift.Error>: Swift.AsyncSequence, Swift.Sendable {
                     struct AsyncIterator: Swift.AsyncIteratorProtocol {
                         mutating func next(isolation actor: isolated (any Actor)?) async throws(Failure) -> Element? { nil }
                     }
@@ -428,17 +430,17 @@
             """#
         }
 
-        static func isEmptySequenceUsed(by plan: Fleet.Counted.Plan) -> Swift.Bool {
+        static func isEmptySequenceUsed(by plan: Source::Source.Swift.Plan) -> Swift.Bool {
             let grown = plan.growth.flatMap(\.sizes).flatMap { $0.setup + [$0.expression] }
             let written = plan.values.flatMap { [$0.type, $0.expression] } + plan.calls.flatMap(\.written) + grown
-            return written.contains { $0.contains("\(Fleet.Counted.Standard.empty)<") }
+            return written.contains { $0.contains("\(Source::Source.Swift.Standard.empty)<") }
         }
 
         static func aliases(of nested: [Swift.String]) -> [(alias: Swift.String, path: Swift.String)] {
             zip((0...nested.count).dropFirst(), nested).map { ("Counted_Type\($0)", $1) }
         }
 
-        static func nested(in plan: Fleet.Counted.Plan) -> [Swift.String] {
+        static func nested(in plan: Source::Source.Swift.Plan) -> [Swift.String] {
             var found: Swift.Set<Swift.String> = []
             let written = plan.values.map(\.expression) + plan.calls.flatMap(\.written)
             let grown = plan.growth.flatMap(\.sizes).flatMap { $0.setup + [$0.expression] }
@@ -449,7 +451,7 @@
         static func paths(in expression: Swift.String) -> [Swift.String] {
             var found: [Swift.String] = []
             var path = ""
-            for (shown, written) in zip(Fleet.Counted.masked(expression), expression) {
+            for (shown, written) in zip(Source::Source.Swift.masked(expression), expression) {
                 guard shown.isLetter || shown.isNumber || "_.`:".contains(shown) else {
                     path = ""
                     continue

@@ -92,6 +92,14 @@
             #expect(stream.unended.map(\.place) == [.init(source: "/other/B.swift", line: 2), nil, nil])
         }
 
+        @Test func `a file that Windows names with backslashes is placed within its package`() throws {
+            let record = try JSON.parse(
+                #"{"kind":"test","payload":{"id":"one","kind":"function","sourceLocation":{"filePath":"C:\\kit\\Tests\\A.swift","line":3}}}"#
+            )
+            #expect(Fleet.Limits.Stream([record], root: #"C:\kit"#).contained == [.init(source: "Tests/A.swift", line: 3)])
+            #expect(Fleet.Limits.Stream([record], root: "C:/kit").contained == [.init(source: "Tests/A.swift", line: 3)])
+        }
+
         @Test func `no test runs once the last one ended`() throws {
             let records = [
                 try Self.test("one", line: 3), try Self.event("testStarted", "one", line: 3, at: 1), try Self.event("testEnded", "one", line: 3, at: 2),

@@ -63,6 +63,11 @@
             )
         }
 
+        @Test func `on Windows no log of the test run is written and none is read`() throws {
+            #expect(try Fleet.Application.Test.Run.log(in: "/no such folder", windows: true).isEmpty)
+            #expect(throws: Fleet.Error.self) { try Fleet.Application.Test.Run.log(in: "/no such folder", windows: false) }
+        }
+
         @Test func `a crash of the package manager is told from an error of the package`() {
             for code in [127, 132, 139, -1_073_741_819] as [Int32] { #expect(Fleet.Application.Test.crashed(code)) }
             for code in [0, 1, 2] as [Int32] { #expect(!Fleet.Application.Test.crashed(code)) }

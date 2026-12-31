@@ -50,12 +50,20 @@
                 limit: limit,
                 isLate: isLate,
                 programs: programs,
-                log: try Fleet::Fleet.Composition.text(at: Fleet.Application.Compose.path("\(folder)/log")),
+                log: try Self.log(in: folder),
                 killed: Fleet.Application.Fork.Surface.text("\(folder)/killed").flatMap { Swift.Int($0.filter(\.isNumber)) } ?? 0
             )
         }
 
         static let late: Swift.Int32 = 124
+
+        static func log(
+            in folder: Swift.String,
+            windows: Swift.Bool = Fleet.Application.Test.isWindows
+        ) throws(Fleet::Fleet.Error) -> Swift.String {
+            guard !windows else { return "" }
+            return try Fleet::Fleet.Composition.text(at: Fleet.Application.Compose.path("\(folder)/log"))
+        }
 
         private static let asked = "events.jsonl"
 

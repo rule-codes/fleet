@@ -89,7 +89,8 @@
 
         private static func place(_ location: JSON, root: Swift.String) -> Fleet.Limits.Place? {
             guard let path = Self.text(location["_filePath"]) ?? Self.text(location["filePath"]), let line = Swift.Int(location["line"]) else { return nil }
-            return .init(source: path.hasPrefix(root + "/") ? Swift.String(path.dropFirst(root.count + 1)) : path, line: line)
+            let (file, folder) = (path.replacing("\\", with: "/"), root.replacing("\\", with: "/") + "/")
+            return .init(source: file.hasPrefix(folder) ? Swift.String(file.dropFirst(folder.count)) : file, line: line)
         }
     }
 #endif

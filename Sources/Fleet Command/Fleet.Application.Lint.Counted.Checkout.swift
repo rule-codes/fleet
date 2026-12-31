@@ -8,6 +8,8 @@
     import Package
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Time
 
     extension Fleet.Application.Lint.Counted {
@@ -106,13 +108,13 @@
             let stand = "\(scratch)/stand"
             try Fleet.Application.Compose.make(stand)
             let (suite, benchmark) = ("\(stand)/Allocations.swift", "\(stand)/Benchmark.swift")
-            try Fleet.Application.Compose.write(Fleet::Fleet.Counted.Suite.Outline.text, at: suite)
+            try Fleet.Application.Compose.write(Benchmark.Suite.Outline.text, at: suite)
             var searched = ["-I", built, "-I", "\(built)/Modules"]
             let held = try [built, "\(built)/Modules"].map { folder throws(Fleet::Fleet.Error) in
                 File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(folder)/Benchmark.swiftmodule"))
             }
             if !held.contains(true) {
-                try Fleet.Application.Compose.write(Fleet::Fleet.Counted.Suite.Outline.benchmark, at: benchmark)
+                try Fleet.Application.Compose.write(Benchmark.Suite.Outline.benchmark, at: benchmark)
                 let made = try await Fleet.Application.Sweep.Lint.run([
                     "swiftc", "-emit-module", "-parse-as-library", "-module-name", "Benchmark", "-o", "\(stand)/Benchmark.swiftmodule", benchmark,
                 ])
@@ -124,7 +126,7 @@
             searched += try await Self.testing()
             var command: [Swift.String] = ["swiftc", "-typecheck", "-parse-as-library", "-swift-version", "6", "-suppress-warnings"]
             command += ["-diagnostic-style", "llvm", "-module-name", "\(Package::Package.Module(of: target.name).name)_Allocations"]
-            command += Fleet::Fleet.Counted.Suite.Outline.arguments(of: target.settings)
+            command += Benchmark.Suite.Outline.arguments(of: target.settings)
             command += searched
             command.append(suite)
             command += target.files

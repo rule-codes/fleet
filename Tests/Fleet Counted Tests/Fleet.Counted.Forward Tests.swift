@@ -3,6 +3,8 @@
     import Source_Swift
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Testing
 
     @Suite
@@ -155,7 +157,7 @@
         @Test
         func `the suite counts the forwarded call and holds the method to it`() throws {
             let plan = Self.plan(Self.source)
-            let suite = Fleet.Counted.Suite(module: "Vault", imports: ["Vault"], plan: plan)
+            let suite = Benchmark.Suite(module: "Vault", imports: ["Vault"], plan: plan)
             let list = try #require(plan.calls.first { $0.declaration == "Vault.Path.Project.Secrets.list(filter:size:)" })
             let sent = try #require(list.forwarded)
             #expect(suite.text.contains("Self.awaited(call, forwarded, isDeep: true)"))
@@ -171,7 +173,7 @@
         @Test
         func `the suite allows one more allocation where a generic method takes a function`() throws {
             let plan = Self.plan(Self.graph)
-            let text = Fleet.Counted.Suite(module: "Shop", imports: [], plan: plan).text
+            let text = Benchmark.Suite(module: "Shop", imports: [], plan: plan).text
             let on = try #require(plan.calls.first { $0.declaration == "GraphQL.Fields<Shop.Item>.on(_:_:)" })
             #expect(on.test == "GraphQL.Fields<Shop.Item>.on(_:_:) makes no more allocations than the call it forwards to and one more")
             #expect(text.contains("Self.record(\"\(on.test)\", within: { Benchmark.consume(\(try #require(on.forwarded))) }, allowing: 1) {"))

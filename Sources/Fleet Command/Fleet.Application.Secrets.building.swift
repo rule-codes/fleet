@@ -4,6 +4,8 @@
     import JSON
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
 
     extension Fleet.Application.Secrets {
         static let building =
@@ -31,7 +33,7 @@
             }
             let folder = "\(self.build)/secrets"
             try Fleet.Application.Compose.make(folder)
-            try Fleet.Application.Compose.write("#define _GNU_SOURCE\n\(Fleet::Fleet.Counted.Callgrind.sigsuspend)", at: "\(folder)/sigsuspend.c")
+            try Fleet.Application.Compose.write("#define _GNU_SOURCE\n\(Benchmark.Callgrind.sigsuspend)", at: "\(folder)/sigsuspend.c")
             let compiled = try await Fleet.Application.Sweep.Lint.run(["clang", "-O1", "-shared", "-fPIC", "\(folder)/sigsuspend.c", "-o", "\(folder)/sigsuspend.so"])
             guard compiled.code == 0 else { throw .process("the preloaded library does not compile: \(compiled.err)") }
             let library = try Fleet.Application.Rename.resolved("\(folder)/sigsuspend.so")

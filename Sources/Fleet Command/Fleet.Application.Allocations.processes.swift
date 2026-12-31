@@ -1,6 +1,8 @@
 #if Command
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
 
     extension Fleet.Application.Allocations {
         static let processes = 5
@@ -47,7 +49,7 @@
             guard result.byHand else { return test }
             for file in counting.written {
                 let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
-                if let name = Fleet::Fleet.Counted.Records.function(testing: test, in: text) { return name }
+                if let name = Benchmark.Suite.Records.function(testing: test, in: text) { return name }
             }
             return nil
         }
@@ -70,11 +72,11 @@
             let test = counting.tests[result.key] ?? result.key
             guard let name = try Self.function(of: result, in: counting) else { return nil }
             let filter = Halted(test: test, name: name, why: "").pattern
-            let file = try Self.component(Self.basename(counting.file))
+            let file = Self.basename(counting.file)
             var counts: [Swift.Int] = []
             for _ in 0..<Self.processes {
                 let run = try await self.run(scratch, skipping: [], only: [filter])
-                let outcome = Fleet::Fleet.Counted.Outcome.run(run.text, file: file, suite: counting.suite)
+                let outcome = Benchmark.Suite.Outcome.run(run.text, file: file, suite: counting.suite)
                 counts += outcome.counted.filter { (counting.entries[$0.key] ?? $0.key) == result.key }.values
             }
             return counts.sorted().dropFirst(counts.count / 2).first

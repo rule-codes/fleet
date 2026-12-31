@@ -5,6 +5,7 @@
     import Git
     import Fleet
     import Fleet_Counted
+    import Benchmark_Suite
     import Testing
 
     @testable import Fleet_Command

@@ -5,6 +5,8 @@
     import Package
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Testing
 
     @Suite
@@ -22,14 +24,6 @@
                 ]
             )
             """
-
-        @Test
-        func `a file of the package's own tests is copied under a name of its own, and its errors keep their place`() throws {
-            #expect(Fleet.Counted.Scratch.own("Kit/Leaf.swift") == "Own/Kit/Own Kit Leaf.swift")
-            #expect(Fleet.Counted.Scratch.written("Kit/Leaf.swift") == "Written/Kit/Written Kit Leaf.swift")
-            let copied = Fleet.Counted.Scratch.own("let a = 1", from: File.Path(#"/w/a "b"\c.swift"#))
-            #expect(copied == #"#sourceLocation(file: "/w/a \"b\"\\c.swift", line: 1)"# + "\nlet a = 1")
-        }
 
         @Test
         func `a target is taken from the library that is not dynamic, though the dynamic one is listed first`() {
@@ -128,21 +122,10 @@
         }
 
         @Test
-        func `a location's identity is its last part in small letters, without git's ending`() {
-            let identities = ["https://github.com/rule-codes/Kit.git", "../Kit/", "Kit", "", "/"].map(Fleet.Counted.Scratch.identity(of:))
-            #expect(identities == ["kit", "kit", "kit", "", "/"])
-        }
-
-        @Test
         func `a remote needs an owner and a name`() {
             #expect(Fleet.Counted.Scratch.location(ofRemote: "https://github.com/rule-works/kit.git//") == "https://github.com/rule-works/kit")
             #expect(Fleet.Counted.Scratch.location(ofRemote: "rule-works/kit") == "https://github.com/rule-works/kit")
             #expect(Fleet.Counted.Scratch.location(ofRemote: "kit") == nil)
-        }
-
-        @Test
-        func `a hand-written file keeps its folders in its name`() {
-            #expect(Fleet.Counted.Scratch.written("Deep/a.swift") == "Written/Deep/Written Deep a.swift")
         }
 
         @Test
@@ -159,9 +142,8 @@
             let dependencies = scratch.split(separator: "\n").filter { $0.contains(".package(url") }.map { $0.drop { $0 == " " } }
             #expect(
                 dependencies == [
-                    ".package(url: \"https://github.com/rule-codes/apple-darwin\", branch: \"main\"),",
                     ".package(url: \"https://github.com/rule-codes/benchmark\", branch: \"main\"),",
-                    ".package(url: \"https://github.com/rule-codes/linux-kernel\", branch: \"main\"),", ".package(url: \"\(zinc)\", branch: \"main\"),",
+                    ".package(url: \"https://github.com/rule-codes/kernel\", branch: \"main\"),", ".package(url: \"\(zinc)\", branch: \"main\"),",
                 ]
             )
             let products = scratch.split(separator: "\n").filter { $0.contains("package: \"zinc\"") || $0.contains("package: \"benchmark\"") }.map { $0.drop { $0 == " " } }

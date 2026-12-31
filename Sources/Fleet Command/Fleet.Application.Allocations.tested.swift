@@ -4,6 +4,8 @@
     import File_System
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Git
 
     extension Fleet.Application.Allocations {
@@ -17,7 +19,7 @@
             guard !written.isEmpty else { return nil }
             var texts: [Swift.String] = []
             for file in written { texts.append(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))) }
-            let records = Fleet::Fleet.Counted.Records(in: texts)
+            let records = Benchmark.Suite.Records(in: texts)
             var beside: [Swift.String] = []
             for file in try Self.swiftFiles(under: folder) {
                 let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
@@ -40,7 +42,7 @@
             var placed: [Swift.String] = []
             for file in counting.beside {
                 let relative = file.hasPrefix(prefix) ? Swift.String(file.dropFirst(prefix.count)) : Self.basename(file)
-                let place = "\(directory)/\(Fleet::Fleet.Counted.Scratch.own(relative))"
+                let place = "\(directory)/\(Benchmark.Suite.Package.own(relative))"
                 try Self.create(place.split(separator: "/", omittingEmptySubsequences: false).dropLast().joined(separator: "/"))
                 let path = try Fleet.Application.Compose.path(file)
                 let whole: File.Path
@@ -49,7 +51,7 @@
                 } catch {
                     throw .filesystem("cannot resolve \(file): \(error)")
                 }
-                try Self.put(Fleet::Fleet.Counted.Scratch.own(try Fleet.Application.Rename.text(at: path), from: whole), at: place)
+                try Self.put(Benchmark.Suite.Package.own(try Fleet.Application.Rename.text(at: path), from: "\(whole)"), at: place)
                 placed.append(place)
             }
             return placed

@@ -15,6 +15,8 @@
     import Product_Macro
     package import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Fleet_Reason
     internal import Package
 
@@ -89,7 +91,7 @@
                     (all but MemberImportVisibility, strictMemorySafety, whose warnings can exhaust the memory of a large package, and those that turn warnings into errors or pass flags); nothing \
                     is written into this package. A hand-written call may count an async declaration: `Self.record` also takes an async \
                     body, which it runs to its end on the counting thread. A count holds the allocations of every thread of the process \
-                    while the call runs, until no thread allocates any more, and is the least of up to \(Fleet::Fleet.Counted.Suite.samples) counts in each of \(Fleet::Fleet.Counted.Suite.runs) runs of the suite. A call is expected to make no allocation, or at most one when it returns a string or \
+                    while the call runs, until no thread allocates any more, and is the least of up to \(Benchmark.Suite.samples) counts in each of \(Benchmark.Suite.runs) runs of the suite. A call is expected to make no allocation, or at most one when it returns a string or \
                     collection, or a class instance, one more when that collection holds collections, and at most four when it returns a `Mirror`, whose \
                     children the standard library copies into storage of its own. An async method that only forwards to a call on an HTTP interface it \
                     stores, as a generated package's chain of calls does, is expected to make no more than that call, counted just before it over an \
@@ -655,8 +657,8 @@
                     for index in countings.indices where countings[index].take(unlinked: build.err + "\n" + build.out) { removed = true }
                     if removed { continue }
                     for index in countings.indices where countings[index].live {
-                        let name = try Self.component(Self.basename(countings[index].file))
-                        let outcome = Fleet::Fleet.Counted.Outcome.build(build.out + build.err, file: name, suite: countings[index].suite)
+                        let name = Self.basename(countings[index].file)
+                        let outcome = Benchmark.Suite.Outcome.build(build.out + build.err, file: name, suite: countings[index].suite)
                         let isUnnamed = countings[index].take(unnamed: build.out + "\n" + build.err)
                         let isAmbiguous = countings[index].take(ambiguous: isUnnamed ? [] : outcome.ambiguous)
                         let isSelected = countings[index].take(ambiguousMembers: outcome.messages)
@@ -683,16 +685,16 @@
                     }
                     if !removed {
                         for index in countings.indices where !countings[index].written.isEmpty {
-                            let test = Fleet::Fleet.Counted.Scratch.test(countings[index].library.target)
-                            guard let message = Fleet::Fleet.Counted.Outcome.written(build.err + "\n" + build.out, test: test) else { continue }
+                            let test = Benchmark.Suite.Package.test(countings[index].library.target)
+                            guard let message = Benchmark.Suite.Outcome.written(build.err + "\n" + build.out, test: test, from: "Tests/Allocations") else { continue }
                             removed = true
                             countings[index].written = []
                             countings[index].broken = message
                         }
                     }
                     guard removed else {
-                        let errors = Fleet::Fleet.Counted.Outcome.reasons(build.err + "\n" + build.out, signal: build.signal)
-                        let broken = Fleet::Fleet.Counted.Outcome.dependencies(build.err + "\n" + build.out, package: package)
+                        let errors = Benchmark.Suite.Outcome.reasons(build.err + "\n" + build.out, signal: build.signal)
+                        let broken = Benchmark.Suite.Outcome.dependencies(build.err + "\n" + build.out, package: package)
                         return broken.isEmpty ? .failed(errors) : .notbuilt(broken, errors)
                     }
                     continue
@@ -705,16 +707,16 @@
                 var byHand: [Swift.String] = []
                 var stuck: Swift.Set<Swift.String> = []
                 for index in countings.indices where countings[index].live {
-                    let outcome = Fleet::Fleet.Counted.Outcome.run(
+                    let outcome = Benchmark.Suite.Outcome.run(
                         run.text,
-                        file: try Self.component(Self.basename(countings[index].file)),
+                        file: Self.basename(countings[index].file),
                         suite: countings[index].suite
                     )
                     countings[index].take(counted: outcome.counted, expected: outcome.expected)
                     let entries = countings[index].entries
                     countings[index].tests = outcome.tests.reduce(into: [:]) { $0[entries[$1.key] ?? $1.key] = $1.value }
                     countings[index].grown = outcome.grown
-                    countings[index].decided = Fleet::Fleet.Counted.Platform.decided(
+                    countings[index].decided = Benchmark.Suite.Platform.decided(
                         run.text,
                         conditions: countings[index].conditions,
                         module: countings[index].module
@@ -770,9 +772,9 @@
                 if filters?.isEmpty == true { return }
                 let run = try await self.run(scratch, skipping: countings.flatMap(\.halted), only: filters ?? [])
                 for index in countings.indices where countings[index].live {
-                    let outcome = Fleet::Fleet.Counted.Outcome.run(
+                    let outcome = Benchmark.Suite.Outcome.run(
                         run.text,
-                        file: try Self.component(Self.basename(countings[index].file)),
+                        file: Self.basename(countings[index].file),
                         suite: countings[index].suite
                     )
                     countings[index].lower(outcome)
@@ -787,7 +789,7 @@
             try Fleet.Application.Rename.write("", to: Fleet.Application.Compose.path("\(progress)/tests"))
             let run = try await Fleet.Application.Compose().run(
                 [
-                    "\(Fleet::Fleet.Counted.Suite.progress)=\(progress)/tests", "SWIFT_BACKTRACE=enable=no", "SWT_SWIFT_ERROR_BACKTRACING_ENABLED=0", "swift", "test", "-c", "release", "--skip-build",
+                    "\(Benchmark.Suite.progress)=\(progress)/tests", "SWIFT_BACKTRACE=enable=no", "SWT_SWIFT_ERROR_BACKTRACING_ENABLED=0", "swift", "test", "-c", "release", "--skip-build",
                     "--no-parallel",
                 ]
                     + halted.flatMap { ["--skip", $0.pattern] } + filters.flatMap { ["--filter", $0] },
@@ -798,7 +800,7 @@
                 watching: progress
             )
             let begun = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(progress)/tests"))
-            let last = begun.split(separator: "\n").last.map { Fleet::Fleet.Counted.Outcome.named(Swift.String($0)) }
+            let last = begun.split(separator: "\n").last.map { Benchmark.Suite.Outcome.named(Swift.String($0)) }
             return .init(text: run.text, passed: run.status == .exited(code: 0), last: last)
         }
 
@@ -838,25 +840,28 @@
             if !keepsPins { Fleet.Application.Sweep.remove("\(scratch)/Package.resolved") }
             try Self.create("\(scratch)/Tests")
             var placed: Swift.Set<Swift.String> = []
-            let callgrind = "\(scratch)/Sources/\(Fleet::Fleet.Counted.Callgrind.target)"
+            let callgrind = "\(scratch)/Sources/\(Benchmark.Callgrind.target)"
             try Self.create("\(callgrind)/include")
-            try Self.put(Fleet::Fleet.Counted.Callgrind.header, at: "\(callgrind)/include/callgrind.h")
-            try Self.put(Fleet::Fleet.Counted.Callgrind.source, at: "\(callgrind)/callgrind.c")
+            try Self.put(Benchmark.Callgrind.header, at: "\(callgrind)/include/callgrind.h")
+            try Self.put(Benchmark.Callgrind.source, at: "\(callgrind)/callgrind.c")
+            let counter = "\(scratch)/Sources/\(Benchmark.Suite.Counter.target)"
+            try Self.create(counter)
+            try Self.put(Benchmark.Suite.Counter.source, at: "\(counter)/Counter.swift")
             try Self.put(manifest, at: "\(scratch)/Package.swift")
             for counting in countings.filter(\.live) {
-                let directory = "\(scratch)/Tests/\(Fleet::Fleet.Counted.Scratch.test(counting.library.target))"
+                let directory = "\(scratch)/Tests/\(Benchmark.Suite.Package.test(counting.library.target))"
                 try Self.create(directory)
                 try Self.put(counting.suite.text, at: "\(scratch)/\(counting.file)")
                 for file in try Self.beside(counting, into: directory, from: source) { placed.insert(file) }
                 placed.insert("\(scratch)/\(counting.file)")
                 if !counting.shadowed.isEmpty {
-                    let names = "\(directory)/\(Fleet::Fleet.Counted.Suite.names)"
+                    let names = "\(directory)/\(Benchmark.Suite.names)"
                     try Self.put(counting.names, at: names)
                     placed.insert(names)
                 }
                 if !counting.conditions.isEmpty {
                     let platform = "\(directory)/Platform.swift"
-                    try Self.put(Fleet::Fleet.Counted.Platform.probe(counting.conditions, module: counting.module), at: platform)
+                    try Self.put(Benchmark.Suite.Platform.probe(counting.conditions, module: counting.module), at: platform)
                     placed.insert(platform)
                 }
                 let written = "Tests/Allocations/\(counting.library.target)"
@@ -955,7 +960,7 @@
             let prefix = "\(try Fleet.Application.Compose.path(root))/"
             for file in files {
                 let relative = file.hasPrefix(prefix) ? Swift.String(file.dropFirst(prefix.count)) : Self.basename(file)
-                let target = "\(directory)/\(Fleet::Fleet.Counted.Scratch.written(relative))"
+                let target = "\(directory)/\(Benchmark.Suite.Package.written(relative))"
                 let folder = target.split(separator: "/", omittingEmptySubsequences: false).dropLast().joined(separator: "/")
                 try Self.create(folder)
                 let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
@@ -979,12 +984,6 @@
                 try File.System.Create.Directory.create(at: path, intermediates: .created)
             } catch {
                 throw .filesystem("cannot create \(directory): \(error)")
-            }
-        }
-
-        static func component(_ name: Swift.String) throws(Fleet::Fleet.Error) -> File.Path.Component {
-            do throws(File.Path.Component.Error) { return try File.Path.Component(name) } catch {
-                throw .configuration("not a file name: \(name): \(error)")
             }
         }
 
@@ -1080,7 +1079,7 @@
                     hands.append(text)
                     modules.formUnion(Source::Source.Swift.written(in: text))
                 }
-                let records = Fleet::Fleet.Counted.Records(in: hands)
+                let records = Benchmark.Suite.Records(in: hands)
                 var counting = Counting(library: library, declarations: declarations, types: types, written: written, recorded: records.names)
                 counting.unread = records.unread
                 counting.imports = imports.sorted()
@@ -1130,7 +1129,7 @@
             try Self.place(countings, source: source, scratch: scratch)
             let mirrors = Fleet.Application.Sweep.Pinned.file
             try Self.mirror(from: source.checkout.map { "\($0)/\(mirrors)" } ?? mirrors, to: "\(scratch)/\(mirrors)")
-            let identity = Fleet::Fleet.Counted.Scratch.identity(of: source.location ?? source.package)
+            let identity = Benchmark.Suite.Package.identity(of: source.location ?? source.package)
             func editing(_ folder: Swift.String) -> (unedit: [Swift.String], edit: [Swift.String]) {
                 Fleet::Fleet.Counted.Scratch.edit(package: identity, checkout: folder, scratch: scratch)
             }
@@ -1143,8 +1142,8 @@
             Self.step("resolving the scratch package")
             let resolved = try await Fleet.Application.Sweep.Lint.run(["swift", "package", listed ? "resolve" : "update", "--package-path", scratch])
             guard resolved.code == 0 else {
-                let errors = Fleet::Fleet.Counted.Outcome.errors(resolved.err + "\n" + resolved.out)
-                return .failed(Fleet::Fleet.Counted.Outcome.cause(errors).map { [$0] } ?? [])
+                let errors = Benchmark.Suite.Outcome.errors(resolved.err + "\n" + resolved.out)
+                return .failed(Benchmark.Suite.Outcome.cause(errors).map { [$0] } ?? [])
             }
             source.edited = try Self.differing(source, scratch: scratch)
             if source.edited != nil { Self.step("this folder's Swift files differ from the pushed head's, so the folder is built and counted") }

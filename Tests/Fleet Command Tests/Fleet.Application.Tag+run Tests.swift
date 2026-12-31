@@ -61,11 +61,11 @@
             let (stage, heads) = try await Self.stage()
             let (low, top) = (try #require(heads["low"]), try #require(heads["top"]))
             let out = try await Self.run(stage, "--closed", "top@0.1.0").out
-            #expect(out.contains("\nsnapshot: 5 commits, 1 of the set, in \(stage.root)/tag/snapshot.json\n"), "\(out)")
+            #expect(out.contains("\nsnapshot: 4 commits, 1 of the set, in \(stage.root)/tag/snapshot.json\n"), "\(out)")
             #expect(out.contains(", with 0 packages from outside\n"))
             #expect(out.contains("\nlow \(low) has the tag 0.1.0\n"))
             #expect(out.contains("\ntop \(top) closed, may be tagged 0.1.0\n"))
-            #expect(out.hasSuffix("\n1 of 1 rows are closed; 1 may be tagged; 1 more have the tag already; 3 more were never released and are not in the set\n"))
+            #expect(out.hasSuffix("\n1 of 1 rows are closed; 1 may be tagged; 1 more have the tag already; 2 more were never released and are not in the set\n"))
             #expect(try stage.text("tag/manifests/top/Package.swift").contains("low\", .upToNextMinor(from: \"0.1.0\")"))
             #expect(try stage.text("tag/manifests/top/README.md") == "# top\n")
             #expect(try !stage.exists("tag/manifests/low") && !stage.exists("tag/composition"))

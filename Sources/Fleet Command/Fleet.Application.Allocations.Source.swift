@@ -1,6 +1,8 @@
 #if Command
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
 
     extension Fleet.Application.Allocations {
         struct Source: Sendable, Hashable {
@@ -22,6 +24,6 @@
 
         var built: Swift.String? { checkout ?? edited }
 
-        var identity: Swift.String { location.map(Fleet::Fleet.Counted.Scratch.identity(of:)) ?? package }
+        var identity: Swift.String { location.map(Benchmark.Suite.Package.identity(of:)) ?? package }
     }
 #endif

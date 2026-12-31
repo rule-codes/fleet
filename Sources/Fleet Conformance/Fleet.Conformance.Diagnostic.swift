@@ -1,4 +1,5 @@
 #if Command
+    import ECMA_48
     import Product_Macro
     package import Path
     package import Fleet
@@ -17,7 +18,7 @@
         package static func all(in output: Swift.String) -> [Self] {
             var seen: Swift.Set<Self> = []
             var found: [Self] = []
-            for line in plain(output).split(separator: "\n") {
+            for line in ECMA.`48`.Control.stripping(output).split(separator: "\n") {
                 for (marker, error) in [(": error: ", true), (": warning: ", false)] {
                     guard let range = line.firstRange(of: marker) else { continue }
                     let place = line[..<range.lowerBound].split(separator: ":", omittingEmptySubsequences: false)
@@ -29,24 +30,6 @@
                 }
             }
             return found
-        }
-
-        static func plain(_ text: Swift.String) -> Swift.String {
-            guard text.contains("\u{1B}") else { return text }
-            var result = ""
-            var escaping = false
-            for character in text {
-                if escaping {
-                    if character.isLetter { escaping = false }
-                    continue
-                }
-                if character == "\u{1B}" {
-                    escaping = true
-                    continue
-                }
-                result.append(character)
-            }
-            return result
         }
 
         package func refuses(_ conformance: Fleet.Conformance.Name) -> Swift.Bool {

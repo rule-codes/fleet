@@ -1,4 +1,5 @@
 #if Command
+    import ECMA_48
     internal import Fleet
 
     extension Fleet.Composition {
@@ -8,41 +9,11 @@
     extension Fleet.Composition.Log {
         package static func plain(_ text: Swift.String) -> Swift.String {
             var plain: [Swift.UInt8] = []
-            let bytes = Swift.Array(text.utf8)
-            var index = 0
-            let escape: Swift.UInt8 = 0x1B
-            while index < bytes.count {
-                if bytes[index] == 0x0A {
+            for byte in ECMA.`48`.Control.stripping(text).utf8 {
+                if byte == 0x0A {
                     while plain.last == 0x0D { _ = plain.popLast() }
                 }
-                guard bytes[index] == escape, index + 1 < bytes.count else {
-                    plain.append(bytes[index])
-                    index += 1
-                    continue
-                }
-                switch bytes[index + 1] {
-                case Swift.UInt8(ascii: "["):
-                    index += 2
-                    while index < bytes.count, !(0x40...0x7E).contains(bytes[index]) { index += 1 }
-                    index += 1
-
-                case Swift.UInt8(ascii: "]"):
-                    index += 2
-                    while index < bytes.count {
-                        if bytes[index] == 0x07 {
-                            index += 1
-                            break
-                        }
-                        if bytes[index] == escape, index + 1 < bytes.count, bytes[index + 1] == Swift.UInt8(ascii: "\\") {
-                            index += 2
-                            break
-                        }
-                        index += 1
-                    }
-
-                default:
-                    index += 2
-                }
+                plain.append(byte)
             }
             return Swift.String(decoding: plain, as: Swift.UTF8.self)
         }

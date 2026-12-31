@@ -131,6 +131,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/iso-9945", branch: "main", traits: ["ShellCommandLanguage"]),
         .package(url: "https://github.com/rule-codes/nist-fips-180", branch: "main"),
         .package(url: "https://github.com/rule-codes/dwarf", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ecma-48", branch: "main"),
         .package(url: "https://github.com/rule-codes/object-code", branch: "main"),
         .package(url: "https://github.com/rule-codes/w3c-webassembly", branch: "main"),
         .package(url: "https://github.com/rule-codes/command", branch: "main"),
@@ -739,6 +740,7 @@ let package = Package(
         .target(
             name: "Fleet Composition",
             dependencies: [
+                .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Git JSON", package: "git", condition: .when(traits: ["Command"])),
@@ -814,6 +816,7 @@ let package = Package(
         .target(
             name: "Fleet Counted",
             dependencies: [
+                .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
                 .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
                 .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
@@ -838,6 +841,7 @@ let package = Package(
         .target(
             name: "Fleet Conformance",
             dependencies: [
+                .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Counted"),
@@ -896,6 +900,7 @@ let package = Package(
         .target(
             name: "Fleet Coverage",
             dependencies: [
+                .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
@@ -942,6 +947,7 @@ let package = Package(
         .target(
             name: "Fleet Break",
             dependencies: [
+                .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Coverage"),
@@ -1116,6 +1122,7 @@ let package = Package(
         .target(
             name: "Fleet Rename",
             dependencies: [
+                .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
                 .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
@@ -1142,6 +1149,7 @@ let package = Package(
         .target(
             name: "Fleet Fork",
             dependencies: [
+                .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
                 .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
                 .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
@@ -1184,6 +1192,7 @@ let package = Package(
         .target(
             name: "Fleet Command",
             dependencies: [
+                .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Fanout"),
                 .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),

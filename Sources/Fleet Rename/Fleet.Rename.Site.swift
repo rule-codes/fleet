@@ -1,4 +1,5 @@
 #if Command
+    import ECMA_48
     package import Cardinal
     package import File_System
     import Product_Macro
@@ -24,7 +25,7 @@
             var seen: Swift.Set<Self> = []
             var sites: [Self] = []
             for line in output.split(separator: "\n", omittingEmptySubsequences: true) {
-                guard let site = Self(line: Self.plain(Swift.String(line))), seen.insert(site).inserted else { continue }
+                guard let site = Self(line: ECMA.`48`.Control.stripping(line)), seen.insert(site).inserted else { continue }
                 sites.append(site)
             }
             return sites
@@ -76,24 +77,6 @@
                 return nil
             }
             return (path, Text.Line.Number(number), Text.Line.Column(_unchecked: Cardinal(column)))
-        }
-
-        private static func plain(_ line: Swift.String) -> Swift.String {
-            guard line.contains("\u{1B}") else { return line }
-            var result = ""
-            var escaped = false
-            for character in line {
-                if escaped {
-                    if character == "m" { escaped = false }
-                    continue
-                }
-                if character == "\u{1B}" {
-                    escaped = true
-                    continue
-                }
-                result.append(character)
-            }
-            return result
         }
     }
 #endif

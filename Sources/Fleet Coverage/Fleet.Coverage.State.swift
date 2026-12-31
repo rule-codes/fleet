@@ -1,4 +1,5 @@
 #if Command
+    import ECMA_48
     package import Fleet
 
     extension Fleet.Coverage {
@@ -40,7 +41,7 @@
         package static func broken(_ output: Swift.String, root: Swift.String) -> [Swift.String] {
             let rootPrefix = root.hasSuffix("/") ? root : root + "/"
             var found: Swift.Set<Swift.String> = []
-            for line in Self.plain(output).split(separator: "\n") where line.contains(": error:") {
+            for line in ECMA.`48`.Control.stripping(output).split(separator: "\n") where line.contains(": error:") {
                 guard let start = line.firstIndex(of: "/") else { continue }
                 let path = line[start...].prefix { $0 != ":" }
                 if let range = path.firstRange(of: "/checkouts/") {
@@ -52,24 +53,6 @@
                 if let name = path[..<sources.lowerBound].split(separator: "/").last { found.insert(Swift.String(name)) }
             }
             return found.sorted()
-        }
-
-        package static func plain(_ text: Swift.String) -> Swift.String {
-            guard text.contains("\u{1B}") else { return text }
-            var result = ""
-            var escaping = false
-            for character in text {
-                if escaping {
-                    if character.isLetter { escaping = false }
-                    continue
-                }
-                if character == "\u{1B}" {
-                    escaping = true
-                    continue
-                }
-                result.append(character)
-            }
-            return result
         }
 
         package var spelled: Swift.String {

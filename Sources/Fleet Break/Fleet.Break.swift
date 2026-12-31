@@ -1,4 +1,5 @@
 #if Command
+    import ECMA_48
     package import Git
     package import Fleet
     package import Fleet_Coverage
@@ -37,7 +38,7 @@
 
         package static func refused(_ output: Swift.String, root: Swift.String, breaks: [Swift.Int: Self]) -> Refused {
             var refused: Refused = ([], [])
-            for line in Fleet.Coverage.State.plain(output).split(separator: "\n") {
+            for line in ECMA.`48`.Control.stripping(output).split(separator: "\n") {
                 guard let error = line.firstRange(of: ": error: ") else { continue }
                 let before = line[..<error.lowerBound]
                 guard let start = before.firstRange(of: root + "/") else { continue }

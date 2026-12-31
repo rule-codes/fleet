@@ -24,6 +24,8 @@
             package var reached: Swift.Set<Swift.String> = []
             package var conformers: [Fleet.Conformance.Conformer] = []
             package var modules: [Path::Path: Swift.Set<Swift.String>] = [:]
+            package var aliases: [Swift.String: [Swift.String]] = [:]
+            package var inherited: [Swift.String: Swift.Set<Swift.String>] = [:]
         }
     }
 
@@ -103,6 +105,8 @@
             equated.formUnion(other.equated)
             protocols.formUnion(other.protocols)
             modules.merge(other.modules) { $0.union($1) }
+            aliases.merge(other.aliases, uniquingKeysWith: +)
+            inherited.merge(other.inherited) { $0.union($1) }
         }
 
         package var outside: Swift.Set<Swift.String> {
@@ -245,6 +249,55 @@
         }
     }
 
+    extension Fleet.Conformance.Reading {
+        package func held(
+            of subject: Fleet.Conformance.Subject,
+            for conformance: Fleet.Conformance.Name
+        ) -> [(holding: Fleet.Conformance.Holding, name: Swift.String)] {
+            let types = Swift.Dictionary(stored.map { ($0.owner, $0.types) }, uniquingKeysWith: +)
+            let extended = Swift.Dictionary(extensions.map { ($0.type, $0.protocols) }) { $0.union($1) }
+            var seen: Swift.Set<Swift.String> = [subject.key]
+            var owners = [subject.key]
+            var found: [(holding: Fleet.Conformance.Holding, name: Swift.String)] = []
+            var index = 0
+            while index < owners.count {
+                let owner = owners[index]
+                index += 1
+                var written = (types[owner] ?? []).map { (scope: owner, type: $0) }
+                var expanded: Swift.Set<Swift.String> = []
+                var next = 0
+                while next < written.count {
+                    let (scope, type) = written[next]
+                    next += 1
+                    var parts = Fleet.Conformance.parts(Fleet.Conformance.key(Fleet.Conformance.unspecialized(type)))
+                    if parts.count > 1, Fleet.Conformance.Foreign.modules.contains(parts[0]) { parts.removeFirst() }
+                    let name = parts.joined(separator: ".")
+                    if let alias = Self.declaration(of: name, in: scope, among: aliases) {
+                        if expanded.insert(alias).inserted { written += (aliases[alias] ?? []).map { (scope: alias, type: $0) } }
+                    } else if let own = Self.declaration(of: name, in: scope, among: types) {
+                        let declared = (inherited[own] ?? []).union(extended[own] ?? [])
+                        if declared.isDisjoint(with: conformance.declaring), seen.insert(own).inserted { owners.append(own) }
+                    } else if parts.count == 1, shapes[name] == nil, !protocols.contains(name), !Self.words.contains(name) {
+                        found.append((.init(owner: owner, type: type), name))
+                    }
+                }
+            }
+            return found
+        }
+
+        private static let words: Swift.Set<Swift.String> = ["Any", "AnyObject", "Self", "Type", "Protocol"]
+
+        private static func declaration(of name: Swift.String, in scope: Swift.String, among known: [Swift.String: [Swift.String]]) -> Swift.String? {
+            var outer = scope.split(separator: ".")
+            while !outer.isEmpty {
+                let nested = outer.joined(separator: ".") + ".\(name)"
+                if known[nested] != nil { return nested }
+                outer = outer.dropLast()
+            }
+            if known[name] != nil { return name }
+            return name.contains(".") ? known.keys.sorted().first { $0.hasSuffix(".\(name)") } : nil
+        }
+    }
     extension Fleet.Conformance {
         static let value = "let "
 

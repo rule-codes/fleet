@@ -51,8 +51,9 @@
                     (marked || (enclosing?.defaultPublic == true && !Self.has(modifiers, Self.access)))
                     && (enclosing?.open ?? true) && !Self.hidden(attributes) && !name.hasPrefix("_")
                 scopes.append(.init(name: name, open: visible, defaultPublic: false))
-                guard visible else { return }
                 let (declared, sendable) = Self.protocols(inherits)
+                reading.inherited[Fleet.Conformance.key(full), default: []].formUnion(declared)
+                guard visible else { return }
                 let items = Self.items(members.members)
                 reading.subjects.append(
                     .init(
@@ -133,6 +134,13 @@
             override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind {
                 let full = (scopes.isEmpty ? "" : nesting + ".") + node.name.text
                 _ = remember(full, generics: node.genericParameterClause, where: node.genericWhereClause)
+                return .skipChildren
+            }
+            override func visit(_ node: TypeAliasDeclSyntax) -> SyntaxVisitorContinueKind {
+                let leaves = Leaves(viewMode: viewMode)
+                leaves.walk(node.initializer.value)
+                let full = (scopes.isEmpty ? "" : nesting + ".") + node.name.text
+                reading.aliases[Fleet.Conformance.key(full), default: []] += leaves.types
                 return .skipChildren
             }
             override func visit(_ node: ProtocolDeclSyntax) -> SyntaxVisitorContinueKind {

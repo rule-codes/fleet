@@ -86,6 +86,13 @@
                         if [ -e "$ANSWERS/broken" ]; then cat "$ANSWERS/broken"; exit 1; fi
                         case "$*" in *--enable-all-traits*) traits=all;; *) traits=default;; esac
                         single=; if [ -e "$ANSWERS/single" ]; then case "$path" in *"$(cat "$ANSWERS/single")"*) single=1;; esac; fi
+                        probe="$path/Sources/ConformanceProbe/Probe.swift"
+                        if grep -q '^typealias ForeignAsked' "$probe" 2>/dev/null; then
+                          awk -v known=" $(cat "$ANSWERS/foreign" 2>/dev/null) " '
+                            /^typealias ForeignAsked/ { name = $NF; sub(/^.*::`/, "", name); sub(/`$/, "", name)
+                              if (!index(known, " " name " ")) print FILENAME ":" FNR ":1: error: cannot find type " name " in scope" }' "$probe" >&2
+                          exit 1
+                        fi
                         lower=$(sed -n 's/^ *.package(path: "\([^"]*\)".*/\1/p' "$path/Package.swift")
                         find "$path/Sources" ${lower:+"$lower/Sources"} -name '*.swift' | sort | xargs awk -F'\t' -v traits="$traits" -v single="$single" '
                           FILENAME == ARGV[1] { n++; place[n] = $1; code[n] = $2; said[n] = $3; next }
@@ -324,6 +331,26 @@
                     #expect(green.out.contains(" 1 not asked (0 not judged), "))
                     let bound = try Self.stage("public struct Pair<T: AnyObject> { let t: T }\n", rules: ["probe/\task(sendable: Kit::Pair\terror: type 'Int' does not conform to protocol 'P'"])
                     #expect(try await Self.run(bound, exit: 1).out.contains("    not judged\tPair\tSendable\t"))
+                }
+
+                @Test(.hang)
+                func `a type that stores a type of the C library is left out with that reason, and nothing is added to it`() async throws {
+                    let source = """
+                        public struct Information { let cValue: siginfo_t }
+                        public struct Handle: ~Copyable { let rawValue: pthread_t }
+
+                        """
+                    let stage = try Self.stage(
+                        source,
+                        rules: [Self.refuses("Sendable", "Information"), Self.refuses("Equatable", "Handle"), Self.refuses("Hashable", "Handle")]
+                    )
+                    try stage.write("siginfo_t pthread_t", to: "answers/foreign")
+                    let ended = try await Self.run(stage, "--write", exit: 0)
+                    #expect(ended.out.contains("    left out\tInformation\tSendable\tInformation stores siginfo_t: \(Fleet::Fleet.Conformance.Foreign.marker)\n"))
+                    #expect(ended.out.contains("    left out\tHandle\tEquatable\tHandle stores pthread_t: "))
+                    #expect(ended.out.contains("    left out\tHandle\tHashable\tHandle stores pthread_t: "))
+                    #expect(ended.out.contains("0 possible and missing"))
+                    #expect(try stage.text("kit/Sources/Kit/Kit.swift") == source)
                 }
 
                 @Test(.hang)

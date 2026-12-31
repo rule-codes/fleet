@@ -13,7 +13,7 @@
             case .interface: 1
             case .readme: 1
             case .coverage: 1
-            case .conformances: 1
+            case .conformances: 2
             case .laws: 1
             case .standard: 1
             }

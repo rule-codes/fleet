@@ -27,6 +27,9 @@
             package var limit: Limit = 30
             package var inventory: Swift.String = ""
             package var baselines: Swift.String = ""
+            package var targets: Swift.String = ""
+            package var parts: Swift.UInt16 = 0
+            package var jobs: Swift.UInt16 = 0
             var repeats: Swift.UInt8 = 9
         }
     }
@@ -110,6 +113,16 @@
                     ones that do not as `absent`. The exit status is 0 when green or empty, 1 when red or \
                     notbuilt, and 2 when notrun or when it could not run.
 
+                    A package too large for one build is counted in parts. --parts <number> builds and counts that many targets at a \
+                    time, --targets <names> only the targets it names, and --jobs <number> bounds the compilers that run at once, so \
+                    that a part fits in the memory there is. Each target that was counted is kept under <build>/\(Self.kept), by the \
+                    package's commit, its hand-written calls, the compiler and --limit, and a later run with --parts or --targets takes \
+                    it from there, so a run that was stopped goes on where it stopped. The output is that of one whole count, over \
+                    every target counted so far; while a target is left the state is part, which names those targets, and the exit \
+                    status is 2. Only a package whose every target was counted at the same commit is green. Nothing is kept of a \
+                    checkout with uncommitted changes. Each run takes the newest dependencies; to go on at those of the run before, \
+                    copy <build>/allocations/Package.resolved to .swiftpm/configuration/versions.json first. A fork is counted whole.
+
                     In a fork (rule.codes' inventory, --inventory, or a checkout of rule-forks) each call is judged \
                     against the same call of the untouched original at the baseline the inventory states, not against \
                     zero: it is over when the fork allocates more than the original, by any number. The original is \
@@ -179,6 +192,24 @@
                     name: .long(.literal("limit")),
                     placeholder: "seconds",
                     help: .init(abstract: "With --count, the seconds one call may take before it is not counted as timed out, from 1 to 65535 (default: 30).")
+                )
+                Command::Command.Option(
+                    \.targets,
+                    name: .long(.literal("targets")),
+                    placeholder: "names",
+                    help: .init(abstract: "With --count, count these library targets alone, separated by commas, and join them with the targets counted before at this commit.")
+                )
+                Command::Command.Option(
+                    \.parts,
+                    name: .long(.literal("parts")),
+                    placeholder: "number",
+                    help: .init(abstract: "With --count, build and count this many targets at a time, and keep each, so that a stopped run goes on where it stopped.")
+                )
+                Command::Command.Option(
+                    \.jobs,
+                    name: .long(.literal("jobs")),
+                    placeholder: "number",
+                    help: .init(abstract: "With --count, the most compilers that run at once (default: as many as swift build takes).")
                 )
                 Command::Command.Option(
                     \.inventory,
@@ -341,8 +372,17 @@
                 original.share(with: &countings)
                 upstream = .fetched(original)
             }
-            let settled = try await settled(&countings, source: &source, scratch: scratch)
-            if settled.isRun { try await Self.execute(&countings, scratch: scratch, limit: limit) }
+            let settled: Settled
+            var counted: [Part]?
+            if isParted {
+                guard upstream == nil else { throw .configuration("a fork is counted whole, beside its original: leave out --parts and --targets") }
+                let joined = try await parted(&countings, source: &source, scratch: scratch)
+                settled = joined.settled
+                counted = joined.parts
+            } else {
+                settled = try await self.settled(&countings, source: &source, scratch: scratch)
+                if settled.isRun { try await Self.execute(&countings, scratch: scratch, limit: limit) }
+            }
             let revision = try await Self.revision(of: source, scratch: scratch)
             var baseline: Fleet::Fleet.Counted.Baseline?
             if settled.isRun, let upstream { baseline = await self.baseline(of: &countings, source: source, scratch: scratch, from: upstream) }
@@ -352,34 +392,34 @@
                 try Fleet.Application.Reasons.read(Fleet::Fleet.Reason.file, in: source.folder, claims: Fleet::Fleet.Reason.Claim.allocations),
                 at: Swift.Set(countings.flatMap { $0.places.values })
             )
-            let run = settled.isRun ? countings : []
+            let run = settled.isRun ? counted ?? countings.map(Part.init(_:)) : []
             var allowance = Allowance(of: source.folder, isFork: upstream != nil)
-            tally.absent = run.flatMap(\.absent).count
+            tally.absent = run.reduce(0) { $0 + $1.absent }
             tally.counted = run.flatMap(\.results).count
-            for counting in run {
-                let results = counting.results
-                let alone = counting.alone
-                if case .ran = settled { tally.unwritten += counting.failures }
-                let missing = counting.uncounted
-                let places = counting.places
+            for part in run {
+                let results = part.results
+                let alone = part.alone
+                if settled.isWhole { tally.unwritten += part.failures }
+                let missing = part.missing
+                let places = part.places
                 for (declaration, reason, _) in missing where reason != Fleet::Fleet.Counted.Refusal.same {
                     tally.take(uncounted: reason, recorded: places[declaration].flatMap(judged.reason(at:)) != nil)
                 }
                 if !json {
                     print(
-                        "\(counting.library.target): \(results.count) calls counted (\(results.count { $0.byHand }) by hand), \(missing.count) public declarations not counted, \(counting.absent.count) not on this platform"
+                        "\(part.target): \(results.count) calls counted (\(results.count { $0.byHand }) by hand), \(missing.count) public declarations not counted, \(part.absent) not on this platform"
                     )
                 }
                 for result in results {
                     let original = baseline?.original(of: result.named, alone: alone, on: result.values)
-                    let stated = allowance.stated(target: counting.library.target, call: result.call, count: result.count, original: original)
+                    let stated = allowance.stated(target: part.target, call: result.call, count: result.count, original: original)
                     let holds = Fleet::Fleet.Counted.Original.holds(count: result.count, expected: result.expected, original: original, stated: stated)
                     if !holds { tally.over += 1 }
                     tally.take(original)
                     if json {
                         print(
                             Self.line(
-                                target: counting.library.target,
+                                target: part.target,
                                 call: result.call,
                                 count: result.count,
                                 expected: result.expected,
@@ -397,17 +437,17 @@
                         print("    \(holds ? "held" : "over")\t\(result.call)\t\(result.count)\t\(expected)\(compared)")
                     }
                 }
-                let grown = counting.growth
+                let grown = part.growth
                 if json {
                     for call in grown {
-                        print(Self.line(target: counting.library.target, grown: call, revision: revision))
+                        print(Self.line(target: part.target, grown: call, revision: revision))
                     }
-                    for (declaration, reason) in counting.unsized {
-                        print(Self.line(target: counting.library.target, unmeasured: declaration, reason: reason, revision: revision))
+                    for (declaration, reason) in part.unsized {
+                        print(Self.line(target: part.target, unmeasured: declaration, reason: reason, revision: revision))
                     }
-                } else if !grown.isEmpty || !counting.unsized.isEmpty {
+                } else if !grown.isEmpty || !part.unsized.isEmpty {
                     print(
-                        "    growth: \(grown.count) calls counted at n and 2n elements, \(grown.count { $0.large.instructions != nil }) with their instructions, \(counting.unsized.count) not measured"
+                        "    growth: \(grown.count) calls counted at n and 2n elements, \(grown.count { $0.large.instructions != nil }) with their instructions, \(part.unsized.count) not measured"
                     )
                     for call in grown where call.product != nil {
                         print("    grows with a product of sizes\t\(call.call)")
@@ -417,7 +457,7 @@
                     for (declaration, reason, message) in missing {
                         let place = places[declaration]
                         let recorded = place.flatMap(judged.reason(at:))?.text
-                        print(Self.line(target: counting.library.target, declaration: declaration, reason: reason, message: message, place: place, recorded: recorded, revision: revision))
+                        print(Self.line(target: part.target, declaration: declaration, reason: reason, message: message, place: place, recorded: recorded, revision: revision))
                     }
                 } else {
                     let reasons = Swift.Dictionary(grouping: missing, by: \.reason).mapValues(\.count)
@@ -433,6 +473,9 @@
 
             case .stopped(let reason):
                 Console.Output.error(reason + "\n")
+
+            case .part(let left):
+                Console.Output.error("not counted yet at this commit: \(left.joined(separator: ", "))\n")
 
             case .notbuilt(let broken, let reasons):
                 Console.Output.error("it depends on \(broken.joined(separator: ", ")), which does not compile\n")
@@ -459,7 +502,7 @@
                 let compared = baseline.map { "; \(tally.comparison($0))" } ?? ""
                 print(tally.summary(settled, package: package, revision: revision) + compared)
             }
-            return verdict == "notrun" ? 2 : verdict == "red" || verdict == "notbuilt" ? 1 : 0
+            return verdict == "notrun" || verdict == "part" ? 2 : verdict == "red" || verdict == "notbuilt" ? 1 : 0
         }
 
         static func checkout(_ path: Swift.String) throws(Fleet::Fleet.Error) -> Swift.String? {
@@ -572,20 +615,21 @@
             return JSON.object(fields + (revision?.fields ?? [])).serialize()
         }
 
-        private func settle(
+        func settle(
             _ countings: inout [Counting],
             source: Source,
-            scratch: Swift.String
+            scratch: Swift.String,
+            keepsPins: Swift.Bool = false
         ) async throws(Fleet::Fleet.Error) -> Settled {
             let package = source.package
             while true {
                 let live = countings.filter(\.live)
                 guard !live.isEmpty else { return .ran }
-                try Self.place(countings, source: source, scratch: scratch)
+                try Self.place(countings, source: source, scratch: scratch, keepsPins: keepsPins)
                 Self.step("building the counted calls of \(live.count) targets")
-                let build = try await Fleet.Application.Sweep.Lint.run([
-                    "swift", "build", "-c", "release", "--build-tests", "--package-path", scratch,
-                ])
+                let build = try await Fleet.Application.Sweep.Lint.run(
+                    ["swift", "build", "-c", "release", "--build-tests", "--package-path", scratch] + (jobs > 0 ? ["--jobs", "\(jobs)"] : [])
+                )
                 if build.code != 0 {
                     var removed = false
                     for index in countings.indices where countings[index].take(unlinked: build.err + "\n" + build.out) { removed = true }
@@ -759,17 +803,18 @@
                     countings.map(\.library),
                     imported: live.reduce(into: [:]) { $0[$1.library.target] = $1.modules.union($1.plan.imports) }
                 ),
-                foreign: live.reduce(into: [:]) { $0[$1.library.target] = $1.foreign }
+                foreign: countings.filter { $0.live || !$0.foreign.isEmpty }.reduce(into: [:]) { $0[$1.library.target] = $1.foreign }
             )
         }
 
         static func place(
             _ countings: [Counting],
             source: Source,
-            scratch: Swift.String
+            scratch: Swift.String,
+            keepsPins: Swift.Bool = false
         ) throws(Fleet::Fleet.Error) {
             let manifest = Self.manifest(of: countings, source: source)
-            Fleet.Application.Sweep.remove("\(scratch)/Package.resolved")
+            if !keepsPins { Fleet.Application.Sweep.remove("\(scratch)/Package.resolved") }
             try Self.create("\(scratch)/Tests")
             var placed: Swift.Set<Swift.String> = []
             let callgrind = "\(scratch)/Sources/\(Fleet::Fleet.Counted.Callgrind.target)"
@@ -1047,6 +1092,11 @@
         }
 
         func settled(_ countings: inout [Counting], source: inout Source, scratch: Swift.String) async throws(Fleet::Fleet.Error) -> Settled {
+            if let failed = try await prepared(&countings, source: &source, scratch: scratch) { return failed }
+            return try await settle(&countings, source: source, scratch: scratch)
+        }
+
+        func prepared(_ countings: inout [Counting], source: inout Source, scratch: Swift.String) async throws(Fleet::Fleet.Error) -> Settled? {
             try Self.place(countings, source: source, scratch: scratch)
             let mirrors = Fleet.Application.Sweep.Pinned.file
             try Self.mirror(from: source.checkout.map { "\($0)/\(mirrors)" } ?? mirrors, to: "\(scratch)/\(mirrors)")
@@ -1076,7 +1126,7 @@
             }
             Self.step("planning again with what the packages beneath declare")
             try Self.learn(&countings, from: "\(scratch)/.build/checkouts", package: source.identity, locations: source.locations)
-            return try await settle(&countings, source: source, scratch: scratch)
+            return nil
         }
     }
 #endif

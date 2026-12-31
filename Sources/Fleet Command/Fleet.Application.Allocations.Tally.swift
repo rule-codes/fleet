@@ -45,6 +45,7 @@
             switch settled {
             case .failed: "notrun"
             case .stopped: "red"
+            case .part: "part"
             case .notbuilt: "notbuilt"
             case .ran: unwritten.isEmpty ? "\(Fleet::Fleet.Counted.State(counted: counted, over: over, uncounted: missing.count))" : "red"
             }
@@ -62,6 +63,9 @@
 
             case .stopped(let reason):
                 line = "\(verdict(settled)): \(reason)"
+
+            case .part(let left):
+                line = "part: \(counted) calls counted, \(over) over, \(missing.count) public declarations not counted without a recorded reason; \(left.count) targets are left"
 
             case .notbuilt(let broken, _):
                 line = "notbuilt: \(package) depends on \(broken.joined(separator: ", ")), which does not compile"

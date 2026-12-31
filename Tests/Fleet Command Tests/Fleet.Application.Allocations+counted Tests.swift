@@ -80,11 +80,15 @@
         func `the options are read by their names`() throws {
             let command = try Command.parse(
                 Fleet.Application.Allocations.self,
-                from: ["--build", "b", "--lines", "--all", "--check", "--count", "--json", "--path", "p", "--limit", "7", "--inventory", "i", "--baselines", "d"],
+                from: [
+                    "--build", "b", "--lines", "--all", "--check", "--count", "--json", "--path", "p", "--limit", "7", "--inventory", "i", "--baselines", "d", "--targets", "A,B", "--parts", "2",
+                    "--jobs", "3",
+                ],
                 initial: .init()
             )
             #expect(command.lines && command.all && command.check && command.count && command.json)
             #expect([command.build, command.path, command.limit.argument, command.inventory, command.baselines] == ["b", "p", "7", "i", "d"])
+            #expect(command.targets == "A,B" && command.parts == 2 && command.jobs == 3)
         }
 
         @Test
@@ -259,13 +263,16 @@
             var path = "."
             var inventory = ""
             var baselines = ""
+            var targets = ""
+            var parts: Swift.UInt16 = 0
+            var jobs: Swift.UInt16 = 0
             var repeats: Swift.UInt8 = 0
         }
     }
 
     extension Fleet.Application.Allocations.Stated {
         var command: Fleet.Application.Allocations {
-            .init(lines: lines, all: all, check: check, count: count, json: json, path: path, inventory: inventory, baselines: baselines, repeats: repeats)
+            .init(lines: lines, all: all, check: check, count: count, json: json, path: path, inventory: inventory, baselines: baselines, targets: targets, parts: parts, jobs: jobs, repeats: repeats)
         }
     }
 

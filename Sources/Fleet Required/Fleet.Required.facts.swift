@@ -69,7 +69,8 @@
             handover: Swift.Bool = false,
             construction: Fleet.Required.Construction? = nil,
             delegation: Fleet.Required.Delegation? = nil,
-            handed: [Swift.String]? = nil
+            handed: [Swift.String]? = nil,
+            restatement: Fleet.Required.Restatement? = nil
         ) {
             facts.append(
                 .init(
@@ -82,7 +83,8 @@
                     isHandover: handover,
                     construction: construction,
                     delegation: delegation,
-                    handed: handed
+                    handed: handed,
+                    restatement: restatement
                 )
             )
         }
@@ -175,7 +177,8 @@
                     literal: value.map(Self.isLiteral) ?? false,
                     handover: getter.flatMap(Self.only).map { Self.handsOver($0, taking: []) } ?? false,
                     construction: construction,
-                    handed: value.flatMap(Self.handed)
+                    handed: value.flatMap(Self.handed),
+                    restatement: body == .constant ? value.flatMap { Self.restatement($0, of: Self.plain(pattern.identifier)) } : nil
                 )
             }
             return .skipChildren
@@ -479,6 +482,27 @@
         static func isBare(_ expression: ExprSyntax) -> Swift.Bool {
             guard let call = expression.as(FunctionCallExprSyntax.self) else { return false }
             return call.arguments.isEmpty && call.trailingClosure == nil && isConstant(expression)
+        }
+
+        static func restatement(_ expression: ExprSyntax, of name: Swift.String) -> Fleet.Required.Restatement? {
+            let arguments = constructed(expression)
+            if let arguments, arguments.allSatisfy({ $0.label != nil && $0.expression.is(BooleanLiteralExprSyntax.self) }) { return .declaration }
+            let value = arguments.flatMap { $0.count == 1 ? $0.first?.expression : nil } ?? expression
+            if let text = value.as(StringLiteralExprSyntax.self)?.representedLiteralValue {
+                return text == name || text.isEmpty && name == "empty" ? .declaration : nil
+            }
+            if name == "empty", value.as(ArrayExprSyntax.self)?.elements.isEmpty == true { return .declaration }
+            let number = value.as(PrefixOperatorExprSyntax.self)?.expression ?? value
+            let digits = number.as(IntegerLiteralExprSyntax.self)?.literal.text ?? number.as(FloatLiteralExprSyntax.self)?.literal.text
+            if let digits, ["zero", "none"].contains(name), ["0", "0.0"].contains(digits) { return .declaration }
+            return digits != nil || number.is(BooleanLiteralExprSyntax.self) ? .choice : nil
+        }
+
+        static func constructed(_ expression: ExprSyntax) -> LabeledExprListSyntax? {
+            guard let call = expression.as(FunctionCallExprSyntax.self), call.trailingClosure == nil, !call.arguments.isEmpty,
+                isType(call.calledExpression) || call.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "init"
+            else { return nil }
+            return call.arguments
         }
 
         static func isLiteral(_ expression: ExprSyntax) -> Swift.Bool {

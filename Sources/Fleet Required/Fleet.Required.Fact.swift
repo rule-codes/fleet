@@ -22,6 +22,8 @@
             package let delegation: Fleet.Required.Delegation?
             @Default(nil)
             package let handed: [Swift.String]?
+            @Default(nil)
+            package let restatement: Fleet.Required.Restatement?
         }
     }
 #endif

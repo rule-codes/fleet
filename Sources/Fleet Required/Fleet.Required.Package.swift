@@ -149,6 +149,14 @@
             return !constructible.contains(handed.joined(separator: "."))
         }
 
+        func isRestated(_ fact: Fleet.Required.Fact) -> Swift.Bool {
+            switch fact.restatement {
+            case .declaration: true
+            case .choice: isProduct
+            case nil: false
+            }
+        }
+
         func isThin(_ fact: Fleet.Required.Fact) -> Swift.Bool {
             if handsOverLower(fact) { return true }
             guard let construction = fact.construction else { return false }
@@ -280,7 +288,7 @@
                     case .absent, .stored, .assigning: continue
 
                     case .constant where conformance(of: symbol).isEmpty:
-                        guard witnesses[symbol.identifier] == nil, !handsOverLower(fact) else { continue }
+                        guard witnesses[symbol.identifier] == nil, !handsOverLower(fact), !isRestated(fact) else { continue }
                         constants["\(parent ?? "")\n\(entry.file)", default: []].append(entry)
 
                     case .written, .constant:

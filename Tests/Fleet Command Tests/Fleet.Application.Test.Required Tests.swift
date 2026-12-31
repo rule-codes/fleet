@@ -262,7 +262,7 @@
                 #expect(
                     Self.lines(report) == [
                         "Name: Swift.Hashable, law: unmet", "Name.==(_:_:), example: unmet", "Unit, snapshot: met by cases", "Level, snapshot: unmet",
-                        "Reading: zero, one, snapshot: met by constants",
+                        "Reading: one, snapshot: met by constants",
                         "Reading.init(positive:), example: met by positive", "Reading.init(positive:), refusal: unmet",
                         "Reading.init(text:), example: met by empty",
                         "Reading.Error.empty, refusal: met by empty", "Reading.Error.long, refusal: unmet",

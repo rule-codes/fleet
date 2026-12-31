@@ -208,6 +208,37 @@
             )
         }
 
+        static func constant(_ name: Swift.String, _ value: Swift.String, isProduct: Swift.Bool = false) -> [Swift.String] {
+            let symbols = [Self.symbol("s:3Kit1AV1a", "type.property", "A.\(name)", line: 2)]
+            let source = [Self.file: "extension A {\n    static let \(name) = \(value)\n}"]
+            return Self.said(Self.report(source, symbols, [Self.of("s:3Kit1AV1a", "s:3Kit1AV")], isProduct: isProduct))
+        }
+
+        @Test(arguments: [
+            ("scroll", "Self(\"scroll\")"), ("slide", "\"slide\""), ("`extension`", ".init(\"extension\")"),
+            ("none", "A.Length(0)"), ("zero", "Self(raw: 0)"), ("empty", "Self(unchecked: \"\")"), ("empty", "[]"),
+            ("strict", "Self(spaces: true, bits: true)"), ("lenient", ".init(spaces: false, bits: false)"),
+        ])
+        func `a constant that only restates its name owes no snapshot`(name: Swift.String, value: Swift.String) {
+            #expect(Self.constant(name, value) == [])
+        }
+
+        @Test(arguments: [
+            ("untilFound", "Self(\"until-found\")"), ("json", "\"application/json\""), ("alphabet", "A.Alphabet(\"ABC\")"),
+            ("table", "[\"table\"]"), ("none", "Self(1)"), ("first", "Self(0)"), ("title", "\"\""),
+            ("strict", "Self(true, true)"), ("strict", "Self(spaces: true, limit: 76)"), ("scroll", "Self(\"scroll\", other: \"b\")"),
+        ])
+        func `a constant whose value a reader can get wrong still owes its snapshot`(name: Swift.String, value: Swift.String) {
+            let owed = Self.constant(name, value)
+            #expect(owed == ["A: \(name.filter { $0 != "`" }) | snapshot | all these constants"])
+        }
+
+        @Test(arguments: ["50", "-1", "Self(1.5)", "true", "PageSize(rows: 50)"])
+        func `a number or a truth is chosen in a product, and copied from a source outside one`(value: Swift.String) {
+            #expect(Self.constant("shown", value, isProduct: true) == [])
+            #expect(Self.constant("shown", value) == ["A: shown | snapshot | all these constants"])
+        }
+
         static func overrides(_ requirement: Swift.String) -> Fleet.Index.Relation {
             .init(roles: .override, symbol: .init(kind: .other, name: "", identifier: requirement))
         }

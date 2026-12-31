@@ -409,6 +409,32 @@
         }
 
         @Test
+        func `an async sequence whose element is a collection has the collection of the element it names`() {
+            let source = """
+                public func a<S: AsyncSequence>(_ s: S) where S.Element: Collection<UInt8> {}
+                public func b<S: AsyncSequence>(_ s: S) where S.Element: Swift::Collection<Int> {}
+                """
+            #expect(
+                Self.told(source) == [
+                    #"a(_:) makes no allocation => a(‹Counted_Sequence<Swift.Array<Swift.UInt8>, Swift.Never>()›)"#,
+                    #"b(_:) makes no allocation => b(‹Counted_Sequence<Swift.Array<Swift.Int>, Swift.Never>()›)"#,
+                ]
+            )
+        }
+
+        @Test
+        func `a method of a type over an async sequence of collections has a value to be called on`() {
+            let source = """
+                public struct Parts<Base: AsyncSequence> where Base.Element: Collection<UInt8> {
+                    public init(_ base: Base) {}
+                    public func first() -> Int { 0 }
+                }
+                """
+            let told = Self.told(source)
+            #expect(told.contains { $0.hasPrefix("Parts.first() makes no allocation => ") }, "\(told)")
+        }
+
+        @Test
         func `an array that conforms for one element is taken with it, and its alias read`() {
             let source = """
                 public protocol P { associatedtype Item }

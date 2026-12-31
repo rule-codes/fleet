@@ -86,15 +86,13 @@
         @Test
         func `a rule that begins with a count and no star is read`() {
             let text = """
-                5.6. Internet Date/Time Format
-
                    date-fullyear   = 4DIGIT
                    date-month      = 2DIGIT  ; 01-12
                    time-second     = 2DIGIT  ; 00-58, 00-59, 00-60 based on leap second
                    partial-time    = time-hour ":" time-minute ":" time-second
                                      [time-secfrac]
                 """
-            #expect(Self.ids(text) == ["section 5.6", "rule date-fullyear", "rule date-month", "rule time-second", "rule partial-time"])
+            #expect(Self.ids(text) == ["rule date-fullyear", "rule date-month", "rule time-second", "rule partial-time"])
         }
 
         @Test

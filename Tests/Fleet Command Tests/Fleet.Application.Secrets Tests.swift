@@ -20,14 +20,16 @@
             escapes: true
         )
 
+        static let origin = Fleet.Application.Secrets.Origin(folder: "Release-linux-x86_64", compiler: "Swift version 6.4.4")
+
         static let clean = `Object Code`.Secret.Verdict(function: "seal", object: "kit.o", marks: [nil], findings: [], escapes: false)
 
         @Test func `each step is named with its kind, line and function, and a release is shown`() {
-            let lines = Fleet.Application.Secrets.lines("kit", [Self.leaking, Self.clean], names: ["sign": "Kit.sign()"], json: false)
+            let lines = Fleet.Application.Secrets.lines("kit", [Self.leaking, Self.clean], from: Self.origin, names: ["sign": "Kit.sign()"], json: false)
             #expect(
                 lines == [
-                    "kit: 2 functions take a secret; 1 steps depend on it (branch 1, address 0, time 0); 1 unknown; 1 traps; 1 releases; 1 clean",
-                    "Kit.sign() [its result may hold a secret, and its callers are not checked]",
+                    "kit (Release-linux-x86_64, Swift version 6.4.4): 2 functions take a secret; 1 steps depend on it (branch 1, address 0, time 0); 1 unknown; 1 traps; 1 releases; 1 clean",
+                    "Kit.sign() [its result may hold a secret]",
                     "    branch Sources/Kit/Kit.swift:7 in inner",
                     "    release Sources/Kit/Kit.swift:12 in inner",
                     "    trap Sources/Kit/Kit.swift:3 in inner",
@@ -38,15 +40,30 @@
         }
 
         @Test func `--json gives the counts first and then each finding`() {
-            let lines = Fleet.Application.Secrets.lines("kit", [Self.leaking], names: [:], json: true)
+            let lines = Fleet.Application.Secrets.lines("kit", [Self.leaking], from: Self.origin, names: [:], json: true)
             #expect(lines.count == 5)
             #expect(lines.first?.contains(#""marked":1"#) == true)
             #expect(lines.first?.contains(#""leaks":1"#) == true)
+            #expect(lines.first?.contains(#""build":"Release-linux-x86_64","compiler":"Swift version 6.4.4""#) == true)
             #expect(lines.last?.contains(#""kind":"unknown""#) == true)
         }
 
+        @Test func `a build folder of any platform is found, a debug one is not`() {
+            let folders = ["Release", "Release-linux-x86_64", "Release-staticlinux-aarch64", "Debug-linux-x86_64"].map { name in
+                Fleet.Application.Secrets.folder(of: "/kit/.build/out/Intermediates.noindex/kit.build/\(name)/Kit.build/a.o")
+            }
+            #expect(folders == ["Release", "Release-linux-x86_64", "Release-staticlinux-aarch64", nil])
+        }
+
+        @Test func `the compiler is read from the object file, and an object that names none has none`() {
+            let object = [0, 1] + Swift.Array("Swift version 6.4.4 (swift-6.4.4-RELEASE)".utf8) + [0, 65]
+            #expect(Fleet.Application.Secrets.compiler(in: object) == "Swift version 6.4.4 (swift-6.4.4-RELEASE)")
+            #expect(Fleet.Application.Secrets.compiler(in: [1, 2, 3]) == nil)
+            #expect(Fleet.Application.Secrets.Origin(folder: "Release", compiler: nil).name == "a compiler its object files do not name")
+        }
+
         @Test func `a package without a mark has a line of zeroes`() {
-            #expect(Fleet.Application.Secrets.lines("kit", [], names: [:], json: false).count == 1)
+            #expect(Fleet.Application.Secrets.lines("kit", [], from: Self.origin, names: [:], json: false).count == 1)
         }
 
         @Test func `secrets takes --build, --all and --json`() throws {
@@ -67,8 +84,10 @@
             ]
             let findings = kinds.map { `Object Code`.Secret.Finding(kind: $0, function: "inner", address: 1, line: nil) }
             let verdict = `Object Code`.Secret.Verdict(function: "f", object: "kit.o", marks: [nil], findings: findings, escapes: false)
-            let lines = Fleet.Application.Secrets.lines("kit", [verdict], names: ["inner": "Kit.inner()", "given": "Kit.given()"], json: false)
-            #expect(lines.first == "kit: 1 functions take a secret; 2 steps depend on it (branch 0, address 1, time 1); 7 unknown; 0 traps; 0 releases; 0 clean")
+            let lines = Fleet.Application.Secrets.lines("kit", [verdict], from: Self.origin, names: ["inner": "Kit.inner()", "given": "Kit.given()"], json: false)
+            #expect(
+                lines.first == "kit (Release-linux-x86_64, Swift version 6.4.4): 1 functions take a secret; 2 steps depend on it (branch 0, address 1, time 1); 7 unknown; 0 traps; 0 releases; 0 clean"
+            )
             #expect(
                 lines.dropFirst(2) == [
                     "    address (no line) in Kit.inner()", "    time (no line) in Kit.inner()",
@@ -134,15 +153,22 @@
                 try await Self.compile("seal", of: "Kit", leaks: false, in: stage)
                 try await Self.compile("sign", of: "lower", leaks: true, in: stage)
                 let alone = try await stage.run("secrets", in: "kit")
-                #expect(alone.out.hasPrefix("kit: 1 functions take a secret; 0 steps depend on it (branch 0, address 0, time 0); 0 unknown; 0 traps; 0 releases; 1 clean\n"))
+                #expect(
+                    alone.out.hasPrefix(
+                        "kit (Release, a compiler its object files do not name): 1 functions take a secret; 0 steps depend on it (branch 0, address 0, time 0); 0 unknown; 0 traps; 0 releases; 1 clean\n"
+                    )
+                )
                 #expect(!alone.out.contains("lower"))
                 let every = try await stage.run("secrets", "--all", exit: 1, in: "kit")
-                #expect(every.out.contains("lower: 1 functions take a secret; 1 steps depend on it (branch 1, address 0, time 0)"))
+                #expect(every.out.contains("lower (Release, a compiler its object files do not name): 1 functions take a secret; 1 steps depend on it (branch 1, address 0, time 0)"))
                 #expect(every.out.contains("    branch "))
-                #expect(every.out.hasPrefix("kit: "))
+                #expect(every.out.hasPrefix("kit (Release"))
                 Fleet.Application.Sweep.remove("\(stage.root)/kit/.build/out/Intermediates.noindex/Kit.build/Release/Objects/seal.o")
                 try await Self.compile("open", of: "Kit", leaks: false, marked: false, in: stage)
-                #expect(try await stage.run("secrets", in: "kit").out == "\(try #require(Fleet.Application.Secrets.lines("kit", [], names: [:], json: false).first))\n")
+                #expect(
+                    try await stage.run("secrets", in: "kit").out
+                        == "\(try #require(Fleet.Application.Secrets.lines("kit", [], from: .init(folder: "Release", compiler: nil), names: [:], json: false).first))\n"
+                )
             }
 
             @Test(.timeLimit(.minutes(5)))

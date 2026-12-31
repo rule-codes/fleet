@@ -174,6 +174,37 @@
             #expect(findings.first?.message.contains("`read(…)`") == true)
         }
 
+        @Test(arguments: [
+            "func model(_ read: (Int) -> Int) -> Int {\n    read(1)\n}\n@Test func `parses`() {\n    #expect(model { $0 } == 1)\n}",
+            "@Test func `parses`() {\n    func model(with read: (Int) -> Int) -> Int { read(1) }\n}",
+            "@Test func `parses`() {\n    _ = readers.map { read in read(1) }\n}",
+            "@Test func `parses`() {\n    _ = readers.map { (read: Reader) in read(1) }\n}",
+            "@Test func `parses`() {\n    _ = { [read = reader] in read(1) }\n}",
+            "@Test func `parses`() {\n    let read = reader\n    #expect(read(1) == 1)\n}",
+            "@Test func `parses`() {\n    var (read, write) = pair\n    #expect(read(1) == write(1))\n}",
+            "@Test func `parses`() {\n    guard let read = reader else { return }\n    #expect(read(1) == 1)\n}",
+            "@Test func `parses`() {\n    if let read = reader, read(1) == 1 {\n        _ = read(2)\n    }\n}",
+            "@Test func `parses`() {\n    for read in readers {\n        _ = read(1)\n    }\n}",
+            "@Test func `parses`() {\n    switch reader {\n    case .some(let read): _ = read(1)\n    case .none: break\n    }\n}",
+            "@Test func `parses`() {\n    switch reader {\n    case let .some(read) where read(1) == 1: _ = read(2)\n    default: break\n    }\n}",
+        ])
+        func `a call of a local name is no finding`(source: Swift::String) {
+            #expect(`Lint.Rule Tests`.`untimed test Tests`.findings(source).isEmpty)
+        }
+
+        @Test(arguments: [
+            "func model(_ read: (Int) -> Int) -> Int {\n    read(1)\n}\n@Test func `parses`() {\n    _ = read(descriptor, buffer, 1)\n}",
+            "@Test func `parses`() {\n    _ = readers.map { read in read(1) }\n    _ = read(descriptor, buffer, 1)\n}",
+            "@Test func `parses`() {\n    _ = read(descriptor, buffer, 1)\n    let read = reader\n}",
+            "@Test func `parses`() {\n    let read = read(descriptor, buffer, 1)\n}",
+            "@Test func `parses`() {\n    if let read = reader {\n    } else {\n        _ = read(descriptor, buffer, 1)\n    }\n}",
+        ])
+        func `a C call outside the scope of a local name is a finding`(source: Swift::String) {
+            let findings = `Lint.Rule Tests`.`untimed test Tests`.findings(source)
+            #expect(findings.count == 1)
+            #expect(findings.first?.message.contains("`read(…)`") == true)
+        }
+
         @Test
         func `a counted test has the limit of its generated suite, and no other test has it`() {
             let test = "    @Test func `writes`() async {\n        await store.write()\n    }\n}"

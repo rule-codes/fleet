@@ -12,7 +12,7 @@
     }
 
     extension `Fleet.Composition Tests`.Stage {
-        static func chain(_ files: [Swift.Int]) throws -> Fleet.Composition {
+        static func chain(_ files: [Swift.Int], tested: Swift.Set<Swift.Int> = []) throws -> Fleet.Composition {
             let names = files.indices.map { "p\(1000 + files.count - $0)" }
             return try Fleet.Composition(
                 names.enumerated().map { index, name in
@@ -25,6 +25,7 @@
                             toolsVersion: .init(major: 6, minor: 4, patch: 0),
                             dependencies: names.prefix(index).suffix(1).map { .init(source: .fileSystem(identity: .init($0), path: "/checkouts/\($0)")) },
                             targets: [.init(name: .init(_unchecked: "Target \(name)"), kind: .regular)]
+                                + (tested.contains(index) ? [.init(name: .init(_unchecked: "\(name) Tests"), kind: .test)] : [])
                         )
                     )
                     member.files = files[index]
@@ -36,6 +37,7 @@
         @Test func `a composition of at most one stage's files is built at once`() throws {
             let composition = try Self.chain([Fleet.Composition.Stage.most - 1, 1])
             #expect(composition.stages.isEmpty)
+            #expect(composition.heavy.isEmpty)
             #expect(!composition.manifest(name: "fleet").contains("Composed Stage"))
         }
 
@@ -51,6 +53,13 @@
             let product = "                .product(name: \"p1006 (sources)\", package: \"p1006\"),\n"
             #expect(manifest.contains("            name: \"Composed Stage 1\",\n            dependencies: [\n" + product))
             #expect(manifest.contains("path: \"Sources/Composed Stage 4\""))
+        }
+
+        @Test func `a repository whose tests link more than three stages of files, its dependencies included, is linked by itself`() throws {
+            let most = Fleet.Composition.Stage.most
+            let composition = try Self.chain([most, most, most, 1, 1], tested: [0, 2, 3])
+            #expect(Fleet.Composition.Stage.linked == 3 * most)
+            #expect(composition.heavy.map { "\($0.suite)" } == ["p1002-composed"])
         }
 
         @Test func `the files of a member are those of its sources, not of its tests`() throws {

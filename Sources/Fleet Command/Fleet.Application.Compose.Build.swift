@@ -211,9 +211,10 @@
             logs: Swift.String
         ) async throws(Fleet::Fleet.Error) -> (status: Process.Status, text: Swift.String) {
             if !xcodebuild {
-                for (index, stage) in composition.stages.enumerated() {
+                let targets = composition.stages.map(\.target) + composition.heavy.map(\.suite)
+                for (index, target) in targets.enumerated() {
                     let log = "\(logs)/\(Log(round: round, stage: index + 1).name)"
-                    let run = try await built(["--target", "\(stage.target)"], into: &build, in: directory, log: log)
+                    let run = try await built(["--target", "\(target)"], into: &build, in: directory, log: log)
                     guard run.status == .exited(code: 0) else { return run }
                 }
             }

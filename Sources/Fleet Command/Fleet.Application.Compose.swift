@@ -90,7 +90,8 @@
                     without its tests, and one whose sources do not compile is left out with every repository that \
                     depends on it, and the rest is built again, at most --rounds times. A round whose repositories hold more than \
                     \(Fleet::Fleet.Composition.Stage.most) Swift files is built in stages of at most so many, those that depend on no other \
-                    first and a larger repository in one of its own, and then the tests and the executables, each by a swift build of its own, \
+                    first and a larger repository in one of its own; then the tests of each repository that link more than \
+                    \(Fleet::Fleet.Composition.Stage.linked) files, and then the other tests and the executables. Each is a swift build of its own, \
                     whose memory grows with every target it builds (rule-codes/toolchain-issues#160). swift build ends at its first \
                     failing target, so when three rounds have not built, each repository left is built alone, layer by \
                     layer (those that depend on no other first), and only when every repository it depends on built: \

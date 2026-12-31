@@ -229,6 +229,28 @@
                 }
 
                 @Test(.hang)
+                func `in a README with text of its own only the licence line the generator wrote is renewed`() async throws {
+                    let stage = try await Self.stage()
+                    try stage.write(#"{"currency": "EUR", "tiers": [{"yearly": 2000}]}"#, to: "offer.json")
+                    let own = Self.generated.replacing("- `Pair` (library)", with: "- `Pair` (library), for two values")
+                    try stage.write(own, to: "pair/README.md")
+                    let refused = try await Self.run(stage, "--write", "--inventory", "../inventory.json", "--interface", "../interface.json", "--offer", "../offer.json", exit: 2)
+                    #expect(refused.err.contains("so --write renews its licence line and leaves the rest as it is: ``- `Pair` (library), for two values``."))
+                    let renewed = own.replacing("€1,000", with: "€2,000")
+                    #expect(try stage.text("pair/README.md") == renewed)
+                    let checked = try await stage.run(["readme", "--repository", "rule-codes/pair", "--check"] + Self.files, exit: 1, in: "pair")
+                    #expect(checked.out.contains("\nrule-codes/pair\tREADME-HANDWRITTEN\t"))
+                    let worded = own.replacing("from €1,000 a year.", with: "from €1,000 a year, or ask.")
+                    try stage.write(worded, to: "pair/README.md")
+                    _ = try await stage.run(["readme", "--repository", "rule-codes/pair", "--write"] + Self.files, exit: 2, in: "pair")
+                    #expect(try stage.text("pair/README.md") == worded)
+                    try stage.write(#"{"placement": [{"repository": "rule-codes/pair", "class": "atom", "visibility": "private"}]}"#, to: "inventory.json")
+                    try stage.write(own, to: "pair/README.md")
+                    _ = try await stage.run(["readme", "--repository", "rule-codes/pair", "--write"] + Self.files, exit: 2, in: "pair")
+                    #expect(try stage.text("pair/README.md") == own)
+                }
+
+                @Test(.hang)
                 func `a section that an earlier commit held comes back, and its loss is a finding`() async throws {
                     let stage = try await Self.stage()
                     let notice = "## Notice\n\nMIT, by another.\n"

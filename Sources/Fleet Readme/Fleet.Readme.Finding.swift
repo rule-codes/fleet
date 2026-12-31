@@ -33,7 +33,7 @@
                     + "\(Self.shown(lines)). Move what must stay to a section of its own, and delete the rest; then the generator writes the README again."
 
             case .handwritten(let lines):
-                "README.md holds text the generator does not write, so --write leaves the file as it is: "
+                "README.md holds text the generator does not write, so --write renews its licence line and leaves the rest as it is: "
                     + "\(Self.shown(lines)). Move what must stay to `## Start`, `## Left out`, `## Notice`, the description rule.codes holds "
                     + "or the code, and delete the rest; then the generator writes the README again."
 

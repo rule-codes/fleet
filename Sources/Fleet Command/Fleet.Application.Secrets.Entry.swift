@@ -50,6 +50,7 @@
             case .extent: "a secret is written to the stack without a visible bound"
             case .instruction: "an instruction that is not known is given a secret"
             case .depth: "the calls go deeper than is followed"
+            case .size: "following it holds more than the check keeps, so the check stops here and is not finished"
             }
         }
     }

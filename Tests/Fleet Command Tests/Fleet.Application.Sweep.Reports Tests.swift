@@ -8,6 +8,7 @@
     import Fleet_Composition
     import Fleet_Sweep
     import Sweep
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -100,6 +101,30 @@
             #expect(try Fleet::Fleet.Composition.text(at: made.path) == "# app\n")
             _ = try await work.lines(readme: #"{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-HANDWRITTEN":1}"#)
             #expect(!made.stat.isFile)
+        }
+
+        @Test(.hang, arguments: [true, false])
+        func `a README with a person's text is kept for its licence line only where the generator renewed that line`(renews: Swift.Bool) async throws {
+            let work = try Work()
+            defer { work.remove() }
+            _ = try await work.lines(deadline: 0)
+            try await work.program(
+                "rule",
+                """
+                case "$*" in
+                *--check*) echo '{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-HANDWRITTEN":1}' ;;
+                *--write*) \(renews ? "echo renewed > README.md; " : "")exit 2 ;;
+                *) echo '{}'; exit 2 ;;
+                esac
+                """
+            )
+            try await work.fetch()
+            try Fleet.Application.Compose.write("by hand\n", at: "\(work.root)/reportfleet/app/README.md")
+            let lines = try await work.report()
+            #expect(Swift.String(lines["readme"]?["state"] ?? .null) == "red")
+            #expect(!work.holds("readmes/app.md"))
+            #expect(work.holds("readmes/licence/app.md") == renews)
+            if renews { #expect(try work.text("readmes/licence/app.md") == "renewed\n") }
         }
 
         @Test(.timeLimit(.minutes(5)))

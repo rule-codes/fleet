@@ -33,6 +33,21 @@
             return Fleet.Sweep.count(checked["README-HANDWRITTEN"]) == 0
         }
 
+        package static func renews(_ readme: Sweep::Sweep.Readme, output: Swift.String) -> Swift.Bool {
+            readme.check.state == .red && readme.check.owner != Fleet.forks && !writes(readme, output: output)
+        }
+
+        package static func readme(_ readme: Sweep::Sweep.Readme, renewed outcome: Fleet.Sweep.Harness.Push.Outcome) -> Sweep::Sweep.Readme {
+            let told =
+                switch outcome {
+                case .pushed(let commit): "its licence line is renewed, as \(commit.description.prefix(9))"
+                case .moved(let reason), .refused(let reason): "its licence line is not renewed: \(reason)"
+                }
+            var after = readme
+            after.check.detail = Swift.String("\(readme.check.detail); \(told)".prefix(300))
+            return after
+        }
+
         package static func readme(_ readme: Sweep::Sweep.Readme, read interface: Sweep::Sweep.State) -> Sweep::Sweep.Readme {
             guard readme.check.state == .red, readme.check.owner != Fleet.forks, interface != .green else { return readme }
             var unread = readme

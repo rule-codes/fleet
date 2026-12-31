@@ -1193,6 +1193,33 @@
         }
 
         @Test
+        func `only a licence line the generator wrote is renewed, whatever its price, and every other byte stays`() throws {
+            let offer = try Fleet.Readme.Offer(json: #"{"currency": "EUR", "tiers": [{"yearly": 2000}]}"#)
+            let line = Fleet.Readme.licence(offer)
+            func readme(_ line: Swift.String) -> Swift.String {
+                "# clock\n\nIt ticks.  \n\n\(line)\n\n## Products\n\n- `Clock` (library), which shows it\n\n\n\(line)\n\n~~~\n\(line)\n~~~"
+            }
+            func opening(_ line: Swift.String) -> Swift.String {
+                readme(line).replacing("It ticks.  \n\n\(line)\n", with: "It ticks.  \n\n\(Fleet.Readme.licence(offer))\n", maxReplacements: 1)
+            }
+            for price in [", from €1,000 a year", ", from €950 a year", ", from USD 1,250,000 a year", ""] {
+                let old = line.replacing(", from €2,000 a year", with: price)
+                #expect(Fleet.Readme.renewed(readme(old), offer: offer) == opening(old), "\(price)")
+            }
+            let own = [
+                line.replacing("€2,000", with: "€1000"),
+                line.replacing("€2,000", with: "about €1,000"),
+                line.replacing("€2,000", with: "€1,000").replacing(" a year.", with: " a year. Ask us."),
+                line.replacing("AGPL 3.0 only", with: "MIT").replacing("€2,000", with: "€1,000"),
+                line.replacing("€2,000", with: "€1,000") + " ",
+                line,
+            ]
+            for line in own { #expect(Fleet.Readme.renewed(readme(line), offer: offer) == readme(line), "\(line)") }
+            let fenced = "# clock\n\n```\n\(line.replacing("€2,000", with: "€1,000"))\n```\n"
+            #expect(Fleet.Readme.renewed(fenced, offer: offer) == fenced)
+        }
+
+        @Test
         func `a section, a paragraph, a code block and a remark on an item are a person's text`() {
             let generated = "# clock\n\nA clock.\n\nLicence: AGPL 3.0 only.\n\n## Products\n\n- `Clock` (library)\n"
             #expect(Fleet.Readme.handwritten(in: generated).isEmpty)

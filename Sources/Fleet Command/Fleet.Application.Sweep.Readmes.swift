@@ -32,7 +32,8 @@
                     and changes no other file; GitHub starts no CI run for it. Where main moved, the next sweep makes the README of the new \
                     head. In both cases the line becomes notrun: a README is judged only after the generator had its turn, \
                     so a change of the generator makes no repository red. A README that could not be pushed stays red, with \
-                    the reason, and so does one that holds a person's text the generator does not write. PUSH_TOKEN_<ORGANIZATION> \
+                    the reason, and so does one that holds a person's text the generator does not write; of that one only the licence line \
+                    is renewed, from readmes/licence/<name>.md, in a commit that says so. PUSH_TOKEN_<ORGANIZATION> \
                     is the token that pushes to an organization, as for `rule codes sweep push`; where it is not set, the lines of that \
                     organization become notrun, since no repository is at fault. The exit status is 0 when the \
                     lines are written, 2 when the work directory could not be read.
@@ -62,6 +63,11 @@
             }
         }
 
+        static func renewal(run: Swift.String) -> Swift.String {
+            let made = "Written by `rule codes readme` of rule \(Fleet.Application.Version.built.prefix(9)), from the published offer."
+            return "Renew the licence line of README.md (generated)\n\n\(made)\n" + (run.isEmpty ? "" : "\(run)\n") + "[skip ci]"
+        }
+
         static func message(run: Swift.String) -> Swift.String {
             let made = "Written by `rule codes readme` of rule \(Fleet.Application.Version.built.prefix(9)), from the interface the sweep read."
             return "Write README.md again (generated)\n\n\(made)\n" + (run.isEmpty ? "" : "\(run)\n") + "[skip ci]"
@@ -85,6 +91,7 @@
                         throw .configuration("a line of \(entry) is no README's: \(error)")
                     }
                     let file = "\(work)/readmes/\(line.check.name).md"
+                    let licence = "\(work)/readmes/licence/\(line.check.name).md"
                     if line.check.state == .red, File(try Fleet.Application.Compose.path(file)).stat.isFile {
                         if push.isAuthorized(for: line.check.owner) {
                             let outcome = await push.push(
@@ -99,6 +106,17 @@
                         } else {
                             line = Fleet::Fleet.Sweep.Reports.readme(line, without: Fleet.Application.Sweep.Push.variable(line.check.owner))
                         }
+                        print("\(line.check.owner)/\(line.check.name)\t\(line.check.state)\t\(line.check.detail)")
+                    } else if line.check.state == .red, File(try Fleet.Application.Compose.path(licence)).stat.isFile, push.isAuthorized(for: line.check.owner) {
+                        let outcome = await push.push(
+                            line.check.name,
+                            owner: line.check.owner,
+                            proven: line.check.sha.description,
+                            change: .readme(licence),
+                            message: Self.renewal(run: run),
+                            into: checkouts
+                        )
+                        line = Fleet::Fleet.Sweep.Reports.readme(line, renewed: outcome)
                         print("\(line.check.owner)/\(line.check.name)\t\(line.check.state)\t\(line.check.detail)")
                     }
                     lines += try line.written().serialize() + "\n"

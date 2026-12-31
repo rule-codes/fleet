@@ -83,7 +83,7 @@
                 }
                 let differences = stored.keep(measured, origin: .init(run: run, at: started))
                 try Fleet.Application.Compose.make("\(sweeps)/results")
-                let text = try Fleet::Fleet.Error.naming("the kept results of \(platform) are not written as JSON", as: Fleet::Fleet.Error.configuration) { () throws(JSON.Error) in
+                let text = try Fleet::Fleet.Error.configuring("the kept results of \(platform) are not written as JSON") { () throws(JSON.Error) in
                     try stored.text
                 }
                 try Fleet.Application.Compose.write(text, at: file)

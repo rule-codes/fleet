@@ -321,7 +321,7 @@
                 jobs: jobs,
                 preparation: preparation
             )
-            let bytes = try Fleet::Fleet.Error.naming("source report is not written as JSON", as: Fleet::Fleet.Error.configuration) { () throws(JSON.Error) in
+            let bytes = try Fleet::Fleet.Error.configuring("source report is not written as JSON") { () throws(JSON.Error) in
                 try Swift.type(of: measured).serialize(measured).serialize(keys: .sorted)
             }
             let report = try Fleet.Application.Lint.parsed(bytes)

@@ -9,6 +9,13 @@ import Testing
 
     private struct Cause: Swift.Error, CustomStringConvertible { let description = "the cause" }
 
+    @Test func `what cannot be written is a fault of the configuration, under its name`() throws {
+        #expect(try Fleet.Error.configuring("a list is not written") { 1 } == 1)
+        #expect(throws: Fleet.Error.configuration("a list is not written: the cause")) {
+            try Fleet.Error.configuring("a list is not written") { () throws(Cause) in throw Cause() }
+        }
+    }
+
     @Test func `what fails under a name says the name and the cause, as the kind that was asked for`() throws {
         #expect(try Fleet.Error.naming("a step") { 1 } == 1)
         #expect(throws: Fleet.Error.filesystem("a step: the cause")) { try Fleet.Error.naming("a step") { () throws(Cause) in throw Cause() } }

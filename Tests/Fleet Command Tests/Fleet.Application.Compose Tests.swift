@@ -418,6 +418,18 @@
             }
 
             @Test(.hang)
+            func `a command that cannot be started is an error of the process, under the name it is shown by`() async throws {
+                let folder = "/tmp/rule-watchdog-\(Swift.Int.random(in: 0..<1_000_000_000))"
+                defer { Fleet.Application.Sweep.remove(folder) }
+                try Fleet.Application.Compose.make(folder)
+                let missing = File.Directory(try Fleet.Application.Compose.path("\(folder)/missing"))
+                let error = await #expect(throws: Fleet.Error.self) {
+                    _ = try await Fleet.Application.Compose().run(["true"], shown: "a step", in: missing, log: "\(folder)/log")
+                }
+                #expect("\(error.map { "\($0)" } ?? "")".hasPrefix("cannot run a step: "), "\(String(describing: error))")
+            }
+
+            @Test(.hang)
             func `the time limit of a run is kept where each look at its log takes long`() async throws {
                 let folder = "/tmp/rule-watchdog-\(Swift.Int.random(in: 0..<1_000_000_000))"
                 defer { Fleet.Application.Sweep.remove(folder) }

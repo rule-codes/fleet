@@ -85,7 +85,7 @@
             let file = "\(listing.work)/\(Self.prefix)\(kind)\(Self.separator)\(id).jsonl"
             let path = try Fleet.Application.Compose.path(file)
             let earlier = File.System.Stat.exists(at: path) ? try Fleet::Fleet.Composition.text(at: path) : ""
-            let text = try Fleet::Fleet.Error.naming("a kept result of \(line.repository) is not written as JSON", as: Fleet::Fleet.Error.configuration) { () throws(JSON.Error) in
+            let text = try Fleet::Fleet.Error.configuring("a kept result of \(line.repository) is not written as JSON") { () throws(JSON.Error) in
                 try line.json.serialize()
             }
             try Fleet.Application.Compose.write(earlier + text + "\n", at: file)

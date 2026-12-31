@@ -38,6 +38,7 @@
             var unnamed = false
             var spent: Swift.Set<Swift.String> = []
             var tests: [Swift.String: Swift.String] = [:]
+            var beside: [Swift.String] = []
         }
     }
 
@@ -97,6 +98,7 @@
             again.limit = limit
             again.unread = unread
             again.tests = tests
+            again.beside = beside
             self = again
         }
 
@@ -150,7 +152,8 @@
                 plan: plan,
                 shadowed: shadowed,
                 selected: types.selected(among: declarations),
-                limit: limit
+                limit: limit,
+                isImported: !library.isTest
             )
         }
 
@@ -249,10 +252,14 @@
         var failures: [Swift.String] {
             let unread = unread.map(Fleet::Fleet.Counted.Records.advice(for:))
             if let broken { return ["the hand-written file of \(library.target) does not compile: \(broken)"] + unread }
-            return halted.map(\.text) + unread
+            return halted.map(\.text) + unread + unprinted.map { "the hand-written counted call for \($0) printed no count" }
                 + uncounted.filter { $0.reason == Fleet::Fleet.Counted.Refusal.silent }.map {
                     "the hand-written counted call for \($0.declaration) printed no count"
                 }
+        }
+
+        private var unprinted: [Swift.String] {
+            library.isTest ? recorded.subtracting(counts.keys).sorted() : []
         }
 
         private var everyUncounted: [(declaration: Swift.String, reason: Swift.String, message: Swift.String?)] {

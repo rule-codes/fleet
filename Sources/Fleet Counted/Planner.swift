@@ -1003,15 +1003,20 @@
             let sequence = Fleet.Counted.Standard.sequence
             guard protocols.contains("AsyncSequence"), protocols.isSubset(of: sequence.protocols),
                 sequence.protocols.isDisjoint(with: excluded),
-                associated.keys.allSatisfy({ $0 == "Element" || $0 == "Failure" })
+                associated.keys.allSatisfy({ $0 == "Element" || $0 == "Failure" || $0.hasPrefix("Element.") })
             else { return nil }
+            let within = associated.reduce(into: [Swift.String: (protocols: Swift.Set<Swift.String>, same: Swift.String?)]()) { found, entry in
+                guard entry.key.hasPrefix("Element.") else { return }
+                found[Swift.String(entry.key.dropFirst("Element.".count))] = entry.value
+            }
             var types = ["Element": "Int", "Failure": "Never"]
             for (name, usual) in types {
-                guard let wanted = associated[name] else { continue }
+                let wanted = associated[name] ?? ([], nil)
+                let inner = name == "Element" ? within : [:]
                 if let same = wanted.same {
                     types[name] = Fleet.Counted.normalized(same)
-                } else if !wanted.protocols.isEmpty, conformance(of: usual).map({ wanted.protocols.isSubset(of: $0.protocols) }) != true {
-                    guard let (chosen, _) = choose(protocols: wanted.protocols, associated: [:], depth: depth.next) else { return nil }
+                } else if !inner.isEmpty || !wanted.protocols.isEmpty && conformance(of: usual).map({ wanted.protocols.isSubset(of: $0.protocols) }) != true {
+                    guard let (chosen, _) = choose(protocols: wanted.protocols, associated: inner, depth: depth.next) else { return nil }
                     types[name] = chosen
                 }
             }
@@ -1941,8 +1946,9 @@
                 let parts = subject.split(separator: ".").map(Swift.String.init)
                 guard let first = parts.first, let type = binding.types[first] else { continue }
                 if parts.count > 2, requirement.same == first { continue }
-                let concrete = parts.count == 1 ? type : binding.associated[first]?[parts[1]]
-                guard let concrete else { return false }
+                var found = parts.count == 1 ? type : binding.associated[first]?[parts[1]]
+                for member in parts.dropFirst(2) { found = found.flatMap { conformance(of: $0)?.associated[member] } }
+                guard let concrete = found else { return false }
                 if let same = requirement.same, !isSame(Planner.substitute(same, binding.named), concrete) { return false }
                 if !requirement.protocols.isEmpty {
                     guard let candidate = conformance(of: concrete), Swift.Set(requirement.protocols).isSubset(of: candidate.protocols) else {

@@ -16,6 +16,8 @@
             package let dynamic: Swift.Bool
             @Default([])
             package let excluded: [Swift.String]
+            @Default(false)
+            package let isTest: Swift.Bool
         }
     }
 

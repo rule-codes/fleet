@@ -16,7 +16,8 @@
                 plan: Fleet.Counted.Plan,
                 shadowed: [Swift.String] = [],
                 selected: [Swift.String] = [],
-                limit: Swift.UInt16 = Self.limit
+                limit: Swift.UInt16 = Self.limit,
+                isImported: Swift.Bool = true
             ) {
                 let aliases = Self.aliases(of: Self.nested(in: plan))
                 func written(_ expression: Swift.String) -> Swift.String {
@@ -31,7 +32,7 @@
                     }
                 }
                 line("#if (os(macOS) || os(Linux)) && !DEBUG")
-                for text in Self.imports(of: imports + ["Benchmark", "Counted_Callgrind", "Dispatch", module, "Testing"], guarded: guarded) { line(text) }
+                for text in Self.imports(of: imports + (isImported ? [module] : []) + ["Benchmark", "Counted_Callgrind", "Dispatch", "Testing"], guarded: guarded) { line(text) }
                 line(Self.counters)
                 if Self.isEmptySequenceUsed(by: plan) { line(Self.sequence) }
                 line(Self.watched(module: module, limit: limit))

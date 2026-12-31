@@ -113,6 +113,18 @@
             return libraries
         }
 
+        package func tested(_ name: Swift.String, through product: Package::Package.Product.Name) -> Fleet.Counted.Manifest.Library? {
+            let tree = Parser.parse(source: text)
+            let call = Self.calls(in: tree).first { Self.member($0) == "testTarget" && Self.argument($0, "name").flatMap(Self.literal) == name }
+            guard let call, let path = Git.Path(rawValue: Self.trimmed(Self.argument(call, "path").flatMap(Self.literal) ?? "Tests/\(name)")) else { return nil }
+            let stated = Self.argument(call, "swiftSettings").map { Syntax($0) }
+            let variables = Self.variables(in: tree)
+            let own = stated.map { Self.settings(in: $0) + Self.names(in: $0).flatMap { variables[$0] ?? [] } } ?? []
+            var settings: [Swift.String] = []
+            for setting in Self.shared(in: tree) + own + traits.map({ ".define(\"\($0)\")" }) where !settings.contains(setting) { settings.append(setting) }
+            return .init(product: product, target: name, path: path, settings: settings, isTest: true)
+        }
+
         package func libraries(exporting modules: [Swift.String], of product: Package::Package.Product.Name) -> [Fleet.Counted.Manifest.Library] {
             let tree = Parser.parse(source: text)
             let calls = Self.calls(in: tree)

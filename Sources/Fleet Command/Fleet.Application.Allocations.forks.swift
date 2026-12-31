@@ -100,7 +100,7 @@
             ]
             let root = source.folder
             for counting in countings { parts += [counting.library.target, counting.types.shared.text, counting.spent.sorted().joined(separator: "\n")] }
-            var files = countings.flatMap(\.written).sorted()
+            var files = countings.flatMap { $0.written + $0.beside }.sorted()
             let values = "\(root)/\(Fleet::Fleet.Counted.values)"
             if File(try Fleet.Application.Compose.path(values)).stat.isFile { files.append(values) }
             for file in files {

@@ -46,46 +46,48 @@
             var compared: [(Swift.String, JSON)] = []
             if let baseline {
                 compared.append(("baseline", .string(baseline.kept)))
-                if let commit = baseline.commit { compared.append(("baseline commit", .string(commit.rawValue))) }
+                if let commit = baseline.commit { compared.append(("baseline commit", .string("\(commit)"))) }
             }
-            return JSON.object(compared + [
-                ("key", .string(key)),
-                (
-                    "results",
-                    .array(
-                        results.map {
-                            .object([
-                                ("call", .string($0.call)), ("count", .number($0.count)), ("expected", .number($0.expected)), ("by hand", .bool($0.byHand)),
-                                ("named", .string($0.named.call)), ("labels", .string($0.named.labels)), ("values", .string($0.values)),
-                            ])
-                        }
-                    )
-                ),
-                (
-                    "missing",
-                    .array(
-                        missing.map { row in
-                            .object(
-                                [("declaration", .string(row.declaration)), ("reason", .string(row.reason))] + (row.message.map { [("message", .string($0))] } ?? [])
-                            )
-                        }
-                    )
-                ),
-                ("failures", .array(failures.map { .string($0) })),
-                ("absent", .number(absent)),
-                (
-                    "growth",
-                    .array(
-                        growth.map { row in
-                            .object(
-                                [("call", .string(row.call)), ("alone", pair(row.small, row.large))]
-                                    + (row.product.map { [("product", pair($0.small, $0.large))] } ?? [])
-                            )
-                        }
-                    )
-                ),
-                ("unsized", .array(unsized.map { .object([("declaration", .string($0.declaration)), ("reason", .string($0.reason))]) })),
-            ]).serialize()
+            return JSON.object(
+                compared + [
+                    ("key", .string(key)),
+                    (
+                        "results",
+                        .array(
+                            results.map {
+                                .object([
+                                    ("call", .string($0.call)), ("count", .number($0.count)), ("expected", .number($0.expected)), ("by hand", .bool($0.byHand)),
+                                    ("named", .string($0.named.call)), ("labels", .string($0.named.labels)), ("values", .string($0.values)),
+                                ])
+                            }
+                        )
+                    ),
+                    (
+                        "missing",
+                        .array(
+                            missing.map { row in
+                                .object(
+                                    [("declaration", .string(row.declaration)), ("reason", .string(row.reason))] + (row.message.map { [("message", .string($0))] } ?? [])
+                                )
+                            }
+                        )
+                    ),
+                    ("failures", .array(failures.map { .string($0) })),
+                    ("absent", .number(absent)),
+                    (
+                        "growth",
+                        .array(
+                            growth.map { row in
+                                .object(
+                                    [("call", .string(row.call)), ("alone", pair(row.small, row.large))]
+                                        + (row.product.map { [("product", pair($0.small, $0.large))] } ?? [])
+                                )
+                            }
+                        )
+                    ),
+                    ("unsized", .array(unsized.map { .object([("declaration", .string($0.declaration)), ("reason", .string($0.reason))]) })),
+                ]
+            ).serialize()
         }
 
         init?(kept text: Swift.String, as key: Swift.String, of counting: Fleet.Application.Allocations.Counting) {

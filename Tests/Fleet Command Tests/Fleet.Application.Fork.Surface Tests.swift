@@ -240,6 +240,7 @@
                     case "$*" in
                       *dump-package*) cat "$ANSWERS/dump";;
                       *dump-symbol-graph*)
+                        if failed "clang-$side"; then exit 1; fi
                         if [ -e Package.resolved ] && failed pinned; then exit 1; fi
                         if failed "graphs-$side"; then exit 1; fi
                         echo "Working copy of https://github.com/a/$side resolved at 1.0.0 (abc)"
@@ -251,8 +252,8 @@
                         while [ "$1" != -output-dir ]; do shift; done
                         file="$ANSWERS/$side-spi.json"; case "$2" in *-default-spi) file="$ANSWERS/$side-default.json";; esac
                         if [ -e "$file" ]; then cp "$file" "$2/M.symbols.json"; fi;;
-                      *describe*) echo '{"targets": [{"path": "Sources/C"}]}';;
-                      build*) if failed "build-$side"; then exit 1; fi;;
+                      *describe*) cat "$ANSWERS/described" 2>/dev/null || echo '{"targets": [{"path": "Sources/C"}]}';;
+                      build*) if failed "build-$side"; then exit 1; fi; mkdir -p .build/debug; touch .build/debug/M.swiftmodule;;
                     esac
                     """
 
@@ -439,6 +440,34 @@
                     let next = try await Self.run(stage, "\(stage.root)/none", ".", exit: 2)
                     #expect(next.out.contains(" 1 missing, "))
                     #expect(next.out.contains("the gaps are in"))
+                }
+
+                @Test(.hang)
+                func `where the dump cannot read a C++ target the modules of the library products are compared from a build`() async throws {
+                    let stage = try await Self.stage(traits: true)
+                    try stage.write("In file included from <extract-api-includes>:1:\n", to: "answers/clang-upstream")
+                    for (side, names) in [("upstream", ["Kept", "Lost"]), ("package", ["Kept"])] {
+                        for file in ["\(side)-spi.json", "\(side)-default.json"] {
+                            try stage.write(Self.graph(names.map { Self.symbol($0) }), to: "answers/\(file)")
+                        }
+                    }
+                    try stage.write(Self.described(kind: "SwiftTarget"), to: "answers/described")
+                    let ended = try await Self.run(stage, exit: 1)
+                    #expect(ended.out.contains("so the modules of its library products are compared from a build (M); its other targets"))
+                    #expect(ended.out.contains(" 1 missing, "))
+                    #expect(try stage.calls.contains("swift build --enable-all-traits"))
+                    #expect(try stage.calls.contains("swift build --traits default"))
+
+                    try stage.write(Self.described(kind: "ClangTarget"), to: "answers/described")
+                    let unread = try await Self.run(stage, exit: 2)
+                    #expect(unread.out.contains("a library product has modules that are not Swift: M"))
+                }
+
+                private static func described(kind: Swift.String) -> Swift.String {
+                    #"""
+                    {"products": [{"name": "m", "type": {"library": ["automatic"]}, "targets": ["M"]}, {"name": "x", "type": {"executable": null}, "targets": ["x"]}],
+                     "targets": [{"name": "M", "c99name": "M", "module_type": "\#(kind)", "path": "Sources/M"}, {"name": "C", "c99name": "C", "module_type": "ClangTarget", "path": "Sources/C"}]}
+                    """#
                 }
 
                 @Test(.hang)

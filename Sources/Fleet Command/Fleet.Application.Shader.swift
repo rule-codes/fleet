@@ -7,6 +7,8 @@
     import Process_Current
     package import Fleet
     import Fleet_Shader
+    import Shader_Compiler
+    import Shader_Compiler_Package
 
     extension Fleet.Application {
         package struct Shader: Sendable, Command::Command.`Protocol` {
@@ -70,17 +72,32 @@
             throw .configuration("no toolchain of \(name): neither \(installed) nor a swift on the PATH")
         }
 
+        private typealias Kernels = Shader_Compiler::Shader.Compiler.Package
+
+        private static func kernels<Value>(_ body: () throws(Kernels.Error) -> Value) throws(Fleet::Fleet.Error) -> Value {
+            do throws(Kernels.Error) {
+                return try body()
+            } catch {
+                throw .configuration("\(error)")
+            }
+        }
+
         private func outcome() throws(Fleet::Fleet.Error) -> Swift.Int32 {
             let root = try Fleet.Application.Rename.resolved(".")
             guard File.Directory(root)[file: File.Path.Component(unchecked: "Package.swift")].stat.isFile else {
                 throw .configuration("run it in a package directory; \(root) has no Package.swift")
             }
-            let package = Fleet::Fleet.Shader.Package(root: root, toolchain: try Self.toolchain(), fetcher: "curl")
-            let generated = try package.generated()
-            guard !generated.isEmpty else {
+            let toolchain = try Fleet.Application.Compose.path(try Self.toolchain())
+            let package = Kernels(root: root, toolchain: toolchain, sdk: Fleet::Fleet.Shader.sdk)
+            let sources = try Self.kernels { () throws(Kernels.Error) in try package.sources() }
+            guard !sources.isEmpty else {
                 throw .configuration("no file of Sources begins with \"// rule shader:\"")
             }
-            for file in generated where !file.fresh && !check { try package.write(file) }
+            try Equipment(root: root, toolchain: toolchain).install()
+            let generated = try Self.kernels { () throws(Kernels.Error) in try package.generated(sources) }
+            for file in generated where !file.fresh && !check {
+                try Self.kernels { () throws(Kernels.Error) in try package.write(file) }
+            }
             for file in generated {
                 print("\(file.path): \(file.fresh ? "fresh" : check ? "stale" : "written")")
             }

@@ -111,7 +111,11 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/cardinal", branch: "main"),
         .package(url: "https://github.com/rule-codes/text", branch: "main", traits: ["Byte"]),
         .package(url: "https://github.com/rule-codes/tagged", branch: "main"),
-        .package(url: "https://github.com/rule-codes/shader-compiler", branch: "main"),
+        .package(
+            url: "https://github.com/rule-codes/shader-compiler",
+            branch: "main",
+            traits: [.trait(name: "Package", condition: .when(traits: ["Command"]))]
+        ),
         .package(url: "https://github.com/rule-codes/compiler", branch: "main"),
         .package(
             url: "https://github.com/rule-codes/compiler-symbol-graph",
@@ -137,7 +141,6 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/dwarf", branch: "main"),
         .package(url: "https://github.com/rule-codes/ecma-48", branch: "main"),
         .package(url: "https://github.com/rule-codes/object-code", branch: "main"),
-        .package(url: "https://github.com/rule-codes/w3c-webassembly", branch: "main"),
         .package(url: "https://github.com/rule-codes/command", branch: "main"),
         .package(url: "https://github.com/rule-codes/console", branch: "main"),
         .package(url: "https://github.com/rule-codes/environment", branch: "main"),
@@ -716,16 +719,7 @@ let package = Package(
         .target(
             name: "Fleet Shader",
             dependencies: [
-                .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
-                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
-                .product(name: "Shader Compiler", package: "shader-compiler", condition: .when(traits: ["Command"])),
-                .product(name: "W3C WebAssembly", package: "w3c-webassembly", condition: .when(traits: ["Command"])),
-                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
+                .target(name: "Fleet")
             ]
         ),
         .testTarget(
@@ -733,9 +727,6 @@ let package = Package(
             dependencies: [
                 .target(name: "Fleet"),
                 .target(name: "Fleet Shader"),
-                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
             ]
         ),
         .target(
@@ -1250,6 +1241,8 @@ let package = Package(
                 .product(name: "Package Manager Model", package: "package-manager", condition: .when(traits: ["Command"])),
                 .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
                 .product(name: "Process Current", package: "process", condition: .when(traits: ["Command"])),
+                .product(name: "Shader Compiler", package: "shader-compiler", condition: .when(traits: ["Command"])),
+                .product(name: "Shader Compiler Package", package: "shader-compiler", condition: .when(traits: ["Command"])),
                 .product(name: "Thread", package: "thread", condition: .when(traits: ["Command"])),
                 .product(name: "Time", package: "time", condition: .when(traits: ["Command"])),
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),

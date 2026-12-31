@@ -75,6 +75,21 @@
             }
 
             @Test
+            func `an SDK that is not listed or has another checksum stops the command, and is not installed`() async throws {
+                let stage = try await Self.stage()
+                let home = ["HOME": stage.root]
+                let sdk = Fleet::Fleet.Shader.sdk
+                try stage.tool("swift", "case \"$1 $2\" in \"package compute-checksum\") echo other ;; esac")
+                let other = try await stage.run("shader", exit: 2, in: "kit", environment: home).err
+                #expect(other.hasPrefix("rule codes shader: cannot install \(sdk): \(Fleet::Fleet.Shader.download) does not have the checksum \(Fleet::Fleet.Shader.checksum):\nother"))
+                #expect(try !stage.text("calls").contains("sdk install"))
+                try stage.tool("swift", "echo out; echo told >&2; exit 3")
+                #expect(try await stage.run("shader", exit: 2, in: "kit", environment: home).err == "rule codes shader: cannot list the Swift SDKs:\nout\ntold\n")
+                try stage.tool("swift", "echo \(sdk); case \"$1\" in build) echo told >&2; exit 3 ;; esac")
+                #expect(try await stage.run("shader", exit: 2, in: "kit", environment: home).err == "rule codes shader: cannot compile Kit:\n\(sdk)\ntold\n")
+            }
+
+            @Test
             func `what a shader cannot be made without is named`() async throws {
                 let stage = try await Self.stage()
                 #expect(try await stage.run("shader", exit: 2, environment: ["HOME": "/none"]).err == "rule codes shader: run it in a package directory; \(stage.root) has no Package.swift\n")

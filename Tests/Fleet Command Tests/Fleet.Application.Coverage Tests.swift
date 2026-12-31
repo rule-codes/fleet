@@ -153,7 +153,12 @@
                     }
                 )
                 #expect(calls.contains { $0.hasPrefix("swift build --scratch-path ") && $0.hasSuffix("/coverage/trap.o -Xlinker --wrap=_exit -Xlinker --wrap=_Exit") })
-                #expect(calls.contains { $0.hasPrefix("swift test --skip-build --scratch-path ") && $0.hasSuffix(" --enable-all-traits") })
+                #expect(
+                    calls.contains {
+                        $0.hasPrefix("swift test --skip-build --scratch-path ")
+                            && $0.contains(" --enable-all-traits --experimental-maximum-parallelization-width \(Fleet.Application.Test.width) --event-stream-version ")
+                    }
+                )
                 #expect(
                     calls.contains {
                         $0.hasPrefix("llvm-cov export ") && $0.hasSuffix(" -object \(stage.root)/answers/bin-own/Kit Tests.so -sources \(stage.root)/kit/Sources/Kit")

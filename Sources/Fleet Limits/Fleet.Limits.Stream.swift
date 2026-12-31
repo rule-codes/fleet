@@ -9,6 +9,7 @@
             package let unended: [Test]
             package let isUnended: Swift.Bool
             package let failed: Swift.Set<Test>
+            package let late: Swift.Set<Test>
             package let contained: Swift.Set<Place>
             package let skipped: [Place: Swift.String]
 
@@ -18,6 +19,7 @@
                 var isUnended = false
                 var last: Swift.String?
                 var failed: Swift.Set<Test> = []
+                var wrong: Swift.Set<Test> = []
                 var ended: [(test: Test, wall: Swift.Duration)] = []
                 var contained: Swift.Set<Place> = []
                 var skipped: [Place: Swift.String] = [:]
@@ -40,7 +42,10 @@
                     {
                         skipped[place] = Self.comment(of: payload)
                     }
-                    if Self.isFailure(payload), let test = Self.text(payload["testID"]).flatMap({ tests[$0] }) { failed.insert(test) }
+                    if Self.isFailure(payload), let test = Self.text(payload["testID"]).flatMap({ tests[$0] }) {
+                        failed.insert(test)
+                        if !Self.isTimeLimit(payload) { wrong.insert(test) }
+                    }
                     guard let id = Self.text(payload["testID"]), let test = tests[id], let instant = Swift.Double(payload["instant"]["absolute"])
                     else { continue }
                     switch Self.text(payload["kind"]) {
@@ -59,6 +64,7 @@
                 }
                 self.ended = ended
                 self.failed = failed
+                self.late = failed.subtracting(wrong)
                 self.contained = contained
                 self.skipped = skipped
                 self.running = last.flatMap { started[$0] == nil ? nil : tests[$0] }
@@ -72,6 +78,10 @@
         private static func isFailure(_ payload: JSON) -> Swift.Bool {
             guard text(payload["kind"]) == "issueRecorded" else { return false }
             return Swift.Bool(payload["issue"]["isKnown"]) != true && text(payload["issue"]["severity"]) != "warning"
+        }
+
+        private static func isTimeLimit(_ payload: JSON) -> Swift.Bool {
+            text(payload["messages"].array?.first?["text"] ?? .null)?.hasPrefix("Time limit was exceeded: ") == true
         }
 
         private static func duration(_ seconds: Swift.Double) -> Swift.Duration? {

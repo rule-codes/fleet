@@ -856,6 +856,7 @@ let package = Package(
         .target(
             name: "Fleet Coverage",
             dependencies: [
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
@@ -868,6 +869,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Coverage Tests",
             dependencies: [
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Coverage"),
                 .target(name: "Fleet"),

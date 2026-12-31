@@ -11,6 +11,7 @@
     package import Fleet
     import Fleet_Counted
     import Fleet_Coverage
+    import Fleet_Limits
     import Fleet_Readme
 
     extension Fleet.Application {
@@ -314,12 +315,27 @@
                     processor += ended.processor
                     let built = ended.code == 0
                     if built {
-                        ended = try await Fleet.Application.Break.Timed.run(
+                        let events = "\(scratch)/coverage/events-\(name).jsonl"
+                        let test =
                             ["env", "-C", root, "LLVM_PROFILE_FILE=\(raw)/%m-%p.profraw", "swift", "test", "--skip-build"]
-                                + suite.arguments + traits,
-                            times: times
-                        )
-                        processor += ended.processor
+                            + suite.arguments + traits
+                        var width = Fleet.Application.Test.width
+                        var selected: [Swift.String] = []
+                        while true {
+                            Fleet.Application.Sweep.remove(events)
+                            ended = try await Fleet.Application.Break.Timed.run(
+                                test + Fleet.Application.Test.bound(width) + Fleet.Application.Test.events(at: events) + selected,
+                                times: times
+                            )
+                            processor += ended.processor
+                            guard ended.code != 0 else { break }
+                            let stream = Fleet::Fleet.Limits.Stream(try Fleet.Application.Test.Limits.records(events), root: root)
+                            guard let again = Self.again(stream, after: width) else { break }
+                            Console.Output.error(
+                                "rule codes coverage: only the time limit failed \(stream.late.count) tests; they run again, \(again.width) at a time\n"
+                            )
+                            (width, selected) = (again.width, again.selected)
+                        }
                     }
                     if failed == 0 { failed = ended.code }
                     if ended.code != 0 { output += ended.output + "\n" }
@@ -327,10 +343,14 @@
                         let located = try await Fleet.Application.Sweep.Lint.run(build + ["--show-bin-path"])
                         let binaries = try Self.binaries(in: located.out.split(separator: "\n").last.map(Swift.String.init) ?? "")
                         if !binaries.isEmpty {
-                            let exported = try await Fleet.Application.Sweep.Lint.run(
+                            let export =
                                 ["env", "-C", root, "bash", "-c", Self.export, "bash", raw, record]
-                                    + binaries.flatMap { ["-object", $0] } + ["-sources"] + sources
-                            )
+                                + binaries.flatMap { ["-object", $0] } + ["-sources"] + sources
+                            var exported = try await Fleet.Application.Sweep.Lint.run(export)
+                            if exported.code == Self.overflowed {
+                                try Self.cap(exported.out.split(separator: "\n").map(Swift.String.init))
+                                exported = try await Fleet.Application.Sweep.Lint.run(export)
+                            }
                             if exported.code != 0 {
                                 Console.Output.error("llvm-cov gave no record: \(exported.err.suffix(2000))\n")
                             }
@@ -344,11 +364,34 @@
             return (exports, failed, output, processor)
         }
 
+        static func again(_ stream: Fleet::Fleet.Limits.Stream, after width: Swift.Int) -> (width: Swift.Int, selected: [Swift.String])? {
+            guard width > 1, !stream.isUnended, !stream.late.isEmpty, stream.late == stream.failed else { return nil }
+            let selected = stream.late.sorted { $0.id < $1.id }.flatMap { ["--filter", $0.filter] }
+            return (width > 2 ? 2 : 1, selected)
+        }
+
+        static let overflowed = 3
+
+        static func cap(_ profiles: [Swift.String]) throws(Fleet::Fleet.Error) {
+            for profile in profiles {
+                let file = File(try Fleet.Application.Compose.path(profile))
+                try Fleet::Fleet.Error.naming("cannot cap the counters of \(profile)") {
+                    guard let capped = Fleet::Fleet.Coverage.Profile(capping: try file.read.bytes()) else { return }
+                    try file.write.atomic(contentsOf: capped.bytes)
+                }
+            }
+        }
+
         static let export = """
             raw=$1; record=$2; shift 2
             ls "$raw"/*.profraw > /dev/null 2>&1 || exit 0
             tools=$(swift -print-target-info | sed -n 's/.*"runtimeResourcePath" *: *"\\(.*\\)".*/\\1/p')/../../bin
-            "$tools/llvm-profdata" merge -sparse "$raw"/*.profraw -o "$raw/merged.profdata" &&
+            "$tools/llvm-profdata" merge -sparse "$raw"/*.profraw -o "$raw/merged.profdata" 2> "$raw/warned"
+            merged=$?
+            large=$(sed -n 's/^warning: \\(.*\\): excessively large counter value.*/\\1/p' "$raw/warned")
+            if [ -n "$large" ]; then printf '%s\\n' "$large"; rm -f "$record"; exit \(overflowed); fi
+            cat "$raw/warned" >&2
+            [ "$merged" = 0 ] &&
               "$tools/llvm-cov" export -instr-profile="$raw/merged.profdata" --skip-expansions --skip-branches "$@" > "$record" ||
               { rm -f "$record"; exit 1; }
             rm -rf "$raw"

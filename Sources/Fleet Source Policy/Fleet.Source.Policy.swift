@@ -435,7 +435,6 @@
             "contains_over_filter_is_empty",
             "control_statement",
             "deployment_target",
-            "direct_return",
             "discouraged_direct_init",
             "duplicate_conditions",
             "duplicate_enum_cases",

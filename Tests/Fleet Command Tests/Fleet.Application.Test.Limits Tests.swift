@@ -1,5 +1,7 @@
 #if Command
     #if os(Linux)
+        import Test
+        import Test_Apple_Stream
         import DWARF
         import JSON
         import Kernel
@@ -172,7 +174,7 @@
                     "echo run >> '\(stage.root)/calls'\nwhile [ \"$1\" != --event-stream-output-path ]; do shift; done; cp '\(stage.root)/answer' \"$2\"",
                     in: stage
                 )
-                let test = Fleet.Limits.Test(id: "a()", name: "a()", place: nil)
+                let test = Test::Test.Apple.Stream.Function(id: "a()", name: "a()", place: nil)
                 try answer([Self.function(), Self.event("testStarted", at: "1.0"), Self.event("testEnded", at: "1.5")])
                 #expect(try await limits.alone(test, runner, in: ".", empty: .init(milliseconds: 60000)) == .waits(wall: .milliseconds(500), processor: .zero))
                 #expect(try stage.calls.count == Fleet.Limits.reruns)
@@ -239,7 +241,7 @@
             @Test(.timeLimit(.minutes(5)))
             func `a finding is printed as a line, or with --json as an object that names its rule, subject, place and advice`() async throws {
                 let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
-                    let test = Fleet.Limits.Test(id: "a", name: "a()", place: .init(source: "Tests/a.swift", line: 7))
+                    let test = Test::Test.Apple.Stream.Function(id: "a", name: "a()", place: .init(source: "Tests/a.swift", line: 7))
                     let findings = [Fleet.Limits.Finding(test, .slow(.seconds(1)))] + [.package("kit", processor: .seconds(9))].compactMap { $0 }
                     Fleet.Application.Test.Limits(root: "/r", json: false, runaway: 3).show(findings)
                     print("--")

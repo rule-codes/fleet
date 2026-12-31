@@ -1,6 +1,8 @@
 #if Command && os(Linux)
+    import Path
+    import Test
+    import Test_Mutation
     import Fleet
-    import Fleet_Break
     import Git
     import Standard_Library_Extensions_Test_Support
     import Testing
@@ -48,7 +50,7 @@
 
         @Test func `the same change twice in one declaration has two keys in a record`() throws {
             let source = "enum E {\n    static func f(_ x: Int) -> Int {\n        print(x)\n        print(x)\n        return x\n    }\n}\n"
-            let breaks = Fleet::Fleet.Break.Source(source, file: "Sources/E/E.swift").breaks.filter { $0.change == "`print(x)` deleted" }
+            let breaks = Test::Test.Mutation.Source(source, file: "Sources/E/E.swift").mutations.filter { $0.change == "`print(x)` deleted" }
             #expect(Swift.Set(Fleet.Application.Break.Record.keys(breaks).values).count == 2)
         }
 

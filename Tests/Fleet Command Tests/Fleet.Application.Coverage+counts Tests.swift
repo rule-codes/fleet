@@ -1,6 +1,7 @@
 #if Command && (os(Linux) || os(macOS))
+    import Test
+    import Test_Coverage
     import Fleet
-    import Fleet_Coverage
     import Standard_Library_Extensions_Test_Support
     import Testing
 
@@ -88,7 +89,7 @@
             try stage.write(Self.tests, to: "kit/Tests/Kit Tests/Kit Tests.swift")
             let read = try await Fleet.Application.Coverage.exports(manifest: Self.manifest, root: folder, build: ".build")
             #expect(read.failed == 0, "\(read.output)")
-            let regions = Fleet::Fleet.Coverage.Export(read.exports).regions(
+            let regions = Test::Test.Coverage.Export(read.exports).regions(
                 root: folder,
                 libraries: [(target: "Kit", directory: "\(folder)/Sources/Kit")],
                 uncounted: ["Sources/Kit/Kit.swift": .init(source: Self.source)]

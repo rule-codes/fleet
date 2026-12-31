@@ -1,10 +1,12 @@
 #if Command
+    import Test
+    import Test_Apple_Stream
     import Fleet
     import Fleet_Limits
     import Testing
 
     @Suite struct `Fleet.Limits.Finding Tests` {
-        private static let test = Fleet.Limits.Test(id: "A.one(_:)/A Tests.swift:3:6", name: "one(_:)", place: .init(source: "Tests/A Tests/A.swift", line: 3))
+        private static let test = Test::Test.Apple.Stream.Function(id: "A.one(_:)/A Tests.swift:3:6", name: "one(_:)", place: .init(source: "Tests/A Tests/A.swift", line: 3))
 
         @Test func `a test that is slow says its time, and one that waits says both`() {
             #expect(

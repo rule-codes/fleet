@@ -1,4 +1,6 @@
 #if Command
+    import Test
+    import Test_Apple_Stream
     import Product_Macro
     import SwiftParser
     import SwiftSyntax
@@ -9,7 +11,7 @@
         @Memberwise
         struct Declared: Equatable {
             let name: Swift.String
-            let place: Fleet::Fleet.Limits.Place
+            let place: Test::Test.Apple.Stream.Place
         }
     }
 

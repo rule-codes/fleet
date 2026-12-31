@@ -1,4 +1,6 @@
 #if Command
+    import Test
+    import Test_Apple_Stream
     import File_System
     import Git
     import Git_Client
@@ -18,8 +20,8 @@
     extension Fleet.Application.Test.Unrun {
         init(
             of declared: [Fleet.Application.Test.Declared],
-            contained: Swift.Set<Fleet::Fleet.Limits.Place>,
-            skipped comments: [Fleet::Fleet.Limits.Place: Swift.String],
+            contained: Swift.Set<Test::Test.Apple.Stream.Place>,
+            skipped comments: [Test::Test.Apple.Stream.Place: Swift.String],
             holds: (Swift.String) -> Swift.Bool
         ) {
             let missing = declared.filter { test in !contained.contains(test.place) }
@@ -75,7 +77,7 @@
             return !target.exclude.contains(where: covers) && (target.sources?.contains(where: covers) ?? true)
         }
 
-        static func placed(_ place: Fleet::Fleet.Limits.Place, from directory: Swift.String) -> Fleet::Fleet.Limits.Place {
+        static func placed(_ place: Test::Test.Apple.Stream.Place, from directory: Swift.String) -> Test::Test.Apple.Stream.Place {
             guard directory != ".", !place.source.hasPrefix("/") else { return place }
             return .init(source: "\(directory)/\(place.source)", line: place.line)
         }

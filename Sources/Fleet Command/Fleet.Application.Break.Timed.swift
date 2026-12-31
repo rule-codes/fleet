@@ -15,7 +15,7 @@
             """
 
         static let contained = """
-            mark="RULE_BREAK_RUN=$$.$RANDOM.$RANDOM"
+            mark="TEST_MUTATION_RUN=$$.$RANDOM.$RANDOM"
             export "$mark"
             "$@"
             code=$?

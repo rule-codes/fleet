@@ -1,12 +1,14 @@
 #if Command
+    package import Test
+    package import Test_Apple_Stream
     import Product_Macro
-    package import Fleet
+    internal import Fleet
 
     extension Fleet.Limits {
         @Memberwise
         package struct Program: Sendable {
             package let name: Swift.String
-            package let stream: Stream
+            package let stream: Test::Test.Apple.Stream
         }
     }
 

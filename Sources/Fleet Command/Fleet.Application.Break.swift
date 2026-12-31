@@ -1,4 +1,6 @@
 #if Command
+    internal import Test
+    internal import Test_Mutation
     package import Command
     import Console
     import JSON
@@ -6,7 +8,6 @@
     import Process_Current
     import Product_Macro
     package import Fleet
-    import Fleet_Break
     import Fleet_Limits
     import Fleet_Reason
 
@@ -48,7 +49,7 @@
                     one break per line, and no call deleted inside hash(into:) or in a helper that takes its hasher and that only \
                     hash(into:) reaches, in the package and in its tests. Code under an #if that this platform does not \
                     compile is not broken, nor is code under a name that the manifest does not mention, which no build of the tests sets; under any other condition that the platform alone does not decide it is. All breaks are in one release build, each \
-                    behind a number that the tests read from \(Fleet::Fleet.Break.Switch.variable). A break that the compiler refuses is dropped and the \
+                    behind a number that the tests read from \(Test::Test.Mutation.Switch.variable). A break that the compiler refuses is dropped and the \
                     build goes on. Where the compiler names no break but a declaration that holds some, or gives up on a long expression there, all breaks of that \
                     declaration are dropped and printed as not measured. No call is deleted that is an element of a result builder. The tests first run \(Trial.rounds.count) times with nothing broken, and a test that fails now and then \
                     is printed as unsteady and left out, since its failure says nothing about a break. A test that fails each time is run in a build without the numbers: where it passes, \

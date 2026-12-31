@@ -1,4 +1,6 @@
 #if Command
+    import Test
+    import Test_Apple_Stream
     import Fleet
     import Fleet_Limits
     import JSON
@@ -7,7 +9,7 @@
     @testable import Fleet_Command
 
     @Suite struct `Fleet.Application.Coverage+late Tests` {
-        static func stream(_ messages: [Swift.String]) throws -> Fleet::Fleet.Limits.Stream {
+        static func stream(_ messages: [Swift.String]) throws -> Test::Test.Apple.Stream {
             let test = try JSON.parse(
                 #"{"kind":"test","payload":{"id":"A.one()/A Tests.swift:3:6","kind":"function","name":"one()","#
                     + #""sourceLocation":{"_filePath":"/kit/Tests/A Tests.swift","line":3}},"version":0}"#

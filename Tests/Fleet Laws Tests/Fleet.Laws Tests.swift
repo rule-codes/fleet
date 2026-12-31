@@ -1,7 +1,9 @@
 #if Command
+    import Test
+    import Test_Coverage
     import Git
+    import Path
     import Fleet
-    import Fleet_Coverage
     import Fleet_Laws
     import Testing
 
@@ -226,7 +228,7 @@
         func `a law ran when the coverage record of its own body was counted`() throws {
             let law = try #require(Self.laws(Self.count).functions.first)
             let body = try #require(law.body)
-            func record(_ line: Swift.Int, _ column: Swift.Int, _ count: Swift.Int, file: Git.Path = "Tests/Support/Feed.Laws.swift") -> Fleet.Coverage.Function {
+            func record(_ line: Swift.Int, _ column: Swift.Int, _ count: Swift.Int, file: Path::Path = "Tests/Support/Feed.Laws.swift") -> Test::Test.Coverage.Function {
                 .init(target: "Tests/Support", mangled: "$s\(line)\(column)\(count)", file: file, line: line, column: column, count: count)
             }
             #expect(law.count(in: [record(body.line, body.column, 0), record(body.line, body.column, 3)]) == 3)

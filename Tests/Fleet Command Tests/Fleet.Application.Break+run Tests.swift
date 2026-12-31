@@ -1,10 +1,12 @@
 #if Command && os(Linux)
+    import Test_Apple_Stream
+    import Test
+    import Test_Mutation
     import Source_Identity
     import Command
     import Git
     import JSON
     import Fleet
-    import Fleet_Break
     import Fleet_Limits
     import Fleet_Reason
     import Standard_Library_Extensions_Test_Support
@@ -63,7 +65,7 @@
                     "binaries": #"echo "$root/binaries""#,
                     "build": """
                     while [ "$1" != --package-path ]; do [ "$1" = -c ] && configuration=$2; shift; done
-                    grep -o '__ruleBreak([0-9]*' "$2/Sources/Kit/Kit.swift" | sort -u | wc -l >> "$root/written"
+                    grep -o '__testMutation([0-9]*' "$2/Sources/Kit/Kit.swift" | sort -u | wc -l >> "$root/written"
                     folder="$2/.build/out/Products/${configuration^}"
                     mkdir -p "$folder"; cp "$root/runner" "$folder/Kit Tests-test-runner"; chmod +x "$folder/Kit Tests-test-runner"
                     """,
@@ -97,10 +99,10 @@
 
         @Test
         func `each gap is printed with its place, and a recorded reason beside the gap it covers`() async throws {
-            let scene = try await Self.scene(runner: #"[ "$RULE_BREAK" != 1 ]"#)
+            let scene = try await Self.scene(runner: #"[ "$TEST_MUTATION" != 1 ]"#)
             defer { scene.remove() }
-            let breaks = Fleet::Fleet.Break.Source(Self.source, file: "Sources/Kit/Kit.swift").breaks
-            let long = try #require(breaks.first { $0.change == "`length > 10` returned false" }?.place)
+            let breaks = Test::Test.Mutation.Source(Self.source, file: "Sources/Kit/Kit.swift").mutations
+            let long = try #require(breaks.first { $0.change == "`length > 10` returned false" }?.identity)
             try scene.write([
                 "Tests/Fixtures/Reasons.json": #"[{"place": "\#(long.name)", "digest": "\#(long.digest)", "claim": "unnoticeable", "reason": "10 never comes", "writer": 1}]"#
             ])
@@ -112,14 +114,14 @@
             let copy = "\(scene.checkout)/.build/break/kit"
             #expect(try Self.left(in: copy).isEmpty)
             #expect(Fleet.CI.Command.text(atPath: "\(scene.checkout)/Package.swift")?.contains(".treatAllWarnings(as: .error)") == true)
-            #expect(Fleet.CI.Command.text(atPath: "\(copy)/Package.swift") == Fleet::Fleet.Break.Switch.manifest(Self.manifest))
-            #expect(Fleet.CI.Command.text(atPath: "\(copy)/Sources/Kit/\(Fleet::Fleet.Break.Switch.file)") == Fleet::Fleet.Break.Switch.source)
+            #expect(Fleet.CI.Command.text(atPath: "\(copy)/Package.swift") == Test::Test.Mutation.Switch.manifest(Self.manifest))
+            #expect(Fleet.CI.Command.text(atPath: "\(copy)/Sources/Kit/\(Test::Test.Mutation.Switch.file)") == Test::Test.Mutation.Switch.source)
             #expect(lines.last?.hasPrefix("2 breaks: 0 refused by the compiler, 1 noticed, 0 stopped by a limit, 0 unnoticed, 1 with a reason that counts; 1 builds used ") == true, "\(lines)")
         }
 
         @Test
         func `in JSON each gap is an object, and the last one has the totals`() async throws {
-            let scene = try await Self.scene(runner: #"[ "$RULE_BREAK" != 1 ]"#)
+            let scene = try await Self.scene(runner: #"[ "$TEST_MUTATION" != 1 ]"#)
             defer { scene.remove() }
             let (lines, _) = try await Self.run(.init(json: true), in: scene, exits: 0)
             #expect(lines.contains { $0.hasPrefix(#"{"state":"unrun","kind":"unrun","file":"Sources/Kit/Kit.swift","line":4,"column":38,"last line":4,"last column":43,"text":""#) }, "\(lines)")
@@ -235,7 +237,7 @@
             ])
             for configuration in ["Release", "Debug"] {
                 let old = ".build/break/kit/.build/out/Products/\(configuration)/Large Tests-test-runner"
-                try Script.install("#!/bin/bash\n[ -z \"$RULE_BREAK\" ]\n", at: "\(scene.checkout)/\(old)")
+                try Script.install("#!/bin/bash\n[ -z \"$TEST_MUTATION\" ]\n", at: "\(scene.checkout)/\(old)")
             }
             let (lines, said) = try await Self.run(.init(targets: ["Kit"]), in: scene, exits: 0)
             #expect(said.contains("rule codes break: only Kit, with the tests of Kit Tests\n"))
@@ -316,7 +318,7 @@
                 ("exit 0", ["build": "exit 0"], "", "the build wrote no test runner; breaks are tried on Linux"),
                 ("exit 1", [:], "", "fails with every break switched off, and names no test"),
                 ("case \"$*\" in *--event-stream*) exit 0 ;; esac; exit 1", [:], "", "the tests fail in the release copy with every break switched off"),
-                ("[ -z \"$RULE_BREAK\" ] || rm -f times-*", [:], "", "bash gave no processor time for "),
+                ("[ -z \"$TEST_MUTATION\" ] || rm -f times-*", [:], "", "bash gave no processor time for "),
                 ("exit 0", [:], "absent", "cannot compare the checkout with absent: "),
             ] as [(Swift.String, [Swift.String: Swift.String], Swift.String, Swift.String)] {
                 let scene = try await Self.scene(runner: runner, scripts)
@@ -335,7 +337,7 @@
                 [
                     "build-1": """
                     while [ "$1" != --package-path ]; do shift; done
-                    grep -o '__ruleBreak([0-9]*' "$2/Sources/Kit/Kit.swift" | sort -u | wc -l >> "$root/written"
+                    grep -o '__testMutation([0-9]*' "$2/Sources/Kit/Kit.swift" | sort -u | wc -l >> "$root/written"
                     echo "${2%/.}/Sources/Kit/Kit.swift:2:60: error: no such operator"
                     exit 1
                     """
@@ -350,7 +352,7 @@
 
         @Test
         func `a break that only a debug build notices is counted as noticed`() async throws {
-            let scene = try await Self.scene(runner: #"case $0 in *Release*) [ "$RULE_BREAK" != 1 ] ;; *) [ "$RULE_BREAK" != 0 ] ;; esac"#)
+            let scene = try await Self.scene(runner: #"case $0 in *Release*) [ "$TEST_MUTATION" != 1 ] ;; *) [ "$TEST_MUTATION" != 0 ] ;; esac"#)
             defer { scene.remove() }
             let last = try #require(try await Self.run(.init(json: true), in: scene, exits: 0).lines.last)
             #expect(last.hasPrefix(#"{"breaks":2,"refused":0,"tried":2,"noticed":2,"stopped":0,"unnoticed":0,"reasoned":0,"builds":1,"#), "\(last)")
@@ -396,7 +398,7 @@
 
         @Test
         func `tests that a debug build cannot run are found before the first break is tried`() async throws {
-            let scene = try await Self.scene(runner: #"[ -z "$RULE_BREAK" ] || : > "${0%/.build/*}/.build/tried"; case $0 in *Debug*) kill -KILL $$ ;; esac"#)
+            let scene = try await Self.scene(runner: #"[ -z "$TEST_MUTATION" ] || : > "${0%/.build/*}/.build/tried"; case $0 in *Debug*) kill -KILL $$ ;; esac"#)
             defer { scene.remove() }
             let (lines, said) = try await Self.run(.init(json: true), in: scene, exits: 2)
             #expect(said.contains("the tests of ") && said.contains("in the debug copy, where they run one after another"), "\(said)")
@@ -408,7 +410,7 @@
 
         @Test(arguments: [false, true])
         func `a failure of the debug build keeps what the release build found`(json: Swift.Bool) async throws {
-            let failing = #"case $0 in *Debug*) case "$*" in *--event-stream*) exit 1 ;; esac ;; esac; [ "$RULE_BREAK" != 0 ]"#
+            let failing = #"case $0 in *Debug*) case "$*" in *--event-stream*) exit 1 ;; esac ;; esac; [ "$TEST_MUTATION" != 0 ]"#
             let scene = try await Self.scene(runner: failing)
             defer { scene.remove() }
             let (lines, said) = try await Self.run(.init(json: json), in: scene, exits: 2)
@@ -485,7 +487,7 @@
         @Test(arguments: [false, true])
         func `a test that fails only with the switches of the breaks is named and left out, and the breaks are tried`(json: Swift.Bool) async throws {
             let scene = try await Self.scene(
-                runner: Self.failing(["fast()"], where: "[[ $0 != *kit.plain* ]]") + "\ncase \"$*\" in *fast*) [ \"$RULE_BREAK\" != 0 ] ;; *) [[ $0 == *kit.plain* ]] ;; esac"
+                runner: Self.failing(["fast()"], where: "[[ $0 != *kit.plain* ]]") + "\ncase \"$*\" in *fast*) [ \"$TEST_MUTATION\" != 0 ] ;; *) [[ $0 == *kit.plain* ]] ;; esac"
             )
             defer { scene.remove() }
             let lines = try await Self.run(.init(json: json), in: scene, exits: 0).lines
@@ -497,7 +499,7 @@
             #expect(lines.last?.hasPrefix(json ? #"{"breaks":2,"refused":0,"tried":2,"noticed":1,"# : "2 breaks: 0 refused by the compiler, 1 noticed, ") == true, "\(lines)")
             let plain = "\(scene.checkout)/.build/break/kit.plain"
             #expect(Fleet.CI.Command.text(atPath: "\(plain)/Sources/Kit/Kit.swift") == Self.source)
-            #expect(Fleet.CI.Command.text(atPath: "\(plain)/Sources/Kit/\(Fleet::Fleet.Break.Switch.file)") == nil)
+            #expect(Fleet.CI.Command.text(atPath: "\(plain)/Sources/Kit/\(Test::Test.Mutation.Switch.file)") == nil)
         }
 
         @Test
@@ -521,7 +523,7 @@
         func `a test that failed in one of the rounds is left out of the runs of the breaks, and so named`() async throws {
             let scene = try await Self.scene(
                 runner: Self.failing(["maybe()", "again()"], where: #"[ "${events##*-}" = 3 ]"#)
-                    + "\ncase \"$*\" in *maybe*again* | *again*maybe*) [ \"$RULE_BREAK\" = 1 ] && exit 137 ;; esac\nexit 0"
+                    + "\ncase \"$*\" in *maybe*again* | *again*maybe*) [ \"$TEST_MUTATION\" = 1 ] && exit 137 ;; esac\nexit 0"
             )
             defer { scene.remove() }
             let lines = try await Self.run(.init(exported: true), in: scene, exits: 0).lines
@@ -642,8 +644,8 @@
             let scene = try await Self.scene(
                 runner: """
                     file="Tests/Kit Tests/A.swift"
-                    [ "$RULE_BREAK" != 0 ] || { echo damaged > "$file"; exit 1; }
-                    [ "$RULE_BREAK" != 1 ] || for round in {1..30}; do ! grep -q damaged "$file" || break; sleep 0.1; done
+                    [ "$TEST_MUTATION" != 0 ] || { echo damaged > "$file"; exit 1; }
+                    [ "$TEST_MUTATION" != 1 ] || for round in {1..30}; do ! grep -q damaged "$file" || break; sleep 0.1; done
                     ! grep -q damaged "$file"
                     """
             )

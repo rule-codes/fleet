@@ -1,11 +1,13 @@
 #if Command
+    import Test_Coverage
+    import Test_Apple_Stream
     #if os(Linux)
+        import Test
+        import Test_Mutation
         import Source
         import Source_Identity
         import Git
         import Fleet
-        import Fleet_Break
-        import Fleet_Coverage
         import Fleet_Limits
         import Fleet_Reason
         import Process
@@ -96,7 +98,7 @@
                     }
                     @Test func picked() { #expect(Side.picked(3) == 3) }
                     @Test func start() { #expect(Side.same(.init(-1), .left(-1)) && Side.same(.init(0), .right(0))) }
-                    @Test func unsteady() { #expect(ProcessInfo.processInfo.environment["RULE_BREAK"] == nil || Bool.random()) }
+                    @Test func unsteady() { #expect(ProcessInfo.processInfo.environment["TEST_MUTATION"] == nil || Bool.random()) }
                     #if DEBUG
                         @Test func halved() { #expect(Side.halved(4) == 2) }
                     #endif
@@ -119,20 +121,20 @@
                 let regions = try await trial.regions()
                 #expect(regions.unrun.map(\.start.line).reduce(into: []) { if $0.last != $1 { $0.append($1) } } == [7, 18, 19, 35])
 
-                let breaks = Fleet::Fleet.Break.Source(Self.source, file: "Sources/Shapes/Side.swift").breaks
-                let place = try #require(breaks.first { $0.change == "`length > 10`: > became >=" }?.place)
-                let agreed = try #require(breaks.first { $0.change == "`width > 20`: > became >=" }?.place)
+                let breaks = Test::Test.Mutation.Source(Self.source, file: "Sources/Shapes/Side.swift").mutations
+                let place = try #require(breaks.first { $0.change == "`length > 10`: > became >=" }?.identity)
+                let agreed = try #require(breaks.first { $0.change == "`width > 20`: > became >=" }?.identity)
                 let writer = try #require(Fleet::Fleet.Reason.Job(1))
                 let stretch = try #require(trial.unrun(regions).found.first { $0.region.start.line == 35 })
                 #expect(stretch.text == "7")
                 trial.reasons = [
                     .init(place: .init(name: place.name, digest: "0000000000000000"), claim: .unnoticeable, text: "of older code", writer: writer),
                     .init(place: agreed, claim: .unnoticeable, text: "20 never comes", writer: writer),
-                    .init(place: stretch.place, claim: .unreachable, text: "every caller has a value", writer: writer),
+                    .init(place: stretch.identity, claim: .unreachable, text: "every caller has a value", writer: writer),
                 ]
                 let unrun = trial.unrun(regions)
-                #expect(unrun.judged.reason(at: stretch.place)?.text == "every caller has a value")
-                #expect(unrun.found.filter { unrun.judged.reason(at: $0.place) != nil } == [stretch])
+                #expect(unrun.judged.reason(at: stretch.identity)?.text == "every caller has a value")
+                #expect(unrun.found.filter { unrun.judged.reason(at: $0.identity) != nil } == [stretch])
                 #expect(unrun.judged.refused.isEmpty)
                 let outcome = try await trial.tried(regions.all)
                 #expect(outcome.reasoned.map(\.1) == ["20 never comes"])
@@ -191,7 +193,7 @@
                         tests: tests,
                         libraries: [("Shapes", "/shapes/Sources/Shapes"), ("Shapes More", "/shapes/Sources/Shapes More")]
                     )
-                    return trial.read().flatMap(\.source.breaks).filter { $0.kind != .body }.map(\.change)
+                    return trial.read().flatMap(\.source.mutations).filter { $0.kind != .body }.map(\.change)
                 }
                 #expect(changes([]) == ["`print(node.kind)` deleted"])
                 #expect(changes(["#expect(side.kind == \"side\")"]) == ["`print(node.kind)` deleted", "`fail()` returned \"\""])
@@ -309,7 +311,7 @@
             }
 
             @Test func `a push reads one line for each unnoticed change, and their number`() {
-                let found = Fleet::Fleet.Break.Source("func a() {\n    if ready { go() }\n    stop()\n}", file: "Sources/Side.swift").breaks.filter { $0.kind != .body }
+                let found = Test::Test.Mutation.Source("func a() {\n    if ready { go() }\n    stop()\n}", file: "Sources/Side.swift").mutations.filter { $0.kind != .body }
                 #expect(
                     Fleet.Application.Break.Trial.pushed(found) == [
                         "Sources/Side.swift:2: `ready` negated", "Sources/Side.swift:2: `go()` deleted", "Sources/Side.swift:3: `stop()` deleted",

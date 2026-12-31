@@ -43,6 +43,33 @@
             #expect(line.detail == "/w/A.swift:3:9: error: cannot find 'x' in scope")
         }
 
+        @Test func `a run that fails is named by what ended it, never by the notice of a target that is no library`() {
+            let notice = Fleet.Sweep.Reports.outside("B Macros")
+            #expect(notice == "rule codes coverage: B Macros is not measured: it is no library target")
+            let failed = Fleet.Sweep.Reports.coverage(
+                name: "a",
+                owner: "stack",
+                sha: sha,
+                status: 2,
+                output: "",
+                error: "\(notice)\nrule codes coverage: swift package describe ended with 1\n"
+            )
+            #expect(failed.state == .notrun)
+            #expect(failed.detail == "rule codes coverage: swift package describe ended with 1")
+            let silent = Fleet.Sweep.Reports.coverage(name: "a", owner: "stack", sha: sha, status: 2, output: "", error: "\(notice)\n")
+            #expect(silent.detail == "rule codes coverage --json ended with 2")
+            let output = #"{"package":"A","state":"red","functions":0,"executed":0,"never executed":0,"lines":0,"lines executed":0,"tests passed":false}"#
+            let untested = Fleet.Sweep.Reports.coverage(
+                name: "a",
+                owner: "stack",
+                sha: sha,
+                status: 1,
+                output: output,
+                error: "\(notice)\nthe tests gave no coverage record (swift test ended with 1)\n"
+            )
+            #expect(untested.detail == "the tests gave no coverage record (swift test ended with 1)")
+        }
+
         @Test func `failing tests of a package that builds keep their count`() {
             let output = #"{"package":"A","state":"red","functions":4,"executed":4,"never executed":0,"lines":20,"lines executed":20,"tests passed":false}"#
             let line = Fleet.Sweep.Reports.coverage(name: "a", owner: "stack", sha: sha, status: 1, output: output, error: "")

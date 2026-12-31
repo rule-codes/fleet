@@ -15,6 +15,7 @@
     import Fleet_Coverage
     import Fleet_Limits
     import Fleet_Readme
+    import Fleet_Sweep
 
     extension Fleet.Application {
         package struct Coverage: Sendable, Command::Command.`Protocol` {
@@ -108,7 +109,7 @@
             let libraries = Self.libraries(of: manifest, code: code)
             let held = Swift.Set(libraries.map(\.target))
             let outside = code.map { "\($0.name)" }.filter { !held.contains($0) }
-            for target in outside { Console.Output.error("rule codes coverage: \(target) is not measured: it is no library target\n") }
+            for target in outside { Console.Output.error("\(Fleet::Fleet.Sweep.Reports.outside(target))\n") }
             let traits = Swift.Set(manifest.traits)
             var declarations: [Swift.String: [Source::Source.Swift.Declaration]] = [:]
             var unrecordable: [Swift.String: Fleet::Fleet.Coverage.Unrecordable] = [:]

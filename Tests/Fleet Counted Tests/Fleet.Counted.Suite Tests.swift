@@ -28,6 +28,16 @@
         }
 
         @Test
+        func `what a thread keeps from earlier work is emptied before a call is counted`() throws {
+            let suite = Self.call("Token()").joined(separator: "\n")
+            #expect(suite.contains("for _ in 0..<\(Fleet.Counted.Suite.blocks) { DispatchQueue.global().async(group: started) {} }"))
+            let amounts = try #require(suite.firstRange(of: "static func amounts(_ call: Swift.String, _ body: () -> Swift.Void"))
+            let drained = try #require(suite[amounts.upperBound...].firstRange(of: "Self.drain()"))
+            let counted = try #require(suite[amounts.upperBound...].firstRange(of: "_ = Self.count(body)"))
+            #expect(drained.upperBound < counted.lowerBound)
+        }
+
+        @Test
         func `a member named Type of no named type has no alias`() {
             #expect(Self.aliases("f(.`Type`, 1.`Type`, ().a.`Type`)") == [])
             #expect(Self.value("f(.`Type`)") == "f(.`Type`)")

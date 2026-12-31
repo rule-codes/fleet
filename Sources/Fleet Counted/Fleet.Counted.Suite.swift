@@ -196,6 +196,7 @@
                             Self.execute(body)
                             return (calls: 0, bytes: 0)
                         }
+                        Self.drain()
                         _ = Self.count(idle)
                         _ = Self.count(body)
                         var idles: [Amounts] = []
@@ -215,6 +216,15 @@
                             calls: counted.calls > empty.calls ? counted.calls - empty.calls : 0,
                             bytes: counted.bytes > empty.bytes ? counted.bytes - empty.bytes : 0
                         )
+                    }
+
+                    /// libdispatch keeps the blocks a thread ran and gives them to what that thread starts next, so what a call
+                    /// that starts a task allocates depends on what ran before it. Blocks that other threads run empty the
+                    /// store of this one before each call is counted.
+                    private static func drain() {
+                        let started = DispatchGroup()
+                        for _ in 0..<\#(Self.blocks) { DispatchQueue.global().async(group: started) {} }
+                        started.wait()
                     }
 
                     /// The allocation calls and bytes of an async `body`, as `awaited(_:_:isDeep:)` counts its calls.
@@ -484,6 +494,8 @@
         package static let limit: Swift.UInt16 = 30
 
         package static let samples = 21
+
+        package static let blocks = 4096
 
         package static let room = 16 << 20
 

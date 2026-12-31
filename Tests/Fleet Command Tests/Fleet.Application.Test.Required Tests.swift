@@ -74,8 +74,8 @@
                             public let value: Value
                             public init(value: Value) { self.value = value }
                             public func map<New>(_ change: (Value) -> New) -> Box<New> { Box<New>(value: change(value)) }
-                            public func add(_ other: Int) -> Int { other }
-                            public func add(_ other: String) -> String { other }
+                            public func add(_ other: Int) -> Int { other + 0 }
+                            public func add(_ other: String) -> String { other + "" }
                             public func _hidden() -> Int { 0 + 1 }
                             package func inner() -> Int { 0 + 1 }
                         }
@@ -94,7 +94,7 @@
                         """,
                         "Box+Text": """
                         extension Box { public var text: String { "\\(value)" } }
-                        extension Box where Value == Int { public func only() -> Int { value } }
+                        extension Box where Value == Int { public func only() -> Int { value + 0 } }
                         extension Box where Value == String { public func only() -> Int { 0 + 0 } }
                         """,
                     ],
@@ -227,7 +227,7 @@
                         public var half: Int { get { raw / 2 } set { raw = newValue * 2 } }
                         public subscript(_ index: Int) -> Int { raw + index }
                     }
-                    @resultBuilder public enum List { public static func buildBlock(_ parts: Int...) -> [Int] { parts } }
+                    @resultBuilder public enum List { public static func buildBlock(_ parts: Int...) -> [Int] { parts + [] } }
                     public func list(@List _ make: () -> [Int]) -> [Int] { make() }
                     """,
                 ]

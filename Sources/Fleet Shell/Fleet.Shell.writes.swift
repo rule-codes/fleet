@@ -55,7 +55,7 @@
                 reading: { Disk.script($0) },
                 isFolder: { Disk.isFolder($0) }
             )
-            .map { Write(path: $0.path.description, manner: $0.manner == .removed ? .removed : .patched) }
+            .map { Write(path: .init($0.path.description), manner: $0.manner == .removed ? .removed : .patched) }
         }
 
         private func effects(of command: Git.Command, in folder: File.Directory) -> [Write] {

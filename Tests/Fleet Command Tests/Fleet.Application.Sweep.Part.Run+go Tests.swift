@@ -300,6 +300,7 @@
                 """
             try part.stage.write("for name in $names; do state $name notrun 'the build was killed (round 1); it may have run out of memory'; done; exit 1\n", to: "answers/compose-1")
             try part.stage.write(half, to: "answers/compose")
+            try part.stage.write("of the part before", to: "work/logs/3/before/build-1.log")
             let ended = try await part.sweep()
             #expect(try part.said("a") == "green: its tests pass" && part.said("b") == "green: its tests pass")
             #expect(ended.out.contains("the part is divided: the build was killed (round 1); it may have run out of memory\n"))
@@ -307,7 +308,7 @@
             #expect(ended.out.contains("build 3 of the part: 1 repositories tested, 1 members\n"))
             #expect(try Swift.Int(JSON.parse(part.stage.text("work/timing-p.json"))["rounds"]) == 2)
             #expect(try part.stage.text("work/measures-p.jsonl").split(separator: "\n").count == 2)
-            #expect(try part.stage.exists("work/logs/3/before/build-1.log"))
+            #expect(try part.stage.text("work/logs/3/before/build-1.log") == "x\n")
             #expect(try part.stage.exists("work/logs/2/compose.log") && part.stage.exists("work/logs/3/list.txt"))
         }
 

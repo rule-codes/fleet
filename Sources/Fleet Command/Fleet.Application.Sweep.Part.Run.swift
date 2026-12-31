@@ -948,6 +948,7 @@
             builds += 1
             let logs = builds == 1 ? logs : "\(logs)/\(builds)"
             if builds > 1 {
+                Fleet.Application.Sweep.remove(logs)
                 try Fleet.Application.Compose.make(logs)
                 try Self.move("\(work)/composed/logs", to: "\(logs)/before")
                 print("build \(builds) of the part: \(plan.tested.count) repositories tested, \(plan.members.count) members")

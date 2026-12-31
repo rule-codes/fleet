@@ -11,11 +11,8 @@
     }
 
     extension Fleet.Composition.Stage {
-        /// The Swift files of one stage. The memory of `swift build` grows with what one run of it compiles.
         package static let most = 6000
 
-        /// A test program that links more Swift files than this is linked in a run of its own: one of 26,000 files is
-        /// 2.4 GB, and `swift build --build-tests` links as many beside each other as it has jobs.
         package static let linked = 3 * most
     }
 

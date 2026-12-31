@@ -254,9 +254,9 @@ let package = Package(
         .target(
             name: "Fleet Fanout",
             dependencies: [
-                .product(name: "Async Fanout", package: "async"),
-                .product(name: "Cardinal", package: "cardinal"),
-                .product(name: "Kernel System", package: "kernel"),
+                .product(name: "Async Fanout", package: "async", condition: .when(traits: ["Command"])),
+                .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
+                .product(name: "Kernel System", package: "kernel", condition: .when(traits: ["Command"])),
             ]
         ),
         .target(

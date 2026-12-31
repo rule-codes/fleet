@@ -8,17 +8,17 @@
     internal import Synchronization
 
     package struct ManifestPackageSources: Sendable {
-        package let graph: Manifest.Graph
+        package let graph: Package.Manifest.Declaration
         package let files: [Swift::String: [Swift::String]]
         package let facts: [Swift::String: Manifest.Facts]
         private let owners: [Swift::String: Swift::String]
         package let paths: [Swift::String]
 
-        private init(graph: Manifest.Graph, files: [Swift::String: [Swift::String]], facts: [Swift::String: Manifest.Facts]) {
+        private init(graph: Package.Manifest.Declaration, files: [Swift::String: [Swift::String]], facts: [Swift::String: Manifest.Facts]) {
             self.graph = graph
             self.facts = facts
             var owners: [Swift::String: Swift::String] = [:]
-            let folders = graph.targets.compactMap { target in target.directory.map { (target: target.name, depth: $0.path.count) } }
+            let folders = graph.targets.compactMap { target in target.folder.map { (target: target.name, depth: $0.count) } }
             for folder in folders.sorted(by: { $0.depth < $1.depth }) {
                 for file in files[folder.target] ?? [] { owners[file] = folder.target }
             }
@@ -49,10 +49,10 @@
         package static func of(root: Swift::String) -> Self? {
             if let hit = cache.withLock({ $0[root] }) { return hit }
             guard let text = Lint.Rule.Scope.File.text(at: root + "/Package.swift") else { return nil }
-            let graph = Manifest.Graph(tree: Parser.parse(source: text))
+            let graph = Package.Manifest.Declaration(tree: Parser.parse(source: text))
             var files: [Swift::String: [Swift::String]] = [:]
             var facts: [Swift::String: Manifest.Facts] = [:]
-            for target in graph.targets where target.kind != .test && target.kind != .other {
+            for target in graph.targets where target.isShipped {
                 for (file, text) in target.swiftFiles(in: root) {
                     let path = Swift::String(file.dropFirst(root.count + 1))
                     files[target.name, default: []].append(path)
@@ -64,9 +64,9 @@
             return sources
         }
 
-        package static func graph(root: Swift::String) -> Manifest.Graph? {
+        package static func graph(root: Swift::String) -> Package.Manifest.Declaration? {
             if let hit = cache.withLock({ $0[root] }) { return hit.graph }
-            return Lint.Rule.Scope.File.text(at: root + "/Package.swift").map { Manifest.Graph(tree: Parser.parse(source: $0)) }
+            return Lint.Rule.Scope.File.text(at: root + "/Package.swift").map { Package.Manifest.Declaration(tree: Parser.parse(source: $0)) }
         }
 
         package static func relative(_ source: borrowing Lint.Source.Parsed) -> Swift::String {
@@ -74,7 +74,7 @@
                 .joined(separator: "/")
         }
 
-        package func target(containing path: Path::Path?) -> Manifest.Graph.Target? {
+        package func target(containing path: Path::Path?) -> Package.Manifest.Declaration.Target? {
             path.flatMap { owners[$0.portable] }.flatMap(graph.target(named:))
         }
     }

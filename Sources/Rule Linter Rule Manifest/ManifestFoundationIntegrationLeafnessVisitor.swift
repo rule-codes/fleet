@@ -17,8 +17,7 @@
                         applicability: .inapplicable
                     )
                 }
-                let visitor = ManifestFoundationIntegrationLeafnessVisitor()
-                visitor.collectManifestAccessors(source.tree)
+                let visitor = ManifestFoundationIntegrationLeafnessVisitor(of: source.tree)
                 visitor.read(source.tree)
                 let findings = visitor.exposed().map { position in
                     return source.record(
@@ -50,16 +49,16 @@
 
         private var leafProductTargetLists: [[Swift::String]] = []
         private(set) var unhandledSourceShape: Swift::String?
-        private var stringStaticAccessorBodies: [Swift::String: ExprSyntax] = [:]
-        private var stringInstanceAccessorBodies: [Swift::String: ExprSyntax] = [:]
-        private var dependencyAccessorBodies: [Swift::String: ExprSyntax] = [:]
+        private let reader: Package.Manifest.Reader
+
+        internal init(of file: SourceFileSyntax) {
+            reader = Package.Manifest.Reader(of: file)
+        }
     }
 
     private func manifestFoundationIntegrationDependency(
         _ expression: ExprSyntax,
-        dependencyAccessorBodies: [Swift::String: ExprSyntax],
-        stringStaticAccessors: [Swift::String: ExprSyntax],
-        stringInstanceAccessors: [Swift::String: ExprSyntax],
+        reader: Package.Manifest.Reader,
         visited: Swift::Set<Swift::String> = [],
         unhandledSourceShape: inout Swift::String?
     ) -> (handled: Swift::Bool, localTarget: Swift::String?) {
@@ -81,12 +80,7 @@
                     let nameArgument = call.arguments.first(where: {
                         $0.label?.text == "name" || $0.label == nil
                     }),
-                    let name = manifestResolvedString(
-                        nameArgument.expression,
-                        staticAccessors: stringStaticAccessors,
-                        instanceAccessors: stringInstanceAccessors,
-                        unhandledSourceShape: &unhandledSourceShape
-                    )
+                    let name = reader.text(nameArgument.expression, unhandled: &unhandledSourceShape)
                 else { return (false, nil) }
                 return (true, name)
 
@@ -100,16 +94,14 @@
 
         if let member = expression.as(MemberAccessExprSyntax.self), member.base == nil {
             let name = member.declName.baseName.text
-            guard !visited.contains(name), let body = dependencyAccessorBodies[name] else {
+            guard !visited.contains(name), let body = reader.dependencies[name] else {
                 unhandledSourceShape =
                     unhandledSourceShape ?? "unresolved target dependency accessor '\(name)'"
                 return (false, nil)
             }
             return manifestFoundationIntegrationDependency(
                 body,
-                dependencyAccessorBodies: dependencyAccessorBodies,
-                stringStaticAccessors: stringStaticAccessors,
-                stringInstanceAccessors: stringInstanceAccessors,
+                reader: reader,
                 visited: visited.union([name]),
                 unhandledSourceShape: &unhandledSourceShape
             )
@@ -128,25 +120,6 @@
             let position: AbsolutePosition
         }
 
-        internal func collectManifestAccessors(_ file: SourceFileSyntax) {
-            let stringTypes: Swift::Set<Swift::String> = ["String", "Swift.String"]
-            stringStaticAccessorBodies = manifestAccessorBodies(
-                in: file,
-                extendedTypes: stringTypes,
-                static: true
-            )
-            stringInstanceAccessorBodies = manifestAccessorBodies(
-                in: file,
-                extendedTypes: stringTypes,
-                static: false
-            )
-            dependencyAccessorBodies = manifestAccessorBodies(
-                in: file,
-                extendedTypes: ["Target.Dependency", "PackageDescription.Target.Dependency"],
-                static: true
-            )
-        }
-
         internal func read(_ tree: some SyntaxProtocol) {
             for node in Lint.Syntax.collect(FunctionCallExprSyntax.self, in: tree) {
                 read(node)
@@ -161,7 +134,7 @@
             if calleeName == "library" || calleeName == "executable" {
                 recordLeafProduct(node)
             } else if manifestFoundationIntegrationTargetFactories.contains(calleeName),
-                !Manifest.Reader.isDependency(node)
+                !Package.Manifest.Call(node).isDependency
             {
                 recordTargetDecl(node)
             }
@@ -177,12 +150,7 @@
                 var names: [Swift::String] = []
                 for element in array.elements {
                     guard
-                        let text = manifestResolvedString(
-                            element.expression,
-                            staticAccessors: stringStaticAccessorBodies,
-                            instanceAccessors: stringInstanceAccessorBodies,
-                            unhandledSourceShape: &unhandledSourceShape
-                        )
+                        let text = reader.text(element.expression, unhandled: &unhandledSourceShape)
                     else { continue }
                     names.append(text)
                 }
@@ -193,12 +161,7 @@
         private func recordTargetDecl(_ node: FunctionCallExprSyntax) {
             guard
                 let nameArgument = node.arguments.first(where: { $0.label?.text == "name" }),
-                let name = manifestResolvedString(
-                    nameArgument.expression,
-                    staticAccessors: stringStaticAccessorBodies,
-                    instanceAccessors: stringInstanceAccessorBodies,
-                    unhandledSourceShape: &unhandledSourceShape
-                )
+                let name = reader.text(nameArgument.expression, unhandled: &unhandledSourceShape)
             else { return }
 
             if name.hasSuffix(manifestFoundationIntegrationSuffix) {
@@ -220,9 +183,7 @@
                 for element in array.elements {
                     let resolution = manifestFoundationIntegrationDependency(
                         element.expression,
-                        dependencyAccessorBodies: dependencyAccessorBodies,
-                        stringStaticAccessors: stringStaticAccessorBodies,
-                        stringInstanceAccessors: stringInstanceAccessorBodies,
+                        reader: reader,
                         unhandledSourceShape: &unhandledSourceShape
                     )
                     guard resolution.handled else { continue }

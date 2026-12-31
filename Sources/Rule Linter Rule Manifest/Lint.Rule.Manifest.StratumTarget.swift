@@ -6,7 +6,7 @@
     internal let manifestStratumWords: [Swift::String] = ["Primitive", "Core", "Shared", "Protocol", "Namespace"]
 
     internal func manifestStratumTargetFindings(
-        _ graph: Manifest.Graph,
+        _ graph: Package.Manifest.Declaration,
         types: [Package.Concept: [Swift::String]]
     ) -> [(position: AbsolutePosition, here: Swift::String)] {
         var findings: [(position: AbsolutePosition, here: Swift::String)] = []

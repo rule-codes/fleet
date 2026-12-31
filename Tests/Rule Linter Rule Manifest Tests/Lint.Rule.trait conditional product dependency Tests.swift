@@ -21,7 +21,7 @@
             _ manifest: Swift::String,
             gates: [Swift::String: Swift::Set<Swift::String>] = [:]
         ) -> [Swift::String] {
-            manifestTraitConditionalProductDependencyFindings(Manifest.Graph(tree: Parser.parse(source: manifest))) {
+            manifestTraitConditionalProductDependencyFindings(Package.Manifest.Declaration(tree: Parser.parse(source: manifest))) {
                 gates[$0] ?? []
             }.map(\.message)
         }
@@ -31,7 +31,7 @@
             gates: [Swift::String: Swift::Set<Swift::String>] = [:]
         ) -> Swift::String? {
             let tree = Parser.parse(source: manifest)
-            let repairs = manifestTraitConditionalProductDependencyRepairs(Manifest.Graph(tree: tree)) { gates[$0] ?? [] }
+            let repairs = manifestTraitConditionalProductDependencyRepairs(Package.Manifest.Declaration(tree: tree)) { gates[$0] ?? [] }
             return manifestTraitConditionalProductDependencyFixed(tree, repairs: repairs)
         }
     }

@@ -9,7 +9,7 @@
 
     extension Product {
         internal struct Live {
-            let graph: Manifest.Graph
+            let graph: Package.Manifest.Declaration
             let adapters: [Swift::String: Swift::String]
         }
     }
@@ -25,7 +25,7 @@
 
         static let frameworks = Lint.Framework.apple.subtracting(computing).union(["AVFAudio", "FoundationNetworking", "ScreenCaptureKit", "Speech"])
 
-        init(graph: Manifest.Graph, imports: (Manifest.Graph.Target) -> Swift::Set<Swift::String>) {
+        init(graph: Package.Manifest.Declaration, imports: (Package.Manifest.Declaration.Target) -> Swift::Set<Swift::String>) {
             self.graph = graph
             var adapters: [Swift::String: Swift::String] = [:]
             for target in graph.targets where [.regular, .executable].contains(target.kind) {
@@ -39,7 +39,7 @@
             self.adapters = adapters
         }
 
-        init(root: Swift::String?, graph: Manifest.Graph) {
+        init(root: Swift::String?, graph: Package.Manifest.Declaration) {
             let files = root.flatMap { ManifestPackageSources.of(root: $0) }?.files ?? [:]
             self.init(graph: graph) { target in
                 Swift::Set(
@@ -50,12 +50,12 @@
             }
         }
 
-        func path(from test: Manifest.Graph.Target) -> [Swift::String]? {
+        func path(from test: Package.Manifest.Declaration.Target) -> [Swift::String]? {
             let subject = test.name.hasSuffix(" Tests") ? Swift::String(test.name.dropLast(" Tests".count)) : test.name
             var seen: Swift::Set<Swift::String> = [test.name]
             var paths = [(target: test, names: [test.name])]
             while !paths.isEmpty {
-                var longer: [(target: Manifest.Graph.Target, names: [Swift::String])] = []
+                var longer: [(target: Package.Manifest.Declaration.Target, names: [Swift::String])] = []
                 for path in paths {
                     for edge in path.target.edges {
                         guard case .target(let name) = edge.reference, seen.insert(name).inserted,

@@ -15,6 +15,7 @@
     import Fleet_Checkout_Answer
     import Fleet_Linter_Catalog
     import Fleet_Manifest
+    import Package_Manager_Syntax
 
     extension Fleet.Application {
         package struct Context: Sendable, Command::Command.`Protocol` {
@@ -148,9 +149,9 @@
             )
         }
 
-        static func graph(of place: Place) -> Manifest.Graph? {
+        static func graph(of place: Place) -> Package.Manifest.Declaration? {
             guard place.folder != nil, let text = Lint.Rule.Scope.File.text(at: "\(place.root)/Package.swift") else { return nil }
-            return Manifest.Graph(tree: Parser.parse(source: text))
+            return Package.Manifest.Declaration(tree: Parser.parse(source: text))
         }
 
         static func checkout(of place: Place, work: Work) -> Fleet::Fleet.Checkout {

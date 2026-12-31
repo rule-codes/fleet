@@ -17,7 +17,7 @@
     }
 
     internal func manifestTraitConditionalProductDependencyFindings(
-        _ graph: Manifest.Graph,
+        _ graph: Package.Manifest.Declaration,
         gate: (Swift::String) -> Swift::Set<Swift::String>
     ) -> [(position: AbsolutePosition, message: Swift::String)] {
         let definition = Guidance.Rule<Lint.Place>.`trait conditional product dependency`
@@ -72,7 +72,7 @@
     }
 
     internal func manifestTraitConditionalProductDependencyRepairs(
-        _ graph: Manifest.Graph,
+        _ graph: Package.Manifest.Declaration,
         gate: (Swift::String) -> Swift::Set<Swift::String>
     ) -> [AbsolutePosition: [Swift::String]] {
         let implied = Swift::Set(graph.enabled.values.joined())

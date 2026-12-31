@@ -1,5 +1,6 @@
 #if Command
     package import Package_Manager_Model
+    internal import Package_Manager_Syntax
     package import Fleet
     internal import SwiftParser
     internal import SwiftSyntax
@@ -37,9 +38,29 @@
         }
 
         package static func taken(in manifest: Swift.String) -> [Fleet.Composition.Taken] {
-            let visitor = Visitor()
-            visitor.walk(Parser.parse(source: manifest))
-            return visitor.taken
+            Package.Manifest.Call.all(in: Parser.parse(source: manifest)).filter { $0.factory == "package" }.map(Self.init)
+        }
+
+        private init(_ call: Package.Manifest.Call) {
+            if let path = call.argument("path") {
+                self.init(address: call.text("path") ?? path.trimmedDescription, says: "path: \(path.trimmedDescription)")
+                return
+            }
+            guard let place = call.argument("url") ?? call.argument("id") else {
+                self.init(address: call.syntax.trimmedDescription, says: "no url, id or path")
+                return
+            }
+            let address = Package.Manifest.Call.text(place) ?? place.trimmedDescription
+            guard let stated = call.requirement else {
+                self.init(address: address, says: "no version")
+                return
+            }
+            let written = stated.argument.expression.trimmedDescription
+            self.init(
+                address: address,
+                says: stated.value.map(Self.says) ?? stated.argument.label.map { "\($0.text): \(written)" } ?? written,
+                requirement: stated.value
+            )
         }
 
         package static func says(_ requirement: Package.Requirement) -> Swift.String {

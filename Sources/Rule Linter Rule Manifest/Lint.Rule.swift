@@ -148,7 +148,7 @@
                 guard isPackageManifest(source)
                 else { return .unchanged }
                 let sources = ManifestPackageSources.of(source)
-                let graph = Manifest.Graph(tree: source.tree)
+                let graph = Package.Manifest.Declaration(tree: source.tree)
                 guard graph.unhandledSourceShape == nil else { return .unchanged }
                 let repairs = manifestTraitConditionalProductDependencyRepairs(graph) { target in
                     manifestTargetSourceGate(target, in: sources, declared: Swift::Set(graph.traits))
@@ -188,7 +188,7 @@
             manifest source: borrowing Lint.Source.Parsed,
             severity: Diagnostic.Severity,
             definition: Guidance.Rule<Lint.Place>,
-            sites: (Manifest.Graph) -> [Lint.Rule.Site]?
+            sites: (Package.Manifest.Declaration) -> [Lint.Rule.Site]?
         ) -> Lint.Rule.Observation {
             observation(manifest: source, severity: severity, identifier: definition.id) { graph in
                 sites(graph)?.map { site in
@@ -205,13 +205,13 @@
             manifest source: borrowing Lint.Source.Parsed,
             severity: Diagnostic.Severity,
             identifier: Swift::String,
-            findings: (Manifest.Graph) -> [(position: AbsolutePosition, message: Swift::String)]?
+            findings: (Package.Manifest.Declaration) -> [(position: AbsolutePosition, message: Swift::String)]?
         ) -> Lint.Rule.Observation {
             guard isPackageManifest(source)
             else {
                 return Lint.Rule.Observation(findings: [], coverage: .measured, applicability: .inapplicable)
             }
-            let graph = Manifest.Graph(tree: source.tree)
+            let graph = Package.Manifest.Declaration(tree: source.tree)
             let coverage: Lint.Rule.Coverage =
                 graph.unhandledSourceShape.map { .unmeasured(.unsupportedSourceShape($0)) } ?? .measured
             guard let found = findings(graph) else {
@@ -265,11 +265,12 @@
 
     internal func packageTargetImportEdgeDependencyManifests(
         root: Swift::String,
-        manifest: PackageTargetImportEdgeManifest
+        manifest: Package.Manifest.Declaration
     ) -> (paths: [Swift::String], unread: [Swift::String]) {
         var paths: [Swift::String] = []
         var unread: [Swift::String] = []
-        for relative in manifest.pathDependencies {
+        for dependency in manifest.dependencies {
+            guard case .path(let relative) = dependency.address else { continue }
             let candidate = root + "/" + relative + "/Package.swift"
             guard Lint.Rule.Scope.File.isFile(candidate) else {
                 unread.append(relative)
@@ -277,7 +278,8 @@
             }
             paths.append(candidate)
         }
-        for url in manifest.urlDependencies {
+        for dependency in manifest.dependencies {
+            guard case .url(let url) = dependency.address else { continue }
             let tail = url.split(separator: "/").suffix(2)
             guard tail.count == 2, let organization = tail.first, let last = tail.last else {
                 unread.append(url)
@@ -339,7 +341,7 @@
             return packageTargetImportEdgeIndexSites(source: source)
         }
 
-        let manifest = PackageTargetImportEdgeManifestVisitor(tree: source.tree).manifest
+        let manifest = Package.Manifest.Declaration(tree: source.tree)
         let reading = packageTargetImportEdgeDependencyManifests(root: root, manifest: manifest)
         guard reading.unread.isEmpty else {
             if packageTargetImportEdgeUnsaid(root) {
@@ -350,31 +352,24 @@
 
         var dependencyProducts: [Swift::String: Swift::Set<Swift::String>] = [:]
         for text in reading.paths.compactMap(Lint.Rule.Scope.File.text(at:)) {
-            for (product, members) in PackageTargetImportEdgeManifestVisitor(tree: Parser.parse(source: text)).manifest.products {
-                dependencyProducts[product, default: []].formUnion(members)
+            for product in Package.Manifest.Declaration(tree: Parser.parse(source: text)).products {
+                dependencyProducts[product.name, default: []].formUnion(product.modules)
             }
         }
 
-        let samePackageTargets = Swift::Set(manifest.targets.map(\.name))
         var sites: [Lint.Rule.Site] = []
 
-        for target in manifest.targets {
+        for target in manifest.targets where target.isCompiled {
+            guard let place = target.folder?.portable else { continue }
             var allowed: Swift::Set<Swift::String> = [Package::Package.Module(of: target.name).name]
-            for dependency in target.dependencies {
-                switch dependency {
-                case .target(let name):
-                    allowed.insert(Package::Package.Module(of: name).name)
-
-                case .product(let name):
-                    allowed.formUnion(dependencyProducts[name] ?? [Package::Package.Module(of: name).name])
-
-                case .byName(let name):
-                    allowed.insert(Package::Package.Module(of: name).name)
-                    if !samePackageTargets.contains(name), let members = dependencyProducts[name] { allowed.formUnion(members) }
+            for edge in target.edges {
+                switch edge.reference {
+                case .target(let name): allowed.insert(Package::Package.Module(of: name).name)
+                case .product(let name, _): allowed.formUnion(dependencyProducts[name] ?? [Package::Package.Module(of: name).name])
                 }
             }
 
-            let folder = manifestPortable(root + "/" + target.folder)
+            let folder = manifestPortable(root + "/" + place)
             let skipped = target.uncompiled.map { folder + "/" + $0 }
             var sightings: [Swift::String: (file: Swift::String, line: Swift::Int)] = [:]
             for (path, text) in manifestSwiftFiles(under: folder)
@@ -590,7 +585,7 @@
                     return nil
                 }
                 return manifestTargetKindSites(graph) { target in
-                    guard let root, let folder = target.directory?.path.portable else { return false }
+                    guard let root, let folder = target.folder?.portable else { return false }
                     return Lint.Rule.Scope.File.isDirectory(root + "/" + folder + "/include")
                 }
             }
@@ -598,8 +593,8 @@
     }
 
     internal func manifestTargetKindSites(
-        _ graph: Manifest.Graph,
-        headers: (Manifest.Graph.Target) -> Swift::Bool
+        _ graph: Package.Manifest.Declaration,
+        headers: (Package.Manifest.Declaration.Target) -> Swift::Bool
     ) -> [Lint.Rule.Site] {
         var sites: [Lint.Rule.Site] = []
         for target in graph.targets where target.kind != .test && (target.c || (target.kind == .regular && headers(target))) {
@@ -633,7 +628,7 @@
         return sites
     }
 
-    internal func manifestIsOwnCommand(_ product: Manifest.Graph.Product, in graph: Manifest.Graph) -> Swift::Bool {
+    internal func manifestIsOwnCommand(_ product: Package.Manifest.Declaration.Product, in graph: Package.Manifest.Declaration) -> Swift::Bool {
         let targets = product.targets.compactMap { graph.target(named: $0) }
         guard !targets.isEmpty, targets.count == product.targets.count,
             targets.allSatisfy({ target in
@@ -654,12 +649,12 @@
         ["Fixture", "Fixtures"].contains { name == $0 || name.hasSuffix(" " + $0) }
     }
 
-    private func manifestPackage(_ edge: Manifest.Graph.Edge) -> Swift::String? {
+    private func manifestPackage(_ edge: Package.Manifest.Declaration.Edge) -> Swift::String? {
         guard case .product(_, let package) = edge.reference else { return nil }
         return package.lowercased()
     }
 
-    private func manifestReached(from targets: [Swift::String], in graph: Manifest.Graph) -> Swift::Set<Swift::String> {
+    private func manifestReached(from targets: [Swift::String], in graph: Package.Manifest.Declaration) -> Swift::Set<Swift::String> {
         var seen: Swift::Set<Swift::String> = []
         var stack = targets
         while let name = stack.popLast() {
@@ -684,11 +679,11 @@
         name == "Test Support" || name.hasSuffix(" Test Support")
     }
 
-    internal func manifestIsEmbeddedTests(_ target: Manifest.Graph.Target) -> Swift::Bool {
+    internal func manifestIsEmbeddedTests(_ target: Package.Manifest.Declaration.Target) -> Swift::Bool {
         target.kind == .executable && (target.name == "Embedded Tests" || target.name.hasSuffix(" Embedded Tests"))
     }
 
-    internal func manifestCheckout(of dependency: Manifest.Graph.Dependency, root: Swift::String) -> Swift::String? {
+    internal func manifestCheckout(of dependency: Package.Manifest.Declaration.Dependency, root: Swift::String) -> Swift::String? {
         let checkouts =
             dependency.path.map { [root + "/" + $0.portable] }
             ?? [root + "/../" + dependency.identity, root + "/.build/checkouts/" + dependency.identity]
@@ -696,7 +691,7 @@
     }
 
     internal func manifestTestSupportDependencySites(
-        _ graph: Manifest.Graph,
+        _ graph: Package.Manifest.Declaration,
         root: Swift::String?
     ) -> [Lint.Rule.Site] {
         var sites: [Lint.Rule.Site] = []
@@ -751,8 +746,8 @@
     }
 
     internal func manifestTargetTraitGate(
-        of target: Manifest.Graph.Target,
-        in graph: Manifest.Graph,
+        of target: Package.Manifest.Declaration.Target,
+        in graph: Package.Manifest.Declaration,
         checkout: Swift::String
     ) -> Swift::Set<Swift::String> {
         let gates = target.swiftFiles(in: checkout).map { Package.Trait.Gate(source: $0.text) }
@@ -760,7 +755,7 @@
     }
 
     internal func manifestUnnamedProductTraitSites(
-        _ graph: Manifest.Graph,
+        _ graph: Package.Manifest.Declaration,
         root: Swift::String
     ) -> [Lint.Rule.Site] {
         var sites: [Lint.Rule.Site] = []
@@ -809,7 +804,7 @@
     }
 
     internal func manifestUnusedPackageDependencySites(
-        _ graph: Manifest.Graph
+        _ graph: Package.Manifest.Declaration
     ) -> [Lint.Rule.Site] {
         var used = graph.pluginPackages
         for target in graph.targets {
@@ -868,16 +863,15 @@
     }
 
     internal func packageTargetImportEdgeIndexSites(source: borrowing Lint.Source.Parsed) -> [Lint.Rule.Site] {
-        let visitor = PackageTargetImportEdgeManifestVisitor(tree: source.tree)
-        let manifest = visitor.manifest
-        guard manifest.pathDependencies.isEmpty, manifest.urlDependencies.isEmpty else { return [] }
+        let manifest = Package.Manifest.Declaration(tree: source.tree)
+        guard manifest.dependencies.isEmpty else { return [] }
         var sites: [Lint.Rule.Site] = []
-        for target in manifest.targets {
-            let base = target.folder + "/"
+        for target in manifest.targets where target.isCompiled {
+            guard let base = target.folder.map({ $0.portable + "/" }) else { continue }
             var allowed: Swift::Set<Swift::String> = [Package::Package.Module(of: target.name).name]
-            for dependency in target.dependencies {
-                switch dependency {
-                case .target(let name), .product(let name), .byName(let name):
+            for edge in target.edges {
+                switch edge.reference {
+                case .target(let name), .product(let name, _):
                     allowed.insert(Package::Package.Module(of: name).name)
                 }
             }
@@ -969,7 +963,7 @@
             ?? Swift::String((Fleet.Repository.Name.namespace(name) ?? name).map { $0 == "-" ? " " : $0 })
     }
 
-    private func standardNameHasPrimary(_ graph: Manifest.Graph, named name: Swift::String) -> Swift::Bool {
+    private func standardNameHasPrimary(_ graph: Package.Manifest.Declaration, named name: Swift::String) -> Swift::Bool {
         let spelled = standardNameSpelled(name).split(separator: " ", omittingEmptySubsequences: false)
         return graph.targets.contains { target in
             target.kind == .regular
@@ -1027,7 +1021,7 @@
         for folder in source.index.packages where folder.split(separator: "/").last?.hasSuffix("-server") == true {
             scripts.insert(folder + "/release.sh")
         }
-        if let name = Manifest.Graph(tree: source.tree).name, name.hasSuffix("-server") || name.hasSuffix("-host") {
+        if let name = Package.Manifest.Declaration(tree: source.tree).name, name.hasSuffix("-server") || name.hasSuffix("-host") {
             scripts.insert("release.sh")
         }
         return scripts

@@ -94,7 +94,7 @@
             }
             let name = member.declName.baseName.text
             if (fork ? ["target", "executableTarget"] : ["target", "testTarget", "executableTarget"]).contains(name),
-                !Manifest.Reader.isDependency(node)
+                !Package.Manifest.Call(node).isDependency
             {
                 ordinaryTargetCount += 1
             }

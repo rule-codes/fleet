@@ -21,7 +21,7 @@
         name == "Test Support" || name.hasSuffix(" Test Support")
     }
 
-    internal func productManifestIsLeaf(nested: Swift::Bool, _ graph: Manifest.Graph) -> Swift::Bool {
+    internal func productManifestIsLeaf(nested: Swift::Bool, _ graph: Package.Manifest.Declaration) -> Swift::Bool {
         nested || graph.dependencies.contains { $0.path == ".." }
     }
 #endif

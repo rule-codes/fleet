@@ -1,18 +1,14 @@
 #if Command
+    internal import Package_Manager_Syntax
     internal import SwiftSyntax
-    internal import Lint_Rule_Package
 
     extension Manifest.Traits.Visitor {
         static func name(_ expression: ExprSyntax) -> Swift::String? {
-            if let literal = expression.as(StringLiteralExprSyntax.self) { return literal.content }
             if let member = expression.as(MemberAccessExprSyntax.self), member.base == nil, member.declName.baseName.text == "defaults" {
                 return "default"
             }
-            guard let call = expression.as(FunctionCallExprSyntax.self),
-                call.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "trait",
-                let name = call.arguments.first(where: { $0.label?.text == "name" })?.expression.as(StringLiteralExprSyntax.self)
-            else { return nil }
-            return name.content
+            guard let call = Package.Manifest.Call(expression) else { return Package.Manifest.Call.text(expression) }
+            return call.factory == "trait" ? call.text("name") : nil
         }
     }
 #endif

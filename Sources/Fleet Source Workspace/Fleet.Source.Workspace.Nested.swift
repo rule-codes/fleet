@@ -3,7 +3,7 @@
     internal import File_System
     internal import Git
     internal import Fleet
-    internal import Fleet_Manifest
+    internal import Package_Manager_Syntax
     internal import SwiftParser
 
     extension Fleet.Source.Workspace {
@@ -13,7 +13,7 @@
 
             init(folder: Git.Path, manifest: [Byte], among files: [Git.Path]) {
                 self.folder = folder
-                let graph = Manifest.Graph(tree: Parser.parse(source: Swift.String(decoding: manifest.map(\.bitPattern), as: Swift.UTF8.self)))
+                let graph = Package.Manifest.Declaration(tree: Parser.parse(source: Swift.String(decoding: manifest.map(\.bitPattern), as: Swift.UTF8.self)))
                 let shared = folder.isWithin("Sources") || folder.isWithin("Tests")
                 guard shared, graph.unhandledSourceShape == nil else {
                     self.targets = nil
@@ -33,9 +33,9 @@
             return manifest || targets.contains { file.isWithin($0) }
         }
 
-        private static func place(of target: Manifest.Graph.Target, in folder: Git.Path, among files: [Git.Path]) -> Git.Path? {
-            guard let directory = target.directory else { return nil }
-            let inside = directory.path.portable.split(separator: "/").filter { $0 != "." }
+        private static func place(of target: Package.Manifest.Declaration.Target, in folder: Git.Path, among files: [Git.Path]) -> Git.Path? {
+            guard let place = target.folder else { return nil }
+            let inside = place.portable.split(separator: "/").filter { $0 != "." }
             guard !inside.isEmpty else { return folder }
             guard let place = Git.Path(rawValue: inside.joined(separator: "/")).map(folder.appending) else { return nil }
             guard target.path == nil, !files.contains(where: { $0.isWithin(place) }) else { return place }

@@ -84,7 +84,7 @@
 
         @Test
         func `the module comes from the target's own dependency`() {
-            let graph = Manifest.Graph(
+            let graph = Package.Manifest.Declaration(
                 tree: Parser.parse(
                     source: """
                         let package = Package(
@@ -204,7 +204,7 @@
 
         @Test
         func `a file outside every target has no library`() {
-            let graph = Manifest.Graph(tree: Parser.parse(source: "let package = Package(name: \"a\", targets: [.target(name: \"A\")])"))
+            let graph = Package.Manifest.Declaration(tree: Parser.parse(source: "let package = Package(name: \"a\", targets: [.target(name: \"A\")])"))
             #expect(`Platform C Library Selection`.library(at: Path::Path(stringLiteral: "Sources/B/B.swift"), in: graph) == nil)
         }
 

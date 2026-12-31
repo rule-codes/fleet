@@ -5,12 +5,12 @@
     internal import Lint_Rule_Scope
     package import Package
     package import Path
-    package import Fleet_Manifest
+    package import Package_Manager_Syntax
     internal import SwiftParser
     internal import SwiftSyntax
     internal import Lint_Rule_Package
 
-    extension Manifest.Graph {
+    extension Package.Manifest.Declaration {
         package var concept: Package.Concept? {
             guard let name else { return nil }
             let concepts = Manifest.concepts(of: Package.Name(_unchecked: name))
@@ -20,10 +20,10 @@
         }
     }
 
-    extension Manifest.Graph {
-        package func target(at file: Path::Path, of kind: Manifest.Graph.Kind? = nil) -> Target? {
-            targets.filter { kind == nil || $0.kind == kind }.compactMap { target in target.directory.map { (target: target, directory: $0.path.portable) } }
-                .filter { file.portable.hasPrefix($0.directory + "/") }.max { $0.directory.count < $1.directory.count }?.target
+    extension Package.Manifest.Declaration {
+        package func target(at file: Path::Path, of kind: Package.Manifest.Target.Kind? = nil) -> Target? {
+            targets.filter { kind == nil || $0.kind == kind }.compactMap { target in target.folder.map { (target: target, folder: $0.portable) } }
+                .filter { file.portable.hasPrefix($0.folder + "/") }.max { $0.folder.count < $1.folder.count }?.target
         }
 
         package var primaryTarget: Target? {
@@ -37,7 +37,7 @@
         }
     }
 
-    extension Manifest.Graph {
+    extension Package.Manifest.Declaration {
         package func support(giving product: Package::Package.Product.Name, of package: Swift::String, root: Swift::String) -> Swift::String? {
             let named = dependencies.first { $0.names.contains(package.lowercased()) }
             guard let named, let checkout = manifestCheckout(of: named, root: root),

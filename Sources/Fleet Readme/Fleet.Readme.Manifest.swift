@@ -4,6 +4,7 @@
     import SwiftParser
     import SwiftSyntax
     internal import Package
+    internal import Package_Manager_Syntax
 
     extension Fleet.Readme {
         @Memberwise
@@ -26,46 +27,35 @@
     }
 
     extension Fleet.Readme.Manifest {
+        private typealias Call = Package::Package.Manifest.Call
+
         package init(_ text: Swift.String) {
-            let visitor = Visitor()
-            visitor.walk(Parser.parse(source: text))
-            guard let package = visitor.package else {
+            guard let package = Call.all(in: Parser.parse(source: text)).first(where: \.isPackage) else {
                 self.init()
                 return
             }
-            func elements(_ label: Swift.String) -> [ExprSyntax] {
-                let argument = package.arguments.first { $0.label?.text == label }
-                return argument?.expression.as(ArrayExprSyntax.self)?.elements.map(\.expression) ?? []
-            }
+            func calls(_ label: Swift.String) -> [Call] { (package.elements(label) ?? []).compactMap { Call($0) } }
             var products: [Fleet.Readme.Product] = []
-            for element in elements("products") {
-                guard let call = element.as(FunctionCallExprSyntax.self), let kind = Self.member(call),
-                    let name = Self.argument(call, "name").flatMap(Self.literal)
-                else { continue }
+            for call in calls("products") {
+                guard let kind = call.factory, let name = call.text("name") else { continue }
                 products.append(.init(name: name, kind: kind))
             }
             var traits: [Swift.String] = []
             var enabled: [Swift.String] = []
-            for element in elements("traits") {
-                if let name = Self.literal(element) {
-                    traits.append(name)
-                } else if let call = element.as(FunctionCallExprSyntax.self), Self.member(call) == "default",
-                    let names = Self.argument(call, "enabledTraits")?.as(ArrayExprSyntax.self)
-                {
-                    enabled += names.elements.compactMap { Self.literal($0.expression) }
-                } else if let call = element.as(FunctionCallExprSyntax.self), Self.member(call) == "trait",
-                    let name = Self.argument(call, "name").flatMap(Self.literal)
-                {
+            for element in package.elements("traits") ?? [] {
+                let call = Call(element)
+                if call?.factory == "default" {
+                    enabled += (call?.elements("enabledTraits") ?? []).compactMap(Call.text)
+                } else if let name = call?.factory == "trait" ? call?.text("name") : Call.text(element) {
                     traits.append(name)
                 }
             }
             var platforms: [Swift.String] = []
-            for element in elements("platforms") {
-                guard let call = element.as(FunctionCallExprSyntax.self), let platform = Self.member(call),
-                    let version = call.arguments.first?.expression
+            for call in calls("platforms") {
+                guard let platform = call.factory, let version = call.syntax.arguments.first?.expression
                 else { continue }
                 let spelled: Swift.String =
-                    if let literal = Self.literal(version) {
+                    if let literal = Call.text(version) {
                         literal
                     } else if let member = version.as(MemberAccessExprSyntax.self)?.declName.baseName.text, member.hasPrefix("v") {
                         Swift.String(member.dropFirst().map { $0 == "_" ? "." : $0 })
@@ -77,12 +67,9 @@
             var supports: [Swift.String] = []
             var sources: [Swift.String] = []
             var targets: [Swift.String: Swift.String] = [:]
-            for element in elements("targets") {
-                guard let call = element.as(FunctionCallExprSyntax.self), let kind = Self.member(call),
-                    kind == "target" || kind == "executableTarget",
-                    let name = Self.argument(call, "name").flatMap(Self.literal)
-                else { continue }
-                let path = Self.argument(call, "path").flatMap(Self.literal) ?? "Sources/\(name)"
+            for call in calls("targets") {
+                guard let kind = call.factory, kind == "target" || kind == "executableTarget", let name = call.text("name") else { continue }
+                let path = call.text("path") ?? "Sources/\(name)"
                 sources.append(path)
                 targets[path] = name
                 if kind == "target", name.hasSuffix("Test Support") { supports.append(path) }
@@ -111,24 +98,6 @@
 
         package var module: Swift.String? {
             libraries.first.map { Package::Package.Module(of: $0).name }
-        }
-
-        static func member(_ call: FunctionCallExprSyntax) -> Swift.String? {
-            call.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text
-        }
-
-        static func argument(_ call: FunctionCallExprSyntax, _ label: Swift.String) -> ExprSyntax? {
-            call.arguments.first { $0.label?.text == label }?.expression
-        }
-
-        static func literal(_ expression: ExprSyntax) -> Swift.String? {
-            guard let literal = expression.as(StringLiteralExprSyntax.self) else { return nil }
-            var text = ""
-            for segment in literal.segments {
-                guard let piece = segment.as(StringSegmentSyntax.self) else { return nil }
-                text += piece.content.text
-            }
-            return text
         }
     }
 #endif

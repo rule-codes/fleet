@@ -26,9 +26,9 @@
             else { return nil }
             let graph = Lint.Rule.Scope.File.root(of: source).flatMap(ManifestPackageSources.graph(root:))
             let owner = Path::Path(checking: path).flatMap { graph?.target(at: $0, of: .test) }
-            if let owner, let directory = owner.directory {
+            if let owner, let folder = owner.folder {
                 self.target = owner.name
-                self.base = directory.path.portable
+                self.base = folder.portable
             } else {
                 guard components.first == "Tests", let folder = components.dropFirst().first,
                     folder.hasSuffix(" Tests") || folder.hasSuffix(" Journeys")
@@ -62,7 +62,7 @@
 
         private static func sources(
             of target: Swift::String,
-            in graph: Manifest.Graph?,
+            in graph: Package.Manifest.Declaration?,
             among paths: [Swift::String]
         ) -> [Source]? {
             func files(in base: Swift::String) -> [Source] {
@@ -80,8 +80,8 @@
                 let found = files(in: front ? "Sources" : "Sources/" + library)
                 return found.isEmpty ? nil : found
             }
-            let shipped = graph.targets.filter { $0.kind != .test && $0.kind != .other }
-            let owners: [Manifest.Graph.Target]
+            let shipped = graph.targets.filter(\.isShipped)
+            let owners: [Package.Manifest.Declaration.Target]
             if front {
                 owners = shipped
             } else if let owner = shipped.first(where: { $0.name == library }) {
@@ -90,7 +90,7 @@
                 let edges = graph.target(named: target)?.edges.map(\.reference) ?? []
                 owners = shipped.filter { edges.contains(.target($0.name)) }
             }
-            let found = owners.compactMap(\.directory).flatMap { files(in: $0.path.portable) }
+            let found = owners.compactMap(\.folder).flatMap { files(in: $0.portable) }
             return found.isEmpty ? nil : found
         }
     }

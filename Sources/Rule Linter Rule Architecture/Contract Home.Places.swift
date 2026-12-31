@@ -11,7 +11,7 @@
     }
 
     extension `Contract Home`.Places {
-        init(graph: Manifest.Graph, target: Manifest.Graph.Target) {
+        init(graph: Package.Manifest.Declaration, target: Package.Manifest.Declaration.Target) {
             var owners: [Swift::String: Swift::String] = [:]
             for dependency in graph.dependencies {
                 if let organization = dependency.owner { owners[dependency.identity] = organization }

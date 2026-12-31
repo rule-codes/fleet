@@ -4,6 +4,7 @@
     import SwiftParser
     import SwiftSyntax
     internal import Package
+    internal import Package_Manager_Syntax
 
     extension Fleet.Rename {
         package struct Map: Sendable, Hashable {
@@ -61,12 +62,8 @@
         package func owned(by manifest: Swift.String) -> Swift.Set<Swift.String> {
             let kinds: Swift.Set = ["target", "executableTarget", "testTarget", "macro", "systemLibrary", "binaryTarget", "plugin"]
             var owned: Swift.Set<Swift.String> = []
-            for call in Parser.parse(source: manifest).descendants(FunctionCallExprSyntax.self) {
-                guard let member = call.calledExpression.as(MemberAccessExprSyntax.self),
-                    kinds.contains(member.declName.baseName.text),
-                    let name = call.arguments.first(where: { $0.label?.text == "name" })?.expression.as(StringLiteralExprSyntax.self)?
-                        .representedLiteralValue
-                else { continue }
+            for call in Package::Package.Manifest.Call.all(in: Parser.parse(source: manifest)) {
+                guard let factory = call.factory, kinds.contains(factory), let name = call.text("name") else { continue }
                 let module = Package::Package.Module(of: name).name
                 if modules[module] != nil { owned.insert(module) }
             }
@@ -77,54 +74,28 @@
             guard !products.isEmpty || !traits.isEmpty else { return text }
             let tree = Parser.parse(source: text)
             var edits: [Fleet.Rename.Edit] = []
-            for call in tree.descendants(FunctionCallExprSyntax.self) {
-                if let member = call.calledExpression.as(MemberAccessExprSyntax.self), member.declName.baseName.text == "package",
-                    let place = call.arguments.first(where: { $0.label?.text == "url" || $0.label?.text == "path" }),
-                    let location = place.expression.as(StringLiteralExprSyntax.self)?.representedLiteralValue,
-                    let renamed = traits[Self.identity(of: location)],
-                    let list = call.arguments.first(where: { $0.label?.text == "traits" })?.expression.as(ArrayExprSyntax.self)
-                {
-                    for element in list.elements {
-                        let conditional = element.expression.as(FunctionCallExprSyntax.self).flatMap { trait in
-                            trait.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "trait"
-                                ? trait.arguments.first(where: { $0.label?.text == "name" })?.expression.as(StringLiteralExprSyntax.self)
-                                : nil
-                        }
-                        guard let literal = element.expression.as(StringLiteralExprSyntax.self) ?? conditional,
-                            let content = literal.representedLiteralValue, let new = renamed[content]
-                        else { continue }
-                        edits.append(
-                            .init(
-                                start: literal.positionAfterSkippingLeadingTrivia.utf8Offset,
-                                end: literal.endPositionBeforeTrailingTrivia.utf8Offset,
-                                text: "\"\(new)\""
-                            )
-                        )
-                    }
-                    continue
-                }
-                guard let member = call.calledExpression.as(MemberAccessExprSyntax.self), member.declName.baseName.text == "product",
-                    let name = call.arguments.first(where: { $0.label?.text == "name" }),
-                    let literal = name.expression.as(StringLiteralExprSyntax.self),
-                    let content = literal.representedLiteralValue,
-                    let new = products[content]
-                else { continue }
+            func rename(_ expression: ExprSyntax, by names: [Swift.String: Swift.String]) {
+                guard let new = Package::Package.Manifest.Call.text(expression).flatMap({ names[$0] }) else { return }
                 edits.append(
                     .init(
-                        start: literal.positionAfterSkippingLeadingTrivia.utf8Offset,
-                        end: literal.endPositionBeforeTrailingTrivia.utf8Offset,
+                        start: expression.positionAfterSkippingLeadingTrivia.utf8Offset,
+                        end: expression.endPositionBeforeTrailingTrivia.utf8Offset,
                         text: "\"\(new)\""
                     )
                 )
             }
+            for call in Package::Package.Manifest.Call.all(in: tree) {
+                if call.factory == "package", let renamed = call.address.flatMap({ traits[$0.identity] }) {
+                    for element in call.elements("traits") ?? [] {
+                        let trait = Package::Package.Manifest.Call(element)
+                        rename(trait?.factory == "trait" ? trait?.argument("name") ?? element : element, by: renamed)
+                    }
+                } else if call.factory == "product", let name = call.argument("name") {
+                    rename(name, by: products)
+                }
+            }
             guard !edits.isEmpty else { return text }
             return Self.elements(in: Fleet.Rename.Edit.applied(edits, to: text))
-        }
-
-        static func identity(of location: Swift.String) -> Swift.String {
-            var last = location.split(separator: "/").last.map(Swift.String.init) ?? location
-            if last.hasSuffix(".git") { last.removeLast(4) }
-            return last.lowercased()
         }
 
         package func source(_ text: Swift.String) -> Swift.String {

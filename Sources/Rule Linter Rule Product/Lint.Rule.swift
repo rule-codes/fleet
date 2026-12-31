@@ -156,7 +156,7 @@
 
     internal func productHeavyTraitFindings(
         _ traits: [(position: AbsolutePosition, trait: Swift::String, package: Swift::String)],
-        _ graph: Manifest.Graph
+        _ graph: Package.Manifest.Declaration
     ) -> [(position: AbsolutePosition, message: Swift::String)] {
         let shipped = Swift::Set(
             graph.targets.filter { $0.kind != .test }.flatMap { target in
@@ -178,7 +178,7 @@
     }
 
     internal func productHeavyDependencyFindings(
-        _ graph: Manifest.Graph
+        _ graph: Package.Manifest.Declaration
     ) -> [(position: AbsolutePosition, message: Swift::String)] {
         let definition = Guidance.Rule<Lint.Place>.`heavy dependency`
         var findings: [(position: AbsolutePosition, message: Swift::String)] = []
@@ -195,7 +195,7 @@
                     findings.append((edge.position, definition.message(case: "linked Test Support", values)))
                 }
             }
-            if target.c, target.kind == .other {
+            if target.kind == .system {
                 findings.append((target.position, definition.message(case: "system library", ["target": target.name])))
             }
             for edge in target.edges {
@@ -223,7 +223,7 @@
     }
 
     internal func productIsolationFindings(
-        _ graph: Manifest.Graph,
+        _ graph: Package.Manifest.Declaration,
         settings: Product.Settings.Visitor,
         leaf: Swift::Bool
     ) -> [(position: AbsolutePosition, message: Swift::String)] {
@@ -232,7 +232,7 @@
         if !settings.languageModeSix, let position = graph.position {
             findings.append((position, definition.message(here: "The package does not state `swiftLanguageModes: [.v6]`.")))
         }
-        for target in graph.targets where target.kind != .macro && target.kind != .other {
+        for target in graph.targets where [.regular, .executable, .test].contains(target.kind) {
             let own = settings.targets[target.name] ?? Product.Settings()
             let interface = leaf && productIsInterfaceTarget(target.name)
             if own.mainActor || settings.global.mainActor, !interface {
@@ -468,7 +468,7 @@
     }
 
     internal func productNestedPackageFindings(
-        _ graph: Manifest.Graph,
+        _ graph: Package.Manifest.Declaration,
         leaf directory: File.Directory?
     ) -> [(position: AbsolutePosition, message: Swift::String)] {
         let definition = Guidance.Rule<Lint.Place>.`nested package`
@@ -478,7 +478,7 @@
         let heavy =
             graph.dependencies.contains { productHeavyPackages.contains($0.identity) }
             || graph.targets.contains { target in
-                target.c && target.kind == .other
+                target.kind == .system
                     || target.edges.contains { edge in
                         guard case .product(let name, let package) = edge.reference else { return false }
                         return productIsHeavy(name, of: package)
@@ -513,7 +513,7 @@
     }
 
     internal func productNestedPackageDependentFindings(
-        _ graph: Manifest.Graph,
+        _ graph: Package.Manifest.Declaration,
         root: Swift::String?,
         leaf: Swift::String?
     ) -> [(position: AbsolutePosition, message: Swift::String)] {

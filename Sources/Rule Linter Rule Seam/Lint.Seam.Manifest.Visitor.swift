@@ -4,6 +4,7 @@
     internal import Lint
     internal import Lint_Place
     internal import Lint_Rule_Scope
+    internal import Package
     internal import Rule_Linter_Rule_Manifest
     internal import SwiftSyntax
 
@@ -11,33 +12,31 @@
 
         internal struct Visitor {
             var manifest = Lint.Seam.Manifest()
-            private let reader: Rule_Linter_Rule_Manifest::Manifest.Reader
+            private let reader: Package::Package.Manifest.Reader
 
             init(in tree: SourceFileSyntax) {
-                reader = Rule_Linter_Rule_Manifest::Manifest.Reader(of: tree)
-                for node in Lint.Syntax.collect(FunctionCallExprSyntax.self, in: tree) {
-                    visit(node)
+                reader = Package::Package.Manifest.Reader(of: tree)
+                for call in Package::Package.Manifest.Call.all(in: tree) {
+                    visit(call)
                 }
             }
         }
     }
 
     extension Lint.Seam.Manifest.Visitor {
-        private mutating func visit(_ node: FunctionCallExprSyntax) {
-            if node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text == "Package" {
-                manifest.name = text(of: "name", in: node)
-                manifest.anchor = Syntax(node)
+        private mutating func visit(_ call: Package::Package.Manifest.Call) {
+            if call.isPackage {
+                manifest.name = text(of: "name", in: call)
+                manifest.anchor = Syntax(call.syntax)
             }
-            if let member = node.calledExpression.as(MemberAccessExprSyntax.self) {
-                record(member.declName.baseName.text, node)
-            }
+            if let factory = call.factory { record(factory, call) }
         }
 
-        private mutating func record(_ factory: Swift::String, _ node: FunctionCallExprSyntax) {
+        private mutating func record(_ factory: Swift::String, _ call: Package::Package.Manifest.Call) {
             switch factory {
             case "target", "executableTarget", "testTarget":
-                guard node.arguments.contains(where: { $0.label?.text == "name" }), !Rule_Linter_Rule_Manifest::Manifest.Reader.isDependency(node) else { return }
-                guard let name = text(of: "name", in: node) else {
+                guard call.argument("name") != nil, !call.isDependency else { return }
+                guard let name = text(of: "name", in: call) else {
                     manifest.unsupported = "a target whose name is neither a string literal nor a constant of an extension of String"
                     return
                 }
@@ -46,55 +45,44 @@
                 case "executableTarget": manifest.executables.insert(name)
                 default: manifest.tests.insert(name)
                 }
-                if let path = text(of: "path", in: node) { manifest.paths[name] = path }
-                manifest.dependencies[name] = dependencies(of: node)
-                manifest.declarations[name] = Syntax(node)
+                if let path = text(of: "path", in: call) { manifest.paths[name] = path }
+                manifest.dependencies[name] = dependencies(of: call)
+                manifest.declarations[name] = Syntax(call.syntax)
 
             case "package":
-                guard let url = text(of: "url", in: node) ?? text(of: "path", in: node) else { return }
-                let isPath = text(of: "url", in: node) == nil
-                let last = url.split(separator: "/").suffix(1).joined()
-                let identity = last.hasSuffix(".git") ? Swift::String(last.dropLast(".git".count)) : last
+                guard let address = reader.address(of: call) else { return }
+                if case .registry = address { return }
                 manifest.packages.append(
                     Lint.Seam.Manifest.Package(
-                        identity: text(of: "name", in: node) ?? identity.lowercased(),
-                        url: isPath ? nil : Git::Git.Remote.Location(rawValue: url),
-                        path: isPath ? Path::Path(checking: url) : nil,
-                        node: Syntax(node)
+                        identity: text(of: "name", in: call) ?? address.identity,
+                        url: address.location,
+                        path: address.path,
+                        node: Syntax(call.syntax)
                     )
                 )
 
             case "executable":
-                manifest.executables.formUnion(strings(of: "targets", in: node))
+                manifest.executables.formUnion((call.elements("targets") ?? []).compactMap(reader.text))
 
             default:
                 break
             }
         }
 
-        private func dependencies(of node: FunctionCallExprSyntax) -> [Lint.Seam.Manifest.Dependency] {
-            guard let array = node.arguments.first(where: { $0.label?.text == "dependencies" })?.expression.as(ArrayExprSyntax.self)
-            else { return [] }
-            return array.elements.compactMap { element in
-                let node = Syntax(element.expression)
-                let expression = reader.dependency(element.expression)
+        private func dependencies(of call: Package::Package.Manifest.Call) -> [Lint.Seam.Manifest.Dependency] {
+            (call.elements("dependencies") ?? []).compactMap { element in
+                let node = Syntax(element)
+                let expression = reader.dependency(element)
                 if let name = reader.text(expression) {
                     return Lint.Seam.Manifest.Dependency(name: name, package: nil, node: node)
                 }
-                guard let call = expression.as(FunctionCallExprSyntax.self), let name = text(of: "name", in: call)
-                else { return nil }
+                guard let call = Package::Package.Manifest.Call(expression), let name = text(of: "name", in: call) else { return nil }
                 return Lint.Seam.Manifest.Dependency(name: name, package: text(of: "package", in: call), node: node)
             }
         }
 
-        private func text(of label: Swift::String, in node: FunctionCallExprSyntax) -> Swift::String? {
-            node.arguments.first { $0.label?.text == label }.flatMap { reader.text($0.expression) }
-        }
-
-        private func strings(of label: Swift::String, in node: FunctionCallExprSyntax) -> [Swift::String] {
-            guard let array = node.arguments.first(where: { $0.label?.text == label })?.expression.as(ArrayExprSyntax.self)
-            else { return [] }
-            return array.elements.compactMap { reader.text($0.expression) }
+        private func text(of label: Swift::String, in call: Package::Package.Manifest.Call) -> Swift::String? {
+            call.argument(label).flatMap(reader.text)
         }
     }
 #endif

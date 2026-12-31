@@ -45,7 +45,7 @@
 
             @Test
             func `a target that imports a system framework is a live adapter, and one that only draws is not`() {
-                let graph = Manifest.Graph(
+                let graph = Package.Manifest.Declaration(
                     tree: Lint.Source.parsed(
                         from: """
                             let package = Package(name: "census", targets: [

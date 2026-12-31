@@ -1,6 +1,7 @@
 #if Manifest
     public import File_System
     public import Git
+    internal import Package_Manager_Syntax
     public import Fleet
     public import Fleet_Checkout
 

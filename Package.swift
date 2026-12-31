@@ -145,7 +145,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/git", branch: "main", traits: ["JSON"]),
         .package(url: "https://github.com/rule-codes/json", branch: "main", traits: ["Macros", "Version"]),
         .package(url: "https://github.com/rule-codes/kernel", branch: "main"),
-        .package(url: "https://github.com/rule-codes/package-manager", branch: "main"),
+        .package(url: "https://github.com/rule-codes/package-manager", branch: "main", traits: ["SwiftSyntax"]),
         .package(url: "https://github.com/rule-codes/package", branch: "main"),
         .package(url: "https://github.com/rule-codes/graph", branch: "main", traits: ["Algorithms"]),
         .package(url: "https://github.com/rule-codes/package-graph", branch: "main", traits: ["SwiftSyntax"]),
@@ -296,6 +296,7 @@ let package = Package(
         .target(
             name: "Fleet Manifest",
             dependencies: [
+                .product(name: "Package Manager Syntax", package: "package-manager"),
                 .product(name: "File System", package: "file-system"),
                 .product(name: "Git", package: "git"),
                 .product(name: "Path", package: "path"),
@@ -303,10 +304,6 @@ let package = Package(
                 .target(name: "Fleet Checkout"),
                 .product(name: "SwiftParser", package: "swift-syntax"),
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
-                .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-                .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-                .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
-                .product(name: "Lint Rule Package", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
             ]
@@ -387,8 +384,8 @@ let package = Package(
         .target(
             name: "Fleet Source Workspace",
             dependencies: [
+                .product(name: "Package Manager Syntax", package: "package-manager", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
-                .target(name: "Fleet Manifest"),
                 .target(name: "Fleet Source Policy"),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
@@ -744,6 +741,7 @@ let package = Package(
         .target(
             name: "Fleet Composition",
             dependencies: [
+                .product(name: "Package Manager Syntax", package: "package-manager", condition: .when(traits: ["Command"])),
                 .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
@@ -820,6 +818,7 @@ let package = Package(
         .target(
             name: "Fleet Counted",
             dependencies: [
+                .product(name: "Package Manager Syntax", package: "package-manager", condition: .when(traits: ["Command"])),
                 .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
                 .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
@@ -1013,6 +1012,7 @@ let package = Package(
         .target(
             name: "Fleet Readme",
             dependencies: [
+                .product(name: "Package Manager Syntax", package: "package-manager", condition: .when(traits: ["Command"])),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .product(name: "ISO 4217", package: "iso-4217", condition: .when(traits: ["Command"])),
                 .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
@@ -1106,6 +1106,7 @@ let package = Package(
         .target(
             name: "Fleet Rename",
             dependencies: [
+                .product(name: "Package Manager Syntax", package: "package-manager", condition: .when(traits: ["Command"])),
                 .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
                 .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
@@ -1133,6 +1134,7 @@ let package = Package(
         .target(
             name: "Fleet Fork",
             dependencies: [
+                .product(name: "Package Manager Syntax", package: "package-manager", condition: .when(traits: ["Command"])),
                 .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
                 .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
                 .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
@@ -1176,6 +1178,7 @@ let package = Package(
         .target(
             name: "Fleet Command",
             dependencies: [
+                .product(name: "Package Manager Syntax", package: "package-manager", condition: .when(traits: ["Command"])),
                 .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Fanout"),
                 .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
@@ -1508,6 +1511,7 @@ let linterRuleTargets: [Target] = [
     .target(
         name: "Rule Linter Rule Manifest",
         dependencies: [
+            .product(name: "Package Manager Syntax", package: "package-manager", condition: .when(traits: ["Command"])),
             .target(name: "Fleet Manifest"),
             .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
             .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
@@ -1956,6 +1960,7 @@ let linterRuleTargets: [Target] = [
     .target(
         name: "Rule Linter Rule Seam",
         dependencies: [
+            .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
             .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
             .target(name: "Rule Definitions"),
             .target(name: "Rule Linter Rule Manifest"),

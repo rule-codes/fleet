@@ -100,7 +100,7 @@
             }
         }
 
-        internal static func library(at path: Path::Path, in graph: Manifest.Graph) -> Swift::String? {
+        internal static func library(at path: Path::Path, in graph: Package.Manifest.Declaration) -> Swift::String? {
             for edge in [graph.target(at: path)].compactMap({ $0 }).flatMap(\.edges) {
                 let name =
                     switch edge.reference {

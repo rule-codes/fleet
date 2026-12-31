@@ -557,8 +557,8 @@
                 files: ["Sources/A/File.swift": "import Rogue\n"]
             )
             defer { fixture.tearDown() }
-            let visitor = PackageTargetImportEdgeManifestVisitor(tree: Parser.parse(source: Self.single))
-            let reading = packageTargetImportEdgeDependencyManifests(root: fixture.root, manifest: visitor.manifest)
+            let manifest = Package.Manifest.Declaration(tree: Parser.parse(source: Self.single))
+            let reading = packageTargetImportEdgeDependencyManifests(root: fixture.root, manifest: manifest)
             #expect(reading.paths.isEmpty)
             #expect(reading.unread == ["dep"])
             let line = packageTargetImportEdgeUnreadLine(root: fixture.root, unread: reading.unread)
@@ -635,9 +635,9 @@
         @Test
         func `an address is read past its last slash, and one that names no repository is unread`() throws {
             let fixture = try Lint.Source.Fixture(files: [".build/checkouts/time/Package.swift": ""])
-            var manifest = PackageTargetImportEdgeManifest()
-            manifest.pathDependencies = ["../none"]
-            manifest.urlDependencies = ["https://github.com/rule-codes/Time.git//", "time", "https://github.com/rule-codes/clock"]
+            let addresses = ["https://github.com/rule-codes/Time.git//", "time", "https://github.com/rule-codes/clock"].map { ".package(url: \"\($0)\", branch: \"main\")" }
+            let source = "let package = Package(dependencies: [\(addresses.joined(separator: ", ")), .package(path: \"../none\")])"
+            let manifest = Package.Manifest.Declaration(tree: Parser.parse(source: source))
             let reading = packageTargetImportEdgeDependencyManifests(root: fixture.root, manifest: manifest)
             #expect(reading.paths == [fixture.root + "/.build/checkouts/time/Package.swift"])
             #expect(reading.unread == ["../none", "time", "clock"])
@@ -647,27 +647,6 @@
         func `what could not be read is said once a package`() {
             #expect(packageTargetImportEdgeUnsaid("/a package of this test"))
             #expect(!packageTargetImportEdgeUnsaid("/a package of this test"))
-        }
-
-        @Test
-        func `a target is read by its kind, its path and the dependencies it spells out`() {
-            let targets = PackageTargetImportEdgeManifestVisitor(
-                tree: Parser.parse(
-                    source: """
-                        let package = Package(name: "kit", targets: [
-                            .executableTarget(name: "Tool", dependencies: [.byName(name: "A"), .target(name: "B"), .product(name: "C", package: "c")]),
-                            .macro(name: "Macro", dependencies: ["D\\(1)", other, .plugin(name: "P"), .product(package: "c")], path: "Macros"),
-                            .testTarget(name: "Tests"),
-                            .target(name: name),
-                            .plugin(name: "Plug", dependencies: [.target(name: "Tool")]),
-                        ])
-                        """
-                )
-            ).manifest.targets
-            #expect(targets.map(\.name) == ["Tool", "Macro", "Tests"])
-            #expect(targets.map(\.kind) == [.executableTarget, .macro, .testTarget])
-            #expect(targets.map(\.folder) == ["Sources/Tool", "Macros", "Tests/Tests"])
-            #expect(targets.map { $0.dependencies.map { "\($0)" } } == [["byName(\"A\")", "target(\"B\")", "product(\"C\")"], [], []])
         }
     }
 
@@ -705,9 +684,7 @@
 
         @Test
         func `targets appended to the package are read as those in it`() {
-            let manifest = PackageTargetImportEdgeManifestVisitor(
-                tree: Parser.parse(source: "package.targets.append(contentsOf: [.target(name: \"Kit\")])")
-            ).manifest
+            let manifest = Package.Manifest.Declaration(tree: Parser.parse(source: "package.targets.append(contentsOf: [.target(name: \"Kit\")])"))
             #expect(manifest.targets.map(\.name) == ["Kit"])
         }
     }

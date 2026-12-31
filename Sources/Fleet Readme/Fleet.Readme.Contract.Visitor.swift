@@ -138,14 +138,14 @@
             }
 
             static func parts(_ expression: ExprSyntax) -> [Route.Part]? {
-                if let text = Fleet.Readme.Manifest.literal(expression) { return segments(text) }
+                if let text = Self.literal(expression) { return segments(text) }
                 if let path = expression.as(KeyPathExprSyntax.self) {
                     guard let property = path.components.last?.component.as(KeyPathPropertyComponentSyntax.self) else { return nil }
                     return [.value(spelled(property.declName.baseName.text), ending: "")]
                 }
                 guard let call = expression.as(FunctionCallExprSyntax.self) else { return nil }
                 let callee = unqualified(call.calledExpression.trimmedDescription)
-                let first = call.arguments.first.flatMap { Fleet.Readme.Manifest.literal($0.expression) }
+                let first = call.arguments.first.flatMap { Self.literal($0.expression) }
                 switch callee {
                 case "HTTP.Segment":
                     return first.map { [.literal($0)] }
@@ -153,13 +153,13 @@
                 case "HTTP.Segments":
                     if let first { return segments(first) }
                     guard let array = call.arguments.first?.expression.as(ArrayExprSyntax.self) else { return nil }
-                    let texts = array.elements.compactMap { Fleet.Readme.Manifest.literal($0.expression) }
+                    let texts = array.elements.compactMap { Self.literal($0.expression) }
                     return texts.count == array.elements.count ? texts.map { .literal($0) } : nil
 
                 case "HTTP.Segment.Value", "HTTP.Segment.form", "HTTP.Segments.Value", "HTTP.Segments.Reserved", "HTTP.Segments.Address",
                     "HTTP.Segments.Path", "HTTP.Target.Rest":
                     guard let ending = call.arguments.first(where: { $0.label?.text == "ending" }) else { return [.value(nil, ending: "")] }
-                    return Fleet.Readme.Manifest.literal(ending.expression).map { [.value(nil, ending: $0)] }
+                    return Self.literal(ending.expression).map { [.value(nil, ending: $0)] }
 
                 case "HTTP.Target.Value":
                     return [.target]
@@ -171,7 +171,7 @@
                     return first.map { [.base("//" + $0)] }
 
                 case "HTTP.Query.Pair":
-                    let texts = call.arguments.compactMap { Fleet.Readme.Manifest.literal($0.expression) }
+                    let texts = call.arguments.compactMap { Self.literal($0.expression) }
                     return texts.count == 2 && call.arguments.count == 2 ? [.query(texts[0], texts[1])] : nil
 
                 default:
@@ -205,6 +205,10 @@
 
             static func spelled(_ text: Swift.String) -> Swift.String {
                 text.filter { $0 != "`" }
+            }
+
+            private static func literal(_ expression: ExprSyntax) -> Swift.String? {
+                expression.as(StringLiteralExprSyntax.self)?.representedLiteralValue
             }
         }
     }

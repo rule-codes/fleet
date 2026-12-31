@@ -5,7 +5,7 @@
     internal import Rule_Definitions
     internal import SwiftSyntax
 
-    internal func manifestNoPrimaryTargetMessage(_ graph: Manifest.Graph, package: Swift::String) -> Swift::String? {
+    internal func manifestNoPrimaryTargetMessage(_ graph: Package.Manifest.Declaration, package: Swift::String) -> Swift::String? {
         let definition = Guidance.Rule<Lint.Place>.`no primary target`
         guard let primary = graph.primaryTarget else {
             let concept = graph.concept
@@ -26,7 +26,7 @@
         )
     }
 
-    private func manifestSplitsAreas(_ graph: Manifest.Graph, package: Swift::String) -> Swift::Bool {
+    private func manifestSplitsAreas(_ graph: Package.Manifest.Declaration, package: Swift::String) -> Swift::Bool {
         let name = package.lowercased().split(separator: "-")
         guard let publisher = name.first, name.count > 1, graph.products.count > 1 else { return false }
         let isSplit = graph.products.allSatisfy { product in

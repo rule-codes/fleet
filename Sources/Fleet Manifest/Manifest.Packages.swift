@@ -4,12 +4,13 @@
     internal import Path
     internal import Fleet
     internal import Fleet_Checkout
+    internal import Package_Manager_Syntax
     internal import SwiftParser
 
     extension Manifest {
         struct Packages {
             let written: File.Path
-            private var read: [File.Path: Manifest.Graph?] = [:]
+            private var read: [File.Path: Package.Manifest.Declaration?] = [:]
 
             init(top: File.Path, folder: Git.Path?) {
                 written = folder.flatMap { File.Path(checking: $0.description) }.map { (top / $0).normalized } ?? top
@@ -18,14 +19,14 @@
     }
 
     extension Manifest.Packages {
-        mutating func graph(at folder: File.Path) -> Manifest.Graph? {
+        mutating func graph(at folder: File.Path) -> Package.Manifest.Declaration? {
             if let known = read[folder] { return known }
-            let graph = Self.text(at: folder / File.Path(stringLiteral: "Package.swift")).map { Manifest.Graph(tree: Parser.parse(source: $0)) }
+            let graph = Self.text(at: folder / File.Path(stringLiteral: "Package.swift")).map { Package.Manifest.Declaration(tree: Parser.parse(source: $0)) }
             read[folder] = graph
             return graph
         }
 
-        mutating func store(in graph: Manifest.Graph) -> Swift::Bool {
+        mutating func store(in graph: Package.Manifest.Declaration) -> Swift::Bool {
             var graphs = [graph]
             for dependency in graph.dependencies {
                 if let path = dependency.path, let other = self.graph(at: (written / path).normalized) { graphs.append(other) }
@@ -33,7 +34,7 @@
             return graphs.contains { $0.dependencies.contains { $0.identity == "sql" } }
         }
 
-        mutating func facts(of name: Swift::String, in graph: Manifest.Graph) -> Fleet.Checkout.Target? {
+        mutating func facts(of name: Swift::String, in graph: Package.Manifest.Declaration) -> Fleet.Checkout.Target? {
             guard let target = graph.target(named: name) else { return nil }
             var tested: Swift::String?
             let suffix = " Tests"
@@ -52,7 +53,7 @@
             )
         }
 
-        mutating func reach(of name: Swift::String, in graph: Manifest.Graph) -> Swift::Set<Swift::String> {
+        mutating func reach(of name: Swift::String, in graph: Package.Manifest.Declaration) -> Swift::Set<Swift::String> {
             var reach: Swift::Set<Swift::String> = []
             var seen: Swift::Set<Swift::String> = []
             var stack: [(folder: File.Path, name: Swift::String)] = [(written, name)]
@@ -79,7 +80,7 @@
             return reach
         }
 
-        mutating func leaf(of graph: Manifest.Graph?, folder: Git.Path?) -> (leaf: Fleet.Checkout.Leaf, inferred: Swift::Bool)? {
+        mutating func leaf(of graph: Package.Manifest.Declaration?, folder: Git.Path?) -> (leaf: Fleet.Checkout.Leaf, inferred: Swift::Bool)? {
             guard let folder = folder?.description else { return graph == nil ? nil : (.root, false) }
             if Self.project(beside: written) { return (.app, false) }
             if folder.hasSuffix("-app") { return (.app, true) }
@@ -89,7 +90,7 @@
             return (all.contains("film") || all.contains("motion") ? .film : .other, false)
         }
 
-        private static func path(of identity: Swift::String, in manifest: Manifest.Graph) -> File.Path? {
+        private static func path(of identity: Swift::String, in manifest: Package.Manifest.Declaration) -> File.Path? {
             manifest.dependencies.first { $0.identity == identity || $0.name == identity }?.path
         }
 

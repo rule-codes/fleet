@@ -15,11 +15,7 @@
     extension ManifestBareStringDependencyVisitor {
 
         internal func collectFileScopeBindings(_ file: SourceFileSyntax) {
-            dependencyAccessorBodies = manifestAccessorBodies(
-                in: file,
-                extendedTypes: ["Target.Dependency", "PackageDescription.Target.Dependency"],
-                static: true
-            )
+            dependencyAccessorBodies = Package.Manifest.Reader(of: file).dependencies
             for statement in Lint.Syntax.Conditional.statements(file.statements) {
                 guard let variable = statement.item.as(VariableDeclSyntax.self) else { continue }
                 for binding in variable.bindings {

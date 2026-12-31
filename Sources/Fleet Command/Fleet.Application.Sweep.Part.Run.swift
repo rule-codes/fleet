@@ -9,7 +9,7 @@
     import Fleet_Break
     import Fleet_Composition
     import Fleet_Fork
-    import Fleet_Manifest
+    import Package_Manager_Syntax
     import Fleet_Sweep
     import SwiftParser
     import Sweep
@@ -715,7 +715,7 @@
             let system = platform.hasPrefix("linux") ? "Linux" : platform.hasPrefix("macos") ? "macOS" : platform == "windows" ? "Windows" : nil
             guard let system else { return nil }
             let manifest = try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path("\(root)/Package.swift"))
-            let graph = Manifest.Graph(tree: Parser.parse(source: manifest))
+            let graph = Package.Manifest.Declaration(tree: Parser.parse(source: manifest))
             var flags = ["DEBUG": true]
             let other = Fleet::Fleet.Break.Platform(system: system)
             if traits {
@@ -726,8 +726,8 @@
             var isDeclared = false
             var elsewhere = true
             for target in graph.targets where target.kind == .test {
-                guard let folder = target.directory, File(try Fleet.Application.Compose.path("\(root)/\(folder.path)")).stat.isDirectory else { return nil }
-                for (_, text) in try Fleet.Application.Fork.Own.sources(of: root, under: "\(folder.path)") {
+                guard let folder = target.folder, File(try Fleet.Application.Compose.path("\(root)/\(folder)")).stat.isDirectory else { return nil }
+                for (_, text) in try Fleet.Application.Fork.Own.sources(of: root, under: "\(folder)") {
                     let tests = own.tests(in: text)
                     guard tests.compiled == 0 else { return nil }
                     if tests.declared > 0 { isDeclared = true }

@@ -21,27 +21,29 @@
         let root = filePath.hasSuffix("/Package.swift") ? Swift::String(filePath.dropLast("/Package.swift".count)) : ""
         let onDisk = !root.isEmpty && Lint.Rule.Scope.File.isDirectory(root)
 
-        let manifest = PackageTargetImportEdgeManifestVisitor(tree: source.tree).manifest
+        let manifest = Package.Manifest.Declaration(tree: source.tree)
         var members: [Swift::String: Swift::Set<Swift::String>] = [:]
         var macros: Swift::Set<Swift::String> = []
-        var packages: [Swift::String: (root: Swift::String, targets: [Manifest.Target])] = [:]
+        var packages: [Swift::String: (root: Swift::String, targets: [Package.Manifest.Declaration.Target])] = [:]
         let manifests = onDisk ? packageTargetImportEdgeDependencyManifests(root: root, manifest: manifest).paths : []
         for (path, text) in manifests.compactMap({ path in Lint.Rule.Scope.File.text(at: path).map { (path, $0) } }) {
-            let dependency = PackageTargetImportEdgeManifestVisitor(tree: Parser.parse(source: text)).manifest
-            for (product, targets) in dependency.products { members[product, default: []].formUnion(targets) }
-            let package = (root: Swift::String(path.dropLast("/Package.swift".count)), targets: dependency.targets)
-            for target in dependency.targets { packages[Package::Package.Module(of: target.name).name] = package }
+            let dependency = Package.Manifest.Declaration(tree: Parser.parse(source: text))
+            for product in dependency.products { members[product.name, default: []].formUnion(product.modules) }
+            let compiled = dependency.targets.filter(\.isCompiled)
+            let package = (root: Swift::String(path.dropLast("/Package.swift".count)), targets: compiled)
+            for target in compiled { packages[Package::Package.Module(of: target.name).name] = package }
             for target in dependency.targets where target.kind == .macro {
                 macros.insert(Package::Package.Module(of: target.name).name)
             }
         }
 
         var sites: [Lint.Rule.Site] = []
-        for target in manifest.targets {
+        for target in manifest.targets where target.isCompiled {
+            guard let folder = target.folder?.portable else { continue }
             var imported: Swift::Set<Swift::String> = []
             var texts: [Swift::String] = []
             if onDisk {
-                let files = manifestSwiftFiles(under: root + "/" + target.folder)
+                let files = manifestSwiftFiles(under: root + "/" + folder)
                 guard !files.isEmpty else { continue }
                 for (path, text) in files {
                     texts.append(text)
@@ -50,18 +52,13 @@
                     imported.formUnion(PackageTargetImportEdgeImportVisitor(tree: tree, converter: converter).imports.keys)
                 }
             } else {
-                let files = source.index.imports.filter { $0.key.portable.hasPrefix(target.folder + "/") }
+                let files = source.index.imports.filter { $0.key.portable.hasPrefix(folder + "/") }
                 guard !files.isEmpty else { continue }
                 imported.formUnion(files.values.joined().map(\.module))
             }
             var seen: Swift::Set<Swift::String> = []
-            for dependency in target.dependencies {
-                let name: Swift::String
-                switch dependency {
-                case .product(let product): name = product
-                case .byName(let product) where !manifest.targets.contains { $0.name == product }: name = product
-                default: continue
-                }
+            for edge in target.edges {
+                guard case .product(let name, _) = edge.reference else { continue }
                 guard seen.insert(name).inserted else { continue }
                 let modules = members[name] ?? [Package::Package.Module(of: name).name]
                 let expands = !modules.isDisjoint(with: macros) || (members[name] == nil && (name.hasSuffix(" Macros") || name.hasSuffix(" Macro")))
@@ -90,12 +87,12 @@
     private func unimportedProductFindsByName(
         _ module: Swift::String,
         root: Swift::String,
-        targets: [Manifest.Target]
+        targets: [Package.Manifest.Declaration.Target]
     ) -> Swift::Bool {
         let mangled = "\"$s\(module.utf8.count)\(module)"
-        for target in targets where target.kind != .testTarget {
+        for target in targets where target.kind != .test {
             let own = Package::Package.Module(of: target.name).name == module
-            for (_, text) in manifestSwiftFiles(under: root + "/" + target.folder) {
+            for (_, text) in target.swiftFiles(in: root) {
                 if text.contains(mangled) { return true }
                 guard own, text.contains("@c") || text.contains("@_cdecl") else { continue }
                 let attributes = Lint.Syntax.collect(AttributeSyntax.self, in: Parser.parse(source: text))

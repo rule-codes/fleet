@@ -1,7 +1,7 @@
 #if Command
-    package import Fleet_Manifest
+    package import Package_Manager_Syntax
 
-    extension Manifest.Graph.Dependency {
+    extension Package.Manifest.Declaration.Dependency {
         internal var names: [Swift::String] { [identity, name].compactMap(\.self) }
 
         package var owner: Swift::String? { location.flatMap(manifestForeignPackageOwner) }

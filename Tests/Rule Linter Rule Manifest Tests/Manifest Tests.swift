@@ -79,7 +79,7 @@
 
         @Test
         func `a package without a name has no concept, and so no primary target or product`() {
-            let graph = Manifest.Graph(tree: Parser.parse(source: "let targets: [Target] = [.target(name: \"Kit\")]"))
+            let graph = Package.Manifest.Declaration(tree: Parser.parse(source: "let targets: [Target] = [.target(name: \"Kit\")]"))
             #expect(graph.targets.count == 1)
             #expect(graph.concept == nil)
             #expect(graph.primaryTarget == nil)
@@ -88,7 +88,7 @@
 
         @Test
         func `a file belongs to the innermost target of the kind asked`() {
-            let graph = Manifest.Graph(
+            let graph = Package.Manifest.Declaration(
                 tree: Parser.parse(
                     source: "let package = Package(name: \"kit\", targets: [.target(name: \"Inner\", path: \"Kit/Inner\"), "
                         + ".target(name: \"Outer\", path: \"Kit\"), .testTarget(name: \"Checks\", path: \"Kit/Inner/Checks\")])"
@@ -103,7 +103,7 @@
 
         @Test
         func `a dependency's owner is read from its address`() {
-            let graph = Manifest.Graph(
+            let graph = Package.Manifest.Declaration(
                 tree: Parser.parse(
                     source: "let package = Package(name: \"kit\", dependencies: ["
                         + ".package(url: \"https://github.com/rule-codes/clock\", branch: \"main\"), .package(path: \"../time\")])"

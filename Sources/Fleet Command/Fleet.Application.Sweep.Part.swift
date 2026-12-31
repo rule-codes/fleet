@@ -105,7 +105,7 @@
                     <work>/toolchain-<part>.json, the swift --version line and --image. States: green, red, excepted, \
                     offplatform (this platform is not one of the repository's), notbuilt (a repository it depends on does not compile) and notrun (the part ended first). The part \
                     ends at --deadline seconds after its start. A part that tests one repository cannot be divided further: it ends at \
-                    --single-deadline where that is later, and one run of its tests may take half of --single-deadline, also where --deadline is later. A build of more than one tested repository has two thirds of the time left, \
+                    --single-deadline where that is later, and one run of its tests may take half of --single-deadline, also where --deadline is later. A build whose halves hold at most nine tenths of its files has two thirds of the time left, \
                     so that one that does not end is divided while there is time to build its halves. A build, listing or test run that writes no output for \
                     --silence seconds is stopped; a repository whose tests hang this way is red, and its detail names \
                     the last test that started. With --container, the part runs in that Docker image (with libsqlite3-dev and curl) at the same paths, with --image the image's \

@@ -1006,9 +1006,10 @@
             }
             stop() { kill -"$1" -"$p" 2>/dev/null; for q in $d; do kill -"$1" "$q" 2>/dev/null; done; }
             trap 'd=$(below); stop KILL; exit 143' TERM INT HUP
-            seen=$(ls -lR "$0" ${w:+"$w"} 2>/dev/null | cksum); told=; quiet=0; all=0; tick=0
+            began=$(date +%s); seen=$(ls -lR "$0" ${w:+"$w"} 2>/dev/null | cksum); told=; quiet=0; all=0; tick=0
             while kill -0 "$p" 2>/dev/null; do
-              sleep 1; all=$((all + 1)); tick=$((tick + 1))
+              sleep 1; all=$((all + 1)); tick=$((tick + 1)); past=$(($(date +%s) - began))
+              [ "$past" -le "$all" ] || all=$past
               if [ "$t" -gt 0 ] && [ "$all" -ge "$t" ]; then
                 printf '\\n%s%s s reached\\n' "rule: time limit of " "$t" >> "$0"
                 d=$(below); record; stop KILL; kill -KILL $$

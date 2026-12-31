@@ -39,6 +39,7 @@
                 try Fleet.Application.Compose.write(listing.list.resolved, at: "\(composed)/\(Fleet.Application.Sweep.Pinned.resolved)")
             }
             while true {
+                let divides = Fleet::Fleet.Composition.Plan.Division(nodes: graph).lightens(plan, without: done)
                 run = try await tool.run(
                     [rule, "codes", "compose"] + arguments
                         + ["--build", "--platform", platform, "--configuration", command.configuration, "--rounds", "\(command.rounds)", "--weigh", "--into", composed]
@@ -47,7 +48,7 @@
                     shown: "rule codes compose --build (\(plan.members.count - removed.count) repositories)",
                     in: File.Directory(try Fleet.Application.Compose.path(work)),
                     log: log,
-                    timeout: .seconds(Self.share(of: remaining, building: plan.tested.count { !done.contains($0) }, least: least)),
+                    timeout: .seconds(Self.share(of: remaining, dividing: divides, least: least)),
                     silence: .seconds(command.silence),
                     watching: "\(composed)/logs"
                 )
@@ -134,8 +135,8 @@
             stated.isEmpty ? arguments.first ?? "rule" : stated
         }
 
-        static func share(of remaining: Swift.Int, building repositories: Swift.Int, least: Swift.Int) -> Swift.Int {
-            repositories > 1 && remaining / 3 > least ? remaining / 3 * 2 : remaining
+        static func share(of remaining: Swift.Int, dividing divides: Swift.Bool, least: Swift.Int) -> Swift.Int {
+            divides && remaining / 3 > least ? remaining / 3 * 2 : remaining
         }
 
         static func isOwn(_ detail: Swift.String) -> Swift.Bool {

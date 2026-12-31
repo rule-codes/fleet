@@ -569,6 +569,22 @@
             #expect(division.halves(of: whole, without: []).map(\.tested) == [["b", "d"], ["a", "c"]])
             #expect(division.halves(of: whole, without: []).map(\.members) == [["b", "d", "heavy"], ["a", "base", "c"]])
             #expect(division.halves(of: whole, without: ["a", "b", "c"]).isEmpty)
+            #expect(!division.lightens(whole, without: ["a", "b", "c"]))
+        }
+
+        @Test
+        func `halves that share nearly all their files lighten no build`() {
+            func division(shared: Swift.Int) -> Fleet.Composition.Plan.Division {
+                .init(nodes: [
+                    "base": .init(name: "base", kind: nil, files: shared, dependencies: []),
+                    "a": .init(name: "a", kind: nil, files: 100, dependencies: ["base"]),
+                    "b": .init(name: "b", kind: nil, files: 100, dependencies: ["base"]),
+                ])
+            }
+            let few = division(shared: 100)
+            #expect(few.lightens(few.part("linux-1", testing: ["a", "b"]), without: []))
+            let many = division(shared: 10000)
+            #expect(!many.lightens(many.part("linux-1", testing: ["a", "b"]), without: []))
         }
 
         @Test func `a member's dynamic libraries are linked by a program of the root package, not by the tests`() throws {

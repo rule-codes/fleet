@@ -50,11 +50,11 @@
                 return Swift.Dictionary(uniqueKeysWithValues: run.results.map { ($0.name, $0) })
             }
 
-            @Test func `a build of several repositories leaves a third of the time for its halves`() {
+            @Test func `a build that its halves would lighten leaves them a third of the time`() {
                 typealias Run = Fleet.Application.Sweep.Part.Run
-                #expect(Run.share(of: 3600, building: 29, least: 300) == 2400)
-                #expect(Run.share(of: 3600, building: 1, least: 300) == 3600)
-                #expect(Run.share(of: 900, building: 29, least: 300) == 900)
+                #expect(Run.share(of: 3600, dividing: true, least: 300) == 2400)
+                #expect(Run.share(of: 3600, dividing: false, least: 300) == 3600)
+                #expect(Run.share(of: 900, dividing: true, least: 300) == 900)
             }
 
             @Test

@@ -35,6 +35,12 @@
             return [left.filter(chosen.contains), left.filter { !chosen.contains($0) }].map { self.part(part.id, testing: $0) }
         }
 
+        package func lightens(_ part: Fleet.Composition.Plan.Part, without done: Swift.Set<Swift.String>) -> Swift.Bool {
+            guard let larger = halves(of: part, without: done).map(\.files).max() else { return false }
+            let whole = self.part(part.id, testing: part.tested.filter { !done.contains($0) }).files
+            return larger <= whole / 10 * 9
+        }
+
         func closure(of name: Swift.String) -> Swift.Set<Swift.String> {
             var seen: Swift.Set<Swift.String> = [name]
             var queue = [name]

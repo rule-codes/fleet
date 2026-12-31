@@ -369,40 +369,48 @@
             try Fleet.Application.Compose.make(root)
             let log = "\(logs)/released.log"
             var swift = "swift"
+            let sdk = Fleet::Fleet.SDK(url: Fleet::Fleet.Shader.download, checksum: Fleet::Fleet.Shader.checksum, archive: "\(root)/sdk.tar.gz")
+            var steps = [sdk.download]
             if !Fleet.Application.Sweep.Released.runs(measuring?.compiler ?? "") {
                 swift = "\(root)/usr/bin/swift"
                 let archive = "\(root)/toolchain.tar.gz"
-                for (program, arguments) in [
-                    ("curl", ["-sSfL", "--retry", "5", "--retry-all-errors", "-o", archive, Fleet::Fleet.Shader.toolchain]),
-                    ("tar", ["-xzf", archive, "-C", root, "--strip-components=1"]),
-                    ("rm", [archive]),
-                ] {
-                    let ran = try await tool.run(
-                        [Package.Manager.launcher, program] + arguments,
-                        shown: ([program] + arguments).joined(separator: " "),
-                        in: directory,
-                        log: log,
-                        timeout: limit(900)
-                    )
-                    guard ran.status == .exited(code: 0) else {
-                        unequipped = Self.ending(of: program, with: ran.status, in: ran.text)
-                        return
-                    }
+                steps =
+                    [
+                        ["curl", "-sSfL", "--retry", "5", "--retry-all-errors", "-o", archive, Fleet::Fleet.Shader.toolchain],
+                        ["tar", "-xzf", archive, "-C", root, "--strip-components=1"],
+                        ["rm", archive],
+                    ] + steps
+            }
+            for step in steps {
+                let ran = try await tool.run(
+                    [Package.Manager.launcher] + step,
+                    shown: step.joined(separator: " "),
+                    in: directory,
+                    log: log,
+                    timeout: limit(900)
+                )
+                guard ran.status == .exited(code: 0) else {
+                    unequipped = Self.ending(of: step[0], with: ran.status, in: ran.text)
+                    return
                 }
             }
             let sdks = "\(root)/sdks"
             try Fleet.Application.Compose.make(sdks)
-            let installed = try await swiftpm(
-                ["sdk", "install", Fleet::Fleet.Shader.download, "--checksum", Fleet::Fleet.Shader.checksum, "--swift-sdks-path", sdks],
-                in: directory,
-                log: log,
-                seconds: 900,
-                with: swift
-            )
+            let measured = try await swiftpm(sdk.measurement, in: directory, log: log, seconds: 900, with: swift)
+            guard measured.status == .exited(code: 0) else {
+                unequipped = Self.ending(of: "swift package compute-checksum", with: measured.status, in: measured.text)
+                return
+            }
+            if let refusal = sdk.refusal(of: measured.text) {
+                unequipped = refusal
+                return
+            }
+            let installed = try await swiftpm(sdk.installation + ["--swift-sdks-path", sdks], in: directory, log: log, seconds: 900, with: swift)
             guard installed.status == .exited(code: 0) else {
                 unequipped = Self.ending(of: "swift sdk install", with: installed.status, in: installed.text)
                 return
             }
+            Fleet.Application.Sweep.remove(sdk.archive)
             released = .init(swift: swift, sdks: sdks)
         }
 

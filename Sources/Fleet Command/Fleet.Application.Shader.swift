@@ -75,7 +75,7 @@
             guard File.Directory(root)[file: File.Path.Component(unchecked: "Package.swift")].stat.isFile else {
                 throw .configuration("run it in a package directory; \(root) has no Package.swift")
             }
-            let package = Fleet::Fleet.Shader.Package(root: root, toolchain: try Self.toolchain())
+            let package = Fleet::Fleet.Shader.Package(root: root, toolchain: try Self.toolchain(), fetcher: "curl")
             let generated = try package.generated()
             guard !generated.isEmpty else {
                 throw .configuration("no file of Sources begins with \"// rule shader:\"")

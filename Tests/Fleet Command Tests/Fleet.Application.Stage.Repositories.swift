@@ -19,6 +19,7 @@
                 stage = try .init()
                 try stage.tool("swift", Self.answering)
                 try stage.tool("xcodebuild", Self.answering)
+                try stage.tool("curl", "exit 0")
             }
         }
     }
@@ -34,6 +35,8 @@
             case "$*" in
                 --version) cat "${TMPDIR}/answers/version" 2> /dev/null || echo 'Swift version 6.4 (test)'; exit 0 ;;
                 -print-target-info) verb=info ;;
+                "package compute-checksum"*) echo \(Fleet::Fleet.Shader.checksum); exit 0 ;;
+                "sdk install"*) case "$3" in https:*) exit 134 ;; esac; verb=sdk ;;
                 *dump-package*) verb=dump ;;
                 "package resolve"*) verb=resolve ;;
                 -list*) verb=list ;;

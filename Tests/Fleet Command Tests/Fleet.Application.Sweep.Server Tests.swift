@@ -38,6 +38,7 @@
                 static let swift = """
                     case "$*" in
                       --version) echo 'Swift version 6.4.4';;
+                      "package compute-checksum"*) echo c;;
                       "sdk install"*) for last; do :; done; mkdir -p "$last/static.artifactbundle";;
                       "package resolve"*) mkdir -p .build/checkouts/json; echo resolved;;
                       "package edit"*) mkdir -p Packages/path;;
@@ -50,6 +51,7 @@
                 static func stage() async throws -> (stage: Fleet.Application.Stage, head: Swift.String) {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("swift", Self.swift)
+                    try stage.tool("curl", "exit 0")
                     try stage.write("pins", to: "origin/o/host/Package.resolved")
                     let head = try await stage.repository("origin/o/host")
                     return (stage, Swift.String(head.prefix(7)))
@@ -77,7 +79,9 @@
                     let (sdks, cache) = ("\(stage.root)/keep/sdks", "\(stage.root)/keep/swiftpm")
                     #expect(
                         try stage.calls == [
-                            "swift --version", "swift sdk install https://b --checksum c --swift-sdks-path \(sdks)", "swift package resolve --cache-path \(cache)",
+                            "swift --version", "curl -sSfL --retry 5 --retry-all-errors --create-dirs -o \(stage.root)/work/sdk.tar.gz https://b",
+                            "swift package compute-checksum \(stage.root)/work/sdk.tar.gz",
+                            "swift sdk install \(stage.root)/work/sdk.tar.gz --swift-sdks-path \(sdks)", "swift package resolve --cache-path \(cache)",
                             "swift package edit path --revision abc", "swift package edit json --revision def",
                             "swift build -c release --swift-sdk musl --swift-sdks-path \(sdks) --cache-path \(cache) --product host",
                         ]

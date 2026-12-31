@@ -10,7 +10,11 @@
         @Suite(.timeLimit(.minutes(5))) struct Test {
             static func stage() async throws -> Fleet.Application.Stage {
                 let stage = try Fleet.Application.Stage()
-                try stage.tool("swift", "mkdir -p .build/wasm32-unknown-wasip1/release")
+                try stage.tool(
+                    "swift",
+                    "case \"$1 $2\" in \"package compute-checksum\") echo \(Fleet::Fleet.Shader.checksum) ;; \"sdk install\") case \"$3\" in https:*) exit 134 ;; esac ;; *) mkdir -p .build/wasm32-unknown-wasip1/release ;; esac"
+                )
+                try stage.tool("curl", "exit 0")
                 try stage.tool(
                     "wasm-ld",
                     "for last; do :; done; printf '\\000asm\\001\\000\\000\\000\\001\\006\\001\\140\\002\\177\\177\\000\\003\\002\\001\\000\\007\\017\\001\\013kernel_fill\\000\\000\\012\\004\\001\\002\\000\\013' > \"$last\""
@@ -42,7 +46,9 @@
                 try Fleet.Application.Compose.make(folder)
                 try stage.tool("swift", "exit 1")
                 let tools = try await Fleet.Application.Sweep.Lint.run([
-                    "sh", "-c", "cd \"$1\" && mkdir bin && printf '#!/bin/sh\\nmkdir -p .build/wasm32-unknown-wasip1/release\\n' > bin/swift && cp \"$2\" bin/wasm-ld && chmod +x bin/*", "sh", folder,
+                    "sh", "-c",
+                    "cd \"$1\" && mkdir bin && printf '#!/bin/sh\\necho \(Fleet::Fleet.Shader.checksum)\\nmkdir -p .build/wasm32-unknown-wasip1/release\\n' > bin/swift && cp \"$2\" bin/wasm-ld && chmod +x bin/*",
+                    "sh", folder,
                     "\(stage.root)/bin/wasm-ld.sh",
                 ])
                 try #require(tools.code == 0)
@@ -54,8 +60,14 @@
                 let stage = try await Self.stage()
                 let home = ["HOME": stage.root]
                 _ = try await stage.run("shader", in: "kit", environment: home)
-                let install = "swift sdk install \(Fleet::Fleet.Shader.download) --checksum \(Fleet::Fleet.Shader.checksum)\n"
-                #expect(try stage.text("calls").hasPrefix("swift sdk list\n\(install)swift build "))
+                let calls = try stage.calls
+                #expect(
+                    calls.prefix(5).map { $0.split(separator: " ").prefix(3).joined(separator: " ") } == [
+                        "swift sdk list", "curl -sSfL --retry", "swift package compute-checksum", calls[3].split(separator: " ").prefix(3).joined(separator: " "), "swift build --swift-sdk",
+                    ]
+                )
+                #expect(calls[1].hasSuffix(" \(Fleet::Fleet.Shader.download)"))
+                #expect(calls[3].hasPrefix("swift sdk install /") && calls[3].hasSuffix("/kit/.build/sdk.tar.gz"))
                 try stage.write("", to: "calls")
                 try stage.tool("swift", "echo \(Fleet::Fleet.Shader.sdk); mkdir -p .build/wasm32-unknown-wasip1/release")
                 _ = try await stage.run("shader", "--check", in: "kit", environment: home)

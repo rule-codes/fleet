@@ -105,7 +105,13 @@
             try await Self.need(["git", "clone", "--depth", "1", "https://github.com/\(repository)", server], &log)
             try await Self.need(["swift", "--version"], &log)
             if !File(try Fleet.Application.Compose.path("\(keep)/sdks/\(sdk).artifactbundle")).stat.isDirectory {
-                try await Self.need(["swift", "sdk", "install", bundle, "--checksum", checksum, "--swift-sdks-path", "\(keep)/sdks"], &log)
+                let archive = Fleet::Fleet.SDK(url: bundle, checksum: checksum, archive: "\(work)/sdk.tar.gz")
+                try await Self.need(archive.download, &log)
+                let before = log.text.count
+                try await Self.need(["swift"] + archive.measurement, &log)
+                if let refusal = archive.refusal(of: Swift.String(log.text.dropFirst(before))) { throw .process(refusal) }
+                try await Self.need(["swift"] + archive.installation + ["--swift-sdks-path", "\(keep)/sdks"], &log)
+                Fleet.Application.Sweep.remove(archive.archive)
             }
             Fleet.Application.Sweep.remove("\(server)/Package.resolved")
             try await Self.need(["swift", "package", "resolve", "--cache-path", "\(keep)/swiftpm"], in: server, &log)

@@ -15,6 +15,7 @@
         package struct Package: Sendable {
             package var root: File.Path
             package var toolchain: Swift.String
+            package var fetcher: Swift.String
         }
     }
 
@@ -75,11 +76,12 @@
         private func equip() throws(Fleet.Error) {
             let installed = try run("\(toolchain)/swift", ["sdk", "list"], as: "list the Swift SDKs")
             guard !installed.split(separator: "\n").contains(where: { $0 == Fleet.Shader.sdk }) else { return }
-            try run(
-                "\(toolchain)/swift",
-                ["sdk", "install", Fleet.Shader.download, "--checksum", Fleet.Shader.checksum],
-                as: "install \(Fleet.Shader.sdk)"
-            )
+            let sdk = Fleet.SDK(url: Fleet.Shader.download, checksum: Fleet.Shader.checksum, archive: "\(root)/.build/sdk.tar.gz")
+            try run(fetcher, Swift.Array(sdk.download.dropFirst()), as: "download \(Fleet.Shader.sdk)")
+            let measured = try run("\(toolchain)/swift", sdk.measurement, as: "measure \(sdk.archive)")
+            if let refusal = sdk.refusal(of: measured) { throw .process("cannot install \(Fleet.Shader.sdk): \(refusal)") }
+            try run("\(toolchain)/swift", sdk.installation, as: "install \(Fleet.Shader.sdk)")
+            try run("rm", ["-f", sdk.archive], as: "remove \(sdk.archive)")
         }
 
         private func module(of target: Swift.String) throws(Fleet.Error) -> W3C.WebAssembly.Module {

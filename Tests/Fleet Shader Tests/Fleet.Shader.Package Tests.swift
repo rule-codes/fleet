@@ -19,14 +19,18 @@
             try folder.write("let package = 1\n", to: "kit/Package.swift")
             try folder.write(".build\n", to: "kit/.gitignore")
             for (name, text) in files { try folder.write(text, to: "kit/\(name)") }
-            try folder.tool("swift", swift)
+            try folder.tool(
+                "swift",
+                "case \"$1 $2\" in \"package compute-checksum\") echo \(Fleet.Shader.checksum); exit 0 ;; \"sdk install\") case \"$3\" in https:*) exit 134 ;; esac; exit 0 ;; esac\n\(swift)"
+            )
+            try folder.tool("curl", "exit 0")
             try folder.tool("wasm-ld", linker)
             try folder.commit("kit")
             return folder
         }
 
         static func package(_ folder: Folder) -> Fleet.Shader.Package {
-            .init(root: File.Path("\(folder.path)/kit"), toolchain: "\(folder.path)/bin")
+            .init(root: File.Path("\(folder.path)/kit"), toolchain: "\(folder.path)/bin", fetcher: "\(folder.path)/bin/curl")
         }
 
         static func refusal(_ folder: Folder) throws -> Swift.String {
@@ -37,6 +41,19 @@
             } catch {
                 return "\(error)"
             }
+        }
+
+        static func archive(of folder: Folder) -> Swift.String { "\(folder.path)/kit/.build/sdk.tar.gz" }
+
+        static func download(of folder: Folder) -> Swift.String {
+            "-sSfL --retry 5 --retry-all-errors --create-dirs -o \(archive(of: folder)) \(Fleet.Shader.download)"
+        }
+
+        @Test func `a downloaded SDK with another checksum is not installed`() throws {
+            let folder = try Self.stage(["Sources/Kit/A.swift": Self.wgsl])
+            try folder.tool("swift", "case \"$1 $2\" in \"package compute-checksum\") echo other ;; esac")
+            #expect(try Self.refusal(folder).contains("cannot install \(Fleet.Shader.sdk): \(Fleet.Shader.download) does not have the checksum \(Fleet.Shader.checksum):\nother"))
+            #expect(try !folder.read("calls").contains("sdk install"))
         }
 
         @Test func `each file of a target gets its text from one build, and what is no shader source is passed over`() throws {
@@ -61,7 +78,8 @@
             #expect(try package.generated().map(\.fresh) == [true, true])
             #expect(
                 try folder.read("calls").split(separator: "\n").map { $0.split(separator: " ").prefix(2).joined(separator: " ") } == [
-                    "swift sdk", "swift sdk", "swift build", "wasm-ld --no-entry", "swift sdk", "swift sdk", "swift build", "wasm-ld --no-entry",
+                    "swift sdk", "curl -sSfL", "swift package", "swift sdk", "swift build", "wasm-ld --no-entry",
+                    "swift sdk", "curl -sSfL", "swift package", "swift sdk", "swift build", "wasm-ld --no-entry",
                 ]
             )
         }
@@ -71,7 +89,9 @@
             _ = try Self.package(missing).generated()
             #expect(
                 try missing.read("calls")
-                    .hasPrefix("swift sdk list\nswift sdk install \(Fleet.Shader.download) --checksum \(Fleet.Shader.checksum)\nswift build --swift-sdk \(Fleet.Shader.sdk) ")
+                    .hasPrefix(
+                        "swift sdk list\ncurl \(Self.download(of: missing))\nswift package compute-checksum \(Self.archive(of: missing))\nswift sdk install \(Self.archive(of: missing))\nswift build --swift-sdk \(Fleet.Shader.sdk) "
+                    )
             )
             let held = try Self.stage(["Sources/Kit/A.swift": Self.wgsl], swift: "echo \(Fleet.Shader.sdk)\n\(Self.builder)")
             _ = try Self.package(held).generated()

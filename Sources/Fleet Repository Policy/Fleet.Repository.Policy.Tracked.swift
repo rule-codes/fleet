@@ -25,7 +25,7 @@
 
         public static func kind(of path: Git.Path) -> Swift.String {
             let components = path.components
-            let name = components.suffix(1).joined()
+            let name = Swift.String(components.reduce("") { _, part in part })
             if Admitted.c.contains(`extension`(of: name)) { return "C outside a Shims target" }
             if components.contains(where: { $0 == "__Snapshots__" }) { return "snapshot" }
             if components.dropLast().contains(where: { $0.hasSuffix(".docc") }) { return "DocC catalog" }
@@ -35,11 +35,13 @@
         }
 
         public static func message(_ path: Git.Path, class: Swift.String) -> Swift.String {
-            "`\(path)` (\(kind(of: path))) is a kind of file a library does not track; this repository's class is \(`class`). "
-                + "A library tracks Swift, README.md, LICENSE.md, LICENSE-COMMERCIAL.md, NOTICE.md, .gitignore, .spi.yml and YAML under "
-                + ".github, C, headers and module maps only in a target named … Shims, Migrations.lock only under Tests or in a "
-                + "target named … Schema, and data other than code only in a Fixtures or __Snapshots__ folder under Tests. "
-                + "Remove it, or fold what it holds into Swift."
+            """
+            `\(path)` (\(kind(of: path))) is a kind of file a library does not track; this repository's class is \(`class`). \
+            A library tracks Swift, README.md, LICENSE.md, LICENSE-COMMERCIAL.md, NOTICE.md, .gitignore, .spi.yml and YAML under \
+            .github, C, headers and module maps only in a target named … Shims, Migrations.lock only under Tests or in a \
+            target named … Schema, and data other than code only in a Fixtures or __Snapshots__ folder under Tests. \
+            Remove it, or fold what it holds into Swift.
+            """
         }
 
         static func `extension`(of name: Swift.String) -> Swift.String {
@@ -54,7 +56,7 @@
 
         static func isAdmitted(_ path: Git.Path) -> Swift.Bool {
             let components = path.components
-            let name = components.suffix(1).joined()
+            let name = Swift.String(components.reduce("") { _, part in part })
             let suffix = `extension`(of: name)
             if suffix == "swift" { return true }
             if Admitted.names.contains(name) { return true }

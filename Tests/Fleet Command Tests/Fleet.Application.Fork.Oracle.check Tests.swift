@@ -11,11 +11,16 @@
     extension Fleet.Application.Fork.Oracle {
         @Suite(.serialized, .hang) struct Check {
             @Test
-            func `a test that fails beside another one is a gap where the original's never does, and none where it fails there too`() async throws {
+            func `a test that fails beside another one is a gap where the original's never does`() async throws {
                 let tests = ["M.Tests/S.swift": Self.racing]
                 let fork = try await Self.check(original: "false", fork: "true", tests: tests)
                 #expect(fork.failed)
                 #expect(fork.gaps.map(\.symbol) == ["M_Tests.S.second()"])
+            }
+
+            @Test
+            func `a test that fails beside another one is no gap where it fails in the original too`() async throws {
+                let tests = ["M.Tests/S.swift": Self.racing]
                 let both = try await Self.check(original: "true", fork: "true", tests: tests)
                 #expect(!both.failed)
                 #expect(both.gaps.isEmpty)

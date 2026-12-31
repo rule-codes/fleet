@@ -77,6 +77,7 @@
             #expect(second.tried == 3)
             #expect(second.waiting == 0)
             #expect(second.noticed == 3)
+            #expect(second.running.milliseconds > 0)
             #expect(second.unnoticed.isEmpty)
         }
     }

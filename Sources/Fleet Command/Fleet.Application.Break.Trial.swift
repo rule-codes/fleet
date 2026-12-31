@@ -305,6 +305,7 @@
                 try keep(judged.filter { $0.verdict != .unnoticed })
             }
             outcome.unsteady = first.unsteady.map { ($0, .release) }
+            outcome.running = first.processor
             verdicts.merge(first.verdicts) { $1 }
             let missed = breaks.filter { first.verdicts[$0.key] == .unnoticed }
             guard !missed.isEmpty else { return }
@@ -316,6 +317,7 @@
                     .sorted { $0.key < $1.key }.map { (number: $0.key, found: $0.value) }
                 let second = try await judged(remaining, files, try runners(in: copy, .debug), in: copy, wholly: false) { _ in }
                 outcome.unsteady += second.unsteady.map { ($0, .debug) }
+                outcome.debug.running = second.processor
                 outcome.debug.noticed = second.verdicts.count { $0.value != .unnoticed }
                 verdicts.merge(second.verdicts) { $1 }
                 try keep(missed.keys.sorted().compactMap { number in verdicts[number].map { (number, $0) } })

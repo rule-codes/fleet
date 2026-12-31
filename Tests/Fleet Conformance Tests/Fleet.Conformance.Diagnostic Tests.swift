@@ -49,6 +49,20 @@
             #expect(Self.message("a Request is not Sendable").qualified(among: ["Request"]).isEmpty)
         }
 
+        @Test(arguments: [
+            ("type 'Kit<Value>.Source<Failure>.Status' does not conform to the 'Sendable' protocol", "Kit.Source.Status"),
+            ("stored property 'reader' of 'Sendable'-conforming struct 'Recorder' has non-Sendable type 'Kit<Value>.Reader'", "Kit.Reader"),
+            ("type 'Kit<(Int) -> Kit.Box<Int>>.Reader' does not conform to the 'Sendable' protocol", "Kit.Reader"),
+        ])
+        func `a name qualified through a generic type names its key`(text: Swift.String, key: Swift.String) {
+            #expect(Self.message(text).qualified(among: ["Kit.Source.Status", "Kit.Reader"]) == [key])
+        }
+
+        @Test func `a generic type is named by its own name and by each name among its arguments`() {
+            let needs = Self.message("stored property 'content' of 'Sendable'-conforming class 'Live' has non-Sendable type 'Kit<Kit<Value>.Source<Failure>.Content>'")
+            #expect(needs.qualified(among: ["Kit", "Kit.Source.Content", "Live"]) == ["Kit", "Kit.Source.Content"])
+        }
+
         @Test func `the subject of a failed Sendable is the name in quotes after it`() {
             #expect(Self.message("of 'Sendable'-conforming generic struct 'A.B' has").sendableSubject == "A.B")
             #expect(Self.message("of 'Sendable'-conforming struct").sendableSubject == nil)

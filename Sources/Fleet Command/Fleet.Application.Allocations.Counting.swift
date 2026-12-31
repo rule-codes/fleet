@@ -172,6 +172,14 @@
 
         var live: Swift.Bool { !unlinked && (!plan.calls.isEmpty || !written.isEmpty || !conditions.isEmpty) }
 
+        var waiting: Self {
+            var waiting = self
+            waiting.plan = plan.removing(values: Swift.Set(plan.values.map(\.name)), calls: Swift.Set(plan.calls.map(\.test) + plan.growth.map(\.test)))
+            waiting.written = []
+            waiting.declarations = []
+            return waiting
+        }
+
         var results: [Result] {
             var results: [Result] = []
             let generated = Swift.Set(plan.calls.map(\.test))

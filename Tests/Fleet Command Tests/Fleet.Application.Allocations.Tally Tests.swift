@@ -48,6 +48,10 @@
             #expect(tally.summary(.failed(["x"]), package: "kit", revision: nil) == "notrun: the scratch package does not build or run; the compiler's messages are above")
             #expect(tally.summary(.stopped("it hung"), package: "kit", revision: nil) == "red: it hung")
             #expect(tally.summary(.notbuilt(["json", "path"], []), package: "kit", revision: nil) == "notbuilt: kit depends on json, path, which does not compile")
+            #expect(
+                tally.summary(.part(["Kit", "Low"]), package: "kit", revision: nil)
+                    == "part: 0 calls counted, 0 over, 0 public declarations not counted without a recorded reason; 2 targets are left"
+            )
         }
 
         @Test

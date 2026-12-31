@@ -230,6 +230,19 @@
             )
         }
 
+        @Test(arguments: [
+            ("static var a: String { \"time\" }", false), ("static var a: Self { \"yes\" }", false), ("static let a: Self = .extension(\"pptx\")", false),
+            ("static var a: Set<C> { [.flow, .phrasing] }", true), ("static let a: C = .init(model: .categories([.phrasing]))", true),
+            ("static var a: String { b + \"c\" }", true),
+        ])
+        func `a declaration that is only a literal owes no example, a table does`(member: Swift.String, owes: Swift.Bool) {
+            let symbols = [Self.symbol("s:3Kit1AV1a", "type.property", "A.a", line: 2)]
+            let relationships = [Self.of("s:3Kit1AV1a", "s:3Kit1AV"), Self.conforms("s:3Kit1AV", "s:5Other1PP", "Other.P")]
+            let records = [Self.file: [Self.use("s:3Kit1AV1a", line: 2, roles: .definition, relations: [Self.overrides("s:5Other1PP1a")])]]
+            let report = Self.report([Self.file: "extension A {\n    \(member)\n}"], symbols, relationships, records: records)
+            #expect(Self.said(report) == (owes ? ["A.a | example | "] : []))
+        }
+
         @Test func `two declarations of one name are told apart by their requirements`() {
             let symbols = [
                 Self.symbol("s:3Kit1AV1f1", "method", "A.f()", line: 1, requirements: ["B: Hashable", "C: Equatable"]),

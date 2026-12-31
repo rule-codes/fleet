@@ -102,7 +102,6 @@
               # false-positive rationale (nested `@Suite struct Test` / `@Test`-attribute
               # autocorrect corruption). Left here as a struck-through breadcrumb so a
               # future cohort re-audit doesn't silently re-add it without re-litigating.
-              - direct_return
               - redundant_self
               - vertical_whitespace_between_cases
               # Tier A.5 cohort (2026-05-05): additional pure-consistency opt-ins.

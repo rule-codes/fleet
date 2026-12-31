@@ -1,0 +1,68 @@
+#if Command
+    import Fleet
+    import Fleet_Counted
+
+    extension Fleet.Application.Allocations {
+        func parted(
+            _ countings: inout [Counting],
+            source: inout Source,
+            scratch: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> (parts: [Part], settled: Settled) {
+            let chosen = try chosen(among: countings)
+            if let failed = try await prepared(&countings, source: &source, scratch: scratch) { return ([], failed) }
+            let revision = try await Self.revision(of: source, scratch: scratch)
+            let folder = "\(build)/\(Self.kept)"
+            let isKept = revision != nil && revision?.uncommitted != true
+            if !isKept { Self.step("no part is kept or taken from an earlier run: this checkout has uncommitted changes, or its commit cannot be read") }
+            var keys: [Swift.String] = []
+            var done: [Swift.Int: Part] = [:]
+            for index in countings.indices {
+                let key = "\(revision?.commit ?? "") \(try await key([countings[index]], source: source))"
+                keys.append(key)
+                guard countings[index].live else {
+                    done[index] = Part(countings[index])
+                    continue
+                }
+                guard isKept, let text = Fleet.CI.Command.text(atPath: Self.file(of: countings[index], in: folder)) else { continue }
+                done[index] = Part(kept: text, as: key, of: countings[index])
+            }
+            var waiting = chosen.filter { done[$0] == nil }
+            Self.step("\(done.count) of \(countings.count) targets need no count or were counted at this commit; \(waiting.count) to count now")
+            let size = parts > 0 ? Swift.Int(parts) : Swift.max(waiting.count, 1)
+            while !waiting.isEmpty {
+                let now = Swift.Set(waiting.prefix(size))
+                waiting.removeFirst(now.count)
+                var part = countings.enumerated().map { now.contains($0.offset) ? $0.element : $0.element.waiting }
+                let settled = try await settle(&part, source: source, scratch: scratch, keepsPins: true)
+                if settled.isRun { try await Self.execute(&part, scratch: scratch, limit: limit) }
+                for index in now where settled.isRun { done[index] = Part(part[index]) }
+                guard case .ran = settled else { return (done.sorted { $0.key < $1.key }.map(\.value), settled) }
+                guard isKept else { continue }
+                try Self.create(folder)
+                for index in now {
+                    guard let part = done[index] else { continue }
+                    try Fleet.Application.Compose.write(part.kept(as: keys[index]) + "\n", at: Self.file(of: countings[index], in: folder))
+                }
+            }
+            let missing = countings.indices.filter { done[$0] == nil }.map { countings[$0].library.target }
+            return (done.sorted { $0.key < $1.key }.map(\.value), missing.isEmpty ? .ran : .part(missing))
+        }
+
+        static let kept = "parts"
+
+        var isParted: Swift.Bool { parts > 0 || !targets.isEmpty }
+
+        func chosen(among countings: [Counting]) throws(Fleet::Fleet.Error) -> [Swift.Int] {
+            let names = targets.split(separator: ",").map { Swift.String($0.drop(while: \.isWhitespace)) }
+            guard !names.isEmpty else { return Swift.Array(countings.indices) }
+            let known = Swift.Set(countings.map(\.library.target))
+            let unknown = names.filter { !known.contains($0) }
+            guard unknown.isEmpty else {
+                throw .configuration("--targets names no counted target: \(unknown.joined(separator: ", ")); the counted targets are \(known.sorted().joined(separator: ", "))")
+            }
+            return countings.indices.filter { names.contains(countings[$0].library.target) }
+        }
+
+        static func file(of counting: Counting, in folder: Swift.String) -> Swift.String { "\(folder)/\(counting.library.target).json" }
+    }
+#endif

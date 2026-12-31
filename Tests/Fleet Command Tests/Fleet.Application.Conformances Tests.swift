@@ -118,7 +118,8 @@
                 ) throws -> Fleet.Application.Stage {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("swift", Self.swift)
-                    try stage.write(#"let package = Package(name: "kit", products: [\#(products)], targets: [.target(name: "Kit")])"#, to: "kit/Package.swift")
+                    let declared = traits.isEmpty ? "" : "traits: [\(traits.map { ".trait(name: \"\($0)\")" }.joined(separator: ", "))], "
+                    try stage.write(#"let package = Package(name: "kit", products: [\#(products)], \#(declared)targets: [.target(name: "Kit")])"#, to: "kit/Package.swift")
                     try stage.write(source, to: "kit/Sources/Kit/Kit.swift")
                     try stage.write(#"{"traits": [\#(traits.map { "{\"name\": \"\($0)\"}" }.joined(separator: ", "))]}"#, to: "answers/dump")
                     try stage.write("0", to: "answers/evaluated")
@@ -253,7 +254,7 @@
                     let empty = try Self.stage("public enum Space {}\n")
                     #expect(try await Self.run(empty, exit: 0).out == "empty: kit has no public struct or enum with a value\n")
                     #expect(try await Self.run(empty, "--json", exit: 0).out == "{\"package\":\"kit\",\"state\":\"empty\",\"types\":0}\n")
-                    #expect(try !empty.calls.contains { $0.hasPrefix("swift build ") })
+                    #expect(try empty.calls.isEmpty)
                 }
 
                 @Test(.hang)

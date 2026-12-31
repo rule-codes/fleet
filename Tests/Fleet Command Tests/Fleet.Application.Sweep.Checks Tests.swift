@@ -192,6 +192,28 @@
             }
 
             @Test(.timeLimit(.minutes(5)))
+            func `a slow repository leaves the others their share of the shard's time, and is counted again after them`() async throws {
+                let fleet = try await Repositories()
+                defer { fleet.remove() }
+                try await fleet.prepare("checks")
+                try fleet.write(#"{"shards": [["core", "leaf"]]}"#, at: "checks.json")
+                let started = Swift.ContinuousClock.now
+                var counted: [(name: Swift.String, end: Swift.ContinuousClock.Instant)] = []
+                try await Checks(work: fleet.work, rule: "rule", deadline: 18000).check { program, directory, end async throws(Fleet.Error) in
+                    guard program.first == "rule" else { return (0, "Swift version 6.4\n", "", false) }
+                    guard program[2] == "allocations" else { return (0, program[2] == "ci" ? "valid\n" : "", "", false) }
+                    counted.append((Swift.String((directory ?? "").split(separator: "/").last ?? ""), end))
+                    return counted.count == 1 ? (124, "", "", true) : (0, #"{"package":"core","state":"green","counted":2,"over":0}"#, "", false)
+                }
+                #expect(counted.map(\.name) == ["core", "leaf", "core"])
+                let half = started + .seconds(9060)
+                #expect(counted.map { $0.end < half } == [true, false, false])
+                let lines = try fleet.text("allocations-1.jsonl").split(separator: "\n").map { try JSON.parse(Swift.String($0)) }
+                #expect(lines.map { Swift.String($0["name"]) } == ["leaf", "core"])
+                #expect(lines.allSatisfy { Swift.String($0["state"]) == "green" })
+            }
+
+            @Test(.timeLimit(.minutes(5)))
             func `a validate that the shard's time stops is notrun`() async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }

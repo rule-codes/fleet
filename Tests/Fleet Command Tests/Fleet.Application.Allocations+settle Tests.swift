@@ -23,6 +23,7 @@
         static func text(_ settled: Settled) -> Swift.String {
             switch settled {
             case .ran: "ran"
+            case .part(let left): "part: \(left.joined(separator: ","))"
             case .stopped(let reason): "stopped: \(reason)"
             case .failed(let reasons): "failed: \(reasons.joined(separator: "|"))"
             case .notbuilt(let broken, let reasons): "notbuilt: \(broken.joined(separator: ",")): \(reasons.joined(separator: "|"))"

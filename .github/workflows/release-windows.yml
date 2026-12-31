@@ -64,4 +64,14 @@ jobs:
       - name: Publish it
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload build "$RUNNER_TEMP/out/rule-windows-x86_64.exe" --clobber
+        run: |
+          # GitHub now and then answers an upload with a server error (run 52859151479: HTTP 500), after --clobber
+          # may already have removed the old asset, so each upload is tried up to four times.
+          publish() {
+            for attempt in 1 2 3; do
+              gh release upload build "$@" --clobber && return 0
+              sleep $((attempt * 20))
+            done
+            gh release upload build "$@" --clobber
+          }
+          publish "$RUNNER_TEMP/out/rule-windows-x86_64.exe"

@@ -56,6 +56,27 @@
             )
         }
 
+        @Test(arguments: ["IETF.RFC.`6531`.Mailbox", "IETF::IETF.RFC.`6531`.Mailbox"])
+        func `a call that takes an e-mail address, or a list of them, is given one that parses`(type: Swift.String) {
+            let plan = Self.plan(
+                """
+                public enum IETF { public enum RFC { public enum `6531` {
+                    public struct Mailbox {
+                        public init(_ text: some StringProtocol) throws {}
+                        public init(utf8 bytes: [UInt8]) throws {}
+                    }
+                } } }
+                public enum Path {
+                    public static func create(from: \(type), to: [\(type)]) {}
+                }
+                """
+            )
+            #expect(plan.calls.contains { $0.declaration == "Path.create(from:to:)" })
+            let addresses = plan.values.map(\.expression).filter { $0.contains("Mailbox(") }
+            #expect(!addresses.isEmpty)
+            #expect(addresses.allSatisfy { $0 == "try! \(type)(\"a@example.com\")" })
+        }
+
         @Test
         func `an interface is answered with an empty object before the factory the package has for it`() {
             let source = """

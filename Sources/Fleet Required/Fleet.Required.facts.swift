@@ -65,6 +65,7 @@
             _ body: Fleet.Required.Fact.Body,
             settable: Swift.Bool = false,
             failable: Swift.Bool = false,
+            literal: Swift.Bool = false,
             construction: Fleet.Required.Construction? = nil,
             delegation: Fleet.Required.Delegation? = nil,
             handed: [Swift.String]? = nil
@@ -76,6 +77,7 @@
                     body: body,
                     isSettable: settable,
                     isFailable: failable,
+                    isLiteral: literal,
                     construction: construction,
                     delegation: delegation,
                     handed: handed
@@ -112,6 +114,7 @@
             add(
                 node.name,
                 node.body.map { $0.statements.isEmpty ? .stored : .written } ?? .absent,
+                literal: node.body.flatMap { Self.only($0.statements) }.map(Self.isLiteral) ?? false,
                 construction: construction,
                 delegation: delegation
             )
@@ -156,7 +159,8 @@
                 let getter = accessors.settable ? nil : Self.getter(binding.accessorBlock)
                 let construction = getter.flatMap { Self.construction($0, returning: binding.typeAnnotation?.type, taking: []) }
                 let value = binding.accessorBlock == nil ? binding.initializer.map { Self.bare($0.value) } : getter.flatMap(Self.only)
-                add(pattern.identifier, body, settable: accessors.settable, construction: construction, handed: value.flatMap(Self.handed))
+                let literal = value.map(Self.isLiteral) ?? false
+                add(pattern.identifier, body, settable: accessors.settable, literal: literal, construction: construction, handed: value.flatMap(Self.handed))
             }
             return .skipChildren
         }
@@ -340,6 +344,25 @@
         static func isBare(_ expression: ExprSyntax) -> Swift.Bool {
             guard let call = expression.as(FunctionCallExprSyntax.self) else { return false }
             return call.arguments.isEmpty && call.trailingClosure == nil && isConstant(expression)
+        }
+
+        static func isLiteral(_ expression: ExprSyntax) -> Swift.Bool {
+            if isScalar(expression) { return true }
+            guard let call = expression.as(FunctionCallExprSyntax.self), call.trailingClosure == nil, call.arguments.count == 1,
+                let argument = call.arguments.first, isScalar(argument.expression)
+            else { return false }
+            guard let member = call.calledExpression.as(MemberAccessExprSyntax.self) else { return isType(call.calledExpression) }
+            return member.base == nil || member.declName.baseName.text == "init" || isType(call.calledExpression)
+        }
+
+        static func isScalar(_ expression: ExprSyntax) -> Swift.Bool {
+            if let node = expression.as(PrefixOperatorExprSyntax.self) { return isScalar(node.expression) }
+            switch expression.as(ExprSyntaxEnum.self) {
+            case .integerLiteralExpr, .floatLiteralExpr, .booleanLiteralExpr, .nilLiteralExpr, .stringLiteralExpr, .simpleStringLiteralExpr:
+                return isConstant(expression)
+
+            default: return false
+            }
         }
 
         static func isConstant(_ expression: ExprSyntax) -> Swift.Bool {

@@ -74,15 +74,34 @@
 
         package func qualified(among keys: Swift.Set<Swift.String>) -> Swift.Set<Swift.String> {
             var found: Swift.Set<Swift.String> = []
-            for written in message.split(whereSeparator: { !($0.isLetter || $0.isNumber || "_.:`".contains($0)) }) {
-                var trimmed = written
+            for (written, isGeneric) in Self.names(in: message) {
+                var trimmed = Swift.Substring(written)
                 while let last = trimmed.last, last == "." || last == ":" { trimmed = trimmed.dropLast() }
-                guard trimmed.contains(".") || trimmed.contains("::") else { continue }
+                guard isGeneric || trimmed.contains(".") || trimmed.contains("::") else { continue }
                 let parts = Fleet.Conformance.key(Swift.String(trimmed)).split(separator: ".")
                 let tails = sequence(first: Swift.ArraySlice(parts)) { $0.count > 1 ? $0.dropFirst() : nil }.lazy.map { $0.joined(separator: ".") }
                 if let key = tails.first(where: keys.contains) { found.insert(key) }
             }
             return found
+        }
+
+        static func names(in text: Swift.String) -> [(written: Swift.String, isGeneric: Swift.Bool)] {
+            var names: [(written: Swift.String, isGeneric: Swift.Bool)] = []
+            var outer: [Swift.String] = []
+            var name = (written: "", isGeneric: false)
+            for character in text.split(separator: "->").joined(separator: " ") {
+                if character.isLetter || character.isNumber || "_.:`".contains(character) {
+                    name.written.append(character)
+                } else if character == "<" {
+                    outer.append(name.written)
+                    name = ("", false)
+                } else {
+                    names.append(name)
+                    name = ("", false)
+                    if character == ">", let generic = outer.popLast() { name = (generic, true) }
+                }
+            }
+            return names + [name] + outer.map { ($0, true) }
         }
 
         package var sendableSubject: Swift.String? {

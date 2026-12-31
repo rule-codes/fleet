@@ -30,6 +30,25 @@
             #expect(!Self.compiles("!SWIFT_PACKAGE", on: known))
         }
 
+        @Test func `code under a flag nobody sets is not broken, code under a trait is, and code under DEBUG stays unbroken`() {
+            let manifest = #"traits: [.trait(name: "Finite")]"#
+            let text = """
+                func a() {
+                    #if SHADER
+                        b()
+                    #endif
+                    #if Finite
+                        c()
+                    #endif
+                    #if DEBUG
+                        d()
+                    #endif
+                }
+                """
+            let breaks = Fleet.Break.Source(text, file: "Side.swift", platform: .init(manifest: manifest)).breaks
+            #expect(breaks.filter { $0.kind != .body }.map(\.change) == ["`c()` deleted"])
+        }
+
         @Test(arguments: [
             ("func a() { b() }", true), ("let a = { 1 }", true), ("var a: Int { 1 }", true), ("var a: Int { get { 1 } }", true),
             ("#if os(Linux)\nfunc a() {}\n#endif", true), ("#if os(macOS)\nlet a = 1\n#else\nfunc a() {}\n#endif", true),

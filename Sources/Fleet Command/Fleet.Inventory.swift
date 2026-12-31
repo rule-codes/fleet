@@ -8,16 +8,26 @@
             "A local copy of rule.codes' inventory (default: fetched from \(Fleet.Inventory.location), each library "
             + "under the class census computed at \(Fleet.Inventory.catalogue))."
 
-        static let attempts: Swift.Int = 4
+        static let attempts: Swift.Int = waits.count + 1
 
-        static func obtain(_ path: Swift.String) async throws(Fleet.Error) -> Self {
-            try Self(Swift.Array(try await text(path).utf8))
+        static let waits: [Swift.UInt8] = [5, 10, 15]
+
+        static func obtain(
+            _ path: Swift.String,
+            waits: [Swift.UInt8] = Self.waits,
+            clock: some Swift.Clock<Swift.Duration> = Swift.ContinuousClock()
+        ) async throws(Fleet.Error) -> Self {
+            try Self(Swift.Array(try await text(path, waits: waits, clock: clock).utf8))
         }
 
-        static func text(_ path: Swift.String) async throws(Fleet.Error) -> Swift.String {
-            let placement = try await text(path, from: location, as: "rule.codes' inventory", option: "--inventory")
+        static func text(
+            _ path: Swift.String,
+            waits: [Swift.UInt8] = Self.waits,
+            clock: some Swift.Clock<Swift.Duration> = Swift.ContinuousClock()
+        ) async throws(Fleet.Error) -> Swift.String {
+            let placement = try await text(path, from: location, as: "rule.codes' inventory", option: "--inventory", waits: waits, clock: clock)
             guard path.isEmpty else { return placement }
-            let classes = try await text("", from: catalogue, as: "census's catalogue of classes", option: "--inventory")
+            let classes = try await text("", from: catalogue, as: "census's catalogue of classes", option: "--inventory", waits: waits, clock: clock)
             return try computed(Swift.Array(placement.utf8), by: Swift.Array(classes.utf8))
         }
 
@@ -25,14 +35,16 @@
             _ path: Swift.String,
             from location: Swift.String,
             as subject: Swift.String,
-            option: Swift.String
+            option: Swift.String,
+            waits: [Swift.UInt8] = Self.waits,
+            clock: some Swift.Clock<Swift.Duration> = Swift.ContinuousClock()
         ) async throws(Fleet.Error) -> Swift.String {
             guard path.isEmpty else {
                 return try await Fleet.Application.Compose.blocking { () throws(Fleet.Error) in
                     try Fleet.Composition.text(at: try Fleet.Application.Compose.path(path))
                 }
             }
-            return try await Self.retrying(subject, from: location, option: option) { () async throws(Fleet.Error) in
+            return try await Self.retrying(subject, from: location, option: option, waits: waits, clock: clock) { () async throws(Fleet.Error) in
                 try await Fleet.Application.Compose.blocking { () throws(Fleet.Error) in try Self.attempt(location) }
             }
         }
@@ -79,7 +91,7 @@
             _ subject: Swift.String,
             from location: Swift.String,
             option: Swift.String,
-            waits: [Swift.UInt8] = [5, 10, 15],
+            waits: [Swift.UInt8] = Self.waits,
             clock: some Swift.Clock<Swift.Duration> = Swift.ContinuousClock(),
             _ attempt: () async throws(Fleet.Error) -> (text: Swift.String?, said: Swift.String, again: Swift.Bool)
         ) async throws(Fleet.Error) -> Swift.String {

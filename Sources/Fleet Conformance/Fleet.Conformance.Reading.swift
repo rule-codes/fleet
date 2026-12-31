@@ -21,6 +21,7 @@
             package var importsSyntax: Swift.Bool = false
             package var protocols: Swift.Set<Swift.String> = []
             package var borrowed: [Swift.String: [Swift.String]?] = [:]
+            package var reached: Swift.Set<Swift.String> = []
             package var conformers: [Fleet.Conformance.Conformer] = []
             package var modules: [Path::Path: Swift.Set<Swift.String>] = [:]
         }
@@ -49,6 +50,37 @@
             conformers = found.sorted {
                 let counts = ($0.protocols.intersection(asked).count, $1.protocols.intersection(asked).count)
                 return counts.0 == counts.1 ? $0.type < $1.type : counts.0 > counts.1
+            }
+        }
+    }
+
+    extension Fleet.Conformance.Reading {
+        static func qualified(_ required: Swift.String, within key: Swift.String, among known: Swift.Set<Swift.String>) -> Swift.String {
+            let scope = Fleet.Conformance.parts(key)
+            return required.split(separator: "&").map { term in
+                let name = term.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                let found = (1...Swift.max(scope.count, 1)).reversed().lazy
+                    .map { (scope.prefix($0) + [name]).joined(separator: ".") }
+                    .first { known.contains($0) }
+                return found ?? name
+            }.joined(separator: " & ")
+        }
+
+        package func unshaped(_ subject: Fleet.Conformance.Subject) -> [Swift.String] {
+            Fleet.Conformance.path(subject.name).map(\.key).filter {
+                shapes[$0] == nil && borrowed[$0] == nil && Fleet.Conformance.standard[$0] == nil
+            }
+        }
+
+        package mutating func borrow(_ keys: Swift.Set<Swift.String>, beneath sources: [Self]) {
+            let known = sources.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion($1.protocols.union($1.shapes.keys)) }
+            for key in keys {
+                let found = sources.filter { $0.shapes[key] != nil }
+                guard let first = found.first, let shape = first.shapes[key], found.allSatisfy({ $0.shapes[key] == shape }) else { continue }
+                borrowed.updateValue(shape, forKey: key)
+                requirements[key] = first.requirements[key]?.map { Self.qualified($0, within: key, among: known) }
+                constraints[key] = first.constraints[key]
+                reached.insert(key)
             }
         }
     }
@@ -109,18 +141,20 @@
         ) -> Fleet.Conformance.Question? {
             var parameters: [Swift.String] = []
             var constraints: [Swift.String] = []
+            let isBeneath = Fleet.Conformance.path(question.subject.name).contains { reached.contains($0.key) }
             let type = written(question.subject, module: module) { key, shape in
                 for (index, name) in shape.enumerated() {
                     let required = requirements[key].map { $0.dropFirst(index).prefix(1).joined() } ?? ""
-                    let met = required.split(separator: "&").map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+                    let met = Fleet.Conformance.unsuppressed(required)
                     let own = Swift.Set(met.map(Fleet.Conformance.key)).intersection(protocols)
-                    guard own.isEmpty || !conformers.contains(where: { own.isSubset(of: $0.protocols) }) else { return nil }
+                    guard own.isEmpty || isBeneath || !conformers.contains(where: { own.isSubset(of: $0.protocols) }) else { return nil }
                     parameters.append("\(name): " + (met.filter { !$0.isEmpty } + ["Swift.Sendable", "Swift.Hashable"]).joined(separator: " & "))
                 }
                 constraints += self.constraints[key] ?? []
                 return shape
             }
             guard let type, !parameters.isEmpty else { return nil }
+            constraints = (constraints + question.subject.extended).compactMap(Fleet.Conformance.unsuppressing)
             return .init(
                 subject: question.subject,
                 conformance: question.conformance,
@@ -206,6 +240,17 @@
             "MutableCollection": "Swift.Array<Swift.Int>", "RangeReplaceableCollection": "Swift.Array<Swift.Int>",
             "Clock": "Swift.ContinuousClock", "InstantProtocol": "Swift.ContinuousClock.Instant",
         ]
+
+        static func unsuppressed(_ required: Swift.String) -> [Swift.String] {
+            required.split(separator: "&").map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+                .filter { !$0.isEmpty && !$0.hasPrefix("~") }
+        }
+
+        static func unsuppressing(_ constraint: Swift.String) -> Swift.String? {
+            guard !constraint.contains("=="), let colon = constraint.firstRange(of: ": ") else { return constraint }
+            let required = unsuppressed(Swift.String(constraint[colon.upperBound...]))
+            return required.isEmpty ? nil : "\(constraint[..<colon.lowerBound]): \(required.joined(separator: " & "))"
+        }
 
         static func parts(_ name: Swift.String) -> [Swift.String] {
             var parts: [Swift.String] = []

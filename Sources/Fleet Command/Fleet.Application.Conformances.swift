@@ -198,9 +198,16 @@
             var outside = targets.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion($1.reading.outside) }
             answers = try await Self.ask(questions, dependency: root, products: products, modules: modules, outside: outside, probe: "\(scratch)/probe", scratch: shared)
 
+            var unshaped: Swift.Set<Swift.String> = []
+            for question in questions {
+                if case .unknown = answers[question] { unshaped.formUnion(owners[question]?.reading.unshaped(question.subject) ?? []) }
+            }
+            let beneath = try Self.readings(declaring: unshaped, under: "\(shared)/checkouts")
             let generic = questions.compactMap { question -> (Fleet::Fleet.Conformance.Question, Fleet::Fleet.Conformance.Question)? in
-                guard case .unknown = answers[question], let owner = owners[question],
-                    let again = owner.reading.generic(question, module: owner.module)
+                guard case .unknown = answers[question], let owner = owners[question] else { return nil }
+                var reading = owner.reading
+                reading.borrow(Swift.Set(reading.unshaped(question.subject)), beneath: beneath)
+                guard let again = reading.generic(question, module: owner.module)
                 else { return nil }
                 return (question, again)
             }
@@ -512,6 +519,21 @@
                 throw .process(Self.unbuilt(failure, at: dependency))
             }
             return result.answers
+        }
+
+        static func readings(
+            declaring keys: Swift.Set<Swift.String>,
+            under checkouts: Swift.String
+        ) throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Conformance.Reading] {
+            guard !keys.isEmpty, File(try Fleet.Application.Compose.path(checkouts)).stat.isDirectory else { return [] }
+            let names = Swift.Set(keys.compactMap { $0.split(separator: ".").last.map(Swift.String.init) })
+            var readings: [Fleet::Fleet.Conformance.Reading] = []
+            for file in try Fleet.Application.Allocations.swiftFiles(under: checkouts) where file.contains("/Sources/") {
+                let path = try Fleet.Application.Compose.path(file)
+                let text = try Fleet.Application.Rename.text(at: path)
+                if names.contains(where: text.contains) { readings.append(Fleet::Fleet.Conformance.Reading(text, file: path)) }
+            }
+            return readings
         }
 
         static func pin(_ copy: Swift.String, by versions: Swift.String) throws(Fleet::Fleet.Error) {

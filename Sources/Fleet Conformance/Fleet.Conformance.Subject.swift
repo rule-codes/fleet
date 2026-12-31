@@ -26,6 +26,8 @@
             package let holdsWeakly: Swift.Bool
             @Default(false)
             package let deinitializes: Swift.Bool
+            @Default([])
+            package let extended: [Swift.String]
             package var declared: Swift.Set<Swift.String> = []
             package var sendableWritten: Swift.Bool = false
             package var written: [Swift.String] = []

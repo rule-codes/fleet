@@ -42,7 +42,9 @@
             fetch: @escaping @Sendable (Swift.String) async throws(Fleet::Fleet.Error) -> Swift.String
         ) async throws(Fleet::Fleet.Error) -> Self {
             let root = try Fleet.Application.Compose.canonical(given)
-            let added = try added(at: root, git: git).filter { $0.declaration.words.count >= Fleet::Fleet.Compare.Candidates.words }
+            let added = try added(at: root, git: git).filter { _, declaration in
+                declaration.words.count >= Fleet::Fleet.Compare.Candidates.words && declaration.length >= Fleet::Fleet.Compare.Declaration.lines
+            }
             guard !added.isEmpty else { return Self() }
             guard let resolved = text(of: "Package.resolved", in: root) else {
                 throw .unmeasured("there is no Package.resolved, so the packages this one takes are not known; resolve it")
@@ -164,7 +166,7 @@
             let written = comparison.files.filter { $0.hasPrefix("Sources/") && !$0.contains("/Generated/") }
             for path in written.compactMap(Git.Path.init(rawValue:)) {
                 for declaration in [text(of: "\(path)", in: root)].compactMap(\.self).flatMap({ Fleet::Fleet.Compare.Source($0).declarations })
-                where declaration.length >= Fleet::Fleet.Compare.Declaration.body && !held.contains(declaration.key) {
+                where (declaration.length >= Fleet::Fleet.Compare.Declaration.lines || declaration.body.isWhole) && !held.contains(declaration.key) {
                     added.append((path, declaration))
                 }
             }
@@ -242,7 +244,7 @@
             return nil
         }
 
-        private static func text(of file: Swift.String, in root: File.Path) -> Swift.String? {
+        static func text(of file: Swift.String, in root: File.Path) -> Swift.String? {
             do {
                 let bytes = try File(root / (try File.Path(file))).read.bytes()
                 return Swift.String(decoding: bytes.map(\.bitPattern), as: Swift.UTF8.self)

@@ -175,7 +175,7 @@
                 let found = [("B", "b"), ("A", "b"), ("A", "b"), ("C", "a")].map { Self.candidate("\($0).reversedLabels()", "func f()", in: $1) }
                 #expect(Fleet.Compare.Candidates(declaration: declaration, found: found).ordered.map(\.name) == ["C.reversedLabels()", "A.reversedLabels()", "B.reversedLabels()"])
                 #expect(Fleet.Compare.Candidates.push == 10)
-                #expect(Declaration.body == 3)
+                #expect(Declaration.lines == 3)
             }
 
             @Test func `a declaration is known by its owner, name, labels and types, and written as it is called`() {

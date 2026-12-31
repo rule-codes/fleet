@@ -20,14 +20,27 @@
             package let length: Swift.Int
             @Default(References())
             package let references: References
+            @Default(Body())
+            package let body: Body
+            @Default(false)
+            package let isPublic: Swift.Bool
+            @Default(false)
+            package let isShared: Swift.Bool
         }
     }
 
     extension Fleet.Compare.Declaration {
-        package static var body: Swift.Int { 3 }
+        package static var lines: Swift.Int { 3 }
 
         package var key: Swift.String {
             (owner + [name]).joined(separator: ".") + "(" + labels.joined(separator: ":") + ")" + types.joined(separator: ",")
+        }
+
+        package func repeats(_ other: Fleet.Compare.Declaration) -> Swift.Bool {
+            body.isWhole && other.isPublic && kind == other.kind && name == other.name && labels == other.labels
+                && types == other.types && result == other.result && body.signature == other.body.signature
+                && body.words == other.body.words && !body.excludes(other.body)
+                && (isShared || kind == .initializer || owner.isEmpty || owner.last == other.owner.last)
         }
 
         package var signature: Swift.String {

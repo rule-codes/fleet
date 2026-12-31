@@ -107,13 +107,18 @@
                     byte for byte the upstream's at that baseline. There --fix takes no file of the upstream away and neither \
                     removes nor changes a public declaration of the upstream; a repair that would is not applied, and a line \
                     names it. \
-                    For each function, initializer and computed property with a body of \(Fleet::Fleet.Compare.Declaration.body) lines \
+                    For each function, initializer and computed property with a body of \(Fleet::Fleet.Compare.Declaration.lines) lines \
                     or more that the working tree adds under Sources against where the branch left origin/main, the \
                     packages this package takes are asked, through census's public reading of declarations, for the words \
                     of its name; a name of one word is not asked about. A note "compare with" names at most \(Fleet::Fleet.Compare.Candidates.each) candidates of a \
                     declaration and \(Fleet::Fleet.Compare.Candidates.push) of a push and asks whether one call to one would \
                     leave nothing of the body. It is no finding and changes no exit status. When census does not answer, \
                     or holds an older interface of a package than the one taken, a line says so. \
+                    With --changed, a function, initializer or computed property that the change adds under Sources, \
+                    with a body of \(Fleet::Fleet.Compare.Declaration.Body.floor) tokens or more, is an error when a fleet \
+                    package this one takes declares a public one with the same name, signature and body, names bound \
+                    inside set aside. It is no error when a protocol of the type asks for the member, when the two are \
+                    compiled for different platforms, or when they are instance members of types of different names. \
                     With --changed, the hand-written allocation counts under Tests/Allocations are compiled when the change \
                     touches them or a target they use, against the build that `swift build` left in .build. An error that \
                     origin/main does not have is an error; one it has too is a note, and so is a build that is missing or \
@@ -305,8 +310,9 @@
             let lower = await Lower.measure(at: root, git: git, fetch: Lower.read)
             let counted = changed ? await Counted.measure(at: root, git: git) : Counted()
             let conformed = changed ? await Conformed.measure(at: root, git: git, asking: steps.conformances) : Conformed()
-            lines += ratchet.notes + lower.said + counted.notes + conformed.notes
-            let faults = messages + counted.failing + conformed.failing
+            let copies = changed ? Lower.copies(at: root, git: git) : Lower.Copies()
+            lines += ratchet.notes + lower.said + copies.said + counted.notes + conformed.notes
+            let faults = messages + copies.failing + counted.failing + conformed.failing
             let code = Self.code(
                 Fleet::Fleet.CI.Command.Source.Policy.strict.code(
                     status: status,

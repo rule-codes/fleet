@@ -1493,6 +1493,43 @@
             #expect(Self.value("Op", source) == "Holder.one")
         }
 
+        @Test(arguments: ["[Node]", "[String: Node]", "[[String: Node]]", "Array<Node>"])
+        func `a type that holds a collection of itself is made with an empty one`(held: Swift.String) {
+            let source = """
+                public struct Node {
+                    public init(children: \(held)) {}
+                    public func visit() {}
+                }
+                public struct Root {
+                    public init(node: Node) {}
+                    public func walk() {}
+                }
+                public enum Kit {
+                    public static func grow(_ nodes: \(held)) {}
+                }
+                """
+            let plan = Self.plan(source)
+            #expect(plan.refusals.isEmpty)
+            #expect(
+                Swift.Set(plan.calls.map(\.declaration)) == ["Node.init(children:)", "Node.visit()", "Root.init(node:)", "Root.walk()", "Kit.grow(_:)"]
+            )
+            #expect(plan.values.contains { $0.expression == (held == "[String: Node]" || held == "[[String: Node]]" ? "[:]" : "[]") })
+        }
+
+        @Test
+        func `an empty collection made while building a type is not given to a call that can have an element`() {
+            let source = "public struct Node { public init(children: [Node]) {} }\npublic enum Kit { public static func grow(_ nodes: [Node]) {} }"
+            #expect(
+                Self.told(source).filter { $0.hasPrefix("Kit.") } == ["Kit.grow(_:) makes no allocation => Kit.grow(‹[‹Node(children: ‹[]›)›]›)"]
+            )
+        }
+
+        @Test
+        func `a constructor that needs no value of its own type is taken before one that does`() {
+            let source = "public indirect enum Tree { case branch([Tree]); case leaf(Int); public func run() {} }"
+            #expect(Self.value("Tree", source) == "Tree.leaf(‹1›)")
+        }
+
         @Test
         func `a type is a literal's through a protocol of its own`() {
             #expect(Self.value("Path", "public protocol Named: ExpressibleByStringLiteral {}\npublic struct Path: Named { public func run() {} }") == "\"a\"")

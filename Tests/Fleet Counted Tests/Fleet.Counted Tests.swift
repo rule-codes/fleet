@@ -2646,6 +2646,22 @@
         @Test func `two types whose throwing initializers each take the other have no value, and the plan ends`() {
             let source = """
                 public struct Tree {
+                    public init(leaf: Leaf) throws(Failure) {}
+                    public func count() -> Int { 0 }
+                }
+                public struct Leaf {
+                    public init(tree: Tree) throws(Failure) {}
+                }
+                public struct Failure: Error {}
+                """
+            let plan = Fleet.Counted.plan(Fleet.Counted.declarations(in: source), types: Fleet.Counted.types(in: source))
+            #expect(!plan.calls.contains { $0.declaration == "Tree.count()" }, "\(plan.values.map(\.expression))")
+            #expect(plan.refusals.first { $0.declaration == "Tree.count()" }?.reason == "no value of Tree to call it on")
+        }
+
+        @Test func `two types whose throwing initializers each take a list of the other are made with an empty one`() {
+            let source = """
+                public struct Tree {
                     public init(leaves: [Leaf]) throws(Failure) {}
                     public func count() -> Int { 0 }
                 }
@@ -2655,8 +2671,8 @@
                 public struct Failure: Error {}
                 """
             let plan = Fleet.Counted.plan(Fleet.Counted.declarations(in: source), types: Fleet.Counted.types(in: source))
-            #expect(!plan.calls.contains { $0.declaration == "Tree.count()" }, "\(plan.values.map(\.expression))")
-            #expect(plan.refusals.first { $0.declaration == "Tree.count()" }?.reason == "no value of Tree to call it on")
+            #expect(plan.calls.contains { $0.declaration == "Tree.count()" }, "\(plan.refusals.map(\.reason))")
+            #expect(plan.values.contains { $0.expression == "[]" })
         }
 
         @Test func `a type that a cycle leads back to is made by another of its initializers`() {

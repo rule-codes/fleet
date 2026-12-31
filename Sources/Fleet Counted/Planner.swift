@@ -1391,10 +1391,13 @@
                 let inside = Swift.String(written.dropFirst().dropLast())
                 let parts = Planner.split(inside, on: ":")
                 if parts.count == 1 {
-                    guard let element = value(of: parts[0], depth: depth.next) else { return nil }
+                    guard let element = value(of: parts[0], depth: depth.next) else { return emptied(written, of: parts, as: "[]") }
                     return made(normalized, type: "[\(typeOf(element))]", expression: "[Self.\(element)]", uses: [element])
                 }
-                guard parts.count == 2, let key = value(of: parts[0], depth: depth.next), let item = value(of: parts[1], depth: depth.next) else { return nil }
+                guard parts.count == 2 else { return nil }
+                guard let key = value(of: parts[0], depth: depth.next), let item = value(of: parts[1], depth: depth.next) else {
+                    return emptied(written, of: parts, as: "[:]")
+                }
                 return made(normalized, type: "[\(typeOf(key)): \(typeOf(item))]", expression: "[Self.\(key): Self.\(item)]", uses: [key, item])
             }
             if let (base, _) = Planner.generic(normalized), Fleet.Counted.Standard.generics[base] != nil, let (_, arguments) = Planner.generic(written) {
@@ -1404,6 +1407,23 @@
                 return aliased(written, to: target, depth: depth)
             }
             return answering(written) ?? own(written: written, depth: depth) ?? uploading(written)
+        }
+
+        mutating func emptied(_ written: Swift.String, of elements: [Swift.String], as expression: Swift.String) -> Swift.String? {
+            guard elements.contains(where: isBuilding) else { return nil }
+            let key = "empty \(Fleet.Counted.normalized(written))"
+            return made[key] ?? made(key, type: written, expression: expression, uses: [])
+        }
+
+        func isBuilding(_ type: Swift.String) -> Swift.Bool {
+            let normalized = Fleet.Counted.normalized(type.trimmed)
+            if building.contains(normalized) || boxing.contains(normalized) || boxing.contains("any \(normalized)") { return true }
+            if normalized.hasSuffix("?") { return isBuilding(Swift.String(normalized.dropLast())) }
+            if normalized.hasPrefix("["), normalized.hasSuffix("]") {
+                return Planner.split(Swift.String(normalized.dropFirst().dropLast()), on: ":").contains(where: isBuilding)
+            }
+            guard let (base, arguments) = Planner.generic(normalized), Fleet.Counted.Standard.generics[base] != nil else { return false }
+            return arguments.contains(where: isBuilding)
         }
 
         mutating func aliased(_ written: Swift.String, to target: Swift.String, depth: Level) -> Swift.String? {
@@ -1647,7 +1667,13 @@
             let normalized = Fleet.Counted.normalized(written)
             var names: [Swift.String] = []
             for argument in arguments.prefix(base == "Result" ? 1 : arguments.count) {
-                guard let name = value(of: argument, depth: depth.next) else { return nil }
+                guard let name = value(of: argument, depth: depth.next) else {
+                    switch base {
+                    case "Array", "ContiguousArray", "ArraySlice", "Set": return emptied(written, of: arguments, as: "[]")
+                    case "Dictionary", "KeyValuePairs": return emptied(written, of: arguments, as: "[:]")
+                    default: return nil
+                    }
+                }
                 names.append(name)
             }
             let members = names.map { "Self.\($0)" }
@@ -1701,7 +1727,10 @@
             let bare = Fleet.Counted.Plan.Value.bare(full)
             let isBareSpent = spent.contains(bare)
             let sorted = preferred.partitioned(first: types.shared.contains).partitioned(first: { !$0.isGated }).partitioned(first: { $0.condition == nil })
-            for declaration in sorted.partitioned(first: { !isBareSpent || !Planner.passed($0.parameters).isEmpty }) {
+            let ranked = sorted.partitioned { declaration in
+                !Planner.passed(declaration.parameters).contains { Planner.mentions(full, in: $0.parameter.type) }
+            }
+            for declaration in ranked.partitioned(first: { !isBareSpent || !Planner.passed($0.parameters).isEmpty }) {
                 let rewrite = rewriting(declaration, binding: binding)
                 guard let (list, uses, _) = self.arguments(for: declaration.parameters, rewrite: rewrite, depth: depth.next, avoiding: full) else { continue }
                 let joined = list.joined(separator: ", ")
@@ -2010,6 +2039,10 @@
                 return nil
             }
             return paths
+        }
+
+        static func mentions(_ full: Swift.String, in type: Swift.String) -> Swift.Bool {
+            paths(in: type).contains { full == $0 || full.hasSuffix(".\($0)") }
         }
 
         static func isBound(_ declaration: Fleet.Counted.Declaration) -> Swift.Bool {

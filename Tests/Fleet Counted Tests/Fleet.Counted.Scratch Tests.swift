@@ -1,4 +1,5 @@
 #if Command
+    import File_System
     import Package
     import Fleet
     import Fleet_Counted
@@ -19,6 +20,14 @@
                 ]
             )
             """
+
+        @Test
+        func `a file of the package's own tests is copied under a name of its own, and its errors keep their place`() throws {
+            #expect(Fleet.Counted.Scratch.own("Kit/Leaf.swift") == "Own/Kit/Own Kit Leaf.swift")
+            #expect(Fleet.Counted.Scratch.written("Kit/Leaf.swift") == "Written/Kit/Written Kit Leaf.swift")
+            let copied = Fleet.Counted.Scratch.own("let a = 1", from: File.Path(#"/w/a "b"\c.swift"#))
+            #expect(copied == #"#sourceLocation(file: "/w/a \"b\"\\c.swift", line: 1)"# + "\nlet a = 1")
+        }
 
         @Test
         func `a target is taken from the library that is not dynamic, though the dynamic one is listed first`() {

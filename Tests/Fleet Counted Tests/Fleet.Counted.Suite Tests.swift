@@ -28,6 +28,14 @@
         }
 
         @Test
+        func `the counted module is imported unless another file does that`() {
+            let plan = Fleet.Counted.plan([])
+            #expect(Fleet.Counted.Suite(module: "Kit", imports: ["Low"], plan: plan).text.contains("    import Kit\n"))
+            let apart = Fleet.Counted.Suite(module: "Kit", imports: ["Low"], plan: plan, isImported: false).text
+            #expect(!apart.contains("    import Kit\n") && apart.contains("    import Low\n"))
+        }
+
+        @Test
         func `what a thread keeps from earlier work is emptied before a call is counted`() throws {
             let suite = Self.call("Token()").joined(separator: "\n")
             #expect(suite.contains("for _ in 0..<\(Fleet.Counted.Suite.blocks) { DispatchQueue.global().async(group: started) {} }"))

@@ -23,7 +23,7 @@
                     .postfixOperator:
                     var untold = declaration
                     untold.isToldByResult = false
-                    let typed = declaration.parameters.map { "\($0.label ?? "_"): \($0.isInout ? "inout " : "")\($0.type)" }
+                    let typed = declaration.parameters.map { "\($0.label ?? "_"): \($0.isInout) \($0.type)" }
                     return ["\(declaration.kind)", untold.constrained, declaration.condition ?? ""] + typed
 
                 case .initializer, .staticProperty, .instanceProperty, .enumCase:

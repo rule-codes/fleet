@@ -12,6 +12,15 @@
         }
 
         @Test
+        func `declarations that differ by their result alone are told by it, one without a result as Void`() {
+            func signatures(_ source: Swift.String) -> [Swift.String] {
+                Fleet.Counted.distinguishing(results: Fleet.Counted.declarations(in: source)).map(\.signature)
+            }
+            #expect(signatures("public func f() {}\npublic func f() -> Int { 0 }") == ["f() -> Void", "f() -> Int"])
+            #expect(signatures("public func f(_ a: Int) {}\npublic func f(_ a: inout Int) -> Int { 0 }").allSatisfy { !$0.contains("->") })
+        }
+
+        @Test
         func `an extension written inside a type is not read, and what stands after it keeps its owner`() {
             let source = """
                 public struct Kit {

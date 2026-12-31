@@ -159,6 +159,31 @@
                     == [".define(\"A\", .when(platforms: [.linux, .macOS]))"]
             )
             #expect(Self.settings("") == [])
+            #expect(Self.settings(".define(), .enableUpcomingFeature(\"MemberImportVisibility\")") == [".define()"])
+        }
+
+        @Test
+        func `a test target is read with its folder, the settings of all targets, its own and the traits`() throws {
+            let manifest = Manifest(
+                """
+                let shared: [SwiftSetting] = [.define("SHARED")]
+                let package = Package(
+                    name: "kit",
+                    traits: ["Fast"],
+                    targets: [
+                        .target(name: "Kit Tests"), .testTarget(name: "Kit Tests", swiftSettings: shared + [.define("OWN"), .define("ALL")]),
+                        .testTarget(name: "Far Tests", path: "./Far/"), .testTarget(name: "No Tests", path: "/"),
+                    ]
+                )
+                for target in package.targets { target.swiftSettings = [.define("ALL")] }
+                """
+            )
+            let tests = try #require(manifest.tested("Kit Tests", through: .init(_unchecked: "Kit")))
+            #expect("\(tests.product)|\(tests.target)|\(tests.path)" == "Kit|Kit Tests|Tests/Kit Tests")
+            #expect(tests.settings == [".define(\"ALL\")", ".define(\"OWN\")", ".define(\"SHARED\")", ".define(\"Fast\")"])
+            #expect(manifest.tested("Far Tests", through: .init(_unchecked: "Kit")).map { "\($0.path)" } == "Far")
+            #expect(manifest.tested("No Tests", through: .init(_unchecked: "Kit")) == nil)
+            #expect(manifest.tested("Else Tests", through: .init(_unchecked: "Kit")) == nil)
         }
 
         @Test
@@ -195,6 +220,16 @@
             (condition: "isWanted || isLinux", libraries: ["Kit", "Extra", "Else"]),
             (condition: "isLinux", libraries: ["Kit", "Extra", "Else"]),
             (condition: "round", libraries: ["Kit", "Extra", "Else"]),
+            (condition: "nil == Context.environment[\"X\"]", libraries: ["Kit", "Extra"]),
+            (condition: "\"1\" != Context.environment[\"X\"]", libraries: ["Kit", "Extra"]),
+            (condition: "nil == given", libraries: ["Kit", "Extra"]),
+            (condition: "Context.environment[\"X\"] == other", libraries: ["Kit", "Extra", "Else"]),
+            (condition: "Context.environment[\"X\"] < \"1\"", libraries: ["Kit", "Extra", "Else"]),
+            (condition: "other == nil", libraries: ["Kit", "Extra", "Else"]),
+            (condition: "1 == 2", libraries: ["Kit", "Extra", "Else"]),
+            (condition: "let one = other", libraries: ["Kit", "Extra", "Else"]),
+            (condition: "#available(macOS 15, *)", libraries: ["Kit", "Extra", "Else"]),
+            (condition: "case .some = other", libraries: ["Kit", "Extra", "Else"]),
         ])
         func `a library is read where the manifest declares it with no environment variable set`(condition: Swift.String, libraries: [Swift.String]) {
             let manifest = Manifest(
@@ -202,6 +237,7 @@
                 let given = ProcessInfo.processInfo.environment["GIVEN"]
                 let isWanted: Bool = isSet("WANTED")
                 let round = round
+                let (one, two) = (1, 2)
                 let package = Package(name: "kit", products: [.library(name: "Kit", targets: ["Kit"])], targets: [.target(name: "Kit")])
                 if \(condition) {
                     package.products += [.library(name: "Extra", targets: ["Extra"])]

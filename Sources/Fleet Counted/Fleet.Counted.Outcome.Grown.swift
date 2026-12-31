@@ -27,9 +27,10 @@
         ) -> (small: Amounts, large: Amounts, product: (small: Amounts, large: Amounts)?)? {
             guard let joint = together.pair else { return nil }
             let single = alone.compactMap(\.pair)
-            guard inputs > 1, joint.large.isPastLinear(from: joint.small), single.count == inputs else { return (joint.small, joint.large, nil) }
+            guard inputs > 1, joint.large.isPastLinear(from: joint.small), single.count == inputs,
+                let most = single.max(by: { Self.growth(of: $0) < Self.growth(of: $1) })
+            else { return (joint.small, joint.large, nil) }
             if let past = single.first(where: { $0.large.isPastLinear(from: $0.small) }) { return (past.small, past.large, nil) }
-            guard let most = single.max(by: { Self.growth(of: $0) < Self.growth(of: $1) }) else { return nil }
             return (most.small, most.large, joint)
         }
 

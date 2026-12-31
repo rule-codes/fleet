@@ -1164,6 +1164,7 @@
             #expect(["$s5IndexSlQy_D", "$s5IndexSlQyd__D", "$s5IndexSlQzD", "$s5IndexSlQzmD"].allSatisfy(Reading.abstract))
             #expect(["$sSay5IndexSlQy_GD", "$sSiSg_D", "$s5QueryVD"].allSatisfy { !Reading.abstract($0) })
             #expect(["$s9Component8Geometry5ShapePQzD", "$s5Grain8Geometry5ShapePQy_D", "$s9Component8Geometry5ShapePQyd__D"].allSatisfy(Reading.abstract))
+            #expect(["AG", "AbG", "ABG", "SG", "S1G", "SiG", "3AGGG", "2GG"].map { Reading.bound($0[...]) } == [false, false, true, false, false, true, true, false])
             #expect(["$sSay9Component8Geometry5ShapePQzGD", "$s8Geometry5PointVySiGD", "$s8Geometry5PointVD"].allSatisfy { !Reading.abstract($0) })
         }
 

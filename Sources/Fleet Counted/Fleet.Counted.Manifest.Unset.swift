@@ -62,9 +62,10 @@
                 let values = sides.map { holds($0, within: depth) }
                 return name == "&&" ? Self.all(values) : Self.all(values.map { $0.map { !$0 } }).map { !$0 }
             }
-            guard let first = parts.first, let last = parts.last else { return nil }
-            if parts.count == 1 { return holds(first, within: depth) }
-            guard parts.count == 3, let compared = parts.dropFirst().first.flatMap(Self.operation), compared == "==" || compared == "!=" else { return nil }
+            if parts.count == 1 { return parts.first.flatMap { holds($0, within: depth) } }
+            guard parts.count == 3, let first = parts.first, let last = parts.last, let compared = parts.dropFirst().first.flatMap(Self.operation),
+                compared == "==" || compared == "!="
+            else { return nil }
             let absent = (isAbsent(first, within: depth), isAbsent(last, within: depth))
             guard absent.0 || absent.1 else { return nil }
             let other = absent.0 ? last : first

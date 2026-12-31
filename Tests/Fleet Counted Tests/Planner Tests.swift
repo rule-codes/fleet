@@ -1516,6 +1516,41 @@
             #expect(plan.values.contains { $0.expression == (held == "[String: Node]" || held == "[[String: Node]]" ? "[:]" : "[]") })
         }
 
+        @Test(arguments: [
+            ("[Node?]", "[]"), ("[[[[[[[[[[[[Node]]]]]]]]]]]]", "[]"), ("[Array<Array<Array<Array<Array<Array<Array<Array<Node>>>>>>>>]", "[]"),
+            ("Dictionary<String, Node>", "[:]"), ("KeyValuePairs<String, Node>", "[:]"), ("Set<Node>", "[]"),
+        ])
+        func `an empty collection stands for one of the type itself however it is nested`(held: Swift.String, empty: Swift.String) {
+            let source = "public struct Node: Hashable {\n public init(children: \(held)) {}\n public func visit() {}\n}"
+            let plan = Self.plan(source)
+            #expect(plan.calls.contains { $0.declaration == "Node.visit()" }, "\(plan.refusals)")
+            #expect(plan.values.contains { $0.expression == empty }, "\(plan.values.map(\.expression))")
+        }
+
+        @Test(arguments: ["[Box<Node>]", "Range<Node>", "(Int, Gone)", "() -> Gone"])
+        func `a type that holds itself in no collection, or one that cannot be made, has no value`(held: Swift.String) {
+            let source = "public struct Box<T> {}\npublic struct Node { public init(children: \(held)) {} }"
+            #expect(Self.told(source).allSatisfy { $0.hasPrefix("✗ ") }, "\(Self.told(source))")
+        }
+
+        @Test
+        func `an uploaded file is made with a name and one octet, from the modules that declare it`() {
+            let source = "public enum HTTP { public enum Body { public enum Multipart { public struct File {} } } }\npublic func f(_ a: HTTP.Body.Multipart.File) {}"
+            #expect(Self.told(source).contains(#"f(_:) makes no allocation => f(‹HTTP.Body.Multipart.File(name: "a", content: [Byte(bitPattern: 0x61)])›)"#), "\(Self.told(source))")
+            #expect(Swift.Set(Self.plan(source).imports).isSuperset(of: ["Byte", "HTTP", "HTTP_Router", "HTTP_Router_Multipart"]))
+        }
+
+        @Test
+        func `a type with a known text that no initializer takes is made from another, and one that takes it without a condition comes first`() {
+            let bytes = "public enum Email { public struct Address { public init(_ bytes: [UInt8]) throws {} } }\npublic func f(_ a: Email.Address) {}"
+            #expect(Self.told(bytes).contains("f(_:) makes no allocation => f(‹try! Email.Address(‹[1, 2, 3]›)›)"), "\(Self.told(bytes))")
+            var types = Fleet.Counted.Types.known(in: "public enum Email { public struct Address {} }", module: "Lower")
+            types.merge(.known(in: "#if os(Linux)\nextension Email.Address { public init(_ text: String) throws {} }\n#endif", module: "Gated"))
+            types.merge(.known(in: "extension Email.Address { public init(_ text: String) throws {} }", module: "Upper"))
+            let plan = Fleet.Counted.plan(Fleet.Counted.declarations(in: "public func f(_ a: Email.Address) {}"), types: types)
+            #expect(plan.imports.contains("Upper"), "\(plan.imports)")
+        }
+
         @Test
         func `an empty collection made while building a type is not given to a call that can have an element`() {
             let source = "public struct Node { public init(children: [Node]) {} }\npublic enum Kit { public static func grow(_ nodes: [Node]) {} }"

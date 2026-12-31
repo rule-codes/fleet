@@ -91,6 +91,10 @@
             let n = Fleet.Counted.Growth.size
             let large = try joined.map { try #require($0.sizes.last).uses.compactMap { names[$0] }.filter { $0.contains("count: \(4 * n))") }.count }
             #expect(large == [2, 1, 1])
+            func isLarge(_ growth: Int, _ use: Int) throws -> Bool {
+                names[try #require(joined[growth].sizes.last).uses[use]]?.contains("count: \(4 * n))") == true
+            }
+            #expect(try [isLarge(1, 0), isLarge(1, 1), isLarge(2, 0), isLarge(2, 1)] == [true, false, false, true])
             #expect(plan.growth.filter { $0.declaration == "Text.count(_:)" }.map(\.input) == [nil])
         }
 
@@ -109,6 +113,11 @@
             #expect(squared.product == nil)
             let unmeasured = try #require(Grown.judged(together: together, alone: [grown(1_000_000, 2_000_000)], of: 2))
             #expect(unmeasured.large.bytes == 4_000_000)
+            #expect(Grown.judged(together: together, alone: [grown(1_000_000, 2_000_000)], of: 1)?.product == nil)
+            #expect(Grown.judged(together: .init(), alone: [], of: 1) == nil)
+            for alone in [[grown(1_000_000, 1_500_000), grown(1_000_000, 2_000_000)], [grown(1_000_000, 2_000_000), grown(1_000_000, 1_500_000)]] {
+                #expect(Grown.judged(together: together, alone: alone, of: 2)?.large.bytes == 2_000_000)
+            }
         }
 
         @Test

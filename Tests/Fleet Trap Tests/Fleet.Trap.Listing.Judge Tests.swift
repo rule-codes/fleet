@@ -89,6 +89,27 @@
             #expect(split.findings == ["first(n, b)", "second(n, b)"])
         }
 
+        @Test func `what is safe only as long as a call that comes back is safe is not remembered as safe`() throws {
+            let two = """
+                func there(_ i: Int, _ again: Bool) -> UInt { again ? back(i, again) : UInt(i) }
+                func back(_ i: Int, _ again: Bool) -> UInt { again ? there(i, again) : 0 }
+                public func first(_ n: Int, _ again: Bool) -> UInt { there(n, again) }
+                public func second(_ n: Int, _ again: Bool) -> UInt { back(n, again) }
+                """
+            let user = "public func f(_ n: Int, _ b: Bool) { _ = first(n, b) }\npublic func g(_ n: Int, _ b: Bool) { _ = second(n, b) }"
+            let split = try Main.across(two, user)
+            #expect(split.findings == ["first(n, b)", "second(n, b)"], "\(split)")
+            let three = """
+                func one(_ i: Int, _ again: Bool) -> UInt { again ? two(i, again) : UInt(i) }
+                func two(_ i: Int, _ again: Bool) -> UInt { again ? three(i, again) : 0 }
+                func three(_ i: Int, _ again: Bool) -> UInt { again ? one(i, again) : 1 }
+                public func first(_ n: Int, _ again: Bool) -> UInt { one(n, again) }
+                public func second(_ n: Int, _ again: Bool) -> UInt { two(n, again) }
+                """
+            let round = try Main.across(three, user)
+            #expect(round.findings == ["first(n, b)", "second(n, b)"], "\(round)")
+        }
+
         @Test func `a function whose every caller keeps a bound is judged with it`() throws {
             let low = """
                 func at(_ a: [Int], _ i: Int, _ k: Int) -> UInt { _ = a[i]; return UInt(k) }

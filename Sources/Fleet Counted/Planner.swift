@@ -385,10 +385,9 @@
                 grown.append(.init(test: test, declaration: entry(declaration), sizes: written, inputs: inputs))
                 guard inputs > 1 else { continue }
                 for input in 0..<inputs {
-                    guard let alone = sizes(of: declaration, alone: input) else { continue }
-                    let test = "\(test) \(input + 1) alone"
-                    tests.insert(test)
-                    grown.append(.init(test: test, declaration: entry(declaration), sizes: alone, input: input, inputs: inputs))
+                    if let alone = sizes(of: declaration, alone: input) {
+                        grown.append(.init(test: "\(test) \(input + 1) alone", declaration: entry(declaration), sizes: alone, input: input, inputs: inputs))
+                    }
                 }
             }
             return (grown, unsized)

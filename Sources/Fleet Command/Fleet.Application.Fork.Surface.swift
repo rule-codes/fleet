@@ -37,7 +37,10 @@
                     rule.codes' inventory, found by origin's address, names its upstream and the version it matches. \
                     The command clones the upstream at that version's tag, or at --tag, into the work directory, and \
                     has the compiler write the symbol graphs of both packages (`swift package dump-symbol-graph`, public \
-                    symbols, no synthesized members); the fork is built from a package of links in the work \
+                    symbols, no synthesized members); where that dump cannot read a C++ target (`clang -extract-api` reads its \
+                    private headers as C), both packages are built instead, the modules of their library products alone are \
+                    compared, from `swift symbolgraph-extract`, and a line says so; a C module of such a product makes the \
+                    fork not compared; the fork is built from a package of links in the work \
                     directory, so nothing in its checkout is written. Of a package with executable targets only what a \
                     user can import is built: its executables, build plugins and tests are left out. A graph holds what a module declares and what \
                     it re-exports; of a re-exported type the compiler lists only the members written in its body, so \
@@ -163,6 +166,10 @@
 
         static let dump = ["dump-symbol-graph", "--minimum-access-level", "public", "--skip-synthesized-members"]
 
+        static let all = ["--enable-all-traits"]
+
+        static let extraction = "<extract-api-includes>"
+
         func check(
             _ directory: Swift.String,
             on platform: Swift.String = Fleet.Application.Compose.platformName
@@ -208,7 +215,7 @@
                 return try await uncompared(subject, of: checkout, work: work, reason: uncompiled)
             }
             var gaps = all.gaps
-            var lines = [all.line]
+            var lines = all.lines
             if let traits, !traits.off.isEmpty {
                 var usual: Compared?
                 do throws(Fleet::Fleet.Error) {
@@ -219,7 +226,7 @@
                 }
                 let known = Swift.Set(gaps)
                 gaps += usual?.gaps.filter { !known.contains($0) } ?? []
-                lines.append(usual?.line)
+                lines += usual?.lines ?? []
                 let on = traits.enabled.isEmpty ? "none" : traits.enabled.joined(separator: ", ")
                 let alone = usual.map { ", and with the default traits alone (\($0.symbols) upstream symbols; on: \(on))" } ?? " alone"
                 print(
@@ -254,7 +261,9 @@
 
         private typealias Modules = (upstream: Swift.Set<Swift.String>, fork: Swift.Set<Swift.String>)
 
-        private typealias Compared = (gaps: [Fleet::Fleet.Fork.Surface.Gap], symbols: Swift.Int, line: Swift.String?, modules: Modules)
+        private typealias Compared = (gaps: [Fleet::Fleet.Fork.Surface.Gap], symbols: Swift.Int, lines: [Swift.String?], modules: Modules)
+
+        private typealias Graphs = (theirs: [Compiler.Symbol.Graph], ours: [Compiler.Symbol.Graph])
 
         private func compare(
             _ clone: Swift.String,
@@ -266,14 +275,76 @@
             logs: Swift.String
         ) async throws(Fleet::Fleet.Error) -> Compared {
             var sides = sides
-            let theirs = try await original(at: clone, named: "upstream\(suffix)", side: sides.upstream, modules: modules?.upstream, logs: logs)
-            let ours = try await graphs(of: package, named: "fork\(suffix)", side: sides.fork, modules: modules?.fork, logs: logs)
+            var found = try await both(clone, with: package, on: sides, named: suffix, modules: modules, traits: Self.usual, logs: logs)
+            var note: Swift.String?
+            if found == nil {
+                let products = (upstream: try await Self.products(of: clone), fork: try await Self.products(of: package))
+                note = Self.note(on: products.upstream.union(products.fork))
+                found = try await both(clone, with: package, on: sides, named: "-products\(suffix)", modules: products, traits: Self.all, logs: logs)
+            }
+            guard let (theirs, ours) = found else { throw .process("no symbol graphs were written; see \(logs)") }
             sides.upstream.groups = Fleet::Fleet.Fork.Surface.groups(of: theirs, text: Self.text)
             sides.fork.groups = Fleet::Fleet.Fork.Surface.groups(of: ours, text: Self.text)
             let version = try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in try Self.minimum(of: package, on: platform) }
             let judged = Self.judged(theirs, beside: ours, on: sides, at: version)
             let symbols = Swift.Set(theirs.flatMap { $0.symbols.filter { !$0.isSynthesized }.map(\.identifier) }).count
-            return (judged.gaps, symbols, judged.line, (.init(theirs.map(\.module)), .init(ours.map(\.module))))
+            return (judged.gaps, symbols, [judged.line, note], (.init(theirs.map(\.module)), .init(ours.map(\.module))))
+        }
+
+        private func both(
+            _ clone: Swift.String,
+            with package: Swift.String,
+            on sides: (upstream: Fleet::Fleet.Fork.Surface.Side, fork: Fleet::Fleet.Fork.Surface.Side),
+            named suffix: Swift.String,
+            modules: Modules?,
+            traits: [Swift.String],
+            logs: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> Graphs? {
+            guard
+                let theirs = try await original(at: clone, named: "upstream\(suffix)", side: sides.upstream, modules: modules?.upstream, traits: traits, logs: logs),
+                let ours = try await graphs(of: package, named: "fork\(suffix)", side: sides.fork, modules: modules?.fork, traits: traits, logs: logs)
+            else { return nil }
+            return (theirs, ours)
+        }
+
+        static func products(of directory: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.Set<Swift.String> {
+            let described = try await Fleet.Application.Sweep.Lint.run(
+                ["swift", "package", "--package-path", directory, "--scratch-path", "\(directory)/.build/described", "describe", "--type", "json"]
+            )
+            guard described.code == 0, let modules = Self.modules(described: described.out) else {
+                throw .process("swift package describe named no products of \(directory)")
+            }
+            guard modules.other.isEmpty else {
+                throw .process("the dump cannot read a C++ target, and a library product has modules that are not Swift: \(modules.other.joined(separator: ", "))")
+            }
+            return modules.swift
+        }
+
+        static func modules(described: Swift.String) -> (swift: Swift.Set<Swift.String>, other: [Swift.String])? {
+            do throws(JSON.Error) {
+                let package = try JSON.parse(described)
+                guard let products = package["products"].array, let targets = package["targets"].array else { return nil }
+                let named = Swift.Set(
+                    products.filter { $0["type"]["library"].array != nil }.flatMap { $0["targets"].array?.map { Swift.String($0) } ?? [] }
+                )
+                var swift: Swift.Set<Swift.String> = []
+                var other: [Swift.String] = []
+                for target in targets where named.contains(Swift.String(target["name"])) {
+                    if Swift.String(target["module_type"]) == "SwiftTarget" {
+                        swift.insert(Swift.String(target["c99name"]))
+                    } else {
+                        other.append(Swift.String(target["c99name"]))
+                    }
+                }
+                return (swift, other.sorted())
+            } catch {
+                return nil
+            }
+        }
+
+        static func note(on modules: Swift.Set<Swift.String>) -> Swift.String {
+            "the dump cannot read a C++ target of this package, so the modules of its library products are compared from a build "
+                + "(\(modules.sorted().joined(separator: ", "))); its other targets, which no library product names, are not compared"
         }
 
         static func judged(
@@ -430,17 +501,18 @@
             named name: Swift.String,
             side: Fleet::Fleet.Fork.Surface.Side,
             modules: Swift.Set<Swift.String>?,
+            traits: [Swift.String],
             logs: Swift.String
-        ) async throws(Fleet::Fleet.Error) -> [Compiler.Symbol.Graph] {
+        ) async throws(Fleet::Fleet.Error) -> [Compiler.Symbol.Graph]? {
             var pins = try Fleet.Application.Fork.Pins(of: clone)
             do throws(Fleet::Fleet.Error) {
-                return try await graphs(of: clone, named: name, side: side, modules: modules, logs: logs)
+                return try await graphs(of: clone, named: name, side: side, modules: modules, traits: traits, logs: logs)
             } catch {
                 guard pins == .kept else { throw error }
                 pins.remove(from: clone, after: "\(error)")
                 let logs = "\(logs)/unpinned"
                 try Fleet.Application.Compose.make(logs)
-                return try await graphs(of: clone, named: name, side: side, modules: modules, logs: logs)
+                return try await graphs(of: clone, named: name, side: side, modules: modules, traits: traits, logs: logs)
             }
         }
 
@@ -449,13 +521,15 @@
             named name: Swift.String,
             side: Fleet::Fleet.Fork.Surface.Side,
             modules: Swift.Set<Swift.String>?,
+            traits: [Swift.String],
             logs: Swift.String
-        ) async throws(Fleet::Fleet.Error) -> [Compiler.Symbol.Graph] {
+        ) async throws(Fleet::Fleet.Error) -> [Compiler.Symbol.Graph]? {
             var dumped: [Compiler.Symbol.Graph] = []
             if modules == nil {
-                dumped = try await graphs(of: directory, named: name, logs: logs)
+                guard let written = try await graphs(of: directory, named: name, logs: logs) else { return nil }
+                dumped = written
             } else {
-                try await build(directory, named: name, logs: logs)
+                try await build(directory, named: name, traits: traits, logs: logs)
             }
             let written = "\(logs)/\(name)-spi"
             try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in try Fleet.Application.Compose.make(written) }
@@ -496,11 +570,16 @@
             return dumped + Fleet::Fleet.Fork.Surface.spi(of: extracted, on: side)
         }
 
-        private func build(_ directory: Swift.String, named name: Swift.String, logs: Swift.String) async throws(Fleet::Fleet.Error) {
+        private func build(
+            _ directory: Swift.String,
+            named name: Swift.String,
+            traits: [Swift.String],
+            logs: Swift.String
+        ) async throws(Fleet::Fleet.Error) {
             let log = "\(logs)/\(name).log"
             let hasTraits = try await Fleet.Application.Fork.declares(directory)
             let run = try await Fleet.Application.Compose().rerunning(
-                ["build"] + (hasTraits ? Self.usual : []),
+                ["build"] + (hasTraits ? traits : []),
                 in: File.Directory(try Fleet.Application.Compose.path(directory)),
                 log: log,
                 timeout: .seconds(3600)
@@ -515,7 +594,7 @@
             of directory: Swift.String,
             named name: Swift.String,
             logs: Swift.String
-        ) async throws(Fleet::Fleet.Error) -> [Compiler.Symbol.Graph] {
+        ) async throws(Fleet::Fleet.Error) -> [Compiler.Symbol.Graph]? {
             let log = "\(logs)/\(name).log"
             let run = try await Fleet.Application.Compose().rerunning(
                 ["package"] + Self.dump,
@@ -525,6 +604,7 @@
             )
             Fleet.Application.Fork.tell(run.text)
             guard case .exited(code: 0) = run.status else {
+                if run.text.contains(Self.extraction) { return nil }
                 let cause = Fleet::Fleet.Fork.Surface.cause(in: run.text, ended: "\(run.status)")
                 throw .process("the compiler wrote no symbol graphs of the \(name) (\(cause)); see \(log)")
             }

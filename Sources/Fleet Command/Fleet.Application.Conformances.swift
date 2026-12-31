@@ -48,7 +48,10 @@
                     node, directly or through a type of the package without its own ==, gets no Equatable or Hashable \
                     either: a node is compared by its identity, so two equal sources would be unequal. A scratch copy asks \
                     the compiler which stored types conform to SyntaxProtocol. Each of these two is named as left out, with \
-                    the reason, unless the type declares the conformance. A conformance that holds is declared when the type's declaration or an extension in the \
+                    the reason, unless the type declares the conformance. A type that stores a type of the platform's C library, \
+                    such as pthread_t or siginfo_t, directly or through a type of the package that does not declare the conformance, \
+                    gets none of the three: its layout differs per platform, and only one platform's compiler is asked. It is \
+                    left out with that reason; which stored names the C library declares is asked of the compiler. A conformance that holds is declared when the type's declaration or an extension in the \
                     target names it (Hashable declares Equatable), and inferred otherwise. For each that does not \
                     hold, a scratch copy of the package adds it, conditional on every generic parameter in scope, at \
                     the end of the file that declares the type, or of the `#if` in that file that holds the \
@@ -251,6 +254,13 @@
                 try await Self.copy(root, to: copy, build: build)
                 try Self.pin(copy, by: versions)
                 let settling = try await Settling(copy: copy, probe: "\(scratch)/probe-added", scratch: shared, versions: versions, products: products)
+                let held = Swift.Dictionary(missing.map { ($0, whole.held(of: $0.subject, for: $0.conformance)) }) { first, _ in first }
+                let foreign = try await settling.declared(Swift.Set(held.values.flatMap { $0.map(\.name) }))
+                for question in missing {
+                    guard let found = held[question]?.first(where: { foreign.contains($0.name) }) else { continue }
+                    left[question] = "\(found.holding.owner) stores \(found.holding.type): \(Fleet::Fleet.Conformance.Foreign.marker)"
+                }
+                missing.removeAll { left[$0] != nil }
                 if !syntactic.isEmpty, missing.contains(where: { $0.conformance != .sendable }) {
                     let nodes = try await Nodes(settling: settling, files: syntactic).found()
                     for question in missing where question.conformance != .sendable {

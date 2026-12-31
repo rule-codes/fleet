@@ -84,6 +84,33 @@
         }
 
         @Test
+        func `a rule that begins with a count and no star is read`() {
+            let text = """
+                5.6. Internet Date/Time Format
+
+                   date-fullyear   = 4DIGIT
+                   date-month      = 2DIGIT  ; 01-12
+                   time-second     = 2DIGIT  ; 00-58, 00-59, 00-60 based on leap second
+                   partial-time    = time-hour ":" time-minute ":" time-second
+                                     [time-secfrac]
+                """
+            #expect(Self.ids(text) == ["section 5.6", "rule date-fullyear", "rule date-month", "rule time-second", "rule partial-time"])
+        }
+
+        @Test
+        func `a statement of sample code is no rule`() {
+            let text = """
+                Appendix B. Day of the Week
+
+                      /* split by century */
+                      cent = year / 100;
+                      year %= 100;
+                """
+            #expect(Self.ids(text) == ["section B"])
+            #expect(Self.ids("1.  Digests\n\n   digest =      0x9294727a3638bb1c13f48ef8158bfc9d\n") == ["section 1"])
+        }
+
+        @Test
         func `a number more than two chapters ahead is no section`() {
             #expect(Self.ids("1.  Rows\n\n   A row.\n\n4.  Lost\n\n   A row.\n\n3.  Found\n\n   A row.\n") == ["section 1", "section 3"])
         }

@@ -93,10 +93,11 @@
 
         private static func rule(_ line: Swift.Substring) -> Swift.String? {
             guard let found = match(line, /\s*<?(?<name>[A-Za-z][A-Za-z0-9\-]*)>?\s*=\/?\s+(?<body>\S.*)/) else { return nil }
+            let isStatement = found.body.contains(/;\s*$/)
             let isGrammar =
                 found.body.contains(/^(?:["%(\[*<]|\d*\*|\d+[(<])/)
-                || found.body.contains(/^[A-Za-z][\w\-]*(?:\s*(?:$|[\/;(\["*<%0-9])|\s+[A-Za-z][\w\-]*\s*(?:$|[\/;(\["*%]))/)
-            return isGrammar ? Swift.String(found.name) : nil
+                || found.body.contains(/^(?:[1-9]\d*)?[A-Za-z][\w\-]*(?:\s*(?:$|[\/;(\["*<%0-9])|\s+[A-Za-z][\w\-]*\s*(?:$|[\/;(\["*%]))/)
+            return isGrammar && !isStatement ? Swift.String(found.name) : nil
         }
     }
 #endif

@@ -41,8 +41,17 @@ extension Fleet.Repository.Slug {
     public var forks: [Self] { [fork, .init(owner: Fleet.forks, name: name)] }
 
     public static func isBSD3(_ licence: Swift.String) -> Swift.Bool {
-        let words = licence.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return words.contains("redistributions of source code") && words.contains("neither the name")
+        let words = licence.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        return holds("redistributions of source code", in: words) && holds("neither the name", in: words)
+    }
+
+    private static func holds(_ phrase: Swift.String, in text: Swift.String) -> Swift.Bool {
+        var rest = Swift.Substring(text)
+        while !rest.isEmpty {
+            if rest.starts(with: phrase) { return true }
+            rest = rest.dropFirst()
+        }
+        return false
     }
 
     public func fork(licensed spdx: Swift.String?) -> Self {

@@ -27,15 +27,10 @@
         }
 
         package static func raised(_ manifest: Swift.String) -> Swift.String {
-            guard let found = manifest.firstRange(of: ".macOS(") else { return manifest }
-            let stated = manifest[found.upperBound...]
-            let version = stated.prefix { $0 != ")" }
-            var rest = stated.dropFirst(version.count)
-            if version.contains("(") { rest = rest.dropFirst().drop { $0 != ")" } }
-            return rest.isEmpty ? manifest : "\(manifest[..<found.upperBound])\"\(Self.floor)\"\(rest)"
+            manifest.contains("package = Package(") ? "\(manifest)\npackage.platforms = [.macOS(\"\(Self.floor)\")]\n" : manifest
         }
 
-        static let floor = "15.0"
+        static let floor = "27.0"
 
         package static func tasks(_ listed: Swift.String, of sources: [Swift.String]) -> [Swift.String] {
             var declared: Swift.Set<Swift.String> = []

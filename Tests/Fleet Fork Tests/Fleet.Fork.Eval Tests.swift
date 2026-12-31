@@ -151,13 +151,13 @@
             #expect(Harness.found(in: manifest("", ".target(name: \"Benchmark\"), .executableTarget(name: \"tool\")")) == nil)
         }
 
-        @Test(arguments: [
-            ("platforms: [.macOS(.v14)], x", "platforms: [.macOS(\"15.0\")], x"),
-            ("platforms: [.iOS(.v13), .macOS(\"13.3\")]", "platforms: [.iOS(.v13), .macOS(\"15.0\")]"),
-            ("name: \"a\"", "name: \"a\""),
-        ])
-        func `a benchmark package asks for the macOS that package-benchmark needs`(manifest: Swift.String, raised: Swift.String) {
-            #expect(Harness.raised(manifest) == raised)
+        @Test
+        func `a manifest is raised to the macOS of the forks, whatever it states, and one without a package stays as it is`() {
+            for platforms in ["", ", platforms: [.iOS(.v13), .macOS(.v15)]"] {
+                let manifest = "let package = Package(name: \"a\"\(platforms))\n"
+                #expect(Harness.raised(manifest) == "\(manifest)\npackage.platforms = [.macOS(\"27.0\")]\n")
+            }
+            #expect(Harness.raised("// no package") == "// no package")
         }
 
         @Test
@@ -263,14 +263,6 @@
             #expect(
                 Fleet.Fork.Eval.Load.allCases.map(\.said) == ["the original's own benchmarks", "the fork's own load", "the original's tests, a weak load"]
             )
-        }
-
-        @Test(arguments: [
-            ("platforms: [.macOS(.init(\"13\"))]", "platforms: [.macOS(\"15.0\")]"), ("platforms: [.macOS(.v14", "platforms: [.macOS(.v14"),
-            ("platforms: [.macOS(.init(\"13\")", "platforms: [.macOS(.init(\"13\")"),
-        ])
-        func `a version written as a call is raised whole, and a manifest that is cut off stays as it is`(manifest: Swift.String, raised: Swift.String) {
-            #expect(Harness.raised(manifest) == raised)
         }
 
         @Test func `a line that names no suite is none, and a suite named twice has one label`() {

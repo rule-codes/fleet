@@ -5,6 +5,7 @@
     import Fleet
     import Fleet_Fanout
     import Fleet_Composition
+    import Fleet_Counted
     import Fleet_Fork
     internal import Package
 
@@ -40,7 +41,10 @@
                 guard let manifest = Fleet.CI.Command.text(atPath: "\(original)\(below)/Package.swift"), let (harness, targets) = Harness.found(in: manifest) else { continue }
                 do throws(Fleet::Fleet.Error) {
                     for side in [original, fork] { Fleet.Application.Sweep.remove("\(side)\(below)/Package.resolved") }
-                    if !below.isEmpty { try Self.swap(fork + below, swaps) }
+                    if !below.isEmpty {
+                        try Self.swap(fork + below, swaps)
+                        try await raise(below, counter)
+                    }
                     switch harness {
                     case .benchmark: found.add(try await timed(below, counter))
                     case .collections: found.add(try await tasks(below, targets, counter, reached: reached))
@@ -77,6 +81,39 @@
                 let path = "\(side)/\(folder)/Package.swift"
                 if let manifest = Fleet.CI.Command.text(atPath: path) { try Fleet.Application.Compose.write(Harness.raised(manifest), at: path) }
             }
+        }
+
+        private func raise(_ below: Swift.String, _ counter: Counter) async throws(Fleet::Fleet.Error) {
+            for side in [fork, original] { _ = try await counter.run(["swift", "package", "resolve"], in: side + below) }
+            let checkouts = "\(fork)\(below)/.build/checkouts"
+            var manifests: [Swift.String: Swift.String] = [:]
+            for name in Fleet.Application.Fork.Surface.entries(of: checkouts) {
+                manifests[name] = Fleet.CI.Command.text(atPath: "\(checkouts)/\(name)/Package.swift")
+            }
+            for name in Self.above([fork] + swaps.map(\.fork), in: manifests) {
+                for side in [fork, original] { try await Self.raise(name, in: side + below, counter) }
+            }
+        }
+
+        static func above(_ packages: [Swift.String], in manifests: [Swift.String: Swift.String]) -> [Swift.String] {
+            typealias Scratch = Fleet::Fleet.Counted.Scratch
+            let named = manifests.mapValues { Harness.packages(in: $0).map(Scratch.identity(of:)) }
+            var reached = Swift.Set(packages.map(Scratch.identity(of:)))
+            var found: [Swift.String] = []
+            while true {
+                let more = named.filter { !reached.contains(Scratch.identity(of: $0.key)) && !reached.isDisjoint(with: $0.value) }.map(\.key)
+                guard !more.isEmpty else { return found.sorted() }
+                found += more
+                reached.formUnion(more.map(Scratch.identity(of:)))
+            }
+        }
+
+        private static func raise(_ name: Swift.String, in package: Swift.String, _ counter: Counter) async throws(Fleet::Fleet.Error) {
+            guard Fleet.CI.Command.text(atPath: "\(package)/.build/checkouts/\(name)/Package.swift") != nil else { return }
+            let copy = "\(package)/.build/raised/\(name)"
+            _ = try await counter.run(["swift", "package", "edit", name, "--path", copy], in: package)
+            guard let manifest = Fleet.CI.Command.text(atPath: "\(copy)/Package.swift") else { throw .process("swift package edit left no copy of \(name)") }
+            try Fleet.Application.Compose.write(Harness.raised(manifest), at: "\(copy)/Package.swift")
         }
 
         static func swap(_ package: Swift.String, _ swaps: [Fleet::Fleet.Fork.Eval.Swap]) throws(Fleet::Fleet.Error) {

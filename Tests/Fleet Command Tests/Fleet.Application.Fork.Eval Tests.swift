@@ -3,6 +3,7 @@
     import JSON
     import Fleet
     import Fleet_Fork
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -75,6 +76,21 @@
             }
         }
 
+        @Test
+        func `the packages that stand on a fork are found through each other, and no fork is one of them`() {
+            func manifest(_ urls: Swift.String...) -> Swift.String {
+                "let package = Package(name: \"a\", dependencies: [\(urls.map { ".package(url: \"https://github.com/\($0)\", from: \"1.0.0\")" }.joined(separator: ", "))])"
+            }
+            let manifests = [
+                "package-benchmark": manifest("apple/swift-system.git", "o/TextTable.git"), "TextTable": manifest(), "over": manifest("ordo-one/Package-Benchmark"),
+                "swift-system": manifest("rule-forks/swift-atomics"), "swift-atomics": manifest(), "user": manifest("a/m"),
+            ]
+            let forks = ["https://github.com/rule-forks/swift-system", "https://github.com/rule-forks/swift-atomics"]
+            #expect(Eval.Sides.above(forks, in: manifests) == ["over", "package-benchmark"])
+            #expect(Eval.Sides.above(["/work/fork/m"], in: manifests) == ["user"])
+            #expect(Eval.Sides.above([], in: manifests).isEmpty)
+        }
+
         #if !os(Windows)
             typealias Measured = Fleet.Application.Stage.Measured
 
@@ -129,7 +145,7 @@
                 let json = try JSON.parse(measured.stage.text("out.json"))
                 #expect(Swift.String(json["baseline"]) == measured.baseline)
                 #expect(Swift.String(json["load"]) == "benchmarks")
-                #expect(try measured.stage.text("work/rule-forks-a-m/fork/m/Benchmarks/Package.swift").contains(#".macOS("15.0")"#))
+                #expect(try measured.stage.text("work/rule-forks-a-m/fork/m/Benchmarks/Package.swift").hasSuffix("package.platforms = [.macOS(\"27.0\")]\n"))
                 #expect(try !measured.stage.exists("work/rule-forks-a-m/fork/m/Benchmarks/Package.resolved"))
             }
 
@@ -161,6 +177,29 @@
                 )
                 #expect(try await !measured.eval().contains("not measured: "))
                 #expect(try measured.measures() == ["Kit.d allocations 1 1"])
+            }
+
+            @Test(.hang)
+            func `a package that stands on the fork is raised to the fork's macOS on both sides, in a copy`() async throws {
+                let measured = try await Measured(original: ["Benchmarks/Package.swift": Self.package], fork: [:])
+                try measured.stage.write(
+                    """
+                    [ "$2" = resolve ] && for name in package-benchmark table; do
+                        mkdir -p ".build/checkouts/$name"
+                        [ "$name" = table ] && url=o/other || url=a/m
+                        echo "let package = Package(name: \\"x\\", dependencies: [.package(url: \\"https://github.com/$url\\", from: \\"1.0.0\\")])" > ".build/checkouts/$name/Package.swift"
+                    done
+                    [ "$2" != edit ] || { mkdir -p "$5" && cp ".build/checkouts/$3/Package.swift" "$5/"; }
+
+                    """,
+                    to: "answers/package"
+                )
+                _ = try await measured.eval(exit: 2)
+                for side in ["original", "fork"] {
+                    let raised = "work/rule-forks-a-m/\(side)/m/Benchmarks/.build/raised"
+                    #expect(try measured.stage.text("\(raised)/package-benchmark/Package.swift").hasSuffix(")\n\npackage.platforms = [.macOS(\"27.0\")]\n"))
+                    #expect(try !measured.stage.exists("\(raised)/table/Package.swift"))
+                }
             }
 
             @Test(.timeLimit(.minutes(5)))

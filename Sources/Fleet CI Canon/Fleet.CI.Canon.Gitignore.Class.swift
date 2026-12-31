@@ -14,6 +14,8 @@
 
             case generator
 
+            case interface
+
             case fork
 
             case profile
@@ -44,6 +46,7 @@
             if repository.owner.description == "rule-forks" { return .fork }
             if repository.description.hasSuffix("/.github") { return .profile }
             guard let manifest else { return conventional(repository) ?? .scaffold }
+            if repository.owner.description == Fleet::Fleet.interfaces { return .interface }
             if manifest.contains("Generation\"") || manifest.contains("Generator\"") {
                 return .generator
             }

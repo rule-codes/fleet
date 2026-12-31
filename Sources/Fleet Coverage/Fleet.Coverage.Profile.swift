@@ -17,19 +17,24 @@
         private static let record = 64
 
         package init?(capping raw: [Byte]) {
-            func word(_ offset: Swift.Int) -> Swift.UInt64 {
-                (0..<8).reduce(0) { $0 | Swift.UInt64(raw[offset + $1].bitPattern) << (8 * $1) }
-            }
-            func size(_ offset: Swift.Int) -> Swift.Int? { Swift.Int(exactly: word(offset)).flatMap { $0 <= raw.count ? $0 : nil } }
-            guard raw.count >= Self.header, word(0) == Self.magic, word(8) & 0xffff_ffff == Self.version,
-                let identifiers = size(16), let records = size(24), let padding = size(32), let count = size(40)
+            func word(_ bytes: Swift.ArraySlice<Byte>) -> Swift.UInt64 { bytes.prefix(8).reversed().reduce(0) { $0 << 8 | Swift.UInt64($1.bitPattern) } }
+            func size(_ bytes: Swift.ArraySlice<Byte>) -> Swift.Int? { Swift.Int(exactly: word(bytes)).flatMap { $0 <= raw.count ? $0 : nil } }
+            guard raw.count >= Self.header, word(raw[...]) == Self.magic, word(raw.dropFirst(8)) & 0xffff_ffff == Self.version,
+                let identifiers = size(raw.dropFirst(16)), let records = size(raw.dropFirst(24)), let padding = size(raw.dropFirst(32)),
+                let count = size(raw.dropFirst(40))
             else { return nil }
-            let start = Self.header + identifiers + records * Self.record + padding
-            guard start + count * 8 <= raw.count else { return nil }
-            var capped = raw
-            for offset in Swift.stride(from: start, to: start + count * 8, by: 8) where word(offset) > Self.limit {
-                for byte in 0..<8 { capped[offset + byte] = Byte(bitPattern: Swift.UInt8(truncatingIfNeeded: Self.limit >> (8 * byte))) }
+            let start = Swift.max(Self.header &+ identifiers &+ records &* Self.record &+ padding, 0)
+            let length = Swift.max(count &* 8, 0)
+            guard start &+ length <= raw.count else { return nil }
+            let limit = Swift.ArraySlice((0..<8).map { Byte(bitPattern: Swift.UInt8(truncatingIfNeeded: Self.limit >> (8 &* $0))) })
+            var capped = Swift.Array(raw.prefix(start))
+            capped.reserveCapacity(raw.count)
+            var counters = raw.dropFirst(start).prefix(length)
+            while !counters.isEmpty {
+                capped.append(contentsOf: word(counters) > Self.limit ? limit : counters.prefix(8))
+                counters = counters.dropFirst(8)
             }
+            capped.append(contentsOf: raw.dropFirst(start).dropFirst(length))
             self.init(bytes: capped)
         }
     }

@@ -29,7 +29,7 @@
             let prefix = "\(try Fleet.Application.Compose.path(directory))/"
             var texts: [Swift.String: Swift.String] = [:]
             for file in try Self.swiftFiles(under: directory) {
-                let relative = Swift.String(file.trimmingPrefix(prefix))
+                let relative = Swift.String(file.dropFirst(prefix.count))
                 guard !relative.hasPrefix(".build/") else { continue }
                 texts[relative] = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
             }

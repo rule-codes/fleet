@@ -74,6 +74,7 @@
                     }
                 }
             }
+            let facts = input.sources.mapValues { Dictionary(grouping: Fleet.Required.facts(in: $0), by: \.line) }
             var witnesses: [Swift.String: Swift.Set<Swift.String>] = [:]
             for file in input.sources.keys {
                 for occurrence in input.records[file] ?? [] where occurrence.roles.contains(.definition) {
@@ -101,7 +102,7 @@
             self.init(
                 isProduct: input.isProduct,
                 declared: declared.sorted { ($0.file, $0.line, $0.symbol.identifier) < ($1.file, $1.line, $1.symbol.identifier) },
-                facts: input.sources.mapValues { Dictionary(grouping: Fleet.Required.facts(in: $0), by: \.line) },
+                facts: facts,
                 places: places,
                 parents: parents,
                 requirements: requirements,
@@ -116,20 +117,33 @@
                 live: live,
                 constructible: Self.suffixes(of: declared.filter { Self.types.contains($0.symbol.kind) }.map(\.symbol.components)),
                 lawful: laws.suites.values.reduce(into: []) { $0.formUnion($1) },
-                forced: Self.forced(declared, parents: parents)
+                forced: Self.forced(declared, parents: parents, facts: facts)
             )
         }
     }
 
     extension Fleet.Required.Package {
-        static func forced(_ declared: [Declared], parents: [Swift.String: Swift.String]) -> Swift.Set<Swift.String> {
+        static func forced(
+            _ declared: [Declared],
+            parents: [Swift.String: Swift.String],
+            facts: [Swift.String: [Swift.Int: [Fleet.Required.Fact]]]
+        ) -> Swift.Set<Swift.String> {
             let members = Dictionary(grouping: declared.map(\.symbol)) { parents[$0.identifier] ?? "" }
             var found: Swift.Set<Swift.String> = []
+            let enums = Dictionary(grouping: declared.filter { $0.symbol.kind == "enum" }, by: { $0.symbol.components.last })
             for type in declared.map(\.symbol) where type.kind == "enum" {
                 let own = members[type.identifier] ?? []
                 guard let forced = Fleet.Required.Forced(type, cases: own.filter { $0.kind == "enum.case" }) else { continue }
                 found.formUnion(own.filter { $0.kind == "method" || $0.kind == "type.method" }.filter { forced.leaves(oneWay: $0) }.map(\.identifier))
                 found.formUnion(own.filter { $0.kind == "method" || $0.kind == "property" }.filter { forced.gives(onlyValueOf: $0) }.map(\.identifier))
+                for entry in declared where entry.symbol.kind == "property" && parents[entry.symbol.identifier] == type.identifier {
+                    let name = Fleet.Required.base(entry.symbol.components.last ?? "")
+                    let fact = facts[entry.file.description]?[entry.line]?.first { $0.name == name }
+                    if let payload = fact?.payload, forced.gives(payload: payload, of: entry.symbol) { found.insert(entry.symbol.identifier) }
+                }
+                if type.components.count == 1, enums[type.components.last]?.count == 1 {
+                    found.formUnion(declared.map(\.symbol).filter { $0.kind == "func" && forced.leaves(oneValue: $0) }.map(\.identifier))
+                }
             }
             return found
         }

@@ -390,7 +390,7 @@
                     timeout: limit(900)
                 )
                 guard ran.status == .exited(code: 0) else {
-                    unequipped = Self.ending(of: step[0], with: ran.status, in: ran.text)
+                    unequipped = Self.ending(of: step.prefix(1).joined(), with: ran.status, in: ran.text)
                     return
                 }
             }

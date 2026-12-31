@@ -26,6 +26,8 @@
             package let restatement: Fleet.Required.Restatement?
             @Default(nil)
             package let keeping: Fleet.Required.Keeping?
+            @Default(nil)
+            package let payload: Swift.String?
         }
     }
 #endif

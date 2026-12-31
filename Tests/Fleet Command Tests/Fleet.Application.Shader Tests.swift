@@ -84,9 +84,9 @@
                 #expect(other.hasPrefix("rule codes shader: cannot install \(sdk): \(Fleet::Fleet.Shader.download) does not have the checksum \(Fleet::Fleet.Shader.checksum):\nother"))
                 #expect(try !stage.text("calls").contains("sdk install"))
                 try stage.tool("swift", "echo out; echo told >&2; exit 3")
-                #expect(try await stage.run("shader", exit: 2, in: "kit", environment: home).err == "rule codes shader: cannot list the Swift SDKs:\nout\ntold\n")
+                #expect(try await stage.run("shader", exit: 2, in: "kit", environment: home).err == "rule codes shader: cannot list the Swift SDKs:\nout\ntold\n\n")
                 try stage.tool("swift", "echo \(sdk); case \"$1\" in build) echo told >&2; exit 3 ;; esac")
-                #expect(try await stage.run("shader", exit: 2, in: "kit", environment: home).err == "rule codes shader: cannot compile Kit:\n\(sdk)\ntold\n")
+                #expect(try await stage.run("shader", exit: 2, in: "kit", environment: home).err == "rule codes shader: cannot compile Kit:\n\(sdk)\ntold\n\n")
             }
 
             @Test

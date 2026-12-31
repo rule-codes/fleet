@@ -81,7 +81,8 @@
             let command = try Command.parse(
                 Fleet.Application.Allocations.self,
                 from: [
-                    "--build", "b", "--lines", "--all", "--check", "--count", "--json", "--path", "p", "--limit", "7", "--inventory", "i", "--baselines", "d", "--keep", "k", "--targets", "A,B", "--parts", "2",
+                    "--build", "b", "--lines", "--all", "--check", "--count", "--json", "--path", "p", "--limit", "7", "--inventory", "i", "--baselines", "d", "--keep", "k", "--targets", "A,B",
+                    "--parts", "2",
                     "--jobs", "3",
                 ],
                 initial: .init()
@@ -273,7 +274,21 @@
 
     extension Fleet.Application.Allocations.Stated {
         var command: Fleet.Application.Allocations {
-            .init(lines: lines, all: all, check: check, count: count, json: json, path: path, inventory: inventory, baselines: baselines, keep: keep, targets: targets, parts: parts, jobs: jobs, repeats: repeats)
+            .init(
+                lines: lines,
+                all: all,
+                check: check,
+                count: count,
+                json: json,
+                path: path,
+                inventory: inventory,
+                baselines: baselines,
+                keep: keep,
+                targets: targets,
+                parts: parts,
+                jobs: jobs,
+                repeats: repeats
+            )
         }
     }
 

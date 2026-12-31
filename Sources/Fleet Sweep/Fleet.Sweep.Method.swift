@@ -78,7 +78,7 @@
         }
 
         package var packages: [Swift.String] {
-            let counting = ["benchmark", "dwarf", "kernel", "object-code", "package", "package-manager", "source", "swift-syntax"]
+            let counting = ["benchmark", "dwarf", "ecma-48", "kernel", "object-code", "package", "package-manager", "source", "swift-syntax"]
             let testing = counting + ["llvm-bitcode-file-format", "test"]
             let reading = ["compiler", "compiler-symbol", "compiler-symbol-graph", "package-manager"]
             return switch self {

@@ -7,7 +7,8 @@
             let traps: Fleet.Trap.Table<Swift.Bool>
             let shown: Fleet.Trap.Table<[Swift.Set<Swift.String>]>
             private var known: [Call: Fleet.Trap.Verdict] = [:]
-            private var under: Swift.Set<Call> = []
+            private var under: [Call: Swift.Int] = [:]
+            private var assumed = Swift.Int.max
             private var left = 20_000
 
             init(_ gathering: Gathering, traps: Fleet.Trap.Table<Swift.Bool>, shown: Fleet.Trap.Table<[Swift.Set<Swift.String>]>) {
@@ -55,9 +56,20 @@
             values = values.standing(for: source.fractions)
             let asked = Call(body: number, values: values)
             if let known = known[asked] { return known }
-            guard left > 0, (0..<Self.depth).contains(under.count), under.insert(asked).inserted else { return unread(number) }
+            if let level = under[asked] {
+                assumed = Swift.min(assumed, level)
+                return .init(safe: true)
+            }
+            guard left > 0, (0..<Self.depth).contains(under.count) else { return unread(number) }
             left -= 1
-            defer { under.remove(asked) }
+            let level = under.count
+            under[asked] = level
+            let outer = assumed
+            assumed = .max
+            defer {
+                under[asked] = nil
+                assumed = Swift.min(outer, assumed < level ? assumed : .max)
+            }
             let reading = Fleet.Trap.Reading.again(body, source, values, gathering.index)
             let cleared = Fleet.Trap.every(number, of: gathering.cleared)
             let found = reading.found.filter { !cleared.contains($0.spot) }
@@ -77,7 +89,7 @@
                 }
             }
             verdict.ways = verdict.ways.reduce(into: []) { ways, one in if ways.count < 16, !ways.contains(one) { ways.append(one) } }
-            known[asked] = verdict
+            if assumed >= level { known[asked] = verdict }
             return verdict
         }
     }

@@ -197,12 +197,32 @@
             var name = type.dropFirst(2)
             if name.hasSuffix("D") { name = name.dropLast() }
             if name.hasSuffix("Qzz") || name.hasSuffix("Qzm") { name = name.dropLast() }
-            if name.hasSuffix("Qz") { return !name.contains("G") }
+            if name.hasSuffix("Qz") { return !bound(name) }
             while let last = name.last, last == "D" || last == "z" || last == "m" { name = name.dropLast() }
             if name == "x" || name.hasSuffix("_p") { return true }
             if name.hasPrefix("q"), name.dropFirst().allSatisfy({ $0 == "d" || $0 == "_" || $0.isNumber }) { return true }
             let member = name.count > 3 && name.reversed().drop { $0 == "d" || $0 == "_" || $0.isNumber }.starts(with: "yQ") && name.last == "_"
-            return !name.contains("G") && (member || name.hasSuffix("QzXx"))
+            return !bound(name) && (member || name.hasSuffix("QzXx"))
+        }
+
+        static func bound(_ name: Swift.Substring) -> Swift.Bool {
+            var rest = name
+            while let next = rest.popFirst() {
+                if next == "G" { return true }
+                if next == "A" {
+                    rest = rest.drop { $0.isLowercase || $0.isNumber }.dropFirst()
+                } else if next == "S" {
+                    rest = rest.drop { $0.isNumber }.dropFirst()
+                } else if let digit = next.wholeNumberValue {
+                    var length = digit
+                    while let further = rest.first?.wholeNumberValue {
+                        length = length &* 10 &+ further
+                        rest = rest.dropFirst()
+                    }
+                    rest = rest.dropFirst(Swift.max(length, 0))
+                }
+            }
+            return false
         }
     }
 #endif

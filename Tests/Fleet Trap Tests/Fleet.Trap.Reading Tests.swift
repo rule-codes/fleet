@@ -1163,6 +1163,8 @@
             #expect(["$sxD", "$sqd_0_D", "$sq0_D", "$sSl_pD", "$sSiD", "x"].map(Reading.abstract) == [true, true, true, true, false, false])
             #expect(["$s5IndexSlQy_D", "$s5IndexSlQyd__D", "$s5IndexSlQzD", "$s5IndexSlQzmD"].allSatisfy(Reading.abstract))
             #expect(["$sSay5IndexSlQy_GD", "$sSiSg_D", "$s5QueryVD"].allSatisfy { !Reading.abstract($0) })
+            #expect(["$s9Component8Geometry5ShapePQzD", "$s5Grain8Geometry5ShapePQy_D", "$s9Component8Geometry5ShapePQyd__D"].allSatisfy(Reading.abstract))
+            #expect(["$sSay9Component8Geometry5ShapePQzGD", "$s8Geometry5PointVySiGD", "$s8Geometry5PointVD"].allSatisfy { !Reading.abstract($0) })
         }
 
         @Test func `an index that has one known end can miss a collection the caller may leave empty`() throws {

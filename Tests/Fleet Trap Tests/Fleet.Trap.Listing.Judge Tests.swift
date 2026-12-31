@@ -67,6 +67,28 @@
             #expect(listing.all.map(\.code) == ["both(1, n)", "through(A(), n)"])
         }
 
+        @Test func `a call that comes back with the same values adds nothing of its own`() throws {
+            let low = """
+                func walk(_ i: Int, _ again: Bool) -> UInt { again ? walk(i, again) : UInt(i) }
+                public func fixed(_ again: Bool) -> UInt { walk(3, again) }
+                public func handed(_ n: Int) -> UInt { walk(n, true) }
+                """
+            let split = try Main.across(low, "public func f(_ b: Bool) { _ = fixed(b) }\npublic func g(_ n: Int) { _ = handed(n) }")
+            #expect(split.findings == ["handed(n)"])
+            #expect(split.undecided.isEmpty)
+        }
+
+        @Test func `two calls that come back through each other are both judged by what they reach`() throws {
+            let low = """
+                func there(_ i: Int, _ again: Bool) -> UInt { again ? back(i, again) : 0 }
+                func back(_ i: Int, _ again: Bool) -> UInt { again ? there(i, again) : UInt(i) }
+                public func first(_ n: Int, _ again: Bool) -> UInt { there(n, again) }
+                public func second(_ n: Int, _ again: Bool) -> UInt { back(n, again) }
+                """
+            let split = try Main.across(low, "public func f(_ n: Int, _ b: Bool) { _ = first(n, b) }\npublic func g(_ n: Int, _ b: Bool) { _ = second(n, b) }")
+            #expect(split.findings == ["first(n, b)", "second(n, b)"])
+        }
+
         @Test func `a function whose every caller keeps a bound is judged with it`() throws {
             let low = """
                 func at(_ a: [Int], _ i: Int, _ k: Int) -> UInt { _ = a[i]; return UInt(k) }

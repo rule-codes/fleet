@@ -10,7 +10,7 @@
     import Path
     import Fleet
     import Fleet_Counted
-    import Fleet_Index
+    import Compiler_Symbol_Index
     import Fleet_Required
 
     extension Fleet.Application.Test {
@@ -52,11 +52,11 @@
             let stores = Self.stores(root: root, build: build)
             let present = try stores.filter { store throws(Fleet::Fleet.Error) in File(try Fleet.Application.Compose.path("\(store)/units")).stat.isDirectory }
             guard !present.isEmpty else { throw .unmeasured("the build wrote no index: none of \(stores.joined(separator: ", ")) is there") }
-            var units: [(store: Swift.String, unit: Fleet::Fleet.Index.Unit)] = []
+            var units: [(store: Swift.String, unit: Compiler::Compiler.Symbol.Index.Unit)] = []
             for store in present {
                 for name in try Fleet.Application.Sweep.Graph.entries(of: "\(store)/units").sorted() where !name.contains(".pcm-") {
                     let bytes = try Self.bytes("\(store)/units/\(name)")
-                    units.append((store, try Self.parsed(name) { () throws(Fleet::Fleet.Index.Error) in try .init(parsing: bytes) }))
+                    units.append((store, try Self.parsed(name) { () throws(Compiler::Compiler.Symbol.Index.Error) in try .init(parsing: bytes) }))
                 }
             }
             let records = try own(units, files: Swift.Set(sources.keys).union(tests.keys), tests: Swift.Set(tests.keys))
@@ -132,10 +132,10 @@
         }
 
         func own(
-            _ units: [(store: Swift.String, unit: Fleet::Fleet.Index.Unit)],
+            _ units: [(store: Swift.String, unit: Compiler::Compiler.Symbol.Index.Unit)],
             files: Swift.Set<Swift.String>,
             tests: Swift.Set<Swift.String>
-        ) throws(Fleet::Fleet.Error) -> [Swift.String: [Fleet::Fleet.Index.Occurrence]] {
+        ) throws(Fleet::Fleet.Error) -> [Swift.String: [Compiler::Compiler.Symbol.Index.Occurrence]] {
             var chosen: [Swift.String: (isDebug: Swift.Bool, sources: [(store: Swift.String, record: Swift.String)])] = [:]
             for (store, unit) in units {
                 guard let path = unit.file?.description, path.hasPrefix(root + "/") else { continue }
@@ -145,7 +145,7 @@
                 if let earlier = chosen[file], earlier.isDebug != tests.contains(file) || earlier.isDebug == unit.isDebug { continue }
                 chosen[file] = (unit.isDebug, sources)
             }
-            var records: [Swift.String: [Fleet::Fleet.Index.Occurrence]] = [:]
+            var records: [Swift.String: [Compiler::Compiler.Symbol.Index.Occurrence]] = [:]
             for (file, choice) in chosen {
                 for source in choice.sources { records[file, default: []] += try Self.occurrences(source.record, in: source.store) }
             }
@@ -159,7 +159,7 @@
 
         static func laws(
             of input: Fleet::Fleet.Required.Input,
-            units: [(store: Swift.String, unit: Fleet::Fleet.Index.Unit)]
+            units: [(store: Swift.String, unit: Compiler::Compiler.Symbol.Index.Unit)]
         ) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Required.Laws {
             let functions = try await demangled(input.candidates)
             let named = functions.values.compactMap(Fleet::Fleet.Required.Suite.init(demangled:)).flatMap(\.constraints)
@@ -196,18 +196,18 @@
             return names
         }
 
-        static func occurrences(_ record: Swift.String, in store: Swift.String) throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Index.Occurrence] {
-            let path = "\(store)/\(Fleet::Fleet.Index.path(record: record))"
+        static func occurrences(_ record: Swift.String, in store: Swift.String) throws(Fleet::Fleet.Error) -> [Compiler::Compiler.Symbol.Index.Occurrence] {
+            let path = "\(store)/\(Compiler::Compiler.Symbol.Index.path(record: record))"
             let bytes = try bytes(path)
-            let parsed: Fleet::Fleet.Index.Record = try parsed(path) { () throws(Fleet::Fleet.Index.Error) in try .init(parsing: bytes) }
+            let parsed: Compiler::Compiler.Symbol.Index.Record = try parsed(path) { () throws(Compiler::Compiler.Symbol.Index.Error) in try .init(parsing: bytes) }
             return parsed.occurrences
         }
 
         static func parsed<Value>(
             _ path: Swift.String,
-            _ parse: () throws(Fleet::Fleet.Index.Error) -> Value
+            _ parse: () throws(Compiler::Compiler.Symbol.Index.Error) -> Value
         ) throws(Fleet::Fleet.Error) -> Value {
-            do throws(Fleet::Fleet.Index.Error) {
+            do throws(Compiler::Compiler.Symbol.Index.Error) {
                 return try parse()
             } catch {
                 throw .unmeasured("cannot read the index file \(path): \(error)")

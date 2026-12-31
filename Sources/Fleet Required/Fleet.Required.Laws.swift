@@ -1,6 +1,8 @@
 #if Command
-    package import Fleet
-    package import Fleet_Index
+    import Fleet
+    package import Compiler
+    package import Compiler_Symbol_Graph
+    package import Compiler_Symbol_Index
 
     extension Fleet.Required {
         package struct Laws: Hashable, Sendable {
@@ -47,7 +49,7 @@
             return covered
         }
 
-        package static func requirements(in occurrences: [Fleet.Index.Occurrence]) -> [Swift.String: Swift.Set<Swift.String>] {
+        package static func requirements(in occurrences: [Compiler.Symbol.Index.Occurrence]) -> [Swift.String: Swift.Set<Swift.String>] {
             var found: [Swift.String: Swift.Set<Swift.String>] = [:]
             for occurrence in occurrences {
                 for relation in occurrence.relations where relation.roles.contains(.child) && relation.symbol.kind == .interface {
@@ -57,7 +59,7 @@
             return found
         }
 
-        package static func refinements(in occurrences: [Fleet.Index.Occurrence]) -> [Swift.String: Swift.Set<Swift.String>] {
+        package static func refinements(in occurrences: [Compiler.Symbol.Index.Occurrence]) -> [Swift.String: Swift.Set<Swift.String>] {
             var found: [Swift.String: Swift.Set<Swift.String>] = [:]
             for occurrence in occurrences where occurrence.symbol.kind == .interface {
                 found[occurrence.symbol.identifier, default: []].formUnion([])

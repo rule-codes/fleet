@@ -1,7 +1,10 @@
 #if Command
     import Git
     import Fleet
-    import Fleet_Index
+    import Compiler
+    import Compiler_Symbol_Graph
+    import Compiler_Symbol_Index
+    import Text
 
     extension Fleet.Required {
         static func tests(in input: Input, laws: Laws) -> [Test] {
@@ -23,7 +26,7 @@
                 let byLine = Dictionary(grouping: spans, by: \.line)
                 for occurrence in occurrences where occurrence.roles.contains(.definition) && !occurrence.roles.contains(.implicit) {
                     let name = base(occurrence.symbol.name)
-                    guard let span = byLine[occurrence.line]?.first(where: { $0.name == name }), span.role == .helper else { continue }
+                    guard let span = byLine[Swift.Int(clamping: occurrence.line.underlying)]?.first(where: { $0.name == name }), span.role == .helper else { continue }
                     let identifier = occurrence.symbol.identifier
                     guard input.tests[file] != nil || laws.suites[identifier] != nil else { continue }
                     parts[identifier] = Part(file: path, span: span, occurrences: occurrences)

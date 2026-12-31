@@ -3,7 +3,7 @@
     import Compiler
     import Compiler_Symbol_Graph
     package import Fleet
-    import Fleet_Index
+    import Compiler_Symbol_Index
     import Text
 
     extension Fleet.Required {

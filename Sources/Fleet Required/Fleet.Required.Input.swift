@@ -3,7 +3,7 @@
     package import Compiler_Symbol_Graph
     import Product_Macro
     package import Fleet
-    package import Fleet_Index
+    package import Compiler_Symbol_Index
 
     extension Fleet.Required {
         @Memberwise
@@ -13,7 +13,7 @@
             package let graphs: [Compiler.Symbol.Graph]
             package let sources: [Swift.String: Swift.String]
             package let tests: [Swift.String: Swift.String]
-            package let records: [Swift.String: [Fleet.Index.Occurrence]]
+            package let records: [Swift.String: [Compiler.Symbol.Index.Occurrence]]
             @Default(false)
             package let isProduct: Swift.Bool
         }

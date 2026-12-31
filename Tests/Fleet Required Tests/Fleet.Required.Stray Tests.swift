@@ -1,6 +1,8 @@
 #if Command
     import Fleet
-    import Fleet_Index
+    import Compiler
+    import Compiler_Symbol_Graph
+    import Compiler_Symbol_Index
     import Fleet_Required
     import Testing
     import Text

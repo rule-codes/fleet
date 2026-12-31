@@ -2,12 +2,13 @@
     import Compiler
     import Compiler_Symbol_Graph
     import Fleet
-    import Fleet_Index
+    import Compiler_Symbol_Index
+    import Text
     import Fleet_Required
     import Testing
 
     @Suite struct `Fleet.Required.Input Tests` {
-        static func input(_ relationships: [Compiler.Symbol.Relationship] = [], records: [Swift.String: [Fleet.Index.Occurrence]] = [:]) -> Fleet.Required.Input {
+        static func input(_ relationships: [Compiler.Symbol.Relationship] = [], records: [Swift.String: [Compiler.Symbol.Index.Occurrence]] = [:]) -> Fleet.Required.Input {
             .init(
                 root: "/kit",
                 targets: [],
@@ -27,7 +28,7 @@
         }
 
         @Test func `a candidate for a law suite is a function outside the standard library that a file of the package uses`() {
-            func use(_ identifier: Swift.String, _ kind: Fleet.Index.Symbol.Kind = .function) -> Fleet.Index.Occurrence {
+            func use(_ identifier: Swift.String, _ kind: Compiler.Symbol.Index.Symbol.Kind = .function) -> Compiler.Symbol.Index.Occurrence {
                 .init(symbol: .init(kind: kind, name: "", identifier: identifier), roles: .reference, line: 1)
             }
             let records = [

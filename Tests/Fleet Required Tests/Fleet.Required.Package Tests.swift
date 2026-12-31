@@ -3,7 +3,7 @@
     import Compiler_Symbol_Graph
     import Git
     import Fleet
-    import Fleet_Index
+    import Compiler_Symbol_Index
     import Fleet_Required
     import Testing
     import Text
@@ -43,10 +43,10 @@
         static func use(
             _ identifier: Swift.String,
             _ name: Swift.String = "",
-            line: Swift.Int,
-            roles: Fleet.Index.Role = .reference,
-            relations: [Fleet.Index.Relation] = []
-        ) -> Fleet.Index.Occurrence {
+            line: Text.Line.Number,
+            roles: Compiler.Symbol.Index.Role = .reference,
+            relations: [Compiler.Symbol.Index.Relation] = []
+        ) -> Compiler.Symbol.Index.Occurrence {
             .init(symbol: .init(kind: .function, name: name, identifier: identifier), roles: roles, line: line, relations: relations)
         }
 
@@ -55,7 +55,7 @@
             _ symbols: [Compiler.Symbol],
             _ relationships: [Compiler.Symbol.Relationship] = [],
             tests: [Swift.String: Swift.String] = [:],
-            records: [Swift.String: [Fleet.Index.Occurrence]] = [:],
+            records: [Swift.String: [Compiler.Symbol.Index.Occurrence]] = [:],
             laws: Fleet.Required.Laws = .init(),
             isProduct: Swift.Bool = false
         ) -> Fleet.Required.Report {
@@ -318,7 +318,7 @@
             #expect(Self.constant("shown", value) == ["A: shown | snapshot | all these constants"])
         }
 
-        static func overrides(_ requirement: Swift.String) -> Fleet.Index.Relation {
+        static func overrides(_ requirement: Swift.String) -> Compiler.Symbol.Index.Relation {
             .init(roles: .override, symbol: .init(kind: .other, name: "", identifier: requirement))
         }
 

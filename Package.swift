@@ -88,7 +88,10 @@ let package = Package(
         .package(
             url: "https://github.com/rule-codes/compiler-symbol-graph",
             branch: "main",
-            traits: [.trait(name: "Usage", condition: .when(traits: ["Command"]))]
+            traits: [
+                .trait(name: "Index", condition: .when(traits: ["Command"])),
+                .trait(name: "Usage", condition: .when(traits: ["Command"])),
+            ]
         ),
         .package(url: "https://github.com/swiftlang/swift-syntax.git", "604.0.0"..<"605.0.0"),
         .package(
@@ -999,27 +1002,12 @@ let package = Package(
             ]
         ),
         .target(
-            name: "Fleet Index",
-            dependencies: [
-                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
-            ]
-        ),
-        .testTarget(
-            name: "Fleet Index Tests",
-            dependencies: [
-                .target(name: "Fleet Index"),
-                .target(name: "Fleet"),
-            ]
-        ),
-        .target(
             name: "Fleet Required",
             dependencies: [
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
-                .target(name: "Fleet Index"),
+                .product(name: "Compiler Symbol Index", package: "compiler-symbol-graph", condition: .when(traits: ["Command"])),
                 .product(name: "Compiler", package: "compiler", condition: .when(traits: ["Command"])),
                 .product(name: "Compiler Symbol Graph", package: "compiler-symbol-graph", condition: .when(traits: ["Command"])),
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
@@ -1052,7 +1040,7 @@ let package = Package(
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Required"),
                 .target(name: "Fleet"),
-                .target(name: "Fleet Index"),
+                .product(name: "Compiler Symbol Index", package: "compiler-symbol-graph", condition: .when(traits: ["Command"])),
                 .product(name: "Compiler", package: "compiler", condition: .when(traits: ["Command"])),
                 .product(name: "Compiler Symbol Graph", package: "compiler-symbol-graph", condition: .when(traits: ["Command"])),
                 .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
@@ -1165,7 +1153,7 @@ let package = Package(
                 .target(name: "Fleet Coverage"),
                 .target(name: "Fleet Fork"),
                 .target(name: "Fleet Laws"),
-                .target(name: "Fleet Index"),
+                .product(name: "Compiler Symbol Index", package: "compiler-symbol-graph", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Limits"),
                 .target(name: "Fleet Required"),
                 .product(name: "Compiler Symbol Graph Usage", package: "compiler-symbol-graph", condition: .when(traits: ["Command"])),
@@ -1305,7 +1293,7 @@ let package = Package(
                 .target(name: "Fleet Source"),
                 .target(name: "Fleet Standard"),
                 .target(name: "Fleet Composition"),
-                .target(name: "Fleet Index"),
+                .product(name: "Compiler Symbol Index", package: "compiler-symbol-graph", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Limits"),
                 .target(name: "Fleet Required"),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),

@@ -3,7 +3,7 @@
     import Compiler_Symbol_Graph
     import Git
     import Fleet
-    import Fleet_Index
+    import Compiler_Symbol_Index
     import Fleet_Required
     import Testing
     import Text
@@ -16,7 +16,7 @@
             _ symbols: [Compiler.Symbol],
             _ relationships: [Compiler.Symbol.Relationship] = [],
             test: Swift.String,
-            uses: [Fleet.Index.Occurrence],
+            uses: [Compiler.Symbol.Index.Occurrence],
             laws: Fleet.Required.Laws = .init()
         ) -> [Swift.String] {
             Kit.states(Kit.report([Kit.file: source], symbols, relationships, tests: [Kit.test: test], records: [Kit.test: uses], laws: laws))
@@ -89,7 +89,7 @@
 
         @Test func `a list of cases is met by every case, or by allCases of that type`() {
             let relationships = [Kit.of("s:3Kit1EO1a", "s:3Kit1EO"), Kit.of("s:3Kit1EO1b", "s:3Kit1EO"), Kit.conforms("s:3Kit1EO", "s:SL", "Swift.Comparable")]
-            func states(_ uses: [Fleet.Index.Occurrence]) -> [Swift.String] {
+            func states(_ uses: [Compiler.Symbol.Index.Occurrence]) -> [Swift.String] {
                 Self.states("enum E { case a, b }", Self.cases, relationships, test: "@Test func one() { #expect(true) }", uses: uses)
             }
             #expect(states([Kit.use("s:3Kit1EO1a", line: 1), Kit.use("s:3Kit1EO1b", line: 1)]) == ["met by one"])
@@ -100,7 +100,7 @@
 
         @Test func `a list of constants is met only by every one of them`() {
             let symbols = [Kit.symbol("s:3Kit1a", "var", "a", line: 1), Kit.symbol("s:3Kit1b", "var", "b", line: 2)]
-            func states(_ uses: [Fleet.Index.Occurrence]) -> [Swift.String] {
+            func states(_ uses: [Compiler.Symbol.Index.Occurrence]) -> [Swift.String] {
                 Self.states("let a = 1\nlet b = 2", symbols, test: "@Test func one() { #expect(true) }", uses: uses)
             }
             #expect(states([Kit.use("s:3Kit1a", line: 1), Kit.use("s:3Kit1b", line: 1)]) == ["met by one"])
@@ -267,7 +267,7 @@
             #expect(Kit.states(report) == ["met by one"])
         }
 
-        static func contract(_ store: Swift.String, _ member: Compiler.Symbol, _ relationships: [Compiler.Symbol.Relationship], records: [Fleet.Index.Occurrence] = []) -> [Swift.String] {
+        static func contract(_ store: Swift.String, _ member: Compiler.Symbol, _ relationships: [Compiler.Symbol.Relationship], records: [Compiler.Symbol.Index.Occurrence] = []) -> [Swift.String] {
             let file = "Sources/Kit/Store.swift"
             let test = "Tests/Kit Tests/Store Tests.swift"
             let answer = Kit.use("s:3Kit1AV4sign", line: 4, roles: .definition, relations: [Kit.overrides("s:3Kit1CO1PP4sign")])

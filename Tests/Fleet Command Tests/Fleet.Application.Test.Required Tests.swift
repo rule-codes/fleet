@@ -5,7 +5,7 @@
         import JSON
         import Path
         import Fleet
-        import Fleet_Index
+        import Compiler_Symbol_Index
         import Fleet_Required
         import Testing
 
@@ -471,7 +471,7 @@
                 #expect(await Self.refusal { () async throws(Fleet.Error) in try Required.bytes("\(stage.root)/gone") }.contains("cannot read \(stage.root)/gone: "))
                 try stage.write("ab\u{E9}", to: "text")
                 #expect(try Required.bytes("\(stage.root)/text") == [0x61, 0x62, 0xC3, 0xA9])
-                let path = "\(stage.root)/\(Fleet.Index.path(record: "a.swift-1"))"
+                let path = "\(stage.root)/\(Compiler.Symbol.Index.path(record: "a.swift-1"))"
                 try Fleet.Application.Compose.make(Swift.String(path[..<(path.lastIndex(of: "/") ?? path.endIndex)]))
                 try Fleet.Application.Compose.write("no index", at: path)
                 #expect(await Self.refusal { () async throws(Fleet.Error) in try Required.occurrences("a.swift-1", in: stage.root) }.contains("cannot read the index file \(path): "))
@@ -494,7 +494,9 @@
                 func said(_ file: Swift.String, isTest: Swift.Bool, _ order: [Swift.Bool]) async -> Swift.String {
                     let units = order.map { isDebug in
                         let path = Path(checking: "/r/\(file)")
-                        return (store: isDebug ? "/none/debug" : "/none/release", unit: Fleet.Index.Unit(module: "M", file: path, isDebug: isDebug, records: [.init(file: path, record: "a-1")]))
+                        return (
+                            store: isDebug ? "/none/debug" : "/none/release", unit: Compiler.Symbol.Index.Unit(module: "M", file: path, isDebug: isDebug, records: [.init(file: path, record: "a-1")])
+                        )
                     }
                     return await Self.refusal { () async throws(Fleet.Error) in
                         try Required(root: "/r", json: false).own(units, files: [file], tests: isTest ? [file] : [])

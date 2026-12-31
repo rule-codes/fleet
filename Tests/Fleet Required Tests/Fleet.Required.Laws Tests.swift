@@ -1,11 +1,14 @@
 #if Command
     import Fleet
-    import Fleet_Index
+    import Compiler
+    import Compiler_Symbol_Graph
+    import Compiler_Symbol_Index
+    import Text
     import Fleet_Required
     import Testing
 
     @Suite struct `Fleet.Required.Laws Tests` {
-        static func interface(_ name: Swift.String, _ identifier: Swift.String) -> Fleet.Index.Symbol { .init(kind: .interface, name: name, identifier: identifier) }
+        static func interface(_ name: Swift.String, _ identifier: Swift.String) -> Compiler.Symbol.Index.Symbol { .init(kind: .interface, name: name, identifier: identifier) }
 
         @Test func `a suite of a protocol runs the laws of every protocol it refines, in a circle too`() {
             let laws = Fleet.Required.Laws(

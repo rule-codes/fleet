@@ -45,8 +45,10 @@
         static func isRead(_ file: Swift.String, isPackage: (Swift.String) -> Swift.Bool) -> Swift.Bool {
             let folders = file.split(separator: "/").dropLast()
             guard !folders.contains("Fixtures") else { return false }
-            return !folders.indices.contains { index in
-                let folder = folders[...index].joined(separator: "/")
+            var path: [Swift.Substring] = []
+            return !folders.contains { name in
+                path.append(name)
+                let folder = path.joined(separator: "/")
                 return folder != "Tests" && isPackage(folder)
             }
         }

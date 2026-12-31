@@ -20,6 +20,17 @@
             }
 
             @Test
+            func `a contract that builds itself by closures is known by its path, nested as it is`() {
+                let findings = Lint.Rule.`contract by hand`.findings(
+                    "extension Census.Directory: HTTP.Interface {}\n"
+                        + "enum Census { struct Directory { static let a = Self(home: { fatalError() }) } }\n"
+                        + "enum Other { struct Directory { static let a = Self(home: { fatalError() }) } }\n",
+                    at: "Sources/Census Remote/Census.Directory.swift"
+                )
+                #expect(findings.map(\.location.line) == [2])
+            }
+
+            @Test
             func `a contract with no derived form and a target other than Remote may be built by closures`() {
                 #expect(
                     Lint.Rule.`contract by hand`.findings(

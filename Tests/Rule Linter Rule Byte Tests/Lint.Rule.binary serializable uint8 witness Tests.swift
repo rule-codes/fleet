@@ -268,6 +268,7 @@
                 extension Binary.Serializable { @Kit.Marked @inlinable static func parse<Source: C>(_ s: Source) where Source.Element == UInt8 {} }
                 extension Binary.Serializable { static func other<Source: C>(_ s: Source) where Source.Element == UInt8 {} }
                 extension Binary.Codable { static func parse<Source: C>(_ s: Source) where Source.Element == UInt8 {} }
+                extension Binary.Serializable { static func parse<Source: C>(_ s: Source) where Source: D {} }
                 """
             let observation = Lint.Rule.`binary serializable uint8 witness`.observe(Lint.Source.parsed(from: source, file: "test.swift"), .warning)
             #expect(observation.findings.map(\.location.line) == [1, 2, 12])

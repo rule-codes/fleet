@@ -20,6 +20,7 @@
                     typealias URL = Int
                     extension API { struct CSS {} }
                     print(1)
+                    enum AB {}
                     """,
                     at: "Sources/Census/A.swift"
                 )
@@ -29,6 +30,7 @@
                         (1, "Rename `API`"),
                         (2, "Rename `HTML2`"),
                         (3, "Rename `MCP`"),
+                        (9, "Rename `AB`"),
                     ]) == []
                 )
             }

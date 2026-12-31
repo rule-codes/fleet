@@ -49,6 +49,14 @@
         }
 
         @Test
+        func `one library with a refusal of every other is no selection`() {
+            let source = "#if canImport(Glibc)\nimport Glibc\n#else\n#error(\"no library\")\n#endif"
+            #expect(`Lint.Rule Tests`.`c library selection Tests`.observation(source).findings.isEmpty)
+            let two = source.replacing("#else", with: "#elseif canImport(Musl)\nimport Musl\n#else")
+            #expect(`Lint.Rule Tests`.`c library selection Tests`.observation(two).findings.count == 1)
+        }
+
+        @Test
         func `an import and a qualified call become one import and one call`() {
             let source = """
                 #if os(Linux)

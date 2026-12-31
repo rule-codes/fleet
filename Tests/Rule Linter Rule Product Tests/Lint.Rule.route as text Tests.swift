@@ -51,6 +51,29 @@
             }
 
             @Test
+            func `a name holds a request's path only within the function or accessor that read it, and not behind a parameter of that name`() {
+                let findings = Lint.Rule.`route as text`.findings(
+                    """
+                    import HTTP
+                    let first = request.target.path
+                    func a() { let p = request.target.path; if p == "/a" {} }
+                    func b(p: String) { if p == "/b" {} }
+                    func c(first: String) { if first == "/c" {} }
+                    func d() { if first == "/d" {} }
+                    func e(to first: String) { if first == "/e" {} }
+                    struct F {
+                        var g: Int {
+                            get { let q = request.target.path; return q == "/g" ? 1 : 0 }
+                            set { if q == "/h" {} }
+                        }
+                    }
+                    """,
+                    at: "Sources/Census Server/Server.swift"
+                )
+                #expect(findings.map(\.location.line) == [3, 6, 10])
+            }
+
+            @Test
             func `a later function's own path parameter passes`() {
                 let findings = Lint.Rule.`route as text`.findings(
                     """

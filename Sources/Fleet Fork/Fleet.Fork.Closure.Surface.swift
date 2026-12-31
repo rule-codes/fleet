@@ -108,8 +108,7 @@
             {
                 return false
             }
-            guard let modified = decl.asProtocol((any WithModifiersSyntax).self) else { return unmarked }
-            let words = modified.modifiers.filter { $0.detail == nil }.map(\.name.text)
+            let words = decl.asProtocol((any WithModifiersSyntax).self)?.modifiers.filter { $0.detail == nil }.map(\.name.text) ?? []
             if words.contains(where: { $0 == "public" || $0 == "open" }) { return true }
             return unmarked && !words.contains { ["package", "internal", "fileprivate", "private"].contains($0) }
         }

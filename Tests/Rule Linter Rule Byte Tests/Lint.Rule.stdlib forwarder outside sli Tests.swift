@@ -119,6 +119,16 @@
 
     extension `Lint.Rule Tests`.`stdlib forwarder outside sli Tests`.`Edge Case` {
         @Test
+        func `an init of a type without a constraint is flagged where it takes a UInt8 itself, and not for another type`() {
+            let source = """
+                extension Array { @_disfavoredOverload init(_ a: UInt8) {} }
+                extension Array { @_disfavoredOverload init(_ a: Byte) {} }
+                """
+            let result = `Lint.Rule Tests`.`stdlib forwarder outside sli Tests`.findings(in: source, file: "/pkg/Sources/Foo/Bar.swift")
+            #expect(result.map(\.location.line) == [1])
+        }
+
+        @Test
         func `disfavored Array UInt8 in Standard Library Integration module is NOT flagged`() {
             let source = """
                 extension Array where Element == UInt8 {

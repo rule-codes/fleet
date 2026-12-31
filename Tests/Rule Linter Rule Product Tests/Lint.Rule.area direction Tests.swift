@@ -43,6 +43,16 @@
         }
 
         @Test
+        func `the file of the root itself is of no area`() throws {
+            let findings = try Self.findings(
+                "extension Census {\n    var issue: Census.Issue? { nil }\n}",
+                at: "Sources/Census/Census.swift",
+                files: ["Package.swift": Self.manifest]
+            )
+            #expect(findings.isEmpty)
+        }
+
+        @Test
         func `a leaf package takes the areas of the product it wraps`() throws {
             let findings = try Self.findings(
                 "extension Census.Party {\n    func issue() -> Census.Issue.ID { .init() }\n}",

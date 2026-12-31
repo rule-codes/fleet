@@ -93,6 +93,8 @@
             #expect(Surface.gaps(upstream: upstream, fork: listed).map(\.symbol) == ["S.Inner.deep()", "S.lost()", "S.moved()"])
             let completed = Surface.completed(listed, from: [home])
             #expect(Surface.gaps(upstream: upstream, fork: completed).map(\.symbol) == ["S.lost()"])
+            let alone = Surface.completed([Self.graph([type], module: "M")], from: [home])
+            #expect(Surface.gaps(upstream: upstream, fork: alone).map(\.symbol) == ["S.lost()"])
         }
 
         @Test func `the module of a type is read from its identifier, and an identifier without one has none`() {

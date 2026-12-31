@@ -28,7 +28,7 @@
 
     private func manifestSplitsAreas(_ graph: Package.Manifest.Declaration, package: Swift::String) -> Swift::Bool {
         let name = package.lowercased().split(separator: "-")
-        guard let publisher = name.first, name.count > 1, graph.products.count > 1 else { return false }
+        guard let publisher = name.first, graph.products.count > 1 else { return false }
         let isSplit = graph.products.allSatisfy { product in
             let words = product.name.lowercased().split(separator: " ")
             return words.count > name.count && words.starts(with: name)

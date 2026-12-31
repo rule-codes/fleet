@@ -2,9 +2,10 @@
     import Lint
     import Lint_Place
     import Lint_Rule_Test_Support
-    import Rule_Linter_Rule_Product
     import Testing
     import Text
+
+    @testable import Rule_Linter_Rule_Product
 
     extension `Lint.Rule Tests` {
         @Suite
@@ -196,6 +197,15 @@
                         (1, "`other` depends on `leaf`")
                     ]) == []
                 )
+            }
+
+            @Test
+            func `a file without a folder is of the folder of the run only where it is named from there`() {
+                func root(_ file: Swift::String) -> Swift::String? {
+                    productRepositoryRoot(Lint.Source.parsed(from: "let a = 1", file: Lint.Source.Name(file), path: "Package.swift"))
+                }
+                #expect(root("./Package.swift") == ".")
+                #expect(root("Other.swift") == nil)
             }
 
             @Test

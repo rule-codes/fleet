@@ -25,6 +25,13 @@
                 #expect(Self.observation(source).findings.map(\.location.line) == [1, 2, 3, 4, 5])
             }
 
+            @Test(arguments: [Fleet.Kind?.some(.composition), .atom, nil])
+            func `the controls are those of the kind of package, and hold`(kind: Fleet.Kind?) {
+                let rule = Lint.Rule.`libc import in composition`(in: .init(name: "kit", kind: kind))
+                #expect(rule.controls.contains { $0.expectation.count > 0 } == (kind == .composition))
+                for outcome in rule.outcomes() { #expect(outcome.holds, "\(outcome)") }
+            }
+
             @Test
             func `the shims, a file outside a target and another kind of package are not judged`() {
                 #expect(Self.observation("import Glibc", file: "Sources/Kit Shims/A.swift").findings.isEmpty)

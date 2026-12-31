@@ -116,6 +116,7 @@
         @Test(arguments: [
             ("e: any P", "e: some P", 0), ("e: [Int]", "e: Int...", 0), ("e: F", "e: sending F", 0),
             ("e: F", "e: @escaping F", 0), ("e: F", "e: F", 1),
+            ("e: (() -> Int)", "e: @escaping (() -> Int)", 1), ("e: (F, F)", "e: @escaping (F, F)", 0),
             ("e: @Sendable () -> Int", "e: @escaping @Sendable () -> Int", 1), ("e: (() -> A.Failure)?", "e: (() -> B<A>.Failure)?", 0),
         ])
         func `a parameter whose type the macro would write otherwise is none`(property: String, parameter: String, findings: Int) {

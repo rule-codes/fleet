@@ -91,7 +91,7 @@
                      .package(path: "../near", traits: [.trait(name: "GRDB")]),
                      .package(name: "near", traits: ["Vapor"]),
                      .package(url: address, traits: ["Vapor"]),
-                     .other(url: "https://github.com/a/near", traits: ["Vapor"]),
+                     .other(url: "https://github.com/a/near", traits: ["Vapor"]), .package(url: "https://github.com/a/named", traits: [vapor, .nio]),
                     ], targets: [
                      .target(name: "Census", dependencies: [
                       .product(name: "Kit", package: "census-kit"), .product(name: "Near", package: "near"),

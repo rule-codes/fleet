@@ -505,7 +505,7 @@
         return findings
     }
 
-    private func productRepositoryRoot(_ source: borrowing Lint.Source.Parsed) -> Swift::String? {
+    internal func productRepositoryRoot(_ source: borrowing Lint.Source.Parsed) -> Swift::String? {
         if let root = Lint.Rule.Scope.File.root(of: source) { return root }
         let relative = ManifestPackageSources.relative(source)
         guard !relative.isEmpty, source.file.name.id == "./" + relative else { return nil }
@@ -616,7 +616,7 @@
 
     private func stringCatalogKeys(_ text: Swift::String) -> [Swift::String] {
         guard let start = text.firstRange(of: "\"strings\"") else { return [] }
-        var rest = text[start.upperBound...].drop { $0 != "{" }
+        var rest = text[start.upperBound...]
         var open: [Swift::Character] = []
         var keys: [Swift::String] = []
         var expectingKey = true

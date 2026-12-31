@@ -1,4 +1,5 @@
 #if Command
+    import Cardinal
     package import Command
     import Console
     import DWARF
@@ -403,7 +404,7 @@
             )
             let run = settled.isRun ? counted ?? countings.map(Part.init(_:)) : []
             var allowance = Allowance(of: source.folder, isFork: upstream != nil)
-            tally.absent = run.reduce(0) { $0 + $1.absent }
+            tally.absent = Swift.Int(clamping: run.reduce(Cardinal.zero) { $0.add.saturating(Cardinal(UInt(clamping: $1.absent))) }.underlying)
             tally.counted = run.flatMap(\.results).count
             for part in run {
                 let results = part.results

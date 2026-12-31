@@ -142,10 +142,6 @@
         if let decl = node.as(ClassDeclSyntax.self) {
             return (decl.name.text, "type " + decl.name.text, decl.modifiers)
         }
-        if let decl = node.as(EnumCaseDeclSyntax.self) {
-            let names = decl.elements.map(\.name.text).joined(separator: ", ")
-            return (names, "case " + names, decl.modifiers)
-        }
         return nil
     }
 

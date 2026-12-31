@@ -34,6 +34,26 @@
                 #expect(findings.first?.message.contains("`Census Mail` is not an app leaf's UI target") == true)
             }
 
+            @Test(arguments: [("enableUpcomingFeature", true), ("enableExperimentalFeature", true), ("define", false)])
+            func `a feature is set as an upcoming or as an experimental one`(setting: Swift::String, isSet: Swift::Bool) {
+                let findings = Lint.Rule.`product isolation`.findings(
+                    """
+                    let package = Package(
+                        name: "census",
+                        targets: [
+                            .target(name: "Census", swiftSettings: [
+                                .\(setting)("NonisolatedNonsendingByDefault"),
+                                .\(setting)("InferIsolatedConformances"),
+                            ]),
+                        ],
+                        swiftLanguageModes: [.v6]
+                    )
+                    """,
+                    at: "Package.swift"
+                )
+                #expect(findings.isEmpty == isSet, "\(findings)")
+            }
+
             @Test
             func `a feature set on one target only leaves the others missing it`() {
                 let findings = Lint.Rule.`product isolation`.findings(

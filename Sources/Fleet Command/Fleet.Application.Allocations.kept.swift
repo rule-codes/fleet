@@ -32,30 +32,31 @@
             let size = parts > 0 ? Swift.Int(parts) : Swift.max(waiting.count, 1)
             while !waiting.isEmpty {
                 let now = Swift.Set(waiting.prefix(size))
-                waiting.removeFirst(now.count)
+                waiting = Swift.Array(waiting.dropFirst(size))
                 var part = countings.enumerated().map { now.contains($0.offset) ? $0.element : $0.element.waiting }
                 let settled = try await settle(&part, source: source, scratch: scratch, keepsPins: true)
                 if settled.isRun { try await Self.execute(&part, scratch: scratch, limit: limit) }
                 var baseline: Fleet::Fleet.Counted.Baseline?
                 if settled.isRun, let upstream {
-                    var compared = now.sorted().map { part[$0] }
+                    var compared = part.enumerated().filter { now.contains($0.offset) }.map(\.element)
                     baseline = await self.baseline(of: &compared, source: source, scratch: scratch, from: upstream.narrowed(to: compared))
-                    for (index, counting) in zip(now.sorted(), compared) { part[index] = counting }
+                    var named: [Swift.Int: Counting] = [:]
+                    for (index, counting) in zip(now.sorted(), compared) { named[index] = counting }
+                    part = part.enumerated().map { named[$0.offset] ?? $0.element }
                 }
-                for index in now where settled.isRun {
-                    var counted = Part(part[index])
+                var texts: [(text: Swift.String, file: Swift.String)] = []
+                for (index, (key, counting)) in zip(keys, part).enumerated() where settled.isRun && now.contains(index) {
+                    var counted = Part(counting)
                     counted.baseline = baseline
                     done[index] = counted
+                    texts.append((counted.kept(as: key), Self.file(of: counting, in: folder)))
                 }
                 guard case .ran = settled else { return (done.sorted { $0.key < $1.key }.map(\.value), settled) }
                 guard isKept, baseline?.unavailable == nil else { continue }
                 try Self.create(folder)
-                for index in now {
-                    guard let part = done[index] else { continue }
-                    try Fleet.Application.Compose.write(part.kept(as: keys[index]) + "\n", at: Self.file(of: countings[index], in: folder))
-                }
+                for (text, file) in texts { try Fleet.Application.Compose.write(text + "\n", at: file) }
             }
-            let missing = countings.indices.filter { done[$0] == nil }.map { countings[$0].library.target }
+            let missing = countings.enumerated().filter { done[$0.offset] == nil }.map(\.element.library.target)
             return (done.sorted { $0.key < $1.key }.map(\.value), missing.isEmpty ? .ran : .part(missing))
         }
 
@@ -71,7 +72,7 @@
             guard unknown.isEmpty else {
                 throw .configuration("--targets names no counted target: \(unknown.joined(separator: ", ")); the counted targets are \(known.sorted().joined(separator: ", "))")
             }
-            return countings.indices.filter { names.contains(countings[$0].library.target) }
+            return countings.enumerated().filter { names.contains($0.element.library.target) }.map(\.offset)
         }
 
         static func file(of counting: Counting, in folder: Swift.String) -> Swift.String { "\(folder)/\(counting.library.target).json" }

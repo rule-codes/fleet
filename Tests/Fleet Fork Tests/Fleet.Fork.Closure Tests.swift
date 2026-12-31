@@ -313,6 +313,72 @@
             #expect(closure.report.contains("it brings in apple/swift-asn1, which is taken as a fork"))
         }
 
+        @Test func `a package that is no longer kept counts as a fork, with what it brings in, for the others that are kept`() throws {
+            let (crypto, certificates) = ("apple/swift-crypto", "apple/swift-certificates")
+            let through = try Self.apple(
+                ["outside/root": [crypto, certificates, "outside/other"], "outside/other": ["outside/z"], crypto: ["outside/z"], certificates: [crypto], "outside/z": []],
+                forked: ["outside/z", "outside/other"]
+            )
+            #expect(Self.standing(of: "swift-certificates", in: through) == .wanted)
+            #expect(through.report.contains("and it brings in \(crypto), which is taken as a fork"))
+            let beside = try Self.apple(
+                [
+                    "outside/root": [crypto, certificates, "outside/other"], "outside/other": ["outside/z"], crypto: ["outside/z", "outside/y"], certificates: ["outside/y"],
+                    "outside/z": [], "outside/y": [],
+                ],
+                forked: ["outside/z", "outside/other"]
+            )
+            #expect(Self.standing(of: "swift-certificates", in: beside) == .wanted)
+            #expect(beside.report.contains("and it brings in outside/y, which is taken as a fork"))
+        }
+
+        static func words(of name: Swift.String, in closure: Closure) -> Swift.String? { closure.entries.first { $0.upstream.name == name }?.use.words }
+
+        @Test func `a package that two others show is noticed in each, also after its names were read`() throws {
+            let closure = try Self.closure([
+                "root": Self.package("root", library: ["a", "x"], "internal import A\n@_exported import X"), "a": Self.package("a", "public struct Seen {}"),
+                "x": Self.package("x", library: ["a"], "import A\npublic func f(_ value: Seen) {}"),
+            ])
+            #expect(Self.words(of: "a", in: closure) == "outside/x has its Seen in the public API")
+        }
+
+        @Test func `what the forks beneath a package bring counts for the packages of its tests, also when it was settled before`() throws {
+            let packages = [
+                "root": Self.package("root", library: ["a", "x"], "@_exported import A\n@_exported import X"), "a": Self.package("a", library: ["d"], "@_exported import D"),
+                "x": Self.package("x", library: ["a"], tests: ["t"], "@_exported import A"), "t": Self.package("t", library: ["d"], "@_exported import D"),
+                "d": Self.package("d", ""),
+            ]
+            #expect(Self.words(of: "t", in: try Self.closure(packages)) == "only the tests of outside/x use it, and it brings in outside/d")
+        }
+
+        @Test func `a package that cannot be read is told by what links it`() throws {
+            let closure = try Self.closure(["root": Self.package("root", library: ["a"], tests: ["b"], "")])
+            #expect(closure.entries.map(\.use.words) == ["outside/root links it", "only the tests of outside/root use it"])
+        }
+
+        @Test func `a package of the tests that brings in the original of the fork itself is forked too`() throws {
+            let closure = try Self.closure(["root": Self.package("root", tests: ["t"], ""), "t": Self.package("t", library: ["root"], "@_exported import ROOT")])
+            #expect(Self.words(of: "t", in: closure) == "only the tests of outside/root use it, and it brings in outside/root")
+        }
+
+        @Test func `a fork that the tests use counts with what it brings in, and each package forked for them counts for the next`() throws {
+            let beside = try Self.closure(
+                forked: ["b"],
+                [
+                    "root": Self.package("root", tests: ["b", "c"], ""), "b": Self.package("b", library: ["d"], "@_exported import D"),
+                    "c": Self.package("c", library: ["d"], "@_exported import D"), "d": Self.package("d", ""),
+                ]
+            )
+            #expect(Self.words(of: "b", in: beside) == "only the tests of outside/root use it")
+            #expect(Self.words(of: "c", in: beside) == "only the tests of outside/root use it, and it brings in outside/d")
+            let after = try Self.closure([
+                "root": Self.package("root", library: ["z"], tests: ["b", "c"], "@_exported import Z"), "z": Self.package("z", ""),
+                "b": Self.package("b", library: ["z"], "internal import Z"), "c": Self.package("c", library: ["b"], "internal import B"),
+            ])
+            #expect(Self.words(of: "b", in: after) == "only the tests of outside/root use it, and it brings in outside/z")
+            #expect(Self.words(of: "c", in: after) == "only the tests of outside/root use it, and it brings in outside/b")
+        }
+
         @Test(arguments: ["https://github.com", "https://github.com/a", "a/b/c", "/b", "a/", "git@github.com", ""])
         func `a text that names no owner and repository is no upstream`(_ text: Swift.String) {
             #expect(Upstream(text) == nil)

@@ -40,6 +40,30 @@
 
         static let accepted = Accepted(readme: Self.readme)
 
+        @Test func `a heading ends an item, and one below the second level leaves the list open`() {
+            let read = Accepted(readme: "## What differs from it\n- missing `A`: x\n### More\nprose\n- missing `B`: y\n## End\n- missing `C`: z")
+            #expect(read.differences.map(\.text) == ["- missing `A`: x", "prose", "- missing `B`: y"])
+            #expect(read.unchecked.first?.message == "README line 4: not checked: prose")
+        }
+
+        @Test(
+            arguments: [
+                (": 3 against 2: a copy", 3), (" on Linux: 12 against 0: a copy", 12), ("", nil), (" 3 against 2: a copy", nil), (": many against 2: a copy", nil),
+                (": 3 of 2: a copy", nil), (": 3 against few: a copy", nil), (": 3 against 2", nil), (": 3 against 2:  ", nil),
+            ] as [(Swift.String, Swift.Int?)]
+        )
+        func `an allocates item states what is held, against what and why`(rest: Swift.String, held: Swift.Int?) {
+            let item = Difference(item: "- allocates `Box.f()`\(rest)", line: 3)
+            #expect(item.held == held)
+            #expect(item.fault == (held == nil ? .counts : nil))
+            #expect(item.message.contains("an allocates item is written ``- allocates `Module.name`: <held> against <original>: <cause>``") == (held == nil))
+        }
+
+        @Test func `the platform of a sweep is read from its name, each kind of Linux as Linux`() {
+            typealias Platform = Difference.Platform
+            #expect(["linux", "linux-release", "macos", "windows", "embedded"].map { Platform(sweep: $0) } == [.linux, .linux, .macOS, .windows, nil])
+        }
+
         @Test func `an item under the heading that starts with a gap kind and a code span is checked, and any other is not checked`() {
             #expect(
                 Self.accepted.differences == [

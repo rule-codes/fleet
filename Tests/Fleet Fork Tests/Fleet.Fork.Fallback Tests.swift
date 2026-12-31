@@ -41,6 +41,9 @@
                 ]
             )
             #expect(Self.accepted.unchecked.map(\.line) == [6])
+            for fallback in [Fallback.Standing.unnamed, .open("rule-codes/box#7")].flatMap(Self.fallback) {
+                #expect(fallback.message == "README line 4: \(fallback.standing.message): - fallback `Box.parse`: a text in UTF-16, rule-codes/box#7.")
+            }
         }
 
         @Test func `a fallback item accepts no gap and is no listed difference without one, and a missing item is read as before`() {

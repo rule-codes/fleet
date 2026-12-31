@@ -181,6 +181,11 @@
             #expect(follow.changed.isEmpty)
             let sides = follow.sides(of: Self.files(["Sources/Box/A.swift": "1", "Sources/Box/B.swift": "1"]))
             #expect(sides == (upstream: 1, fork: 1))
+            #expect(follow.sides(of: [:]) == (upstream: 0, fork: 2))
+        }
+
+        @Test func `the folders that hold a file are all those above it`() {
+            #expect(Fleet.Fork.Follow.Folders.held(by: ["a/b/c.swift", "a/d/e/f.swift", "g.swift"]) == ["a", "a/b", "a/d", "a/d/e"])
         }
 
         @Test func `the report names every file under what becomes of it`() {

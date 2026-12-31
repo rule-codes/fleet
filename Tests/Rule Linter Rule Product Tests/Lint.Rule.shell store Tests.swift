@@ -33,11 +33,27 @@
                         .target(name: "Census MCP", dependencies: ["Census Store"]),
                         .target(name: "Census Survey", dependencies: ["Census Store"]),
                         .target(name: "Census Test Support", dependencies: ["Census Store"]),
+                        .target(name: "Store", dependencies: ["Census Store"]),
                     ])
                     """,
                     at: "Package.swift"
                 )
                 #expect(findings.map(\.location.line) == [2])
+            }
+
+            @Test
+            func `the store and the test support of a leaf are no shell targets`() {
+                let findings = Lint.Rule.`shell store`.findings(
+                    """
+                    let package = Package(name: "census-cli", dependencies: [.package(name: "census", path: "..")], targets: [
+                        .target(name: "Census Test Support", dependencies: [.product(name: "Census Store", package: "census")]),
+                        .target(name: "Census Local Store", dependencies: [.product(name: "Census Store", package: "census")]),
+                        .target(name: "Census CLI", dependencies: [.product(name: "Census Store", package: "census")]),
+                    ])
+                    """,
+                    at: "census-cli/Package.swift"
+                )
+                #expect(findings.map(\.location.line) == [4])
             }
 
             @Test

@@ -39,6 +39,8 @@
                 ("let number = UInt64.random(in: 0...9); let name = \"scratch-\\(number)\"; write(name)", 0),
                 ("let number = UInt64.random(in: 0...9); write(\"scratch-\\(number)\"); #expect(number.isValid)", 1),
                 ("let folder = root.appending(path: UUID().uuidString); write(folder)", 0),
+                ("let number = UInt64.random(in: 0...9).rounded(); let name = \"scratch-\\(number)\"; write(name)", 0),
+                ("let number = UInt64.random(in: 0...9).words[0]; let name = \"scratch-\\(number)\"; write(name)", 0),
                 ("let clock = ContinuousClock(); let start = clock.now; #expect(SuspendingClock.now > start)", 0),
                 ("#expect(render(PostgreSQL.Math.random(in: 1...6)) == \"random(1, 6)\")", 0),
                 ("let nonce = Self.random(12); #expect(seal(nonce).count == 12)", 0),

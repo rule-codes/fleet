@@ -133,7 +133,6 @@
                     if Closure.reason(upstream) == nil { taken.insert(upstream) }
                     record(upstream, use)
                 }
-                noticed.removeAll { !brought.contains($0.upstream) }
                 guard let (upstream, fork) = clash(in: kept.map(\.upstream), with: taken), let use = kept.first(where: { $0.upstream == upstream })?.use
                 else { break }
                 kept.removeAll { $0.upstream == upstream }

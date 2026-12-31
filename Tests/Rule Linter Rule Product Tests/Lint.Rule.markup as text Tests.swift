@@ -31,6 +31,21 @@
             }
 
             @Test
+            func `literals joined by a plus are read as one text, and nothing else is joined`() {
+                let findings = Lint.Rule.`markup as text`.findings(
+                    """
+                    let a = "<p>x</" + "p>"
+                    let b = "<p" + ">x</" + "p>"
+                    let c = "<p>x</" == "p>"
+                    let d = "<p>x</" + name + "p>"
+                    let e = "a" + "b"
+                    """,
+                    at: "Sources/Census HTML/Icon.swift"
+                )
+                #expect(findings.map(\.location.line) == [1, 2])
+            }
+
+            @Test
             func `markup is flagged in every literal that is not text to search in`() {
                 let observation = Lint.Rule.`markup as text`.observation(
                     #"""

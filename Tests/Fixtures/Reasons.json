@@ -10,7 +10,7 @@
     "place": "Sources/Fleet Standard/Fleet.Standard.Text.swift match unseen",
     "digest": "7159e338233f03c8-7cd49e1424798b76",
     "claim": "safe",
-    "reason": "wholeMatch(of:) takes every text and returns nil where nothing matches; it can only fail in a closure of the pattern. match is not public to other packages, and its four callers, heading, listed and rule here and issue of Fleet.Standard.Omission, each hand over a literal pattern that has no closure.",
+    "reason": "wholeMatch(of:) takes every text and returns nil where nothing matches; it can only fail in a closure of the pattern. match is not public to other packages, and its five callers, heading, listed and rule here, issue of Fleet.Standard.Omission and document(of:) of Fleet.Standard, each hand over a literal pattern that has no closure.",
     "writer": 10103
   },
   {
@@ -19,5 +19,12 @@
     "claim": "unnoticeable",
     "reason": "The call keeps the verdict on a license text so that the next file with the same text does not read it again. Without it, isUpstream works the verdict out from the same text each time, with manifestLicenseNormalized and manifestLicenseNamesUpstreamHolder, which read nothing but their argument, so every answer is the same and only takes longer.",
     "writer": 10098
+  },
+  {
+    "place": "Sources/Source Repair/Fleet.Source.Repair.Staging.swift Fleet.Source.Repair.Staging.init unrun",
+    "digest": "143797741fc2f8ee",
+    "claim": "unreachable",
+    "reason": "subject.binding writes the subject as JSON, and a JSON write fails only for a number that is not finite. Fleet.Source.Subject holds texts, and Fleet.Source.Artifact a path, a kind, a purpose, a provenance and a digest; the coder of neither writes a floating-point number. The compiler asks for the catch because the getter of binding states throws(JSON.Error).",
+    "writer": 10130
   }
 ]

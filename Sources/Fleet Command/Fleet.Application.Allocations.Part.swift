@@ -154,9 +154,9 @@
         }
 
         private static func amounts(_ row: JSON) -> Amounts? {
-            let numbers = (row.array ?? []).compactMap { Swift.Int($0) }
-            guard numbers.count == 3 || numbers.count == 4 else { return nil }
-            return .init(size: numbers[0], calls: numbers[1], bytes: numbers[2], instructions: numbers.dropFirst(3).first)
+            var numbers = Swift.ArraySlice((row.array ?? []).compactMap { Swift.Int($0) })
+            guard numbers.count <= 4, let size = numbers.popFirst(), let calls = numbers.popFirst(), let bytes = numbers.popFirst() else { return nil }
+            return .init(size: size, calls: calls, bytes: bytes, instructions: numbers.first)
         }
     }
 #endif

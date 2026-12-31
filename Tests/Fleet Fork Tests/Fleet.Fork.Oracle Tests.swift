@@ -275,6 +275,10 @@
             )
             let elsewhere = "/usr/include/a.h:1:2: error: unknown type"
             #expect(Oracle.Round(output: elsewhere, status: .exited(code: 1), roots: roots, number: 1) == .stopped(elsewhere))
+            #expect(
+                Oracle.Round(output: "", status: .stopped(signal: 19), roots: roots, number: 1)
+                    == .stopped("the build failed (stopped by signal 19) and its output names no error; it wrote nothing")
+            )
         }
 
         @Test(arguments: [

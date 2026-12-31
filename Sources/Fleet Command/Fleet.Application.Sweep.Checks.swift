@@ -282,7 +282,7 @@
                         continue
                     }
                     let root = "\(fleet)/\(name)"
-                    let share = Swift.ContinuousClock.now + (end - Swift.ContinuousClock.now) / (due.count - index)
+                    let share = Swift.ContinuousClock.now + (end - Swift.ContinuousClock.now) / Swift.max(due.count - index, 1)
                     let t0 = Swift.ContinuousClock.now
                     let platforms = measuring.graph[name]?.platforms ?? []
                     let offplatform = Fleet::Fleet.Sweep.Checks.offplatform(name: name, owner: head.owner, sha: commit, platforms: platforms, os: Fleet.Application.Compose.platformName)

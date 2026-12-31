@@ -335,6 +335,15 @@
             #expect(observation.findings.map(\.location.line) == [])
         }
 
+        @Test(arguments: [
+            ("let a: ISO_9945.Glob", 0), ("let a: ISO_9945.Glob\nlet b: Other.Kernel", 0), ("let a: Other.Glob", 1),
+            ("let a: ISO_9945.Glob\nlet b = ISO_9945.Kernel()", 1), ("let a = ISO_9945.Glob()", 0),
+        ])
+        func `a type and a value of the namespace are both read, and those of another are not`(use: String, count: Int) {
+            let source = "import ISO_9945\nimport ISO_9945_Glob\n\(use)"
+            #expect(`Lint.Rule Tests`.`platform layer import Tests`.findings(in: source, file: "Sources/Consumer/Client.swift").count == count, "\(use)")
+        }
+
         @Test
         func `another member of the namespace is not allowed`() {
             let source = """

@@ -2,6 +2,7 @@
     import Lint
     import Lint_Place
     import Lint_Rule
+    import Lint_Rule_Test_Support
     import Rule_Linter_Rule_Product
     import Testing
 
@@ -48,6 +49,16 @@
                         (3, "`Route` repeats the operations of `Alpha`")
                     ]) == []
                 )
+            }
+
+            @Test
+            func `a contract of another file is known by its operations, without their labels`() {
+                let index = Lint.Source.Index(requirements: [
+                    "Census.Client.Interface": ["a()", "b(x:)", "b(y:)"], "Census.Small.Interface": ["z(x:)", "z(y:)"], "Census.Other": ["a()", "b()"],
+                ])
+                let source = "enum Route { case a, b }\nenum Tiny { case z }"
+                let findings = Lint.Rule.`contract shadow`.observe(Lint.Source.parsed(from: source, file: "Sources/Census/A.swift", index: index), .warning).findings
+                #expect(findings.differing(from: [(1, "`Route` repeats the operations of `Census.Client`")]) == [])
             }
 
             @Test

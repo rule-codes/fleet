@@ -31,6 +31,15 @@
 
     extension `Lint.Rule Tests`.`platform standard name Tests`.Unit {
         @Test
+        func `a source stated over a statement or a member holds for that one alone`() {
+            let lines = ["let a = F_FULLFSYNC", "let b = F_BARRIERFSYNC"]
+            func found(_ text: Swift::String) -> [Text.Line.Number] { `Lint.Rule Tests`.`platform standard name Tests`.findings(in: text).map(\.location.line) }
+            #expect(found("\(lines[0])\n// SOURCE: a page\n\(lines[1])") == [1])
+            #expect(found("// SOURCE: a page\n\(lines[0])\n\(lines[1])") == [3])
+            #expect(found("enum A {\nstatic \(lines[0])\n// SOURCE: a page\nstatic \(lines[1])\n}") == [2])
+        }
+
+        @Test
         func `each control of the standard yields its declared count`() {
             for control in `Lint.Rule Tests`.`platform standard name Tests`.rule().controls {
                 let findings = `Lint.Rule Tests`.`platform standard name Tests`.findings(in: control.source, file: control.path.portable)

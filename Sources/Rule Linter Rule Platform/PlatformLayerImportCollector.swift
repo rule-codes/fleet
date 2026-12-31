@@ -70,7 +70,6 @@
     ) -> Swift::Bool {
         let filePath = file.portable
         let components = filePath.split(separator: "/", omittingEmptySubsequences: true)
-        guard components.count > 1 else { return false }
         return components.dropLast().contains { component in
             let name = component.hasPrefix("swift-") ? component.dropFirst("swift-".count) : component
             return platformLayerImportPlatformStackPackages.contains(Swift::String(name))
@@ -86,7 +85,6 @@
     private func platformLayerImportIsOutsideMainTarget(_ file: Path::Path) -> Swift::Bool {
         let filePath = file.portable
         let components = filePath.split(separator: "/", omittingEmptySubsequences: true)
-        guard components.count > 1 else { return false }
         return components.dropLast().contains { component in
             platformLayerImportNonMainTargetRoots.contains(Swift::String(component))
         }

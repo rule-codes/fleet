@@ -59,9 +59,8 @@
             let scope = Fleet.Conformance.parts(key)
             return required.split(separator: "&").map { term in
                 let name = term.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-                let found = (1...Swift.max(scope.count, 1)).reversed().lazy
-                    .map { (scope.prefix($0) + [name]).joined(separator: ".") }
-                    .first { known.contains($0) }
+                let around = sequence(first: Swift.ArraySlice(scope)) { $0.count > 1 ? $0.dropLast() : nil }
+                let found = around.lazy.map { ($0 + [name]).joined(separator: ".") }.first(where: known.contains)
                 return found ?? name
             }.joined(separator: " & ")
         }

@@ -54,6 +54,16 @@
             #expect(findings.map { $0.message.contains("`.hang`") } == (head.contains(".hang") ? [] : [true]))
         }
 
+        @Test(arguments: [
+            ("struct A { init(recv: () -> Void) { recv() } }", 0), ("struct A { init(other recv: () -> Void) { recv() } }", 0),
+            ("struct A { init(recv other: () -> Void) { recv() } }", 1), ("struct A { subscript(recv: () -> Int) -> Int { recv() } }", 0),
+            ("for recv in calls where recv() {}", 0), ("for call in calls where recv() {}", 1), ("while let recv = next() { recv() }", 0),
+            ("do { try a() } catch let recv { recv() }", 0), ("run { (recv: () -> Void) in recv() }", 0), ("run { (recv other: () -> Void) in recv() }", 1),
+        ])
+        func `a call of a name that is bound around it is not the function of the system`(body: Swift::String, count: Swift::Int) {
+            #expect(`Lint.Rule Tests`.`untimed test Tests`.findings("@Test func `echoes`() {\n    \(body)\n}").count == count, "\(body)")
+        }
+
         @Test
         func `a pure value test is no finding`() {
             #expect(`Lint.Rule Tests`.`untimed test Tests`.findings("@Test func `adds`() {\n    #expect(1 + 1 == 2)\n}").isEmpty)

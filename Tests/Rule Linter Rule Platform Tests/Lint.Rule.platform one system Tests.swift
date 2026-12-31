@@ -167,6 +167,8 @@
             #expect(Self.findings(in: "#if os(Kite)\npublic func a() {}\n#elseif !os(Linux)\npublic func b() {}\n#elseif os(Linux) || os(Windows)\npublic func c() {}\n#endif").isEmpty)
             #expect(Self.findings(in: "#if os(Linux)\n/// told\n// SOURCE: a page\npublic func a() {}\n#endif").isEmpty)
             #expect(Self.findings(in: "#if os(Linux)\n// told\n// SOURCE:\npublic func a() {}\n#endif").count == 1)
+            #expect(Self.findings(in: "#if os(Linux)\n// SOURCE:   \npublic func a() {}\n#endif").count == 1)
+            #expect(Self.findings(in: "#if os(Linux)\n// SOURCE:page\npublic func a() {}\n#endif").isEmpty)
             #expect(Self.findings(in: "#if os(Linux)\n/* told */ public func a() {}\n#endif").count == 1)
             #expect(Self.findings(in: "#if os(Linux)\npublic func a() {}\n#else\npublic func a() {}\n#endif").isEmpty)
             #expect(Self.findings(in: "switch x {\n#if os(Linux)\ncase 1: break\n#endif\ndefault: break\n}").isEmpty)

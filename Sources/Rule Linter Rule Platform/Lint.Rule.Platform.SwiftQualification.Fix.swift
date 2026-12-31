@@ -74,12 +74,6 @@
                 )
             )
         }
-        if let someAny = type.as(SomeOrAnyTypeSyntax.self) {
-            guard
-                let inner = platformSwiftQualificationQualified(someAny.constraint, declared: declared)
-            else { return nil }
-            return TypeSyntax(someAny.with(\.constraint, inner))
-        }
         guard let identifier = type.as(IdentifierTypeSyntax.self),
             platformSwiftQualificationShadowedProtocols.contains(identifier.name.text),
             !declared.contains(identifier.name.text)

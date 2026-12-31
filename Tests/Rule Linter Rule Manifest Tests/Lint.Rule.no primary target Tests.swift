@@ -231,7 +231,7 @@
                     targets: [
                         .target(
                             name: "Acme Selling Partner Orders",
-                            dependencies: [.product(name: "\(dependency)", package: "acme-login")]
+                            dependencies: [.target(name: "\(area)"), .product(name: "\(dependency)", package: "acme-login")]
                         ),
                         .target(name: "\(area)"),
                     ]
@@ -239,6 +239,23 @@
                 """
             )
             #expect(messages.count == count)
+        }
+
+        @Test
+        func `a package of one word has no areas of its own`() {
+            let messages = `Lint.Rule Tests`.`no primary target Tests`.findings(
+                """
+                let package = Package(
+                    name: "acme",
+                    products: [.library(name: "Acme Orders", targets: ["Acme Orders"]), .library(name: "Acme Feeds", targets: ["Acme Feeds"])],
+                    targets: [
+                        .target(name: "Acme Orders", dependencies: [.product(name: "Acme Login", package: "acme-login")]),
+                        .target(name: "Acme Feeds"),
+                    ]
+                )
+                """
+            )
+            #expect(messages.count == 1)
         }
 
         @Test

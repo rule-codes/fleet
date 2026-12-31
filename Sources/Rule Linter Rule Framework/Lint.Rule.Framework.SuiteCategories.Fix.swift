@@ -67,11 +67,6 @@
         return []
     }
 
-    private func frameworkSuiteCategoriesBareName(_ name: Swift::String) -> Swift::String {
-        guard name.hasPrefix("`"), name.hasSuffix("`"), name.count >= 2 else { return name }
-        return Swift::String(name.dropFirst().dropLast())
-    }
-
     private func frameworkSuiteCategoriesInsertedStruct(
         _ bareName: Swift::String
     ) -> MemberBlockItemSyntax {
@@ -105,7 +100,7 @@
             guard suiteCategoriesIsTopLevel(Syntax(node)) else { return super.visit(node) }
             let missing = suiteCategoriesMissingFromBody(node.memberBlock)
             guard !missing.isEmpty else { return super.visit(node) }
-            let missingBareNames = missing.map(frameworkSuiteCategoriesBareName)
+            let missingBareNames = missing.map(Lint.Syntax.Identifier.unescaped)
             guard
                 frameworkSuiteCategoriesIsFixEligible(
                     node.memberBlock,

@@ -30,6 +30,12 @@
     }
 
     extension `Lint.Rule Tests`.`canimport conditional Tests`.Unit {
+        @Test(arguments: [("DEBUG", 1), ("os(macOS)", 0), ("FAST && os(macOS)", 0), ("arch(arm64)", 1)])
+        func `a condition around it frees it only where that names a system`(outer: Swift::String, count: Swift::Int) {
+            let source = "#if \(outer)\n#if canImport(Apple_Darwin)\nimport Apple_Darwin\n#endif\n#endif"
+            #expect(`Lint.Rule Tests`.`canimport conditional Tests`.findings(in: source).count == count, "\(outer)")
+        }
+
         @Test
         func `canImport Apple Darwin is flagged`() {
             let source = """

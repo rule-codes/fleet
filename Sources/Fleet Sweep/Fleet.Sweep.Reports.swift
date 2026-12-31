@@ -40,8 +40,8 @@
         package static func readme(_ readme: Sweep::Sweep.Readme, renewed outcome: Fleet.Sweep.Harness.Push.Outcome) -> Sweep::Sweep.Readme {
             let told =
                 switch outcome {
-                case .pushed(let commit): "its licence line is renewed, as \(commit.description.prefix(9))"
-                case .moved(let reason), .refused(let reason): "its licence line is not renewed: \(reason)"
+                case .pushed(let commit): "the generator's lines are renewed, as \(commit.description.prefix(9))"
+                case .moved(let reason), .refused(let reason): "the generator's lines are not renewed: \(reason)"
                 }
             var after = readme
             let ending = Swift.String("; \(told)".prefix(300))

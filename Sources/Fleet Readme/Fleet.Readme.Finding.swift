@@ -8,6 +8,7 @@
             case handwritten([Swift.String])
             case interfaceStale
             case lost(Fleet.Readme.Kept)
+            case unstated(Swift.String)
         }
     }
 
@@ -22,6 +23,7 @@
             case .lost(.start): "README-START"
             case .lost(.leftOut): "README-LEFT-OUT"
             case .lost(.notice): "README-NOTICE"
+            case .unstated: "README-INDEPENDENCE"
             }
         }
 
@@ -46,6 +48,10 @@
             case .lost(let kept):
                 "README.md has no `\(kept.rawValue)` section, but an earlier version held one; \(kept.reason). "
                     + "`rule codes readme --write` puts it back word for word."
+
+            case .unstated(let line):
+                "README.md does not say in its first ten lines that the package is not affiliated with the one it is named for; "
+                    + "`rule codes readme --write` adds \(Fleet.Readme.code(line)) below the title and changes no other text."
             }
         }
 

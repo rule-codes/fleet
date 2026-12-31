@@ -147,7 +147,7 @@
             try Fleet.Application.Compose.write("by hand\n", at: "\(work.root)/reportfleet/app/README.md")
             let lines = try await work.report()
             #expect(Swift.String(lines["readme"]?["state"] ?? .null) == "red")
-            #expect(Swift.String(lines["readme"]?["detail"] ?? .null).hasSuffix("; its licence line is not renewed: \(error)") == told)
+            #expect(Swift.String(lines["readme"]?["detail"] ?? .null).hasSuffix("; the generator's lines are not renewed: \(error)") == told)
             #expect(try work.text("reportlogs/app.readme.txt").contains(error) == told)
             #expect(!work.holds("readmes/licence/app.md"))
         }

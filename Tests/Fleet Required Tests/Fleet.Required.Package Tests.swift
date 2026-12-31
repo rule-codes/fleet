@@ -266,6 +266,18 @@
             #expect(Self.trips(target, initializer) == ["A: Swift.RawRepresentable | round trip |  of Swift.RawRepresentable for A"])
         }
 
+        @Test func `an initializer that hands over to another, and is not the one from the raw value, still owes its example`() {
+            let report = Self.report(
+                [Self.file: "struct A {\n    let rawValue: String\n    init(other: String) { self.rawValue = other }\n    init(value: String) { self.init(\n        other: value) }\n}"],
+                [
+                    Self.symbol("s:3Kit1AV", "struct", "A", line: 1), Self.symbol("s:3Kit1AVother", "init", "A.init(other:)", line: 3),
+                    Self.symbol("s:3Kit1AVvalue", "init", "A.init(value:)", line: 4),
+                ],
+                [Self.of("s:3Kit1AVother", "s:3Kit1AV"), Self.of("s:3Kit1AVvalue", "s:3Kit1AV")]
+            )
+            #expect(report.obligations.map(\.declaration) == ["A.init(value:)"])
+        }
+
         @Test func `a raw value that is computed still owes its round trip`() {
             let initializer = "init?(rawValue: String) { self.init(value: rawValue) }"
             let owed = Self.trips("init(value: String) { self.text = value }", initializer, stored: "var rawValue: String { text.lowercased() }")

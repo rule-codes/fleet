@@ -195,7 +195,7 @@
             library.argument("type")?.trimmedDescription == ".dynamic"
         }
 
-        static func trimmed(_ text: Swift.String) -> Swift.String {
+        package static func trimmed(_ text: Swift.String) -> Swift.String {
             var text = Swift.Substring(text)
             while text.hasPrefix("./") { text = text.dropFirst(2) }
             while text.hasSuffix("/") { text = text.dropLast() }

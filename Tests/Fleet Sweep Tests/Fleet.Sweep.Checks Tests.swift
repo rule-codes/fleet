@@ -81,6 +81,8 @@
             let red = readme("{cut\n{\"state\":\"red\",\"handwritten\":\"its history\",\(counts)}", status: 1)
             #expect(red.check.state == .red)
             #expect(red.check.detail == "README-NOTICE 1; the generator does not write its history")
+            let both = #"{"state":"red","README-GENERATED":2,"README-INTERFACE-STALE":0,"README-NOTICE":1}"#
+            #expect(readme(both, status: 1).check.detail == "README-GENERATED 2, README-NOTICE 1")
         }
 
         @Test func `a repository that is not fetched is notrun in each of its checks`() {

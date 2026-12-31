@@ -38,6 +38,9 @@
                     holds the secret. `CPU.Secret.release`, of the same shape, states that a value, such as a finished \
                     signature, is no longer secret; each release that a secret reached is shown.
 
+                    Each build folder (one per platform) is checked by itself, and its result names the folder and the Swift \
+                    compiler that made it, as its object files say.
+
                     From each mark in a function of the package it follows the secret through registers, the stack and \
                     memory, and through every call into the package and the packages below it. It names, with function and \
                     line: a branch on a secret, a memory address made from a secret, and a division or a copy whose \
@@ -47,8 +50,8 @@
                     a pointer that is given a secret, a pointer with too many origins, a write to the stack without a \
                     visible bound (after it everything above counts as secret, so what follows may be a false alarm), an \
                     instruction it does not know. Where following a function holds more than the check keeps (large code inlined into \
-                    a long computation), the check stops and names that function. A function whose result may still hold a secret is said to; its \
-                    callers are checked only where they hold a mark of their own.
+                    a long computation), the check stops and names that function. A function whose result may still hold a secret is said to, and \
+                    each function of the build that calls it directly is checked too, with or without a mark of its own.
 
                     It does not see: speculative execution; power, heat and radiation; the time of a multiplication, \
                     which some processors shorten for small numbers; a compiler of another version or with other options, \
@@ -57,7 +60,7 @@
                     and the steps of async functions after they suspend.
 
                     --all shows the marked functions of every package of the build. --json prints one JSON object per \
-                    package shown (package, marked, leaks, unknown, traps, releases, clean), then one per finding \
+                    package shown (package, build, compiler, marked, leaks, unknown, traps, releases, clean), then one per finding \
                     (function, kind, in, line). The exit status is 0 when nothing leaks and nothing is unknown, also when \
                     the package marks no secret; 1 when something does; 2 when the objects could not be read.
                     """
@@ -99,11 +102,31 @@
         private func report() async throws(Fleet::Fleet.Error) -> Swift.Bool {
             let root = try Fleet.Application.Rename.resolved(".")
             let package = Fleet.Application.Allocations.basename("\(root)")
-            let objects = try Fleet.Application.Allocations.objects(under: "\(build)/out/Intermediates.noindex")
-            guard !objects.isEmpty else {
+            let paths = try Fleet.Application.Allocations.files(under: "\(build)/out/Intermediates.noindex") { path in
+                path.hasSuffix(".o") && Self.folder(of: path) != nil
+            }
+            guard !paths.isEmpty else {
                 throw .configuration("no release object files under \(build)/out/Intermediates.noindex: run swift build -c release first")
             }
-            let built = try Fleet.Application.Allocations.built(at: root, objects: objects.map(\.label))
+            let built = try Fleet.Application.Allocations.built(at: root, objects: paths)
+            let folders = Swift.Dictionary(grouping: paths) { Self.folder(of: $0) ?? "" }
+            let own = folders.filter { $0.value.contains { Fleet.Application.Allocations.package(of: $0) == built } }
+            var isClean = true
+            for (folder, paths) in (own.isEmpty ? folders : own).sorted(by: { $0.key < $1.key }) {
+                if try await !report(paths.sorted(), in: folder, of: package, built: built) { isClean = false }
+            }
+            return isClean
+        }
+
+        private func report(
+            _ paths: [Swift.String],
+            in folder: Swift.String,
+            of package: Swift.String,
+            built: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> Swift.Bool {
+            let objects = try paths.map { path throws(Fleet::Fleet.Error) in (label: path, bytes: try Fleet.Application.Allocations.bytes(at: path)) }
+            let own = objects.lazy.filter { Fleet.Application.Allocations.package(of: $0.label) == built }
+            let origin = Origin(folder: folder, compiler: own.compactMap { Self.compiler(in: $0.bytes) }.first)
             let verdicts: [`Object Code`.Secret.Verdict]
             do throws(`Object Code`.Error) {
                 verdicts = try `Object Code`.Secret.verdicts(reading: objects)
@@ -120,8 +143,7 @@
             }
             let names = try await Fleet.Application.Coverage.demangle(Swift.Array(Swift.Set(mangled)))
             for name in shown {
-                let verdicts = owned[name] ?? []
-                for line in Self.lines(name, verdicts, names: names, json: json) { print(line) }
+                for line in Self.lines(name, owned[name] ?? [], from: origin, names: names, json: json) { print(line) }
             }
             return shown.allSatisfy { (owned[$0] ?? []).allSatisfy(\.isClean) }
         }
@@ -131,6 +153,7 @@
         static func lines(
             _ package: Swift.String,
             _ verdicts: [`Object Code`.Secret.Verdict],
+            from origin: Origin,
             names: [Swift.String: Swift.String],
             json: Swift.Bool
         ) -> [Swift.String] {
@@ -141,7 +164,7 @@
             let clean = verdicts.count(where: \.isClean)
             if json {
                 let head = JSON.object([
-                    ("package", .string(package)), ("marked", .number(verdicts.count)), ("leaks", .number(leaks)),
+                    ("package", .string(package)), ("build", .string(origin.folder)), ("compiler", .string(origin.name)), ("marked", .number(verdicts.count)), ("leaks", .number(leaks)),
                     ("unknown", .number(count(.unknown))), ("traps", .number(count(.trap))), ("releases", .number(count(.release))),
                     ("clean", .number(clean)),
                 ])
@@ -156,12 +179,12 @@
                     }
             }
             var lines = [
-                "\(package): \(verdicts.count) functions take a secret; \(leaks) steps depend on it "
+                "\(package) (\(origin.folder), \(origin.name)): \(verdicts.count) functions take a secret; \(leaks) steps depend on it "
                     + "(branch \(count(.branch)), address \(count(.address)), time \(count(.time))); \(count(.unknown)) unknown; "
                     + "\(count(.trap)) traps; \(count(.release)) releases; \(clean) clean"
             ]
             for (verdict, entries) in entries {
-                let returned = verdict.escapes ? " [its result may hold a secret, and its callers are not checked]" : ""
+                let returned = verdict.escapes ? " [its result may hold a secret]" : ""
                 lines.append((names[verdict.function] ?? verdict.function) + returned)
                 lines += entries.map { "    \($0.kind.rawValue) \($0.line) in \($0.function)" + ($0.what.isEmpty ? "" : ": \($0.what)") }
             }

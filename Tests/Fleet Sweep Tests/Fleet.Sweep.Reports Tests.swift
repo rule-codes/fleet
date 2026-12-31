@@ -123,17 +123,17 @@
             let pushed = Fleet.Sweep.Reports.readme(red, renewed: .pushed(sha))
             #expect(pushed.check.state == .red)
             #expect(pushed.findings == red.findings)
-            #expect(pushed.check.detail == red.check.detail + "; its licence line is renewed, as 000000000")
+            #expect(pushed.check.detail == red.check.detail + "; the generator's lines are renewed, as 000000000")
             for outcome in [Fleet.Sweep.Harness.Push.Outcome.moved("main moved"), .refused("main moved")] {
                 let left = Fleet.Sweep.Reports.readme(red, renewed: outcome).check
                 #expect(left.state == .red)
-                #expect(left.detail == red.check.detail + "; its licence line is not renewed: main moved")
+                #expect(left.detail == red.check.detail + "; the generator's lines are not renewed: main moved")
             }
             var long = red
             long.check.detail = Swift.String(repeating: "a", count: 300)
             let cut = Fleet.Sweep.Reports.readme(long, renewed: .pushed(sha)).check.detail
             #expect(cut.count == 300)
-            #expect(cut.hasSuffix("a; its licence line is renewed, as 000000000"))
+            #expect(cut.hasSuffix("a; the generator's lines are renewed, as 000000000"))
         }
 
         @Test func `a README without the interface of its head is not measured, and one without an original has nothing to judge`() {

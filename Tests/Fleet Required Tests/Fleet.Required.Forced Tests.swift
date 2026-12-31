@@ -15,7 +15,8 @@
             _ function: Swift.String,
             cases: [Swift.String] = ["case left(Left)", "case right(Right)"],
             constraints: [Swift.String] = ["E: Error"],
-            requirements: [Swift.String] = []
+            requirements: [Swift.String] = [],
+            kind: Swift.String = "type.method"
         ) -> [Swift.String] {
             typealias Package = `Fleet.Required.Package Tests`
             let type = Package.symbol("s:3Kit6EitherO", "enum", "Either", line: 1, declaration: "enum Either\(generics)")
@@ -24,7 +25,7 @@
             }
             let method = Compiler.Symbol(
                 identifier: "s:3Kit6EitherO3map",
-                kind: "type.method",
+                kind: kind,
                 components: ["Either", "map(_:right:)"],
                 declaration: function,
                 requirements: requirements,
@@ -44,6 +45,7 @@
             map,
             "static func map<New, Other, E>(_ either: consuming Either, left a: (consuming Left) throws(E) -> New, right b: (consuming Right) throws(E) -> Other) throws(E) -> Either<New, Other> where E : Error",
             "@_lifetime(copy self) consuming func map<New, E>(right transform: (consuming Right) throws(E) -> New) throws(E) -> Either<Left, New> where E : Error",
+            "static func map<New, E>(_ either: Self, right transform: (Right) throws(E) -> New) throws(E) -> Either<Left, New> where E : Error",
         ])
         func `a function whose types leave one way to write it owes no example`(function: Swift.String) {
             #expect(Self.owed(function) == [])
@@ -58,6 +60,8 @@
             "static func map<New>(_ either: Either, other: Either, right transform: (Right) -> New) -> Either<Left, New>",
             "static func map<New>(_ either: inout Either, right transform: (Right) -> New) -> Either<Left, New>",
             "static func map<New>(_ either: Either, right transform: (Right) -> [New]) -> Either<Left, [New]>",
+            "static func map<Left>(_ either: Either, right transform: (Right) -> Left) -> Either<Left, Left>",
+            "static func map<New>(_ either: Either, right transform: (Right) throws -> New) -> Either<Left, New>",
         ])
         func `a function that could be written wrongly owes its example`(function: Swift.String) {
             #expect(Self.owed(function, constraints: []) == ["Either.map(_:right:)"])
@@ -69,6 +73,11 @@
         ])
         func `a type that holds two values alike, none, or more than its parameter leaves the example owed`(cases: [Swift.String]) {
             #expect(Self.owed(Self.map, cases: cases) == ["Either.map(_:right:)"])
+        }
+
+        @Test func `an instance method is judged as a static one is`() {
+            let method = "consuming func map<New>(right transform: (Right) -> New) -> Either<Left, New>"
+            #expect(Self.owed(method, constraints: [], kind: "method") == [])
         }
 
         @Test func `a constraint beside Error on the failure leaves the example owed`() {
@@ -121,6 +130,7 @@
             ("func value(_ other: Right) -> Right", "method"),
             ("func value<New>() -> Right", "method"),
             ("func value() throws -> Right", "method"),
+            ("subscript(index: Int) -> Right { get }", "property"),
         ])
         func `a member under Never that could be written wrongly owes its example`(declaration: Swift.String, kind: Swift.String) {
             #expect(Self.value(declaration, kind: kind) == ["Either.value"])
@@ -132,6 +142,7 @@
             #expect(Self.value(declaration, requirements: ["Left == Int"]) == ["Either.value"])
             #expect(Self.value(declaration, requirements: ["Left == Never", "Right: Numeric"]) == ["Either.value"])
             #expect(Self.value(declaration, constraints: ["Right: Numeric"]) == ["Either.value"])
+            #expect(Self.value(declaration, requirements: ["Left == Never", "Right == Never"]) == ["Either.value"])
         }
     }
 #endif

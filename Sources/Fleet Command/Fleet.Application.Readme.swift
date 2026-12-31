@@ -55,8 +55,9 @@
                     section. --write writes the generated README to README.md, \
                     which it reads first; a shell redirect to README.md empties the file before it can be read, \
                     so a section of it that has no source elsewhere would be lost. A README.md that holds other text the \
-                    generator does not write (a section, a paragraph or a remark on an item) is left as it is, save its licence line: --write \
-                    renews that line where it is one the generator wrote, then stops and names that text, and --check names it as README-HANDWRITTEN beside README-GENERATED. The README \
+                    generator does not write (a section, a paragraph or a remark on an item) is left as it is, save the lines the generator owns: --write \
+                    renews the licence line where it is one the generator wrote, adds below the title the line that the package is not affiliated \
+                    with the one it is named for where the first ten lines do not say so, then stops and names that text, and --check names it as README-HANDWRITTEN beside README-GENERATED. The README \
                     of a repository of rule-forks is made otherwise, of the title, an opening that says whose work the original is, \
                     which version the fork matches and which licence covers what, and the section `\(Fleet::Fleet.Readme.Fork.Page.licence)`. \
                     These come from the inventory, from what GitHub records of the original, from the licence files at the root of the \
@@ -108,7 +109,8 @@
                     changed the one the package implements (later), the section `## Later documents` has one line for \
                     each: `- Follows RFC 9557: ` or `- Does not follow RFC 9846: `, then the reason. The answer is \
                     stated with the signed-in tool census_state, never written in README.md. --check prints \
-                    README-GENERATED when README.md is not the generated text, README-INTERFACE-STALE in its place when \
+                    README-GENERATED when README.md is not the generated text, README-INDEPENDENCE when its first ten lines do not say what the \
+                    generated affiliation line says, README-INTERFACE-STALE in its place when \
                     Sources or Package.swift changed since the commit of rule.codes' interface record (without --check \
                     the command then stops and writes nothing), and README-START, README-LEFT-OUT or \
                     README-NOTICE when README.md has no `## Start`, `## Left out` or `## Notice` section but an earlier \
@@ -238,8 +240,11 @@
                 let rows = try await Fleet.Inventory.obtain(inventory)
                 row = rows[repository]
                 if row == nil { Console.Output.error("rule codes readme: \(Self.unlisted(slug))\n") }
-                if write, let existing, let terms, row?.visibility != "private", !Fleet::Fleet.Readme.handwritten(in: existing).isEmpty {
-                    let renewed = Fleet::Fleet.Readme.renewed(existing, offer: terms)
+                if write, let existing, row?.visibility != "private", !Fleet::Fleet.Readme.handwritten(in: existing).isEmpty {
+                    var renewed = terms.map { Fleet::Fleet.Readme.renewed(existing, offer: $0) } ?? existing
+                    if let line = Fleet::Fleet.Readme.independence(of: slug, row: row, manifest: manifest) {
+                        renewed = Fleet::Fleet.Readme.placed(independence: line, in: renewed)
+                    }
                     if renewed != existing { try Fleet.Application.Rename.write(renewed, to: path) }
                 }
                 if inventory.isEmpty || !catalogue.isEmpty {
@@ -343,7 +348,7 @@
                 let handwritten = findings.compactMap { finding -> Swift.String? in
                     switch finding {
                     case .foreign(let lines), .handwritten(let lines): Fleet::Fleet.Readme.Finding.shown(lines)
-                    case .differs, .interfaceStale, .lost: nil
+                    case .differs, .interfaceStale, .lost, .unstated: nil
                     }
                 }
                 print(
@@ -356,6 +361,7 @@
                         ("README-START", count("README-START")),
                         ("README-LEFT-OUT", count("README-LEFT-OUT")),
                         ("README-HANDWRITTEN", count("README-HANDWRITTEN")),
+                        ("README-INDEPENDENCE", count("README-INDEPENDENCE")),
                         ("handwritten", handwritten.first.map(JSON.string) ?? .null),
                         ("law functions", .number(laws)),
                         ("law bullets", .number(bullets)),

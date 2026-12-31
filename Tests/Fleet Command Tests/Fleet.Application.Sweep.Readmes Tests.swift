@@ -97,12 +97,12 @@
                     to: "work/readme-1.jsonl"
                 )
                 let ended = try await stage.run("sweep", "readmes", "--site", "file://\(site)", "--run", "https://run")
-                #expect(ended.out.hasPrefix("rule-codes/own\tred\tREADME-GENERATED 1; its licence line is \(renews ? "renewed, as " : "not renewed: README.md on main holds ")"))
+                #expect(ended.out.hasPrefix("rule-codes/own\tred\tREADME-GENERATED 1; the generator's lines are \(renews ? "renewed, as " : "not renewed: README.md on main holds ")"))
                 let line = try stage.text("work/readme-1.jsonl")
                 #expect(line.contains(#""state":"red""#) && line.contains(#""README-GENERATED":1"#))
                 let message = try await Fleet.Application.Sweep.Lint.run(["git", "-C", "\(site)/rule-codes/own", "log", "-1", "--format=%B", "main"]).out
                 if renews {
-                    #expect(message.hasPrefix("Renew the licence line of README.md (generated)\n") && message.contains("https://run\n[skip ci]"))
+                    #expect(message.hasPrefix("Renew the generator's lines of README.md (generated)\n") && message.contains("https://run\n[skip ci]"))
                 } else {
                     #expect(message.hasPrefix("moved\n"))
                 }

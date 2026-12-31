@@ -23,6 +23,12 @@
             return (collections ? .collections : .plain, named.map(\.name))
         }
 
+        package static func packages(in manifest: Swift.String) -> [Swift.String] {
+            let finder = Finder(viewMode: .sourceAccurate)
+            finder.walk(Parser.parse(source: manifest))
+            return finder.packages
+        }
+
         package static func raised(_ manifest: Swift.String) -> Swift.String {
             guard let found = manifest.firstRange(of: ".macOS(") else { return manifest }
             let stated = manifest[found.upperBound...]

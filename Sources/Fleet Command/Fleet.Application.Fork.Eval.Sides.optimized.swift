@@ -27,9 +27,10 @@
                 roots: laid.roots(package: package, checkout: checkout, clone: clone),
                 tests: laid.folders,
                 options: Self.optimized,
-                log: "\(work)/fork-tests"
+                log: "\(work)/fork-tests",
+                until: counter.end
             )
-            try await build(subject, at: clone, without: compiled.aside.map(\.file), tests: laid.folders)
+            try await build(subject, at: clone, without: compiled.aside.map(\.file), tests: laid.folders, until: counter.end)
             let before = try await Runner(package: clone, side: "original", counter)
             let after = try await Runner(package: package, side: "fork", counter)
             let modules = Swift.Set(laid.theirs.map { Package::Package.Module(of: $0).name })
@@ -52,7 +53,8 @@
             _ subject: Fleet::Fleet.Fork.Oracle.Subject,
             at clone: Swift.String,
             without aside: [Swift.String],
-            tests: Swift.Set<Swift.String>
+            tests: Swift.Set<Swift.String>,
+            until end: Swift.ContinuousClock.Instant? = nil
         ) async throws(Fleet::Fleet.Error) {
             func compile(log: Swift.String) async throws(Fleet::Fleet.Error) {
                 _ = try await Fleet.Application.Fork.Oracle.compile(
@@ -61,7 +63,8 @@
                     roots: [clone: ""],
                     tests: tests,
                     options: Self.optimized,
-                    log: log
+                    log: log,
+                    until: end
                 )
             }
             func lay() async throws(Fleet::Fleet.Error) {

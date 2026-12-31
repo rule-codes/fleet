@@ -1,5 +1,6 @@
 #if Command
     import Async_Fanout
+    import JSON
     import File_System
     import Fleet
     import Fleet_Fanout
@@ -39,6 +40,7 @@
                 guard let manifest = Fleet.CI.Command.text(atPath: "\(original)\(below)/Package.swift"), let (harness, targets) = Harness.found(in: manifest) else { continue }
                 do throws(Fleet::Fleet.Error) {
                     for side in [original, fork] { Fleet.Application.Sweep.remove("\(side)\(below)/Package.resolved") }
+                    if !below.isEmpty { try Self.swap(fork + below, swaps) }
                     switch harness {
                     case .benchmark: found.add(try await timed(below, counter))
                     case .collections: found.add(try await tasks(below, targets, counter, reached: reached))
@@ -75,6 +77,15 @@
                 let path = "\(side)/\(folder)/Package.swift"
                 if let manifest = Fleet.CI.Command.text(atPath: path) { try Fleet.Application.Compose.write(Harness.raised(manifest), at: path) }
             }
+        }
+
+        static func swap(_ package: Swift.String, _ swaps: [Fleet::Fleet.Fork.Eval.Swap]) throws(Fleet::Fleet.Error) {
+            let path = "\(package)/Package.swift"
+            guard !swaps.isEmpty, let manifest = Fleet.CI.Command.text(atPath: path) else { return }
+            let configuration = "\(package)/.swiftpm/configuration"
+            try Fleet.Application.Compose.make(configuration)
+            try Fleet.Application.Compose.write(Fleet::Fleet.Fork.Eval.Swap.mirrors(swaps).serialize() + "\n", at: "\(configuration)/mirrors.json")
+            try Fleet.Application.Compose.write(Fleet::Fleet.Fork.Eval.Swap.swapped(manifest, swaps), at: path)
         }
     }
 

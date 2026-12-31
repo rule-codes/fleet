@@ -149,20 +149,29 @@
             guard !isOver else { throw .configuration("--minutes \(minutes) is longer than a clock counts") }
             let end = started + .seconds(seconds)
             var (subject, checkout) = try await Fleet.Application.Fork.subject(of: directory, inventory: inventory)
-            guard let baseline = try await Fleet.Application.Fork.inventory(inventory)[subject.repository.description]?.baseline else {
+            let stated = try await Fleet.Application.Fork.inventory(inventory)
+            guard let baseline = stated[subject.repository.description]?.baseline else {
                 throw .configuration("rule.codes' inventory states no baseline of \(subject.repository) at \(subject.matches), the version it matches")
             }
             let work = try Fleet.Application.Fork.work(self.work, tool: "eval", for: subject.repository.description)
-            let sides = Sides(work: work, name: Self.name(of: subject.upstream))
+            var sides = Sides(work: work, name: Self.name(of: subject.upstream))
             let taken = try await sides.take(checkout, at: revision.isEmpty ? subject.revision.description : revision, beside: subject.upstream, at: baseline)
             guard let measured = Git::Git.Object.ID(rawValue: taken) else { throw .repository("\(taken) is not a commit") }
             subject.revision = measured
+            let manifest = Fleet.CI.Command.text(atPath: "\(sides.fork)/Package.swift") ?? ""
+            sides.swaps = Fleet::Fleet.Fork.Eval.Swap.forks(in: manifest).compactMap { fork in
+                stated[fork]?.upstream.map { .init(original: $0, fork: "https://github.com/\(fork)") }
+            }
             let platform = Fleet.Application.Compose.platformName
             let stored = await stored(of: subject)
             let counter = try await Counter(work: work, end: end)
             var unmeasured: [Fleet::Fleet.Fork.Eval.Unmeasured] = []
             var absent: [Fleet::Fleet.Fork.Eval.Unmeasured] = []
             for load in Fleet::Fleet.Fork.Eval.Load.allCases {
+                guard clock.now < end else {
+                    unmeasured.append(.init(suite: load.said, reason: "the time was up"))
+                    continue
+                }
                 let reached = Fleet::Fleet.Fork.Eval.Reached(comparison: stored, on: platform, under: load)
                 let found: Found
                 do throws(Fleet::Fleet.Error) {

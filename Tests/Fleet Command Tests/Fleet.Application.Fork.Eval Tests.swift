@@ -1,4 +1,5 @@
 #if Command
+    import File_System
     import JSON
     import Fleet
     import Fleet_Fork
@@ -45,6 +46,17 @@
             do throws(Fleet.Error) {
                 _ = try await counter.run(["no such program"])
                 Issue.record("a program ran after the time was up")
+            } catch {
+                #expect("\(error)".contains("the time was up"))
+            }
+        }
+
+        @Test
+        func `once the time is up no test build is started`() async throws {
+            let directory = File.Directory(try Fleet.Application.Compose.path("no such folder"))
+            do throws(Fleet.Error) {
+                _ = try await Fleet.Application.Fork.Oracle.compile(directory, at: "", roots: [:], tests: [], log: "", until: .now)
+                Issue.record("a build started after the time was up")
             } catch {
                 #expect("\(error)".contains("the time was up"))
             }

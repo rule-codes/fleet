@@ -444,7 +444,8 @@
             tests: Swift.Set<Swift.String>,
             options: [Swift.String] = [],
             replacements: Swift.String = "",
-            log: Swift.String
+            log: Swift.String,
+            until end: Swift.ContinuousClock.Instant? = nil
         ) async throws(Fleet::Fleet.Error) -> (gaps: [Fleet::Fleet.Fork.Oracle.Gap], aside: [(file: Swift.String, text: Swift.String)], builds: [Swift.String]) {
             var gaps: [Fleet::Fleet.Fork.Oracle.Gap] = []
             var aside: [(file: Swift.String, text: Swift.String)] = []
@@ -452,7 +453,10 @@
             while builds.count < Self.rounds {
                 let number = builds.count + 1
                 builds.append("\(log)-\(number).log")
-                let build = try await Fleet.Application.Compose().rerunning(["build", "--build-tests"] + options, in: directory, log: "\(log)-\(number).log")
+                let left = end.map { $0 - .now }
+                if let left, left <= .zero { throw .process("the time was up") }
+                let build = try await Fleet.Application.Compose()
+                    .rerunning(["build", "--build-tests"] + options, in: directory, log: "\(log)-\(number).log", timeout: left)
                 Fleet.Application.Fork.tell(build.text)
                 switch Fleet::Fleet.Fork.Oracle.Round(output: build.text, status: build.status, roots: roots, tests: tests, number: number) {
                 case .compiled:

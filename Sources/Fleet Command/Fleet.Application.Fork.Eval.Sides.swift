@@ -2,12 +2,14 @@
     import File_System
     import Fleet
     import Fleet_Composition
+    import Fleet_Fork
 
     extension Fleet.Application.Fork.Eval {
         struct Sides: Sendable {
             let work: Swift.String
             let original: Swift.String
             let fork: Swift.String
+            var swaps: [Fleet::Fleet.Fork.Eval.Swap] = []
 
             init(work: Swift.String, name: Swift.String) {
                 self.work = work

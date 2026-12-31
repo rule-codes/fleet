@@ -48,8 +48,7 @@
         package var fork: Swift.String { fork(under: nil) }
 
         package func fork(under licence: Swift.String?) -> Swift.String {
-            let words = (licence ?? "").lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            let isBSD = words.contains("redistributions of source code") && words.contains("neither the name")
+            let isBSD = licence.map(Fleet::Fleet.Repository.Slug.isBSD3) ?? false
             return Fleet::Fleet.Repository.Slug(owner: owner, name: name).fork(licensed: isBSD ? "BSD-3-Clause" : nil).description
         }
     }

@@ -23,6 +23,8 @@ extension Fleet.Repository {
         public let publication: [Swift.String]?
         @Default(nil)
         public let upstream: Upstream?
+        @Default(nil)
+        public let original: Fleet.Repository.Slug?
     }
 }
 
@@ -36,6 +38,7 @@ extension Fleet.Repository.Standing {
     internal static let neighboursVariable: Swift.String = "RULE_NEIGHBOURS"
     internal static let titleVariable: Swift.String = "RULE_TITLE"
     internal static let publicationVariable: Swift.String = "RULE_PUBLICATION"
+    internal static let originalVariable: Swift.String = "RULE_ORIGINAL"
     public static let kernelRole: Swift.String = "kernel"
 
     public var fork: Swift.Bool { kind == "fork" }
@@ -63,7 +66,8 @@ extension Fleet.Repository.Standing {
             namespaces: inventory.map { $0.namespaces(of: row.repository.name) },
             neighbours: row.kind == Fleet.Kind.standard.name ? inventory?.neighbours(of: row.repository.name) ?? [] : [],
             title: row.repository.title,
-            publication: row.repository.publication
+            publication: row.repository.publication,
+            original: row.upstream.flatMap(Fleet.Repository.Slug.init(remote:))
         )
     }
 
@@ -81,7 +85,8 @@ extension Fleet.Repository.Standing {
             },
             neighbours: Swift.Set((read(Self.neighboursVariable) ?? "").split(separator: ",").map(Swift.String.init)),
             title: read(Self.titleVariable),
-            publication: read(Self.publicationVariable).map { $0.split(separator: ",").map(Swift.String.init) }
+            publication: read(Self.publicationVariable).map { $0.split(separator: ",").map(Swift.String.init) },
+            original: read(Self.originalVariable).flatMap { Fleet.Repository.Slug($0) }
         )
     }
 
@@ -96,7 +101,8 @@ extension Fleet.Repository.Standing {
             neighbours: neighbours,
             title: title,
             publication: publication,
-            upstream: upstream
+            upstream: upstream,
+            original: original
         )
     }
 
@@ -111,7 +117,8 @@ extension Fleet.Repository.Standing {
             neighbours: neighbours,
             title: title,
             publication: publication,
-            upstream: upstream
+            upstream: upstream,
+            original: original
         )
     }
 
@@ -126,7 +133,8 @@ extension Fleet.Repository.Standing {
             neighbours: neighbours,
             title: title,
             publication: publication,
-            upstream: upstream
+            upstream: upstream,
+            original: original
         )
     }
 
@@ -139,6 +147,7 @@ extension Fleet.Repository.Standing {
         if !neighbours.isEmpty { variables[Self.neighboursVariable] = neighbours.sorted().joined(separator: ",") }
         if let title { variables[Self.titleVariable] = title }
         if let publication { variables[Self.publicationVariable] = publication.joined(separator: ",") }
+        if let original { variables[Self.originalVariable] = original.description }
         return variables
     }
 }

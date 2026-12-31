@@ -72,7 +72,7 @@
             #expect(readme.split(separator: "\n", omittingEmptySubsequences: false)[2] == line[...])
             let without = readme.replacing("\(line)\n\n", with: "")
             #expect(Fleet.Readme.findings(existing: readme, generated: readme).isEmpty)
-            #expect(Fleet.Readme.findings(existing: without, generated: readme).map(\.code) == ["README-GENERATED"])
+            #expect(Fleet.Readme.findings(existing: without, generated: readme).map(\.code) == ["README-GENERATED", "README-INDEPENDENCE"])
             for name in ["ietf-rfc-3339", "ietf-rfc", "microsoft-pe", "unicode-uax-29", "unicode-publications"] {
                 let written = try #require(Self.line(name, product: "Product"))
                 #expect(Fleet.Readme.handwritten(in: readme.replacing(line, with: written)).isEmpty)

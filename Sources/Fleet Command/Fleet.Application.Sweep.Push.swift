@@ -195,9 +195,9 @@
                     if case .licence = change {
                         let held = try Fleet::Fleet.Composition.text(at: Fleet.Application.Compose.path(written))
                         guard let renewed = Fleet::Fleet.Readme.renewed(held, from: text) else {
-                            return .refused("README.md on main holds no licence line the generator wrote")
+                            return .refused("README.md on main holds no line that the generator renews")
                         }
-                        guard renewed != held else { return .refused("README.md on main holds the renewed line already") }
+                        guard renewed != held else { return .refused("README.md on main holds the renewed lines already") }
                         text = renewed
                     }
                     try Fleet.Application.Compose.write(text, at: written)

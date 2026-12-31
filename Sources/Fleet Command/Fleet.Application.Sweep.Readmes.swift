@@ -32,8 +32,8 @@
                     and changes no other file; GitHub starts no CI run for it. Where main moved, the next sweep makes the README of the new \
                     head. In both cases the line becomes notrun: a README is judged only after the generator had its turn, \
                     so a change of the generator makes no repository red. A README that could not be pushed stays red, with \
-                    the reason, and so does one that holds a person's text the generator does not write; of that one only the licence line \
-                    is renewed, from readmes/licence/<name>.md, in the README.md that main holds now, in a commit that says so. PUSH_TOKEN_<ORGANIZATION> \
+                    the reason, and so does one that holds a person's text the generator does not write; of that one only the lines the generator owns \
+                    are renewed, from readmes/licence/<name>.md, in the README.md that main holds now, in a commit that says so. PUSH_TOKEN_<ORGANIZATION> \
                     is the token that pushes to an organization, as for `rule codes sweep push`; where it is not set, the lines of that \
                     organization become notrun, since no repository is at fault. The exit status is 0 when the \
                     lines are written, 2 when the work directory could not be read.
@@ -65,7 +65,7 @@
 
         static func renewal(run: Swift.String) -> Swift.String {
             let made = "Written by `rule codes readme` of rule \(Fleet.Application.Version.built.prefix(9)), from the published offer."
-            return "Renew the licence line of README.md (generated)\n\n\(made)\n" + (run.isEmpty ? "" : "\(run)\n") + "[skip ci]"
+            return "Renew the generator's lines of README.md (generated)\n\n\(made)\n" + (run.isEmpty ? "" : "\(run)\n") + "[skip ci]"
         }
 
         static func message(run: Swift.String) -> Swift.String {

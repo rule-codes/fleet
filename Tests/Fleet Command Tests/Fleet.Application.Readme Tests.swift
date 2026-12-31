@@ -223,7 +223,7 @@
                     let counted = try await stage.run(["readme", "--repository", "rule-codes/pair", "--check", "--json"] + Self.files, exit: 1, in: "pair")
                     #expect(
                         counted.out
-                            == #"{"package":"rule-codes/pair","state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-START":0,"README-LEFT-OUT":0,"README-HANDWRITTEN":1,"handwritten":"`By hand.`","law functions":0,"law bullets":0}"#
+                            == #"{"package":"rule-codes/pair","state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-START":0,"README-LEFT-OUT":0,"README-HANDWRITTEN":1,"README-INDEPENDENCE":0,"handwritten":"`By hand.`","law functions":0,"law bullets":0}"#
                             + "\n"
                     )
                 }
@@ -503,7 +503,7 @@
                     let options = ["readme", "--repository", "rule-forks/pair", "--original", "../original.json"] + Self.copies
                     let checked = try await stage.run(options + ["--check", "--json"], exit: 1, in: "pair")
                     #expect(checked.out.hasPrefix(#"{"package":"rule-forks/pair","state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"#))
-                    #expect(checked.out.contains(#""README-HANDWRITTEN":0,"handwritten":null"#))
+                    #expect(checked.out.contains(#""README-HANDWRITTEN":0,"README-INDEPENDENCE":0,"handwritten":null"#))
                     let written = try await stage.run(options + ["--write"], in: "pair")
                     #expect(written.out.isEmpty)
                     let text = try stage.text("pair/README.md")
@@ -519,7 +519,7 @@
                     #expect(refused.err.contains("README.md holds text in a part that the generator writes, so --write leaves the file as it is: `mine`"))
                     #expect(try stage.text("pair/README.md") == edited)
                     let named = try await stage.run(options + ["--check", "--json"], exit: 1, in: "pair")
-                    #expect(named.out.contains(#""README-HANDWRITTEN":1,"handwritten":"`mine`""#))
+                    #expect(named.out.contains(#""README-HANDWRITTEN":1,"README-INDEPENDENCE":0,"handwritten":"`mine`""#))
                 }
 
                 @Test(.hang)

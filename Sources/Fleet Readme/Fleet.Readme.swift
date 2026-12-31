@@ -121,6 +121,9 @@
                 let handwritten = handwritten(in: existing)
                 if !handwritten.isEmpty { findings.append(.handwritten(handwritten)) }
             }
+            if let existing, let line = independence(in: generated), !states(affiliation: existing) {
+                findings.append(.unstated(line))
+            }
             for kept in Kept.allCases where kept.section(in: existing) == nil && kept.section(in: earlier) != nil {
                 findings.append(.lost(kept))
             }

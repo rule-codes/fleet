@@ -40,6 +40,11 @@ extension Fleet.Repository.Slug {
 
     public var forks: [Self] { [fork, .init(owner: Fleet.forks, name: name)] }
 
+    public static func isBSD3(_ licence: Swift.String) -> Swift.Bool {
+        let words = licence.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return words.contains("redistributions of source code") && words.contains("neither the name")
+    }
+
     public func fork(licensed spdx: Swift.String?) -> Self {
         owner.lowercased() == "apple" || spdx == "BSD-3-Clause" ? .init(owner: Fleet.forks, name: name) : fork
     }

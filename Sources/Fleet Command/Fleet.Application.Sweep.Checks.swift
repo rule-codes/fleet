@@ -50,7 +50,9 @@
                     also writes with census report what census post --kind unused sends, to <work>/reports/unused/<name>.json. With --hidden, it runs the \
                     hidden-dependency count and the hop count instead, on any platform: swift build -c release in \
                     <work>/hiddenbuild rule codes hidden --json and, on the same build, rule codes hops --json, with one line for each \
-                    repository to <work>/hidden-<shard>.jsonl and to <work>/hops-<shard>.jsonl, from hidden.json. A repository it reaches after --deadline seconds from its start is \
+                    repository to <work>/hidden-<shard>.jsonl and to <work>/hops-<shard>.jsonl, from hidden.json. Without --hidden, each repository's allocation count and unused report may take an \
+                    equal share of the time then left, among those not yet counted; one that its share stops is counted again after the others, with shares of \
+                    what they left. A repository it reaches after --deadline seconds from its start is \
                     not run: each of its lines is notrun. The exit status is 0 when the lines are written, 2 when the work \
                     directory could not be read.
                     """
@@ -251,109 +253,128 @@
                 try listed?.keep(said.json, as: "validate", of: name, owner: head.owner, check: validating(name, head))
                 try validated(said, of: name)
             }
-            for name in names {
-                let head = heads[name] ?? .init(sha: "")
-                let sha = head.sha
-                let commit = try head.commit(of: name)
-                if let counted = reused[name]?.first {
-                    allocations += counted.reused(at: commit).serialize() + "\n"
-                    try Fleet.Application.Compose.write(allocations, at: allocationsFile)
-                    print("\(name): allocations and validate reused from \(counted.origin.run)")
-                    continue
-                }
-                guard absent.isEmpty else {
-                    try uncounted(name, head, unlisted)
-                    continue
-                }
-                if Swift.ContinuousClock.now >= end {
-                    try uncounted(name, head, Self.late)
-                    print("\(name): \(Self.late)")
-                    continue
-                }
-                if unfetched.contains(name) {
-                    try uncounted(name, head, "not fetched")
-                    continue
-                }
-                let root = "\(fleet)/\(name)"
-                let t0 = Swift.ContinuousClock.now
-                let platforms = measuring.graph[name]?.platforms ?? []
-                let offplatform = Fleet::Fleet.Sweep.Checks.offplatform(name: name, owner: head.owner, sha: commit, platforms: platforms, os: Fleet.Application.Compose.platformName)
-                var count = (code: 0, out: "", err: "")
-                var late = false
-                var unpinned: Swift.String?
-                if offplatform == nil, !head.isUnreadable {
-                    do throws(Fleet::Fleet.Error) {
-                        try await pinned.pin(root, to: [name] + Fleet::Fleet.Counted.Scratch.measuring)
-                        try Fleet.Application.Sweep.Form.apply(to: root, renames: pinned.renames)
-                    } catch {
-                        try Fleet.Application.Compose.write("\(error)\n", at: "\(logs)/\(name).fetch.txt")
-                        try uncounted(name, head, "a dependency could not be fetched at the sweep's head")
+            var due = names
+            var isAgain = false
+            while !due.isEmpty {
+                var cut: [Swift.String] = []
+                for (index, name) in due.enumerated() {
+                    let head = heads[name] ?? .init(sha: "")
+                    let sha = head.sha
+                    let commit = try head.commit(of: name)
+                    if let counted = reused[name]?.first {
+                        allocations += counted.reused(at: commit).serialize() + "\n"
+                        try Fleet.Application.Compose.write(allocations, at: allocationsFile)
+                        print("\(name): allocations and validate reused from \(counted.origin.run)")
+                        continue
+                    }
+                    guard absent.isEmpty else {
+                        try uncounted(name, head, unlisted)
+                        continue
+                    }
+                    if Swift.ContinuousClock.now >= end {
+                        try uncounted(name, head, isAgain ? Self.cut : Self.late)
+                        print("\(name): \(isAgain ? Self.cut : Self.late)")
+                        Fleet.Application.Sweep.remove("\(fleet)/\(name)")
+                        continue
+                    }
+                    if unfetched.contains(name) {
+                        try uncounted(name, head, "not fetched")
+                        continue
+                    }
+                    let root = "\(fleet)/\(name)"
+                    let share = Swift.ContinuousClock.now + (end - Swift.ContinuousClock.now) / (due.count - index)
+                    let t0 = Swift.ContinuousClock.now
+                    let platforms = measuring.graph[name]?.platforms ?? []
+                    let offplatform = Fleet::Fleet.Sweep.Checks.offplatform(name: name, owner: head.owner, sha: commit, platforms: platforms, os: Fleet.Application.Compose.platformName)
+                    var count = (code: 0, out: "", err: "")
+                    var late = false
+                    var unpinned: Swift.String?
+                    if offplatform == nil, !head.isUnreadable {
+                        do throws(Fleet::Fleet.Error) {
+                            try await pinned.pin(root, to: [name] + Fleet::Fleet.Counted.Scratch.measuring)
+                            try Fleet.Application.Sweep.Form.apply(to: root, renames: pinned.renames)
+                        } catch {
+                            try Fleet.Application.Compose.write("\(error)\n", at: "\(logs)/\(name).fetch.txt")
+                            try uncounted(name, head, "a dependency could not be fetched at the sweep's head")
+                            Fleet.Application.Sweep.remove(root)
+                            continue
+                        }
+                        let kept = try Fleet.Application.Conformances.absolute(work)
+                        let inventory = File(try Fleet.Application.Compose.path("\(kept)/inventory.json")).stat.isFile
+                        let ran = try await step(
+                            [rule, "codes", "allocations", "--count", "--json", "--build", build, "--baselines", "\(kept)/baselines\(listed.map { "-\($0.listing.list.digest.hex)" } ?? "")"]
+                                + (inventory ? ["--inventory", "\(kept)/inventory.json"] : []),
+                            root,
+                            share
+                        )
+                        count = (ran.code, ran.out, ran.err)
+                        late = late || ran.late
+                        try Fleet.Application.Compose.write(count.out, at: "\(logs)/\(name).allocations.jsonl")
+                        try Fleet.Application.Compose.write(count.err, at: "\(logs)/\(name).allocations.txt")
+                        try pinned.unpin(root)
+                        try Fleet.Application.Sweep.Form.restore(root, to: commit)
+                        unpinned = try Fleet.Application.Sweep.Pinned.mismatch(
+                            in: "\(build)/allocations/.build/checkouts",
+                            at: heads,
+                            mirrors: pinned.directory
+                        )
+                    }
+                    let named =
+                        late
+                        ? (line: JSON.null, late: true)
+                        : listed != nil || head.isUnreadable
+                            ? (
+                                line: Fleet::Fleet.Sweep.Unused.notrun(
+                                    name: name,
+                                    sha: commit,
+                                    detail: head.isUnreadable ? Fleet::Fleet.Sweep.Outage.beyond : "a sweep of a list reads no unused name"
+                                ),
+                                late: false
+                            )
+                            : try await self.unused(
+                                name,
+                                owner: head.owner,
+                                sha: sha,
+                                root: root,
+                                users: Fleet::Fleet.Sweep.Unused.dependents(of: name, in: graph),
+                                heads: heads,
+                                places: (fleet: users, logs: logs, build: build, records: records),
+                                rule: rule,
+                                census: census,
+                                end: share,
+                                by: step
+                            )
+                    if late || named.late {
+                        guard isAgain else {
+                            cut.append(name)
+                            continue
+                        }
+                        try uncounted(name, head, Self.cut)
+                        print("\(name): \(Self.cut)")
                         Fleet.Application.Sweep.remove(root)
                         continue
                     }
-                    let kept = try Fleet.Application.Conformances.absolute(work)
-                    let inventory = File(try Fleet.Application.Compose.path("\(kept)/inventory.json")).stat.isFile
-                    let ran = try await step(
-                        [rule, "codes", "allocations", "--count", "--json", "--build", build, "--baselines", "\(kept)/baselines\(listed.map { "-\($0.listing.list.digest.hex)" } ?? "")"]
-                            + (inventory ? ["--inventory", "\(kept)/inventory.json"] : []),
-                        root,
-                        end
+                    var counted =
+                        offplatform ?? Fleet::Fleet.Sweep.Checks.allocations(name: name, owner: head.owner, sha: commit, status: count.code, output: count.out, error: count.err)
+                    if offplatform == nil, head.isUnreadable {
+                        counted = Fleet::Fleet.Sweep.Checks.notrun(name: name, owner: head.owner, sha: commit, detail: Fleet::Fleet.Sweep.Outage.beyond).allocations
+                    } else if let unpinned {
+                        counted = Fleet::Fleet.Sweep.Checks.notrun(name: name, owner: head.owner, sha: commit, detail: Self.unpinned + unpinned).allocations
+                    }
+                    counted.measurement = measured(name, allocationsCheck)
+                    try listed?.keep(counted.json, as: "allocations", of: name, owner: head.owner, check: allocationsCheck)
+                    allocations += counted.json.serialize() + "\n"
+                    unused += named.line.owned(by: head.owner).serialize() + "\n"
+                    try Fleet.Application.Compose.write(allocations, at: allocationsFile)
+                    try Fleet.Application.Compose.write(unused, at: unusedFile)
+                    let seconds = (Swift.ContinuousClock.now - t0).components.seconds
+                    print(
+                        "\(name): allocations \(counted.check.state) (\(counted.check.detail)), validate \(states[name].map { "\($0.state)" } ?? "notrun"), unused \(Swift.String(named.line["state"])) (\(Swift.String(named.line["detail"]))), \(seconds) s"
                     )
-                    count = (ran.code, ran.out, ran.err)
-                    late = late || ran.late
-                    try Fleet.Application.Compose.write(count.out, at: "\(logs)/\(name).allocations.jsonl")
-                    try Fleet.Application.Compose.write(count.err, at: "\(logs)/\(name).allocations.txt")
-                    try pinned.unpin(root)
-                    try Fleet.Application.Sweep.Form.restore(root, to: commit)
-                    unpinned = try Fleet.Application.Sweep.Pinned.mismatch(
-                        in: "\(build)/allocations/.build/checkouts",
-                        at: heads,
-                        mirrors: pinned.directory
-                    )
-                }
-                let named =
-                    listed != nil || head.isUnreadable
-                    ? (
-                        line: Fleet::Fleet.Sweep.Unused.notrun(name: name, sha: commit, detail: head.isUnreadable ? Fleet::Fleet.Sweep.Outage.beyond : "a sweep of a list reads no unused name"),
-                        late: false
-                    )
-                    : try await self.unused(
-                        name,
-                        owner: head.owner,
-                        sha: sha,
-                        root: root,
-                        users: Fleet::Fleet.Sweep.Unused.dependents(of: name, in: graph),
-                        heads: heads,
-                        places: (fleet: users, logs: logs, build: build, records: records),
-                        rule: rule,
-                        census: census,
-                        end: end,
-                        by: step
-                    )
-                if late || named.late {
-                    try uncounted(name, head, Self.cut)
-                    print("\(name): \(Self.cut)")
                     Fleet.Application.Sweep.remove(root)
-                    continue
                 }
-                var counted =
-                    offplatform ?? Fleet::Fleet.Sweep.Checks.allocations(name: name, owner: head.owner, sha: commit, status: count.code, output: count.out, error: count.err)
-                if offplatform == nil, head.isUnreadable {
-                    counted = Fleet::Fleet.Sweep.Checks.notrun(name: name, owner: head.owner, sha: commit, detail: Fleet::Fleet.Sweep.Outage.beyond).allocations
-                } else if let unpinned {
-                    counted = Fleet::Fleet.Sweep.Checks.notrun(name: name, owner: head.owner, sha: commit, detail: Self.unpinned + unpinned).allocations
-                }
-                counted.measurement = measured(name, allocationsCheck)
-                try listed?.keep(counted.json, as: "allocations", of: name, owner: head.owner, check: allocationsCheck)
-                allocations += counted.json.serialize() + "\n"
-                unused += named.line.owned(by: head.owner).serialize() + "\n"
-                try Fleet.Application.Compose.write(allocations, at: allocationsFile)
-                try Fleet.Application.Compose.write(unused, at: unusedFile)
-                let seconds = (Swift.ContinuousClock.now - t0).components.seconds
-                print(
-                    "\(name): allocations \(counted.check.state) (\(counted.check.detail)), validate \(states[name].map { "\($0.state)" } ?? "notrun"), unused \(Swift.String(named.line["state"])) (\(Swift.String(named.line["detail"]))), \(seconds) s"
-                )
-                Fleet.Application.Sweep.remove(root)
+                due = cut
+                isAgain = true
             }
             print("shard \(shard): \(names.count) repositories in \((Swift.ContinuousClock.now - started).components.seconds) s")
         }

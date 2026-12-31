@@ -83,8 +83,8 @@
         }
 
         @Test
-        func `a path is written so that Swift reads it back`() throws {
-            let path = try File.Path(#"/a "b"\c.swift"#)
+        func `a path is written so that Swift reads it back`() {
+            let path = File.Path(#"/a "b"\c.swift"#)
             #expect(Fleet::Fleet.Counted.Scratch.own("let a = 1\n", from: path) == #"#sourceLocation(file: "/a \"b\"\\c.swift", line: 1)"# + "\nlet a = 1\n")
             #expect(Fleet::Fleet.Counted.Scratch.own("Models/Model.swift") == "Own/Models/Own Models Model.swift")
         }

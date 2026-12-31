@@ -247,6 +247,57 @@
             #expect(try await Self.run(.init(targets: ["Gone"]), in: scene, exits: 2).said.contains("the package has no target Gone whose code can be broken"))
         }
 
+        static func target(_ name: Swift.String, _ type: Swift.String, on lower: [Swift.String] = []) -> Swift.String {
+            let dependencies = lower.map { #"{"byName": ["\#($0)", null]}"# }.joined(separator: ", ")
+            return #"{"name": "\#(name)", "type": "\#(type)", "dependencies": [\#(dependencies)], "exclude": [], "settings": []}"#
+        }
+
+        static func manifest(_ targets: [Swift.String], products: Swift.String = "") -> Swift.String {
+            #"{"name": "kit", "toolsVersion": {"_version": "6.4.0"}, "dependencies": [], "products": [\#(products)], "targets": [\#(targets.joined(separator: ", "))]}"#
+        }
+
+        @Test
+        func `a target without a Swift file is not measured`() async throws {
+            let dump = Self.manifest([Self.target("CKit", "regular"), Self.target("CKit Tests", "test", on: ["CKit"])])
+            let scene = try await Self.scene(runner: "exit 0", ["dump-package": "cat \"$root/dump.json\""])
+            defer { scene.remove() }
+            try Fleet.Application.Compose.write(dump, at: "\(scene.root)/dump.json")
+            try scene.write(["Sources/CKit/kit.c": "int kit(void) { return 0; }\n"])
+            let said = try await Self.run(.init(targets: ["CKit"]), in: scene, exits: 2).said
+            #expect(said.contains("CKit has no Swift file"), "\(said)")
+        }
+
+        @Test
+        func `a manifest that cannot be read is named when the package is cut to a target`() async throws {
+            let scene = try await Self.scene(runner: "exit 0", ["dump-package": "echo 'error: no manifest' >&2; exit 1"])
+            defer { scene.remove() }
+            let said = try await Self.run(.init(targets: ["Kit"]), in: scene, exits: 2).said
+            #expect(said.contains("SwiftPM cannot read the manifest of \(scene.checkout)"), "\(said)")
+        }
+
+        @Test
+        func `a target tested only by the nested test package is broken in a copy whose test package is cut too`() async throws {
+            let products = #"{"name": "Large", "settings": [], "targets": ["Large"], "type": {"library": ["automatic"]}}"#
+            let root = Self.manifest([Self.target("Kit", "regular"), Self.target("Large", "regular")], products: products)
+            let nested = Self.manifest([Self.target("Large Tests", "test", on: ["Elsewhere", "Large"]), Self.target("Other Tests", "test")])
+            let scene = try await Self.scene(runner: "exit 0", ["dump-package": "case \"$* $PWD\" in *kit/Tests*) cat \"$root/nested.json\" ;; *) cat \"$root/dump.json\" ;; esac"])
+            defer { scene.remove() }
+            try Fleet.Application.Compose.write(root, at: "\(scene.root)/dump.json")
+            try Fleet.Application.Compose.write(nested, at: "\(scene.root)/nested.json")
+            try scene.write(["Sources/Large/Large.swift": "public func large(_ a: Int) -> Bool { a > 1 }\n", "Tests/Package.swift": "// nested\n"])
+            let ended = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [scene = scene as Scene] in
+                try scene.enter()
+                let whole = try await Trial(root: scene.checkout, build: "\(scene.checkout)/.build", bodies: false)
+                let trial = try await whole.narrowed(to: ["Large"])
+                try await trial.prepare("\(scene.root)/copy")
+            }
+            let said = Swift.String(decoding: try #require(ended).standardErrorContent, as: Swift.UTF8.self)
+            #expect(said.contains("rule codes break: only Large, with the tests of Large Tests\n"), "\(said)")
+            let tests = try #require(Fleet.CI.Command.text(atPath: "\(scene.root)/copy/Tests/Package.swift"))
+            #expect(tests.hasPrefix("// nested\n"))
+            #expect(tests.contains(#"package.targets.removeAll { !(["Large Tests"] as Set<String>).contains($0.name) }"#), "\(tests)")
+        }
+
         @Test
         func `what keeps the package from being measured is said on standard error`() async throws {
             for (runner, scripts, since, reason) in [
@@ -326,6 +377,23 @@
         }
 
         @Test
+        func `the number of breaks that no build could measure is said`() async throws {
+            let scene = try await Self.scene(
+                runner: "exit 0",
+                [
+                    "build-1": """
+                    while [ "$1" != --package-path ]; do shift; done
+                    echo "${2%/.}/Sources/Kit/Kit.swift:2:1: error: the compiler is unable to type-check this expression in reasonable time"
+                    exit 1
+                    """
+                ]
+            )
+            defer { scene.remove() }
+            let lines = try await Self.run(.init(), in: scene, exits: 0).lines
+            #expect(lines.contains("1 more were not measured: their declaration does not build with them, and no single one is the cause"), "\(lines)")
+        }
+
+        @Test
         func `tests that a debug build cannot run are found before the first break is tried`() async throws {
             let scene = try await Self.scene(runner: #"[ -z "$RULE_BREAK" ] || : > "${0%/.build/*}/.build/tried"; case $0 in *Debug*) kill -KILL $$ ;; esac"#)
             defer { scene.remove() }
@@ -371,6 +439,46 @@
             defer { scene.remove() }
             let said = try await Self.run(.init(), in: scene, exits: 2).said
             #expect(said.contains("the test broken() fails in the release copy with every break switched off"), "\(said)")
+        }
+
+        @Test
+        func `of two tests that fail with nothing broken, the first by its name ends the measurement`() async throws {
+            let scene = try await Self.scene(runner: Self.failing(["second()", "first()"], where: "true") + "\nexit 1")
+            defer { scene.remove() }
+            let said = try await Self.run(.init(), in: scene, exits: 2).said
+            #expect(said.contains("the test first() fails in the release copy with every break switched off"), "\(said)")
+        }
+
+        @Test
+        func `the tests that fail only with the switches of the breaks are named in the order of their names`() async throws {
+            let scene = try await Self.scene(runner: Self.failing(["second()", "first()"], where: "[[ $0 != *kit.plain* ]]") + "\nexit 0")
+            defer { scene.remove() }
+            let lines = try await Self.run(.init(), in: scene, exits: 0).lines
+            #expect(
+                lines.filter { $0.hasPrefix("test of the plain build\t") && $0.contains(" release build ") }.map { $0.split(separator: "\t")[1] }
+                    == ["first()", "second()"],
+                "\(lines)"
+            )
+        }
+
+        @Test(arguments: [
+            ("echo 'error: not without them'; exit 1", "the package without the breaks does not build in release:\nerror: not without them"),
+            (
+                #"folder="$2/.build/out/Products/${configuration^}"; mkdir -p "$folder"; cp "$root/runner" "$folder/Other Tests-test-runner"; exit 0"#,
+                "the build without the breaks wrote no test runner Kit Tests-test-runner"
+            ),
+        ])
+        func `a build without the switches that gives no runner ends the measurement`(plain: Swift.String, reason: Swift.String) async throws {
+            let build = """
+                while [ "$1" != --package-path ]; do [ "$1" = -c ] && configuration=$2; shift; done
+                case "$2" in *kit.plain*) \(plain) ;; esac
+                folder="$2/.build/out/Products/${configuration^}"
+                mkdir -p "$folder"; cp "$root/runner" "$folder/Kit Tests-test-runner"; chmod +x "$folder/Kit Tests-test-runner"
+                """
+            let scene = try await Self.scene(runner: Self.failing(["broken()"], where: "true") + "\nexit 1", ["build": build])
+            defer { scene.remove() }
+            let said = try await Self.run(.init(), in: scene, exits: 2).said
+            #expect(said.contains(reason), "\(said)")
         }
 
         @Test(arguments: [false, true])
@@ -551,6 +659,15 @@
             defer { scene.remove() }
             try await scene.stand(in: "tar", "#!/bin/bash\necho 'tar: no space left' >&2\nexit 1\n")
             #expect(try await Self.run(.init(), in: scene, exits: 2).said.contains("/.build/break/kit: tar: no space left"))
+        }
+
+        @Test
+        func `files that cannot be kept are said to be, with what the shell said`() async throws {
+            let file = "/tmp/rule-break-kept-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
+            defer { Fleet.Application.Sweep.remove(file) }
+            try Fleet.Application.Compose.write("", at: file)
+            let failure = await #expect(throws: Fleet.Error.self) { _ = try await Fleet.Application.Break.Kept("\(file)/copy") }
+            #expect("\(try #require(failure))".contains("cannot keep the files of \(file)/copy: "))
         }
 
         @Test

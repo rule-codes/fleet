@@ -203,7 +203,7 @@
 
             var unshaped: Swift.Set<Swift.String> = []
             for question in questions {
-                if case .unknown = answers[question] { unshaped.formUnion(owners[question]?.reading.unshaped(question.subject) ?? []) }
+                if case .unknown = answers[question], let owner = owners[question] { unshaped.formUnion(owner.reading.unshaped(question.subject)) }
             }
             let beneath = try Self.readings(declaring: unshaped, under: "\(shared)/checkouts")
             let generic = questions.compactMap { question -> (Fleet::Fleet.Conformance.Question, Fleet::Fleet.Conformance.Question)? in
@@ -305,7 +305,7 @@
                     versions: versions
                 )
                 inferred = removal.inferred
-                unsettled.merge(removal.unsettled) { first, _ in first }
+                for (question, message) in removal.unsettled { unsettled[question] = message }
             }
 
             let judged = Fleet::Fleet.Reason.Judged(
@@ -610,7 +610,7 @@
                     let narrowed = try await Fleet::Fleet.Conformance.settled(remaining) { tried async throws(Fleet::Fleet.Error) in
                         try await Self.built(settling, originals: originals, adding: tried, traited: traited)
                     }
-                    failed.merge(narrowed.refused) { first, _ in first }
+                    for (addition, message) in narrowed.refused { failed[addition] = message }
                     return (failed, [:])
                 }
                 var blamed = false
@@ -624,7 +624,7 @@
                 }
                 if !blamed {
                     let why = unattributed.first.map { "\($0.file):\($0.line): \($0.message)" } ?? Self.said(build.err + "\n" + build.out)
-                    return (failed, Swift.Dictionary(remaining.map { ($0, "the copy does not build: \(why)") }) { first, _ in first })
+                    return (failed, remaining.reduce(into: [:]) { $0[$1] = "the copy does not build: \(why)" })
                 }
             }
             return (failed, [:])
@@ -698,7 +698,7 @@
                         let narrowed = try await Fleet::Fleet.Conformance.settled(keys.sorted()) { tried async throws(Fleet::Fleet.Error) in
                             let removed = Swift.Set(tried)
                             let result = try await ask(asked.filter { removed.contains($0.subject.key) }, removing: removed)
-                            return result.failure.map { $0.first?.message ?? "no error was named" }
+                            return result.failure?.first?.message
                         }
                         let removable = Swift.Set(narrowed.kept)
                         guard !removable.isEmpty else { return ([], [:]) }
@@ -706,8 +706,8 @@
                         let proven = try await ask(asked, removing: removable)
                         return (Swift.Set(proven.answers.filter { $0.value == .holds }.keys).intersection(asked), [:])
                     }
-                    let why = failure.first.map { "\($0.file):\($0.line): \($0.message)" } ?? "no error was named"
-                    return ([], Swift.Dictionary(asked.map { ($0, "the copy without the declared Sendable does not build: \(why)") }) { first, _ in first })
+                    let why = failure.prefix(1).map { "\($0.file):\($0.line): \($0.message)" }.joined()
+                    return ([], asked.reduce(into: [:]) { $0[$1] = "the copy without the declared Sendable does not build: \(why)" })
                 }
                 keys.subtract(restored)
                 asked.removeAll { restored.contains($0.subject.key) }

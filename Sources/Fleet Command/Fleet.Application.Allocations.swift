@@ -1003,7 +1003,7 @@
 
         static func known(_ text: Swift.String, module: Swift.String, traits: Swift.Set<Swift.String>) -> Fleet::Fleet.Counted.Types {
             var types = Fleet::Fleet.Counted.Types.known(in: text, module: module, traits: traits)
-            types.shadowing.merge(Fleet::Fleet.Counted.Types.shadowing(in: text, module: module)) { first, _ in first }
+            types.shadowing = Fleet::Fleet.Counted.Types.shadowing(in: text, module: module)
             return types
         }
 

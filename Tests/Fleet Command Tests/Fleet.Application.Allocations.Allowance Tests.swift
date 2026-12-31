@@ -40,6 +40,19 @@
         }
 
         @Test
+        func `a second line that states the count of one call is not needed`() {
+            let readme = """
+                ## What differs from swift-kit
+
+                - allocates `Kit.Box.value()`: 3 against 2: the text is held ready.
+                - allocates `Kit.Box.value()`: 4 against 2: stated again.
+                """
+            var allowance = Fleet.Application.Allocations.Allowance(.init(readme: readme), on: .linux)
+            #expect(allowance.stated(target: "Kit", call: "Box.value()", count: 3, original: nil) == 3)
+            #expect(allowance.failures == ["README line 4: line 3 already states the count of `Kit.Box.value()`"])
+        }
+
+        @Test
         func `a package that is no fork reads no item`() throws {
             let folder = "/tmp/rule-allocations-allowance-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
             defer { Fleet.Application.Sweep.remove(folder) }

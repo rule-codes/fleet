@@ -147,6 +147,84 @@
         }
 
         @Test
+        func `a count in parts whose packages do not resolve ends without a part, and says why`() async throws {
+            let scene = try await Self.scene()
+            defer { scene.remove() }
+            let failing = "echo 'error: no such package'; exit 1"
+            try scene.answer(["resolve": failing, "update": failing])
+            let (lines, said) = try await Counted.run(.init(parts: 1), in: scene, exits: 2)
+            #expect(said.contains("no such package"), "\(said)")
+            #expect(lines.last?.hasPrefix("notrun: the scratch package does not build or run") == true, "\(lines)")
+            #expect(Self.builds(scene) == 0)
+        }
+
+        static func forked() async throws -> Scene {
+            let scene = try await Self.scene()
+            let tests = try scene.tests()
+            let counted = Scene.counted(try #require(tests["Kit.size()"]), 1).replacing("\t1\t0\tKit'", with: "\t'\"$count\"'\t0\tKit'")
+            try scene.answer([
+                "test": """
+                case "$PWD $*" in *comparisons*) all="$root/kit/.build/comparisons"; count=$(cat "$root/count-original") ;; *) all="$root/kit/.build/allocations"; count=$(cat "$root/count-forked") ;; esac
+                if grep -q '"Kit Allocations"' "$all/Package.swift"; then
+                \(counted)
+                fi
+                """,
+                "build": #"case "$PWD $*" in *comparisons*) [ -e "$root/stops" ] && { echo 'error: out of memory'; exit 1; } ;; esac; exit 0"#,
+            ])
+            for file in ["count-original", "count-forked"] { try Fleet.Application.Compose.write("1", at: "\(scene.root)/\(file)") }
+            _ = try await Counted.original(of: scene) { #", "baseline": "\#($0)""# }
+            return scene
+        }
+
+        static func baseline(in scene: Scene) throws -> Swift.String {
+            let folder = "\(scene.root)/baselines"
+            let name = try #require(try Fleet.Application.Sweep.Graph.entries(of: folder).first { $0.hasSuffix(".json") })
+            return try #require(Fleet.CI.Command.text(atPath: "\(folder)/\(name)"))
+        }
+
+        @Test(arguments: [false, true])
+        func `a call over its original is counted apart in the original, built then where its counts were kept`(isStopped: Swift.Bool) async throws {
+            let scene = try await Self.forked()
+            defer { scene.remove() }
+            let stated = Fleet.Application.Allocations.Stated(inventory: "\(scene.root)/inventory.json", baselines: "\(scene.root)/baselines")
+            _ = try await Counted.run(stated, in: scene, exits: 1)
+            let kept = try Self.baseline(in: scene)
+            try Fleet.Application.Compose.write("2", at: "\(scene.root)/count-forked")
+            if isStopped { try Fleet.Application.Compose.write("", at: "\(scene.root)/stops") }
+            let builds = Self.builds(scene)
+            let (lines, said) = try await Counted.run(stated, in: scene, exits: 1)
+            #expect(lines.contains("    over\tKit.size()\t2\t1\toriginal 1"), "\(lines) \(said)")
+            #expect(Self.builds(scene) == builds + 2)
+            #expect(said.contains("does not build or run here") == isStopped, "\(said)")
+            #expect((try Self.baseline(in: scene) == kept) == isStopped)
+        }
+
+        @Test
+        func `a fork's line shows the count its README states in place of the original's`() async throws {
+            let scene = try await Self.scene()
+            defer { scene.remove() }
+            try scene.write(["README.md": "## What differs from kit\n\n- allocates `Kit.Kit.size()`: 7 against 0: held ready.\n"])
+            try await scene.commit()
+            _ = try await Counted.original(of: scene) { #", "baseline": "\#($0)""# }
+            let (lines, said) = try await Counted.run(.init(inventory: "\(scene.root)/inventory.json"), in: scene, exits: 1)
+            #expect(lines.contains("    held\tKit.size()\t1\t7\toriginal 1"), "\(lines) \(said)")
+        }
+
+        @Test
+        func `a call of two sizes that grows with their product is named under the growth`() async throws {
+            let scene = try await Scene(["Sources/Kit/Kit.swift": "public enum Kit { public static func pair(_ a: [Int], _ b: [Int]) -> Int { 0 } }\n"])
+            defer { scene.remove() }
+            let plan = try #require(try Fleet.Application.Allocations(count: true, path: scene.checkout).gathered().countings.first).plan
+            let printed =
+                plan.calls.map { Scene.counted($0.test, 0) }
+                + plan.growth.map { Scene.grown($0.test, [(1024, 1, 1), (2048, $0.input == nil ? 100 : 2, 2)]) }
+            try scene.answer(["test": printed.joined(separator: "\n")])
+            try await scene.stand(in: "valgrind", "#!/bin/bash\nexit 1\n")
+            let (lines, said) = try await Counted.run(.init(), in: scene, exits: 0)
+            #expect(lines.contains("    grows with a product of sizes\tKit.pair(_:_:)"), "\(lines) \(said)")
+        }
+
+        @Test
         func `what is kept of a target is read back as it was, and a file that is cut off or of another key is not`() throws {
             typealias Part = Fleet.Application.Allocations.Part
             let counting = Fleet.Application.Allocations.Counting(
@@ -174,6 +252,28 @@
             #expect(Part(kept: text, as: "other", of: counting) == nil)
             #expect(Part(kept: Swift.String(text.dropLast(9)), as: "k", of: counting) == nil)
             #expect(Part(kept: #"{"key":"k"}"#, as: "k", of: counting) == nil)
+        }
+
+        @Test(arguments: [
+            ("baseline", #""cut""#), ("results", "[{}]"), ("missing", "[{}]"), ("failures", "[{}]"), ("growth", "[{}]"),
+            ("growth", #"[{"call":"a","alone":[{},{}]}]"#), ("growth", #"[{"call":"a","alone":[[1,2],[1,2]]}]"#), ("unsized", "[{}]"),
+        ])
+        func `what is kept with a row that lacks a part is not read`(field: Swift.String, value: Swift.String) {
+            typealias Part = Fleet.Application.Allocations.Part
+            let counting = Fleet.Application.Allocations.Counting(
+                library: .init(product: "Kit", target: "Kit", path: "Sources/Kit"),
+                declarations: [],
+                types: .init(),
+                written: [],
+                recorded: []
+            )
+            func text(_ stated: Swift.String, _ value: Swift.String) -> Swift.String {
+                let lists = ["results", "missing", "failures", "growth", "unsized"]
+                let fields = (lists.contains(stated) ? lists : lists + [stated]).map { #""\#($0)":\#($0 == stated ? value : "[]")"# }
+                return #"{"key":"k","absent":0,"# + fields.joined(separator: ",") + "}"
+            }
+            #expect(Part(kept: text("results", "[]"), as: "k", of: counting) != nil)
+            #expect(Part(kept: text(field, value), as: "k", of: counting) == nil)
         }
     }
 #endif

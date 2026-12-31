@@ -266,3 +266,100 @@
         }
     }
 #endif
+#if Command
+    extension `Fleet.Application.Allocations Tests` {
+        @Test
+        func `a JSON line of a call with a stated count expects that count`() {
+            let line = Fleet.Application.Allocations.line(target: "Kit", call: "Kit.a()", count: 3, expected: 1, byHand: false, stated: 3)
+            #expect(line.contains(#""expected":3,"verdict":"held""#))
+        }
+
+        @Test
+        func `a JSON line of a growth with a product of sizes gives what both sizes together took`() {
+            let single = (Fleet.Counted.Outcome.Grown.Amounts(size: 1, calls: 1, bytes: 2), Fleet.Counted.Outcome.Grown.Amounts(size: 2, calls: 3, bytes: 4))
+            let together = (Fleet.Counted.Outcome.Grown.Amounts(size: 1, calls: 5, bytes: 6), Fleet.Counted.Outcome.Grown.Amounts(size: 2, calls: 7, bytes: 8))
+            let line = Fleet.Application.Allocations.line(target: "Kit", grown: ("Kit.a(_:_:)", single.0, single.1, together))
+            #expect(line.contains(#""product":true,"together small":5,"together large":7,"together small bytes":6,"together large bytes":8"#))
+            #expect(!Fleet.Application.Allocations.line(target: "Kit", grown: ("Kit.a(_:_:)", single.0, single.1, nil)).contains("product"))
+        }
+
+        @Test
+        func `a package is edited only where the workspace says so of that package`() throws {
+            let scratch = "/tmp/rule-allocations-edited-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
+            defer { Fleet.Application.Sweep.remove(scratch) }
+            try Fleet.Application.Allocations.create("\(scratch)/.build")
+            let state = "\(scratch)/.build/workspace-state.json"
+            try Fleet.Application.Compose.write(#"{"object":{}}"#, at: state)
+            #expect(try !Fleet.Application.Allocations.isEdited("kit", scratch: scratch))
+            try Fleet.Application.Compose.write(#"{"object":{"dependencies":[{"state":{"name":"edited"},"packageRef":{"identity":"kit"}}]}}"#, at: state)
+            #expect(try Fleet.Application.Allocations.isEdited("kit", scratch: scratch))
+        }
+
+        @Test
+        func `what only a build folder holds is no difference between a checkout and what was pushed`() throws {
+            let root = "/tmp/rule-allocations-differing-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
+            defer { Fleet.Application.Sweep.remove(root) }
+            let read = "\(root)/own"
+            let pushed = "\(root)/.build/checkouts/kit/\(read)"
+            for folder in ["\(read)/.build", pushed] { try Fleet.Application.Allocations.create(folder) }
+            for file in ["\(read)/Kit.swift", "\(pushed)/Kit.swift"] { try Fleet.Application.Compose.write("// one\n", at: file) }
+            try Fleet.Application.Compose.write("// built\n", at: "\(read)/.build/Made.swift")
+            var source = Fleet.Application.Allocations.Source(package: "kit", traits: [], support: [], checkout: nil)
+            source.read = [read]
+            #expect(try Fleet.Application.Allocations.differing(source, scratch: root) == nil)
+            try Fleet.Application.Compose.write("// two\n", at: "\(read)/Kit.swift")
+            #expect(try Fleet.Application.Allocations.differing(source, scratch: root) != nil)
+        }
+
+        @Test
+        func `a file placed beside the counts that is gone is named as one that cannot be resolved`() {
+            var counting = Self.counting("public enum Kit {}", recorded: [])
+            counting.beside = ["/nonexistent/Kit.swift"]
+            let source = Fleet.Application.Allocations.Source(package: "kit", traits: [], support: [], checkout: nil)
+            #expect {
+                _ = try Fleet.Application.Allocations.beside(counting, into: "/tmp/rule-allocations-beside-none", from: source)
+            } throws: {
+                "\($0)".contains("cannot resolve /nonexistent/Kit.swift")
+            }
+        }
+
+        @Test(arguments: [false, true])
+        func `a call that has no count of its original apart from the others is left as it was`(isKeptApart: Swift.Bool) async throws {
+            let folder = "/tmp/rule-allocations-apart-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
+            defer { Fleet.Application.Sweep.remove(folder) }
+            try Fleet.Application.Allocations.create(folder)
+            let named = Fleet.Counted.Baseline.Call(target: "Kit", call: "Kit.a()")
+            var counting = Self.counting("public enum Kit {}", recorded: [])
+            counting.written = []
+            counting.counts = ["Kit.a()": 2]
+            var countings = [counting]
+            let values = try #require(countings[0].results.first).values
+            var baseline = Fleet.Counted.Baseline(commit: nil, counts: [named: .init(count: 1, values: values, apart: isKeptApart ? 5 : nil)])
+            var original = Fleet.Application.Allocations.Original(
+                commit: "c",
+                name: "kit",
+                source: .init(package: "kit", traits: [], support: [], checkout: nil),
+                countings: [],
+                isBuilt: true
+            )
+            let kept = "\(folder)/kept.json"
+            try await Fleet.Application.Allocations(count: true, path: folder)
+                .apart(&countings, scratch: folder, baseline: &baseline, original: &original, kept: kept)
+            #expect(baseline.counts[named]?.count == 1)
+            #expect(countings[0].counts == ["Kit.a()": 2])
+            #expect((Fleet.CI.Command.text(atPath: kept) == baseline.kept + "\n") == !isKeptApart)
+        }
+
+        @Test
+        func `an original that cannot be counted gives a baseline that says why`() async throws {
+            var counting = Self.counting("public enum Kit {}", recorded: [])
+            counting.written = ["/nonexistent/Kit.swift"]
+            var countings = [counting]
+            let source = Fleet.Application.Allocations.Source(package: "kit", traits: [], support: [], checkout: nil)
+            let original = Fleet.Application.Allocations.Original(commit: "c", name: "kit", source: source, countings: [])
+            let baseline = await Fleet.Application.Allocations(count: true, path: ".")
+                .baseline(of: &countings, source: source, scratch: "/tmp/rule-allocations-none", from: .fetched(original))
+            #expect(baseline.unavailable?.hasPrefix("the original at c cannot be counted: ") == true)
+        }
+    }
+#endif

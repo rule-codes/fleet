@@ -14,8 +14,8 @@
     extension Fleet.Application.Break.Graph {
         init(_ manifest: Package.Manifest.Evaluation) {
             self.init(
-                targets: Swift.Dictionary(manifest.targets.map { ("\($0.name)", $0) }) { first, _ in first },
-                products: Swift.Dictionary(manifest.products.map { ("\($0.name)", $0.targets.map { "\($0)" }) }) { first, _ in first }
+                targets: manifest.targets.reduce(into: [:]) { $0["\($1.name)"] = $1 },
+                products: manifest.products.reduce(into: [:]) { $0["\($1.name)"] = $1.targets.map { "\($0)" } }
             )
         }
 

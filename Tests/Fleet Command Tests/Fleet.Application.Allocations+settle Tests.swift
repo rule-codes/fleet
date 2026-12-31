@@ -343,6 +343,23 @@
         }
 
         @Test
+        func `a call that stopped the run is run again with another value in place of one built from no argument`() async throws {
+            let scene = try await Scene([
+                "Sources/Kit/Kit.swift": "public struct Big { public init() {}; public init(_ value: Int) {} }\npublic func divide(by divisor: Big) {}\n"
+            ])
+            defer { scene.remove() }
+            let test = try #require(try scene.tests()["divide(by:)"])
+            try scene.answer(["test-1": Scene.started(test) + "\nexit 1"])
+            await #expect(processExitsWith: .success) { [scene = scene as Scene] in
+                let (settled, counting) = try await Self.settled(in: scene)
+                #expect(Self.text(settled) == "ran")
+                #expect(counting.spent == ["bare Big"])
+                #expect(counting.stopped.isEmpty)
+                #expect(counting.plan.calls.contains { $0.declaration == "divide(by:)" })
+            }
+        }
+
+        @Test
         func `a call the run goes silent at is left out as timed out`() async throws {
             let scene = try await Scene()
             defer { scene.remove() }

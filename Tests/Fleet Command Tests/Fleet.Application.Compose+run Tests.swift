@@ -323,7 +323,8 @@
                 try fleet.package("beta", taking: [Repositories.address("alpha")])
                 try fleet.package("gamma")
                 let error = "Trait 'XML' enabled by package 'alpha' (alpha) is not declared by package 'gamma' (gamma)."
-                try await fleet.swift(resolve: "[ -d packages/alpha ] && { echo \"error: \(error)\"; exit 1; }", "exit 0")
+                let other = "Trait 'XML' enabled by package 'zeta' (zeta) is not declared by package 'gamma' (gamma)."
+                try await fleet.swift(resolve: "[ -d packages/alpha ] && { echo \"error: \(other)\"; echo \"error: \(error)\"; exit 1; }", "exit 0")
                 _ = try await fleet.stage.run("compose", "alpha", "beta", "gamma", "--build", exit: 1)
                 #expect(
                     try fleet.results == [
@@ -332,6 +333,23 @@
                         "gamma green: it builds; its tests were not run",
                     ]
                 )
+            }
+
+            @Test
+            func `a composition too large for one build is built stage by stage before its tests`() async throws {
+                let fleet = try Repositories.made()
+                for name in ["alpha", "beta"] {
+                    try fleet.package(name)
+                    let target = name.prefix(1).uppercased() + name.dropFirst()
+                    for number in 0..<3100 { try fleet.stage.write("", to: "\(name)/Sources/\(target)/F\(number).swift") }
+                }
+                try await fleet.swift("exit 0")
+                _ = try await fleet.stage.run("compose", "alpha", "beta", "--build", exit: 0)
+                let built = try fleet.builds
+                #expect(built.count == 3, "\(built)")
+                #expect(built.first?.contains("--target Composed Stage 1") == true, "\(built)")
+                #expect(built.dropFirst().first?.contains("--target Composed Stage 2") == true, "\(built)")
+                #expect(built.last?.contains("--build-tests") == true, "\(built)")
             }
 
             @Test
@@ -346,6 +364,19 @@
                 _ = try await fleet.stage.run("compose", "alpha", "--build", exit: 1)
                 #expect(try fleet.results == ["alpha red: its own manifest does not build: \(error)"])
                 #expect(Fleet.CI.Command.text(atPath: pins) == "{}\n")
+            }
+
+            @Test(arguments: [false, true])
+            func `a repository that is asked for its own error gets every trait, unless the default traits are asked for`(isDefault: Swift.Bool) async throws {
+                let fleet = try Repositories.made()
+                let product = #".target(name: "Alpha", dependencies: [.product(name: "Bench", package: "bench")])"#
+                try fleet.package("alpha", taking: ["https://github.com/other/bench"], targets: [product], more: #"traits: ["Extra"],"#)
+                let error = "error: The package product 'Bench-product' requires minimum platform version 15.0 for the macOS platform, but this target supports 12.0"
+                try await fleet.swift("echo \"\(error)\"; exit 1")
+                _ = try await fleet.stage.run(["compose", "alpha", "--build"] + (isDefault ? ["--default-traits"] : []), exit: 1)
+                #expect(try fleet.results == ["alpha red: its own manifest does not build: \(error)"])
+                let builds = try fleet.builds
+                #expect(builds.contains { $0.contains("--enable-all-traits") } == !isDefault, "\(builds)")
             }
 
             @Test(arguments: ["resolve", "build"])

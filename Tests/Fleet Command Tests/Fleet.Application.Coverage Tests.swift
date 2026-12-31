@@ -237,6 +237,49 @@
             }
 
             @Test
+            func `tests that were killed are said to be, with a record and without one`() async throws {
+                let recorded = try Self.stage(functions: [("used", 1, 1), ("unused", 2, 1)])
+                try recorded.write("137", to: "answers/code")
+                let ended = try await Self.run(recorded, exit: 1)
+                #expect(ended.err.contains("signal 9"))
+                #expect(!ended.err.contains("the tests failed"))
+                #expect(!ended.err.contains("swift test ended with"))
+                let unrecorded = try Self.stage(functions: nil)
+                try unrecorded.write("137", to: "answers/code")
+                #expect(try await Self.run(unrecorded, exit: 1).err.contains("the tests gave no coverage record (the"))
+            }
+
+            @Test
+            func `a build that names no folder for its programs gives no record`() async throws {
+                let stage = try Self.stage()
+                try stage.tool("swift", Self.swift.replacing(#"echo 'Building'; echo "$COVERAGE/bin-$name""#, with: ":"))
+                let ended = try await Self.run(stage, exit: 1)
+                #expect(ended.out.contains("0 of 0 functions never executed"), "\(ended.out)")
+                #expect(ended.out.contains("nothing measured in Kit"), "\(ended.out)")
+            }
+
+            @Test
+            func `what llvm-cov says is shown where it gives no record`() async throws {
+                let stage = try Self.stage()
+                try stage.tool("llvm-cov", "echo 'no such format' >&2; exit 1")
+                let ended = try await Self.run(stage, exit: 1)
+                #expect(ended.err.contains("llvm-cov gave no record: no such format"))
+            }
+
+            @Test
+            func `the programs of a build are the test bundles and runners, in either layout`() throws {
+                let folder = "/tmp/rule-coverage-binaries-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
+                defer { Fleet.Application.Sweep.remove(folder) }
+                for made in ["Flat.xctest", "Deep.xctest"] { try Fleet.Application.Allocations.create(made == "Flat.xctest" ? folder : "\(folder)/\(made)/Contents/MacOS") }
+                for file in ["Flat.xctest", "Deep.xctest/Contents/MacOS/Deep", "Kit-test-runner", "Kit.so", "other"] {
+                    try Fleet.Application.Compose.write("", at: "\(folder)/\(file)")
+                }
+                #expect(try Fleet.Application.Coverage.binaries(in: folder) == ["\(folder)/Deep.xctest/Contents/MacOS/Deep", "\(folder)/Flat.xctest", "\(folder)/Kit.so"])
+                #expect(try Fleet.Application.Coverage.binaries(in: "").isEmpty)
+                #expect(try Fleet.Application.Coverage.binaries(in: "\(folder)/gone").isEmpty)
+            }
+
+            @Test
             func `without a record the package is red, and not built when what it depends on does not compile`() async throws {
                 let stage = try Self.stage(functions: nil)
                 try stage.write("1", to: "answers/code")

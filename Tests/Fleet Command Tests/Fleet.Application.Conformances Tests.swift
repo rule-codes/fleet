@@ -297,6 +297,55 @@
                 }
 
                 @Test(.hang)
+                func `a conformance that is declared unavailable is no finding and not left unjudged`() async throws {
+                    let stage = try Self.stage(
+                        "public struct Plain { let c: C }\n",
+                        rules: ["probe/\task(equatable: Kit::Plain.self)\terror: conformance of 'Plain' to 'Equatable' is unavailable"]
+                    )
+                    let ended = try await Self.run(stage, "--json", exit: 0)
+                    #expect(ended.out.contains(#""conformance":"Equatable","state":"unavailable""#))
+                    #expect(ended.out.contains(#""possible and missing":0,"declared and inferred":0,"unknown":0,"not judged":0,"absent":0,"#))
+                }
+
+                @Test(.hang)
+                func `a type whose name the module's own name makes ambiguous is asked again with the module named`() async throws {
+                    let stage = try Self.stage(
+                        "public enum Kit { public struct Plain { let a: Int } }\n",
+                        rules: ["probe/\task(equatable: Kit.Plain.self)\terror: ambiguous use of 'Plain'"]
+                    )
+                    let ended = try await Self.run(stage, "--json", exit: 0)
+                    #expect(try stage.text("kit/.build/conformances/probe/Sources/ConformanceProbe/Probe.swift").contains("ask(equatable: Kit::Kit.Plain.self)"))
+                    #expect(ended.out.contains(#""type":"Kit.Plain","conformance":"Equatable","state":"inferred""#), "\(ended.out)")
+                    #expect(ended.out.contains(#""unknown":0,"#))
+                }
+
+                @Test(.hang)
+                func `an addition that only the default traits refuse is found while the others are narrowed`() async throws {
+                    let stage = try Self.stage(
+                        "public struct Plain { let c: C }\n",
+                        rules: [
+                            Self.refuses("Equatable", "Plain"), Self.refuses("Hashable", "Plain"),
+                            "default \textension Plain: Swift.Hashable\tmacro <unknown>:0: error: only by default",
+                        ],
+                        traits: ["Extra"]
+                    )
+                    let ended = try await Self.run(stage, "--json", exit: 1)
+                    #expect(ended.out.contains(#""possible and missing":1,"#), "\(ended.out)")
+                    #expect(ended.out.contains("only by default"))
+                }
+
+                @Test(.hang)
+                func `a declared Sendable that nothing can be taken from is not asked about again`() async throws {
+                    let stage = try Self.stage(
+                        "public enum Color: Sendable { case red }\n",
+                        rules: ["removed-kit/\tpublic enum Color {\tmacro /other/Path.swift:1:5: error: a path captured in a @Sendable closure"]
+                    )
+                    let ended = try await Self.run(stage, exit: 0)
+                    #expect(ended.out.contains("; 0 possible and missing, 0 declared and inferred, 0 not asked (0 not judged), "))
+                    #expect(try stage.calls.count { $0.hasPrefix("swift build ") && $0.contains("/probe-removed ") } == 3)
+                }
+
+                @Test(.hang)
                 func `a conformance that only the default traits refuse is no finding`() async throws {
                     let stage = try Self.stage(
                         "public struct Plain { let c: C }\n",

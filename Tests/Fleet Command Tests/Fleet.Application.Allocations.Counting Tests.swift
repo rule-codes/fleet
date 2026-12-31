@@ -178,5 +178,54 @@
             #expect(counting.growth.map(\.call) == ["Kit.all(_:)", "Kit.sum(_:)"])
             #expect(counting.growth.first?.large.calls == 3)
         }
+
+        @Test
+        func `a call of two sizes that grows past linear only in both is given with the product of them`() throws {
+            var counting = Self.counting("public enum Kit { public static func pair(_ a: [Int], _ b: [Int]) -> Int { 0 } }")
+            for growth in counting.plan.growth {
+                let large = growth.input == nil ? 100 : 2
+                counting.grown[growth.test] = .init([.init(size: 1024, calls: 1, bytes: 1), .init(size: 2048, calls: large, bytes: large)])
+            }
+            let grown = try #require(counting.growth.first)
+            #expect(grown.product?.large.calls == 100)
+            #expect(grown.large.calls == 2)
+        }
+
+        @Test
+        func `the static and the instance function of one name are both named, in the order of their calls`() {
+            let counting = Self.counting("public struct Kit { public func size() -> Int { 0 }\npublic static func size() -> Int { 0 } }")
+            #expect(counting.named("Kit.size()").map(\.call) == ["Kit.size()", "static Kit.size()"])
+        }
+
+        @Test
+        func `a hand-written count is of the function that records it, in the file that has it`() throws {
+            let file = "/tmp/rule-allocations-written-\(Swift.UInt.random(in: 0...Swift.UInt.max)).swift"
+            defer { Fleet.Application.Sweep.remove(file) }
+            try Fleet.Application.Compose.write(#"extension Allocations { @Test func bySize() { Self.record("Kit.size()", expected: 0) {} } }"#, at: file)
+            var counting = Self.counting("public enum Kit {}")
+            counting.written = [file]
+            let result = Fleet.Application.Allocations.Counting.Result(
+                call: "Kit.size()",
+                count: 1,
+                expected: 0,
+                byHand: true,
+                key: "bySize",
+                named: .init(target: "Kit", call: "Kit.size()"),
+                values: ""
+            )
+            #expect(try Fleet.Application.Allocations.function(of: result, in: counting) == "bySize")
+        }
+
+        @Test
+        func `a call that only allocated while growing can still fall on a repeat`() throws {
+            var counting = Self.counting("public enum Kit { public static func sum(_ a: [Int]) -> Int { 0 } }")
+            counting.grown = [
+                "grows": .init([.init(size: 1024, calls: 0, bytes: 2), .init(size: 2048, calls: 0, bytes: 2)]),
+                "still": .init([.init(size: 1024, calls: 0, bytes: 0), .init(size: 2048, calls: 0, bytes: 0)]),
+            ]
+            let patterns = try #require(try Fleet.Application.Allocations.falling([counting]))
+            #expect(patterns.contains { $0.contains("grows") })
+            #expect(!patterns.contains { $0.contains("still") })
+        }
     }
 #endif

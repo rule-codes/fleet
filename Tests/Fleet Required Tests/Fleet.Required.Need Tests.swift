@@ -164,7 +164,7 @@
                 tests: [test: "@Test func one() { #expect(true) }"],
                 records: [test: [Kit.use("s:3Kit1EO4late", line: 1), Kit.use("s:3Kit1PP4sign", line: 1)]]
             )
-            #expect(Kit.states(report) == ["met by one", "met by one"])
+            #expect(Kit.states(report) == ["met by one"])
             #expect(report.strays == [])
         }
 
@@ -270,13 +270,21 @@
         static func contract(_ store: Swift.String, _ member: Compiler.Symbol, _ relationships: [Compiler.Symbol.Relationship], records: [Fleet.Index.Occurrence] = []) -> [Swift.String] {
             let file = "Sources/Kit/Store.swift"
             let test = "Tests/Kit Tests/Store Tests.swift"
+            let answer = Kit.use("s:3Kit1AV4sign", line: 4, roles: .definition, relations: [Kit.overrides("s:3Kit1CO1PP4sign")])
             return Kit.states(
                 Kit.report(
-                    [Kit.file: "enum C {\n    protocol P { func sign() }\n}", file: store],
-                    [Kit.symbol("s:3Kit1CO", "enum", "C", line: 1), Kit.symbol("s:3Kit1CO1PP", "protocol", "C.P", line: 2), Kit.symbol("s:3Kit1CO1PP4sign", "method", "C.P.sign()", line: 2), member],
-                    [.init(kind: "requirementOf", source: "s:3Kit1CO1PP4sign", target: "s:3Kit1CO1PP"), Kit.of("s:3Kit1CO1PP", "s:3Kit1CO")] + relationships,
+                    [Kit.file: "enum C {\n    protocol P { func sign() }\n}\nstruct A { func sign() { compute(1) } }", file: store],
+                    [
+                        Kit.symbol("s:3Kit1CO", "enum", "C", line: 1), Kit.symbol("s:3Kit1CO1PP", "protocol", "C.P", line: 2),
+                        Kit.symbol("s:3Kit1CO1PP4sign", "method", "C.P.sign()", line: 2), Kit.symbol("s:3Kit1AV", "struct", "A", line: 4),
+                        Kit.symbol("s:3Kit1AV4sign", "method", "A.sign()", line: 4), member,
+                    ],
+                    [
+                        .init(kind: "requirementOf", source: "s:3Kit1CO1PP4sign", target: "s:3Kit1CO1PP"), Kit.of("s:3Kit1CO1PP", "s:3Kit1CO"),
+                        Kit.of("s:3Kit1AV4sign", "s:3Kit1AV"), Kit.conforms("s:3Kit1AV", "s:3Kit1CO1PP", "Kit.C.P"),
+                    ] + relationships,
                     tests: [test: "@Test func one() { #expect(true) }"],
-                    records: [file: records, test: [Kit.use("s:3Kit1CO1PP4sign", line: 1), Kit.use(member.identifier, line: 1)]]
+                    records: [Kit.file: [answer], file: records, test: [Kit.use("s:3Kit1CO1PP4sign", line: 1), Kit.use(member.identifier, line: 1)]]
                 )
             )
         }
@@ -294,7 +302,7 @@
             #expect(Self.contract("extension C { init(store: Int) { compute(1) } }", made, [Kit.of(made.identifier, "s:3Kit1DO")]) == ["elsewhere by one"])
         }
 
-        @Test func `a requirement is met by a test of a type that answers it`() {
+        @Test func `a requirement that a type answers owes nothing of its own`() {
             let witness = Kit.use("s:3Kit1AV4sign", line: 2, roles: .definition, relations: [Kit.overrides("s:3Kit1PP4sign")])
             let report = Kit.report(
                 [Kit.file: "protocol P { func sign() }\nstruct A { func sign() {} }"],
@@ -303,7 +311,7 @@
                 tests: [Kit.test: "@Test func one() { #expect(true) }"],
                 records: [Kit.file: [witness], Kit.test: [Kit.use("s:3Kit1AV4sign", line: 1)]]
             )
-            #expect(Kit.states(report) == ["met by one"])
+            #expect(Kit.states(report) == [])
         }
 
         @Test func `a refusal of an error declared elsewhere, or that no contract throws, is asked beside its own file only`() {

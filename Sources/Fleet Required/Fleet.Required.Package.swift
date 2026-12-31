@@ -26,7 +26,6 @@
             let constructible: Swift.Set<Swift.String>
             let lawful: Swift.Set<Swift.String>
             let forced: Swift.Set<Swift.String>
-            let exercised: Swift.Set<Swift.String>
         }
     }
 
@@ -117,8 +116,7 @@
                 live: live,
                 constructible: Self.suffixes(of: declared.filter { Self.types.contains($0.symbol.kind) }.map(\.symbol.components)),
                 lawful: laws.suites.values.reduce(into: []) { $0.formUnion($1) },
-                forced: Self.forced(declared, parents: parents),
-                exercised: Self.exercised(requirements, in: input)
+                forced: Self.forced(declared, parents: parents)
             )
         }
     }
@@ -198,24 +196,6 @@
 
         func isLawful(_ identifier: Swift.String) -> Swift.Bool {
             ["s:S", "s:s"].contains(where: identifier.hasPrefix) || lawful.contains(identifier)
-        }
-
-        func requirement(_ entry: Declared) -> [Fleet.Required.Owed] {
-            let symbol = entry.symbol
-            let met = Swift.Set(witnesses.filter { $0.value.contains(symbol.identifier) }.keys).union([symbol.identifier])
-            let isSuited = parents[symbol.identifier].map(isLawful) == true
-            if !isSuited, symbol.components.last == "body", Fleet.Required.Conformance.isRendered(symbol.components.dropLast().joined(separator: ".")) {
-                return []
-            }
-            let owed = Fleet.Required.Owed(
-                symbol.name,
-                isSuited ? .law : .example,
-                .use(met),
-                isSuited ? " of the protocol, which refers to every requirement" : ", on one value that conforms to the protocol",
-                file: entry.file,
-                line: entry.line
-            )
-            return [owed]
         }
 
         func throwing(_ error: Swift.String) -> Swift.Set<Swift.String> {
@@ -302,11 +282,9 @@
                 let parent = parents[symbol.identifier]
                 switch symbol.kind {
                 case "method", "type.method", "func", "func.op", "init", "property", "type.property", "var", "subscript", "type.subscript":
-                    if requirements.contains(symbol.identifier) {
-                        if !exercised.contains(symbol.identifier) { owed += requirement(entry) }
+                    guard let fact = fact(entry), result(symbol) != "s:s5NeverO", !isUnfailing(entry, fact) else {
                         continue
                     }
-                    guard let fact = fact(entry), result(symbol) != "s:s5NeverO", !isUnfailing(entry, fact) else { continue }
                     switch fact.body {
                     case .absent, .stored, .assigning: continue
 

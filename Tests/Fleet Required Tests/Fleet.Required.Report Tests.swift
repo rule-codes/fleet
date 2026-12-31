@@ -103,46 +103,18 @@
             ).obligations.map(\.kind)
         }
 
-        @Test func `a protocol's requirement owes a law where a suite of the protocol exists, else an example`() {
-            #expect(Self.requirement(suites: [:]) == [.example])
-            #expect(Self.requirement(suites: ["s:3Kit4lawsyyF": ["s:3Kit1PP"]]) == [.law])
+        @Test func `a protocol's requirement has no body and owes nothing, with a suite of the protocol or without one`() {
+            #expect(Self.requirement(suites: [:]) == [])
+            #expect(Self.requirement(suites: ["s:3Kit4lawsyyF": ["s:3Kit1PP"]]) == [])
         }
 
-        @Test func `a requirement of a protocol that draws owes nothing without a suite, as its conformers are compared whole`() {
+        @Test func `a default implementation of a requirement still owes its example`() {
             let owed = Self.report(
-                "protocol View {\n    var body: Int { get }\n}",
-                symbols: [("s:3Kit4ViewP", "protocol", ["View"], 1), ("s:3Kit4ViewP4body", "property", ["View", "body"], 2)],
-                relationships: [.init(kind: "requirementOf", source: "s:3Kit4ViewP4body", target: "s:3Kit4ViewP")]
+                "extension P {\n    var made: Int { code + 1 }\n}",
+                symbols: [("s:3Kit1PP", "protocol", ["P"], 1), ("s:3Kit1PPsE4made", "property", ["P", "made"], 2)],
+                relationships: [.init(kind: "memberOf", source: "s:3Kit1PPsE4made", target: "s:3Kit1PP")]
             )
-            #expect(owed.obligations.map(\.kind) == [])
-        }
-
-        @Test(arguments: [("Sources/Kit/Store.swift", true), ("Sources/Kit/Other.swift", false)])
-        func `a contract's requirement is met by the tests of a file that implements it, and by no other`(file: Swift.String, implements: Swift.Bool) {
-            let contract = "Sources/Kit/A.swift"
-            let test = file.replacing("Sources/Kit", with: "Tests/Kit Tests").replacing(".swift", with: " Tests.swift")
-            let graph = Compiler.Symbol.Graph(
-                module: "Kit",
-                symbols: [
-                    .init(identifier: "s:3Kit1PP", kind: "protocol", components: ["P"], declaration: "", location: "file:///kit/\(contract)", line: 1),
-                    .init(identifier: "s:3Kit1PP4sign", kind: "method", components: ["P", "sign()"], declaration: "", location: "file:///kit/\(contract)", line: 2),
-                    .init(identifier: "s:3Kit5StoreV", kind: "struct", components: ["Store"], declaration: "", location: "file:///kit/Sources/Kit/Store.swift", line: 1),
-                ],
-                relationships: [
-                    .init(kind: "requirementOf", source: "s:3Kit1PP4sign", target: "s:3Kit1PP"),
-                    .init(kind: "conformsTo", source: "s:3Kit5StoreV", target: "s:3Kit1PP", fallback: "Kit.P"),
-                ]
-            )
-            let input = Fleet.Required.Input(
-                root: "/kit",
-                targets: [.init(name: "Kit", directory: "Sources/Kit")],
-                graphs: [graph],
-                sources: [contract: "protocol P {\n    func sign()\n}", "Sources/Kit/Store.swift": "struct Store: P {}", "Sources/Kit/Other.swift": ""],
-                tests: [test: "@Test func signs() { #expect(true) }"],
-                records: [test: [.init(symbol: .init(kind: .function, name: "sign()", identifier: "s:3Kit1PP4sign"), roles: .reference, line: 1)]]
-            )
-            let state = Fleet.Required.Report(input, laws: .init()).obligations.first { $0.declaration == "P.sign()" }?.state
-            if case .met = state { #expect(implements) } else { #expect(!implements) }
+            #expect(owed.obligations.map(\.kind) == [.example])
         }
 
         static func conformer(

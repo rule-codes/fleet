@@ -133,7 +133,7 @@
                 #expect(report.declarations == (owed: 9, met: 4, elsewhere: 1, unmet: 4))
             }
 
-            @Test(.timeLimit(.minutes(5))) func `a protocol owes a law for each requirement and an example for each default`() async throws {
+            @Test(.timeLimit(.minutes(5))) func `a protocol owes nothing for its requirements and an example for each default`() async throws {
                 let report = try await Self.report(
                     "protocol",
                     sources: [
@@ -188,7 +188,6 @@
                 )
                 #expect(
                     Self.lines(report) == [
-                        "Shape.area, law: met by laws", "Shape.grown(by:), law: unmet",
                         "Shape.twice, example: met by doubles", "Square: Shape, law: met by laws",
                     ]
                 )
@@ -304,12 +303,12 @@
                 let library = try await Self.report("view", sources: sources, tests: tests)
                 #expect(
                     Self.lines(library) == [
-                        "View.render(), example: met by part", "Page: View, snapshot: met by whole", "Row: View, snapshot: unmet", "row(_:), snapshot: unmet",
+                        "Page: View, snapshot: met by whole", "Row: View, snapshot: unmet", "row(_:), snapshot: unmet",
                         "newest(_:), snapshot: unmet",
                     ]
                 )
                 let product = try await Self.report("product", sources: sources, tests: tests, isProduct: true)
-                #expect(Self.lines(product) == ["View.render(), example: met by part", "price(_:), example: unmet"])
+                #expect(Self.lines(product) == ["price(_:), example: unmet"])
             }
 
             @Test

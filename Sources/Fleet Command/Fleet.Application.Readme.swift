@@ -55,8 +55,8 @@
                     section. --write writes the generated README to README.md, \
                     which it reads first; a shell redirect to README.md empties the file before it can be read, \
                     so its `## Start`, `## Left out` and `## Notice` sections would be lost. A README.md that holds other text the \
-                    generator does not write (a section, a paragraph or a remark on an item) is left as it is: --write \
-                    stops and names that text, and --check names it as README-HANDWRITTEN beside README-GENERATED. The README \
+                    generator does not write (a section, a paragraph or a remark on an item) is left as it is, save its licence line: --write \
+                    renews that line where it is one the generator wrote, then stops and names that text, and --check names it as README-HANDWRITTEN beside README-GENERATED. The README \
                     of a repository of rule-forks is made otherwise, of the title, an opening that says whose work the original is, \
                     which version the fork matches and which licence covers what, and the section `\(Fleet::Fleet.Readme.Fork.Page.licence)`. \
                     These come from the inventory, from what GitHub records of the original, from the licence files at the root of the \
@@ -291,6 +291,10 @@
             if write {
                 let handwritten = Fleet::Fleet.Readme.handwritten(in: existing)
                 guard existing == generated || handwritten.isEmpty else {
+                    if let existing, let terms, row?.visibility != "private" {
+                        let renewed = Fleet::Fleet.Readme.renewed(existing, offer: terms)
+                        if renewed != existing { try Fleet.Application.Rename.write(renewed, to: path) }
+                    }
                     throw .configuration(Fleet::Fleet.Readme.Finding.handwritten(handwritten).message)
                 }
                 if existing != generated { try Fleet.Application.Rename.write(generated, to: path) }

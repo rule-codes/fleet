@@ -119,6 +119,16 @@
             #expect(red.check.state == .red)
             #expect(red.check.detail == "README-GENERATED 1; the generator does not write `## Limits`")
             #expect(!Fleet.Sweep.Reports.writes(red, output: output))
+            #expect(Fleet.Sweep.Reports.renews(red, output: output))
+            let pushed = Fleet.Sweep.Reports.readme(red, renewed: .pushed(sha))
+            #expect(pushed.check.state == .red)
+            #expect(pushed.findings == red.findings)
+            #expect(pushed.check.detail == red.check.detail + "; its licence line is renewed, as 000000000")
+            for outcome in [Fleet.Sweep.Harness.Push.Outcome.moved("main moved"), .refused("main moved")] {
+                let left = Fleet.Sweep.Reports.readme(red, renewed: outcome).check
+                #expect(left.state == .red)
+                #expect(left.detail == red.check.detail + "; its licence line is not renewed: main moved")
+            }
         }
 
         @Test func `a README without the interface of its head is not measured, and one without an original has nothing to judge`() {

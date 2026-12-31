@@ -57,7 +57,8 @@
                     in the shape census record reads, each with the key of what it was measured on (none without a \
                     graph.json that names the repository), and each command's output to <work>/reportlogs. A README that is not \
                     the generated one, and holds no text of a person that the generator would lose, is made anew as \
-                    <work>/readmes/<name>.md, which `rule codes sweep readmes` commits to its repository. With --census and \
+                    <work>/readmes/<name>.md, which `rule codes sweep readmes` commits to its repository. One that holds such text \
+                    gets only its licence line renewed, as <work>/readmes/licence/<name>.md, where the generator wrote that line. With --census and \
                     --run, it also writes what census post sends: the interface to <work>/reports/interface/<name>.json \
                     and, with census report, the coverage and conformance records to <work>/reports/coverage and \
                     <work>/reports/conformances. A repository with a version tag census does not hold yet, by the readiness on \
@@ -153,7 +154,7 @@
             let build = "\(work)/reportbuild"
             let records = "\(work)/reports"
             let readmes = "\(work)/readmes"
-            for folder in [fleet, logs, readmes, "\(records)/interface", "\(records)/coverage", "\(records)/conformances", "\(records)/tests"] {
+            for folder in [fleet, logs, "\(readmes)/licence", "\(records)/interface", "\(records)/coverage", "\(records)/conformances", "\(records)/tests"] {
                 try Fleet.Application.Compose.make(folder)
             }
             let rule = rule.isEmpty ? CommandLine.arguments.prefix(1).joined() : rule
@@ -293,6 +294,7 @@
             try Fleet.Application.Compose.write(checked.out + checked.err, at: "\(logs)/\(name).readme.txt")
             var readme = Fleet::Fleet.Sweep.Checks.readme(name: name, owner: head.owner, sha: commit, status: checked.code, output: checked.out, error: checked.err)
             readme = Fleet::Fleet.Sweep.Reports.readme(readme, read: interface.state)
+            let file = try Fleet.Application.Compose.path("\(root)/README.md")
             if Fleet::Fleet.Sweep.Reports.writes(readme, output: checked.out) {
                 let written = try await Self.run(
                     Fleet::Fleet.Sweep.Reports.readme(rule: rule, repository: .init(owner: head.owner, name: name), interface: record, checking: false),
@@ -301,6 +303,14 @@
                 if written.code == 0, !written.out.isEmpty {
                     try Fleet.Application.Compose.write(written.out, at: "\(readmes)/\(name).md")
                 }
+            } else if Fleet::Fleet.Sweep.Reports.renews(readme, output: checked.out), File(file).stat.isFile {
+                let held = try Fleet.Application.Rename.text(at: file)
+                _ = try await Self.run(
+                    Fleet::Fleet.Sweep.Reports.readme(rule: rule, repository: .init(owner: head.owner, name: name), interface: record, checking: false) + ["--write"],
+                    in: root
+                )
+                let renewed = try Fleet.Application.Rename.text(at: file)
+                if renewed != held { try Fleet.Application.Compose.write(renewed, at: "\(readmes)/licence/\(name).md") }
             }
             let unmeasured = Self.notrun(
                 name,

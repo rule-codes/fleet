@@ -3,6 +3,7 @@
     import JSON
     import Fleet
     import Fleet_Composition
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -77,6 +78,26 @@
                 #expect(try !stage.exists("work/readmecheckouts"))
             }
 
+            @Test(.hang)
+            func `the renewed licence line of a README with a person's text is committed to main, and the README stays red`() async throws {
+                let stage = try Fleet.Application.Stage()
+                let site = "\(stage.root)/site"
+                let sha = try await Fleet.Application.Sweep.Push.Test.remote("own", site: site, scratch: "\(stage.root)/scratch")
+                try stage.write("# own\n\nBy hand.\n", to: "work/readmes/licence/own.md")
+                try stage.write(
+                    #"{"name":"own","owner":"rule-codes","sha":"\#(sha)","state":"red","detail":"README-GENERATED 1","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0}"# + "\n",
+                    to: "work/readme-1.jsonl"
+                )
+                let ended = try await stage.run("sweep", "readmes", "--site", "file://\(site)", "--run", "https://run")
+                #expect(ended.out.hasPrefix("rule-codes/own\tred\tREADME-GENERATED 1; its licence line is renewed, as "))
+                let line = try stage.text("work/readme-1.jsonl")
+                #expect(line.contains(#""state":"red""#) && line.contains(#""README-GENERATED":1"#))
+                let message = try await Fleet.Application.Sweep.Lint.run(["git", "-C", "\(site)/rule-codes/own", "log", "-1", "--format=%B", "main"]).out
+                #expect(message.hasPrefix("Renew the licence line of README.md (generated)\n") && message.contains("https://run\n[skip ci]"))
+                let written = try await Fleet.Application.Sweep.Lint.run(["git", "-C", "\(site)/rule-codes/own", "show", "main:README.md"]).out
+                #expect(written == "# own\n\nBy hand.\n")
+            }
+
             @Test(.timeLimit(.minutes(5)))
             func `on GitHub the command says for each organization that no token was given`() async throws {
                 let stage = try Fleet.Application.Stage()
@@ -118,6 +139,7 @@
             #expect(message.hasPrefix("Write README.md again (generated)\n\nWritten by `rule codes readme` of rule "))
             #expect(message.hasSuffix(", from the interface the sweep read.\n[skip ci]"))
             #expect(Fleet.Application.Sweep.Readmes.message(run: "https://run").hasSuffix(".\nhttps://run\n[skip ci]"))
+            #expect(Fleet.Application.Sweep.Readmes.renewal(run: "").hasSuffix(", from the published offer.\n[skip ci]"))
         }
     }
 #endif

@@ -41,29 +41,35 @@
             let sources = try pins.map { pin throws(Fleet::Fleet.Error) in
                 (repository: pin.key, checkout: pin.value.checkout, files: try swift(in: root / File.Path(".build/checkouts/\(pin.value.checkout)")))
             }
+            let needles = Swift.Set(added.map { needle(of: $0.declaration) })
+            var lower: [Swift.String: [(repository: Fleet::Fleet.Repository.Slug, place: Swift.String, declaration: Fleet::Fleet.Compare.Declaration)]] = [:]
+            for source in sources {
+                for held in source.files where names(in: held.text, hold: needles) {
+                    for declaration in Fleet::Fleet.Compare.Source(held.text).declarations where declaration.body.isWhole && declaration.isPublic {
+                        lower[declaration.name, default: []].append((source.repository, "\(source.checkout)/\(held.file):\(declaration.line)", declaration))
+                    }
+                }
+            }
             var result = Copies()
             var requirements: Fleet::Fleet.Compare.Requirements?
             for (file, declaration) in added {
-                for source in sources {
-                    let found = source.files.lazy
-                        .filter { $0.text.contains(declaration.name) }
-                        .compactMap { held -> Swift.String? in
-                            Fleet::Fleet.Compare.Source(held.text).declarations
-                                .first(where: declaration.repeats)
-                                .map { "\(source.checkout)/\(held.file):\($0.line)" }
-                        }
-                        .first
-                    guard let found else { continue }
-                    if requirements == nil { requirements = try read(at: root, and: sources.flatMap(\.files)) }
-                    guard requirements?.require(declaration) != true else { break }
-                    result.failing.append(
-                        "\(file):\(declaration.line):1: error: [lower copy] \(declaration.signature) is the same function as "
-                            + "one in \(source.repository) (\(found)); call that one and remove this one"
-                    )
-                    break
-                }
+                guard let found = lower[declaration.name]?.first(where: { declaration.repeats($0.declaration) }) else { continue }
+                if requirements == nil { requirements = try read(at: root, and: sources.flatMap(\.files)) }
+                guard requirements?.require(declaration) != true else { continue }
+                result.failing.append(
+                    "\(file):\(declaration.line):1: error: [lower copy] \(declaration.signature) is the same function as "
+                        + "one in \(found.repository) (\(found.place)); call that one and remove this one"
+                )
             }
             return result
+        }
+
+        private static func needle(of declaration: Fleet::Fleet.Compare.Declaration) -> Swift.String {
+            declaration.kind == .initializer ? declaration.owner.last ?? declaration.name : declaration.name
+        }
+
+        private static func names(in text: Swift.String, hold needles: Swift.Set<Swift.String>) -> Swift.Bool {
+            text.split { !($0.isLetter || $0.isNumber || $0 == "_") }.contains { needles.contains(Swift.String($0)) }
         }
 
         private static func read(

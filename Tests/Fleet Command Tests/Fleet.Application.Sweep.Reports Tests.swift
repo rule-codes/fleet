@@ -6,6 +6,7 @@
     import JSON
     import Fleet
     import Fleet_Composition
+    import Fleet_Readme
     import Fleet_Sweep
     import Sweep
     import Standard_Library_Extensions_Test_Support
@@ -125,6 +126,30 @@
             #expect(!work.holds("readmes/app.md"))
             #expect(work.holds("readmes/licence/app.md") == renews)
             if renews { #expect(try work.text("readmes/licence/app.md") == "renewed\n") }
+        }
+
+        @Test(.hang, arguments: [("rule codes readme: rule.codes answers 503", true), ("rule codes readme: \(Fleet::Fleet.Readme.Finding.own), so", false)])
+        func `a licence line that could not be renewed is told with its reason, and one that needs no renewal is not`(error: Swift.String, told: Swift.Bool) async throws {
+            let work = try Work()
+            defer { work.remove() }
+            _ = try await work.lines(deadline: 0)
+            try await work.program(
+                "rule",
+                """
+                case "$*" in
+                *--check*) echo '{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-HANDWRITTEN":1}' ;;
+                *--write*) echo '\(error)' >&2; exit 2 ;;
+                *) echo '{}'; exit 2 ;;
+                esac
+                """
+            )
+            try await work.fetch()
+            try Fleet.Application.Compose.write("by hand\n", at: "\(work.root)/reportfleet/app/README.md")
+            let lines = try await work.report()
+            #expect(Swift.String(lines["readme"]?["state"] ?? .null) == "red")
+            #expect(Swift.String(lines["readme"]?["detail"] ?? .null).hasSuffix("; its licence line is not renewed: \(error)") == told)
+            #expect(try work.text("reportlogs/app.readme.txt").contains(error) == told)
+            #expect(!work.holds("readmes/licence/app.md"))
         }
 
         @Test(.timeLimit(.minutes(5)))

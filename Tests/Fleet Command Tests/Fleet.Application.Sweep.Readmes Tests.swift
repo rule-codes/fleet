@@ -78,24 +78,36 @@
                 #expect(try !stage.exists("work/readmecheckouts"))
             }
 
-            @Test(.hang)
-            func `the renewed licence line of a README with a person's text is committed to main, and the README stays red`() async throws {
+            @Test(.hang, arguments: [("€1,000", true), ("€2,000", false), ("about €1,000", false)])
+            func `the licence line is renewed in the README that main holds now, and only where the generator wrote it`(price: Swift.String, renews: Swift.Bool) async throws {
                 let stage = try Fleet.Application.Stage()
                 let site = "\(stage.root)/site"
+                let scratch = "\(stage.root)/scratch/own"
                 let sha = try await Fleet.Application.Sweep.Push.Test.remote("own", site: site, scratch: "\(stage.root)/scratch")
-                try stage.write("# own\n\nBy hand.\n", to: "work/readmes/licence/own.md")
+                func readme(_ price: Swift.String, _ own: Swift.String) -> Swift.String {
+                    "# own\n\nLicence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence), from \(price) a year.\n\n## Limits\n\n\(own)\n"
+                }
+                try stage.write(readme(price, "Written since."), to: "scratch/own/README.md")
+                _ = try await Fleet.Application.Sweep.Push.Test.git(["add", "-A"], at: scratch)
+                _ = try await Fleet.Application.Sweep.Push.Test.git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "moved"], at: scratch)
+                _ = try await Fleet.Application.Sweep.Push.Test.git(["push", "-q", "\(site)/rule-codes/own", "main"], at: scratch)
+                try stage.write(readme("€2,000", "By hand."), to: "work/readmes/licence/own.md")
                 try stage.write(
                     #"{"name":"own","owner":"rule-codes","sha":"\#(sha)","state":"red","detail":"README-GENERATED 1","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0}"# + "\n",
                     to: "work/readme-1.jsonl"
                 )
                 let ended = try await stage.run("sweep", "readmes", "--site", "file://\(site)", "--run", "https://run")
-                #expect(ended.out.hasPrefix("rule-codes/own\tred\tREADME-GENERATED 1; its licence line is renewed, as "))
+                #expect(ended.out.hasPrefix("rule-codes/own\tred\tREADME-GENERATED 1; its licence line is \(renews ? "renewed, as " : "not renewed: README.md on main holds ")"))
                 let line = try stage.text("work/readme-1.jsonl")
                 #expect(line.contains(#""state":"red""#) && line.contains(#""README-GENERATED":1"#))
                 let message = try await Fleet.Application.Sweep.Lint.run(["git", "-C", "\(site)/rule-codes/own", "log", "-1", "--format=%B", "main"]).out
-                #expect(message.hasPrefix("Renew the licence line of README.md (generated)\n") && message.contains("https://run\n[skip ci]"))
+                if renews {
+                    #expect(message.hasPrefix("Renew the licence line of README.md (generated)\n") && message.contains("https://run\n[skip ci]"))
+                } else {
+                    #expect(message.hasPrefix("moved\n"))
+                }
                 let written = try await Fleet.Application.Sweep.Lint.run(["git", "-C", "\(site)/rule-codes/own", "show", "main:README.md"]).out
-                #expect(written == "# own\n\nBy hand.\n")
+                #expect(written == readme(renews ? "€2,000" : price, "Written since."))
             }
 
             @Test(.timeLimit(.minutes(5)))

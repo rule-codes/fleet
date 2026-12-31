@@ -44,7 +44,8 @@
                 case .moved(let reason), .refused(let reason): "its licence line is not renewed: \(reason)"
                 }
             var after = readme
-            after.check.detail = Swift.String("\(readme.check.detail); \(told)".prefix(300))
+            let ending = Swift.String("; \(told)".prefix(300))
+            after.check.detail = Swift.String(readme.check.detail.prefix(300 - ending.count)) + ending
             return after
         }
 

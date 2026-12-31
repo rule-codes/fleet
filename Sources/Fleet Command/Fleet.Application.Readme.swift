@@ -225,7 +225,8 @@
             let interface: Fleet::Fleet.Readme.Interface?
             var carried: [Fleet::Fleet.Readme.Clash] = []
             let terms = try await terms()
-            let version = if let named { named } else { try await newest(of: slug) }
+            let path = try Fleet.Application.Compose.path("README.md")
+            let existing = File(path).stat.isFile ? try Fleet.Application.Rename.text(at: path) : nil
             if local {
                 row = try await Fleet.Inventory.obtain(inventory)[repository]
                 guard row != nil else { throw .configuration(Self.unlisted(slug, in: inventory)) }
@@ -234,6 +235,10 @@
                 let rows = try await Fleet.Inventory.obtain(inventory)
                 row = rows[repository]
                 if row == nil { Console.Output.error("rule codes readme: \(Self.unlisted(slug))\n") }
+                if write, let existing, let terms, row?.visibility != "private", !Fleet::Fleet.Readme.handwritten(in: existing).isEmpty {
+                    let renewed = Fleet::Fleet.Readme.renewed(existing, offer: terms)
+                    if renewed != existing { try Fleet.Application.Rename.write(renewed, to: path) }
+                }
                 if inventory.isEmpty || !catalogue.isEmpty {
                     let takes = try Self.takes(
                         try await Fleet.Inventory.text(catalogue, from: Fleet.Inventory.catalogue, as: "census's catalogue", option: "--catalogue")
@@ -243,6 +248,7 @@
                 let record = try await Self.record(of: slug, at: self.interface)
                 interface = try record.map { text throws(Fleet::Fleet.Error) in try Fleet::Fleet.Readme.Interface(json: text) }
             }
+            let version = if let named { named } else { try await newest(of: slug) }
             let stale = local ? nil : try await Self.stale(interface)
             if let stale, !check {
                 throw .configuration(
@@ -259,8 +265,6 @@
                     declarations.append(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)))
                 }
             }
-            let path = try Fleet.Application.Compose.path("README.md")
-            let existing = File(path).stat.isFile ? try Fleet.Application.Rename.text(at: path) : nil
             let stated = try Fleet.Application.Compose.path(Fleet::Fleet.Standard.file)
             let excludes = Fleet::Fleet.Standard.omissions(row?.excludes ?? [])
             let standard =
@@ -291,10 +295,6 @@
             if write {
                 let handwritten = Fleet::Fleet.Readme.handwritten(in: existing)
                 guard existing == generated || handwritten.isEmpty else {
-                    if let existing, let terms, row?.visibility != "private" {
-                        let renewed = Fleet::Fleet.Readme.renewed(existing, offer: terms)
-                        if renewed != existing { try Fleet.Application.Rename.write(renewed, to: path) }
-                    }
                     throw .configuration(Fleet::Fleet.Readme.Finding.handwritten(handwritten).message)
                 }
                 if existing != generated { try Fleet.Application.Rename.write(generated, to: path) }

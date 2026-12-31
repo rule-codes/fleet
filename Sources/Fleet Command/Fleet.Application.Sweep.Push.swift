@@ -11,6 +11,7 @@
     import Product_Macro
     package import Fleet
     import Fleet_Composition
+    import Fleet_Readme
     import Fleet_Sweep
 
     extension Fleet.Application.Sweep {
@@ -168,14 +169,16 @@
             } catch {
                 main = .failure(.repository("\(error)"))
             }
+            var base = proven
+            if case .licence = change, case .success(let head) = main { base = head }
             let patched: Swift.Bool
             do { patched = File.System.Stat.exists(at: try Fleet.Application.Compose.path(change.file)) } catch { patched = false }
-            if case .left(let reason) = Fleet::Fleet.Sweep.Harness.Push(proven: proven, patched: patched, main: main) {
+            if case .left(let reason) = Fleet::Fleet.Sweep.Harness.Push(proven: base, patched: patched, main: main) {
                 if patched, case .success = main { return .moved(reason) }
                 return .refused(reason)
             }
             do throws(Fleet::Fleet.Error) {
-                try await Fleet.Application.Sweep.fetch(name, at: .init(sha: proven, owner: owner), into: checkouts, site: site)
+                try await Fleet.Application.Sweep.fetch(name, at: .init(sha: base, owner: owner), into: checkouts, site: site)
                 let root = try Fleet.Application.Compose.path("\(checkouts)/\(name)")
                 let file = try Fleet.Application.Compose.path(change.file)
                 switch change {
@@ -186,8 +189,18 @@
                         return .refused("the patch did not apply: \(Self.first(error))")
                     }
 
-                case .readme:
-                    try Fleet.Application.Compose.write(try Fleet::Fleet.Composition.text(at: file), at: "\(checkouts)/\(name)/README.md")
+                case .readme, .licence:
+                    let written = "\(checkouts)/\(name)/README.md"
+                    var text = try Fleet::Fleet.Composition.text(at: file)
+                    if case .licence = change {
+                        let held = try Fleet::Fleet.Composition.text(at: Fleet.Application.Compose.path(written))
+                        guard let renewed = Fleet::Fleet.Readme.renewed(held, from: text) else {
+                            return .refused("README.md on main holds no licence line the generator wrote")
+                        }
+                        guard renewed != held else { return .refused("README.md on main holds the renewed line already") }
+                        text = renewed
+                    }
+                    try Fleet.Application.Compose.write(text, at: written)
                     do throws(Git.Client.Error) {
                         try client.add(at: root)
                     } catch {

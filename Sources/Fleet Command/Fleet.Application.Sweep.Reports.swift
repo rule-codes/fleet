@@ -12,6 +12,7 @@
     import Product_Macro
     package import Fleet
     import Fleet_Composition
+    import Fleet_Readme
     import Fleet_Standard
     import Fleet_Sweep
     import Sweep
@@ -305,12 +306,18 @@
                 }
             } else if Fleet::Fleet.Sweep.Reports.renews(readme, output: checked.out), File(file).stat.isFile {
                 let held = try Fleet.Application.Rename.text(at: file)
-                _ = try await Self.run(
+                let written = try await Self.run(
                     Fleet::Fleet.Sweep.Reports.readme(rule: rule, repository: .init(owner: head.owner, name: name), interface: record, checking: false) + ["--write"],
                     in: root
                 )
                 let renewed = try Fleet.Application.Rename.text(at: file)
-                if renewed != held { try Fleet.Application.Compose.write(renewed, at: "\(readmes)/licence/\(name).md") }
+                if renewed != held {
+                    try Fleet.Application.Compose.write(renewed, at: "\(readmes)/licence/\(name).md")
+                } else if written.code != 0, !written.err.contains(Fleet::Fleet.Readme.Finding.own) {
+                    try Fleet.Application.Compose.write(checked.out + checked.err + written.err, at: "\(logs)/\(name).readme.txt")
+                    let reason = written.err.split(separator: "\n").last.map { Swift.String($0) } ?? "`rule codes readme --write` ended with \(written.code)"
+                    readme = Fleet::Fleet.Sweep.Reports.readme(readme, renewed: .refused(reason))
+                }
             }
             let unmeasured = Self.notrun(
                 name,

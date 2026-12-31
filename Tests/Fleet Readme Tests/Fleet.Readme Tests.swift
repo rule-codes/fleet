@@ -1233,6 +1233,10 @@
             for line in own { #expect(Fleet.Readme.renewed(readme(line), offer: offer) == readme(line), "\(line)") }
             let fenced = "# clock\n\n```\n\(line.replacing("€2,000", with: "€1,000"))\n```\n"
             #expect(Fleet.Readme.renewed(fenced, offer: offer) == fenced)
+            let old = readme(line.replacing("€2,000", with: "€1,000"))
+            #expect(Fleet.Readme.renewed(old, from: "# other\n\n\(line)\n") == Fleet.Readme.renewed(old, offer: offer))
+            #expect(Fleet.Readme.renewed(old, from: "# other\n") == nil)
+            #expect(Fleet.Readme.renewed(fenced, from: old) == nil)
         }
 
         @Test

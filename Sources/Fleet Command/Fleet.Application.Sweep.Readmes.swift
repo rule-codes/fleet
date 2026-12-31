@@ -33,7 +33,7 @@
                     head. In both cases the line becomes notrun: a README is judged only after the generator had its turn, \
                     so a change of the generator makes no repository red. A README that could not be pushed stays red, with \
                     the reason, and so does one that holds a person's text the generator does not write; of that one only the licence line \
-                    is renewed, from readmes/licence/<name>.md, in a commit that says so. PUSH_TOKEN_<ORGANIZATION> \
+                    is renewed, from readmes/licence/<name>.md, in the README.md that main holds now, in a commit that says so. PUSH_TOKEN_<ORGANIZATION> \
                     is the token that pushes to an organization, as for `rule codes sweep push`; where it is not set, the lines of that \
                     organization become notrun, since no repository is at fault. The exit status is 0 when the \
                     lines are written, 2 when the work directory could not be read.
@@ -112,7 +112,7 @@
                             line.check.name,
                             owner: line.check.owner,
                             proven: line.check.sha.description,
-                            change: .readme(licence),
+                            change: .licence(licence),
                             message: Self.renewal(run: run),
                             into: checkouts
                         )

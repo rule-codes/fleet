@@ -4,12 +4,34 @@
 
     extension Fleet.Readme {
         package static func renewed(_ readme: Swift.String, offer: Fleet.Readme.Offer) -> Swift.String {
+            renewed(readme, licence: licence(offer))
+        }
+
+        package static func renewed(_ readme: Swift.String, from source: Swift.String) -> Swift.String? {
+            guard let line = licences(in: source).first else { return nil }
+            return licences(in: readme).isEmpty ? nil : renewed(readme, licence: line)
+        }
+
+        private static func licences(in readme: Swift.String) -> [Swift.String] {
+            var found: [Swift.String] = []
+            _ = renewed(readme) { line in
+                found.append(line)
+                return line
+            }
+            return found
+        }
+
+        private static func renewed(_ readme: Swift.String, licence: Swift.String) -> Swift.String {
+            renewed(readme) { _ in licence }
+        }
+
+        private static func renewed(_ readme: Swift.String, by renewal: (Swift.String) -> Swift.String) -> Swift.String {
             var fence = Fence()
             var opening = true
             return readme.split(separator: "\n", omittingEmptySubsequences: false).map { line in
                 guard opening, !fence.holds(line) else { return Swift.String(line) }
                 if line.hasPrefix("## ") { opening = false }
-                return isLicence(line) ? licence(offer) : Swift.String(line)
+                return isLicence(line) ? renewal(Swift.String(line)) : Swift.String(line)
             }
             .joined(separator: "\n")
         }

@@ -251,6 +251,19 @@
                 }
 
                 @Test(.hang)
+                func `a licence line is renewed also where the interface record is of other sources`() async throws {
+                    let stage = try await Self.stage()
+                    try stage.write(#"{"currency": "EUR", "tiers": [{"yearly": 2000}]}"#, to: "offer.json")
+                    let own = Self.generated.replacing("- `Pair` (library)", with: "- `Pair` (library), for two values")
+                    try stage.write(own, to: "pair/README.md")
+                    try stage.write("public struct Pair { public init() {} }\n", to: "pair/Sources/Pair/Pair.swift")
+                    _ = try await Self.commit(stage)
+                    let refused = try await stage.run(["readme", "--repository", "rule-codes/pair", "--write"] + Self.files, exit: 2, in: "pair")
+                    #expect(refused.err.contains("the interface record is of "))
+                    #expect(try stage.text("pair/README.md") == own.replacing("€1,000", with: "€2,000"))
+                }
+
+                @Test(.hang)
                 func `a section that an earlier commit held comes back, and its loss is a finding`() async throws {
                     let stage = try await Self.stage()
                     let notice = "## Notice\n\nMIT, by another.\n"

@@ -129,6 +129,11 @@
                 #expect(left.state == .red)
                 #expect(left.detail == red.check.detail + "; its licence line is not renewed: main moved")
             }
+            var long = red
+            long.check.detail = Swift.String(repeating: "a", count: 300)
+            let cut = Fleet.Sweep.Reports.readme(long, renewed: .pushed(sha)).check.detail
+            #expect(cut.count == 300)
+            #expect(cut.hasSuffix("a; its licence line is renewed, as 000000000"))
         }
 
         @Test func `a README without the interface of its head is not measured, and one without an original has nothing to judge`() {

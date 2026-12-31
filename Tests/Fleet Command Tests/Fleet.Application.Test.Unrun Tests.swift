@@ -67,6 +67,7 @@
             try Self.git(["add", "Package.swift"], at: root)
             try Self.git(["commit", "--quiet", "--message", "package"], at: root)
             try Self.git(["update-ref", "refs/remotes/origin/main", "HEAD"], at: root)
+            try Fleet.Application.Compose.write("let plain = 1\n", at: "\(root)/Plain.swift")
             try Fleet.Application.Compose.write(Self.kit, at: "\(root)/Tests/Kit Tests/Kit Tests.swift")
             try Fleet.Application.Compose.write(Self.left, at: "\(root)/Tests/Left/Left Tests.swift")
             try Fleet.Application.Compose.write(Self.counted, at: "\(root)/Tests/Allocations/Kit/Counted Tests.swift")
@@ -125,7 +126,7 @@
                 """
                 // swift-tools-version: 6.2
                 import PackageDescription
-                let package = Package(name: "kit", targets: [.testTarget(name: "Held", path: "Tests/Allocations/Held", exclude: ["Out"])])
+                let package = Package(name: "kit", targets: [.testTarget(name: "Held", path: "Tests/Allocations/Held", exclude: ["Out"]), .target(name: "Kit")])
                 """,
                 at: "\(made)/Package.swift"
             )
@@ -133,6 +134,7 @@
             #expect(holds("Tests/Allocations/Held/A.swift"))
             #expect(!holds("Tests/Allocations/Held/Out/A.swift"))
             #expect(!holds("Tests/Allocations/Other/A.swift"))
+            #expect(!holds("Sources/Kit/A.swift"))
         }
 
         @Test func `a part of the tests and the measuring of limits are not judged`() {
@@ -153,6 +155,20 @@
             #expect(isRead("Tests/A Tests/A.swift"))
             #expect(!isRead("Leaf/Tests/A Tests/A.swift"))
             #expect(!isRead("Tests/Fixtures/kit/A.swift"))
+        }
+    }
+#endif
+
+#if Command && !os(Windows)
+    extension `Fleet.Application.Test.Unrun Tests` {
+        @Test(.hang)
+        func `a manifest SwiftPM cannot read is named with its folder`() throws {
+            let made = "/tmp/rule-test-broken-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
+            defer { Fleet.Application.Sweep.remove(made) }
+            try Fleet.Application.Compose.make(made)
+            try Fleet.Application.Compose.write("// swift-tools-version: 6.2\nnot a manifest\n", at: "\(made)/Package.swift")
+            let error = #expect(throws: Fleet.Error.self) { _ = try Fleet.Application.Test.Unrun.holding(at: made) }
+            #expect(error.map { "\($0)".contains("SwiftPM cannot read the manifest of \(made)/") } == true)
         }
     }
 #endif

@@ -374,3 +374,34 @@
         }
     }
 #endif
+
+#if Command && !os(Windows)
+    extension Fleet.Application.Version.Test {
+        @Test(.hang) func `the listing of a rule whose engine is a package of its own holds the engine's tree, at the revision its pin states`() async throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.tool("git", Fleet.Application.Stage.engine)
+            await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
+                try Fleet.Application.Stage.enter(root)
+                let commit = Swift.String(repeating: "c", count: 40)
+                let pinned = Swift.String(repeating: "d", count: 40)
+                let end = Swift.ContinuousClock.now + .seconds(600)
+                func listing() async throws(Fleet.Error) -> Swift.String {
+                    try await Fleet.Application.Version.listing(at: commit, in: "\(root)/bare", engine: "leaf", until: end)
+                }
+                let lines = try await listing().split(separator: "\n")
+                #expect(lines.map { $0.hasSuffix("ls-tree -r \(commit) -- Sources Package.swift") } == [true, false])
+                #expect(lines.last?.hasSuffix("ls-tree -r \(pinned) -- Sources Package.swift") == true)
+                try Fleet.Application.Compose.write("", at: "\(root)/unfetched")
+                let unfetched = await #expect(throws: Fleet.Error.self) { try await listing() }
+                #expect(unfetched == .process("leaf at \(pinned) could not be fetched: gone\n"))
+                try Fleet.Application.Compose.write(#"{"pins":[],"version":3}"#, at: "\(root)/resolved")
+                let unpinned = await #expect(throws: Fleet.Error.self) { try await listing() }
+                #expect(unpinned == .configuration("Package.resolved at \(commit) pins no leaf"))
+                Fleet.Application.Sweep.remove("\(root)/resolved")
+                try Fleet.Application.Compose.make("\(root)/resolved")
+                let unstated = await #expect(throws: Fleet.Error.self) { try await listing() }
+                #expect(unstated.map { "\($0)".contains("states no pin of leaf") } == true)
+            }
+        }
+    }
+#endif

@@ -674,3 +674,37 @@
         }
     }
 #endif
+
+#if Command && !os(Windows)
+    extension `Fleet.Application.Sweep.Reports Tests` {
+        @Test(.hang)
+        func `what the inventory leaves out of a tagged document is part of the key of the check standard`() async throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.write("@Tag static var `section 1`: Tag\n", to: "app/Tests/A Tests/A.swift")
+            let sha = try await stage.repository("app")
+            try stage.write(#"{"entries":[]}"#, to: "classes")
+            try stage.tool("curl", "case \"$*\" in *\(Fleet.Inventory.catalogue)) cat '\(stage.root)/classes';; *) cat '\(stage.root)/placement';; esac")
+            await #expect(processExitsWith: .success) { [root = stage.root as Swift.String, sha = sha as Swift.String] in
+                try Fleet.Application.Stage.enter(root)
+                let identifier = try #require(Git.Object.ID(rawValue: sha))
+                func key(leaving what: Swift.String) async throws -> Sweep::Sweep.Measurement {
+                    try Fleet.Application.Compose.write(
+                        #"{"placement":[{"repository":"rule-codes/app","class":"standard","excludes":[{"what":["\#(what)"],"reason":"advice","detail":"It asks nothing."}]}]}"#,
+                        at: "\(root)/placement"
+                    )
+                    return try await Fleet.Application.Sweep.Reports.standard(
+                        "app",
+                        owner: "rule-codes",
+                        sha: identifier,
+                        in: "\(root)/app",
+                        last: .null,
+                        measuring: .init(graph: [:], version: "", machine: "")
+                    ).key
+                }
+                let first = try await key(leaving: "section 1")
+                #expect(try await key(leaving: "section 2") != first)
+                #expect(try await key(leaving: "section 1") == first)
+            }
+        }
+    }
+#endif

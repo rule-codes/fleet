@@ -293,3 +293,63 @@
         }
     }
 #endif
+
+#if Command && !os(Windows)
+    extension `Fleet.Application.Sweep.Part.Run+test Tests` {
+        @Test
+        func `a fork whose only failed tests are differences its README lists is green, and so is each attempt`() async throws {
+            var part = try Tested()
+            let failing = "fail 'Listed_Tests.S/a()'; close; echo '✘ Test run with 1 tests in 1 suite failed after 0.1 seconds with 1 issue.'; exit 1"
+            try await part.add(
+                "listed",
+                ["Listed_Tests.S/a()"],
+                files: ["README.md": "## What differs from the upstream\n\n- test `Listed_Tests.S.a()`: the upstream reads what no standard holds.\n"],
+                head: Self.fork,
+                chunk: failing,
+                alone: failing
+            )
+            _ = try await part.sweep()
+            #expect(try part.said("listed") == "green: its tests pass but those its README lists as a difference: Listed_Tests.S/a()")
+            #expect(try part.results()["listed"]?.attempts?.map(\.kind) == [.passed, .passed])
+        }
+
+        @Test
+        func `in a fork a test that the runs apart give no result of is named as failed`() async throws {
+            var part = try Tested()
+            let trapping = "echo 'Swift/Array.swift:1: Fatal error: Index out of range'; exit 1"
+            try await part.add(
+                "lost",
+                ["Lost_Tests.S/a()", "Lost_Tests.S/e()"],
+                head: Self.fork,
+                chunk: trapping,
+                alone: "case \"$filter\" in *S/*) ;; *) \(trapping) ;; esac\ncase \"$filter\" in *S/a*) pass 'Lost_Tests.S/a()' ;; esac\nclose"
+            )
+            _ = try await part.sweep()
+            let found = try part.results()["lost"]
+            #expect(found?.unpassed == [.init(test: "Lost_Tests.S/e()", outcome: .failed, reason: "it gave no result")], "\(found.map { "\($0)" } ?? "")")
+        }
+
+        @Test
+        func `a test file of the original stays where the logs name none, or the fork's files cannot be fetched`() async throws {
+            var part = try Tested()
+            let main = Swift.String(repeating: "b", count: 40)
+            let tests = "Tests/P Tests"
+            for (name, module) in [("silent", "Silent_Tests"), ("unfetched", "Unfetched_Tests")] {
+                try await part.add(name, ["\(module).S/a()"], files: ["\(tests)/A.swift": "import Combine\n"], head: "\(Self.fork), \"main\": \"\(main)\"")
+            }
+            try part.stage.write("", to: "work/forks")
+            try part.stage.write(
+                "state silent red 'its tests do not compile: silent/x'\n"
+                    + "echo \"$into/packages/unfetched/\(tests)/A.swift:1:8: error: no such module 'Combine'\" >> \"$into/logs/build-1.log\"\n"
+                    + "state unfetched red 'its tests do not compile: unfetched/x'\n",
+                to: "answers/compose-1"
+            )
+            let ended = try await part.sweep()
+            #expect(ended.out.contains("the fork's test files are not at hand: "))
+            for name in ["silent", "unfetched"] {
+                #expect(try part.results()[name]?.state == .red, "\(name)")
+                #expect(try part.stage.text("work/fleet/\(name)/\(tests)/A.swift") == "import Combine\n", "\(name)")
+            }
+        }
+    }
+#endif

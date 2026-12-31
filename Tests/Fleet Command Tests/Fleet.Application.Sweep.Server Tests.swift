@@ -38,7 +38,7 @@
                 static let swift = """
                     case "$*" in
                       --version) echo 'Swift version 6.4.4';;
-                      "package compute-checksum"*) echo c;;
+                      "package compute-checksum"*) cat "$TMPDIR/checksum" 2> /dev/null || echo c;;
                       "sdk install"*) for last; do :; done; mkdir -p "$last/static.artifactbundle";;
                       "package resolve"*) mkdir -p .build/checkouts/json; echo resolved;;
                       "package edit"*) mkdir -p Packages/path;;
@@ -112,6 +112,19 @@
                     )
                 }
             #endif
+        }
+    }
+#endif
+
+#if Command && os(Linux)
+    extension Fleet.Application.Sweep.Server.Test {
+        @Test(.timeLimit(.minutes(5)))
+        func `an SDK whose checksum is not the named one is not installed`() async throws {
+            let (stage, _) = try await Self.stage()
+            try stage.write("d\n", to: "checksum")
+            let ended = try await Self.run(stage, "o/host", exit: 2)
+            #expect(ended.err.hasPrefix("rule codes sweep server: "))
+            #expect(try !stage.calls.contains { $0.hasPrefix("swift sdk") })
         }
     }
 #endif

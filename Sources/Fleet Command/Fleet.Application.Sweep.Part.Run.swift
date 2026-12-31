@@ -267,19 +267,20 @@
             let seconds = Swift.Int((Swift.ContinuousClock.now - started).components.seconds)
             print("\(name) alone: \(run.status), \(count) tests, \(seconds) s")
             let reports = run.reports
-            unpassed[name] = Self.unpassed(in: run.text, reports: reports, of: listed, forwarded: forwarded)
+            var left = Self.unpassed(in: run.text, reports: reports, of: listed, forwarded: forwarded)
             if heads[name]?.owner == Fleet::Fleet.forks, case .exited = run.status, Fleet::Fleet.Sweep.Reason(log: run.text).trap != nil {
                 let found = try await apart(name, after: (run.text, reports), listed: listed, product: product, in: composed, logs: logs)
-                unpassed[name] = Self.named(found, forwarded: forwarded)
+                left = Self.named(found, forwarded: forwarded)
             }
+            unpassed[name] = left
             let second = Self.attempt((run.status, run.text), reports: reports, seconds: seconds, limit: command.alone, hung: run.hung)
             attempts[name]?.append(second)
             let unstable = Self.unstable(first: first, passed: before, second: second, passed: Fleet::Fleet.Sweep.XUnit.outcomes(in: reports))
             var excused: [Swift.String] = []
             if heads[name]?.owner == Fleet::Fleet.forks, case .exited(let code) = run.status {
-                excused = Fleet.Application.Sweep.excused(unpassed[name] ?? [], exit: code, log: run.text, of: "\(work)/fleet/\(name)", on: platform)
+                excused = Fleet.Application.Sweep.excused(left, exit: code, log: run.text, of: "\(work)/fleet/\(name)", on: platform)
             }
-            if !excused.isEmpty { attempts[name] = Self.excused(attempts[name] ?? [], excused, forwarded: forwarded) }
+            if !excused.isEmpty { attempts[name] = attempts[name].map { Self.excused($0, excused, forwarded: forwarded) } }
             switch run.status {
             case _ where second.kind == .machine && Fleet::Fleet.Composition.Log.unstarted(in: run.text) != nil:
                 say(name, .notrun, second.detail, tests: count, seconds: seconds, unstable: unstable)

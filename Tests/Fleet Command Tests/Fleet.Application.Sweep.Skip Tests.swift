@@ -3,6 +3,7 @@
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
     import Fleet_Policy
+    import Fleet_Policy_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -274,6 +275,22 @@
                 #expect(!Fleet.Application.Sweep.Skip.owesFull(last: Self.now - 156 * 3_600 + 1, now: Self.now))
                 #expect(Fleet.Application.Sweep.Skip.owesFull(last: Self.now - 156 * 3_600, now: Self.now))
             }
+        }
+    }
+#endif
+
+#if Command && !os(Windows)
+    extension Fleet.Application.Sweep.Skip.Test {
+        @Test(.hang) func `where rule's engine is a package of its own the clone of rule takes its blobs`() async throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.tool("git", Fleet.Application.Stage.engine)
+            await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
+                try await Fleet.Policy.$current.withValue(.acme(identity: .init(engine: "leaf"))) {
+                    try Fleet.Application.Stage.enter(root)
+                    _ = try await Fleet.Application.Sweep.Skip.identity(work: "\(root)/work")
+                }
+            }
+            #expect(try stage.calls.contains("git clone -q --bare --single-branch --depth 1 https://github.com/acme/tool \(stage.root)/work/rule.git"))
         }
     }
 #endif

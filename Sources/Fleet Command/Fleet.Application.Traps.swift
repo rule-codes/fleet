@@ -234,9 +234,13 @@
             var seen: Swift.Set<Swift.String> = []
             let kept = Kept(directory: directory)
             var failure = ""
-            var documents = try kept.documents(of: invocation)
-            if documents == nil { (documents, failure) = try await kept.dump(invocation, of: sources) }
-            for document in documents ?? [] {
+            let documents: [Swift.String]
+            if let held = try kept.documents(of: invocation) {
+                documents = held
+            } else {
+                (documents, failure) = try await kept.dump(invocation, of: sources)
+            }
+            for document in documents {
                 let tree = try Fleet::Fleet.Trap.Node.read(document)
                 guard let path = tree.path?.description, !path.hasPrefix("\(directory)/out/"), seen.insert(path).inserted else { continue }
                 files.append((try Fleet.Application.Compose.path(Self.relative(path, to: base)), tree, try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(path))))

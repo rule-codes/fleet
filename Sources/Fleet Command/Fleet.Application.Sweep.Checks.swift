@@ -105,8 +105,11 @@
             try await Fleet.Application.Sweep.step(program, in: directory, until: end)
         }
 
-        func check(by step: Step = Self.stepped) async throws(Fleet::Fleet.Error) {
-            let started = Swift.ContinuousClock.now
+        func check(
+            by step: Step = Self.stepped,
+            now: () -> Swift.ContinuousClock.Instant = { .now }
+        ) async throws(Fleet::Fleet.Error) {
+            let started = now()
             let end = started + .seconds(deadline)
             let work = try Fleet.Application.Sweep.Part.absolute(self.work)
             let kind = hidden ? "hidden" : "checks"
@@ -210,11 +213,11 @@
             }
             let absent = listed == nil ? [] : Fleet::Fleet.Counted.Scratch.measuring.filter { heads[$0] == nil }
             let unlisted = "the list does not hold \(absent.joined(separator: ", ")), which the count is made with"
-            var states: [Swift.String: Sweep::Sweep.Check] = [:]
+            var due: [(name: Swift.String, validation: Swift.String)] = []
             var unfetched: Swift.Set<Swift.String> = []
             var reused: [Swift.String: [Fleet::Fleet.Sweep.List.Kept.Line]] = [:]
             func validated(_ said: Sweep::Sweep.Check, of name: Swift.String) throws(Fleet::Fleet.Error) {
-                states[name] = said
+                due.append((name, "\(said.state)"))
                 validate += try said.written().serialize() + "\n"
                 try Fleet.Application.Compose.write(validate, at: validateFile)
             }
@@ -225,6 +228,7 @@
                     let line = lines.last
                 {
                     reused[name] = lines
+                    due.append((name, ""))
                     validate += line.reused(at: commit).serialize() + "\n"
                     try Fleet.Application.Compose.write(validate, at: validateFile)
                     continue
@@ -233,7 +237,7 @@
                     try validated(try refused(name, head, unlisted).validate, of: name)
                     continue
                 }
-                if Swift.ContinuousClock.now >= end {
+                if now() >= end {
                     try validated(try refused(name, head, Self.late).validate, of: name)
                     continue
                 }
@@ -263,11 +267,10 @@
                 try listed?.keep(try said.written(), as: "validate", of: name, owner: head.owner, check: validating(name, head))
                 try validated(said, of: name)
             }
-            var due = names
             var isAgain = false
             while !due.isEmpty {
-                var cut: [Swift.String] = []
-                for (index, name) in due.enumerated() {
+                var cut: [(name: Swift.String, validation: Swift.String)] = []
+                for (index, (name, validation)) in due.enumerated() {
                     let head = heads[name] ?? .init(sha: "")
                     let sha = head.sha
                     let commit = try head.commit(of: name)
@@ -281,7 +284,7 @@
                         try uncounted(name, head, unlisted)
                         continue
                     }
-                    if Swift.ContinuousClock.now >= end {
+                    if now() >= end {
                         try uncounted(name, head, isAgain ? Self.cut : Self.late)
                         print("\(name): \(isAgain ? Self.cut : Self.late)")
                         Fleet.Application.Sweep.remove("\(fleet)/\(name)")
@@ -292,8 +295,8 @@
                         continue
                     }
                     let root = "\(fleet)/\(name)"
-                    let share = Swift.ContinuousClock.now + (end - Swift.ContinuousClock.now) / Swift.max(due.count - index, 1)
-                    let t0 = Swift.ContinuousClock.now
+                    let t0 = now()
+                    let share = t0 + (end - t0) / Swift.max(due.count - index, 1)
                     let platforms = measuring.graph[name]?.platforms ?? []
                     let offplatform = Fleet::Fleet.Sweep.Checks.offplatform(name: name, owner: head.owner, sha: commit, platforms: platforms, os: Fleet.Application.Compose.platformName)
                     var count = (code: 0, out: "", err: "")
@@ -357,7 +360,7 @@
                             )
                     if late || named.late {
                         guard isAgain else {
-                            cut.append(name)
+                            cut.append((name, validation))
                             continue
                         }
                     }
@@ -384,9 +387,9 @@
                     unused += kept.owned(by: head.owner).serialize() + "\n"
                     try Fleet.Application.Compose.write(allocations, at: allocationsFile)
                     try Fleet.Application.Compose.write(unused, at: unusedFile)
-                    let seconds = (Swift.ContinuousClock.now - t0).components.seconds
+                    let seconds = (now() - t0).components.seconds
                     print(
-                        "\(name): allocations \(counted.check.state) (\(counted.check.detail)), validate \(states[name].map { "\($0.state)" } ?? "notrun"), unused \(Swift.String(kept["state"])) (\(Swift.String(kept["detail"]))), \(seconds) s"
+                        "\(name): allocations \(counted.check.state) (\(counted.check.detail)), validate \(validation), unused \(Swift.String(kept["state"])) (\(Swift.String(kept["detail"]))), \(seconds) s"
                     )
                     if listed == nil { Fleet.Application.Sweep.remove("\(counts)/\(name)") }
                     Fleet.Application.Sweep.remove(root)

@@ -7,6 +7,7 @@
     import Fleet_Composition
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
+    import Synchronization
     import Testing
 
     @testable import Fleet_Command
@@ -604,4 +605,51 @@
             }
         }
     #endif
+#endif
+
+#if Command && !os(Windows)
+    extension Fleet.Application.Sweep.Checks.Test {
+        @Test(.timeLimit(.minutes(5)))
+        func `a repository whose turn comes again after the time is spent is said to have been cut, in its line and in the output`() async throws {
+            let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+                let fleet = try await Repositories()
+                defer { fleet.remove() }
+                try await fleet.prepare("checks")
+                let spent = Mutex(false)
+                let started = Swift.ContinuousClock.now
+                try await Checks(shard: 2, work: fleet.work, rule: "rule", deadline: 100).check { program, _, _ async throws(Fleet.Error) in
+                    guard program.first == "rule" else { return (0, "Swift version 6.4\n", "", false) }
+                    if program[2] == "allocations" { return (124, "", "", true) }
+                    if program[2] == "unused" { spent.withLock { $0 = true } }
+                    return (0, program[2] == "ci" ? "valid\n" : #"{"package":"core","names":1,"unused names":0,"dependents":[]}"#, "", false)
+                } now: {
+                    spent.withLock { $0 } ? started + .seconds(101) : started
+                }
+                #expect(Repositories.said(try JSON.parse(try fleet.text("allocations-2.jsonl"))) == "notrun: \(Checks.cut)")
+            }
+            let out = Swift.String(decoding: try #require(result).standardOutputContent, as: UTF8.self)
+            #expect(out.split(separator: "\n").contains("core: \(Fleet.Application.Sweep.Checks.cut)"))
+        }
+
+        @Test(
+            .timeLimit(.minutes(5)),
+            arguments: [
+                "",
+                "// swift-tools-version: 6.2\nimport PackageDescription\nlet package = Package(name: \"core\", targets: [.executableTarget(name: \"tool\")])\n",
+            ]
+        )
+        func `a failed build of a package with no readable manifest, or no library product, stays the failure of that build`(manifest: Swift.String) async throws {
+            var fleet = try await Repositories()
+            defer { fleet.remove() }
+            let file = "\(fleet.work)/checkfleet/core/Package.swift"
+            fleet.answers["build"] = (1, "core/A.swift:1:2: error: no\n", "", false)
+            fleet.effect = { name async throws(Fleet.Error) in
+                guard name == "build" else { return }
+                if manifest.isEmpty { Fleet.Application.Sweep.remove(file) } else { try Fleet.Application.Compose.write(manifest, at: file) }
+            }
+            let lines = try await fleet.check(hidden: true)
+            for kind in ["hidden", "hops"] { #expect(Repositories.said(lines[kind]) == "notrun: not built in release: core/A.swift:1:2: error: no", "\(kind)") }
+            #expect(!fleet.asked.contains { $0.contains("--product") })
+        }
+    }
 #endif

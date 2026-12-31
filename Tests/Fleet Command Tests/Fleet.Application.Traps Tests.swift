@@ -438,3 +438,135 @@
         #endif
     }
 #endif
+
+#if Command && !os(Windows)
+    extension `Fleet.Application.Traps Tests` {
+        typealias Kept = Fleet.Application.Traps.Kept
+
+        private static func lists(_ stage: Fleet.Application.Stage) -> Swift.String {
+            let call = "builtin-SwiftDriver -- swiftc -module-name A @\(stage.root)/a.SwiftFileList"
+            return "info: Target 'A' in project 'kit' (no dependencies)\n\(call)\n"
+        }
+
+        @Test func `a target the build does not hold is named, and a source that is gone counts as an empty one`() throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.write(Self.lists(stage), to: "calls.log")
+            try stage.write("\(stage.root)/a.swift\n", to: "a.SwiftFileList")
+            let kept = Kept(directory: stage.root)
+            let missing = #expect(throws: Fleet.Error.self) { try kept.invocations(of: ["Nope"]) }
+            #expect(missing == .unmeasured("no build here holds Nope; run without --again"))
+            let gone = try kept.invocations().map(\.stamp)
+            try stage.write("", to: "a.swift")
+            #expect(try kept.invocations().map(\.stamp) == gone)
+            try stage.write("let a = 1\n", to: "a.swift")
+            #expect(try kept.invocations().map(\.stamp) != gone)
+        }
+
+        private static func printing(_ stage: Fleet.Application.Stage, _ sources: [Swift.String], prints: Swift.String) throws -> Invocation {
+            try stage.write(sources.map { $0 + "\n" }.joined(), to: "a.SwiftFileList")
+            try Fleet.Application.Compose.make("\(stage.root)/trees")
+            let script = "echo \"$@\" > '\(stage.root)/asked'; for file in \(prints); do printf '{\"_kind\":\"source_file\",\"filename\":\"%s\"}\\n' \"$file\"; done"
+            return Invocation(module: "A", program: ["sh", "-c", script, "sh", "@\(stage.root)/a.SwiftFileList"])
+        }
+
+        @Test func `a tree of each of many files is kept, and more than one job is asked of the compiler by its option`() async throws {
+            let stage = try Fleet.Application.Stage()
+            let sources = (0..<32).map { "/w/\($0).swift" }
+            let many = try Self.printing(stage, sources, prints: sources.joined(separator: " "))
+            try await Kept(directory: stage.root).dump([many])
+            #expect(try Invocation.documents(stage.text("trees/A.json")).compactMap(Invocation.file) == sources)
+            _ = try await Kept(directory: stage.root).dump(many, of: sources, jobs: 4)
+            #expect(try stage.text("asked").split(separator: " ").last == "-j4\n")
+        }
+
+        @Test func `the trees come in the order of the file list, each file at its first place, and one of no file of it last`() async throws {
+            let stage = try Fleet.Application.Stage()
+            let sources = ["/w/b.swift", "/w/a.swift", "/w/b.swift"]
+            let invocation = try Self.printing(stage, sources, prints: "/w/other.swift /w/a.swift /w/b.swift")
+            let dumped = try await Kept(directory: stage.root).dump(invocation, of: sources)
+            #expect(dumped.documents.compactMap(Invocation.file) == ["/w/b.swift", "/w/a.swift", "/w/other.swift"])
+        }
+
+        @Test(.hang) func `a module's name is its target's with each other character replaced, and a path of its own is taken`() async throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.write(
+                """
+                // swift-tools-version: 6.2
+                import PackageDescription
+                let package = Package(name: "kit", targets: [
+                    .target(name: "Odd Kit-2", path: "Code"), .target(name: "User", dependencies: ["Odd Kit-2"]),
+                    .executableTarget(name: "tool", dependencies: ["Odd Kit-2"]),
+                ])
+                """,
+                to: "Package.swift"
+            )
+            let part = try await Fleet.Application.Traps.Part(root: stage.root, targets: ["Odd Kit-2", "tool"])
+            #expect(part.paths == ["Code", "Sources/tool"])
+            #expect(part.exposed == ["Odd_Kit_2"])
+        }
+
+        @Test(.hang) func `where the free memory cannot be read there are as many jobs as with all the memory there could be`() async throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.tool("cat", "[ -e \"$TMPDIR/broken\" ] && exit 1; echo 'MemAvailable: 999999999999 kB'")
+            await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
+                try Fleet.Application.Stage.enter(root)
+                let most = try await Fleet.Application.Traps.jobs()
+                try Fleet.Application.Compose.write("", at: "\(root)/broken")
+                #expect(try await Fleet.Application.Traps.jobs() == most)
+            }
+        }
+
+        @Test func `a C function that only hands its numbers on to math h is total`() throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.write("#include <math.h>\nstatic inline double hyper(double x) { return acosh(x); }\n", to: "Sources/C/include/one.h")
+            #expect(try Fleet.Application.Traps.shims(below: stage.root) == ["c:one.h@F@hyper"])
+        }
+
+        #if os(Linux)
+            @Test(.hang)
+            func `the trees of a module that the package no longer has are removed`() async throws {
+                let stage = try Self.built()
+                _ = try await stage.run(["traps"], in: "kit")
+                #expect(try stage.exists("kit/.build/traps/trees/Free.json"))
+                let manifest = try stage.text("kit/Package.swift")
+                try stage.write(
+                    manifest.replacing(#"["Kit", "Free"]"#, with: #"["Kit"]"#).replacing(#", .target(name: "Free")"#, with: ""),
+                    to: "kit/Package.swift"
+                )
+                Fleet.Application.Sweep.remove("\(stage.root)/kit/Sources/Free")
+                _ = try await stage.run(["traps"], in: "kit")
+                #expect(try !stage.exists("kit/.build/traps/trees/Free.json"))
+                #expect(try !stage.exists("kit/.build/traps/trees/Free.call"))
+                #expect(try stage.exists("kit/.build/traps/trees/Kit.json"))
+            }
+
+            @Test(.hang)
+            func `a claim that a place is safe lists it as harmless, and JSON says which places only a whole run decides`() async throws {
+                let stage = try await Self.stage()
+                let first = try await Self.run(stage, "--json")
+                let finding = try JSON.parse(Swift.String(try #require(first.out.split(separator: "\n").first)))
+                let entry = JSON.object([
+                    ("place", finding["place"]), ("digest", finding["digest"]), ("claim", .string("safe")), ("reason", .string("stated")), ("writer", .number(1)),
+                ])
+                try stage.write("[\(entry.serialize())]", to: "kit/Tests/Fixtures/Reasons.json")
+                let ended = try await Self.run(stage, "--again")
+                #expect(ended.out.hasPrefix("harmless\tindex\tSources/Kit/Kit.swift:2:52\t"), "\(ended)")
+                #expect(ended.out.contains("; done: 0 stated, 1 harmless; "))
+                let listed = try await Self.run(stage, "--again", "--json")
+                #expect(listed.out.hasPrefix(#"{"list":"harmless","#), "\(listed)")
+
+                let shared = try Self.built()
+                try shared.write(
+                    "// swift-tools-version: 6.2\nimport PackageDescription\nlet package = Package(name: \"kit\", targets: [.target(name: \"Kit\"), .target(name: \"Free\", dependencies: [\"Kit\"])])\n",
+                    to: "kit/Package.swift"
+                )
+                try shared.write("package func shared(_ a: [Swift.Int], _ i: Swift.Int) -> Swift.Int { a[i] }\n", to: "kit/Sources/Kit/Kit.swift")
+                Fleet.Application.Sweep.remove("\(shared.root)/kit/Sources/Kit/Whole.swift")
+                try shared.write("import Kit\npublic func free(_ a: [Swift.Int], _ i: Swift.Int) -> Swift.Int { shared(a, i) }\n", to: "kit/Sources/Free/Free.swift")
+                let lines = try await shared.run(["traps", "--json", "--target", "Kit"], in: "kit").out.split(separator: "\n")
+                #expect(lines.filter { $0.hasSuffix(#","only a whole run decides its digest":true}"#) }.count == 1, "\(lines)")
+                #expect(lines.last?.hasSuffix(#","only a whole run gives":1}"#) == true, "\(lines)")
+            }
+        #endif
+    }
+#endif

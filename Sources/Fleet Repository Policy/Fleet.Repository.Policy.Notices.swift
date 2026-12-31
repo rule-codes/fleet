@@ -9,7 +9,7 @@
     extension Fleet.Repository.Policy.Notices {
         public static let file = "NOTICE.md"
 
-        private static func forwards(_ lines: [Swift.Substring]) -> Swift.Bool {
+        private static func holdsNothing(_ lines: [Swift.Substring]) -> Swift.Bool {
             lines.allSatisfy { line in
                 var rest = line.drop { $0 == " " || $0 == "\t" }
                 if rest.isEmpty || rest.hasPrefix("//") || rest == "}" { return true }
@@ -17,6 +17,9 @@
                     rest = rest.dropFirst(modifier.count)
                 }
                 if rest.hasPrefix("import ") { return true }
+                if rest.hasPrefix("enum ") {
+                    return !rest.contains(":") && (rest.last == "{" || rest.hasSuffix("{}") || rest.hasSuffix("{ }"))
+                }
                 if rest.hasPrefix("typealias ") { return rest.contains("=") && rest.last != "=" && rest.last != "<" }
                 return rest.hasPrefix("extension ") && rest.last == "{" && !rest.contains(":") && !rest.contains(" where ")
             }
@@ -38,7 +41,7 @@
                 guard relative.hasPrefix("Sources/") || relative.hasPrefix("Tests/") else { continue }
                 let lines = (kept[path].flatMap(contents) ?? "").split(whereSeparator: \.isNewline)
                 for body in Fleet.Repository.Policy.Body.all where evidence[root]?[body] == nil {
-                    if root.isEmpty, relative.hasPrefix("Sources/"), body.covers(repository), !forwards(lines) {
+                    if root.isEmpty, relative.hasPrefix("Sources/"), body.covers(repository), !holdsNothing(lines) {
                         evidence[root, default: [:]][body] = "a package of the body"
                     } else if relative.hasPrefix("Sources/"), kept[path].map({ body.named(by: $0) }) == true {
                         evidence[root, default: [:]][body] = "`\(path)`"

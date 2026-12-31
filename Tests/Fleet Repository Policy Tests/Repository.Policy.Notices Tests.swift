@@ -11,7 +11,7 @@
 
             static func codes(
                 _ name: Swift.String,
-                source: Swift.String = "enum Core {}",
+                source: Swift.String = "enum Core { static let rounds = 64 }",
                 notice: Swift.String = "",
                 tracked: [Git.Path] = Self.tracked
             ) -> [Swift.String] {
@@ -41,8 +41,20 @@
             }
 
             @Test(arguments: [
+                "public import W3C_XML\n\nextension W3C.XML {\n\n    public enum Schema {}\n}\n",
+                "public enum Schema {\n}\n",
+                "extension W3C {\n    public enum XML {\n        public enum Schema { }\n    }\n}\n",
+            ])
+            func `a package that only declares empty namespaces holds nothing of its body and asks for none`(source: Swift.String) {
+                #expect(Self.codes("w3c-xml-schema", source: source).isEmpty)
+            }
+
+            @Test(arguments: [
                 "public import NIST_FIPS_180\n\nextension NIST.FIPS {\n    public static let rounds = 64\n}\n",
                 "extension NIST.FIPS: Sendable {\n}\n",
+                "public enum Rounds {\n    case one\n}\n",
+                "public enum Rounds { case one }\n",
+                "public enum Rounds: Sendable {}\n",
             ])
             func `a package of the body that holds more than a forwarding asks for its notice`(source: Swift.String) {
                 #expect(Self.codes("nist-fips-180", source: source) == ["NOTICE-001"])

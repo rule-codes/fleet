@@ -1527,7 +1527,13 @@
             #expect(plan.values.contains { $0.expression == empty }, "\(plan.values.map(\.expression))")
         }
 
-        @Test(arguments: ["[Box<Node>]", "Range<Node>", "(Int, Gone)", "() -> Gone"])
+        @Test
+        func `a type whose initializer takes a closure of a type that cannot be made has no value`() {
+            let source = "public struct Node { public init(make: () -> Gone) {} }\npublic func f(_ node: Node) {}"
+            #expect(Self.told(source).contains { $0.hasPrefix("✗ f(_:)") }, "\(Self.told(source))")
+        }
+
+        @Test(arguments: ["[Box<Node>]", "Range<Node>", "(Int, Gone)", "() -> Gone", "[Int: Int: Int]"])
         func `a type that holds itself in no collection, or one that cannot be made, has no value`(held: Swift.String) {
             let source = "public struct Box<T> {}\npublic struct Node { public init(children: \(held)) {} }"
             #expect(Self.told(source).allSatisfy { $0.hasPrefix("✗ ") }, "\(Self.told(source))")

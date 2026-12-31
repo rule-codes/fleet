@@ -7,10 +7,11 @@
     import Testing
 
     @Suite(.tested) struct `Fleet.Catalog.Entry Tests` {
-        static func rule(_ controls: [Lint.Rule.Control], says message: Swift::String = "[made up] [ONE-1]: keep it. More.") -> Lint.Rule {
+        static func rule(_ controls: [Lint.Rule.Control], says message: Swift::String = "[made up] [ONE-1]: keep it. More.", definition: Guidance.Rule<Lint.Place>? = nil) -> Lint.Rule {
             Lint.Rule(
                 id: "made up",
                 default: .warning,
+                definition: definition,
                 controls: controls,
                 observe: { (source: borrowing Lint.Source.Parsed, severity) in
                     let text = "\(source.tree)"
@@ -68,6 +69,28 @@
 
         static func definition(_ check: Guidance.Rule<Lint.Place>.Check, examples: [Guidance.Rule<Lint.Place>.Example] = []) -> Guidance.Rule<Lint.Place> {
             .init("wanted thing", statement: "It is made once.", reason: nil, basis: .judgement(nil), fix: nil, applies: .directory("Sources"), check: check, examples: examples)
+        }
+
+        @Test(.tested) func `code that a rule misses is no example of what it passes`() {
+            let missed: Guidance.Rule<Lint.Place>.Example = .missed("odd", at: "Sources/Kit/Kit.swift", why: "not read", "let odd = 1")
+            let rule = Self.rule(
+                [Self.control("let good = 1"), Self.control("let odd = 1")],
+                definition: Self.definition(.none(why: "a person judges it"), examples: [missed])
+            )
+            #expect(Fleet.Catalog.Entry(.enable(rule)).examples.map(\.source) == ["let good = 1"])
+        }
+
+        @Test(.tested) func `the short form names the rules of another kind of file apart, and counts those that do not apply`() {
+            let found = Self.rule([Self.control("let good = 1"), Self.control("let bad = 1", "Sources/Kit/Kit.swift", .findings(1))])
+            #expect(
+                Fleet.Catalog([.enable(found), .enable(Self.rule([]))]).brief(of: "rule", for: [.manifest]) == [
+                    "bundle rule: 1 of 2 rules give findings in a manifest file; 1 that do not apply in this repository are left out",
+                    "",
+                    "== 1 rules written for another kind of file that give findings in a manifest file too",
+                    "",
+                    "made up (warning): keep it.",
+                ]
+            )
         }
 
         @Test(.tested) func `only a rule whose check is wanted gives an entry for it, and without examples it holds for every kind of file`() throws {

@@ -145,7 +145,7 @@
                 in: manifest(".package(url: \"https://github.com/apple/swift-collections-benchmark\", from: \"0.0.2\")", ".executableTarget(name: \"benchmark\")")
             )
             #expect(collections?.harness == .collections)
-            let plain = Harness.found(in: manifest("", ".executableTarget(name: \"Timed\", path: \"Benchmarks/Timed\"), .executableTarget(name: \"tool\")"))
+            let plain = Harness.found(in: manifest(".package(path: \"../a\")", ".executableTarget(name: \"Timed\", path: \"Benchmarks/Timed\"), .executableTarget(name: \"tool\")"))
             #expect(plain?.harness == .plain)
             #expect(plain?.targets == ["Timed"])
             #expect(Harness.found(in: manifest("", ".target(name: \"Benchmark\"), .executableTarget(name: \"tool\")")) == nil)

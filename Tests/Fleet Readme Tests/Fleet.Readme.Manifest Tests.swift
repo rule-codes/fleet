@@ -17,6 +17,12 @@
             #expect(Manifest(#"let a = Package(traits: ["A"]); let b = Package(traits: ["B"])"#).traits == ["A"])
         }
 
+        @Test func `a default trait that names no trait enables none`() {
+            let manifest = Self.manifest(#"traits: ["A", .default()]"#)
+            #expect(manifest.traits == ["A"])
+            #expect(manifest.enabled.isEmpty)
+        }
+
         @Test func `a platform is written with its version, in each form a manifest can give it`() {
             let platforms = Self.manifest(#"platforms: [.macOS("27.1"), .iOS(.v18_2), .custom(name), .tvOS(.latest), .linux(), .linux]"#).platforms
             #expect(platforms == ["macOS 27.1", "iOS 18.2", "custom name", "tvOS .latest"])

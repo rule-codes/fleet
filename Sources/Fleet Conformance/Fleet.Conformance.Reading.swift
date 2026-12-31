@@ -272,9 +272,9 @@
                     var parts = Fleet.Conformance.parts(Fleet.Conformance.key(Fleet.Conformance.unspecialized(type)))
                     if parts.count > 1, Fleet.Conformance.Foreign.modules.contains(parts[0]) { parts.removeFirst() }
                     let name = parts.joined(separator: ".")
-                    if let alias = Self.declaration(of: name, in: scope, among: aliases) {
-                        if expanded.insert(alias).inserted { written += (aliases[alias] ?? []).map { (scope: alias, type: $0) } }
-                    } else if let own = Self.declaration(of: name, in: scope, among: types) {
+                    if let (alias, named) = Self.declaration(of: name, in: scope, among: aliases) {
+                        if expanded.insert(alias).inserted { written += named.map { (scope: alias, type: $0) } }
+                    } else if let (own, _) = Self.declaration(of: name, in: scope, among: types) {
                         let declared = (inherited[own] ?? []).union(extended[own] ?? [])
                         if declared.isDisjoint(with: conformance.declaring), seen.insert(own).inserted { owners.append(own) }
                     } else if parts.count == 1, shapes[name] == nil, !protocols.contains(name), !Self.words.contains(name) {
@@ -287,15 +287,15 @@
 
         private static let words: Swift.Set<Swift.String> = ["Any", "AnyObject", "Self", "Type", "Protocol"]
 
-        private static func declaration(of name: Swift.String, in scope: Swift.String, among known: [Swift.String: [Swift.String]]) -> Swift.String? {
+        private static func declaration(of name: Swift.String, in scope: Swift.String, among known: [Swift.String: [Swift.String]]) -> (key: Swift.String, value: [Swift.String])? {
             var outer = scope.split(separator: ".")
             while !outer.isEmpty {
                 let nested = outer.joined(separator: ".") + ".\(name)"
-                if known[nested] != nil { return nested }
+                if let value = known[nested] { return (nested, value) }
                 outer = outer.dropLast()
             }
-            if known[name] != nil { return name }
-            return name.contains(".") ? known.keys.sorted().first { $0.hasSuffix(".\(name)") } : nil
+            if let value = known[name] { return (name, value) }
+            return name.contains(".") ? known.filter { $0.key.hasSuffix(".\(name)") }.min { $0.key < $1.key } : nil
         }
     }
     extension Fleet.Conformance {

@@ -110,6 +110,12 @@
             #expect(reading.expression(of: subject, module: "Kit") == "Kit::A<C>")
         }
 
+        @Test func `a value parameter is asked with one`() throws {
+            let reading = Self.read("public struct A<B, let count: Int> {}")
+            let question = Fleet.Conformance.Question(subject: try #require(reading.resolved.first), conformance: .sendable, type: "A")
+            #expect(reading.generic(question, module: "Kit")?.type == "Kit::A<B, 1>")
+        }
+
         @Test func `a type whose requirements are not known is given numbers, and asked with what every question needs`() throws {
             var reading = Self.read("public struct A<B: Error, C> where B: Equatable, C == Int {}")
             reading.requirements = [:]

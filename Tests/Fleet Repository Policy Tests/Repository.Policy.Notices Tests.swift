@@ -112,12 +112,14 @@
             @Test(arguments: [
                 "extension Font.Metrics {\n    public var bullet: Glyph { Glyph(scalar: \"\\u{2022}\", metrics: self) }\n}\n",
                 "extension ISO.`32000`.`2`.Font {\n    static let regular = Font(resourceName: .f5, metrics: .courier) // 600\n}\n",
+                "extension Font.Metrics {\n    public var hyphen: Glyph { Glyph(scalar: \"\\u{AD}\", metrics: self) }\n}\n",
+                "extension Font.Metrics {\n    var other: Glyph { .`a 1` }\n}\n",
             ])
             func `a file named for a body's material that writes no value asks for no notice`(source: Swift.String) {
                 #expect(Self.codes("core", source: source, tracked: ["Sources/Core/Font.Metrics.swift"]).isEmpty)
             }
 
-            @Test(arguments: ["let widths = [32: 278]", "let names = [GlyphName(\"space\")]", "let ascender = 718"])
+            @Test(arguments: ["let widths = [32: 278]", "let names = [GlyphName(\"space\")]", "let ascender = 718", "let names = [\"\\nspace\"]", "let half = height / 2"])
             func `a file named for a body's material that writes a value asks for its notice`(source: Swift.String) {
                 #expect(Self.codes("core", source: source, tracked: ["Sources/Core/Font.Metrics.swift"]) == ["NOTICE-001"])
             }

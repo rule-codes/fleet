@@ -517,6 +517,8 @@
                     public func callAsFunction(_ userId: String) -> ItemStep { ItemStep() }
                     public func find(_ name: String) -> Int? { nil }
                     public func find(_ name: String) throws {}
+                    public func seek(_ name: String) -> Int { 0 }
+                    public func seek(_ name: String) -> () {}
                     public subscript(_ name: String) -> Item { Item() }
                     public subscript(_ name: String) -> ItemStep { ItemStep() }
                     public func only(_ name: String) -> Item { Item() }
@@ -532,6 +534,7 @@
             #expect(item?.identity != step?.identity)
             #expect(calls["Users.find(_: String) -> Int?"]?.expression.hasSuffix(" as Swift.Int?)") == true)
             #expect(calls["Users.find(_: String) -> Void"]?.expression.hasSuffix(" as Swift.Void?)") == true)
+            #expect(calls["Users.seek(_: String) -> Void"] != nil)
             #expect(calls["Users.subscript(_: String) -> Item"]?.expression.hasSuffix(" as Users.Item)") == true)
             #expect(calls["Users.subscript(_: String) -> ItemStep"]?.expression.hasSuffix(" as Users.ItemStep)") == true)
             #expect(calls["Users.only(_:)"]?.expression.contains(" as ") == false)

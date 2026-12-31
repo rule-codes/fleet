@@ -109,9 +109,11 @@
 
         static let lengths: [Swift.Int] = [32, 64]
 
-        static let texts: [Swift.String: Swift.String] = [
-            "Email.Address": "a@example.com", "IETF.RFC.6531.Mailbox": "a@example.com",
-            "IETF.RFC.3339.FullDate": "2026-01-01", "IETF.RFC.1123.Domain": "example.com",
+        static let texts: [Swift.String: (label: Swift.String?, text: Swift.String)] = [
+            "Email.Address": (nil, "a@example.com"), "IETF.RFC.6531.Mailbox": (nil, "a@example.com"),
+            "IETF.RFC.3339.FullDate": (nil, "2026-01-01"), "IETF.RFC.1123.Domain": (nil, "example.com"),
+            "Git.Ref.Name": (nil, "refs/heads/main"), "Git.Object.ID": (nil, "0123456789abcdef0123456789abcdef01234567"),
+            "IETF.RFC.7515.Header": ("algorithm", "RS256"),
         ]
 
         static let empty = "Counted_Sequence"

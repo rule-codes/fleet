@@ -68,6 +68,20 @@
         }
 
         @Test
+        func `a call counted by hand has no growth test, and its growth is listed as not measured`() {
+            let source = """
+                public enum Kit {
+                    public static func read(_ values: [Int]) -> Int { 0 }
+                    public static func sum(_ values: [Int]) -> Int { 0 }
+                }
+                """
+            let counting = Self.counting(source, recorded: ["Kit.read(_:)"])
+            #expect(counting.byHand == ["Kit.read(_:)"])
+            #expect(counting.plan.growth.map(\.declaration) == ["Kit.sum(_:)"])
+            #expect(counting.unsized.map { "\($0.declaration): \($0.reason)" } == ["Kit.read(_:): \(Refusal.byHand)"])
+        }
+
+        @Test
         func `a case is no declaration to count, and one that is not on this platform is absent`() {
             var counting = Self.counting(
                 "public enum Kit {\n    case one, two, three\n    public static func size() -> Int { 0 }\n    #if os(Windows)\n    public static func only() -> Int { 0 }\n    #endif\n}\n"

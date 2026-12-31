@@ -98,9 +98,8 @@
         }
 
         package func expression(of subject: Fleet.Conformance.Subject, module: Swift.String) -> Swift.String? {
-            written(subject, module: module) { key, _ in
-                guard let shape = shapes[key] ?? borrowed[key] else { return nil }
-                return requirements[key]?.map(argument(meeting:)) ?? shape?.map { _ in "Swift.Int" }
+            written(subject, module: module) { key, shape in
+                requirements[key]?.map(argument(meeting:)) ?? shape.map { _ in "Swift.Int" }
             }
         }
 
@@ -110,8 +109,7 @@
         ) -> Fleet.Conformance.Question? {
             var parameters: [Swift.String] = []
             var constraints: [Swift.String] = []
-            let type = written(question.subject, module: module) { key, _ in
-                guard case .some(.some(let shape)) = shapes[key] ?? borrowed[key] else { return nil }
+            let type = written(question.subject, module: module) { key, shape in
                 for (index, name) in shape.enumerated() {
                     let required = requirements[key].map { $0.dropFirst(index).prefix(1).joined() } ?? ""
                     let met = required.split(separator: "&").map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
@@ -134,14 +132,14 @@
         private func written(
             _ subject: Fleet.Conformance.Subject,
             module: Swift.String,
-            given arguments: (_ key: Swift.String, _ part: Swift.String) -> [Swift.String]?
+            given arguments: (_ key: Swift.String, _ shape: [Swift.String]) -> [Swift.String]?
         ) -> Swift.String? {
             let path = Fleet.Conformance.path(subject.name)
             var written: [Swift.String] = []
             for (part, key) in path {
                 let given: [Swift.String]
                 if let shape = shapes[key] ?? borrowed[key] {
-                    guard shape != nil, let found = arguments(key, part) else { return nil }
+                    guard let shape, let found = arguments(key, shape) else { return nil }
                     given = found
                 } else if part.contains("<") {
                     given = []

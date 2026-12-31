@@ -55,6 +55,28 @@
             #expect(ordinary.counted(regions) == regions)
             let closure = [Self.region((5, 34), (5, 35), 0)]
             #expect(Fleet.Coverage.Uncounted(source: Self.source).counted(closure) == closure)
+            let alone = [Self.region((3, 28), (11, 6), 0)]
+            #expect(Fleet.Coverage.Uncounted(source: Self.source).counted(alone) == alone)
+        }
+
+        @Test func `each branch in the body has a count of its own, and the body of a do has not`() {
+            let source = """
+                func pack<each T>(_ x: repeat each T) {
+                    for y in repeat each x {
+                        for a in b { c() }
+                        while d { e() }
+                        guard f else { g() }
+                        repeat { h() } while i
+                        do { j() } catch { k() }
+                        l()
+                    }
+                }
+                """
+            let pack = Fleet.Coverage.Uncounted(source: source)
+            func isCounted(_ line: Swift.Int, _ column: Swift.Int) -> Swift.Bool { pack.loop(of: .init(line: line, column: column)) == nil }
+            #expect(isCounted(3, 22) && isCounted(4, 19) && isCounted(5, 24) && isCounted(6, 18) && isCounted(7, 28))
+            #expect(!isCounted(7, 14) && !isCounted(8, 9) && !isCounted(3, 9))
+            #expect(isCounted(1, 1) && isCounted(10, 1))
         }
 
         @Test func `a loop over a pack in another takes the count of the code around both`() {
@@ -78,6 +100,11 @@
             #expect(export.regions(root: "/p", libraries: libraries, uncounted: uncounted).map(\.count) == [1, 1])
             #expect(export.lines(root: "/p", libraries: libraries)["Kit"]?.covered == 3)
             #expect(export.lines(root: "/p", libraries: libraries, uncounted: uncounted)["Kit"]?.covered == 5)
+            let bare = Fleet.Coverage.Export(
+                try JSON.parse(text.replacing("\"name\":\"$sPack\"", with: "\"name\":\"$sPack\",\"filenames\":[]").replacing("\"filenames\":[\"\(file)\"]", with: "\"none\":[]"))
+            )
+            #expect(bare.regions(root: "/p", libraries: libraries).isEmpty)
+            #expect(bare.lines(root: "/p", libraries: libraries, uncounted: uncounted)["Kit"]?.covered == 3)
             #expect(export.lines(root: "/p", libraries: libraries, judging: { _ in false }).isEmpty)
         }
     }

@@ -30,6 +30,22 @@
             #expect(!Self.compiles("!SWIFT_PACKAGE", on: known))
         }
 
+        @Test(arguments: [
+            ("func a() { b() }", true), ("let a = { 1 }", true), ("var a: Int { 1 }", true), ("var a: Int { get { 1 } }", true),
+            ("#if os(Linux)\nfunc a() {}\n#endif", true), ("#if os(macOS)\nlet a = 1\n#else\nfunc a() {}\n#endif", true),
+            ("#if os(macOS)\nfunc a() {}\n#endif", false), ("enum A { case b }", false), ("let a = 1", false), ("protocol A { var b: Int { get } }", false),
+            ("@Flag({ 1 }) struct A {}", false), ("struct A { #make { 1 } }", false), ("", false),
+        ])
+        func `a file runs code where a body that this platform compiles stands in it`(text: Swift.String, runs: Swift.Bool) {
+            #expect(Fleet.Break.Platform(system: "Linux", architecture: "x86_64").runs(text) == runs, "\(text)")
+        }
+
+        @Test func `a library that only some targets of its system have leaves the condition open`() {
+            let mac = Fleet.Break.Platform(system: "macOS", architecture: "arm64")
+            #expect(["canImport(UIKit)", "!canImport(UIKit)", "canImport(Darwin)"].allSatisfy { Self.compiles($0, on: mac) })
+            #expect(!Self.compiles("!canImport(Darwin)", on: mac))
+        }
+
         @Test func `a machine of another width or byte order leaves the condition open`() {
             let other = Fleet.Break.Platform(system: "WASI", architecture: "wasm32")
             for condition in ["_endian(big)", "_endian(little)", "_pointerBitWidth(_32)", "_pointerBitWidth(_64)", "arch(wasm32)", "os(WASI)"] {

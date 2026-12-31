@@ -25,7 +25,7 @@
                 if body.hasPrefix("-") || body.hasPrefix("#") || body.hasPrefix(">") != (current.first?.hasPrefix(">") ?? false) {
                     close()
                 }
-                current.append(body.hasPrefix(">") && !current.isEmpty ? body.drop { $0 == ">" || $0 == " " } : body)
+                current.append(body)
             }
             close()
             return paragraphs

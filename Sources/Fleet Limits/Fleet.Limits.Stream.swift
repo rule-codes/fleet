@@ -80,8 +80,7 @@
 
         private static func comment(of payload: JSON) -> Swift.String {
             let said = (payload["messages"].array ?? []).compactMap { message in Self.text(message["text"]) }.first ?? ""
-            guard let mark = said.firstRange(of: " skipped: ") else { return "" }
-            let comment = said[mark.upperBound...]
+            guard let comment = said.split(separator: " skipped: ", maxSplits: 1, omittingEmptySubsequences: false).dropFirst().first else { return "" }
             guard comment.count > 1, comment.hasPrefix("\""), comment.hasSuffix("\"") else { return Swift.String(comment) }
             return Swift.String(comment.dropFirst().dropLast())
         }

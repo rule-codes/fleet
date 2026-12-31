@@ -23,6 +23,7 @@
                         "Tests/Fixture/.swiftpm/configuration/mirrors.json",
                     ]
                 )
+                #expect(Fleet.Repository.Policy.Tooling.message(".swiftpm/a").hasPrefix("`.swiftpm/a` is SwiftPM and Xcode tool state: "))
             }
         }
     }

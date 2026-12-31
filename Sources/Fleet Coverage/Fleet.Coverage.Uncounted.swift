@@ -75,10 +75,9 @@
             }
 
             override func visit(_ node: CodeBlockSyntax) -> SyntaxVisitorContinueKind {
-                guard let parent = node.parent else { return .visitChildren }
-                if let branch = parent.as(IfExprSyntax.self) { return branch.body == node ? counted(node) : .visitChildren }
-                if let loop = parent.as(ForStmtSyntax.self) { return loop.sequence.is(PackExpansionExprSyntax.self) ? .visitChildren : counted(node) }
-                let own = [SyntaxKind.guardStmt, .whileStmt, .repeatStmt, .catchClause].contains(parent.kind)
+                if let branch = node.parent?.as(IfExprSyntax.self) { return branch.body == node ? counted(node) : .visitChildren }
+                if let loop = node.parent?.as(ForStmtSyntax.self) { return loop.sequence.is(PackExpansionExprSyntax.self) ? .visitChildren : counted(node) }
+                let own = [SyntaxKind.guardStmt, .whileStmt, .repeatStmt, .catchClause].contains { $0 == node.parent?.kind }
                 return own ? counted(node) : .visitChildren
             }
 

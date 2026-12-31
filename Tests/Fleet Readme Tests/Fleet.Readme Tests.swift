@@ -246,6 +246,15 @@
             #expect(readme.contains("### Vendor_API\n\n- `Vendor.API` (struct)\n"))
             #expect(readme.contains("### Vendor_Types_1\n\n- `2` (generated declarations)\n"))
             #expect(!readme.contains("Vendor.User"))
+            let single = Fleet.Readme.render(
+                repository: .init(owner: "rule-interfaces", name: "api"),
+                row: nil,
+                manifest: manifest,
+                interface: try .init(json: record),
+                counted: ["Vendor_API"],
+                laws: .init()
+            )
+            #expect(single.contains("### Vendor_API\n\n- `1` (generated declaration)\n"))
             #expect(Fleet.Readme.handwritten(in: readme).isEmpty)
         }
 
@@ -1079,6 +1088,7 @@
             let findings = Fleet.Readme.findings(existing: present, generated: present, earlier: earlier)
             #expect(findings == [.lost(.start)])
             #expect(findings.map(\.code) == ["README-START"])
+            #expect(findings.first?.message.contains("held one; how a newcomer starts stays stated. ") == true)
             #expect(Fleet.Readme.Kept.start.section(in: Self.started(existing: present, earlier: earlier)) == Self.start)
         }
 

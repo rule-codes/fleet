@@ -57,7 +57,9 @@
     }
 
     extension Fleet.Repository.Policy.Manifest {
-        public static func read(at root: Swift.String) throws(Error) -> Self {
+        public static func read(at root: Swift.String) throws(Error) -> Self { try read(at: root, most: 4096) }
+
+        package static func read(at root: Swift.String, most: Swift.Int) throws(Error) -> Self {
             let top: File.Directory
             do { top = try File.Directory(validating: root) } catch { throw .unreadableRoot(root) }
             guard let documents = Self.documents(in: top, named: "") else {
@@ -76,7 +78,7 @@
             }
             while let next = pending.first {
                 pending.removeFirst()
-                guard visited.insert(next).inserted, visited.count < 4096,
+                guard visited.insert(next).inserted, visited.count < most,
                     let below = Self.directory(next, below: top),
                     let found = Self.documents(in: below, named: next + "/")
                 else { continue }

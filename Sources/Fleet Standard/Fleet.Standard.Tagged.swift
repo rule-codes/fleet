@@ -23,16 +23,13 @@
                     shown[clause, default: []].insert(test.id)
                 }
             }
-            var entries: [Swift.Set<Swift.String>] = []
-            var shared: [Swift.Set<Swift.String>: [Clause.ID]] = [:]
-            for clause in clauses {
-                guard let tests = shown[clause] else { continue }
-                if shared[tests] == nil { entries.append(tests) }
-                shared[tests, default: []].append(clause)
+            var entries: [(tests: Swift.Set<Swift.String>, clauses: [Clause.ID])] = []
+            for tests in clauses.compactMap({ shown[$0] }) where !entries.contains(where: { $0.tests == tests }) {
+                entries.append((tests, clauses.filter { shown[$0] == tests }))
             }
             self.init(
                 document: document,
-                shown: entries.map { .init(clauses: shared[$0] ?? [], code: nil, tests: $0.sorted()) },
+                shown: entries.map { .init(clauses: $0.clauses, code: nil, tests: $0.tests.sorted()) },
                 omissions: Self.omissions(excludes)
             )
         }

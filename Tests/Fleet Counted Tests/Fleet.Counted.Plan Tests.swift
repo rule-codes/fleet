@@ -37,5 +37,17 @@
             let types = kept.removing(values: [], calls: Swift.Set(kept.growth.map(\.test))).values.map(\.type)
             #expect(types == ["Int", "Leaf", "Branch"])
         }
+
+        @Test
+        func `a call refused as ambiguous selects the member from its module, once`() throws {
+            let plan = Self.plan
+            let grow = try #require(plan.calls.first { $0.declaration == "Tree.grow(name:)" })
+            let messages = [grow.test: "ambiguous use of 'grow'"]
+            let selected = plan.selecting(members: messages, of: "Kit")
+            let again = try #require(selected.calls.first { $0.test == grow.test })
+            #expect(again.expression.contains(".Kit::grow("))
+            #expect(selected.selecting(members: messages, of: "Kit") == selected)
+            #expect(plan.selecting(members: [grow.test: "no such member 'grow'"], of: "Kit") == plan)
+        }
     }
 #endif

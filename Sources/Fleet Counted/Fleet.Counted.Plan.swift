@@ -46,4 +46,41 @@
             )
         }
     }
+
+    extension Fleet.Counted.Plan {
+        package func selecting(members messages: [Swift.String: Swift.String], of module: Swift.String) -> Self {
+            func selected(_ expression: Swift.String, under test: Swift.String) -> Swift.String {
+                guard let message = messages[test], message.hasPrefix("ambiguous use of '"),
+                    let name = message.split(separator: "'").dropFirst().first
+                else { return expression }
+                return Fleet.Counted.replacing(".\(name)", with: ".\(module)::\(name)", in: expression) { _, after in
+                    after.first.map { !$0.isLetter && !$0.isNumber && $0 != "_" } ?? true
+                }
+            }
+            var copy = self
+            copy.calls = calls.map { call in
+                .init(
+                    test: call.test,
+                    expression: selected(call.expression, under: call.test),
+                    expected: call.expected,
+                    uses: call.uses,
+                    declaration: call.declaration,
+                    setup: call.setup,
+                    forwarded: call.forwarded.map { selected($0, under: call.test) },
+                    allowed: call.allowed,
+                    identity: call.identity,
+                    labels: call.labels,
+                    values: call.values
+                )
+            }
+            copy.growth = growth.map { call in
+                var call = call
+                call.sizes = call.sizes.map { sized in
+                    .init(size: sized.size, expression: selected(sized.expression, under: call.test), uses: sized.uses, setup: sized.setup)
+                }
+                return call
+            }
+            return copy
+        }
+    }
 #endif

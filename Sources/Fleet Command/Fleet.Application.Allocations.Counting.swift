@@ -299,6 +299,13 @@
             return true
         }
 
+        mutating func take(ambiguousMembers messages: [Swift.String: Swift.String]) -> Swift.Bool {
+            let selected = plan.selecting(members: messages, of: module)
+            guard selected != plan else { return false }
+            plan = selected
+            return true
+        }
+
         mutating func take(unnamed output: Swift.String) -> Swift.Bool {
             guard !shadowed.isEmpty, Fleet::Fleet.Counted.Outcome.unnamed(output, test: Fleet::Fleet.Counted.Scratch.test(library.target)) else { return false }
             shadowed = []

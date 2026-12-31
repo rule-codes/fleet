@@ -648,7 +648,8 @@
                         let outcome = Fleet::Fleet.Counted.Outcome.build(build.out + build.err, file: name, suite: countings[index].suite)
                         let isUnnamed = countings[index].take(unnamed: build.out + "\n" + build.err)
                         let isAmbiguous = countings[index].take(ambiguous: isUnnamed ? [] : outcome.ambiguous)
-                        if isUnnamed || isAmbiguous {
+                        let isSelected = countings[index].take(ambiguousMembers: outcome.messages)
+                        if isUnnamed || isAmbiguous || isSelected {
                             removed = true
                             continue
                         }

@@ -13,13 +13,14 @@
             #expect(Self.delegation(body) == .fixed)
         }
 
-        @Test(arguments: ["self = f(b)", "self = try await c.f(b)", "f(of: b, .c)", "f<Int>(b)", ".init(b)", "f(Int.self, b)", "try f(for: b)(c)"])
+        @Test(arguments: ["self = f(b)", "self = try await c.f(b)", "f(of: b, .c)", "f<Int>(b)", ".init(b)", "f(Int.self, b)", "try f(for: b)(c)", "f(b, c, Int)", "b.f()"])
         func `a body that hands over every argument forwards`(body: Swift.String) {
             #expect(Self.delegation(body) == .forwarding)
         }
 
         @Test(arguments: [
             "f(1)", "f(c)", "f(b, g(c))", "f(b) { c }", "f(b + 1)", "self.c = b", "c = f(b)", "f(b)\nf(b)", "f(\nb)", "b", "b.c", "let c = b", "", "self = b ? .c : .d", "c[0](b)", "self + f(b)",
+            "f(b, c, d.E)",
         ])
         func `a body that does more, or drops an argument, is neither`(body: Swift.String) {
             #expect(Self.delegation(body) == nil)

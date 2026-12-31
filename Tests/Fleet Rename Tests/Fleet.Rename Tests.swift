@@ -684,6 +684,12 @@
             )
         }
 
+        @Test func `a dependency that takes no trait, and a trait written without a name, stay as they are`() throws {
+            let map = try Fleet.Rename.Map(parsing: "trait: buffer Shared => Sharing\n")
+            let manifest = #"let d = [.package(path: "../Buffer"), .package(path: "../Buffer", traits: [.trait(condition: c), "Shared"])]"#
+            #expect(map.manifest(manifest) == #"let d = [.package(path: "../Buffer"), .package(path: "../Buffer", traits: [.trait(condition: c), "Sharing"])]"#)
+        }
+
         @Test func `every kind of declaration is retired by its own name`() {
             let text = """
                 @available(*, deprecated, renamed: "Loop")

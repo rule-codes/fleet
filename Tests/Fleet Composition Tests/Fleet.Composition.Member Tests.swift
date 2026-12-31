@@ -55,6 +55,18 @@
             }
         }
 
+        @Test func `the files counted are those of the targets' folders, and a folder that cannot be named holds none`() throws {
+            try Fixture.folder(["Sources/A/a.swift": "", "Sources/A/Deep/b.swift": "", "Sources/A/c.txt": ""]) { root in
+                let checkout = File.Directory(try File.Path(root))
+                let manifest = Package.Manifest.Evaluation(
+                    name: "p",
+                    toolsVersion: Fixture.tools,
+                    targets: [.init(name: "A", kind: .regular), .init(name: "No\u{0}Path", kind: .regular), .init(name: "Gone", kind: .regular)]
+                )
+                #expect(Member.files(in: manifest, at: checkout) == 2)
+            }
+        }
+
         @Test func `a main file makes a program only where the target builds it`() throws {
             try Fixture.folder(["Sources/A/Deep/main.c": "", "Sources/B/Old/main.swift": "", "Sources/C/domain.swift": "", "D": ""]) { root in
                 let checkout = File.Directory(try File.Path(root))

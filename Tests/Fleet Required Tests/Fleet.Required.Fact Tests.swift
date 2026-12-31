@@ -86,7 +86,7 @@
 
         @Test(arguments: [
             "var description: String { rawValue }", "var a: B { get { self.rawValue } }", "var a: B { return storage.value }", "var a: String { String(count) }",
-            "func a() -> B { b }", "func a(_ x: B) -> C { x.c }",
+            "func a() -> B { b }", "func a(_ x: B) -> C { x.c }", "func a(x: B) -> C { x.c }",
         ])
         func `a body that only hands over what it is given is told`(text: Swift.String) {
             #expect(Fleet.Required.facts(in: text).map(\.isHandover) == [true])
@@ -121,6 +121,7 @@
             "struct A { static func a(_ name: B) -> Self { .init(kind: .c, name: name) } }",
             "extension A.B { static func a(name: C) -> B { B(kind: C.d, name: name) } }",
             "extension A { static func a(x: B, y: C) -> Self { Self(x: x, y: y, z: 1) } }",
+            "extension [B] { static func a(x: C) -> Self { .init(x: x) } }",
         ])
         func `a factory that puts constants and its parameters into its own type is a hand-over`(text: Swift.String) {
             #expect(Fleet.Required.facts(in: text).map(\.isHandover) == [true])

@@ -193,6 +193,85 @@
             #expect(said("func less(_ a: E) -> Bool { code < a.code + 1 }", "less(_:)", "s:SL", "Swift.Comparable") == ["E: Swift.Comparable | law |  of Swift.Comparable for E"])
         }
 
+        static func cases(_ property: Swift.String, of kind: Swift.String) -> [Swift.String] {
+            said(
+                report(
+                    [file: "\(kind) A {\n    \(property)\n}"],
+                    [symbol("s:3Kit1AV", kind, "A", line: 1), symbol("s:3Kit1AV8allCases", "type.property", "A.allCases", line: 2)],
+                    [of("s:3Kit1AV8allCases", "s:3Kit1AV"), conforms("s:3Kit1AV", "s:s12CaseIterableP", "Swift.CaseIterable")],
+                    laws: .init(requirements: ["s:s12CaseIterableP": ["allCases"]])
+                )
+            )
+        }
+
+        @Test(arguments: [
+            ("struct", "static let allCases: [A] = [.yes, .no]"), ("class", "static let allCases = [A.yes, A(\"no\")]"),
+        ])
+        func `a list of all cases that is written by hand on an open type owes no law`(kind: Swift.String, property: Swift.String) {
+            #expect(Self.cases(property, of: kind) == [])
+        }
+
+        @Test(arguments: [
+            ("enum", "static let allCases: [A] = [.yes, .no]"), ("struct", "static let allCases: [A] = [.yes, A.yes]"),
+            ("struct", "static let allCases: [A] = make()"), ("struct", "static let allCases: [A] = some + [.no]"),
+            ("struct", "static var allCases: [A] { [.yes, .no] }"),
+        ])
+        func `a list of all cases that can be wrong still owes its law`(kind: Swift.String, property: Swift.String) {
+            #expect(Self.cases(property, of: kind) == ["A: Swift.CaseIterable | law |  of Swift.CaseIterable for A"])
+        }
+
+        static func trips(
+            _ target: Swift.String,
+            _ initializer: Swift.String,
+            stored: Swift.String = "let rawValue: String",
+            named: Swift.String = "init(value:)"
+        ) -> [Swift.String] {
+            said(
+                report(
+                    [file: "struct A {\n    \(stored)\n    \(target)\n    \(initializer)\n}"],
+                    [
+                        symbol("s:3Kit1AV", "struct", "A", line: 1), symbol("s:3Kit1AV8rawValue", "property", "A.rawValue", line: 2),
+                        symbol("s:3Kit1AVto", "init", "A.\(named)", line: 3), symbol("s:3Kit1AVraw", "init", "A.init(rawValue:)", line: 4),
+                    ],
+                    [
+                        of("s:3Kit1AV8rawValue", "s:3Kit1AV"), of("s:3Kit1AVto", "s:3Kit1AV"), of("s:3Kit1AVraw", "s:3Kit1AV"),
+                        conforms("s:3Kit1AV", "s:SY", "Swift.RawRepresentable"),
+                    ],
+                    laws: .init(requirements: ["s:SY": ["rawValue", "init(rawValue:)"]])
+                )
+            )
+            .filter { $0.contains("round trip") }
+        }
+
+        @Test(arguments: [
+            ("init(value: String) { self.rawValue = value }", "init?(rawValue: String) { self.init(value: rawValue) }", "init(value:)"),
+            ("init(_ text: String) { self.rawValue = text }", "init(rawValue: String) { self.init(rawValue) }", "init(_:)"),
+        ])
+        func `an initializer that stores the raw value unchanged owes no round trip`(
+            target: Swift.String,
+            initializer: Swift.String,
+            named: Swift.String
+        ) {
+            #expect(Self.trips(target, initializer, named: named) == [])
+        }
+
+        @Test(arguments: [
+            ("init(value: String) { self.rawValue = value.lowercased() }", "init?(rawValue: String) { self.init(value: rawValue) }"),
+            ("init(value: String) { self.rawValue = value }", "init?(rawValue: String) { self.init(value: rawValue.lowercased()) }"),
+            ("init(value: String) { self.rawValue = value }", "init?(rawValue: String) { guard ok else { return nil }; self.init(value: rawValue) }"),
+            ("init?(value: String) { self.rawValue = value }", "init?(rawValue: String) { self.init(value: rawValue) }"),
+            ("init(value: Substring) { self.rawValue = value }", "init?(rawValue: String) { self.init(value: rawValue) }"),
+        ])
+        func `an initializer that can refuse or change the raw value still owes its round trip`(target: Swift.String, initializer: Swift.String) {
+            #expect(Self.trips(target, initializer) == ["A: Swift.RawRepresentable | round trip |  of Swift.RawRepresentable for A"])
+        }
+
+        @Test func `a raw value that is computed still owes its round trip`() {
+            let initializer = "init?(rawValue: String) { self.init(value: rawValue) }"
+            let owed = Self.trips("init(value: String) { self.text = value }", initializer, stored: "var rawValue: String { text.lowercased() }")
+            #expect(owed == ["A: Swift.RawRepresentable | round trip |  of Swift.RawRepresentable for A"])
+        }
+
         @Test func `the constants of a type in one file owe one list, those outside a type one without a name before it`() {
             let symbols = [
                 Self.symbol("s:3Kit1AV3one", "type.property", "A.one", line: 2),

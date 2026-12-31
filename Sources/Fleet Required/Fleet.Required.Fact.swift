@@ -24,6 +24,8 @@
             package let handed: [Swift.String]?
             @Default(nil)
             package let restatement: Fleet.Required.Restatement?
+            @Default(nil)
+            package let keeping: Fleet.Required.Keeping?
         }
     }
 #endif

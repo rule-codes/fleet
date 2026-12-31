@@ -157,6 +157,26 @@
             }
         }
 
+        func isUnfailing(_ entry: Declared, _ fact: Fleet.Required.Fact) -> Swift.Bool {
+            guard let parent = parents[entry.symbol.identifier] else { return false }
+            switch fact.keeping {
+            case .list:
+                let names = conformance(of: entry.symbol).map { $0.name.split(separator: ".").last }
+                return ["struct", "class"].contains(kinds[parent]) && !names.isEmpty && names.allSatisfy { $0 == "CaseIterable" }
+
+            case .handover(let target, let type):
+                guard entry.symbol.components.last == "init(rawValue:)" else { return false }
+                return declared.contains { other in
+                    guard other.symbol.components.last == target, parents[other.symbol.identifier] == parent,
+                        let stored = self.fact(other), !stored.isFailable
+                    else { return false }
+                    return stored.keeping == .storage(type)
+                }
+
+            case .storage, nil: return false
+            }
+        }
+
         func isThin(_ fact: Fleet.Required.Fact) -> Swift.Bool {
             if handsOverLower(fact) { return true }
             guard let construction = fact.construction else { return false }
@@ -283,7 +303,7 @@
                         owed += requirement(entry)
                         continue
                     }
-                    guard let fact = fact(entry), result(symbol) != "s:s5NeverO" else { continue }
+                    guard let fact = fact(entry), result(symbol) != "s:s5NeverO", !isUnfailing(entry, fact) else { continue }
                     switch fact.body {
                     case .absent, .stored, .assigning: continue
 

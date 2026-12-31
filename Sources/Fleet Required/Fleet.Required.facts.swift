@@ -70,7 +70,8 @@
             construction: Fleet.Required.Construction? = nil,
             delegation: Fleet.Required.Delegation? = nil,
             handed: [Swift.String]? = nil,
-            restatement: Fleet.Required.Restatement? = nil
+            restatement: Fleet.Required.Restatement? = nil,
+            keeping: Fleet.Required.Keeping? = nil
         ) {
             facts.append(
                 .init(
@@ -84,7 +85,8 @@
                     construction: construction,
                     delegation: delegation,
                     handed: handed,
-                    restatement: restatement
+                    restatement: restatement,
+                    keeping: keeping
                 )
             )
         }
@@ -137,7 +139,8 @@
             let body: Fleet.Required.Fact.Body =
                 node.body.map { Self.stores($0.statements, taking: node.signature.parameterClause.parameters) ? .assigning : .written } ?? .absent
             let delegation = node.body.flatMap { Self.delegation($0.statements, taking: node.signature.parameterClause.parameters) }
-            add(node.initKeyword, body, failable: node.optionalMark != nil, delegation: delegation)
+            let keeping = node.body.flatMap { Self.keeping($0.statements, taking: node.signature.parameterClause.parameters) }
+            add(node.initKeyword, body, failable: node.optionalMark != nil, delegation: delegation, keeping: keeping)
             return .skipChildren
         }
 
@@ -178,7 +181,8 @@
                     handover: getter.flatMap(Self.only).map { Self.handsOver($0, taking: []) } ?? false,
                     construction: construction,
                     handed: value.flatMap(Self.handed),
-                    restatement: body == .constant ? value.flatMap { Self.restatement($0, of: Self.plain(pattern.identifier)) } : nil
+                    restatement: body == .constant ? value.flatMap { Self.restatement($0, of: Self.plain(pattern.identifier)) } : nil,
+                    keeping: isStatic && binding.accessorBlock == nil && value.map(Self.isList) == true ? .list : nil
                 )
             }
             return .skipChildren
@@ -477,6 +481,33 @@
                 isType(base), let path = path(base), path != ["Self"]
             else { return nil }
             return path
+        }
+
+        static func isList(_ expression: ExprSyntax) -> Swift.Bool {
+            guard let array = expression.as(ArrayExprSyntax.self), isConstant(expression) else { return false }
+            let values = array.elements.map { element in
+                element.expression.as(MemberAccessExprSyntax.self).map { plain($0.declName.baseName) } ?? element.expression.trimmedDescription
+            }
+            return Swift.Set(values).count == values.count
+        }
+
+        static func keeping(_ statements: CodeBlockItemListSyntax, taking parameters: FunctionParameterListSyntax) -> Fleet.Required.Keeping? {
+            guard parameters.count == 1, let parameter = parameters.first, statements.count == 1,
+                case .expr(let expression) = statements.first?.item
+            else { return nil }
+            let name = (parameter.secondName ?? parameter.firstName).text
+            let isGiven = { (value: ExprSyntax) in bare(value).as(DeclReferenceExprSyntax.self)?.baseName.text == name }
+            if let call = bare(expression).as(FunctionCallExprSyntax.self) {
+                guard call.calledExpression.trimmedDescription == "self.init", call.trailingClosure == nil, call.arguments.count == 1,
+                    let argument = call.arguments.first, isGiven(argument.expression)
+                else { return nil }
+                return .handover(to: "init(\(argument.label?.text ?? "_"):)", taking: taken(parameter))
+            }
+            guard let sequence = bare(expression).as(SequenceExprSyntax.self), case let elements = Swift.Array(sequence.elements), elements.count == 3,
+                elements[1].is(AssignmentExprSyntax.self), let target = bare(elements[0]).as(MemberAccessExprSyntax.self),
+                target.base?.trimmedDescription == "self", plain(target.declName.baseName) == "rawValue", isGiven(elements[2])
+            else { return nil }
+            return .storage(taken(parameter))
         }
 
         static func isBare(_ expression: ExprSyntax) -> Swift.Bool {

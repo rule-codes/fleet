@@ -1,8 +1,5 @@
 #if Command
     #if os(Linux)
-        import Fleet_Counted
-        import Source
-        import Source_Swift
         import Glibc
     #elseif os(Windows)
         import ucrt
@@ -12,6 +9,9 @@
     import Git
     import JSON
     import Fleet
+    import Fleet_Counted
+    import Source
+    import Source_Swift
     import Tagged
     import Testing
 

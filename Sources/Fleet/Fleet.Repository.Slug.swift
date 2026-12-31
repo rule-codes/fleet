@@ -1,3 +1,5 @@
+import Standard_Library_Extensions
+
 extension Fleet.Repository {
     public struct Slug: Swift.Sendable, Swift.Hashable {
         public let owner: Swift.String
@@ -41,7 +43,7 @@ extension Fleet.Repository.Slug {
     public var forks: [Self] { [fork, .init(owner: Fleet.forks, name: name)] }
 
     public static func isBSD3(_ licence: Swift.String) -> Swift.Bool {
-        let words = licence.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let words = licence.lowercased().split { $0.isWhitespace }.joined(separator: " ")
         return words.contains("redistributions of source code") && words.contains("neither the name")
     }
 

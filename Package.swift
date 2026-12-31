@@ -253,6 +253,7 @@ let package = Package(
                 .product(name: "Product Macro", package: "product"),
                 .product(name: "Cardinal", package: "cardinal"),
                 .product(name: "JSON", package: "json"),
+                .product(name: "Standard Library Extensions", package: "standard-library-extensions"),
             ]
         ),
         .target(

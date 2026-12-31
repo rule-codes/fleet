@@ -327,10 +327,13 @@
                     #expect(Fleet.Application.Readme.unlisted(pair, in: "saved.json").hasPrefix("saved.json has no entry for rule-codes/pair; "))
                 }
 
-                @Test(.hang, arguments: [
-                    ("echo broken >&2; exit 1", "swift package describe failed: broken"),
-                    ("echo x", "cannot read what swift package describe printed: "),
-                ])
+                @Test(
+                    .hang,
+                    arguments: [
+                        ("echo broken >&2; exit 1", "swift package describe failed: broken"),
+                        ("echo x", "cannot read what swift package describe printed: "),
+                    ]
+                )
                 func `a package that swift cannot describe stops the reading of the checkout`(script: Swift.String, says: Swift.String) async throws {
                     let stage = try await Self.stage()
                     try stage.tool("swift", script)

@@ -92,7 +92,13 @@
         @Test(Fleet.Policy.Bound(.acme(identity: .init(commit: "0123456789"))))
         func `a part the release does not name is listed as unread, under an identifier without a slash`() throws {
             let part = Evidence.Part(
-                owner: "rule-codes", name: "top", version: "0.1.0", sha: "abc", checkout: "/absent", isReleased: true, dependencies: ["other/gone"]
+                owner: "rule-codes",
+                name: "top",
+                version: "0.1.0",
+                sha: "abc",
+                checkout: "/absent",
+                isReleased: true,
+                dependencies: ["other/gone"]
             )
             let history = Evidence.History(log: "", released: "2026-03-03T00:00:00Z")
             let bill = try JSON.parse(try Evidence.Bill.text(of: part, among: [part.key: part], history: history))

@@ -134,14 +134,13 @@
 
         private func checked() async throws(Fleet::Fleet.Error) -> Swift.Int32 {
             let root = try Self.absolute(".")
-            let manifest = Fleet::Fleet.Counted.Manifest(
-                try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("Package.swift"))
-            )
+            let written = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("Package.swift"))
+            let manifest = Fleet::Fleet.Counted.Manifest(written)
             guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
             var targets: [Target] = []
             var whole = Fleet::Fleet.Conformance.Reading()
             var syntactic: [File.Path] = []
-            let traits = Swift.Set(try await Self.traits(of: root))
+            let traits = written.contains("trait") ? Swift.Set(try await Self.traits(of: root)) : []
             for file in try Fleet.Application.Allocations.swiftFiles(under: "\(root)/Sources") {
                 let path = try Fleet.Application.Compose.path(Fleet.Application.Traps.relative(file, to: root))
                 let reading = Fleet::Fleet.Conformance.Reading(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)), file: path, traits: traits)

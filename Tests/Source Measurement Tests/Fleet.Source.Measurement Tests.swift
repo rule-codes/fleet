@@ -89,7 +89,7 @@
             #expect(throws: JSON.Error.self) { try Fleet.Source.Check.Coverage(jsonString: text) }
         }
 
-        @Test func `what a measurement holds has one order, however it was given`() {
+        @Test func `what a measurement holds has one order, however it was given`() throws {
             let (a, b) = (Fixture.rule("a"), Fixture.rule("b"))
             let observations = [("A", a), ("A", b), ("B", a)].map { Observation(file: $0, rule: $1, applicable: true, coverage: .measured) }
             let suppressions = [
@@ -110,7 +110,7 @@
             #expect(measurement.observations == observations)
             #expect(measurement.suppressions == suppressions)
             #expect(measurement.repairs == repairs)
-            #expect(measurement.controls.map(Fixture.form) == controls.map(Fixture.form))
+            #expect(try measurement.controls.map(Fixture.form) == controls.map(Fixture.form))
         }
 
         @Test func `demoting makes the chosen errors warnings, and leaves every other finding`() {

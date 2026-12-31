@@ -206,10 +206,12 @@
             )
         }
 
-        static func relative(_ file: DWARF.Line.Path) -> Swift.String {
-            var rest = file.text[...]
+        static func relative(_ file: DWARF.Line.Path) -> Swift.String { relative(file.text) }
+
+        static func relative(_ file: Swift.String) -> Swift.String {
+            var rest = file[...]
             while let folder = rest.firstRange(of: "/Sources/") { rest = rest[folder.upperBound...] }
-            return rest.startIndex == file.text.startIndex ? file.text : "Sources/" + rest
+            return rest.startIndex == file.startIndex ? file : "Sources/" + rest
         }
     }
 #endif

@@ -13,11 +13,15 @@
             package var build: Swift.String
             package var all: Swift.Bool
             package var json: Swift.Bool
+            package var run: Swift.Bool
+            package var filter: Swift.String
 
-            package init(build: Swift.String = ".build", all: Swift.Bool = false, json: Swift.Bool = false) {
+            package init(build: Swift.String = ".build", all: Swift.Bool = false, json: Swift.Bool = false, run: Swift.Bool = false, filter: Swift.String = "") {
                 self.build = build
                 self.all = all
                 self.json = json
+                self.run = run
+                self.filter = filter
             }
         }
     }
@@ -63,6 +67,19 @@
                     package shown (package, build, compiler, marked, leaks, unknown, traps, releases, clean), then one per finding \
                     (function, kind, in, line). The exit status is 0 when nothing leaks and nothing is unknown, also when \
                     the package marks no secret; 1 when something does; 2 when the objects could not be read.
+
+                    --run is a second opinion, on Linux, by valgrind's memory check. First build the tests with \
+                    `\(Self.building)`: there a mark also tells valgrind that the bytes of the secret are undefined, and a \
+                    release that they are defined. The command then runs the package's own tests, those that --filter names or all, \
+                    and shows each branch and address below a call of the package that depended on a secret while they ran, \
+                    with the mark the secret came from. A secret that a test got from an earlier call and hands back to the \
+                    package is named with that call. Beside each step stands whether the reading of the same build names it too, and after \
+                    them what only the reading names; a branch that the reading calls a trap is one here. It raises no false alarm on a \
+                    count that is public, and says nothing of code or of a side of a branch that did not run, of a division, and \
+                    of the time of a copy. A mark from which nothing was seen is named: another mark hides it, or it \
+                    stands on a copy that the code does not use, as the span of an array in registers is; `CPU.Secret.mark(&value)` \
+                    marks the value itself. The exit status is 0 when no step depended on a secret and a marked secret was \
+                    seen to arrive somewhere, 1 when not, and 2 when the tests failed or no mark ran.
                     """
             )
         }
@@ -79,6 +96,17 @@
                     \.all,
                     name: .long(.literal("all")),
                     help: .init(abstract: "Show the marked functions of every package of the build.")
+                )
+                Command::Command.Flag(
+                    \.run,
+                    name: .long(.literal("run")),
+                    help: .init(abstract: "Run the package's tests under valgrind and show the steps that depended on a secret.")
+                )
+                Command::Command.Option(
+                    \.filter,
+                    name: .long(.literal("filter")),
+                    placeholder: "pattern",
+                    help: .init(abstract: "With --run, run only the tests that match, as swift test --filter does.")
                 )
                 Command::Command.Flag(
                     \.json,
@@ -142,6 +170,9 @@
                 [verdict.function] + verdict.findings.flatMap { [$0.function] + Entry.symbols($0.kind) }
             }
             let names = try await Fleet.Application.Coverage.demangle(Swift.Array(Swift.Set(mangled)))
+            if run {
+                return try await ran(package, from: origin, read: (owned[package] ?? []).filter { !Self.isTest($0.object) }.flatMap { Entry.entries($0, names: names) })
+            }
             for name in shown {
                 for line in Self.lines(name, owned[name] ?? [], from: origin, names: names, json: json) { print(line) }
             }

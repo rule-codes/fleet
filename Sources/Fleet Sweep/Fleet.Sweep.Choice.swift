@@ -36,7 +36,7 @@
     extension Fleet.Sweep.Choice {
 
         package static func checks(_ names: [Swift.String]) -> [[Swift.String]] {
-            shards(names, of: 10, at: 256)
+            shards(names, of: 6, at: 256)
         }
 
         package static func shards(_ names: [Swift.String], of size: Swift.Int = 25, at most: Swift.Int = 24) -> [[Swift.String]] {

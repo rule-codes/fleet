@@ -21,7 +21,7 @@
             #expect(Fleet.Sweep.Choice.shards([]) == [])
             #expect(Fleet.Sweep.Choice.shards(names, of: 0) == [names])
             #expect(Fleet.Sweep.Choice.shards(names, at: 0) == [])
-            #expect(Fleet.Sweep.Choice.checks((0..<21).map { "n\($0)" }).map(\.count) == [7, 7, 7])
+            #expect(Fleet.Sweep.Choice.checks((0..<21).map { "n\($0)" }).map(\.count) == [6, 5, 5, 5])
             #expect(Fleet.Sweep.Choice.checks((0..<3000).map { "n\($0)" }).count == 256)
         }
 

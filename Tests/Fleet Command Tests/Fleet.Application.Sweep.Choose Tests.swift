@@ -84,7 +84,7 @@
                 #expect(all.out.contains("owed=3\n"))
             }
 
-            @Test(arguments: [(900, 90), (3000, 256)])
+            @Test(arguments: [(900, 150), (3000, 256)])
             func `the checks are dealt into shards small enough to end within their time`(repositories: Int, shards: Int) async throws {
                 let stage = try Self.stage(graph: false)
                 let heads = (0..<repositories).map { #"{"name": "n\#($0)", "sha": "a1"}"# }.joined(separator: ", ")

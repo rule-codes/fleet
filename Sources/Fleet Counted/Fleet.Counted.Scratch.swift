@@ -1,4 +1,5 @@
 #if Command
+    package import File_System
     package import Fleet
     internal import Package
 
@@ -21,8 +22,8 @@
             return (["Own"] + parts.dropLast() + [(["Own"] + parts).joined(separator: " ")]).joined(separator: "/")
         }
 
-        package static func own(_ text: Swift.String, from file: Swift.String) -> Swift.String {
-            let place = file.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"")
+        package static func own(_ text: Swift.String, from file: File.Path) -> Swift.String {
+            let place = "\(file)".replacing("\\", with: "\\\\").replacing("\"", with: "\\\"")
             return "#sourceLocation(file: \"\(place)\", line: 1)\n\(text)"
         }
 

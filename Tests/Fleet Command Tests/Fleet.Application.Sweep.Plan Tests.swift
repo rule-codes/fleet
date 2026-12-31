@@ -5,6 +5,7 @@
     import Fleet
     import Fleet_Composition
     import Fleet_Sweep
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -261,6 +262,30 @@
                     #expect(try await stage.run("sweep", "groups", "--tested", "tested.txt", "--only", "app").err == "windows-01: builds 2, fetches 2, 11 files\n")
                 }
             #endif
+        }
+    }
+#endif
+
+#if Command
+    extension Fleet.Application.Sweep.Plan.Test {
+        @Test(.hang)
+        func `the deadline that is given, not the platform's, decides what is planned alone`() async throws {
+            let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-plan-tests", key: "", suffix: "")
+            let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-plan-"))"
+            try Fleet.Application.Compose.make(work)
+            defer { Fleet.Application.Sweep.remove(work) }
+            try Fleet.Application.Compose.write(JSON.array(Self.shared.map(\.json)).serialize() + "\n", at: "\(work)/graph.json")
+            try Fleet.Application.Compose.write(#"{"big":3328,"small":200}"# + "\n", at: "\(work)/times.json")
+            try Fleet.Application.Compose.write("base big small\n", at: "\(work)/tested.txt")
+            var plan = Fleet.Application.Sweep.Plan(graph: "\(work)/graph.json")
+            plan.tested = "\(work)/tested.txt"
+            plan.times = "\(work)/times.json"
+            plan.owed = "\(work)/owed.txt"
+            plan.into = "\(work)/plan.json"
+            plan.deadline = 300
+            try await plan.run()
+            let written = Fleet.Composition.Plan(json: try JSON.parse(try Fleet.Composition.text(at: try Fleet.Application.Compose.path("\(work)/plan.json"))))
+            #expect(written.parts.map(\.tested).sorted { $0.joined() < $1.joined() } == [["base"], ["big"], ["small"]])
         }
     }
 #endif

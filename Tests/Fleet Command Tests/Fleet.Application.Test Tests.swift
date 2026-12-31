@@ -243,3 +243,38 @@
         #endif
     }
 #endif
+
+#if Command && !os(Windows)
+    extension `Fleet.Application.Test Tests` {
+        @Test(.timeLimit(.minutes(5)))
+        func `the tests a run's events hold are not missing, and a skipped one is named with its comment`() async throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.write("let package = Package(name: \"kit\", targets: [.testTarget(name: \"Kit Tests\")])\n", to: "kit/Package.swift")
+            let sha = try await stage.repository("kit")
+            _ = try await Fleet.Application.Sweep.Lint.run(["git", "-C", "\(stage.root)/kit", "update-ref", "refs/remotes/origin/main", sha])
+            try stage.write("import Testing\n@Test func seen() {}\n@Test func gated() {}\n", to: "kit/Tests/Kit Tests/A.swift")
+            let file = "\(stage.root)/kit/Tests/Kit Tests/A.swift"
+            let events =
+                [("seen", 2), ("gated", 3)].map { name, line in
+                    #"{"kind":"test","payload":{"id":"T/\#(name)","kind":"function","name":"\#(name)","sourceLocation":{"_filePath":"\#(file)","line":\#(line)}},"version":0}"#
+                } + [
+                    #"{"kind":"event","payload":{"kind":"testSkipped","testID":"T/gated","messages":[{"symbol":"skip","text":"Test gated() skipped: \"only there\""}],"instant":{"absolute":1}},"version":0}"#,
+                    #"{"kind":"event","payload":{"kind":"runEnded","instant":{"absolute":2},"messages":[]},"version":0}"#,
+                ]
+            try stage.write(events.joined(separator: "\n") + "\n", to: "events")
+            try stage.tool(
+                "swift",
+                """
+                case "$*" in *dump-package*) echo '{"targets": []}'; exit 0 ;; esac
+                if [ "$1" = test ]; then
+                    for word; do [ "$last" = --event-stream-output-path ] && cp '\(stage.root)/events' "$word"; last=$word; done
+                fi
+                exit 0
+                """
+            )
+            let ended = try await stage.run("test", in: "kit")
+            #expect(!ended.err.contains("did not run: "), "\(ended.err)")
+            #expect(ended.err.contains("rule codes test: skipped: gated (Tests/Kit Tests/A.swift:3): only there\n"), "\(ended.err)")
+        }
+    }
+#endif

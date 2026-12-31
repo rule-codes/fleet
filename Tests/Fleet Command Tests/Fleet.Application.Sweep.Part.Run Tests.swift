@@ -244,3 +244,44 @@
         }
     }
 #endif
+
+#if Command && !os(Windows)
+    extension Fleet.Application.Sweep.Part.Run.Test {
+        @Test
+        func `only the files of a trace are kept, and what cannot be moved or written is said`() async throws {
+            let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+                let stage = try Fleet.Application.Stage()
+                try stage.write("", to: "composed/traces/notes.txt")
+                try stage.write("one", to: "composed/traces/trace-1.events")
+                try Fleet.Application.Compose.make("\(stage.root)/logs")
+                #expect(Fleet.Application.Sweep.Part.Run.keep(tracesOf: "\(stage.root)/composed", attempt: 3, in: "\(stage.root)/logs") == ["trace-3-1.events"])
+                try stage.write("two", to: "composed/traces/trace-2.events")
+                #expect(Fleet.Application.Sweep.Part.Run.keep(tracesOf: "\(stage.root)/composed", attempt: 4, in: "\(stage.root)/none") == [])
+                try stage.write("", to: "file")
+                Fleet.Application.Sweep.Part.Run.read([], in: "\(stage.root)/file")
+            }
+            let lines = Swift.String(decoding: try #require(result).standardOutputContent, as: UTF8.self).split(separator: "\n")
+            #expect(lines.filter { $0.hasPrefix("a trace is left out: ") }.count == 1)
+            #expect(lines.contains { $0.hasPrefix("what was read of the traces is left out: ") })
+        }
+
+        @Test func `a test that is not a call is named as it stands`() {
+            #expect(Fleet.Application.Sweep.Part.Run.short("Kit_Tests.Suite/name") == "Kit_Tests.Suite/name")
+        }
+
+        @Test
+        func `a test file is set aside only where each file that does not compile is a test`() throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.write(Fleet.Application.Stage.Tested.tested, to: "checkout/Package.swift")
+            try stage.write("public let a = 1\n", to: "checkout/Sources/P/P.swift")
+            try stage.write("import Testing\n", to: "checkout/Tests/P Tests/A.swift")
+            let laid = "\(stage.root)/laid"
+            func set(aside file: Swift.String) throws -> [Swift.String] {
+                try stage.write("\(laid)/\(file):1:8: error: no such module 'Combine'\n", to: "logs/build-1.log")
+                return try Fleet.Application.Sweep.Part.Run.uncompiled(in: "\(stage.root)/logs", of: "\(stage.root)/checkout", laid: laid)
+            }
+            #expect(try set(aside: "Tests/P Tests/A.swift") == ["Tests/P Tests/A.swift"])
+            #expect(try set(aside: "Sources/P/P.swift") == [])
+        }
+    }
+#endif

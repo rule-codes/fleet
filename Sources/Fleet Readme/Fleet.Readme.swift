@@ -30,6 +30,7 @@
             suites: [Suite] = [],
             existing: Swift.String? = nil,
             earlier: Swift.String? = nil,
+            noticed: Swift.Bool = false,
             released version: Version.Semantic? = nil
         ) -> Swift.String {
             let name = repository.name
@@ -93,7 +94,11 @@
             } else {
                 keep(.leftOut)
             }
-            keep(.notice)
+            if noticed {
+                lines += [Kept.notice.rawValue, "", "The notices of third-party material are in [\(notices)](\(notices)).", ""]
+            } else {
+                keep(.notice)
+            }
             return lines.trimmingSuffix(while: \.isEmpty).joined(separator: "\n") + "\n"
         }
     }

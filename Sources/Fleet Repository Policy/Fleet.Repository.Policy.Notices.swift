@@ -25,6 +25,37 @@
             }
         }
 
+        private static func writesValue(_ lines: [Swift.Substring]) -> Swift.Bool {
+            lines.contains { line in
+                var rest = line[...]
+                var isQuoted = false
+                var isBackticked = false
+                var isInWord = false
+                while let character = rest.popFirst() {
+                    if isQuoted {
+                        if character == "\\" {
+                            if rest.popFirst() == "u" { rest = rest.drop { $0 != "}" }.dropFirst() }
+                        } else if character == "\"" {
+                            isQuoted = false
+                        } else if character.isLetter {
+                            return true
+                        }
+                    } else if isBackticked {
+                        isBackticked = character != "`"
+                    } else if character == "/", rest.first == "/" {
+                        return false
+                    } else if character.isNumber, !isInWord {
+                        return true
+                    } else {
+                        isQuoted = character == "\""
+                        isBackticked = character == "`"
+                    }
+                    isInWord = character.isLetter || character.isNumber || character == "_" || character == "$"
+                }
+                return false
+            }
+        }
+
         public static func findings(
             in tracked: [Git.Path],
             repository: Fleet::Fleet.Repository.Slug,
@@ -39,11 +70,13 @@
                 let root = roots.filter { path.hasPrefix($0) }.max { $0.count < $1.count } ?? ""
                 let relative = path.dropFirst(root.count)
                 guard relative.hasPrefix("Sources/") || relative.hasPrefix("Tests/") else { continue }
-                let lines = (kept[path].flatMap(contents) ?? "").split(whereSeparator: \.isNewline)
+                let text = kept[path].flatMap(contents)
+                let lines = (text ?? "").split(whereSeparator: \.isNewline)
+                let mayHold = text == nil || writesValue(lines)
                 for body in Fleet.Repository.Policy.Body.all where evidence[root]?[body] == nil {
                     if root.isEmpty, relative.hasPrefix("Sources/"), body.covers(repository), !holdsNothing(lines) {
                         evidence[root, default: [:]][body] = "a package of the body"
-                    } else if relative.hasPrefix("Sources/"), kept[path].map({ body.named(by: $0) }) == true {
+                    } else if relative.hasPrefix("Sources/"), mayHold, kept[path].map({ body.named(by: $0) }) == true {
                         evidence[root, default: [:]][body] = "`\(path)`"
                     } else if lines.contains(where: { body.cited(in: $0) }) {
                         evidence[root, default: [:]][body] = "the source `\(path)` names"

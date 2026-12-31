@@ -7,6 +7,9 @@
     import Fleet_Composition
     import Fleet_Sweep
     import Sweep
+    import Fleet_Shader
+    import Fleet_Policy
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -501,6 +504,63 @@
                     #expect(gone.err.ranges(of: "rule codes sweep package: ").count == 1)
                 }
             #endif
+        }
+    }
+#endif
+
+#if Command && !os(Windows)
+    extension Fleet.Application.Sweep.Package.Run.Test {
+        @Test(.timeLimit(.minutes(5)))
+        func `a library that only the Embedded build cannot build is red with its error`() async throws {
+            var fleet = try Fleet.Application.Stage.Repositories()
+            try await fleet.add("embedded", answers: ["dump": Self.dump((name: "P", type: "regular")), "build-2": "echo 'error: no'; exit 1"])
+            try fleet.release()
+            _ = try await fleet.sweep("embedded")
+            let result = try fleet.results()["embedded"]
+            #expect(result?.state == .red)
+            #expect(result?.detail == "error: no")
+        }
+
+        @Test(
+            .timeLimit(.minutes(5)),
+            arguments: [
+                (file: "answers/checksum", answer: "exit 1", said: "swift package compute-checksum"),
+                (file: "answers/checksum", answer: "echo 0000; exit 0", said: "0000"),
+                (file: "answers/./sdk", answer: "exit 1", said: "swift sdk install"),
+            ]
+        )
+        func `an SDK that cannot be measured, is another one, or cannot be installed leaves the package notrun`(
+            file: Swift.String,
+            answer: Swift.String,
+            said: Swift.String
+        ) async throws {
+            var fleet = try Fleet.Application.Stage.Repositories()
+            try await fleet.add("library", answers: ["dump": Self.dump((name: "P", type: "regular"))])
+            try fleet.release()
+            try fleet.stage.write(answer + "\n", to: file)
+            _ = try await fleet.sweep("embedded")
+            let result = try fleet.results()["library"]
+            #expect(result?.state == .notrun)
+            #expect(result?.detail.hasPrefix("the released toolchain could not be installed: ") == true)
+            #expect(result?.detail.contains(said) == true, "\(result?.detail ?? "")")
+        }
+
+        @Test(.hang)
+        func `a run that has read no compiler's version installs the released toolchain`() async throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.write("[]", to: "heads.json")
+            try stage.write("[]", to: "graph.json")
+            try stage.write(#"{"parts": [{"id": "g", "tested": [], "members": [], "files": 0}]}"#, to: "plan.json")
+            try stage.tool("curl", "exit 22")
+            await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
+                try await Fleet.Policy.$current.withValue(.tested) {
+                    try Fleet.Application.Stage.enter(root)
+                    var run = try Fleet.Application.Sweep.Package.Run(.init(platform: "embedded", part: "g", work: root))
+                    try await run.equip(logs: root)
+                    #expect(run.unequipped.hasPrefix("curl"), "\(run.unequipped)")
+                }
+            }
+            #expect(try stage.calls.contains { $0.contains(Fleet.Shader.toolchain) })
         }
     }
 #endif

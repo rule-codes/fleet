@@ -7,6 +7,7 @@
     import Fleet_Sweep
     import Sweep
     import Fleet_Policy
+    import Fleet_Policy_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -199,6 +200,27 @@
                 let torn = try await Self.run(stage, "--rule-commit", commit, exit: 2)
                 #expect(torn.err == "rule codes sweep reuse: rule's tree could not be read: torn\n\n")
             }
+        }
+    }
+#endif
+
+#if Command && !os(Windows)
+    extension Fleet.Application.Sweep.Reuse.Test {
+        @Test func `where rule's engine is a package of its own the fetch of another commit takes its blobs`() async throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.tool("git", Fleet.Application.Stage.engine)
+            await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
+                try await Fleet.Policy.$current.withValue(.acme(identity: .init(engine: "leaf"))) {
+                    try Fleet.Application.Stage.enter(root, in: root)
+                    var reuse = Fleet.Application.Sweep.Reuse()
+                    reuse.platform = "linux"
+                    reuse.commit = Swift.String(repeating: "c", count: 40)
+                    _ = try await reuse.check()
+                }
+            }
+            let fetch = "git -C work/measuring.git fetch -q --depth 1 https://github.com/acme/tool \(Swift.String(repeating: "c", count: 40))"
+            let calls = try stage.calls
+            #expect(calls.contains(fetch), "\(calls)")
         }
     }
 #endif

@@ -6,6 +6,8 @@
     import Process
     import Fleet
     import Fleet_Sweep
+    import Environment
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -210,6 +212,17 @@
                     #expect(try await stage.run("sweep", "push", "--site", "file:///none", exit: 2).err.hasPrefix("rule codes sweep push: "))
                 }
             #endif
+        }
+    }
+#endif
+
+#if Command && !os(Windows)
+    extension Fleet.Application.Sweep.Push.Test {
+        @Test(.hang) func `on GitHub an organization whose token is not set is not authorized`() async {
+            await #expect(processExitsWith: .success) {
+                try Environment.write.unset(Fleet.Application.Sweep.Push.variable("rule-codes"))
+                #expect(!Fleet.Application.Sweep.Push(site: "https://github.com").isAuthorized(for: "rule-codes"))
+            }
         }
     }
 #endif

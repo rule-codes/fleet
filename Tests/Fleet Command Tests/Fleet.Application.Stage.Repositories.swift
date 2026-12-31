@@ -35,7 +35,7 @@
             case "$*" in
                 --version) cat "${TMPDIR}/answers/version" 2> /dev/null || echo 'Swift version 6.4 (test)'; exit 0 ;;
                 -print-target-info) verb=info ;;
-                "package compute-checksum"*) echo \(Fleet::Fleet.Shader.checksum); exit 0 ;;
+                "package compute-checksum"*) [ -e "${TMPDIR}/answers/checksum" ] && . "${TMPDIR}/answers/checksum"; echo \(Fleet::Fleet.Shader.checksum); exit 0 ;;
                 "sdk install"*) case "$3" in https:*) exit 134 ;; esac; verb=sdk ;;
                 *dump-package*) verb=dump ;;
                 "package resolve"*) verb=resolve ;;

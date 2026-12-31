@@ -9,31 +9,17 @@
     package import Fleet
     import Fleet_Counted
     package import Fleet_Standard
+    import Product_Macro
 
     extension Fleet.Application {
+        @Memberwise
         package struct Standard: Sendable, Command::Command.`Protocol` {
-            package var text: Swift.String
-            package var build: Swift.String
-            package var json: Swift.Bool
-            package var list: Swift.Bool
-            package var repository: Swift.String
-            package var inventory: Swift.String
-
-            package init(
-                text: Swift.String = "",
-                build: Swift.String = ".build",
-                json: Swift.Bool = false,
-                list: Swift.Bool = false,
-                repository: Swift.String = "",
-                inventory: Swift.String = ""
-            ) {
-                self.text = text
-                self.build = build
-                self.json = json
-                self.list = list
-                self.repository = repository
-                self.inventory = inventory
-            }
+            package var text: Swift.String = ""
+            package var build: Swift.String = ".build"
+            package var json: Swift.Bool = false
+            package var list: Swift.Bool = false
+            package var repository: Swift.String = ""
+            package var inventory: Swift.String = ""
         }
     }
 

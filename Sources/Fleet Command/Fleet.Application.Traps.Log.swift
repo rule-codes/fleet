@@ -22,7 +22,7 @@
                     current = Target(quoted: line)
                     if let current { targets[current, default: []] += [] }
                 } else if line.hasPrefix(Self.dependency) {
-                    if let current, let lower = Target(quoted: line) { targets[current, default: []].append(lower) }
+                    if let current, let lower = Target(quoted: line) { targets[current]?.append(lower) }
                 } else if line.contains("builtin-SwiftDriver -- "), let invocation = Fleet.Application.Traps.Invocation.read(Swift.String(line)).first {
                     let target = invocation.target
                     if seen.insert(target?.spelled ?? invocation.module).inserted {
@@ -72,22 +72,21 @@
 
         private var ordered: [Call] {
             guard isWhole else { return calls }
-            var places: [Target: Swift.Int] = [:]
+            var order: [Target] = []
             var entered: Swift.Set<Target> = []
             for target in targets.keys.sorted(by: { $0.spelled < $1.spelled }) {
                 var waiting = [(target: target, isLeft: false)]
                 while let next = waiting.popLast() {
                     if next.isLeft {
-                        places[next.target] = places.count
+                        order.append(next.target)
                     } else if entered.insert(next.target).inserted {
                         waiting.append((next.target, true))
                         waiting += (targets[next.target] ?? []).sorted { $0.spelled > $1.spelled }.map { ($0, false) }
                     }
                 }
             }
-            return calls.sorted { first, second in
-                (first.target.flatMap { places[$0] } ?? 0) < (second.target.flatMap { places[$0] } ?? 0)
-            }
+            let made = Swift.Dictionary(grouping: calls, by: \.target)
+            return order.compactMap { made[$0] }.flatMap { $0 }
         }
 
         var text: Swift.String {

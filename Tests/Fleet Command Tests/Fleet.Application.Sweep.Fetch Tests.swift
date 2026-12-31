@@ -172,3 +172,12 @@
         }
     }
 #endif
+
+#if Command && !os(Windows)
+    extension Fleet.Application.Sweep.Fetch.Test {
+        @Test func `heads that are no list are left as they are`() {
+            let heads = JSON.object([("name", .string("a"))])
+            #expect(Fleet.Application.Sweep.Fetch.leaving(["a"], outOf: heads).serialize() == heads.serialize())
+        }
+    }
+#endif

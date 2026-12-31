@@ -4,9 +4,9 @@
 
     extension CodeBlockItemSyntax {
         var isElement: Swift.Bool {
-            guard let list = parent?.as(CodeBlockItemListSyntax.self), let holder = list.parent else { return false }
-            if list.contains(where: { Fleet.Break.Visitor.expression($0).map(Self.isMade) == true }) { return true }
-            let owner = holder.is(CodeBlockSyntax.self) ? holder.parent : holder
+            let list = parent?.as(CodeBlockItemListSyntax.self)
+            if list?.contains(where: { Fleet.Break.Visitor.expression($0).map(Self.isMade) == true }) == true { return true }
+            let owner = list?.parent?.as(CodeBlockSyntax.self)?.parent ?? list?.parent
             guard let owner, !owner.is(ClosureExprSyntax.self) else { return false }
             if let declared = Fleet.Break.Owner(declared: owner) {
                 if case .value(_, isBuilt: true) = declared { return true }
@@ -15,7 +15,6 @@
             var current = owner.parent
             while let node = current {
                 if let item = node.as(Self.self) { return item.isElement }
-                if node.is(ClosureExprSyntax.self) || node.is(CodeBlockItemListSyntax.self) { return false }
                 current = node.parent
             }
             return false

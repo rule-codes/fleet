@@ -54,6 +54,25 @@
             #expect(Fleet.Limits.Stream(records, root: "/kit").failed.map(\.name) == ["one()"])
         }
 
+        @Test(arguments: [
+            (#"[{"text":"Test one() skipped: \"no database\""}]"#, "no database"), (#"[{"text":"Test one() skipped: on Linux"}]"#, "on Linux"),
+            (#"[{"text":"Test one() skipped: \""}]"#, "\""), (#"[{"text":"Test one() skipped: \"open"}]"#, "\"open"),
+            (#"[{"text":"Test one() skipped: shut\""}]"#, "shut\""), (#"[{"text":"Test one() skipped: \"\""}]"#, ""),
+            (#"[{"text":"Test one() skipped: a skipped: b"}]"#, "a skipped: b"), (#"[{"text":"Test one() was left out"}]"#, ""), ("[]", ""), ("1", ""),
+        ])
+        func `a skipped test has the comment of its message, without the quotes around it`(messages: Swift.String, comment: Swift.String) throws {
+            let skip = { (kind: Swift.String, id: Swift.String) throws in
+                try JSON.parse(#"{"kind":"event","payload":{"kind":"\#(kind)","testID":"\#(id)","messages":\#(messages)}}"#)
+            }
+            let place = Fleet.Limits.Place(source: "Tests/A Tests/A Tests.swift", line: 3)
+            let one = "A.one()/A Tests.swift:3:6"
+            let placeless = try JSON.parse(#"{"kind":"test","payload":{"id":"two","kind":"function"}}"#)
+            let stream = Fleet.Limits.Stream([try Self.test("one", line: 3), placeless, try skip("testSkipped", one), try skip("testSkipped", "two")], root: "/kit")
+            #expect(stream.skipped == [place: comment])
+            #expect(stream.contained == [place])
+            #expect(Fleet.Limits.Stream([try Self.test("one", line: 3), try skip("testStarted", one)], root: "/kit").skipped.isEmpty)
+        }
+
         @Test func `the tests that did not end stand in the order they began, by name, place or id as far as stated`() throws {
             let test = { (id: Swift.String, rest: Swift.String) throws in
                 try JSON.parse(#"{"kind":"test","payload":{"id":"\#(id)","kind":"function"\#(rest)}}"#)

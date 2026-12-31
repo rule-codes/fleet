@@ -171,6 +171,15 @@
         }
 
         @Test
+        func `an assumption in a statement of a script is bound to that statement, and in a variable's closure to the variable`() {
+            func digest(_ text: Swift.String) -> Swift.String? { Self.places(text).first?.place.digest.description }
+            #expect(digest("if a {\nassumeIsolated {}\n}\nrun()") == digest("if a {\nassumeIsolated {}\n}\nstop()"))
+            #expect(digest("if a {\nassumeIsolated {}\n}") != digest("if b {\nassumeIsolated {}\n}"))
+            #expect(Self.places("if a { let g = { assumeIsolated {} } }").map(\.subject) == ["g"])
+            #expect(digest("if a {\nlet g = { assumeIsolated {} }\n}") == digest("if b {\nlet g = { assumeIsolated {} }\n}"))
+        }
+
+        @Test
         func `each way to write a function type or a Sendable type in a bit cast is seen`() {
             func isListed(_ type: Swift.String) -> Swift.Bool {
                 Self.kinds("typealias Handler = () -> Void\nlet a = unsafeBitCast(x, to: \(type))") == [.cast]

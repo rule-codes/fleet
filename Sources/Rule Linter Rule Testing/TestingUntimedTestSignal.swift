@@ -77,22 +77,90 @@
 
         private func isLocal(_ name: Swift::String, at call: FunctionCallExprSyntax) -> Swift::Bool {
             var current = Syntax(call)
-            while current.id != body, let parent = current.parent {
-                if let block = parent.as(CodeBlockItemListSyntax.self), Self.declares(name, in: block) { return true }
+            var inside = true
+            while let parent = current.parent {
+                if current.id == body { inside = false }
+                if inside, let block = parent.as(CodeBlockItemListSyntax.self) {
+                    if Self.declares(name, in: block, before: current.position) { return true }
+                }
+                if Self.binds(name, in: parent, around: current) { return true }
                 current = parent
             }
             return false
         }
 
-        static func declares(_ name: Swift::String, in block: CodeBlockItemListSyntax) -> Swift::Bool {
+        static func declares(
+            _ name: Swift::String,
+            in block: CodeBlockItemListSyntax,
+            before position: AbsolutePosition
+        ) -> Swift::Bool {
             block.contains { statement in
                 if let function = statement.item.as(FunctionDeclSyntax.self) {
                     return TestingUncheckedTestVisitor.plain(function.name) == name
                 }
-                return statement.item.as(IfConfigDeclSyntax.self)?.clauses.contains { clause in
-                    clause.elements?.as(CodeBlockItemListSyntax.self).map { declares(name, in: $0) } == true
-                } == true
+                if let conditional = statement.item.as(IfConfigDeclSyntax.self) {
+                    return conditional.clauses.contains { clause in
+                        clause.elements?.as(CodeBlockItemListSyntax.self).map { declares(name, in: $0, before: position) } == true
+                    }
+                }
+                guard statement.position < position else { return false }
+                if let variable = statement.item.as(VariableDeclSyntax.self) {
+                    return variable.bindings.contains { names(name, in: $0.pattern) }
+                }
+                return statement.item.as(GuardStmtSyntax.self).map { names(name, in: $0.conditions) } == true
             }
+        }
+
+        private static func binds(_ name: Swift::String, in parent: Syntax, around child: Syntax) -> Swift::Bool {
+            if let closure = parent.as(ClosureExprSyntax.self) {
+                return closure.signature.map { $0.id != child.id && names(name, in: $0) } == true
+            }
+            if let function = parent.as(FunctionDeclSyntax.self) {
+                return function.body?.id == child.id && names(name, in: function.signature.parameterClause)
+            }
+            if let initializer = parent.as(InitializerDeclSyntax.self) {
+                return initializer.body?.id == child.id && names(name, in: initializer.signature.parameterClause)
+            }
+            if let member = parent.as(SubscriptDeclSyntax.self) {
+                return member.accessorBlock?.id == child.id && names(name, in: member.parameterClause)
+            }
+            if let loop = parent.as(ForStmtSyntax.self) {
+                return (loop.body.id == child.id || loop.whereClause?.id == child.id) && names(name, in: loop.pattern)
+            }
+            if let branch = parent.as(IfExprSyntax.self) {
+                return branch.body.id == child.id && names(name, in: branch.conditions)
+            }
+            if let loop = parent.as(WhileStmtSyntax.self) {
+                return loop.body.id == child.id && names(name, in: loop.conditions)
+            }
+            if let conditions = parent.as(ConditionElementListSyntax.self) {
+                return conditions.contains { $0.position < child.position && names(name, in: $0) }
+            }
+            if let branch = parent.as(SwitchCaseSyntax.self) {
+                return branch.label.id != child.id && names(name, in: branch.label)
+            }
+            if let item = parent.as(SwitchCaseItemSyntax.self) {
+                return item.whereClause?.id == child.id && names(name, in: item.pattern)
+            }
+            if let clause = parent.as(CatchClauseSyntax.self) {
+                return clause.body.id == child.id && names(name, in: clause.catchItems)
+            }
+            return false
+        }
+
+        private static func names(_ name: Swift::String, in node: some SyntaxProtocol) -> Swift::Bool {
+            var found = false
+            Lint.Syntax.walk(in: node) { child in
+                let token =
+                    child.as(IdentifierPatternSyntax.self)?.identifier
+                    ?? child.as(ClosureShorthandParameterSyntax.self)?.name
+                    ?? child.as(ClosureCaptureSyntax.self)?.name
+                    ?? child.as(ClosureParameterSyntax.self).map { $0.secondName ?? $0.firstName }
+                    ?? child.as(FunctionParameterSyntax.self).map { $0.secondName ?? $0.firstName }
+                if token.map(TestingUncheckedTestVisitor.plain) == name { found = true }
+                return .visitChildren
+            }
+            return found
         }
 
         private mutating func note(_ text: Swift::String) {

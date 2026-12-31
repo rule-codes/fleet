@@ -39,6 +39,23 @@
                 #expect(Fleet.Repository.Policy.Quotation.found(in: comments).count == 1)
             }
 
+            @Test(arguments: ["\n\n", "\n```\ncode\n```\n", "\n- ", "\n# ", "\n> "])
+            func `a quotation ends with its paragraph, and so does one line that a list, a heading, code or a mark begins`(between: Swift.String) {
+                #expect(Self.codes("iso-3166-1", readme: "It says “one two three four five six\(between)seven eight nine ten eleven” here.").isEmpty)
+                #expect(Self.codes("iso-3166-1", readme: "It says “one two three four five six\nseven eight nine ten eleven” here.") == ["QUOTE-001"])
+            }
+
+            @Test
+            func `a passage is named by its first six words, without the marks`() {
+                #expect(Fleet.Repository.Policy.Quotation.found(in: "> \(Self.long)") == ["one two three four five six"])
+                #expect(Fleet.Repository.Policy.Quotation.found(in: "> one two\n> three four five six seven\n> eight nine ten eleven") == ["one two three four five six"])
+            }
+
+            @Test
+            func `a comment is read without what opens it`() {
+                #expect(Fleet.Repository.Policy.Quotation.comments(of: "  /// a / b\nlet c = 1\n/* d */\n * e\n//f") == "a / b\n\nd */\ne\nf")
+            }
+
             @Test
             func `a quotation between curly marks or over lines that begin with a mark is read whole`() {
                 #expect(Self.codes("iso-3166-1", readme: "It says “\(Self.long)” here.") == ["QUOTE-001"])

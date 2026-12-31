@@ -62,7 +62,9 @@
             let entries = Fleet::Fleet.Counted.entries(recorded: recorded, in: declarations)
             let named = Swift.Set(entries.values)
             let byHand = plan.calls.filter { named.contains($0.declaration) }
-            plan = plan.removing(values: [], calls: Swift.Set(byHand.map(\.test)))
+            let grown = plan.growth.filter { named.contains($0.declaration) }
+            plan = plan.removing(values: [], calls: Swift.Set(byHand.map(\.test) + grown.map(\.test)))
+            plan.unsized += Swift.Set(grown.map(\.declaration)).sorted().map { .init(declaration: $0, reason: Fleet::Fleet.Counted.Refusal.byHand) }
             self.init(
                 library: library,
                 plan: plan,

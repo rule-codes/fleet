@@ -34,6 +34,7 @@
                     ".github/scripts/tests/fixtures/skill-links/pass/alpha/SKILL.md",
                     "Tests/Core Tests/NOTES.md",
                     "Fixtures/notes.md",
+                    "Makefile",
                 ]
                 let repository: Fleet::Fleet.Repository.Slug = .init(owner: "rule-codes", name: "affine")
                 let findings = Fleet.Repository.Policy.Prose.findings(in: tracked, repository: repository)
@@ -49,6 +50,7 @@
                         "Tests/Core Tests/NOTES.md",
                     ]
                 )
+                #expect(Fleet.Repository.Policy.Prose.message("NOTES.md").hasPrefix("`NOTES.md` is prose outside README.md. "))
             }
 
             @Test

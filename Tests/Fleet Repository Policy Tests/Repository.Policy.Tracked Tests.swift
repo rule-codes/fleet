@@ -94,6 +94,7 @@
                     "Tests/Core Tests/Fixtures/script.py",
                     "Tests/Core Tests/Fixtures/shim.c",
                     "Tests/Core Tests/input.json",
+                    "Tests/Fixtures",
                 ]
                 #expect(Fleet.Repository.Policy.Tracked.findings(in: refused, class: "standard") == refused)
             }
@@ -108,7 +109,9 @@
                 ("Tests/Core Tests/__Snapshots__/value.1.txt", "snapshot"), ("Notes.MD", "Notes.MD"), ("Makefile", "Makefile"), (".env", ".env"), ("a/b.JSON", "*.json"),
             ])
             func `a kind is the ending of the file, or its name where that says more`(path: Swift.String, kind: Swift.String) throws {
-                #expect(Fleet.Repository.Policy.Tracked.kind(of: try Git.Path(path)) == kind)
+                let tracked = try Git.Path(path)
+                #expect(Fleet.Repository.Policy.Tracked.kind(of: tracked) == kind)
+                #expect(Fleet.Repository.Policy.Tracked.message(tracked, class: "atom").hasPrefix("`\(path)` (\(kind)) is a kind of file a library does not track; "))
             }
         }
     }

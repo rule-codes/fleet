@@ -78,6 +78,34 @@
         }
 
         @Test
+        func `a reference name, an object id and a signature header are made from a valid text`() {
+            let source = """
+                public enum Git {
+                    public enum Ref { public struct Name { public init(_ text: String) throws {} } }
+                    public enum Object { public struct ID { public init(_ text: String) throws {} } }
+                }
+                public enum IETF { public enum RFC { public enum `7515` {
+                    public struct Header {
+                        public init(json: [String: String]) throws {}
+                        public init(algorithm: String, type: String? = nil) throws {}
+                    }
+                } } }
+                public enum Kit {
+                    public static func move(_ name: Git.Ref.Name) {}
+                    public static func read(_ id: Git.Object.ID) {}
+                    public static func sign(_ header: IETF.RFC.`7515`.Header) {}
+                }
+                """
+            #expect(
+                Self.told(source).filter { $0.hasPrefix("Kit.") } == [
+                    #"Kit.move(_:) makes no allocation => Kit.move(‹try! Git.Ref.Name("refs/heads/main")›)"#,
+                    #"Kit.read(_:) makes no allocation => Kit.read(‹try! Git.Object.ID("0123456789abcdef0123456789abcdef01234567")›)"#,
+                    #"Kit.sign(_:) makes no allocation => Kit.sign(‹try! IETF.RFC.`7515`.Header(algorithm: "RS256")›)"#,
+                ]
+            )
+        }
+
+        @Test
         func `an interface is answered with an empty object before the factory the package has for it`() {
             let source = """
                 public enum HTTP { public protocol Interface {} }

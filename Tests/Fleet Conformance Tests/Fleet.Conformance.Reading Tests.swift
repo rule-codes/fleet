@@ -61,9 +61,10 @@
         }
 
         @Test func `two files are read as one, and the first of two namesakes stays`() {
-            var first = Self.read("public struct A<B: Hashable> { let c: D; func e() { CPU.Secret.mark(c) } }\npublic class F {}\nclass R {}\nprotocol G {}")
+            var first = Self.read("import X\npublic struct A<B: Hashable> { let c: D; func e() { CPU.Secret.mark(c) } }\npublic class F {}\nclass R {}\nprotocol G {}")
             let second = Self.read(
                 """
+                import Y
                 public struct H {}
                 extension A: I { static func == (j: Self, k: Self) -> Bool { true }; func l() { CPU.Secret.mark(m) } }
                 struct A { let m: N }
@@ -77,6 +78,8 @@
             #expect(first.subjects.map(\.name) == ["A", "H"])
             #expect(first.shapes == ["A": ["B"], "F": [], "H": [], "P": [], "R": []])
             #expect(first.requirements == ["A": ["Hashable"], "F": [], "H": [], "P": [], "R": []])
+            #expect(first.constraints == ["A": [], "F": [], "H": [], "P": [], "R": []])
+            #expect(first.modules == ["Sources/Kit/Kit.swift": ["X", "Y"]])
             #expect(first.classes == ["F": "F", "P": "P", "R": "R"])
             #expect(first.stored.map(\.owner) == ["A", "H", "A"])
             #expect(first.marked == ["A": ["c", "m"]])
@@ -85,6 +88,35 @@
             #expect(first.extensions.map(\.type) == ["A"])
             #expect(first.resolved.map(\.secret) == ["c", nil])
             #expect(first.resolved.first?.declared == ["I"])
+        }
+
+        @Test func `a type of a module that its file does not import brings no module, and an actor in a type is known by its path`() {
+            #expect(Self.read("extension HTTP { public struct Whole {} }").outside.isEmpty)
+            #expect(Self.read("public struct A { actor B<C> {} }").shapes == ["A": [], "A.B": ["C"]])
+        }
+
+        @Test func `a parameter is asked with its own protocol until a type is known that conforms to it`() throws {
+            var reading = Self.read("protocol P {}\npublic struct A<B: P> {}")
+            let subject = try #require(reading.resolved.first)
+            let question = Fleet.Conformance.Question(subject: subject, conformance: .sendable, type: "A")
+            #expect(reading.generic(question, module: "Kit")?.generics?.parameters == ["B: P & Swift.Sendable & Swift.Hashable"])
+            reading.conformers = [.init(type: "C", protocols: ["Q"])]
+            #expect(reading.generic(question, module: "Kit")?.type == "Kit::A<B>")
+            reading.conformers = [.init(type: "C", protocols: ["P", "Q"])]
+            #expect(reading.generic(question, module: "Kit") == nil)
+            #expect(reading.expression(of: subject, module: "Kit") == "Kit::A<C>")
+        }
+
+        @Test func `a type whose requirements are not known is given numbers, and asked with what every question needs`() throws {
+            var reading = Self.read("public struct A<B: Error, C> where B: Equatable, C == Int {}")
+            reading.requirements = [:]
+            reading.constraints = [:]
+            let subject = try #require(reading.resolved.first)
+            #expect(reading.expression(of: subject, module: "Kit") == "Kit::A<Swift.Int, Swift.Int>")
+            let question = try #require(reading.generic(.init(subject: subject, conformance: .sendable, type: "A"), module: "Kit"))
+            #expect(question.generics == .init(parameters: ["B: Swift.Sendable & Swift.Hashable", "C: Swift.Sendable & Swift.Hashable"], constraints: []))
+            let probe = Fleet.Conformance.Probe(imports: ["Kit"], questions: [question])
+            #expect(probe.text.contains("<B: Swift.Sendable & Swift.Hashable, C: Swift.Sendable & Swift.Hashable>(_: B.Type, _: C.Type) {"))
         }
 
         @Test func `a Sendable written on two extensions is written once more each`() {

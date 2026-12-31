@@ -110,6 +110,18 @@
             )
         }
 
+        @Test(arguments: ["try Kit.Make()", "await Make()", "try await Make().padded()", "\"text\"", "name", "Kit.name", "Make<A>()"])
+        func `a call beside what only a result builder takes is an element`(element: Swift.String) {
+            #expect(Self.small("func a() { work { \(element)\n token() } }").contains("`token()` deleted") == false, "\(element)")
+        }
+
+        @Test func `a body with a builder's attribute holds elements, in its choices too, one without it statements, and no call of a script is deleted`() {
+            #expect(Self.small("struct A { @Builder var body: some Coding { token(); spaces() } }").isEmpty)
+            #expect(Self.small("@Builder func body() -> some Coding { if a { token(); spaces() } }") == ["`a` negated"])
+            #expect(Self.small("func body() -> Int { token(); return 1 }").contains("`token()` deleted"))
+            #expect(Self.small("start()\nif a { stop() }") == ["`a` negated"])
+        }
+
         @Test func `what an attribute or a macro holds is left alone`() {
             let text = """
                 @Flag(a == b) func c() { d() }

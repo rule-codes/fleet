@@ -1711,8 +1711,8 @@
                 return made(normalized, type: written, expression: expression, uses: uses, bare: list.isEmpty ? bare : nil)
             }
             guard parameters.isEmpty, let literal = literal(of: full) else {
-                return lent(of: full, as: normalized, written: written, depth: depth)
-                    ?? texted(owned, of: full, as: normalized, written: written)
+                return texted(owned, of: full, as: normalized, written: written)
+                    ?? lent(of: full, as: normalized, written: written, depth: depth)
                     ?? forced(fitting.filter { $0.throwing && $0.kind == .initializer }, of: full, as: normalized, written: written, binding: binding, depth: depth)
             }
             return made(normalized, type: written, expression: literal, uses: [])
@@ -1724,10 +1724,11 @@
             as normalized: Swift.String,
             written: Swift.String
         ) -> Swift.String? {
-            guard let text = Fleet.Counted.Standard.texts[full.filter { $0 != "`" }] else { return nil }
+            guard let known = Fleet.Counted.Standard.texts[full.filter { $0 != "`" }] else { return nil }
             let taking = declarations.partitioned(first: { $0.condition == nil }).first { declaration in
                 guard declaration.throwing, declaration.kind == .initializer, declaration.refusal == nil,
-                    declaration.parameters.count == 1, let parameter = declaration.parameters.first, parameter.label == nil
+                    let parameter = declaration.parameters.first, parameter.label == known.label,
+                    declaration.parameters.dropFirst().allSatisfy(\.defaulted)
                 else { return false }
                 let type = Fleet.Counted.unqualified(parameter.type)
                 let isRequired = declaration.requirements.contains { requirement in
@@ -1738,7 +1739,8 @@
             }
             guard let taking else { return nil }
             if let module = taking.module { imports.insert(module) }
-            return made(normalized, type: written, expression: "try! \(written)(\"\(text)\")", uses: [])
+            let label = known.label.map { "\($0): " } ?? ""
+            return made(normalized, type: written, expression: "try! \(written)(\(label)\"\(known.text)\")", uses: [])
         }
 
         mutating func forced(

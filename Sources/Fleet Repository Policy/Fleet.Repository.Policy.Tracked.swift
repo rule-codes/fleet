@@ -48,7 +48,7 @@
         }
 
         static func isData(_ components: [Swift.Substring], suffix: Swift.String) -> Swift.Bool {
-            guard components.count > 2, components.first == "Tests", !Admitted.code.contains(suffix) else { return false }
+            guard components.first == "Tests", !Admitted.code.contains(suffix) else { return false }
             return components.dropFirst().dropLast().contains { Admitted.data.contains(Swift.String($0)) }
         }
 

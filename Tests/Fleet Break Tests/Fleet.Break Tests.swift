@@ -195,6 +195,8 @@
             #expect(changes.holds("Sources/A.swift", 1, through: 2))
             #expect(!changes.holds("Sources/A.swift", 3, through: 7))
             #expect(changes.holds("Sources/New.swift", 40, through: 40))
+            #expect(changes.sources == ["Sources/A B.swift", "Sources/A.swift", "Sources/New.swift"])
+            #expect(Fleet.Break.Changes(diff: "+++ b/Tests/A.swift\n@@ -1 +1 @@", untracked: ["Sources/A.md"]).sources.isEmpty)
         }
 
         @Test func `a deleted file, an unchanged file and an empty stretch hold no change`() {
@@ -217,6 +219,8 @@
             #expect(refused(5, "the compiler is unable to type-check this expression in reasonable time; try") == ([], [0, 1, 2]))
             #expect(refused(5, "no such type") == ([2], []))
             #expect(refused(8, "no such type") == ([3], []))
+            let both = "/c/Side.swift:2:3: error: no such type\n/c/Side.swift:5:3: error: no such type"
+            #expect(Fleet.Break.refused(both, root: "/c", breaks: numbered) == ([2], [0, 1]))
         }
 
         @Test func `a message without a place refuses nothing`() {

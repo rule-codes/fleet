@@ -184,6 +184,17 @@
                 #expect(graph == [".build/checkouts/a/Package.swift", ".build/checkouts/b/Package.swift"])
             }
 
+            @Test(.timeLimit(.minutes(1)))
+            func `no more than the stated number of folders is read, the root among them`() throws {
+                let root = try Self.checkout(["Package.swift": Self.app(at: [])])
+                defer { try? FileManager.default.removeItem(at: root) }
+                for name in ["a", "b", "c"] { try Self.write(Self.app(at: []), in: ".build/checkouts/\(name)", below: root) }
+
+                let graph = try Fleet.Repository.Policy.Manifest.read(at: root.path, most: 3).graph.map(\.name)
+
+                #expect(graph == [".build/checkouts/a/Package.swift"])
+            }
+
             @Test(arguments: ["", "a\u{0}b"])
             func `a root that is no path is refused`(root: String) {
                 #expect(throws: Fleet.Repository.Policy.Manifest.Error.unreadableRoot(root)) {

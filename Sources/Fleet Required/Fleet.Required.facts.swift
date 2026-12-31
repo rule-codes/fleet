@@ -66,6 +66,7 @@
             settable: Swift.Bool = false,
             failable: Swift.Bool = false,
             literal: Swift.Bool = false,
+            handover: Swift.Bool = false,
             construction: Fleet.Required.Construction? = nil,
             delegation: Fleet.Required.Delegation? = nil,
             handed: [Swift.String]? = nil
@@ -78,6 +79,7 @@
                     isSettable: settable,
                     isFailable: failable,
                     isLiteral: literal,
+                    isHandover: handover,
                     construction: construction,
                     delegation: delegation,
                     handed: handed
@@ -111,10 +113,17 @@
                 Self.construction($0.statements, returning: node.signature.returnClause?.type, taking: node.signature.parameterClause.parameters)
             }
             let delegation = node.body.flatMap { Self.delegation($0.statements, taking: node.signature.parameterClause.parameters) }
+            let value = node.body.flatMap { Self.only($0.statements) }
+            let parameters = node.signature.parameterClause.parameters
+            let isStatic = node.modifiers.contains { $0.name.text == "static" || $0.name.text == "class" }
+            let handover = value.map { value in
+                Self.handsOver(value, taking: parameters) || isStatic && Self.makes(value, taking: parameters, in: node)
+            }
             add(
                 node.name,
                 node.body.map { $0.statements.isEmpty ? .stored : .written } ?? .absent,
-                literal: node.body.flatMap { Self.only($0.statements) }.map(Self.isLiteral) ?? false,
+                literal: value.map(Self.isLiteral) ?? false,
+                handover: handover ?? false,
                 construction: construction,
                 delegation: delegation
             )
@@ -159,8 +168,15 @@
                 let getter = accessors.settable ? nil : Self.getter(binding.accessorBlock)
                 let construction = getter.flatMap { Self.construction($0, returning: binding.typeAnnotation?.type, taking: []) }
                 let value = binding.accessorBlock == nil ? binding.initializer.map { Self.bare($0.value) } : getter.flatMap(Self.only)
-                let literal = value.map(Self.isLiteral) ?? false
-                add(pattern.identifier, body, settable: accessors.settable, literal: literal, construction: construction, handed: value.flatMap(Self.handed))
+                add(
+                    pattern.identifier,
+                    body,
+                    settable: accessors.settable,
+                    literal: value.map(Self.isLiteral) ?? false,
+                    handover: getter.flatMap(Self.only).map { Self.handsOver($0, taking: []) } ?? false,
+                    construction: construction,
+                    handed: value.flatMap(Self.handed)
+                )
             }
             return .skipChildren
         }
@@ -317,16 +333,78 @@
         static func stores(_ statements: CodeBlockItemListSyntax, taking parameters: FunctionParameterListSyntax) -> Swift.Bool {
             let names = Swift.Set(parameters.map { ($0.secondName ?? $0.firstName).text })
             var isRenamed = false
+            var isPart = false
+            var roots: [Swift.String] = []
             for item in statements {
                 guard case .expr(let expression) = item.item, let sequence = bare(expression).as(SequenceExprSyntax.self),
                     case let elements = Swift.Array(sequence.elements), elements.count == 3, elements[1].is(AssignmentExprSyntax.self),
                     let target = bare(elements[0]).as(MemberAccessExprSyntax.self), target.base?.trimmedDescription == "self",
-                    let value = bare(elements[2]).as(DeclReferenceExprSyntax.self), names.contains(value.baseName.text)
+                    let value = given(elements[2]), names.contains(value.root)
                 else { return false }
-                if plain(target.declName.baseName) != plain(value.baseName) { isRenamed = true }
+                if plain(target.declName.baseName) != value.name { isRenamed = true }
+                if !bare(elements[2]).is(DeclReferenceExprSyntax.self) { isPart = true }
+                roots.append(value.root)
             }
             guard isRenamed else { return true }
-            return Swift.Set(parameters.map(taken)).count == parameters.count
+            if isPart, Swift.Set(roots).count != roots.count { return false }
+            return isDistinct(parameters)
+        }
+
+        static func isDistinct(_ parameters: FunctionParameterListSyntax) -> Swift.Bool {
+            Swift.Set(parameters.map(taken)).count == parameters.count
+        }
+
+        static func given(_ expression: ExprSyntax) -> (root: Swift.String, name: Swift.String)? {
+            let value = bare(expression)
+            if let node = value.as(DeclReferenceExprSyntax.self) {
+                guard node.argumentNames == nil, !isType(value) else { return nil }
+                return (node.baseName.text, plain(node.baseName))
+            }
+            if let node = value.as(MemberAccessExprSyntax.self) {
+                guard node.declName.argumentNames == nil, !isType(value), let base = node.base, let found = given(base) else { return nil }
+                return (found.root, plain(node.declName.baseName))
+            }
+            guard let call = value.as(FunctionCallExprSyntax.self), ["String", "Swift.String"].contains(call.calledExpression.trimmedDescription),
+                call.trailingClosure == nil, call.arguments.count == 1, let argument = call.arguments.first, argument.label == nil
+            else { return nil }
+            return given(argument.expression)
+        }
+
+        static func handsOver(_ expression: ExprSyntax, taking parameters: FunctionParameterListSyntax) -> Swift.Bool {
+            guard parameters.count <= 1, let value = given(expression) else { return false }
+            guard let parameter = parameters.first else { return true }
+            return value.root == (parameter.secondName ?? parameter.firstName).text
+        }
+
+        static func makes(_ expression: ExprSyntax, taking parameters: FunctionParameterListSyntax, in node: FunctionDeclSyntax) -> Swift.Bool {
+            guard !parameters.isEmpty, let call = expression.as(FunctionCallExprSyntax.self), call.trailingClosure == nil,
+                call.additionalTrailingClosures.isEmpty, let built = built(call.calledExpression),
+                let result = node.signature.returnClause.flatMap({ components($0.type) })
+            else { return false }
+            let own = enclosing(Syntax(node))
+            guard [built, result].allSatisfy({ $0 == ["Self"] || own.reversed().starts(with: $0.reversed()) }), !result.isEmpty else { return false }
+            let names = Swift.Set(parameters.map { ($0.secondName ?? $0.firstName).text })
+            var passed: [Swift.String] = []
+            var isRenamed = false
+            for argument in call.arguments {
+                if let value = given(argument.expression), names.contains(value.root) {
+                    passed.append(value.root)
+                    if argument.label?.text != value.name { isRenamed = true }
+                } else if !isConstant(bare(argument.expression)) {
+                    return false
+                }
+            }
+            guard passed.count == names.count, Swift.Set(passed) == names else { return false }
+            return !isRenamed || isDistinct(parameters)
+        }
+
+        static func enclosing(_ node: Syntax) -> [Swift.String] {
+            guard let parent = node.parent else { return [] }
+            if let node = parent.as(ExtensionDeclSyntax.self) { return components(node.extendedType) ?? [] }
+            let name =
+                parent.as(StructDeclSyntax.self)?.name ?? parent.as(EnumDeclSyntax.self)?.name ?? parent.as(ClassDeclSyntax.self)?.name
+                ?? parent.as(ActorDeclSyntax.self)?.name
+            return enclosing(parent) + (name.map { [plain($0)] } ?? [])
         }
 
         static func taken(_ parameter: FunctionParameterSyntax) -> Swift.String {

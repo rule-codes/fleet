@@ -46,6 +46,7 @@
             #expect(needs.qualified(among: ["Request", "Archive.Request", "Input"]) == ["Archive.Request"])
             #expect(Self.message("type 'Kit::Plain' is not Sendable.").qualified(among: ["Plain"]) == ["Plain"])
             #expect(Self.message("type 'Array<Kit.Archive.Request>' is not Sendable").qualified(among: ["Archive.Request"]) == ["Archive.Request"])
+            #expect(Self.message("type 'Kit.Archive.Thing' is not Sendable").qualified(among: ["Archive", "Kit.Archive"]).isEmpty)
             #expect(Self.message("a Request is not Sendable").qualified(among: ["Request"]).isEmpty)
         }
 

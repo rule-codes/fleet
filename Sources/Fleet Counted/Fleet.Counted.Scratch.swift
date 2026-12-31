@@ -16,6 +16,16 @@
             return (["Written"] + parts.dropLast() + [(["Written"] + parts).joined(separator: " ")]).joined(separator: "/")
         }
 
+        package static func own(_ relative: Swift.String) -> Swift.String {
+            let parts = relative.split(separator: "/").map(Swift.String.init)
+            return (["Own"] + parts.dropLast() + [(["Own"] + parts).joined(separator: " ")]).joined(separator: "/")
+        }
+
+        package static func own(_ text: Swift.String, from file: Swift.String) -> Swift.String {
+            let place = file.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"")
+            return "#sourceLocation(file: \"\(place)\", line: 1)\n\(text)"
+        }
+
         package static func manifest(
             package: Swift.String,
             libraries: [Fleet.Counted.Manifest.Library],

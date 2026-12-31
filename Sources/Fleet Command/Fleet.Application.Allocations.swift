@@ -68,7 +68,10 @@
                     target's scratch test target, which also takes each Test Support product of the package: each is a file guarded by `#if (os(macOS) || os(Linux)) && !DEBUG` \
                     that extends `Allocations` with tests calling `Self.record("Owner.name(label:)", expected: 0) { \
                     Benchmark.consume(...) }`, and a call it names counts for that declaration. The name is a string literal: in the record, \
-                    in a constant, or in the call of a function that passes it on to the record; any other makes the count red, and so does a folder under Tests/Allocations that names no counted target. A record names a \
+                    in a constant, or in the call of a function that passes it on to the record; any other makes the count red, and so does a folder under Tests/Allocations that names no counted target. Tests/Allocations/<test target>, for a test target of the package, holds counted calls that need that target's own \
+                    models and files: its Swift files that import no test library are compiled beside them, at their own place, so \
+                    a file they find by #filePath is found, with every trait set as a flag and the products they import. Such a \
+                    record may have any name, and its expected number is a ceiling. A record names a \
                     declaration by its labels, or by its signature, `Owner.name(label: Int)`, which an overload needs, \
                     with or without backticks; each overload is its own entry, named by its signature, and overloads whose signatures read the same are named with what their where clauses require, `Owner.name(label: E) where S == T`, as the list of declarations not counted prints it. The scratch package \
                     names this one by the GitHub URL of its origin, so it counts the pushed head; with --path <checkout> it reads \
@@ -826,6 +829,7 @@
                 let directory = "\(scratch)/Tests/\(Fleet::Fleet.Counted.Scratch.test(counting.library.target))"
                 try Self.create(directory)
                 try Self.put(counting.suite.text, at: "\(scratch)/\(counting.file)")
+                for file in try Self.beside(counting, into: directory, from: source) { placed.insert(file) }
                 placed.insert("\(scratch)/\(counting.file)")
                 if !counting.shadowed.isEmpty {
                     let names = "\(directory)/\(Fleet::Fleet.Counted.Suite.names)"
@@ -1067,6 +1071,14 @@
                 counting.modules = modules
                 counting.limit = limit.whole
                 countings.append(counting)
+            }
+            if let product = libraries.first?.library.product {
+                for test in manifest.tests {
+                    guard let tested = manifest.tested(test, through: product),
+                        let counting = try Self.tested(tested, hands: stating("Tests/Allocations/\(test)"), folder: inside(tested.path.description), limit: limit.whole)
+                    else { continue }
+                    countings.append(counting)
+                }
             }
             var read = Source(
                 package: package,

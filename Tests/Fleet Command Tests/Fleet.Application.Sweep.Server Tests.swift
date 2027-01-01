@@ -105,6 +105,21 @@
                 }
 
                 @Test(.hang)
+                func `a web client is built in its folder, with a bundle that is kept under its own name`() async throws {
+                    let (stage, _) = try await Self.stage()
+                    try stage.write("pins", to: "origin/o/web/host-web/Package.resolved")
+                    _ = try await stage.repository("origin/o/web")
+                    try stage.write("", to: "keep/sdks/kit.artifactbundle/info.json")
+                    let options = ["--folder", "host-web", "--build-system", "native", "--bundle", "https://b/kit.artifactbundle.tar.gz"]
+                    let variables = stage.redirected.merging(["GIT_CONFIG_GLOBAL": "\(stage.root)/gitconfig"]) { $1 }
+                    let arguments = ["sweep", "server", "--repository", "o/web", "--product", "host-web", "--sdk", "wasm", "--triple", "wasm", "--checksum"]
+                    _ = try await stage.run(arguments + [Self.options[7]] + options, exit: 0, environment: variables)
+                    #expect(try !stage.calls.contains { $0.hasPrefix("swift sdk") })
+                    #expect(try stage.calls.last?.hasSuffix("--build-system native --product host-web") == true)
+                    #expect(try !stage.exists("work/server/host-web/Package.resolved"))
+                }
+
+                @Test(.hang)
                 func `what a build lacks ends with the status 2`() async throws {
                     let (stage, _) = try await Self.stage()
                     #expect(try await Self.run(stage, "o/host", "--at", "json", exit: 2).err == "rule codes sweep server: --at json is not package@commit\n")

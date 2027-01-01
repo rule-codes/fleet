@@ -43,6 +43,9 @@
             var spent: Swift.Set<Swift.String> = []
             var tests: [Swift.String: Swift.String] = [:]
             var beside: [Swift.String] = []
+            var skipped: Swift.Set<Swift.String> = []
+            var laid: Benchmark.Suite?
+            var isRevised = true
         }
     }
 
@@ -115,8 +118,22 @@
             let before = planned(knowing: types, spent: spent).plan
             let dropped = Swift.Set(before.calls.map(\.test) + before.growth.map(\.test)).subtracting(kept)
             spent.insert(maker)
+            isRevised = true
             plan = planned(knowing: types, spent: spent).plan.removing(values: [], calls: dropped)
         }
+
+        mutating func lay() {
+            laid = suite
+            skipped = []
+            isRevised = false
+        }
+
+        mutating func leave(out tests: Swift.Set<Swift.String>) {
+            skipped.formUnion(tests)
+            plan = plan.removing(values: [], calls: tests)
+        }
+
+        var run: Benchmark.Suite { laid ?? suite }
 
         mutating func lower(_ outcome: Benchmark.Suite.Outcome) {
             for (name, count) in outcome.counted {
@@ -324,6 +341,7 @@
                 return true
             }
             let before = plan
+            isRevised = true
             plan = plan.removing(values: [value], calls: [])
             let calls = Swift.Set(plan.calls.map(\.test))
             let growth = Swift.Set(plan.growth.map(\.test))
@@ -344,7 +362,7 @@
             let growth = plan.growth.filter { $0.test == test }
             guard !growth.isEmpty else { return false }
             unmeasured += growth.map { ($0.declaration, Source::Source.Swift.Plan.Refusal.stopped) }
-            plan = plan.removing(values: [], calls: [test])
+            leave(out: [test])
             return true
         }
 
@@ -357,8 +375,11 @@
         }
 
         private mutating func keep(measured test: Swift.String) -> Swift.Bool {
-            guard let index = plan.growth.firstIndex(where: { $0.test == test }) else { return false }
-            return plan.growth[index].keep(first: Cardinal(Swift.UInt((grown[test]?.amounts ?? []).count)))
+            guard let index = plan.growth.firstIndex(where: { $0.test == test }),
+                plan.growth[index].keep(first: Cardinal(Swift.UInt((grown[test]?.amounts ?? []).count)))
+            else { return false }
+            isRevised = true
+            return true
         }
 
         mutating func take(timedOut all: Swift.Set<Swift.String>) -> [Swift.String] {
@@ -368,7 +389,7 @@
             let growth = plan.growth.filter { tests.contains($0.test) }
             timedOut += calls.map(\.declaration)
             unmeasured += growth.map { ($0.declaration, Source::Source.Swift.Plan.Refusal.timedOut) }
-            plan = plan.removing(values: [], calls: tests)
+            leave(out: tests)
             let known = Swift.Set(calls.map(\.test) + growth.map(\.test))
             return tests.subtracting(known).sorted()
         }

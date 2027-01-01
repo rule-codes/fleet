@@ -14,16 +14,26 @@
                 else { return }
                 let folder = try Fleet.Application.Rename.resolved(scratch)
                 for index in countings.indices where !countings[index].grown.isEmpty {
-                    let runner = "\(folder)/.build/release/\(Benchmark.Suite.Package.test(countings[index].library.target))-test-runner"
-                    guard File(try Fleet.Application.Compose.path(runner)).stat.isFile else { continue }
-                    let instructions = try await Self.instructions(of: runner, in: folder, limit: limit)
+                    guard let runner = try Self.runner(of: countings[index], in: scratch) else { continue }
+                    let instructions = try await Self.instructions(of: runner, besides: countings[index].skipped, in: folder, limit: limit)
                     for (test, counts) in instructions { countings[index].grown[test]?.take(instructions: counts) }
                 }
             #endif
         }
 
+        static func runner(of counting: Counting, in scratch: Swift.String) throws(Fleet::Fleet.Error) -> Swift.String? {
+            #if os(Linux)
+                let folder = try Fleet.Application.Rename.resolved(scratch)
+                let runner = "\(folder)/.build/release/\(Benchmark.Suite.Package.test(counting.library.target))-test-runner"
+                return File(try Fleet.Application.Compose.path(runner)).stat.isFile ? runner : nil
+            #else
+                return nil
+            #endif
+        }
+
         private static func instructions(
             of runner: Swift.String,
+            besides skipped: Swift.Set<Swift.String>,
             in folder: File.Path,
             limit: Limit
         ) async throws(Fleet::Fleet.Error) -> [Swift.String: [Swift.Int: Swift.Int]] {
@@ -41,7 +51,7 @@
                         "SWIFT_BACKTRACE=enable=no", "SWT_SWIFT_ERROR_BACKTRACING_ENABLED=0", "SWIFT_DETERMINISTIC_HASHING=1",
                     ] + Benchmark.Callgrind.command(output: output)
                         + [runner, "--testing-library", "swift-testing", "--no-parallel", "--filter", Benchmark.Suite.Marker.growing]
-                        + begun.sorted().flatMap { ["--skip", Halted(test: $0, name: $0, why: "").pattern] },
+                        + begun.union(skipped).sorted().flatMap { ["--skip", Halted(test: $0, name: $0, why: "").pattern] },
                     shown: "valgrind --tool=callgrind \(Self.basename(runner))",
                     in: File.Directory(folder),
                     log: "\(folder)/callgrind.log",

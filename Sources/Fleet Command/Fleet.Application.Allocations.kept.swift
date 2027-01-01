@@ -16,11 +16,13 @@
             let folder = keep.isEmpty ? usual : keep
             let isKept = revision != nil && revision?.uncommitted != true
             if !isKept { Self.step("no part is kept or taken from an earlier run: this checkout has uncommitted changes, or its commit cannot be read") }
+            var content: Swift.String?
+            if let revision { content = try await Self.content(of: revision, source: source, scratch: scratch) }
             var keys: [Swift.String] = []
             var done: [Swift.Int: Part] = [:]
             for index in countings.indices {
                 let counted = try await key([countings[index]], source: source)
-                let key = ([revision?.commit, upstream?.commit].compactMap { $0 } + [counted]).joined(separator: " ")
+                let key = ([content, upstream?.commit].compactMap { $0 } + [counted]).joined(separator: " ")
                 keys.append(key)
                 guard countings[index].live else {
                     done[index] = Part(countings[index])
@@ -32,9 +34,13 @@
             var waiting = chosen.filter { done[$0] == nil }
             Self.step("\(done.count) of \(countings.count) targets need no count or were counted at this commit; \(waiting.count) to count now")
             let size = parts > 0 ? Swift.Int(parts) : Swift.max(waiting.count, 1)
+            let names = countings.map(\.library.target)
             while !waiting.isEmpty {
                 let now = Swift.Set(waiting.prefix(size))
                 waiting = Swift.Array(waiting.dropFirst(size))
+                let counted = now.sorted().map { names[$0] }.joined(separator: ", ")
+                let left = waiting.map { names[$0] }.joined(separator: ", ")
+                Self.step(Self.counting + counted + (left.isEmpty ? "" : "; left after them: \(left)"))
                 var part = countings.enumerated().map { now.contains($0.offset) ? $0.element : $0.element.waiting }
                 let settled = try await settle(&part, source: source, scratch: scratch, keepsPins: true)
                 if settled.isRun { try await Self.execute(&part, scratch: scratch, limit: limit) }
@@ -63,6 +69,21 @@
         }
 
         static let kept = "parts"
+
+        static func content(of revision: Revision, source: Source, scratch: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.String {
+            let identity = source.identity.lowercased()
+            let folders = try Self.folders(of: "\(scratch)/.build/checkouts")
+            let folder = source.built ?? folders.first { Self.basename($0).lowercased() == identity }
+            guard let folder else { return revision.commit }
+            let tree = try await Fleet.Application.Sweep.Lint.run(["git", "-C", folder, "rev-parse", "\(revision.commit)^{tree}"])
+            return tree.code == 0 ? tree.out.filter { !$0.isWhitespace } : revision.commit
+        }
+
+        static let counting = "counting "
+
+        static func counting(in said: Swift.String) -> Swift.String? {
+            said.split(separator: "\n").last { $0.hasPrefix(Self.said + Self.counting) }.map { Swift.String($0.dropFirst(Self.said.count)) }
+        }
 
         var isParted: Swift.Bool { parts > 0 || !targets.isEmpty }
 

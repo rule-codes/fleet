@@ -17,7 +17,15 @@
         func holds(_ found: Fleet.Trap.Found, in number: Swift.Int) -> Swift.Bool {
             guard found.isGiven, [.call, .index, .precondition].contains(found.kind) else { return false }
             let body = gathering.bodies[number]
-            return body.isUnsafe || !Fleet.Trap.every(body.spelled, of: Fleet.Trap.Standard.conditions).isDisjoint(with: Fleet.Trap.every(body.holder, of: conforms))
+            if body.isUnsafe { return true }
+            guard !Fleet.Trap.every(body.spelled, of: Fleet.Trap.Standard.conditions).isDisjoint(with: Fleet.Trap.every(body.holder, of: conforms)) else { return false }
+            return body.spelled != "subscript(_:)" || takesPosition(body)
+        }
+
+        private func takesPosition(_ body: Fleet.Trap.Body) -> Swift.Bool {
+            Fleet.Trap.every(body.holder, of: gathering.positions).contains { position in
+                body.taken.contains(position) || body.taken.contains("$sSny\(position.dropFirst(2).dropLast())GD")
+            }
         }
     }
 #endif

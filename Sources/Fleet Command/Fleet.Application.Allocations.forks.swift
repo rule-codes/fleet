@@ -34,12 +34,25 @@
                 let name = Benchmark.Suite.Package.identity(of: upstream)
                 let checkout = "\(build)/originals/\(name)"
                 try Fleet.Application.Fork.fetch(upstream, commit: commit, to: checkout)
-                let (read, originals) = try gathered(at: try Fleet.Application.Rename.resolved(checkout).description, written: source.folder)
+                let folder = try Fleet.Application.Rename.resolved(checkout).description
                 let targets = Swift.Set(countings.map(\.library.target))
+                var (read, originals) = try gathered(at: folder, written: source.folder)
+                if !targets.isSubset(of: originals.map(\.library.target)) {
+                    (read, originals) = try gathered(at: folder, written: source.folder, evaluated: try await Self.evaluated(at: folder))
+                }
                 return .fetched(.init(commit: commit, name: name, source: read, countings: originals.filter { targets.contains($0.library.target) }))
             } catch {
                 return .unavailable(Self.unavailable("\(stated): \(error)", commit: nil))
             }
+        }
+
+        static func evaluated(at folder: Swift.String) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Counted.Manifest {
+            let written = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(folder)/Package.swift"))
+            let dump = try await Fleet.Application.Sweep.Lint.run(["swift", "package", "--package-path", folder, "dump-package"])
+            guard dump.code == 0, let manifest = Fleet::Fleet.Counted.Manifest(evaluated: dump.out, written: written) else {
+                throw .configuration("SwiftPM cannot read its manifest: \(Benchmark.Suite.Outcome.cause([dump.err]) ?? "it ended with \(dump.code)")")
+            }
+            return manifest
         }
 
         func accepted(of source: Source) async -> Fleet::Fleet.Fork.Accepted {

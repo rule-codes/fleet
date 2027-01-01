@@ -5,7 +5,7 @@
         struct Run {
             let text: Swift.String
             let passed: Swift.Bool
-            let last: Swift.String?
+            let begun: [Swift.String]
         }
     }
 

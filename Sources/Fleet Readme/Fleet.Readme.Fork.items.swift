@@ -5,7 +5,7 @@
     extension Fleet.Readme.Fork {
         package func render(offer: Fleet.Readme.Offer?, existing: Swift.String?) -> Swift.String {
             var page = page(of: existing)
-            if isFinished, !differences.isEmpty { page.state(differences) }
+            if isFinished { page.state(differences) }
             var blocks = ["# \(repository.name)"] + opening(offer: offer)
             if isFinished {
                 let introduction = page.blocks.prefix(1).filter { !$0.hasPrefix("## ") }

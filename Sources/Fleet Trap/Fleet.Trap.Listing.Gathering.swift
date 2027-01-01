@@ -17,6 +17,7 @@
             var shapes = Fleet.Trap.Table<Fleet.Trap.Shape>(absent: .none)
             var enclosing: [Swift.String: Swift.Int] = [:]
             var outside: [Swift.String: Swift.String] = [:]
+            var positions: [Swift.String: Swift.Set<Swift.String>] = [:]
         }
     }
 
@@ -115,6 +116,7 @@
                     gather(members, file: file, module: module, open: open && !index.hides(node), holder: usr)
 
                 case "var_decl", "subscript_decl":
+                    if node.name == "startIndex" { positions[holder, default: []].insert(node.text("interface_type")) }
                     if node.kind == "var_decl", let usr = node.texts["usr"], let start = node.start, !node.expanded {
                         properties[usr] = .init(
                             file: .init(package: module.package, path: file),
@@ -274,6 +276,7 @@
             made.open = open && made.visible
             made.shared = Self.shared(node)
             made.holder = holder
+            made.taken = .init(node.parameters.map { $0.text("interface_type") })
             made.spelled = Fleet.Trap.Index.spelled(outer ?? node)
             made.isUnsafe = ([node] + [outer].compactMap(\.self)).contains { $0.all("attrs").contains { $0.kind == "unsafe_attr" } }
             made.demands = node.demands

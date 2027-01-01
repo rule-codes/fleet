@@ -73,11 +73,20 @@
             guard let name = try Self.function(of: result, in: counting) else { return nil }
             let filter = Halted(test: test, name: name, why: "").pattern
             let file = try Fleet.Application.Compose.path(Self.basename(counting.file))
+            func counted(_ run: Run) -> [Swift.Int] {
+                let outcome = Benchmark.Suite.Outcome.run(run.text, file: file, suite: counting.suite)
+                return outcome.counted.filter { (counting.entries[$0.key] ?? $0.key) == result.key }.map(\.value)
+            }
+            var runner = try Self.runner(of: counting, in: scratch)
             var counts: [Swift.Int] = []
             for _ in 0..<Self.processes {
-                let run = try await self.run(scratch, skipping: [], only: [filter])
-                let outcome = Benchmark.Suite.Outcome.run(run.text, file: file, suite: counting.suite)
-                counts += outcome.counted.filter { (counting.entries[$0.key] ?? $0.key) == result.key }.values
+                if let program = runner {
+                    let found = counted(try await self.run(scratch, by: [program, "--testing-library", "swift-testing"], only: [filter]))
+                    counts += found
+                    guard found.isEmpty else { continue }
+                    runner = nil
+                }
+                counts += counted(try await self.run(scratch, only: [filter]))
             }
             return counts.sorted().dropFirst(counts.count / 2).first
         }

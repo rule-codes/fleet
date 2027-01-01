@@ -32,6 +32,24 @@
             #expect(lists.open == ["precondition(ready)", "base[position]", "base[position]"])
         }
 
+        @Test func `a subscript by key is not the subscript a collection asks for, and one by position or by a range is`() throws {
+            let lists = try Self.lists(
+                """
+                public struct Map: Collection {
+                    var base: [Int]
+                    public var startIndex: Int { 0 }
+                    public var endIndex: Int { base.count }
+                    public func index(after i: Int) -> Int { i &+ 1 }
+                    public subscript(position: Int) -> Int { base[position] }
+                    public subscript(bounds: Range<Int>) -> ArraySlice<Int> { base[bounds] }
+                    public subscript(key: UInt8) -> Int { base[Int(key)] }
+                }
+                """
+            )
+            #expect(lists.stated == ["base[position]", "base[bounds]"])
+            #expect(lists.open == ["base[Int(key)]"])
+        }
+
         @Test func `a subscript of a type that is no collection states nothing`() throws {
             let lists = try Self.lists("public struct Few { var base: [Int]; public subscript(position: Int) -> Int { base[position] } }")
             #expect(lists.stated.isEmpty)

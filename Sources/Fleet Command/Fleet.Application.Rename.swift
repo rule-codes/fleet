@@ -123,7 +123,7 @@
                 for log in logs {
                     for read in members.reads(in: try Self.text(at: try Self.resolved(log))) {
                         let path: File.Path
-                        do { path = try Self.resolved(read.path) } catch { continue }
+                        do { path = try Self.resolved(read.path.string) } catch { continue }
                         reads["\(path)", default: []].append(read)
                     }
                 }

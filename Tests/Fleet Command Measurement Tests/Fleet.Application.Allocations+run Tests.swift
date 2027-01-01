@@ -13,7 +13,6 @@
     import Source
     import Source_Swift
     import Tagged
-    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -351,7 +350,7 @@
             #expect(countings.flatMap(\.results).contains { $0.call == "Gate.stop()" })
         }
 
-        @Test(.hang)
+        @Test(.timeLimit(.minutes(30)), .bug("https://github.com/rule-codes/Issues/issues/448"))
         func `what the first instantiation of a generic call allocates is not counted`() async throws {
             let root = Self.root()
             defer { Fleet.Application.Sweep.remove(root) }
@@ -379,7 +378,7 @@
 
             """
 
-        @Test(.hang)
+        @Test(.timeLimit(.minutes(30)), .bug("https://github.com/rule-codes/Issues/issues/448"))
         func `two calls that differ only by their result are both counted`() async throws {
             let root = Self.root()
             defer { Fleet.Application.Sweep.remove(root) }
@@ -403,7 +402,7 @@
             )
         }
 
-        @Test(.hang)
+        @Test(.timeLimit(.minutes(30)), .bug("https://github.com/rule-codes/Issues/issues/448"))
         func `a type generated into a Types module since the pushed head is counted, without a checkout given`() async throws {
             let root = Self.root()
             defer { Fleet.Application.Sweep.remove(root) }

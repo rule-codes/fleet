@@ -4,6 +4,8 @@
     extension Fleet.Trap {
         struct Facts {
             var ranges: [Swift.String: Interval] = [:]
+            var numbers: [Swift.String: Fraction] = [:]
+            var floors: [Swift.String: Swift.String] = [:]
             var other: [Swift.String: Swift.Set<Swift.Int128>] = [:]
             var below: [Swift.String: Swift.Set<Swift.String>] = [:]
             var atMost: [Swift.String: Swift.Set<Swift.String>] = [:]
@@ -88,6 +90,8 @@
                 !fresh && key.contains("()") || changed.contains { key == $0 || key.hasPrefix("\($0).") || key.hasPrefix("\($0)+") || key.hasPrefix("\($0)-") }
             }
             ranges = ranges.filter { !gone($0.key) }
+            numbers = numbers.filter { !gone($0.key) }
+            floors = floors.filter { !gone($0.key) && !gone($0.value) }
             other = other.filter { !gone($0.key) }
             present = present.filter { !gone($0) }
             aliases = aliases.filter { !gone($0.key) && !gone($0.value) }

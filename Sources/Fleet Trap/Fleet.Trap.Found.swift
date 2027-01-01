@@ -10,6 +10,7 @@
             var callees: [Swift.String] = []
             var passed: Swift.Bool
             var stated = false
+            var isGiven = false
             var filled = false
             var shown: Swift.Set<Swift.String>?
             var given: [Swift.Set<Swift.String>?] = []

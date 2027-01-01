@@ -1609,7 +1609,7 @@
 
         static func safe(_ source: Swift.String, _ code: Swift.String) throws -> [Fleet.Reason] {
             let listing = try Self.own(source)
-            return try Self.agreed(try #require((listing.places + listing.undecided).sorted { $0.line < $1.line }.first { $0.code == code }?.place), .safe)
+            return try Self.agreed(try #require((listing.places + listing.undecided + listing.stated).sorted { $0.line < $1.line }.first { $0.code == code }?.place), .safe)
         }
 
         static let table = """
@@ -2094,7 +2094,7 @@
             #expect(total("#include <math.h>\n\(line)", "double exp(double x);").isEmpty)
             #expect(total("#include <math.h>\n#define exp(x) other(x)\n\(line)").isEmpty)
             #expect(total("#include <math.h>\n#define EXP 1\n\(line)") == ["c:0.h@F@a_exp"])
-            #expect(total("#include <math.h>\ndouble b(double x) {\n    return exp(x);\n}\n\(line)") == ["c:0.h@F@a_exp"])
+            #expect(total("#include <math.h>\ndouble b(double x) {\n    return exp(x);\n}\n\(line)") == ["c:0.h@F@a_exp", "c:0.h@F@b"])
             #expect(total("#include <math.h>\nvoid c(double x) {\n    x = exp(x);\n    exp(x);\n}\n\(line)") == ["c:0.h@F@a_exp"])
         }
 

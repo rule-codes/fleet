@@ -24,9 +24,10 @@
         }
 
         package init(_ standard: Fleet.Standard, text: Swift.String, evidence: Fleet.Standard.Evidence) {
-            let clauses = standard.clauses(in: text)
+            let contents = standard.contents(of: text)
+            let clauses = contents.clauses
             var findings: [Fleet.Standard.Finding] = clauses.isEmpty ? [.empty(standard.document)] : []
-            let known = Swift.Set(clauses.map(\.id))
+            let known = Swift.Set(clauses.map(\.id) + contents.chapters.map { .chapter($0) })
             var stated: Swift.Set<Fleet.Standard.Clause.ID> = []
             for id in standard.shown.flatMap(\.clauses) + standard.omissions.flatMap(\.clauses) {
                 if !known.contains(id) { findings.append(.unknown(id)) }
@@ -39,20 +40,33 @@
                 findings += found
             }
             var omitted: [Fleet.Standard.Reason: [Fleet.Standard.Clause.ID]] = [:]
+            var chapters: [Swift.String: Fleet.Standard.Reason] = [:]
             for entry in standard.omissions {
                 for id in entry.clauses {
                     if let finding = Self.finding(entry, id, evidence) {
                         findings.append(finding)
                     } else if let reason = entry.known, known.contains(id) {
-                        omitted[reason, default: []].append(id)
+                        if case .chapter(let anchor) = id { chapters[anchor] = reason } else { omitted[reason, default: []].append(id) }
                     }
                 }
             }
+            var used: Swift.Set<Fleet.Standard.Clause.ID> = []
+            var open: [Fleet.Standard.Finding] = []
+            for clause in clauses where !stated.contains(clause.id) {
+                let around = clause.chapters.compactMap { path in path.last { stated.contains(.chapter($0)) } }
+                guard let first = around.first, around.count == clause.chapters.count else {
+                    open.append(.open(clause))
+                    continue
+                }
+                used.formUnion(around.map { .chapter($0) })
+                if let reason = chapters[first] { omitted[reason, default: []].append(clause.id) }
+            }
+            let idle = stated.filter { $0.isChapter && known.contains($0) && !used.contains($0) }.sorted { $0.description < $1.description }
             self.init(
                 clauses: clauses.count,
                 shown: shown.intersection(known).count,
                 omitted: omitted.mapValues(\.count),
-                findings: findings + clauses.filter { !stated.contains($0.id) }.map(Fleet.Standard.Finding.open)
+                findings: findings + idle.map(Fleet.Standard.Finding.idle) + open
             )
         }
 
@@ -61,7 +75,7 @@
             _ id: Fleet.Standard.Clause.ID,
             _ evidence: Fleet.Standard.Evidence
         ) -> Fleet.Standard.Finding? {
-            guard let reason = entry.known else { return .unreasoned(id, reason: entry.reason) }
+            guard let reason = entry.known, reason.fits(id) else { return .unreasoned(id, reason: entry.reason) }
             guard entry.isExplained else { return .unexplained(id, reason: reason) }
             return entry.issue.flatMap { evidence.closed.contains($0) ? .closed(id, issue: $0) : nil }
         }

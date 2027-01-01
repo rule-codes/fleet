@@ -47,7 +47,7 @@
         package func excusing(_ count: Swift.Int) -> Self {
             guard case .tests(let ran, let passed) = self, Fleet.Sweep.rest(of: ran, without: [passed]) <= count else { return self }
             let counted = Fleet.Sweep.rest(of: ran, without: [count])
-            return counted > 0 ? .tests(ran: counted, passed: counted) : .builds(because: "each test that ran is one its README lists as a difference")
+            return counted > 0 ? .tests(ran: counted, passed: counted) : .builds(because: "each test that ran is one census lists as a difference")
         }
 
         package static func + (first: Self, second: Self) -> Self {

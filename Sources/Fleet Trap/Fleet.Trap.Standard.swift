@@ -31,7 +31,7 @@
                 "assumingMemoryBound", "withCheckedContinuation", "withCheckedThrowingContinuation", "withUnsafeContinuation",
                 "withTaskCancellationHandler", "withThrowingTaskGroup", "withTaskGroup", "withDiscardingTaskGroup", "addTask", "cancelAll",
                 "waitForAll", "yield", "finish", "now", "<<=", ">>=", "encode", "decode", "encodeIfPresent", "decodeIfPresent", "container", "dataCorruptedError", "asUnownedSerialExecutor",
-                "isCancelled", "take", "deallocate", "duration",
+                "isCancelled", "take", "minimum", "maximum", "deallocate", "duration",
                 "cancel",
                 "checkCancellation", "_overrideLifetime", "encodeAtomicRepresentation", "decodeAtomicRepresentation",
             ]

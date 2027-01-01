@@ -12,8 +12,8 @@
                 case .elsewhere: "\(opening): in another package: \(omission.detail)"
                 case .advice: "\(opening): advice that code cannot carry out. \(omission.detail)"
                 case .later: "\(opening): not done yet, \(omission.issue.map(link) ?? omission.detail)"
-                case nil where omission.reason == Fleet.Standard.Omission.onPurpose && omission.clauses.isEmpty: "\(opening): \(omission.detail)"
-                case nil: "\(opening): \(omission.reason)"
+                case .purpose where omission.clauses.allSatisfy(\.isChapter): "\(opening): \(omission.detail)"
+                case .purpose, nil: "\(opening): \(omission.reason)"
                 }
             }
         }
@@ -23,18 +23,20 @@
             var appendices: [Swift.String] = []
             var rules: [Swift.String] = []
             var sentences: [Swift.String] = []
+            var chapters: [Swift.String] = []
             for clause in clauses {
                 switch clause {
-                case .section(let number) where number.first?.isLetter == true: appendices.append(number)
-                case .section(let number): sections.append(number)
+                case .section(let number) where number.contains(/^[A-Z](?:\.|$)/): appendices.append(number)
+                case .section(let number): sections.append(number.first?.isLetter == true ? code(number) : number)
                 case .rule(let name): rules.append(code(name))
                 case .sentence(let name): sentences.append(code(name))
+                case .chapter(let anchor): chapters.append(code(anchor))
                 }
             }
             return joined(
                 [
                     ("section", "sections", sections), ("appendix", "appendices", appendices), ("the rule", "the rules", rules),
-                    ("the sentence", "the sentences", sentences),
+                    ("the sentence", "the sentences", sentences), ("the chapter", "the chapters", chapters),
                 ]
                 .compactMap { one, more, names in names.isEmpty ? nil : "\(names.count == 1 ? one : more) \(joined(names))" }
             )

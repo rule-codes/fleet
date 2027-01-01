@@ -35,6 +35,7 @@
         ) -> Fleet.Trap.Found {
             if callees.contains(where: index.bodied.contains) { check(arguments, receiver, facts) }
             var call = Fleet.Trap.Found(kind: .call, start: start, end: end, reason: name, callees: callees, passed: passes(node))
+            call.isGiven = call.passed
             call.expanded = node.expanded
             if !caught {
                 call.given = arguments.map { whole($0, facts) }

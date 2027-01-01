@@ -15,13 +15,22 @@
             package var json: Swift.Bool
             package var run: Swift.Bool
             package var filter: Swift.String
+            package var unread: Swift.Bool
 
-            package init(build: Swift.String = ".build", all: Swift.Bool = false, json: Swift.Bool = false, run: Swift.Bool = false, filter: Swift.String = "") {
+            package init(
+                build: Swift.String = ".build",
+                all: Swift.Bool = false,
+                json: Swift.Bool = false,
+                run: Swift.Bool = false,
+                filter: Swift.String = "",
+                unread: Swift.Bool = false
+            ) {
                 self.build = build
                 self.all = all
                 self.json = json
                 self.run = run
                 self.filter = filter
+                self.unread = unread
             }
         }
     }
@@ -75,8 +84,11 @@
                     and shows each branch and address below a call of the package that depended on a secret while they ran, \
                     with the mark the secret came from. A secret that a test got from an earlier call and hands back to the \
                     package is named with that call. Beside each step stands whether the reading of the same build names it too, and after \
-                    them what only the reading names; a branch that the reading calls a trap is one here. It raises no false alarm on a \
-                    count that is public, and says nothing of code or of a side of a branch that did not run, of a division, and \
+                    them what only the reading names; a branch that the reading calls a trap is one here. The reading leaves the objects \
+                    of the tests out. On a large package it can take many minutes and gigabytes: --unread runs the tests without it, and \
+                    then no step is compared and a trap is a branch. A count that is public is \
+                    named all the same where secret bytes are added into the word that holds it, as Swift.Hasher does with its \
+                    byte count: memcheck then takes the count for secret too. The run says nothing of code or of a side of a branch that did not run, of a division, and \
                     of the time of a copy. A mark from which nothing was seen is named: another mark hides it, or it \
                     stands on a copy that the code does not use, as the span of an array in registers is; `CPU.Secret.mark(&value)` \
                     marks the value itself. A value that was never set and that no mark marked is unknown and fails, unless \
@@ -110,6 +122,11 @@
                     name: .long(.literal("filter")),
                     placeholder: "pattern",
                     help: .init(abstract: "With --run, run only the tests that match, as swift test --filter does.")
+                )
+                Command::Command.Flag(
+                    \.unread,
+                    name: .long(.literal("unread")),
+                    help: .init(abstract: "With --run, leave out the reading of the build: nothing is compared and a trap is shown as a branch.")
                 )
                 Command::Command.Flag(
                     \.json,
@@ -155,9 +172,11 @@
             of package: Swift.String,
             built: Swift.String
         ) async throws(Fleet::Fleet.Error) -> Swift.Bool {
+            let paths = run ? paths.filter { !Self.isTest($0) } : paths
             let objects = try paths.map { path throws(Fleet::Fleet.Error) in (label: path, bytes: try Fleet.Application.Allocations.bytes(at: path)) }
             let own = objects.lazy.filter { Fleet.Application.Allocations.package(of: $0.label) == built }
             let origin = Origin(folder: folder, compiler: own.compactMap { Self.compiler(in: $0.bytes) }.first)
+            if run, unread { return try await ran(package, from: origin, read: nil) }
             let verdicts: [`Object Code`.Secret.Verdict]
             do throws(`Object Code`.Error) {
                 verdicts = try `Object Code`.Secret.verdicts(reading: objects)
@@ -174,7 +193,7 @@
             }
             let names = try await Fleet.Application.Coverage.demangle(Swift.Array(Swift.Set(mangled)))
             if run {
-                return try await ran(package, from: origin, read: (owned[package] ?? []).filter { !Self.isTest($0.object) }.flatMap { Entry.entries($0, names: names) })
+                return try await ran(package, from: origin, read: (owned[package] ?? []).flatMap { Entry.entries($0, names: names) })
             }
             for name in shown {
                 for line in Self.lines(name, owned[name] ?? [], from: origin, names: names, json: json) { print(line) }

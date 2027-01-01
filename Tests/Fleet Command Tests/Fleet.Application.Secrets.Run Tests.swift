@@ -71,6 +71,28 @@
             #expect(!run.isClean)
         }
 
+        @Test func `a mark and a release whose inlined line of secret.h valgrind gives the file of their caller stand at the line of the call`() throws {
+            func request(_ shim: Swift.Int, at line: Swift.Int) -> Swift.String {
+                Self.stack([Self.kit(shim), ("/<compiler-generated>", 0, "mark"), Self.kit(line), Self.test(1)])
+            }
+            let mark = request(58, at: 60)
+            let run = try Run(Self.log(Self.error("ClientCheck", mark, origin: mark), Self.error("ClientCheck", request(52, at: 70), origin: mark)))
+            #expect(run.marks == ["Sources/Kit/Kit.swift:60"])
+            #expect(run.releases == ["Sources/Kit/Kit.swift:70"])
+            #expect(run.unseen.isEmpty)
+            #expect(try Run(Self.log(Self.error("ClientCheck", mark, origin: mark))).unseen == ["Sources/Kit/Kit.swift:60"])
+        }
+
+        @Test func `a mark in a function without lines is a mark at the line that calls it`() throws {
+            let mark = { (address: Swift.String) in
+                "<stack>\n<frame>\n<ip>\(address)</ip>\n<fn>$s3KitTm</fn>\n</frame>\n"
+                    + "<frame>\n<ip>0x9</ip>\n<fn>$s3Kit</fn>\n<dir>/work/kit/Sources/Kit</dir>\n<file>Kit.swift</file>\n<line>32</line>\n</frame>\n</stack>\n"
+            }
+            let run = try Run(Self.log(Self.error("ClientCheck", mark("0x2"), origin: mark("0x1"))))
+            #expect(run.marks == ["Sources/Kit/Kit.swift:32"])
+            #expect(run.releases.isEmpty)
+        }
+
         @Test func `a step in the test's own code is counted, and shows that the secret arrived`() throws {
             let run = try Run(Self.log(Self.marked, Self.error("UninitCondition", Self.stack([Self.test(2), Self.kit(4)]), origin: Self.marking)))
             #expect(run.elsewhere == 1)
@@ -174,6 +196,14 @@
             #expect(lines.last?.contains(#""only":"reading""#) == true)
         }
 
+        @Test func `a run without the reading compares no step with it and says so in JSON`() throws {
+            let run = try Run(Self.log(Self.marked, Self.error("UninitCondition", Self.stack([Self.kit(20), Self.test(1)]), origin: Self.marking)))
+            let lines = Fleet.Application.Secrets.lines("kit", run, from: Self.origin, unrun: nil, names: [:], json: false)
+            #expect(lines.contains("    branch Sources/Kit/Kit.swift:20 in $s3Kit; marked at Sources/Kit/Kit.swift:10"))
+            let json = Fleet.Application.Secrets.lines("kit", run, from: Self.origin, unrun: nil, names: [:], json: true)
+            #expect(json.first?.contains(#""compared":false"#) == true)
+        }
+
         @Test func `the steps only the reading names are listed in order, and in JSON with the marks of which nothing was seen`() throws {
             let run = try Run(Self.log(Self.marked))
             let unrun = run.unrun([Self.entry(.branch, 30), Self.entry(.address, 40)])
@@ -196,9 +226,10 @@
             #expect(!Fleet.Application.Secrets.isTest(".build/out/Intermediates.noindex/kit.build/Release-linux-x86_64/Kit.build/Objects-normal/x86_64/a.o"))
         }
 
-        @Test func `secrets takes --run and --filter`() throws {
-            let command = try Command.parse(Fleet.Application.Secrets.self, from: ["--run", "--filter", "Kit"], initial: .init())
+        @Test func `secrets takes --run, --unread and --filter`() throws {
+            let command = try Command.parse(Fleet.Application.Secrets.self, from: ["--run", "--unread", "--filter", "Kit"], initial: .init())
             #expect(command.run)
+            #expect(command.unread)
             #expect(command.filter == "Kit")
         }
     }

@@ -145,8 +145,8 @@
                     runs nothing else, and judged by the middle of \(Self.processes) such counts, so what other calls left in the \
                     process does not count. A call the original lacks, or one that cannot be counted there on the same \
                     values, is held as above and named. A call's line then ends with what the original gave, and \
-                    its expected number is the original's count. A call the README lists under what differs as \
-                    "- allocates `Module.name`: <held> against <original>: <cause>" holds at <held> allocations and is over \
+                    its expected number is the original's count. A call the inventory lists as an accepted difference, \
+                    "allocates `Module.name`: <held> against <original>: <cause>" holds at <held> allocations and is over \
                     above it; the check is red when such an item names no counted call, or its call makes no more than the \
                     original.
 
@@ -658,7 +658,7 @@
                     for index in countings.indices where countings[index].take(unlinked: build.err + "\n" + build.out) { removed = true }
                     if removed { continue }
                     for index in countings.indices where countings[index].live {
-                        let name = Self.basename(countings[index].file)
+                        let name = try Fleet.Application.Compose.path(Self.basename(countings[index].file))
                         let outcome = Benchmark.Suite.Outcome.build(build.out + build.err, file: name, suite: countings[index].suite)
                         let isUnnamed = countings[index].take(unnamed: build.out + "\n" + build.err)
                         let isAmbiguous = countings[index].take(ambiguous: isUnnamed ? [] : outcome.ambiguous)
@@ -710,7 +710,7 @@
                 for index in countings.indices where countings[index].live {
                     let outcome = Benchmark.Suite.Outcome.run(
                         run.text,
-                        file: Self.basename(countings[index].file),
+                        file: try Fleet.Application.Compose.path(Self.basename(countings[index].file)),
                         suite: countings[index].suite
                     )
                     countings[index].take(counted: outcome.counted, expected: outcome.expected)
@@ -775,7 +775,7 @@
                 for index in countings.indices where countings[index].live {
                     let outcome = Benchmark.Suite.Outcome.run(
                         run.text,
-                        file: Self.basename(countings[index].file),
+                        file: try Fleet.Application.Compose.path(Self.basename(countings[index].file)),
                         suite: countings[index].suite
                     )
                     countings[index].lower(outcome)

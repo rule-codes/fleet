@@ -331,6 +331,7 @@
             func refused(_ why: Swift.String) -> (failed: Swift.Bool, detail: Swift.String) {
                 (false, "\(why): \(state) \(detail)")
             }
+            var stated: Swift.Bool { detail.lowercased().contains(Self.reason) || logs.lowercased().contains(Self.reason) }
             switch check {
             case "lint":
                 let found = (result["rules"].array ?? []).contains {
@@ -347,7 +348,7 @@
 
             case "interface":
                 guard state != "green", !state.isEmpty else { return refused("its interface was read") }
-                guard detail.contains(Self.reason) || logs.contains(Self.reason) else { return refused("it is refused for another reason") }
+                guard stated else { return refused("it is refused for another reason") }
 
             default:
                 guard state == "red" else { return refused("it is not red") }
@@ -383,7 +384,7 @@
                     guard detail.contains(" 1 shown") else { return refused("the part that a test shows is not shown") }
 
                 default:
-                    guard detail.contains(Self.reason) || logs.contains(Self.reason) else { return refused("it is red for another reason") }
+                    guard stated else { return refused("it is red for another reason") }
                 }
             }
             return (true, "it fails for its stated reason: \(detail)")

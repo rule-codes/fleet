@@ -1202,5 +1202,50 @@
             #expect(!reading.awaits([argument], ["nanoseconds"], .init()))
             #expect(!reading.awaits([], [], .init()))
         }
+
+        @Test func `an index below the smaller of a number and the count is no place, and below the larger it is`() throws {
+            let places = try Main.places(
+                """
+                public func low(_ a: [Int], _ n: UInt) -> Int { let n = min(Int(clamping: n), a.count); var s = 0; for i in 0..<n { s &+= a[i] }; return s }
+                public func part(_ a: [Int], _ n: UInt) -> ArraySlice<Int> { a[..<min(Int(clamping: n), a.count)] }
+                public func span(_ a: [Int], _ n: UInt) -> ArraySlice<Int> { a[0..<min(Int(clamping: n), a.count)] }
+                public func high(_ a: [Int], _ n: UInt) -> Int { let n = max(Int(clamping: n), a.count); var s = 0; for i in 0..<n { s &+= a[i] }; return s }
+                public func more(_ a: [Int], _ n: UInt) -> ArraySlice<Int> { a[..<max(Int(clamping: n), a.count)] }
+                public func other(_ a: [Int], _ b: [Int], _ n: UInt) -> ArraySlice<Int> { a[..<min(Int(clamping: n), b.count)] }
+                """
+            )
+            #expect(places == ["index a[i]", "index a[..<max(Int(clamping: n), a.count)]", "index a[..<min(Int(clamping: n), b.count)]"])
+        }
+
+        @Test func `a count that rises at most once in a pass stays within what the loop walks, and one that rises twice does not`() throws {
+            let places = try Main.places(
+                """
+                public func kept(_ a: inout [Int]) -> ArraySlice<Int> {
+                    var kept = 0
+                    for i in 0..<a.count where a[i] > 0 { a[kept] = a[i]; kept += 1 }
+                    return a[..<kept]
+                }
+                public func twice(_ a: inout [Int]) { var kept = 0; for i in 0..<a.count { a[kept] = i; kept += 1; if i > 3 { kept += 1 } } }
+                public func started(_ a: inout [Int]) { var kept = 1; for i in 0..<a.count { a[kept] = i; kept += 1 } }
+                public func nested(_ a: inout [Int]) { var kept = 0; for i in 0..<a.count { a[kept] = i; for _ in 0..<2 { kept += 1 } } }
+                public func after(_ a: inout [Int]) { var kept = 0; for i in 0..<a.count { kept += 1; a[kept] = i } }
+                public func called(_ a: inout [Int]) { var kept = 0; func more() { kept += 1 }; for i in 0..<a.count { a[kept] = i; more(); kept += 1 } }
+                """
+            )
+            #expect(places == ["index a[kept]", "index a[kept]", "index a[kept]", "index a[kept]", "arithmetic kept += 1", "index a[kept]"])
+        }
+
+        @Test func `a power of two of a constant is a count, and one of a place that may pass the width is not`() throws {
+            let places = try Main.places(
+                """
+                enum Table { static var bits: Int { 10 } }
+                public func table() -> [Int] { [Int](repeating: 0, count: 1 << Table.bits) }
+                public func small(_ n: UInt8) -> [Int] { [Int](repeating: 0, count: 1 << Int(n & 31)) }
+                public func wide(_ n: UInt8) -> [Int] { [Int](repeating: 0, count: 1 << Int(n & 63)) }
+                public func below(_ n: Int8) -> [Int] { [Int](repeating: 0, count: -1 << Int(n & 3)) }
+                """
+            )
+            #expect(places == ["precondition [Int](repeating: 0, count: 1 << Int(n & 63))", "precondition [Int](repeating: 0, count: -1 << Int(n & 3))"])
+        }
     }
 #endif

@@ -6,6 +6,7 @@
             case section(Swift.String)
             case rule(Swift.String)
             case sentence(Swift.String)
+            case chapter(Swift.String)
         }
     }
 
@@ -17,6 +18,7 @@
             case "section": self = .section(words[1])
             case "rule": self = .rule(words[1])
             case "sentence": self = .sentence(words[1])
+            case "chapter": self = .chapter(words[1])
             default: return nil
             }
         }
@@ -26,7 +28,12 @@
             case .section(let number): "section \(number)"
             case .rule(let name): "rule \(name)"
             case .sentence(let name): "sentence \(name)"
+            case .chapter(let anchor): "chapter \(anchor)"
             }
+        }
+
+        package var isChapter: Swift.Bool {
+            if case .chapter = self { true } else { false }
         }
     }
 #endif

@@ -147,7 +147,6 @@
                     (target: library.target, directory: "\(root)/\(library.path)")
                 }
                 var read = export.functions(root: root, libraries: directories)
-                lines = export.lines(root: root, libraries: directories, uncounted: uncounted, judging: { !Fleet::Fleet.Coverage.isGenerated($0) && !vendored($0) })
                 let names = try await Self.demangle(read.map(\.mangled))
                 let signatures = Test::Test.Coverage.Demangling.exceptions(try await Self.demangled(read.map(\.mangled), ["--expand"]))
                 for index in read.indices {
@@ -155,7 +154,15 @@
                     read[index].name = names[function.mangled] ?? function.mangled
                     read[index].exception =
                         unrecordable[function.file.description]?.exception(of: read[index]) ?? signatures[function.mangled]
+                        ?? Test::Test.Coverage.Exception(header: function)
                 }
+                lines = export.lines(
+                    root: root,
+                    libraries: directories,
+                    excepting: Swift.Set(read.filter { $0.exception == .headerStatic }.map(\.mangled)),
+                    uncounted: uncounted,
+                    judging: { !Fleet::Fleet.Coverage.isGenerated($0) && !vendored($0) }
+                )
                 functions = read
             }
             let broken = functions == nil && failed != 0 ? Fleet::Fleet.Coverage.State.broken(output, root: root) : []

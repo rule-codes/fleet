@@ -77,6 +77,11 @@
                     Every other place has the verdict, the reason and the digest of a whole run. A target that no other \
                     target uses has no marked place.
 
+                    A place needs no written reason, and is counted as stated, where the declaration carries the \
+                    condition by itself: a call, an index or a precondition on an unchanged parameter, in a function or \
+                    subscript that is @unsafe or that answers a requirement of the standard library whose documentation \
+                    states the condition, such as index(after:) of a Collection. Its callers stay places.
+
                     A package is done when two lists are empty: finding and undecided. Two kinds \
                     of place are done, and the last line counts them: stated, a place whose reason counts with the claim \
                     precondition, so the declaration states what it needs and its callers carry the precondition; and \

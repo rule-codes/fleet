@@ -267,7 +267,7 @@
                 private static func stage(
                     upstream: [Swift.String] = ["Kept", "Lost"],
                     fork: [Swift.String] = ["Kept"],
-                    readme: Swift.String = "",
+                    missing: [Swift.String] = [],
                     traits: Swift.Bool = false,
                     files: [Swift.String: Swift.String] = [:]
                 ) async throws -> Fleet.Application.Stage {
@@ -282,7 +282,6 @@
                         try stage.write("module C {}\n", to: "\(side)/Sources/C/include/module.modulemap")
                     }
                     for (file, text) in files { try stage.write(text, to: "upstream/\(file)") }
-                    try stage.write(readme, to: "fork/README.md")
                     for side in ["upstream", "fork"] {
                         let made = try await Fleet.Application.Sweep.Lint.run(["sh", "-c", Self.repository, "sh", "\(stage.root)/\(side)"])
                         #expect(made.code == 0, "\(made.err)")
@@ -290,8 +289,9 @@
                     try stage.write(Self.graph(upstream.map { Self.symbol($0) }), to: "answers/upstream.json")
                     try stage.write(Self.graph(fork.map { Self.symbol($0) }), to: "answers/package.json")
                     try stage.write(#"{"traits": [{"name": "default", "enabledTraits": []}, {"name": "New", "enabledTraits": []}], "targets": []}"#, to: "answers/dump")
+                    let excludes = missing.map { #"{"what": ["\#($0)"], "reason": "on purpose", "detail": "nothing uses it", "kind": "missing"}"# }.joined(separator: ", ")
                     try stage.write(
-                        #"{"placement": [{"repository": "rule-forks/a-m", "class": "fork", "upstream": "\#(stage.root)/upstream", "matches": "1.0.0"}]}"#,
+                        #"{"placement": [{"repository": "rule-forks/a-m", "class": "fork", "upstream": "\#(stage.root)/upstream", "matches": "1.0.0", "excludes": [\#(excludes)]}]}"#,
                         to: "inventory.json"
                     )
                     return stage
@@ -353,17 +353,17 @@
                 }
 
                 @Test(.hang)
-                func `what the fork lacks is a gap that fails, until its README lists it`() async throws {
+                func `what the fork lacks is a gap that fails, until the inventory lists it`() async throws {
                     let stage = try await Self.stage()
                     let ended = try await Self.run(stage, exit: 1)
                     #expect(ended.out.contains(" 1.0.0: 2 upstream symbols, 1 missing, 0 different, 0 relationships missing, 0 added, 0 SPI\n"))
-                    #expect(ended.out.contains("rule-forks/a-m: 1 gaps not listed in the README, 0 listed without a gap, 0 not read, 0 README differences not checked\n"))
+                    #expect(ended.out.contains("rule-forks/a-m: 1 gaps not listed, 0 listed without a gap, 0 not read\n"))
                     #expect(ended.out.hasSuffix("rule codes fork surface: the gaps are in \(stage.root)/work/rule-forks-a-m/surface.jsonl\n"))
                     let gaps = try Fleet.Application.Sweep.lines("\(stage.root)/work/rule-forks-a-m/surface.jsonl")
                     #expect(gaps.map { Swift.String($0["symbol"]) } == ["Lost"])
                     #expect(try !stage.exists("answers/out/upstream"))
 
-                    let listed = try await Self.stage(readme: "## What differs from a/m\n\n- missing `Lost`: nothing uses it\n")
+                    let listed = try await Self.stage(missing: ["Lost"])
                     let passed = try await Self.run(listed, "--output", "\(listed.root)/gaps.jsonl", "--tag", "1.1.0", exit: 0)
                     #expect(passed.out.contains("upstream 1.1.0: 2 upstream symbols, 1 missing, "))
                     #expect(passed.out.hasSuffix("the gaps are in \(listed.root)/gaps.jsonl\n"))
@@ -371,10 +371,10 @@
                 }
 
                 @Test(.hang)
-                func `an item of the README without a gap fails, and what only the fork has does not`() async throws {
-                    let stale = try await Self.stage(fork: ["Kept", "Lost"], readme: "## What differs from a/m\n\n- missing `Lost`: nothing uses it\n")
+                func `an accepted difference without a gap fails, and what only the fork has does not`() async throws {
+                    let stale = try await Self.stage(fork: ["Kept", "Lost"], missing: ["Lost"])
                     let ended = try await Self.run(stale, exit: 1)
-                    #expect(ended.out.contains("rule-forks/a-m: 0 gaps not listed in the README, 1 listed without a gap, "))
+                    #expect(ended.out.contains("rule-forks/a-m: 0 gaps not listed, 1 listed without a gap, "))
                     let added = try await Self.stage(fork: ["Kept", "Lost", "More"])
                     let passed = try await Self.run(added, exit: 0)
                     #expect(passed.out.contains(" 0 missing, 0 different, 0 relationships missing, 1 added, 0 SPI\n"))

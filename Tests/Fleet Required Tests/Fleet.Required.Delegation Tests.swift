@@ -58,6 +58,35 @@
             #expect(Self.delegation(body, parameters) != .forwarding)
         }
 
+        static let nesting = [
+            "static func month(name: Name?, value: Value?, list: List?) -> Self {\n.init(name: name, type: .month(.init(value: value, list: list)))\n}",
+            "static func month(name: Name?, value: Value?) -> Element {\nreturn Element(name: name, type: Self.Month(value: value))\n}",
+            "init(width: Int, height: Int) {\nself.init(size: .init(width: width, height: height))\n}",
+            "init(value: Value, name: Name) throws {\ntry self.init(name: name, type: .month(.init(value: value)))\n}",
+            "init(value: Value) {\nself = .month(.init(value: value))\n}",
+        ]
+
+        @Test(arguments: nesting)
+        func `parameters handed on inside nested initializers forward`(declaration: Swift.String) {
+            #expect(Fleet.Required.facts(in: "extension Element { \(declaration) }").first?.delegation == .forwarding)
+        }
+
+        @Test(arguments: [
+            "static func a(value: Value) -> Self {\n.init(type: .month(.init(value: value.lowercased())))\n}",
+            "static func a(value: Value, list: List) -> Self {\n.init(type: .month(.init(value: value)))\n}",
+            "static func a(value: Value) -> Self {\n.init(type: .month(.init(value: value, list: nil)))\n}",
+            "static func a(value: Int) -> Self {\n.init(type: .month(.init(Double(value))))\n}",
+            "static func a(value: Int) -> Self {\n.init(type: .month(.init(value)))\n}",
+            "static func a(width: Int, height: Int) -> Self {\n.init(size: .init(width: height, height: width))\n}",
+            "static func a(_ width: Int, _ height: Int) -> Self {\n.init(width, height, size: .init(width: width))\n}",
+            "static func a(value: Value) -> Other {\n.init(type: .month(.init(value: value)))\n}",
+            "static func a(value: Value) -> Self {\n.init(type: .month(Month(value: value)))\n}",
+            "init(value: Value) {\nself.type = .month(.init(value: value))\n}",
+        ])
+        func `nested initializers that change, drop, choose or could swap a value do not forward`(declaration: Swift.String) {
+            #expect(Fleet.Required.facts(in: "extension Element { \(declaration) }").first?.delegation != .forwarding)
+        }
+
         @Test(arguments: ["self.where { $0.owner.eq(member.owner) }", "self.where { $0.owner == member }", "filter { $0.owner.id == member.id }"])
         func `a one-line query filter on its one parameter filters`(body: Swift.String) {
             #expect(Self.delegation(body, "_ member: Member") == .filtering)

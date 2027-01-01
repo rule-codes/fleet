@@ -1107,7 +1107,7 @@
         @Test
         func `a package that states what it leaves out of its document has the section written from that`() {
             let standard = Fleet.Standard(
-                document: "RFC 1",
+                document: .rfc("1"),
                 omissions: [
                     .init(clauses: [.section("1"), .section("1.2"), .section("A"), .rule("row")], reason: "advice", detail: "It asks nothing."),
                     .init(clauses: [.section("3")], reason: "another package", detail: "owner/media"),
@@ -1137,7 +1137,7 @@
             #expect(readme.hasSuffix("\n\n" + written + "\n\n" + Self.notice + "\n"))
             #expect(Self.render(standard, existing: readme) == readme)
             #expect(Fleet.Readme.handwritten(in: readme).isEmpty)
-            #expect(!Self.render(.init(document: "RFC 1"), existing: readme).contains("Left out"))
+            #expect(!Self.render(.init(document: .rfc("1")), existing: readme).contains("Left out"))
             #expect(Self.render(nil, existing: readme) == readme)
         }
 

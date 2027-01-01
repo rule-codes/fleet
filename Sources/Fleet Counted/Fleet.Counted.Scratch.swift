@@ -31,7 +31,7 @@
                 }
             return Benchmark.Suite.Package.manifest(
                 name: "\(package)-allocations",
-                libraries: libraries.map { .init(product: "\($0.product)", target: $0.target, settings: $0.settings) },
+                libraries: libraries.map { .init(product: $0.product, target: $0.target, settings: $0.settings) },
                 counted: counted,
                 benchmark: .init(location: address(of: "benchmark")),
                 kernel: .init(location: address(of: "kernel")),

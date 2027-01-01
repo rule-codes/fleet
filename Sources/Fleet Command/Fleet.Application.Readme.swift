@@ -272,7 +272,7 @@
                     declarations.append(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)))
                 }
             }
-            let standard = Fleet::Fleet.Readme.omitting(excludes: row?.excludes ?? [], of: slug.name)
+            let standard = Fleet::Fleet.Readme.omitting(excludes: row?.excludes ?? [], of: slug)
             let noticed = File(try Fleet.Application.Compose.path(Fleet::Fleet.Readme.notices)).stat.isFile
             var recovered: [Swift.String] = []
             for kept in Fleet::Fleet.Readme.lacking(in: existing, standard: standard, noticed: noticed) {

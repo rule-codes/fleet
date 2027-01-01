@@ -49,6 +49,20 @@
             {
                 return result
             }
+            if let choice = Self.choice(bare), let left = interval(choice.first, facts), let right = interval(choice.last, facts) {
+                return choice.name == "min"
+                    ? .init(Swift.min(left.low, right.low), Swift.min(left.high, right.high)) : .init(Swift.max(left.low, right.low), Swift.max(left.high, right.high))
+            }
+            if sign == "&", arguments.count == 2,
+                let mask = [interval(arguments[0], facts), interval(arguments[1], facts)].compactMap({ $0.flatMap { $0.low >= 0 ? $0.high : nil } }).min()
+            {
+                return .init(0, Swift.min(mask, whole.high))
+            }
+            if sign == "<<", arguments.count == 2, let left = interval(arguments[0], facts), let places = interval(arguments[1], facts), left.low >= 0, places.low >= 0,
+                places.high < 127, let result = left.applying("*", .init(1 << places.low, 1 << places.high)), result.within(whole)
+            {
+                return result
+            }
             if Fleet.Trap.Standard.arithmetic.contains(sign), arguments.count == 2, let left = interval(arguments[0], facts),
                 let right = interval(arguments[1], facts), let result = left.applying(sign, right), result.within(whole)
             {
@@ -62,6 +76,7 @@
             if bare.kind == "autoclosure_expr", let body = bare["single_expr_body"] {
                 return learn(body, truth, &facts)
             }
+            weigh(bare, truth, &facts)
             for relation in told(bare, truth, facts) { facts.take(relation) }
             if !truth, bare.kind == "member_ref_expr", let member = bare.reference, member.name == "isFull", Fleet.Trap.Standard.declares(member.usr),
                 let span = bare["base"].flatMap({ key($0, facts) })
@@ -103,6 +118,7 @@
             let negated = ["<": ">=", ">=": "<", ">": "<=", "<=": ">", "==": "!=", "!=": "=="]
             guard var relation = negated[sign] else { return }
             if truth { relation = sign }
+            if !truth, isFraction(arguments[0].type), arguments.contains(where: { fraction($0, facts)?.isBlank ?? true }) { return }
             var left = arguments[0]
             var right = arguments[1]
             if Self.bare(right).kind == "nil_literal_expr" || Self.bare(left).kind == "nil_literal_expr" {

@@ -31,6 +31,8 @@
             var broken: Swift.Set<Swift.String> = []
             var capped: [Index.Cap] = []
             var referred: Swift.Set<Swift.String> = []
+            var summed: [(name: Swift.String, number: Fleet.Trap.Fraction)] = []
+            var captured: Swift.Set<Swift.String> = []
             var assigned: [(name: Swift.String, atMost: Swift.Set<Swift.String>, atLeast: Swift.Set<Swift.String>)] = []
 
             init(index: Index, parameters: Swift.Set<Swift.String> = []) {
@@ -56,6 +58,7 @@
                 for cap in index.caps where cap.owner == owner { facts.take(cap.relation) }
             }
             deferred = Self.deferred(body).reduce(into: []) { $0.formUnion(changed($1)) }
+            captured = Self.nested(body).reduce(into: []) { $0.formUnion(changed($1)) }
             prepare(body, usr: usr, &facts)
             _ = value(body, &facts)
             if !leaves(body) { check(facts) }
@@ -65,9 +68,13 @@
             node.kind == "defer_stmt" ? [node] : node.children.flatMap(deferred)
         }
 
+        private static func nested(_ node: Fleet.Trap.Node) -> [Fleet.Trap.Node] {
+            ["closure_expr", "func_decl", "defer_stmt"].contains(node.kind) ? [node] : node.children.flatMap(nested)
+        }
+
         func passes(_ node: Fleet.Trap.Node) -> Swift.Bool {
             let bare = Self.bare(node)
-            if bare.kind == "declref_expr", let name = bare.reference?.name, parameters.contains(name), !changing.contains(name) {
+            if bare.kind == "declref_expr", let named = bare.reference, named.usr.isEmpty, parameters.contains(named.name), !changing.contains(named.name) {
                 return true
             }
             if bare.kind == "closure_expr" { return false }
@@ -83,7 +90,8 @@
             needs: Swift.Set<Fleet.Trap.Relation>? = nil
         ) {
             guard let start = node.start, let end = node.end else { return }
-            var place = Fleet.Trap.Found(kind: kind, start: start, end: end, reason: reason, passed: stated || passes(node), stated: stated)
+            let isGiven = passes(node)
+            var place = Fleet.Trap.Found(kind: kind, start: start, end: end, reason: reason, passed: stated || isGiven, stated: stated, isGiven: isGiven)
             place.shown = caught ? nil : shown
             place.needs = needs
             place.expanded = node.expanded
@@ -148,6 +156,9 @@
 
             case "type_value_expr":
                 return plain ? nil : node.texts["param_type"].map { "#\(Fleet.Trap.Handed.unmarked($0)).count" }
+
+            case "tuple_element_expr":
+                return node["base"].flatMap { key($0, facts, plain: plain) }.flatMap { base in node.texts["field #"].map { facts.resolved("\(base).\($0)") } }
 
             case "integer_literal_expr":
                 return Self.literal(node).map { "\($0.low)" }
@@ -220,7 +231,31 @@
                 return ([], ["\(collection).endIndex"])
             }
             if let (_, inner) = preceding(bare, facts) { return (facts.above(inner), []) }
-            return ([], [])
+            return lesser(bare, facts) ?? ([], [])
+        }
+
+        private func lesser(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> (below: Swift.Set<Swift.String>, atMost: Swift.Set<Swift.String>)? {
+            guard let choice = Self.choice(node), choice.name == "min", Fleet.Trap.Interval.of(type: node.type) != nil else { return nil }
+            return [choice.first, choice.last].reduce(into: ([], [])) { whole, part in
+                let one = bounds(of: part, facts)
+                whole.below.formUnion(one.below)
+                whole.atMost.formUnion(one.atMost)
+                if let key = key(part, facts), Swift.Int128(key) == nil { whole.atMost.insert(key) }
+            }
+        }
+
+        func greater(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Set<Swift.String> {
+            let bare = Self.bare(node)
+            guard let choice = Self.choice(bare), choice.name == "max", Fleet.Trap.Interval.of(type: bare.type) != nil else { return [] }
+            return .init([choice.first, choice.last].compactMap { key($0, facts) }.filter { Swift.Int128($0) == nil })
+        }
+
+        static func choice(_ node: Fleet.Trap.Node) -> (name: Swift.String, first: Fleet.Trap.Node, last: Fleet.Trap.Node)? {
+            let arguments = arguments(node)
+            guard let callee = callee(node)?.reference, callee.usr.hasPrefix("s:s3miny") || callee.usr.hasPrefix("s:s3maxy"), arguments.count == 2,
+                let first = arguments.first, let last = arguments.last
+            else { return nil }
+            return (callee.name, first, last)
         }
 
         func preceding(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> (start: Swift.String, position: Swift.String)? {

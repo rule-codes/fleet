@@ -51,14 +51,23 @@
                     sentence, its section and the first eight digits of the SHA-256 of its words, such as \
                     sentence 4.2-1a2b3c4d; --list gives the names.
 
-                    The document is the RFC the repository is named after. Its clauses are read from its text at \
+                    The document is the one the repository is named after. Of an RFC the clauses are read from its text at \
                     rfc-editor.org: every numbered section and appendix with text of its own, and every rule of its grammar. \
                     References, thanks and addresses are not counted.
+
+                    Of the HTML standard, whose numbers change, they are read from its source at github.com/whatwg/html. A \
+                    section is named by its anchor in the published standard, as section parsing-an-event-stream, and a rule by its \
+                    name in an ABNF block. What the package leaves out of it can also be stated by the chapter: chapter and the \
+                    anchor of any heading stands for each clause under that heading that no test and no other statement \
+                    names, and the innermost chapter stated counts. A chapter may also be left out with the reason on purpose. A chapter in \
+                    which nothing is left out is a finding.
+
+                    The text of any other document, such as a standard that is sold, cannot be read: that is said, and nothing is judged.
 
                     It builds the tests with coverage and runs the tests of each clause alone. A clause is shown when each of \
                     its tests passed and they ran public code of the package. It cannot say that a test checks what the clause asks: that is read by a person. \
                     Without --json it prints each finding and the totals; with it, one JSON object per finding and one with \
-                    the totals. The exit status is 0 when every clause is shown or left out, or the package does not ask; 1 \
+                    the totals. The exit status is 0 when every clause is shown or left out, the package does not ask, or its document cannot be read; 1 \
                     when there is a finding, and 2 when it could not run. The tests are run on Linux.
                     """
             )
@@ -70,7 +79,7 @@
                     \.text,
                     name: .long(.literal("text")),
                     placeholder: "file",
-                    help: .init(abstract: "The text of the RFC (default: the one at rfc-editor.org).")
+                    help: .init(abstract: "The text of the document (default: the one where it is published).")
                 )
                 Command::Command.Option(
                     \.repository,
@@ -121,27 +130,35 @@
                 return 0
             }
             let row = try await row()
-            guard let document = Fleet::Fleet.Standard.document(of: row.repository) else {
-                throw .configuration("the tests name clauses, and \(row.repository) is named after no RFC, whose text would give them")
+            let document = Fleet::Fleet.Standard.Document(of: row.repository)
+            guard let place = document.place else {
+                print(Self.unread(document, json: json))
+                return 0
             }
             let trial = try await Trial.built(in: build)
             let standard = Fleet::Fleet.Standard(document: document, tests: trial.tagged, excludes: row.excludes)
-            let verdict = Fleet::Fleet.Standard.Verdict(standard, text: try await text(of: standard), evidence: try await trial.evidence(for: standard))
+            let verdict = Fleet::Fleet.Standard.Verdict(standard, text: try await text(at: place), evidence: try await trial.evidence(for: standard))
             for line in Self.lines(verdict, document: standard.document, json: json) { print(line) }
             return verdict.isGreen ? 0 : 1
         }
 
         private func listed() async throws(Fleet::Fleet.Error) -> Swift.Int32 {
-            let repository = try await row().repository
-            guard let document = Fleet::Fleet.Standard.document(of: repository) else {
-                throw .configuration("\(repository.name) is named after no RFC, whose text would give the clauses")
+            let document = Fleet::Fleet.Standard.Document(of: try await row().repository)
+            guard let place = document.place else {
+                print(Self.unread(document, json: json))
+                return 0
             }
-            let text = Fleet::Fleet.Standard.Text(try await text(of: .init(document: document)))
-            for line in Self.lines(text.clauses + text.sentences, document: document, json: json) { print(line) }
+            for line in Self.lines(document.contents(try await text(at: place), sentences: true).clauses, document: document, json: json) { print(line) }
             return 0
         }
 
-        package static func lines(_ clauses: [Fleet::Fleet.Standard.Clause], document: Swift.String, json: Swift.Bool) -> [Swift.String] {
+        package static func unread(_ document: Fleet::Fleet.Standard.Document, json: Swift.Bool) -> Swift.String {
+            json
+                ? JSON.object([("document", .string(document.description)), ("state", .string("not judged"))]).serialize()
+                : "not judged: the text of the document of \(document) cannot be read"
+        }
+
+        package static func lines(_ clauses: [Fleet::Fleet.Standard.Clause], document: Fleet::Fleet.Standard.Document, json: Swift.Bool) -> [Swift.String] {
             var sections = Cardinal.zero
             var rules = Cardinal.zero
             var sentences = Cardinal.zero
@@ -150,6 +167,7 @@
                 case .section: sections = sections.add.saturating(.one)
                 case .rule: rules = rules.add.saturating(.one)
                 case .sentence: sentences = sentences.add.saturating(.one)
+                case .chapter: break
                 }
             }
             guard json else {
@@ -157,7 +175,7 @@
             }
             return clauses.map { JSON.object([("clause", .string($0.id.description)), ("says", .string($0.title))]).serialize() } + [
                 JSON.object([
-                    ("document", .string(document)), ("sections", .number(Swift.Int(clamping: sections.underlying))),
+                    ("document", .string(document.description)), ("sections", .number(Swift.Int(clamping: sections.underlying))),
                     ("rules", .number(Swift.Int(clamping: rules.underlying))), ("sentences", .number(Swift.Int(clamping: sentences.underlying))),
                 ]).serialize()
             ]
@@ -189,14 +207,14 @@
             return row
         }
 
-        private func text(of standard: Fleet::Fleet.Standard) async throws(Fleet::Fleet.Error) -> Swift.String {
+        private func text(at place: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.String {
             if !text.isEmpty { return try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(text)) }
-            let read = try await Fleet.Application.Sweep.Lint.run(["curl", "--silent", "--show-error", "--fail", "--location", "--max-time", "60", standard.place])
-            guard read.code == 0 else { throw .process("cannot read \(standard.place): \(read.err)") }
+            let read = try await Fleet.Application.Sweep.Lint.run(["curl", "--silent", "--show-error", "--fail", "--location", "--max-time", "60", place])
+            guard read.code == 0 else { throw .process("cannot read \(place): \(read.err)") }
             return read.out
         }
 
-        package static func lines(_ verdict: Fleet::Fleet.Standard.Verdict, document: Swift.String, json: Swift.Bool) -> [Swift.String] {
+        package static func lines(_ verdict: Fleet::Fleet.Standard.Verdict, document: Fleet::Fleet.Standard.Document, json: Swift.Bool) -> [Swift.String] {
             let state = verdict.isGreen ? "green" : "red"
             guard json else {
                 let total =
@@ -206,7 +224,7 @@
             }
             return verdict.findings.map { JSON.object([("finding", .string($0.description))]).serialize() } + [
                 JSON.object([
-                    ("document", .string(document)), ("state", .string(state)), ("clauses", .number(verdict.clauses)), ("shown", .number(verdict.shown)),
+                    ("document", .string(document.description)), ("state", .string(state)), ("clauses", .number(verdict.clauses)), ("shown", .number(verdict.shown)),
                     ("left out", .number(verdict.leftOut)), ("not done yet", .number(verdict.later)), ("findings", .number(verdict.findings.count)),
                 ]).serialize()
             ]

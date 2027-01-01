@@ -18,7 +18,7 @@
 
     @testable import Fleet_Command
 
-    @Suite(.serialized, Fleet.Application.Allocations.Built(at: "/tmp/rule-allocations-built-\(Swift.UInt.random(in: 0...Swift.UInt.max))"))
+    @Suite(.serialized, Fleet.Application.Allocations.Built(at: "/tmp/rule-allocations-built-\(Swift.UInt.random(in: 0...Swift.UInt.max))"), .bug("https://github.com/rule-codes/Issues/issues/448"))
     struct `Fleet.Application.Allocations+run Tests` {
         static let manifest = """
             // swift-tools-version: 6.4
@@ -320,7 +320,7 @@
 
             """
 
-        @Test(.timeLimit(.minutes(30)), .bug("https://github.com/rule-codes/Issues/issues/448"))
+        @Test(.hang)
         func `two calls that differ only by their result are both counted`() async throws {
             let root = Self.root()
             defer { Fleet.Application.Sweep.remove(root) }
@@ -344,7 +344,7 @@
             )
         }
 
-        @Test(.timeLimit(.minutes(30)), .bug("https://github.com/rule-codes/Issues/issues/448"))
+        @Test(.hang)
         func `a type generated into a Types module since the pushed head is counted, without a checkout given`() async throws {
             let root = Self.root()
             defer { Fleet.Application.Sweep.remove(root) }

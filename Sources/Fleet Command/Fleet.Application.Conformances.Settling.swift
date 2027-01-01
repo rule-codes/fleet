@@ -42,7 +42,6 @@
             }
         }
 
-        // One build folder holds one set of traits: a build with another set compiles the dependencies again.
         func place(everyTrait: Swift.Bool) -> (package: Swift.String, scratch: Swift.String) {
             everyTrait ? (probe, scratch) : ("\(probe)-default", "\(probe)-default/.build")
         }

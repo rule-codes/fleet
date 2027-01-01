@@ -2,7 +2,7 @@
     internal import Benchmark
     internal import Benchmark_Suite
     package import Fleet
-    internal import Package
+    package import Package
 
     extension Fleet.Counted {
         package enum Scratch {}
@@ -11,10 +11,10 @@
     extension Fleet.Counted.Scratch {
         package static let measuring = ["benchmark", "kernel"]
 
-        private static func address(of repository: Swift.String) -> Swift.String { "https://github.com/rule-codes/\(repository)" }
+        private static func address(of repository: Package::Package.Name) -> Swift.String { "https://github.com/rule-codes/\(repository.underlying)" }
 
         package static func manifest(
-            package: Swift.String,
+            package: Package::Package.Name,
             libraries: [Fleet.Counted.Manifest.Library],
             traits: [Swift.String] = [],
             support: [Swift.String] = [],
@@ -30,7 +30,7 @@
                     .init(location: location ?? address(of: package), traits: traits)
                 }
             return Benchmark.Suite.Package.manifest(
-                name: "\(package)-allocations",
+                name: "\(package.underlying)-allocations",
                 libraries: libraries.map { .init(product: $0.product, target: $0.target, settings: $0.settings) },
                 counted: counted,
                 benchmark: .init(location: address(of: "benchmark")),

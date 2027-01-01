@@ -160,8 +160,8 @@
             let suite = Benchmark.Suite(module: "Vault", imports: ["Vault"], plan: plan)
             let list = try #require(plan.calls.first { $0.declaration == "Vault.Path.Project.Secrets.list(filter:size:)" })
             let sent = try #require(list.forwarded)
-            #expect(suite.text.contains("Self.awaited(call, forwarded, isDeep: true)"))
-            #expect(suite.text.contains("Self.awaited(call, body, isDeep: true)"))
+            #expect(suite.text.contains("Self.awaited(call, forwarded)"))
+            #expect(suite.text.contains("Self.awaited(call, body)"))
             #expect(list.test == "Vault.Path.Project.Secrets.list(filter:size:) makes no more allocations than the call it forwards to")
             #expect(
                 suite.text.contains(

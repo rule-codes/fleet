@@ -108,6 +108,22 @@
             #expect(run.steps.count == 1)
         }
 
+        @Test func `a mark whose inlined frames valgrind leaves out is placed by its function`() throws {
+            let shim = (path: Self.shim(5).path, line: 5, function: "$s3Kit")
+            let marking = Self.stack([shim, Self.test(1)])
+            let run = try Run(
+                Self.log(
+                    Self.error("ClientCheck", marking, origin: marking),
+                    Self.error("UninitCondition", Self.stack([Self.kit(20), Self.test(1)]), origin: marking)
+                )
+            )
+            #expect(run.marks == ["in $s3Kit"])
+            #expect(run.isProven)
+            #expect(run.steps.first?.mark == "in $s3Kit")
+            let lines = Fleet.Application.Secrets.lines("kit", run, from: Self.origin, unrun: [], names: ["$s3Kit": "Kit.open()"], json: false)
+            #expect(lines.contains { $0.contains("; marked at in Kit.open()") })
+        }
+
         @Test func `a value without a mark that was never set is unknown and never passes`() throws {
             let run = try Run(Self.log(Self.marked, Self.error("UninitCondition", Self.stack([Self.kit(20), Self.test(1)]))))
             #expect(run.steps.first?.kind == .unknown)

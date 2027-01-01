@@ -1954,6 +1954,52 @@
             )
         }
 
+        @Test func `a keyed container, a lent text and a boxed number take every value, and a capacity or a setting does not`() throws {
+            let source = """
+                import Foundation
+                enum Key: String, CodingKey { case a }
+                public struct Kept: Codable {
+                    var a: Int?
+                    public init(from decoder: any Decoder) throws {
+                        let container = try decoder.container(keyedBy: Key.self)
+                        a = try container.decodeIfPresent(Int.self, forKey: .a)
+                    }
+                    public func encode(to encoder: any Encoder) throws {
+                        var container = encoder.container(keyedBy: Key.self)
+                        try container.encodeIfPresent(a, forKey: .a)
+                    }
+                }
+                public func f(_ text: String, _ fixed: StaticString, _ x: Double, _ n: Int, _ kept: UserDefaults) {
+                    text.withCString { _ in }
+                    text[...].withCString { _ in }
+                    fixed.withUTF8Buffer { _ in }
+                    _ = x.truncatingRemainder(dividingBy: 0)
+                    _ = (JSONEncoder(), JSONDecoder(), kept.object(forKey: text))
+                    _ = (NSNumber(value: n), NSNumber(value: x), NSNumber(value: true), NSNull(), NSMutableArray(), NSMutableDictionary())
+                    _ = NSMutableArray(capacity: n)
+                    kept.set(text, forKey: text)
+                }
+                """
+            #expect(try Self.places(source) == ["unseen NSMutableArray(capacity: n)", "unseen kept.set(text, forKey: text)"])
+        }
+
+        #if os(Linux)
+            @Test func `a function of the system that takes only numbers is no place, and one that takes memory or ends a process is`() throws {
+                let source = """
+                    import Glibc
+                    public func f(_ fd: Int32, _ n: Int, _ p: UnsafeMutableRawPointer) {
+                        _ = (getpid(), close(fd), dup2(fd, fd), lseek(fd, n, fd), fsync(fd), ftruncate(fd, n), sysconf(fd), listen(fd, fd))
+                        _ = (shutdown(fd, fd), sched_yield(), fcntl(fd, fd), fcntl(fd, fd, fd))
+                        _ = fcntl(fd, fd, p)
+                        _ = read(fd, p, n)
+                        _ = kill(fd, fd)
+                        _ = setuid(1)
+                    }
+                    """
+                #expect(try Self.places(source) == ["unseen fcntl(fd, fd, p)", "unseen read(fd, p, n)", "unseen kill(fd, fd)", "unseen setuid(1)"])
+            }
+        #endif
+
         @Test func `what the closure of such a call does is still a place`() throws {
             let source = "public func f(_ a: [Int], _ i: Int) -> Int { withUnsafePointer(to: a) { $0.pointee[i] } }"
             #expect(try Self.places(source) == ["index $0.pointee[i]"])

@@ -742,6 +742,7 @@ let package = Package(
         .target(
             name: "Fleet Readme",
             dependencies: [
+                .product(name: "Standard Library Extensions", package: "standard-library-extensions", condition: .when(traits: ["Command"])),
                 .product(name: "Package Manager Syntax", package: "package-manager", condition: .when(traits: ["Command"])),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .product(name: "ISO 4217", package: "iso-4217", condition: .when(traits: ["Command"])),

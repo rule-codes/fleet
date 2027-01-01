@@ -16,6 +16,8 @@
     import Process_Current
     package import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Fleet_Coverage
     import Fleet_Limits
     import Fleet_Readme
@@ -480,15 +482,15 @@
             try Fleet.Application.Allocations.create(scratch)
             let file = "\(scratch)/Platform.swift"
             try Fleet.Application.Rename.write(
-                Fleet::Fleet.Counted.Platform.warnings(conditions, module: "coverage"),
+                Benchmark.Suite.Platform.warnings(conditions, module: "coverage"),
                 to: Fleet.Application.Compose.path(file)
             )
             let typed = try await Fleet.Application.Sweep.Lint.run(["swiftc", "-typecheck", file])
-            let decided = Fleet::Fleet.Counted.Platform.decided(typed.out + typed.err, conditions: conditions, module: "coverage")
+            let decided = Benchmark.Suite.Platform.decided(typed.out + typed.err, conditions: conditions, module: "coverage")
             guard decided.count == conditions.count else {
                 throw .process("swiftc -typecheck did not decide the platform conditions: \(typed.err.prefix(400))")
             }
-            return declarations.mapValues { Fleet::Fleet.Counted.Platform.absent($0, decided: decided).sorted() }.filter { !$0.value.isEmpty }
+            return declarations.mapValues { Benchmark.Suite.Platform.absent($0, decided: decided).sorted() }.filter { !$0.value.isEmpty }
         }
 
         static func parse(_ path: Swift.String) throws(Fleet::Fleet.Error) -> JSON {

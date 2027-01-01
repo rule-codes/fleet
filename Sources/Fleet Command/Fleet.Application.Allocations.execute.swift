@@ -3,6 +3,8 @@
     import Process
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
 
     extension Fleet.Application.Allocations {
         static func execute(_ countings: inout [Counting], scratch: Swift.String, limit: Limit) async throws(Fleet::Fleet.Error) {
@@ -12,7 +14,7 @@
                 else { return }
                 let folder = try Fleet.Application.Rename.resolved(scratch)
                 for index in countings.indices where !countings[index].grown.isEmpty {
-                    let runner = "\(folder)/.build/release/\(Fleet::Fleet.Counted.Scratch.test(countings[index].library.target))-test-runner"
+                    let runner = "\(folder)/.build/release/\(Benchmark.Suite.Package.test(countings[index].library.target))-test-runner"
                     guard File(try Fleet.Application.Compose.path(runner)).stat.isFile else { continue }
                     let instructions = try await Self.instructions(of: runner, in: folder, limit: limit)
                     for (test, counts) in instructions { countings[index].grown[test]?.take(instructions: counts) }
@@ -35,10 +37,10 @@
                 try Fleet.Application.Rename.write("", to: tests)
                 let run = try await Fleet.Application.Compose().run(
                     [
-                        "\(Fleet::Fleet.Counted.Suite.progress)=\(progress)/tests", "\(Fleet::Fleet.Counted.Suite.executing)=1",
+                        "\(Benchmark.Suite.progress)=\(progress)/tests", "\(Benchmark.Suite.executing)=1",
                         "SWIFT_BACKTRACE=enable=no", "SWT_SWIFT_ERROR_BACKTRACING_ENABLED=0", "SWIFT_DETERMINISTIC_HASHING=1",
-                    ] + Fleet::Fleet.Counted.Callgrind.command(output: output)
-                        + [runner, "--testing-library", "swift-testing", "--no-parallel", "--filter", Fleet::Fleet.Counted.Suite.Marker.growing]
+                    ] + Benchmark.Callgrind.command(output: output)
+                        + [runner, "--testing-library", "swift-testing", "--no-parallel", "--filter", Benchmark.Suite.Marker.growing]
                         + begun.sorted().flatMap { ["--skip", Halted(test: $0, name: $0, why: "").pattern] },
                     shown: "valgrind --tool=callgrind \(Self.basename(runner))",
                     in: File.Directory(folder),
@@ -48,10 +50,10 @@
                 )
                 let dumps = try Fleet.Application.Compose.path(output)
                 if File(dumps).stat.isFile {
-                    let counted = Fleet::Fleet.Counted.Callgrind.instructions(try Fleet.Application.Rename.text(at: dumps))
+                    let counted = Benchmark.Callgrind.instructions(try Fleet.Application.Rename.text(at: dumps))
                     instructions.merge(counted) { $1 }
                 }
-                let more = try Fleet.Application.Rename.text(at: tests).split(separator: "\n").map { Fleet::Fleet.Counted.Outcome.named(Swift.String($0)) }
+                let more = try Fleet.Application.Rename.text(at: tests).split(separator: "\n").map { Benchmark.Suite.Outcome.named(Swift.String($0)) }
                 guard run.status != .exited(code: 0), !begun.isSuperset(of: more) else { return instructions }
                 begun.formUnion(more)
             }

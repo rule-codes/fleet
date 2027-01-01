@@ -3,6 +3,8 @@
     import Source_Swift
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Standard_Library_Extensions
     import Standard_Library_Extensions_Test_Support
     import Testing
@@ -62,7 +64,7 @@
 
         @Test(.hang)
         func `a forwarding call whose frames take more than 64 KiB takes no piece of the task's stack`() async throws {
-            let suite = Fleet::Fleet.Counted.Suite(module: "Kit", imports: [], plan: Source::Source.Swift.plan([], vocabulary: .fleet))
+            let suite = Benchmark.Suite(module: "Kit", imports: [], plan: Source::Source.Swift.plan([], vocabulary: .fleet))
             let start = try #require(suite.text.range(of: "        /// Takes and gives back"))
             let end = try #require(suite.text.range(of: "        /// Prints the counts of `call` at `size`"))
             let folder = "/tmp/rule-allocations-room-\(Swift.UInt.random(in: 0...Swift.UInt.max))"

@@ -6,6 +6,8 @@
     import Git
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Fleet_Reason
     import Testing
 
@@ -279,8 +281,8 @@
 
         @Test
         func `a JSON line of a growth with a product of sizes gives what both sizes together took`() {
-            let single = (Fleet.Counted.Outcome.Grown.Amounts(size: 1, calls: 1, bytes: 2), Fleet.Counted.Outcome.Grown.Amounts(size: 2, calls: 3, bytes: 4))
-            let together = (Fleet.Counted.Outcome.Grown.Amounts(size: 1, calls: 5, bytes: 6), Fleet.Counted.Outcome.Grown.Amounts(size: 2, calls: 7, bytes: 8))
+            let single = (Benchmark.Suite.Growth.Amounts(size: 1, calls: 1, bytes: 2), Benchmark.Suite.Growth.Amounts(size: 2, calls: 3, bytes: 4))
+            let together = (Benchmark.Suite.Growth.Amounts(size: 1, calls: 5, bytes: 6), Benchmark.Suite.Growth.Amounts(size: 2, calls: 7, bytes: 8))
             let line = Fleet.Application.Allocations.line(target: "Kit", grown: ("Kit.a(_:_:)", single.0, single.1, together))
             #expect(line.contains(#""product":true,"together small":5,"together large":7,"together small bytes":6,"together large bytes":8"#))
             #expect(!Fleet.Application.Allocations.line(target: "Kit", grown: ("Kit.a(_:_:)", single.0, single.1, nil)).contains("product"))

@@ -9,6 +9,8 @@
     import Fleet_Composition
     import Fleet_Counted
     import Fleet_Fork
+    import Benchmark
+    import Benchmark_Suite
     import Fleet_Sweep
     internal import NIST_FIPS_180
 
@@ -29,7 +31,7 @@
                     return .unavailable(.init(commit: nil, unavailable: "rule.codes' inventory states no upstream and baseline of \(repository)"))
                 }
                 stated = "the original at \(commit) cannot be counted"
-                let name = Fleet::Fleet.Counted.Scratch.identity(of: upstream)
+                let name = Benchmark.Suite.Package.identity(of: upstream)
                 let checkout = "\(build)/originals/\(name)"
                 try Fleet.Application.Fork.fetch(upstream, commit: commit, to: checkout)
                 let (read, originals) = try gathered(at: try Fleet.Application.Rename.resolved(checkout).description, written: source.folder)

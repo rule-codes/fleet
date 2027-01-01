@@ -3,6 +3,8 @@
     import Source_Swift
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Testing
 
     @Suite
@@ -34,7 +36,7 @@
             #expect(Self.expression(plan, "Box.fetch()")?.hasPrefix("try? await Self.") == true)
             #expect(Self.expression(plan, "Box.ready")?.hasPrefix("await Self.") == true)
             #expect(Self.expression(plan, "Box.make()") == "await Box.make()")
-            let suite = Fleet.Counted.Suite(module: "Kit", imports: [], plan: plan)
+            let suite = Benchmark.Suite(module: "Kit", imports: [], plan: plan)
             #expect(suite.text.contains("{ Benchmark.consume(await Box.make()) }"))
         }
 
@@ -62,7 +64,7 @@
             #expect(plan.values.contains { $0.type == "Shelf" && $0.expression.hasPrefix("Shelf(depth: Self.") })
             #expect(plan.imports == ["Kit_Shelf"])
             #expect(!plan.calls.contains { $0.declaration.hasPrefix("Shelf") })
-            let suite = Fleet.Counted.Suite(module: "Kit", imports: [], guarded: plan.imports, plan: plan)
+            let suite = Benchmark.Suite(module: "Kit", imports: [], guarded: plan.imports, plan: plan)
             #expect(suite.text.contains("#if canImport(Kit_Shelf)"))
         }
     }

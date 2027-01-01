@@ -4,6 +4,8 @@
     package import Package
     internal import Package_Manager_Syntax
     package import Fleet
+    import Benchmark
+    import Benchmark_Suite
     import SwiftParser
     import SwiftSyntax
 
@@ -47,7 +49,7 @@
             var locations: [Swift.String: Swift.String] = [:]
             for call in Self.calls(in: Parser.parse(source: text)) where call.implicitFactory == "package" {
                 guard let url = call.text("url") else { continue }
-                locations[Fleet.Counted.Scratch.identity(of: url)] = url
+                locations[Benchmark.Suite.Package.identity(of: url)] = url
             }
             return locations
         }

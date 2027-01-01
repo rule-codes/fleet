@@ -3,6 +3,7 @@
     import Source_Swift
     import Fleet
     import Fleet_Counted
+    import Benchmark_Suite
     import Git
     import Standard_Library_Extensions_Test_Support
     import Tagged

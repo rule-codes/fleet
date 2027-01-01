@@ -6,6 +6,8 @@
     import Product_Macro
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
 
     extension Fleet.Application.Allocations {
         @Memberwise
@@ -40,7 +42,7 @@
     }
 
     extension Fleet.Application.Allocations.Part {
-        typealias Amounts = Fleet::Fleet.Counted.Outcome.Grown.Amounts
+        typealias Amounts = Benchmark.Suite.Growth.Amounts
 
         func kept(as key: Swift.String) -> Swift.String {
             func pair(_ small: Amounts, _ large: Amounts) -> JSON { .array([Self.json(small), Self.json(large)]) }

@@ -3,6 +3,8 @@
     import Source_Swift
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Testing
 
     @Suite
@@ -33,7 +35,7 @@
             #expect(plan.calls.contains { $0.declaration == "Mail.Reader.Parts.first()" }, "\(plan.refusals.map(\.reason))")
             #expect(types.contains { $0.contains("Counted_Sequence<Mail.Reader.Event, ") }, "\(types)")
             #expect(!types.contains { $0.contains("<Event") }, "\(types)")
-            let suite = Fleet.Counted.Suite(module: "Mail_Kit", imports: [], plan: plan)
+            let suite = Benchmark.Suite(module: "Mail_Kit", imports: [], plan: plan)
             #expect(suite.text.contains("private struct Counted_Sequence<"))
         }
     }

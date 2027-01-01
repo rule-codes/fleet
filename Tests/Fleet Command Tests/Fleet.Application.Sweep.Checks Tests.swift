@@ -422,7 +422,7 @@
 
             @Test(.timeLimit(.minutes(5)))
             func `a line that a frozen list keeps is used again, and a list without what the count is made with counts nothing`() async throws {
-                let measuring = ["benchmark", "apple-darwin", "linux-kernel"]
+                let measuring = ["benchmark", "kernel"]
                 var fleet = try await Repositories(with: measuring)
                 defer { fleet.remove() }
                 try fleet.list(["app", "core", "leaf"] + measuring)
@@ -452,7 +452,7 @@
 
                 fleet.heads["benchmark"] = nil
                 for kind in ["allocations", "validate"] { try fleet.write("", at: "listed-\(kind).jsonl") }
-                try fleet.list(["app", "core", "leaf", "apple-darwin", "linux-kernel"])
+                try fleet.list(["app", "core", "leaf", "kernel"])
                 let absent = try await fleet.check()
                 #expect(Repositories.said(absent["allocations"]) == "notrun: the list does not hold benchmark, which the count is made with")
                 #expect(fleet.asked.isEmpty)
@@ -510,7 +510,7 @@
             @Test(.timeLimit(.minutes(5)))
             func `each repository and the shard are told in the output`() async throws {
                 let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
-                    let measuring = ["benchmark", "apple-darwin", "linux-kernel"]
+                    let measuring = ["benchmark", "kernel"]
                     var fleet = try await Repositories(with: measuring)
                     defer { fleet.remove() }
                     _ = try await fleet.check()

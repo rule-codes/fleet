@@ -4,6 +4,8 @@
     import File_System
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Standard_Library_Extensions_Test_Support
     import Testing
 
@@ -82,13 +84,6 @@
             let (lines, said) = try await Counted.run(.init(), in: scene, exits: 1)
             #expect(lines.last?.hasPrefix("red: ") == true, "\(lines)")
             #expect(said.contains("the hand-written counted call for reading a model printed no count"))
-        }
-
-        @Test
-        func `a path is written so that Swift reads it back`() {
-            let path = File.Path(#"/a "b"\c.swift"#)
-            #expect(Fleet::Fleet.Counted.Scratch.own("let a = 1\n", from: path) == #"#sourceLocation(file: "/a \"b\"\\c.swift", line: 1)"# + "\nlet a = 1\n")
-            #expect(Fleet::Fleet.Counted.Scratch.own("Models/Model.swift") == "Own/Models/Own Models Model.swift")
         }
     }
 #endif

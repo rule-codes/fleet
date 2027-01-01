@@ -789,7 +789,7 @@
             guard result.code == 0 else { throw .filesystem("cannot copy the package to \(destination): \(result.err)") }
         }
 
-        static func absolute(_ path: Swift.String) throws(Fleet::Fleet.Error) -> Swift.String {
+        package static func absolute(_ path: Swift.String) throws(Fleet::Fleet.Error) -> Swift.String {
             let written = try Fleet.Application.Compose.path(path)
             do throws(File.System.Canonical.Error) {
                 return "\(try File.System.Canonical.resolve(written))"

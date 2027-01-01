@@ -1,4 +1,5 @@
 #if Command
+    import Fleet_Command_Test_Support
     import Source
     import Source_Swift
     import Fleet

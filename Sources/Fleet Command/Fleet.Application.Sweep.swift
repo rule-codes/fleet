@@ -142,7 +142,7 @@
             }
         }
 
-        static func remove(_ text: Swift.String) {
+        package static func remove(_ text: Swift.String) {
             let path: File.Path
             do { path = try Fleet.Application.Compose.path(text) } catch { return }
             guard File.System.Stat.exists(at: path) else { return }

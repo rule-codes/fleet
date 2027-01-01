@@ -1,4 +1,5 @@
 #if Command
+    import Fleet_Command_Test_Support
     import Fleet
     import Fleet_Source
     import Standard_Library_Extensions_Test_Support

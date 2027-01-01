@@ -6,7 +6,7 @@
     package import Command
     import Console
     import Either
-    import File_System
+    package import File_System
     import Git
     import Git_Client
     import Process
@@ -198,7 +198,7 @@
             }
         }
 
-        static func resolved(_ name: Swift.String) throws(Fleet::Fleet.Error) -> File.Path {
+        package static func resolved(_ name: Swift.String) throws(Fleet::Fleet.Error) -> File.Path {
             let path = try Self.path(name)
             do throws(File.System.Canonical.Error) {
                 return try File.System.Canonical.resolve(path)

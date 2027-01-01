@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import Fleet_Command_Test_Support
     import Fleet
     import Standard_Library_Extensions_Test_Support
     import Testing

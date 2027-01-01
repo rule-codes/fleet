@@ -1,5 +1,6 @@
 #if Command
     #if !os(Windows)
+        import Fleet_Command_Test_Support
         import Environment
         import Fleet
         import Fleet_Limits

@@ -1,4 +1,5 @@
 #if Command
+    import Fleet_Command_Test_Support
     import DWARF
     import Object_Code
     import Fleet

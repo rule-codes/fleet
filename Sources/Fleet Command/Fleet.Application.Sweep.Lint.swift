@@ -246,7 +246,7 @@
             text.split(separator: "\n").first { !$0.allSatisfy(\.isWhitespace) }.map(Swift.String.init) ?? ""
         }
 
-        static func run(_ program: [Swift.String]) async throws(Fleet::Fleet.Error) -> (code: Swift.Int, out: Swift.String, err: Swift.String, signal: Swift.Int?) {
+        package static func run(_ program: [Swift.String]) async throws(Fleet::Fleet.Error) -> (code: Swift.Int, out: Swift.String, err: Swift.String, signal: Swift.Int?) {
             let output = try await ended(program)
             let code: Swift.Int
             var signal: Swift.Int?

@@ -283,11 +283,30 @@
                 surface.folders = try Fleet.Application.Fork.Own.layout(of: root)?.folders ?? [:]
                 let kept = Fleet::Fleet.Source.Surface.Kept(readme: Fleet.CI.Command.text(atPath: "\(root)/README.md") ?? "")
                 surface.kept = kept.files(of: files) { Fleet.CI.Command.text(atPath: "\(root)/\($0)") }
+                surface.kept.formUnion(unchanged(tests: paths, in: layout, of: directory, at: root))
                 return (standing.with(upstream: surface), nil)
             } catch {
                 let line = "rule codes lint: cannot read \(upstream) at \(baseline), so findings on its API count: \(error)"
                 return (standing, line)
             }
+        }
+
+        private static func unchanged(
+            tests paths: [Swift.String],
+            in layout: Fleet::Fleet.Fork.Layout?,
+            of upstream: Swift.String,
+            at root: Swift.String
+        ) -> Swift.Set<Swift.String> {
+            guard let layout else { return [] }
+            return Swift.Set(
+                paths.filter { path in
+                    guard Git.Path(rawValue: path).map(layout.tests) == true,
+                        let original = Fleet.CI.Command.text(atPath: "\(upstream)/\(path)"),
+                        let own = Fleet.CI.Command.text(atPath: "\(root)/\(path)")
+                    else { return false }
+                    return Swift.Array(own.utf8) == Swift.Array(original.utf8)
+                }
+            )
         }
 
         static func fetch(_ upstream: Swift.String, commit: Swift.String, to directory: Swift.String) throws(Fleet::Fleet.Error) {

@@ -1236,9 +1236,13 @@ let package = Package(
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
             ]
         ),
+        // The tests of `secrets --run` compile against Valgrind's header and run under Valgrind: this provider is what
+        // `rule codes libraries` installs on a Linux runner.
+        .systemLibrary(name: "Fleet Valgrind Shims", providers: [.apt(["valgrind"])]),
         .testTarget(
             name: "Fleet Command Tests",
             dependencies: [
+                .target(name: "Fleet Valgrind Shims", condition: .when(platforms: [.linux], traits: ["Command"])),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Command"])),
                 .product(name: "Benchmark", package: "benchmark", condition: .when(traits: ["Command"])),
                 .product(name: "Benchmark Suite", package: "benchmark", condition: .when(traits: ["Command"])),

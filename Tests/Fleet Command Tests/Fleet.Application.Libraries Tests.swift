@@ -28,13 +28,18 @@
             #expect(need == .init(packages: ["uuid-dev"], unmapped: ["foo"], unknown: []))
         }
 
+        @Test func `a manifest that names Valgrind as its provider installs it`() {
+            let manifest = #".systemLibrary(name: "V", providers: [.apt(["valgrind"])])"#
+            #expect(Fleet.Application.Libraries.need(manifests: [manifest]) == .init(packages: ["valgrind"]))
+        }
+
         @Test func `each library of the map has its package, those of libc have none, and a list that does not end is not read`() {
             let packages = [
                 "uuid": "uuid-dev", "uring": "liburing-dev", "z": "zlib1g-dev", "ssl": "libssl-dev", "crypto": "libssl-dev", "curl": "libcurl4-openssl-dev",
                 "sqlite3": "libsqlite3-dev", "xml2": "libxml2-dev",
             ]
             for (library, package) in packages { #expect(Fleet.Application.Libraries.package(of: library) == package) }
-            #expect(Fleet.Application.Libraries.known == Swift.Set(packages.values))
+            #expect(Fleet.Application.Libraries.known == Swift.Set(packages.values).union(["valgrind"]))
             for library in ["c", "dl", "m", "pthread", "rt", "util", "resolv"] { #expect(Fleet.Application.Libraries.package(of: library)?.isEmpty == true) }
             #expect(Fleet.Application.Libraries.package(of: "odd") == nil)
             #expect(Fleet.Application.Libraries.need(manifests: [#".linkedLibrary("z"), .linkedLibrary("uuid"#]) == .init(packages: ["zlib1g-dev"]))

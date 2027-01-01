@@ -101,7 +101,8 @@
                     `Task.yield` in the body of a public function of that kind whose name says that it yields, or it is \
                     an empty target that the upstream has. A file is left out whole, and --fix never changes it, when the \
                     README names it or its folder under `## What is kept from …` as "- `Sources/Name`: reason" and it is \
-                    byte for byte the upstream's at that baseline. There --fix takes no file of the upstream away and neither \
+                    byte for byte the upstream's at that baseline. So is each file of a test target of the upstream that is \
+                    byte for byte the upstream's there; a test file that the fork changed or added is linted. There --fix takes no file of the upstream away and neither \
                     removes nor changes a public declaration of the upstream; a repair that would is not applied, and a line \
                     names it. \
                     For each function, initializer and computed property with a body of \(Fleet::Fleet.Compare.Declaration.lines) lines \

@@ -330,6 +330,68 @@
             #expect(Self.constant("shown", value) == ["A: shown | snapshot | all these constants"])
         }
 
+        @Test(arguments: ["date", "date = .date()", "date: A = A.date()", "textPlain = A.MediaType.textPlain"])
+        func `a constant that only repeats the name of a member or a call owes nothing`(declared: Swift.String) {
+            let parts = declared.split(separator: "=", maxSplits: 1).map(Swift.String.init)
+            let name = parts[0].split(separator: ":")[0].filter { $0 != " " }
+            let value = parts.count == 2 ? parts[1] : ".date()"
+            #expect(Self.constant(name, value) == [])
+        }
+
+        @Test(arguments: [
+            ("text", ".search()", "A.text | example | "), ("date", ".date(1, 2)", "A.date | example | "),
+            ("date", "make.date()", "A.date | example | "), ("english", ".en", "A: english | snapshot | all these constants"),
+        ])
+        func `a constant that names another member or passes an argument still owes its test in a library`(
+            name: Swift.String,
+            value: Swift.String,
+            owed: Swift.String
+        ) {
+            #expect(Self.constant(name, value) == [owed])
+        }
+
+        @Test(arguments: [".en", "A.Language.en", "Self(.en)", ".search()"])
+        func `a member that a constant of a product names is its choice`(value: Swift.String) {
+            #expect(Self.constant("english", value, isProduct: true) == [])
+        }
+
+        @Test(arguments: ["[.en, .nl]", ".categories([.phrasing])", "\"until-found\""])
+        func `a hand picked set or a text that differs from the name stays asked in a product`(value: Swift.String) {
+            #expect(Self.constant("english", value, isProduct: true).count == 1)
+        }
+
+        static func initialized(_ statement: Swift.String, parameters: Swift.String = "", isProduct: Swift.Bool = false) -> [Swift.String] {
+            let symbols = [Self.symbol("s:3Kit1AVi", "init", "A.init(\(parameters.isEmpty ? "" : "_:"))", line: 2)]
+            let source = [Self.file: "struct A {\n    init(\(parameters)) { \(statement) }\n}"]
+            return Self.said(Self.report(source, symbols, [Self.of("s:3Kit1AVi", "s:3Kit1AV")], isProduct: isProduct))
+        }
+
+        @Test(arguments: [
+            "self.value = .boolean(true)", "self = .boolean(false)", "self.init(true)", "self.value = Value.flags(a: true, b: false)",
+            "self.entries = []", "self.entries = [:]", "self.value = nil", "self.text = \"\"",
+        ])
+        func `an initializer without input that only restates a truth or nothing owes no example`(statement: Swift.String) {
+            #expect(Self.initialized(statement) == [])
+        }
+
+        @Test(arguments: [
+            "self.limit = 76", "self.on = true", "self.value = .length(76)", "self.value = .text(\"until-found\")",
+            "self.value = .categories([.phrasing])", "self.table = [1, 2]", "self.value = make(true)",
+            "self.value = .boolean(true); self.on = true",
+        ])
+        func `an initializer without input whose value a reader can get wrong still owes its example`(statement: Swift.String) {
+            #expect(Self.initialized(statement) == ["A.init() | example | "])
+        }
+
+        @Test(arguments: ["self.limit = 76", "self.on = true", "self.value = .length(76)", "self.language = .en", "self.init(.en)"])
+        func `a number, truth or member that an initializer of a product stores is its choice`(statement: Swift.String) {
+            #expect(Self.initialized(statement, isProduct: true) == [])
+        }
+
+        @Test func `an initializer with input that stores a truth still owes its example`() {
+            #expect(Self.initialized("self.value = .boolean(true)", parameters: "_ a: Int") == ["A.init(_:) | example | "])
+        }
+
         static func overrides(_ requirement: Swift.String) -> Compiler.Symbol.Index.Relation {
             .init(roles: .override, symbol: .init(kind: .other, name: "", identifier: requirement))
         }

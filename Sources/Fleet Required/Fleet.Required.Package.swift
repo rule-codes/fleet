@@ -172,6 +172,21 @@
             }
         }
 
+        func isRenaming(_ entry: Declared, _ fact: Fleet.Required.Fact) -> Swift.Bool {
+            guard let named = fact.alias, named != fact.name else { return false }
+            let parent = parents[entry.symbol.identifier]
+            return declared.contains { other in
+                guard parents[other.symbol.identifier] == parent, let last = other.symbol.components.last,
+                    Fleet.Required.base(last) == named
+                else { return false }
+                return switch other.symbol.kind {
+                case "enum.case": !last.contains("(")
+                case "type.property", "var": self.fact(other)?.isFixed == true
+                default: false
+                }
+            }
+        }
+
         func isUnfailing(_ entry: Declared, _ fact: Fleet.Required.Fact) -> Swift.Bool {
             guard let parent = parents[entry.symbol.identifier] else { return false }
             switch fact.keeping {
@@ -303,7 +318,9 @@
                     case .absent, .stored, .assigning: continue
 
                     case .constant where conformance(of: symbol).isEmpty:
-                        guard witnesses[symbol.identifier] == nil, !handsOverLower(fact), !isRestated(fact) else { continue }
+                        guard witnesses[symbol.identifier] == nil, !handsOverLower(fact), !isRestated(fact), !fact.isEveryValue, !isRenaming(entry, fact) else {
+                            continue
+                        }
                         constants["\(parent ?? "")\n\(entry.file)", default: []].append(entry)
 
                     case .written, .constant:
@@ -338,7 +355,8 @@
                             shown["\(parent ?? "")\n\(entry.file)\n\(fact.name)", default: []].append(entry)
                             continue
                         }
-                        if fact.isLiteral || fact.isHandover || isRestated(fact) || forced.contains(symbol.identifier) { continue }
+                        if fact.isLiteral || fact.isHandover || fact.isEveryValue || isRestated(fact) || isRenaming(entry, fact) { continue }
+                        if forced.contains(symbol.identifier) { continue }
                         owed += single(entry, fact: fact, requirements: conformances.isEmpty ? [] : witnesses[symbol.identifier] ?? [])
                     }
 

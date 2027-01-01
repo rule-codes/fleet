@@ -360,6 +360,64 @@
             #expect(Self.constant("english", value, isProduct: true).count == 1)
         }
 
+        static func naming(_ declared: Swift.String, sibling: Swift.String = "static let en = A(\"en\")") -> [Swift.String] {
+            let symbols = [
+                Self.symbol("s:3Kit1AV2en", "type.property", "A.en", line: 2),
+                Self.symbol("s:3Kit1AV7english", "type.property", "A.english", line: 3),
+            ]
+            let source = [Self.file: "extension A {\n    \(sibling)\n    \(declared)\n}"]
+            let members = [Self.of("s:3Kit1AV2en", "s:3Kit1AV"), Self.of("s:3Kit1AV7english", "s:3Kit1AV")]
+            return Self.said(Self.report(source, symbols, members)).filter { $0.contains("english") }
+        }
+
+        @Test(arguments: [
+            "static let english = en", "static let english = A.en", "static let english = Self.en", "static let english: A = .en",
+            "static let english = [en]", "static let english = [Self.en]", "static let english: [A] = [.en]",
+            "static let english: Set<Self> = [.en]", "static var english: A { en }", "static var english: [A] { [en] }",
+        ])
+        func `a constant that only names another constant of its type, alone or in a list, owes nothing`(declared: Swift.String) {
+            #expect(Self.naming(declared) == [])
+        }
+
+        @Test(arguments: [
+            "static let english = nl", "static let english = [en, en]", "static let english: B = .en", "static let english: [B] = [.en]",
+            "static let english: Model = [en]", "static let english = B.en", "static let english = en.lowercased()",
+            "static let english = [B.en]",
+        ])
+        func `a constant that names something else, a set or a value made from a constant still owes its test`(declared: Swift.String) {
+            #expect(Self.naming(declared).count == 1)
+        }
+
+        @Test func `a constant that names a value that can change still owes its test`() {
+            #expect(Self.naming("static let english = en", sibling: "static var en = A(\"en\")").count == 1)
+        }
+
+        static func listed(_ declared: Swift.String, named name: Swift.String = "allCases") -> [Swift.String] {
+            said(
+                report(
+                    [file: "extension A {\n    \(declared)\n}"],
+                    [symbol("s:3Kit1AP1v", "type.property", "A.\(name)", line: 2)],
+                    [of("s:3Kit1AP1v", "s:3Kit1AP")]
+                )
+            )
+        }
+
+        @Test(arguments: [
+            "static var allCases: [Self] { [true, false] }", "static var allCases: [Self] { [false, true] }",
+            "static let allCases = [true, false]",
+        ])
+        func `a list of all cases that holds both truths owes nothing`(declared: Swift.String) {
+            #expect(Self.listed(declared) == [])
+        }
+
+        @Test(arguments: [
+            ("allCases", "static var allCases: [Self] { [true] }"), ("allCases", "static var allCases: [Self] { [true, true] }"),
+            ("allCases", "static var allCases: [Self] { [\"on\", \"off\"] }"), ("defaults", "static var defaults: [Self] { [true, false] }"),
+        ])
+        func `another list of truths or texts still owes its test`(name: Swift.String, declared: Swift.String) {
+            #expect(Self.listed(declared, named: name).count == 1)
+        }
+
         static func initialized(_ statement: Swift.String, parameters: Swift.String = "", isProduct: Swift.Bool = false) -> [Swift.String] {
             let symbols = [Self.symbol("s:3Kit1AVi", "init", "A.init(\(parameters.isEmpty ? "" : "_:"))", line: 2)]
             let source = [Self.file: "struct A {\n    init(\(parameters)) { \(statement) }\n}"]

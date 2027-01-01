@@ -29,7 +29,7 @@
   },
   {
     "place": "Sources/Fleet Standard/Fleet.Standard.Text.swift match unseen",
-    "digest": "7159e338233f03c8-7aca146c39780b3a",
+    "digest": "7159e338233f03c8-c89f3856a9764bf1",
     "claim": "safe",
     "reason": "wholeMatch(of:) takes every text and returns nil where nothing matches; it can only fail in a closure of the pattern. match is not public to other packages, and its five callers, heading, listed and rule here, issue of Fleet.Standard.Omission and document(of:) of Fleet.Standard, each hand over a literal pattern that has no closure.",
     "writer": 12322
@@ -50,14 +50,14 @@
   },
   {
     "place": "Sources/Fleet Shader/Fleet.Shader.swift checksum precondition",
-    "digest": "4cf4b2eb281b980a-cb2ece6c0ea20d7c",
+    "digest": "4cf4b2eb281b980a-23d47cd4fbff2b17",
     "claim": "safe",
     "reason": "The stop is reached only if the text is no SHA-256 digest, and the text is the literal of 64 hexadecimal digits that this getter writes. No input reaches it, and a change of the literal ends this reason.",
     "writer": 12322
   },
   {
     "place": "Sources/Fleet Shader/Fleet.Shader.swift download precondition",
-    "digest": "d57e5e159fdc0001-8e705825d91cc845",
+    "digest": "d57e5e159fdc0001-c4ef4447ff53f740",
     "claim": "safe",
     "reason": "The stop is reached only if the address is no URI, and the address is a literal of this getter with Fleet.Shader.release, a constant of this package, put in twice. No input reaches it, and Fleet.Shader Tests reads the address.",
     "writer": 12322

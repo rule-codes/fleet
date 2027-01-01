@@ -13,14 +13,11 @@
         typealias Surface = Fleet.Fork.Surface
 
         static let accepted = Accepted(
-            readme: """
-                ## What differs from it
-
-                - missing `Box.value`: Swift does not take this.
-                - fallback `Box.parse`: a text in UTF-16,
-                  rule-codes/box#7.
-                - fallback Box.other: no code span.
-                """
+            stated: [
+                "missing `Box.value`: Swift does not take this.",
+                "fallback `Box.parse`: a text in UTF-16, rule-codes/box#7.",
+                "fallback Box.other: no code span.",
+            ]
         )
 
         static let subject = Oracle.Subject(
@@ -37,12 +34,12 @@
         @Test func `a fallback item is a kind of its own, with its subject and its whole text`() {
             #expect(
                 Self.accepted.fallbacks == [
-                    .init(kind: .fallback, subject: "Box.parse", line: 4, text: "- fallback `Box.parse`: a text in UTF-16, rule-codes/box#7.")
+                    .init(kind: .fallback, subject: "Box.parse", number: 2, text: "fallback `Box.parse`: a text in UTF-16, rule-codes/box#7.")
                 ]
             )
-            #expect(Self.accepted.unchecked.map(\.line) == [6])
+            #expect(Self.accepted.faulty.map(\.number) == [3])
             for fallback in [Fallback.Standing.unnamed, .open("rule-codes/box#7")].flatMap(Self.fallback) {
-                #expect(fallback.message == "README line 4: \(fallback.standing.message): - fallback `Box.parse`: a text in UTF-16, rule-codes/box#7.")
+                #expect(fallback.message == "difference 2 in rule.codes' inventory: \(fallback.standing.message): fallback `Box.parse`: a text in UTF-16, rule-codes/box#7.")
             }
         }
 

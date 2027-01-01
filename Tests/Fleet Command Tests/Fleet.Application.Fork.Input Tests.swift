@@ -483,12 +483,12 @@
                     try stage.write(manifest, to: "\(side)/Package.swift")
                     try stage.write("public let box = 1\n", to: "\(side)/Sources/Box/Box.swift")
                 }
-                try stage.write("# Box\n\n## What differs from upstream\n\n" + listed.map { "- input `\($0)`: it is meant so.\n" }.joined(), to: "fork/README.md")
+                let excludes = listed.map { #"{"what": ["\#($0)"], "reason": "on purpose", "detail": "it is meant so", "kind": "input"}"# }.joined(separator: ", ")
                 if isHeld { try stage.write("", to: "fork/Tests/Same Input/main.swift") }
                 _ = try await stage.repository("upstream", tags: ["1.0.0"])
                 _ = try await stage.repository("fork", origin: "https://github.com/rule-forks/a-box")
                 try stage.write(
-                    #"{"placement": [{"repository": "rule-forks/a-box", "class": "fork", "upstream": "\#(stage.root)/upstream", "matches": "1.0.0"}]}"#,
+                    #"{"placement": [{"repository": "rule-forks/a-box", "class": "fork", "upstream": "\#(stage.root)/upstream", "matches": "1.0.0", "excludes": [\#(excludes)]}]}"#,
                     to: "inventory.json"
                 )
                 return stage
@@ -521,7 +521,7 @@
             func `a listed cause is accepted, and an input without one is a gap`() async throws {
                 let body = "first() { if is 1 && ! without 0; then say gives wrong; else say gives $n; fi; }"
                 let accepted = try await Self.run(try await Self.stage(body, listed: ["x"]), "--count", "3", exit: 0)
-                #expect(accepted.out.hasPrefix("input (listed in the README): x: 1 inputs, such as 1\n"))
+                #expect(accepted.out.hasPrefix("input (listed): x: 1 inputs, such as 1\n"))
                 #expect(accepted.out.contains(" 1 inputs differ, 1 accepted causes, 0 gaps, "))
                 let stage = try await Self.stage(body + "\nsecond() { if is 2; then say gives wrong; else say gives $n; fi; }", listed: ["x"])
                 let ended = try await Self.run(stage, "--count", "3", exit: 1)

@@ -31,7 +31,7 @@
             #expect(
                 summary.hasSuffix(
                     " against file://\(judged.stage.root)/m 1.0.0: 0 test files set aside in 1 builds, 3 upstream tests and 0 of the fork's own run, 0 failed, "
-                        + "0 of them at the upstream's tag too, 0 gaps, 0 not listed in the README, 0 listed without a gap, 0 not read, 0 README differences not checked"
+                        + "0 of them at the upstream's tag too, 0 gaps, 0 not listed, 0 listed without a gap, 0 not read"
                 )
             )
             #expect(try judged.runs("run-original") == 0 && judged.runs("run-fork") == 1)
@@ -68,16 +68,16 @@
         }
 
         @Test
-        func `a gap that the README lists is no failure, and an item without a gap is one`() async throws {
-            let readme = "# M\n\n## What differs from it\n\n- test `M_Tests.S.c()`: reason\n"
+        func `a gap that the inventory lists is no failure, and an item without a gap is one`() async throws {
+            let listed = #"{"what": ["M_Tests.S.c()"], "reason": "on purpose", "detail": "reason", "kind": "test"}"#
             let judged = try await Judged(
-                fork: ["Tests/M Tests/T.swift": "import Testing\n", "README.md": readme],
+                excludes: [listed],
                 answers: ["run": "failing='M_Tests.S/c()'; [ $side = original ] && failing="]
             )
-            #expect(try await judged.judge().contains("test (listed in the README): M_Tests.S.c(): no"))
-            let stale = try await Judged(fork: ["README.md": readme + "- wrong `x`: y\n- by hand\n"])
+            #expect(try await judged.judge().contains("test (listed): M_Tests.S.c(): no"))
+            let stale = try await Judged(excludes: [listed, #"{"what": ["x"], "reason": "on purpose", "detail": "y", "kind": "wrong"}"#])
             let lines = try await stale.judge(exit: 1)
-            #expect(lines.contains { $0.hasSuffix("0 gaps, 0 not listed in the README, 1 listed without a gap, 1 not read, 1 README differences not checked") })
+            #expect(lines.contains { $0.hasSuffix("0 gaps, 0 not listed, 1 listed without a gap, 1 not read") })
         }
 
         @Test

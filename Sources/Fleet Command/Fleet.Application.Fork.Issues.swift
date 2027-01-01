@@ -189,8 +189,8 @@
 
         private static func compared(_ row: Fleet.Application.Fork.Grew.Row, gaps: [JSON]?) -> Swift.String {
             guard let gaps else { return "Public API: not compared with this tag; the run says why.\n" }
-            guard !gaps.isEmpty else { return "Public API: the tag declares nothing that the fork lacks and its README does not list.\n" }
-            var text = "Public API: `rule codes fork surface --tag \(row.latest)` finds \(gaps.count) declarations of the tag that the fork lacks and its README does not list:\n\n"
+            guard !gaps.isEmpty else { return "Public API: the tag declares nothing that the fork lacks and census does not list.\n" }
+            var text = "Public API: `rule codes fork surface --tag \(row.latest)` finds \(gaps.count) declarations of the tag that the fork lacks and census does not list:\n\n"
             for gap in gaps {
                 let group = Swift.String(gap["group"])
                 let spi = group.isEmpty ? "" : " (SPI \(group))"

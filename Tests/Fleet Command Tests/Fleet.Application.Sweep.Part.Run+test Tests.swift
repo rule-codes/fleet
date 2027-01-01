@@ -297,19 +297,19 @@
 #if Command && !os(Windows)
     extension `Fleet.Application.Sweep.Part.Run+test Tests` {
         @Test
-        func `a fork whose only failed tests are differences its README lists is green, and so is each attempt`() async throws {
+        func `a fork whose only failed tests are differences census lists is green, and so is each attempt`() async throws {
             var part = try Tested()
             let failing = "fail 'Listed_Tests.S/a()'; close; echo '✘ Test run with 1 tests in 1 suite failed after 0.1 seconds with 1 issue.'; exit 1"
             try await part.add(
                 "listed",
                 ["Listed_Tests.S/a()"],
-                files: ["README.md": "## What differs from the upstream\n\n- test `Listed_Tests.S.a()`: the upstream reads what no standard holds.\n"],
+                node: #""differences": ["test `Listed_Tests.S.a()`: the upstream reads what no standard holds."]"#,
                 head: Self.fork,
                 chunk: failing,
                 alone: failing
             )
             _ = try await part.sweep()
-            #expect(try part.said("listed") == "green: its tests pass but those its README lists as a difference: Listed_Tests.S/a()")
+            #expect(try part.said("listed") == "green: its tests pass but those census lists as a difference: Listed_Tests.S/a()")
             #expect(try part.results()["listed"]?.attempts?.map(\.kind) == [.passed, .passed])
         }
 

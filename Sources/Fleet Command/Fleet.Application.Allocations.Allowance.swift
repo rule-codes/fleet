@@ -23,9 +23,9 @@
             let subject = "\(Package::Package.Module(of: target).name).\(call)"
             let naming = lines.filter { $0.subject == subject && $0.holds(on: platform) }
             guard let first = naming.first else { return nil }
-            named.formUnion(naming.map(\.line))
+            named.formUnion(naming.map(\.number))
             for line in naming.dropFirst() {
-                unneeded.append("\(line.place): line \(first.line) already states the count of `\(subject)`")
+                unneeded.append("\(line.place): difference \(first.number) already states the count of `\(subject)`")
             }
             if case .counted(let before) = original, count <= before {
                 unneeded.append("\(first.place): `\(subject)` no longer needs it: \(count) allocations, the original \(before)")
@@ -35,7 +35,7 @@
 
         var failures: [Swift.String] {
             lines.filter { $0.fault != nil }.map(\.message)
-                + lines.filter { $0.holds(on: platform) && !named.contains($0.line) }.map {
+                + lines.filter { $0.holds(on: platform) && !named.contains($0.number) }.map {
                     "\($0.place): no counted call is named `\($0.subject)`"
                 }
                 + unneeded

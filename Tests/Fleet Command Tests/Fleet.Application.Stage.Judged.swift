@@ -81,6 +81,7 @@
             _ listed: [Swift.String] = Self.listed,
             original: [Swift.String: Swift.String] = ["Tests/M Tests/T.swift": "import Testing\n"],
             fork: [Swift.String: Swift.String] = ["Tests/M Tests/T.swift": "import Testing\n"],
+            excludes: [Swift.String] = [],
             answers: [Swift.String: Swift.String] = [:],
             before: Swift.String? = Self.green
         ) async throws {
@@ -95,7 +96,7 @@
             _ = try await stage.repository("m", tags: ["1.0.0"])
             _ = try await stage.repository("checkout", origin: "https://github.com/rule-forks/a-m")
             try stage.write(
-                #"{"placement": [{"repository": "rule-forks/a-m", "class": "fork", "upstream": "file://\#(stage.root)/m", "matches": "1.0.0"}]}"#,
+                #"{"placement": [{"repository": "rule-forks/a-m", "class": "fork", "upstream": "file://\#(stage.root)/m", "matches": "1.0.0", "excludes": [\#(excludes.joined(separator: ", "))]}]}"#,
                 to: "inventory.json"
             )
             let builds = before.map { #"{"platform": "\#(Fleet.Application.Compose.platformName)", "before": \#($0)}"# } ?? ""

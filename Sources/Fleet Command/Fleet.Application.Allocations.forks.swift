@@ -45,12 +45,12 @@
         func accepted(of source: Source) async -> Fleet::Fleet.Fork.Accepted {
             do throws(Fleet::Fleet.Error) {
                 guard let repository = try await Fleet.Application.origin(of: source.folder).flatMap(Fleet::Fleet.Repository.Slug.init(remote:)) else {
-                    return Fleet.Application.Fork.accepted(of: source.folder)
+                    return .init()
                 }
-                return try await Fleet.Application.Fork.accepted(of: repository, at: source.folder, inventory: inventory)
+                return try await Fleet.Application.Fork.accepted(of: repository, inventory: inventory)
             } catch {
-                Console.Output.error("rule codes allocations: the differences are read from the README: \(error)\n")
-                return Fleet.Application.Fork.accepted(of: source.folder)
+                Console.Output.error("rule codes allocations: no accepted difference counts, because rule.codes' inventory cannot be read: \(error)\n")
+                return .init()
             }
         }
 

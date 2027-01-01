@@ -13,38 +13,12 @@
         typealias Oracle = Fleet.Fork.Oracle
         typealias Surface = Fleet.Fork.Surface
 
-        static let readme = """
-            # fixture-fork
-
-            - missing `Outside.list`: an item above the heading is no difference.
-
-            ## What differs from the upstream's package
-
-            - missing `Box.value`: Swift does not take this
-              on a static property.
-            - test `ATests.testOld`: it tests internals.
-            - target `MacroTests`: it needs forks that do not exist yet.
-            - different `Box.count`: the fork has since closed this gap.
-            - The floor is that of rule.codes.
-
-            A paragraph of prose.
-
-            ```swift
-            - missing `Inside.fence`
-            ```
-
-            ## License
-
-            - missing `License.text`
-            """
-
-        static let accepted = Accepted(readme: Self.readme)
-
-        @Test func `a heading ends an item, and one below the second level leaves the list open`() {
-            let read = Accepted(readme: "## What differs from it\n- missing `A`: x\n### More\nprose\n- missing `B`: y\n## End\n- missing `C`: z")
-            #expect(read.differences.map(\.text) == ["- missing `A`: x", "prose", "- missing `B`: y"])
-            #expect(read.unchecked.first?.message == "README line 4: not checked: prose")
-        }
+        static let accepted = Accepted(stated: [
+            "missing `Box.value`: Swift does not take this on a static property.",
+            "test `ATests.testOld`: it tests internals.",
+            "target `MacroTests`: it needs forks that do not exist yet.",
+            "different `Box.count`: the fork has since closed this gap.",
+        ])
 
         @Test(
             arguments: [
@@ -53,10 +27,10 @@
             ] as [(Swift.String, Swift.Int?)]
         )
         func `an allocates item states what is held, against what and why`(rest: Swift.String, held: Swift.Int?) {
-            let item = Difference(item: "- allocates `Box.f()`\(rest)", line: 3)
+            let item = Difference(stated: "allocates `Box.f()`\(rest)", number: 3)
             #expect(item.held == held)
             #expect(item.fault == (held == nil ? .counts : nil))
-            #expect(item.message.contains("an allocates item is written ``- allocates `Module.name`: <held> against <original>: <cause>``") == (held == nil))
+            #expect(item.message.contains("an allocates item is written ``allocates `Module.name`: <held> against <original>: <cause>``") == (held == nil))
         }
 
         @Test func `the platform of a sweep is read from its name, each kind of Linux as Linux`() {
@@ -64,75 +38,53 @@
             #expect(["linux", "linux-release", "macos", "windows", "embedded"].map { Platform(sweep: $0) } == [.linux, .linux, .macOS, .windows, nil])
         }
 
-        @Test func `an item under the heading that starts with a gap kind and a code span is checked, and any other is not checked`() {
+        @Test func `an item that starts with a kind and a code span is read with its number`() {
             #expect(
                 Self.accepted.differences == [
                     Difference(
                         kind: .missing,
                         subject: "Box.value",
-                        line: 7,
-                        text: "- missing `Box.value`: Swift does not take this on a static property."
+                        number: 1,
+                        text: "missing `Box.value`: Swift does not take this on a static property."
                     ),
-                    Difference(kind: .test, subject: "ATests.testOld", line: 9, text: "- test `ATests.testOld`: it tests internals."),
-                    Difference(
-                        kind: .target,
-                        subject: "MacroTests",
-                        line: 10,
-                        text: "- target `MacroTests`: it needs forks that do not exist yet."
-                    ),
-                    Difference(
-                        kind: .different,
-                        subject: "Box.count",
-                        line: 11,
-                        text: "- different `Box.count`: the fork has since closed this gap."
-                    ),
-                    Difference(kind: nil, line: 12, text: "- The floor is that of rule.codes."),
-                    Difference(kind: nil, line: 14, text: "A paragraph of prose."),
-                    Difference(kind: nil, line: 16, text: "```swift - missing `Inside.fence` ```"),
+                    Difference(kind: .test, subject: "ATests.testOld", number: 2, text: "test `ATests.testOld`: it tests internals."),
+                    Difference(kind: .target, subject: "MacroTests", number: 3, text: "target `MacroTests`: it needs forks that do not exist yet."),
+                    Difference(kind: .different, subject: "Box.count", number: 4, text: "different `Box.count`: the fork has since closed this gap."),
                 ]
             )
-            #expect(Self.accepted.unchecked.map(\.line) == [12, 14, 16])
         }
 
         @Test func `an item that states a speed or a behaviour is known, takes no gap and is no finding`() {
-            let accepted = Accepted(readme: "## What differs from it\n\n- slower `Box.value`: 4.7 times.\n- behaviour `Box`: it ends later.\n")
+            let accepted = Accepted(stated: ["slower `Box.value`: 4.7 times.", "behaviour `Box`: it ends later."])
             #expect(accepted.differences.map(\.kind) == [.slower, .behaviour])
-            #expect(accepted.unchecked.isEmpty && accepted.faulty.isEmpty)
+            #expect(accepted.faulty.isEmpty)
             let gap = Surface.Gap(kind: .missing, module: "Box", symbol: "Box.value", message: "")
             let review = accepted.review([gap])
             #expect(review.unlisted == [gap])
             #expect(review.stale.isEmpty)
         }
 
-        @Test func `an item with an unknown kind or platform accepts nothing, and its line and word are named`() {
+        @Test func `an item with an unknown kind or platform accepts nothing, and its number and word are named`() {
             let accepted = Accepted(
-                readme: """
-                    ## What differs from it
-
-                    - mising `Box.value`: a typing error.
-                    - different `Box.count` on LINUX: letters of any case.
-                    - different `Box.size` on Plan9: no such platform.
-                    - The `Box.other` moved.
-                    - fallback `Box.engine`: an input, rule-codes/box#1.
-                    """
+                stated: [
+                    "mising `Box.value`: a typing error.",
+                    "different `Box.count` on LINUX: letters of any case.",
+                    "different `Box.size` on Plan9: no such platform.",
+                    "fallback `Box.engine`: an input, rule-codes/box#1.",
+                ]
             )
-            #expect(accepted.faulty.map(\.line) == [3, 5])
+            #expect(accepted.faulty.map(\.number) == [1, 3])
             #expect(accepted.faulty.map(\.fault) == [.kind("mising"), .platform("Plan9")])
-            #expect(accepted.faulty.first?.message.contains("README line 3: `mising` is no kind") == true)
-            #expect(accepted.faulty.last?.message.contains("README line 5: `Plan9` is no platform") == true)
+            #expect(accepted.faulty.first?.message.contains("difference 1 in rule.codes' inventory: `mising` is no kind") == true)
+            #expect(accepted.faulty.last?.message.contains("difference 3 in rule.codes' inventory: `Plan9` is no platform") == true)
             #expect(accepted.faulty.last?.message.contains("the platforms are `Linux`, `macOS`, `Windows`") == true)
-            #expect(accepted.unchecked.map(\.line) == [6])
-            #expect(accepted.differences.map(\.platform) == [nil, .linux, nil, nil, nil])
+            #expect(accepted.differences.map(\.platform) == [nil, .linux, nil, nil])
             #expect(accepted.fallbacks.count == 1)
             let gaps = ["Box.value", "Box.size"].map { Surface.Gap(kind: .different, module: "Box", symbol: $0, message: "") }
             #expect(accepted.review(gaps, on: .linux).accepted.isEmpty)
         }
 
-        @Test func `a README without the heading lists no difference`() {
-            #expect(Accepted(readme: "# fork\n\n- missing `Box.value`\n").differences.isEmpty)
-        }
-
-        @Test func `a surface gap the README lists gives no finding, one it does not list gives one, and a listed difference without a gap gives one`() {
+        @Test func `a surface gap the inventory lists gives no finding, one it does not list gives one, and a listed difference without a gap gives one`() {
             let listed = Surface.Gap(kind: .missing, module: "Box", symbol: "Box.value", message: "the fork declares no property Box.value")
             let unlisted = Surface.Gap(kind: .missing, module: "Box", symbol: "Box.other", message: "the fork declares no property Box.other")
             let review = Self.accepted.review([listed, unlisted])
@@ -142,7 +94,7 @@
         }
 
         @Test func `an item that names a platform lists its gap there and is no finding elsewhere`() {
-            let accepted = Accepted(readme: "## What differs from it\n\n- different `Box.value` on Linux: it exists there alone.\n")
+            let accepted = Accepted(stated: ["different `Box.value` on Linux: it exists there alone."])
             #expect(accepted.differences.map(\.platform) == [.linux])
             let gap = Surface.Gap(kind: .different, module: "Box", symbol: "Box.value", message: "")
             #expect(accepted.review([gap], on: .linux).accepted == [gap])
@@ -152,7 +104,7 @@
         }
 
         @Test func `an oracle item is judged on the platform it names, and one without a platform on every platform`() {
-            let accepted = Accepted(readme: "## What differs from it\n\n- test `ATests.testLinux` on Linux\n- test `ATests.testBoth`\n")
+            let accepted = Accepted(stated: ["test `ATests.testLinux` on Linux", "test `ATests.testBoth`"])
             let there = Oracle.Gap(kind: .test, symbol: "ATests.testLinux", message: "")
             let everywhere = Oracle.Gap(kind: .test, symbol: "ATests.testBoth", message: "")
             #expect(accepted.review([there, everywhere], on: .linux).accepted == [there, everywhere])
@@ -161,12 +113,12 @@
             #expect(accepted.review([there, everywhere], on: .macOS).unlisted == [there])
             #expect(
                 accepted.review([Oracle.Gap](), on: .linux).stale.first?.message
-                    == "README line 3: the README lists test `ATests.testLinux` on Linux, and the tool finds no such gap"
+                    == "difference 1 in rule.codes' inventory: it lists test `ATests.testLinux` on Linux, and the tool finds no such gap"
             )
         }
 
         @Test func `a surface gap is listed by its symbol with or without its module, and only by its own kind`() {
-            let accepted = Accepted(readme: "## What differs from it\n\n- missing `Box.Box.value`\n- added `Box.value`\n")
+            let accepted = Accepted(stated: ["missing `Box.Box.value`", "added `Box.value`"])
             let gap = Surface.Gap(kind: .missing, module: "Box", symbol: "Box.value", message: "")
             let review = accepted.review([gap])
             #expect(review.accepted == [gap])
@@ -180,26 +132,17 @@
                 Surface.Gap(kind: .different, module: "CBox", symbol: "box_close", message: ""),
                 Surface.Gap(kind: .missing, module: "Box", symbol: "Box.value", message: ""),
             ]
-            let whole = Accepted(readme: "## What differs from it\n\n- missing `CBox.*`: the C module is gone.\n").review(gaps)
+            let whole = Accepted(stated: ["missing `CBox.*`: the C module is gone."]).review(gaps)
             #expect(whole.accepted == Swift.Array(gaps.prefix(2)))
             #expect(whole.unlisted == Swift.Array(gaps.suffix(2)))
             #expect(whole.stale.isEmpty)
-            let bare = Accepted(readme: "## What differs from it\n\n- missing `CBox`\n- missing `Gone.*`\n").review(gaps)
+            let bare = Accepted(stated: ["missing `CBox`", "missing `Gone.*`"]).review(gaps)
             #expect(bare.accepted.isEmpty)
             #expect(bare.stale.map(\.subject) == ["CBox", "Gone.*"])
         }
 
         @Test func `an oracle gap is listed by its target, its test or suite, or its file or directory, and the surface's items are left to the surface`() {
-            let accepted = Accepted(
-                readme: """
-                    ## What differs from it
-
-                    - target `MacroTests`
-                    - test `BTests`
-                    - compile `Tests/CTests`
-                    - missing `Box.value`
-                    """
-            )
+            let accepted = Accepted(stated: ["target `MacroTests`", "test `BTests`", "compile `Tests/CTests`", "missing `Box.value`"])
             let gaps = [
                 Oracle.Gap(kind: .target, symbol: "MacroTests", message: ""),
                 Oracle.Gap(kind: .test, symbol: "BTests.testOne", message: ""),
@@ -210,7 +153,7 @@
             #expect(review.accepted == Swift.Array(gaps.prefix(3)))
             #expect(review.unlisted == [gaps[3]])
             #expect(review.stale.isEmpty)
-            #expect(Accepted(readme: Self.readme).review([Oracle.Gap]()).stale.map(\.subject) == ["ATests.testOld", "MacroTests"])
+            #expect(Self.accepted.review([Oracle.Gap]()).stale.map(\.subject) == ["ATests.testOld", "MacroTests"])
         }
 
         @Test func `a listed gap is written as listed, and a listed difference without a gap as a finding of kind listed`() {
@@ -227,16 +170,14 @@
             let stale = review.stale.first?.json(of: subject)
             #expect(stale.flatMap { Swift.String($0["kind"]) } == "listed")
             #expect(stale.flatMap { Swift.String($0["symbol"]) } == "Box.count")
-            #expect(Self.accepted.unchecked.first.flatMap { Swift.String($0.json(of: subject)["kind"]) } == "unchecked")
         }
 
-        @Test func `a README with the line ends of Windows is read as one with those of Unix`() {
-            #expect(Accepted(readme: Self.readme.replacing("\n", with: "\r\n")) == Self.accepted)
-        }
-
-        @Test(arguments: ["- missing", "- missing Box.value", "- missing ``: nothing", "- missing `Box", "- `Box` moved", "- 2nd `Box`: a number", "* mising `Box` was so"])
-        func `an item without a kind and a named subject is not checked`(_ item: Swift.String) {
-            #expect(Difference(item: item, line: 1) == Difference(kind: nil, line: 1, text: item))
+        @Test(arguments: ["missing", "missing Box.value", "missing ``: nothing", "missing `Box", "by hand", "", "2nd `Box`: a number"])
+        func `an item without a kind and a named subject accepts nothing and is named`(_ item: Swift.String) {
+            let accepted = Accepted(stated: [item])
+            #expect(accepted.faulty == accepted.differences)
+            #expect(accepted.differences.map(\.kind) == [nil])
+            #expect(accepted.faulty.first?.message.hasPrefix("difference 1 in rule.codes' inventory: `") == true)
         }
 
         @Test func `each kind of gap of the tests and of the surface has a kind of difference of its own name`() {
@@ -263,9 +204,9 @@
         )
 
         @Test func `an item with a fault is written as unread, with what is wrong`() {
-            let json = Difference(item: "- mising `Box`: a typing error.", line: 3).json(of: Self.subject)
+            let json = Difference(stated: "mising `Box`: a typing error.", number: 3).json(of: Self.subject)
             #expect(Swift.String(json["kind"]) == "unread")
-            #expect(Swift.String(json["message"]).hasPrefix("README line 3: `mising` is no kind"))
+            #expect(Swift.String(json["message"]).hasPrefix("difference 3 in rule.codes' inventory: `mising` is no kind"))
         }
 
         @Test func `the place of a gap leaves out its round, and its message unless it is a run, and one without a file writes none`() {
@@ -286,10 +227,10 @@
             """
 
         static func accepted(_ item: Swift.String) -> Fleet.Fork.Accepted {
-            .init(readme: "## What differs from swift-extras-base64 1.2.0\n\n- \(item): a length RFC 4648 does not produce\n")
+            .init(stated: ["\(item): a length RFC 4648 does not produce"])
         }
 
-        @Test func `a failed test that the README lists is excused`() {
+        @Test func `a failed test that the inventory lists is excused`() {
             let accepted = Self.accepted("test `ExtrasBase64Tests.Base32Tests.base32DecodingArrayOfNulls()`")
             #expect(accepted.excuses(Self.failed, exit: 1, log: Self.log, on: .windows))
             #expect(accepted.excuses(Self.failed, exit: 1, log: Self.log, on: .linux))
@@ -301,7 +242,7 @@
             #expect(!accepted.excuses(Self.failed, exit: 1, log: Self.log, on: .windows))
         }
 
-        @Test func `a test the README does not list is not excused`() {
+        @Test func `a test the inventory does not list is not excused`() {
             let accepted = Self.accepted("test `ExtrasBase64Tests.Base32Tests.base32DecodingPadding()`")
             #expect(!accepted.excuses(Self.failed, exit: 1, log: Self.log, on: .windows))
         }
@@ -314,24 +255,6 @@
             #expect(!accepted.excuses(Self.failed, exit: 1, log: Self.log + "\n✘ Test «unknown» recorded an issue: stray", on: .linux))
             #expect(!accepted.excuses(Self.failed, exit: 134, log: Self.log, on: .linux))
             #expect(!accepted.excuses([], exit: 1, log: Self.log, on: .linux))
-        }
-
-        @Test func `a difference the inventory states is read as the same item of a README`() throws {
-            let items = [
-                "missing `A.b`: gone", "test `A.c()` on macOS: as RFC 1 says", "allocates `A.d`: 3 against 2: held ready", "allocates `A.e`: three: held ready",
-                "wrong `A.f`: x",
-            ]
-            let stated = Fleet.Fork.Accepted(stated: items)
-            let read = Fleet.Fork.Accepted(readme: "## What differs from it\n\n" + items.map { "- \($0)\n" }.joined())
-            #expect(stated.differences.map(\.text) == read.differences.map(\.text))
-            #expect(stated.differences.map(\.kind) == read.differences.map(\.kind))
-            #expect(stated.differences.map(\.platform) == read.differences.map(\.platform))
-            #expect(stated.differences.map(\.fault) == read.differences.map(\.fault))
-            #expect(stated.differences.map(\.held) == read.differences.map(\.held))
-            #expect(
-                stated.differences.first?.message
-                    == "difference 1 in rule.codes' inventory: the inventory lists missing `A.b`, and the tool finds no such gap"
-            )
         }
     }
 #endif

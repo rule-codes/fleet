@@ -101,7 +101,7 @@
 
                     C sources: unchanged since `1.0.0`.
 
-                    Public API: `rule codes fork surface --tag 1.2.0` finds 1 declarations of the tag that the fork lacks and its README does not list:
+                    Public API: `rule codes fork surface --tag 1.2.0` finds 1 declarations of the tag that the fork lacks and census does not list:
 
                     - missing `Kit.Box.value`: var value: Int
 
@@ -218,7 +218,7 @@
         @Test func `a fork without gaps says so, and a gap in an SPI names its group`() throws {
             let release = Issues.Release(tag: "1.2.0", native: [], advisories: [])
             let none = Issues.body(Self.row, release, gaps: [], run: "r")
-            #expect(none.contains("\nPublic API: the tag declares nothing that the fork lacks and its README does not list.\n"))
+            #expect(none.contains("\nPublic API: the tag declares nothing that the fork lacks and census does not list.\n"))
             let spi = try JSON.parse(#"{"kind": "spi", "module": "Kit", "symbol": "Box", "group": "Testing", "upstreamDeclaration": "struct Box"}"#)
             #expect(Issues.body(Self.row, release, gaps: [spi], run: "r").contains("- spi `Kit.Box` (SPI Testing): struct Box\n"))
         }

@@ -12,9 +12,16 @@
     extension Fleet.Counted {
         package struct Manifest: Sendable, Hashable {
             package let text: Swift.String
+            private let written: Swift.String
 
-            package init(_ text: Swift.String) {
+            package init(_ text: Swift.String, written: Swift.String? = nil) {
                 self.text = text
+                self.written = written ?? text
+            }
+
+            package init?(evaluated dump: Swift.String, written: Swift.String) {
+                guard let evaluated = Evaluated(dump) else { return nil }
+                self.init(evaluated.text, written: written)
             }
         }
     }
@@ -39,7 +46,7 @@
             return names
         }
 
-        package func canSet(_ flag: Swift.String) -> Swift.Bool { flag == "SWIFT_PACKAGE" || text.contains(flag) }
+        package func canSet(_ flag: Swift.String) -> Swift.Bool { flag == "SWIFT_PACKAGE" || written.contains(flag) }
 
         package var tests: [Swift.String] {
             Self.calls(in: Parser.parse(source: text)).filter { $0.implicitFactory == "testTarget" }.compactMap { $0.text("name") }

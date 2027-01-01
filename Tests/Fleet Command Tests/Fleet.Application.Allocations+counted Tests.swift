@@ -333,6 +333,42 @@
             #expect(scene.calls.count { $0.hasPrefix("build ") } == builds + 1)
         }
 
+        static func computed(in scene: Scene) async throws {
+            let upstream = "\(scene.root)/original"
+            _ = try await Self.original(of: scene) { #", "baseline": "\#($0)""# }
+            try Fleet.Application.Compose.write("let package = Package(name: \"kit\", products: products, targets: targets)\n", at: "\(upstream)/Package.swift")
+            let commit = try await Fleet.Application.Sweep.Lint.run([
+                "git", "-C", upstream, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "--all", "--message=computed",
+            ])
+            #expect(commit.code == 0, "\(commit.err)")
+            let head = try await Fleet.Application.Sweep.Lint.run(["git", "-C", upstream, "rev-parse", "HEAD"]).out.filter { !$0.isWhitespace }
+            let row = #"{"repository": "rule-forks/kit", "class": "fork", "upstream": "\#(upstream)", "baseline": "\#(head)"}"#
+            try Fleet.Application.Compose.write(#"{"placement": [\#(row)]}"#, at: "\(scene.root)/inventory.json")
+        }
+
+        @Test
+        func `an original that computes its products is read as SwiftPM evaluates it, and counted`() async throws {
+            let scene = try await Self.counted(size: 3)
+            defer { scene.remove() }
+            try await scene.commit()
+            try await Self.computed(in: scene)
+            let products = #""products": [{"name": "Kit", "targets": ["Kit"], "type": {"library": ["automatic"]}}]"#
+            try scene.answer(["dump-package": #"echo '{"name": "kit", \#(products), "targets": [{"name": "Kit", "type": "regular"}]}'"#])
+            let (lines, said) = try await Self.run(.init(inventory: "\(scene.root)/inventory.json"), in: scene, exits: 1)
+            #expect(lines.contains("    held\tKit.size()\t3\t3\toriginal 3"), "\(lines) \(said)")
+        }
+
+        @Test
+        func `an original whose manifest SwiftPM cannot evaluate is named so, not taken for one without the calls`() async throws {
+            let scene = try await Self.counted(size: 3)
+            defer { scene.remove() }
+            try await scene.commit()
+            try await Self.computed(in: scene)
+            try scene.answer(["dump-package": "echo 'error: no such tools version' >&2; exit 1"])
+            let (lines, said) = try await Self.run(.init(inventory: "\(scene.root)/inventory.json"), in: scene, exits: 1)
+            #expect(said.contains("SwiftPM cannot read its manifest: ") && said.contains("no such tools version"), "\(lines) \(said)")
+        }
+
         @Test
         func `a call that is over is counted again on both sides, alone in its process, and judged by the middle count`() async throws {
             let scene = try await Self.counted(size: 0)
@@ -356,6 +392,34 @@
             let again = try await Self.run(stated, in: scene, exits: 1).lines
             #expect(again.contains("    held\tKit.size()\t89\t91\toriginal 91"), "\(again)")
             #expect(scene.calls.count { $0.contains("--filter") } == 15)
+        }
+
+        @Test
+        func `a call that is over is counted apart by the test program itself, where the build made one`() async throws {
+            let scene = try await Self.counted(size: 0)
+            defer { scene.remove() }
+            try await scene.commit()
+            _ = try await Self.original(of: scene) { #", "baseline": "\#($0)""# }
+            let size = try #require(try scene.tests()["Kit.size()"])
+            try await scene.stand(
+                in: "runner",
+                "#!/bin/bash\necho \"$*\" >> \"$PWD/alone\"\ncase \"$PWD\" in *comparisons) \(Scene.counted(size, 91)) ;; *) \(Scene.counted(size, 89)) ;; esac\n"
+            )
+            try await scene.stand(in: "valgrind", "#!/bin/bash\nexit 1\n")
+            try scene.answer([
+                "build": """
+                case "$*" in *comparisons*) made=comparisons ;; *) made=allocations ;; esac
+                mkdir -p "$root/kit/.build/$made/.build/release" && cp "$root/bin/runner" "$root/kit/.build/$made/.build/release/Kit Allocations-test-runner"
+                """,
+                "test": "case \"$PWD\" in *comparisons) \(Scene.counted(size, 84)) ;; *) \(Scene.counted(size, 89)) ;; esac",
+            ])
+            let (lines, said) = try await Self.run(.init(inventory: "\(scene.root)/inventory.json"), in: scene, exits: 1)
+            #expect(lines.contains("    held\tKit.size()\t89\t91\toriginal 91"), "\(lines) \(said)")
+            #expect(!scene.calls.contains { $0.contains("--filter") })
+            for made in ["allocations", "comparisons"] {
+                let alone = Fleet.CI.Command.text(atPath: "\(scene.checkout)/.build/\(made)/alone")?.split(separator: "\n") ?? []
+                #expect(alone.count == 5 && alone.allSatisfy { $0.hasPrefix("--testing-library swift-testing --no-parallel --filter ") }, "\(alone)")
+            }
         }
 
         @Test

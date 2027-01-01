@@ -1,10 +1,11 @@
 #if Command
+    import Byte
     import File_System
     import Fleet
     import Git
     import Process
-    import Source_Measurement
-    import Source_Repair
+    import Lint_Check
+    import Lint_Check_Repair
     import Standard_Library_Extensions_Test_Support
     import Testing
 
@@ -12,15 +13,15 @@
 
     @Suite(.tested, .hang)
     struct `Fleet.Source.Application.files Tests` {
-        typealias Disk = Fleet.Source.Repair.Disk
+        typealias Disk = Lint.Check.Repair.Disk
 
-        static func bytes(_ text: Swift.String) -> [Swift.UInt8] { Swift.Array(text.utf8) }
+        static func bytes(_ text: Swift.String) -> [Byte] { [Byte](utf8: text) }
 
-        static func code<Value>(_ result: Result<Value, Fleet.Source.Reason>) -> Swift.String? {
+        static func code<Value>(_ result: Result<Value, Lint.Check.Reason>) -> Swift.String? {
             if case .failure(let reason) = result { reason.code } else { nil }
         }
 
-        static func detail<Value>(_ result: Result<Value, Fleet.Source.Reason>) -> Swift.String {
+        static func detail<Value>(_ result: Result<Value, Lint.Check.Reason>) -> Swift.String {
             if case .failure(let reason) = result { reason.detail } else { "" }
         }
 

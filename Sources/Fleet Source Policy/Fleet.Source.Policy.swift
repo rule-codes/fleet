@@ -3,14 +3,14 @@
     package import Path
     package import Fleet
     internal import Fleet_Policy
-    package import Source_Profile
+    package import Lint_Check
     package import Version
 
     extension Fleet.Source {
         package struct Policy: Sendable {
 
             package let revision: Version.Opaque
-            package let requiredEngines: [Fleet::Fleet.Source.Engine.ID]
+            package let requiredEngines: [Lint_Place::Lint.Check.Engine.ID]
             package let format: Format
             package let lint: Lint
             package let engines: [Engine]
@@ -38,9 +38,9 @@
                         schema: "swift-format:1"
                     )
                 )
-                let swiftLintID = Fleet::Fleet.Source.Engine.ID("swiftlint")
+                let swiftLintID = Lint_Place::Lint.Check.Engine.ID("swiftlint")
                 let swiftLintRules = Self.swiftLintRuleTokens.map {
-                    Fleet::Fleet.Source.Check.ID(engine: swiftLintID, token: $0)
+                    Lint_Place::Lint.Check.Rule.ID(engine: swiftLintID, token: $0)
                 }
                 self.lint = .init(
                     document: .init(
@@ -146,7 +146,7 @@
                     .init("HTML"),
                     .init("HTML CSS"),
                 ]
-                let swiftFormatID = Fleet::Fleet.Source.Engine.ID("swift-format")
+                let swiftFormatID = Lint_Place::Lint.Check.Engine.ID("swift-format")
                 self.negativeControls = [
                     .init(
                         repository: .init(owner: "rule-codes", name: "cursor"),
@@ -185,7 +185,7 @@
                         findings: 2
                     ),
                 ]
-                let engine = Fleet::Fleet.Source.Engine.ID("source-policy")
+                let engine = Lint_Place::Lint.Check.Engine.ID("source-policy")
                 self.configuration = .init(
                     engine: engine,
                     predicate: .init(engine: engine, token: "exact-configuration")
@@ -196,7 +196,7 @@
 
     extension Fleet.Source.Policy {
         package func engine(
-            _ id: Fleet::Fleet.Source.Engine.ID,
+            _ id: Lint_Place::Lint.Check.Engine.ID,
             on platform: Platform
         ) -> Engine? {
             let matches = engines.filter { $0.id == id && $0.platform == platform }
@@ -234,7 +234,7 @@
 
         package func linter(
             bundle: Fleet.Source.Bundle,
-            rules: [Fleet::Fleet.Source.Check.ID]
+            rules: [Lint_Place::Lint.Check.Rule.ID]
         ) -> Document {
             let compound = Fleet::Fleet.Policy.current.tokens(on: .compound).sorted().filter { token in
                 rules.contains(.init(engine: .init("swift-linter"), token: token))
@@ -273,25 +273,25 @@
         }
 
         package func profile(
-            format formatInstallation: (executable: Swift.String, tool: Fleet::Fleet.Source.Profile.Digest, configuration: Path::Path),
-            lint lintInstallation: (executable: Swift.String, tool: Fleet::Fleet.Source.Profile.Digest, configuration: Path::Path),
-            linter linterInstallation: (executable: Swift.String, tool: Fleet::Fleet.Source.Profile.Digest, configuration: Path::Path),
+            format formatInstallation: (executable: Swift.String, tool: Lint_Place::Lint.Check.Profile.Digest, configuration: Path::Path),
+            lint lintInstallation: (executable: Swift.String, tool: Lint_Place::Lint.Check.Profile.Digest, configuration: Path::Path),
+            linter linterInstallation: (executable: Swift.String, tool: Lint_Place::Lint.Check.Profile.Digest, configuration: Path::Path),
             bundle: Fleet.Source.Bundle,
-            linterRules: [Fleet::Fleet.Source.Check.ID],
+            linterRules: [Lint_Place::Lint.Check.Rule.ID],
             repository: Fleet::Fleet.Repository.Coordinate? = nil,
             repair: Swift.Bool = false,
             linterEnvironment: [Swift.String: Swift.String] = [:]
-        ) -> Fleet::Fleet.Source.Profile {
+        ) -> Lint_Place::Lint.Check.Profile {
             let (swiftFormatExecutable, swiftFormatTool, swiftFormatConfigurationPath) = formatInstallation
             let (swiftLintExecutable, swiftLintTool, swiftLintConfigurationPath) = lintInstallation
             let (linterExecutable, linterTool, linterConfigurationPath) = linterInstallation
-            let swiftFormatID = Fleet::Fleet.Source.Engine.ID("swift-format")
-            let swiftLintID = Fleet::Fleet.Source.Engine.ID("swiftlint")
-            let linterID = Fleet::Fleet.Source.Engine.ID("swift-linter")
+            let swiftFormatID = Lint_Place::Lint.Check.Engine.ID("swift-format")
+            let swiftLintID = Lint_Place::Lint.Check.Engine.ID("swiftlint")
+            let linterID = Lint_Place::Lint.Check.Engine.ID("swift-linter")
             let formatConfiguration = repair ? format.repair : format.document
             var environment = ["SWIFT_LINTER_BUNDLE": bundle.token]
             if let repository { environment[Fleet::Fleet.Repository.Coordinate.variable] = repository.description }
-            return Fleet::Fleet.Source.Profile(
+            return Lint_Place::Lint.Check.Profile(
                 revision: revision,
                 engines: [
                     .init(

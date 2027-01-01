@@ -3,7 +3,7 @@
     import Path
     import Fleet
     import Fleet_Source_Policy
-    import Source_Profile
+    import Lint_Check
     import Testing
     import Version
 
@@ -112,7 +112,7 @@
             @Test
             func `the linter's runtime environment joins its profile without replacing the bundle`() {
                 let policy = Fleet.Source.Policy.current
-                func profile(_ environment: [Swift.String: Swift.String]) -> Fleet.Source.Profile {
+                func profile(_ environment: [Swift.String: Swift.String]) -> Lint_Place::Lint.Check.Profile {
                     policy.profile(
                         format: (executable: "/swift-format", tool: .init("format-tool"), configuration: "/.swift-format"),
                         lint: (executable: "/swiftlint", tool: .init("swiftlint-tool"), configuration: "/.swiftlint.yml"),
@@ -122,7 +122,7 @@
                         linterEnvironment: environment
                     )
                 }
-                func linter(_ profile: Fleet.Source.Profile) -> [Swift.String: Swift.String]? {
+                func linter(_ profile: Lint_Place::Lint.Check.Profile) -> [Swift.String: Swift.String]? {
                     profile.engines.first { $0.id.token == "swift-linter" }?.environment
                 }
                 #expect(linter(profile([:])) == ["SWIFT_LINTER_BUNDLE": "rule"])
@@ -198,10 +198,10 @@
             @Test
             func `rendered linter profile carries schema two rules without unrelated applicability`() throws {
                 let policy = Fleet.Source.Policy.current
-                let linter = Fleet.Source.Engine.ID("swift-linter")
+                let linter = Lint_Place::Lint.Check.Engine.ID("swift-linter")
                 let rules = [
-                    Fleet.Source.Check.ID(engine: linter, token: "b rule"),
-                    Fleet.Source.Check.ID(engine: linter, token: "a rule"),
+                    Lint_Place::Lint.Check.Rule.ID(engine: linter, token: "b rule"),
+                    Lint_Place::Lint.Check.Rule.ID(engine: linter, token: "a rule"),
                 ]
                 let artifact = policy.linter(bundle: .rule, rules: rules)
                 let document = try JSON.parse(artifact.contents)
@@ -216,8 +216,8 @@
             @Test
             func `compound identifier profile carries exact externally standardized target identity`() throws {
                 let policy = Fleet.Source.Policy.current
-                let linter = Fleet.Source.Engine.ID("swift-linter")
-                let rules = [Fleet.Source.Check.ID(engine: linter, token: "compound identifier")]
+                let linter = Lint_Place::Lint.Check.Engine.ID("swift-linter")
+                let rules = [Lint_Place::Lint.Check.Rule.ID(engine: linter, token: "compound identifier")]
                 let artifact = policy.linter(bundle: .rule, rules: rules)
                 let document = try JSON.parse(artifact.contents)
                 let object = try #require(document.dictionary)
@@ -234,8 +234,8 @@
             @Test
             func `profile binds tool configuration and exact rules`() throws {
                 let policy = Fleet.Source.Policy.current
-                let linter = Fleet.Source.Engine.ID("swift-linter")
-                let rules = [Fleet.Source.Check.ID(engine: linter, token: "rule")]
+                let linter = Lint_Place::Lint.Check.Engine.ID("swift-linter")
+                let rules = [Lint_Place::Lint.Check.Rule.ID(engine: linter, token: "rule")]
                 let profile = policy.profile(
                     format: (executable: "/swift-format", tool: .init("format-tool"), configuration: "/.swift-format"),
                     lint: (executable: "/swiftlint", tool: .init("swiftlint-tool"), configuration: "/.swiftlint.yml"),
@@ -247,7 +247,7 @@
                     profile.engines.map(\.id.token).sorted()
                         == ["swift-format", "swift-linter", "swiftlint"]
                 )
-                func engine(_ token: String) -> Fleet.Source.Profile.Engine? {
+                func engine(_ token: String) -> Lint_Place::Lint.Check.Profile.Engine? {
                     profile.engines.first { $0.id.token == token }
                 }
                 #expect(engine("swift-format")?.rules.map(\.token) == ["format"])
@@ -268,9 +268,9 @@
             @Test
             func `repair profile binds the repair-scoped configuration`() throws {
                 let policy = Fleet.Source.Policy.current
-                let linter = Fleet.Source.Engine.ID("swift-linter")
-                let rules = [Fleet.Source.Check.ID(engine: linter, token: "rule")]
-                func profile(repair: Bool) -> Fleet.Source.Profile {
+                let linter = Lint_Place::Lint.Check.Engine.ID("swift-linter")
+                let rules = [Lint_Place::Lint.Check.Rule.ID(engine: linter, token: "rule")]
+                func profile(repair: Bool) -> Lint_Place::Lint.Check.Profile {
                     policy.profile(
                         format: (executable: "/swift-format", tool: .init("format-tool"), configuration: "/.swift-format"),
                         lint: (executable: "/swiftlint", tool: .init("swiftlint-tool"), configuration: "/.swiftlint.yml"),
@@ -280,7 +280,7 @@
                         repair: repair
                     )
                 }
-                func format(_ profile: Fleet.Source.Profile) -> Fleet.Source.Profile.Engine? {
+                func format(_ profile: Lint_Place::Lint.Check.Profile) -> Lint_Place::Lint.Check.Profile.Engine? {
                     profile.engines.first { $0.id.token == "swift-format" }
                 }
                 #expect(

@@ -1,8 +1,8 @@
 #if Command
     package import Fleet
-    import Source_Measurement
+    import Lint_Check
 
-    extension Fleet::Fleet.Source.Subject {
+    extension Lint.Check.Subject {
         package var repository: Fleet::Fleet.Repository.Slug? {
             Fleet::Fleet.Repository.Slug(identity.prefix { $0 != "@" })
         }

@@ -1,15 +1,16 @@
 #if Command
+    import Byte
     import Fleet
     import Fleet_Source
     import Testing
 
     @Suite struct `Fleet.Source.Literals Tests` {
         static func escaped(_ text: Swift.String) -> Swift.String {
-            Swift.String(decoding: Fleet.Source.Literals.escaped(Swift.Array(text.utf8)), as: Swift.UTF8.self)
+            Swift.String(decoding: Fleet.Source.Literals.escaped([Byte](utf8: text)), as: Swift.UTF8.self)
         }
 
         static func altered(_ before: Swift.String, to after: Swift.String) -> Swift.Bool {
-            Fleet.Source.Literals.altered(Swift.Array(before.utf8), to: Swift.Array(after.utf8))
+            Fleet.Source.Literals.altered([Byte](utf8: before), to: [Byte](utf8: after))
         }
 
         @Test(arguments: [
@@ -38,7 +39,7 @@
         }
 
         @Test func `bytes that are no UTF-8 stay as they are`() {
-            let bytes = [0xFF, 0xFF, 0xFF] + Swift.Array("let a = \"\u{200B}\"".utf8)
+            let bytes = Swift.Array(repeating: Byte(0xFF), count: 3) + [Byte](utf8: "let a = \"\u{200B}\"")
             #expect(Fleet.Source.Literals.escaped(bytes) == bytes)
         }
 

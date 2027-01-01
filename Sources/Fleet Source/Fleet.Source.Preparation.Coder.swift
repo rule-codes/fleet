@@ -3,7 +3,7 @@
     package import JSON
     internal import JSON_Version
     package import Fleet
-    package import Source_Profile
+    package import Lint_Check
     package import Version
 
     extension Fleet.Source.Preparation {
@@ -13,14 +13,14 @@
                 JSON.Member("policyRevision", Version.Opaque.coder),
                 JSON.Member("binding", Fleet.Source.Preparation.Binding.coder),
                 JSON.Member("swiftFormatExecutable", JSON.String()),
-                JSON.Member("swiftFormatTool", Fleet::Fleet.Source.Profile.Digest.coder),
+                JSON.Member("swiftFormatTool", Lint.Check.Profile.Digest.coder),
                 JSON.Member("swiftFormatXcodeBuild", JSON.Optional(JSON.String())),
                 JSON.Member("swiftLintExecutable", JSON.String()),
                 JSON.Member("swiftLint", Fleet.Source.Preparation.Tool.coder),
                 JSON.Member("linterExecutable", JSON.String()),
                 JSON.Member("linter", Fleet.Source.Preparation.Tool.coder),
                 JSON.Member("directory", JSON.String()),
-                JSON.Member("profiles", JSON.Dictionary(Fleet::Fleet.Source.Profile.Digest.coder)),
+                JSON.Member("profiles", JSON.Dictionary(Lint.Check.Profile.Digest.coder)),
                 JSON.Member("verifiedProfiles", JSON.Array(JSON.String()))
             )
 

@@ -1,16 +1,16 @@
 #if Command
-    package import Fleet
-    package import Source_Profile
+    import Fleet
+    package import Lint_Check
 
     extension Fleet.Source.Preparation {
         package struct Format: Sendable {
             package let executable: Swift.String
-            package let tool: Fleet::Fleet.Source.Profile.Digest
+            package let tool: Lint.Check.Profile.Digest
             package let xcode: Swift.String?
 
             package init(
                 executable: Swift.String,
-                tool: Fleet::Fleet.Source.Profile.Digest,
+                tool: Lint.Check.Profile.Digest,
                 xcode: Swift.String? = nil
             ) {
                 self.executable = executable

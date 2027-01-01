@@ -2,13 +2,13 @@
     import Fleet
     import Fleet_Source_Workspace
     import Git
-    import Source_Measurement
+    import Lint_Check
     import Testing
 
     @Suite struct `Fleet.Source.Workspace.Nested Tests` {
         static let manifest = "// swift-tools-version: 6.4\nimport PackageDescription\n"
 
-        static func subject(_ files: [(path: Swift.String, contents: Swift.String)], of identity: Swift.String = "rule-codes/example") throws -> Fleet.Source.Subject {
+        static func subject(_ files: [(path: Swift.String, contents: Swift.String)], of identity: Swift.String = "rule-codes/example") throws -> Lint.Check.Subject {
             let folder = try Folder(Swift.Dictionary(files.map { ($0.path, $0.contents) }) { $1 })
             return try `Fleet.Source.Workspace Tests`.subject(folder, files.map(\.path), of: identity)
         }

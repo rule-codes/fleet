@@ -2,7 +2,7 @@
     import Git
     import Fleet
     import Fleet_Source_Policy
-    import Source_Measurement
+    import Lint_Check
     import Testing
 
     @testable import Fleet_Source
@@ -11,9 +11,9 @@
         @Suite(.tested) struct `following Tests` {
             static let root = "/fork/"
             static let file = "/fork/Sources/Support/XCTest.swift"
-            static let subject = Fleet.Source.Subject(identity: "rule-forks/fixture@\(Swift.String(repeating: "a", count: 40))", root: "/fork", artifacts: [])
+            static let subject = Lint.Check.Subject(identity: "rule-forks/fixture@\(Swift.String(repeating: "a", count: 40))", root: "/fork", artifacts: [])
 
-            static func finding(_ engine: Swift.String, _ token: Swift.String, line: Swift.UInt, path: Swift.String = file) -> Fleet.Source.Finding {
+            static func finding(_ engine: Swift.String, _ token: Swift.String, line: Swift.UInt, path: Swift.String = file) -> Lint.Check.Finding {
                 .init(
                     rule: .init(engine: .init(engine), token: token),
                     diagnostic: .init(
@@ -28,9 +28,9 @@
 
             static func measurement(
                 _ engine: Swift.String,
-                findings: [Fleet.Source.Finding],
-                suppressions: [Fleet.Source.Finding] = []
-            ) -> Fleet.Source.Measurement {
+                findings: [Lint.Check.Finding],
+                suppressions: [Lint.Check.Finding] = []
+            ) -> Lint.Check.Measurement {
                 .init(
                     engine: .init(engine),
                     subject: subject,
@@ -41,7 +41,7 @@
                 )
             }
 
-            static func findings(_ measurement: Fleet.Source.Measurement) -> [Fleet.Source.Finding] {
+            static func findings(_ measurement: Lint.Check.Measurement) -> [Lint.Check.Finding] {
                 guard case .findings(let findings) = measurement.verdict else { return [] }
                 return findings
             }

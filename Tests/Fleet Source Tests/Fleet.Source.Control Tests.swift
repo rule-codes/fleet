@@ -1,19 +1,20 @@
 #if Command
+    import Byte
     import File_System
     import Git
     import Fleet
     import Fleet_Source_Policy
     import Fleet_Source_Workspace
-    import Source_Execution
-    import Source_Measurement
+    import Lint_Check_Execution
+    import Lint_Check
     import Standard_Library_Extensions_Test_Support
     import Testing
     import Version
 
     private let compound: Git.Path =
         "Tests/Fleet CI Validation Tests/Fixtures/test-009/fail/swift-compound-names/Tests/Foo Primitives Tests/FooBufferTests.swift"
-    private let linter = Fleet.Source.Engine.ID("swift-linter")
-    private let suffix = Fleet.Source.Check.ID(engine: linter, token: "test file suffix")
+    private let linter = Lint.Check.Engine.ID("swift-linter")
+    private let suffix = Lint.Check.Rule.ID(engine: linter, token: "test file suffix")
 
     private func fixtureRoot(_ paths: [Swift.String]) throws(Fixture.Fault) -> Swift.String {
         let root = Fixture.temporaryPath(Fixture.uniqueName())
@@ -21,12 +22,12 @@
             let file = Fixture.join(root, path)
             try Fixture.createDirectory(Swift.String(file[..<file.lastIndex(of: "/")!]))
             let contents = path == "Package.swift" ? "// swift-tools-version: 6.4\nimport PackageDescription\n" : "enum Fixture {}\n"
-            try Fixture.write(bytes: Array(contents.utf8), to: file)
+            try Fixture.write(bytes: [Byte](utf8: contents), to: file)
         }
         return root
     }
 
-    private let format = Fleet.Source.Check.ID(engine: .init("swift-format"), token: "format")
+    private let format = Lint.Check.Rule.ID(engine: .init("swift-format"), token: "format")
     private let doubleConsume = "Tests/Cursor Tests/Fixtures/Double Consume Output.swift"
     private let ownedReplay = "Tests/Cursor Tests/Fixtures/Valid Owned Replay.swift"
     private let cursorControls = [
@@ -49,7 +50,7 @@
         )
 
         #expect(subject.governed.paths(of: .swift) == ["Package.swift", "Sources/Owned.swift"])
-        let controls = subject.artifacts.compactMap { artifact -> Fleet.Source.Artifact.Purpose.Control? in
+        let controls = subject.artifacts.compactMap { artifact -> Lint.Check.Artifact.Purpose.Control? in
             guard case .control(let control) = artifact.purpose else { return nil }
             return control
         }
@@ -102,7 +103,7 @@
     private func driver(
         findingsPerFile: Swift.Int,
         measured: Measured
-    ) -> Fleet.Source.Engine.Driver {
+    ) -> Lint.Check.Engine.Driver {
         .init(
             id: linter,
             measure: { subject, engine in
@@ -110,7 +111,7 @@
                 await measured.append(files)
                 let findings = files.filter { $0.contains("/Fixtures/") }.flatMap { file in
                     Array(
-                        repeating: Fleet.Source.Finding(
+                        repeating: Lint.Check.Finding(
                             rule: suffix,
                             diagnostic: .init(
                                 location: .init(fileID: file, filePath: "\(file)", line: 5, column: 1),
@@ -140,20 +141,20 @@
         func append(_ files: [Swift.String]) { runs.append(files) }
     }
 
-    private func measure(findingsPerFile: Swift.Int) async throws(Fixture.Fault) -> (Fleet.Source.Measurement, [[Swift.String]]) {
+    private func measure(findingsPerFile: Swift.Int) async throws(Fixture.Fault) -> (Lint.Check.Measurement, [[Swift.String]]) {
         do {
-            let artifact = { (path: Git.Path, purpose: Fleet.Source.Artifact.Purpose) in
-                Fleet.Source.Artifact(path: path, kind: .swift, purpose: purpose, provenance: .authored, digest: .init("00"))
+            let artifact = { (path: Git.Path, purpose: Lint.Check.Artifact.Purpose) in
+                Lint.Check.Artifact(path: path, kind: .swift, purpose: purpose, provenance: .authored, digest: .init("00"))
             }
-            let control = Fleet.Source.Artifact.Purpose.Control(identity: "fixture", predicate: suffix, expectation: .findings(1))
-            let subject = Fleet.Source.Subject(
+            let control = Lint.Check.Artifact.Purpose.Control(identity: "fixture", predicate: suffix, expectation: .findings(1))
+            let subject = Lint.Check.Subject(
                 identity: "rule-codes/example",
                 root: "/repo",
                 artifacts: [artifact("Sources/Owned.swift", .governedSource), artifact(compound, .control(control))]
             )
             let measured = Measured()
-            let execution = try Fleet.Source.Execution(drivers: [driver(findingsPerFile: findingsPerFile, measured: measured)])
-            let profile = Fleet.Source.Profile(
+            let execution = try Lint.Check.Execution(drivers: [driver(findingsPerFile: findingsPerFile, measured: measured)])
+            let profile = Lint.Check.Profile(
                 revision: "test",
                 engines: [
                     .init(

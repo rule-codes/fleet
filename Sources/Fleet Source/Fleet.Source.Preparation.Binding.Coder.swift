@@ -1,13 +1,13 @@
 #if Command
     package import JSON
     package import Fleet
-    package import Source_Repair
+    package import Lint_Check_Repair
 
     extension Fleet.Source.Preparation.Binding {
         package struct Coder: JSON.Coding {
             package let object = JSON.Object(
                 JSON.Member("kind", JSON.String()),
-                JSON.Member("subject", Fleet::Fleet.Source.Subject.Binding.coder)
+                JSON.Member("subject", Lint.Check.Subject.Binding.coder)
             )
 
             package init() {}

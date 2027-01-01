@@ -1,12 +1,13 @@
 #if Command
+    import Byte
     import Fleet
     import Git
-    import Source_Repair
+    import Lint_Check_Repair
 
     extension Fleet.Source.Application {
         struct Outcome {
-            let operations: [Fleet::Fleet.Source.Repair.Operation]
-            let postconditions: [Fleet::Fleet.Source.Repair.Postcondition]
+            let operations: [Lint.Check.Repair.Operation]
+            let postconditions: [Lint.Check.Repair.Postcondition]
             let rewritten: [Git.Path]
             let added: [Git.Path]
             let deleted: [Git.Path]
@@ -15,9 +16,9 @@
     }
 
     extension Fleet.Source.Application.Outcome {
-        init(from originals: [Git.Path: [Swift.UInt8]], to state: [Git.Path: [Swift.UInt8]]) {
-            var operations: [Fleet::Fleet.Source.Repair.Operation] = []
-            var postconditions: [Fleet::Fleet.Source.Repair.Postcondition] = []
+        init(from originals: [Git.Path: [Byte]], to state: [Git.Path: [Byte]]) {
+            var operations: [Lint.Check.Repair.Operation] = []
+            var postconditions: [Lint.Check.Repair.Postcondition] = []
             var rewritten: [Git.Path] = []
             var deleted: [Git.Path] = []
             var moved: [(from: Git.Path, to: Git.Path)] = []

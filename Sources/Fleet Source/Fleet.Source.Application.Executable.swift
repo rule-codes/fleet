@@ -5,8 +5,8 @@
     package import Fleet
     import Fleet_Source_Policy
     internal import Fleet_Source_Profile
-    package import Source_Profile
-    import Source_Repair
+    package import Lint_Check
+    import Lint_Check_Repair
 
     extension Fleet.Source.Application {
         package enum Executable: Sendable, Equatable {
@@ -15,7 +15,7 @@
         }
 
         package func prepare(
-            subject: Fleet::Fleet.Source.Subject,
+            subject: Lint.Check.Subject,
             xcodeApplication: Swift.String? = nil,
             tools: File.Directory? = nil,
             swiftLint: Executable = .published,
@@ -35,7 +35,7 @@
         }
 
         func prepare(
-            subject: Fleet::Fleet.Source.Subject,
+            subject: Lint.Check.Subject,
             xcodeApplication: Swift.String?,
             tools shared: File.Directory?,
             pinned: (swiftFormat: Fleet.Source.Policy.Asset, swiftLint: Fleet.Source.Policy.Asset),
@@ -69,7 +69,7 @@
                 try Self.render(document, as: document.path.description, in: directory)
             }
 
-            func preparation(_ profiles: [Swift.String: Fleet::Fleet.Source.Profile.Digest]) throws(Fleet.Error) -> Fleet.Source.Preparation {
+            func preparation(_ profiles: [Swift.String: Lint.Check.Profile.Digest]) throws(Fleet.Error) -> Fleet.Source.Preparation {
                 .init(
                     policyRevision: policy.revision,
                     binding: .package(try Self.binding(of: subject)),
@@ -82,7 +82,7 @@
                 )
             }
             let unprofiled = try preparation([:])
-            var profiles: [Swift.String: Fleet::Fleet.Source.Profile.Digest] = [:]
+            var profiles: [Swift.String: Lint.Check.Profile.Digest] = [:]
             for bundle in policy.bundles {
                 let artifact = policy.linter(bundle: bundle, rules: bundle.rules)
                 let rendered = try Self.render(artifact, as: "\(bundle.token)-\(artifact.path)", in: directory)
@@ -126,7 +126,7 @@
             linterExecutable: Swift.String,
             directory: File.Directory,
             environment: [Swift.String: Swift.String] = [:],
-            process: Fleet::Fleet.Source.Engine.Process
+            process: Lint.Check.Engine.Process
         ) async throws(Fleet.Error) {
             let result = await process.run(
                 linterExecutable,
@@ -196,7 +196,7 @@
         static func digest(
             file path: File.Path
         ) throws(Fleet.Error)
-            -> Fleet::Fleet.Source.Profile.Digest
+            -> Lint.Check.Profile.Digest
         {
             try Fleet.Source.Digests.shared.digest(of: path) { () throws(Fleet.Error) in try Self.hash(file: path) }
         }
@@ -204,7 +204,7 @@
         static func hash(
             file path: File.Path
         ) throws(Fleet.Error)
-            -> Fleet::Fleet.Source.Profile.Digest
+            -> Lint.Check.Profile.Digest
         {
             let bytes = try Fleet.Error.naming("cannot read source tool \(path)") { () throws(Either<File.System.Read.Full.Error, Never>) in
                 try File.System.Read.Full.read(from: path) { span in
@@ -219,7 +219,7 @@
 
         static func matches(
             file path: File.Path,
-            digest expected: Fleet::Fleet.Source.Profile.Digest
+            digest expected: Lint.Check.Profile.Digest
         ) -> Swift.Bool {
             do throws(Fleet.Error) { return try Self.digest(file: path) == expected } catch {
                 return false

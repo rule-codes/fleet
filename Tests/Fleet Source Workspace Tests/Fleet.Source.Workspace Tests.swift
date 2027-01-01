@@ -3,7 +3,7 @@
     import Fleet
     import Git
     import Git_Client
-    import Source_Measurement
+    import Lint_Check
     import Testing
 
     @testable import Fleet_Source_Workspace
@@ -13,7 +13,7 @@
 
         static let example = ["Package.swift": "// swift-tools-version: 6.4\n", "Sources/Example.swift": "public enum Example {}\n"]
 
-        static func subject(_ folder: Folder, _ paths: [Swift.String], of identity: Swift.String = "rule-codes/example") throws(Fleet.Error) -> Fleet.Source.Subject {
+        static func subject(_ folder: Folder, _ paths: [Swift.String], of identity: Swift.String = "rule-codes/example") throws(Fleet.Error) -> Lint.Check.Subject {
             try Workspace.subject(identity: identity, root: File.Directory(try Workspace.path(folder.path)), paths: paths)
         }
 

@@ -7,11 +7,10 @@
     package import Fleet_Source_Policy
     internal import Fleet_Source_Profile
     import Fleet_Source_Workspace
-    import Source_Execution
-    import Source_Linter
-    package import Source_Measurement
-    internal import Source_Profile
-    import Source_Repair
+    import Lint_Check_Execution
+    import Lint_Check_Runner
+    package import Lint_Check
+    import Lint_Check_Repair
     import SwiftParser
     import SwiftSyntax
 
@@ -34,7 +33,7 @@
         }
 
         package func mend(
-            subject: Fleet::Fleet.Source.Subject,
+            subject: Lint.Check.Subject,
             bundle: Fleet.Source.Bundle,
             paths: [Git.Path],
             only: Swift.Set<Git.Path>? = nil,
@@ -47,9 +46,9 @@
                 throw .configuration("no rule of the \(bundle.token) bundle is named \(unknown.joined(separator: ", "))")
             }
             try Self.accept(preparation, for: subject)
-            let linter = Fleet::Fleet.Source.Engine.ID("swift-linter")
+            let linter = Lint.Check.Engine.ID("swift-linter")
             let profile = profile(of: bundle, for: subject, with: preparation)
-            let execution = try Self.execution { () throws(Fleet::Fleet.Source.Execution.Error) in try .init(drivers: [self.linter]) }
+            let execution = try Self.execution { () throws(Lint.Check.Execution.Error) in try .init(drivers: [self.linter]) }
 
             let files = Self.files(root: subject.root)
             let holder = File.Directory(
@@ -64,7 +63,7 @@
             let prefix = Self.prefix(of: scratch.description)
             let artifacts = Self.path(of: preparation.directory.description, under: Self.prefix(of: subject.root))
 
-            var originals: [Git.Path: [Swift.UInt8]] = [:]
+            var originals: [Git.Path: [Byte]] = [:]
             for path in paths where artifacts.map({ path.isWithin($0) }) != true {
                 guard case .success(let contents) = files.read(path.description) else { continue }
                 originals[path] = contents
@@ -79,7 +78,7 @@
                 guard let only else { return true }
                 return only.contains(path) || originals[path] == nil
             }
-            func chosen(_ rule: Fleet::Fleet.Source.Check.ID) -> Swift.Bool {
+            func chosen(_ rule: Lint.Check.Rule.ID) -> Swift.Bool {
                 wanted.isEmpty ? !Fleet.Source.Bundle.asked.contains(rule.token) : wanted.contains(rule.token)
             }
 
@@ -92,7 +91,7 @@
             var governed: [Git.Path] = []
             var repairs: [Fleet.Source.Repaired.Repair] = []
             var narrow = try only.map { only throws(Fleet.Error) in
-                try Self.execution { () throws(Fleet::Fleet.Source.Execution.Error) in try .init(drivers: [self.linter(only: only)]) }
+                try Self.execution { () throws(Lint.Check.Execution.Error) in try .init(drivers: [self.linter(only: only)]) }
             }
             while true {
                 let copy = try Fleet.Source.Workspace.subject(
@@ -102,7 +101,7 @@
                 )
                 governed = copy.governed.paths(of: .swift)
                 let measurement = try Self.only(await (narrow ?? execution).measure(copy, profile: profile, engines: [linter]), of: linter)
-                var found: [Git.Path: [Fleet::Fleet.Source.Check.ID]] = [:]
+                var found: [Git.Path: [Lint.Check.Rule.ID]] = [:]
                 for verdict in passing([measurement], root: prefix).map(\.verdict) {
                     switch verdict {
                     case .clean, .notRequested: break
@@ -116,7 +115,7 @@
                         throw .process("swift-linter did not measure the staged repair: \(Self.text(reasons))")
                     }
                 }
-                func rules(in paths: [Git.Path]) -> [Fleet::Fleet.Source.Check.ID] { paths.flatMap { found[$0] ?? [] } }
+                func rules(in paths: [Git.Path]) -> [Lint.Check.Rule.ID] { paths.flatMap { found[$0] ?? [] } }
                 let excused = Swift.Set(
                     measurement.suppressions.compactMap { finding in
                         Self.path(of: finding, under: prefix).map { Self.key(finding.rule, $0) }
@@ -257,7 +256,7 @@
                 for (name, disables) in Self.superfluousDisables(in: linted, prefix: prefix) {
                     guard let path = Git.Path(rawValue: name), selected(path), let contents = state[path] else { continue }
                     let text = Swift.String(decoding: contents, as: Swift.UTF8.self)
-                    let mended = Swift.Array(Self.withoutSuperfluousDisables(text, disables).utf8)
+                    let mended = [Byte](utf8: Self.withoutSuperfluousDisables(text, disables))
                     guard mended != contents else { continue }
                     guard Self.parses(mended) || !Self.parses(contents) else {
                         declined[name] = Self.unparsed(rule: "superfluous_disable_command", file: path)
@@ -279,7 +278,7 @@
             guard !outcome.operations.isEmpty else { return .init(rewritten: [], declined: refusals) }
             let written = Swift.Set(outcome.rewritten + outcome.added + outcome.deleted + outcome.moved.flatMap { [$0.from, $0.to] })
 
-            let sources = Fleet::Fleet.Source.Files.digest(
+            let sources = Lint.Check.Files.digest(
                 subject.paths(of: .swift).compactMap { path in originals[path].map { .init(path: path, contents: $0) } }
             )
             let digest = try Self.digest(of: profile)
@@ -313,7 +312,7 @@
             _ rules: [Swift.String],
             in files: [Swift.String],
             under scratch: File.Directory,
-            with engine: Fleet::Fleet.Source.Profile.Engine
+            with engine: Lint.Check.Profile.Engine
         ) async -> Swift.String {
             await process.run(
                 engine.executable,
@@ -332,8 +331,8 @@
             _ rules: [Swift.String],
             in files: [Swift.String],
             under scratch: File.Directory,
-            with engine: Fleet::Fleet.Source.Profile.Engine
-        ) async -> Fleet::Fleet.Source.Engine.Process.Result {
+            with engine: Lint.Check.Profile.Engine
+        ) async -> Lint.Check.Engine.Process.Result {
             await process.run(
                 engine.executable,
                 [
@@ -349,13 +348,13 @@
 
         private func correct(
             _ rules: [Swift.String],
-            from original: [Swift.UInt8],
+            from original: [Byte],
             at path: Git.Path,
-            staged: Fleet::Fleet.Source.Repair.Disk,
+            staged: Lint.Check.Repair.Disk,
             prefix: Swift.String,
             under scratch: File.Directory,
-            with engine: Fleet::Fleet.Source.Profile.Engine
-        ) async throws(Fleet.Error) -> (contents: [Swift.UInt8], tokens: [Swift.String]) {
+            with engine: Lint.Check.Profile.Engine
+        ) async throws(Fleet.Error) -> (contents: [Byte], tokens: [Swift.String]) {
             var kept = original
             var tokens: [Swift.String] = []
             try Self.stage(kept, at: path, in: staged)
@@ -373,7 +372,7 @@
             return (kept, tokens)
         }
 
-        private func objection(to after: [Swift.UInt8], in before: [Swift.UInt8]) -> ((Swift.String) -> Swift.String)? {
+        private func objection(to after: [Byte], in before: [Byte]) -> ((Swift.String) -> Swift.String)? {
             if Fleet.Source.Literals.altered(before, to: after) { return Self.altering(rule:) }
             if Fleet.Source.Imports.lost(from: before, to: after) { return Self.unimporting(rule:) }
             guard changes(before, to: after) else { return nil }
@@ -396,7 +395,7 @@
             if let kept = changes.first(where: { upstream.kept.contains($0.path.description) }) {
                 return "the repair of '\(rule)' would change \(kept.path), which the fork keeps as its upstream has it, and was not applied"
             }
-            func text(_ bytes: [Swift.UInt8]) -> Swift.String { Swift.String(decoding: bytes, as: Swift.UTF8.self) }
+            func text(_ bytes: [Byte]) -> Swift.String { Swift.String(decoding: bytes, as: Swift.UTF8.self) }
             let lost = Fleet.Source.Surface.lost(
                 from: changes.compactMap { $0.before.map(text) },
                 to: changes.compactMap { $0.after.map(text) },
@@ -408,36 +407,36 @@
 
     extension Fleet.Source.Application {
         private struct Proposal {
-            let rule: Fleet::Fleet.Source.Check.ID
+            let rule: Lint.Check.Rule.ID
             let file: Git.Path
-            let edits: [Fleet::Fleet.Source.Repair.Evidence.Edit]
+            let edits: [Lint.Check.Repair.Evidence.Edit]
         }
 
         private struct Change {
             let path: Git.Path
-            let before: [Swift.UInt8]?
-            let after: [Swift.UInt8]?
+            let before: [Byte]?
+            let after: [Byte]?
         }
 
         private struct Edit {
-            let rule: Fleet::Fleet.Source.Check.ID
+            let rule: Lint.Check.Rule.ID
             let file: Git.Path
             let identity: Swift.String
-            let found: [Fleet::Fleet.Source.Check.ID]
+            let found: [Lint.Check.Rule.ID]
             let changes: [Change]
         }
 
-        private static func key(_ rule: Fleet::Fleet.Source.Check.ID, _ file: Git.Path) -> Swift.String {
+        private static func key(_ rule: Lint.Check.Rule.ID, _ file: Git.Path) -> Swift.String {
             rule.token + "\u{0}" + file.description
         }
 
-        static func digest(_ contents: [Swift.UInt8]) -> Swift.String {
-            NIST.FIPS.`180`.SHA256.digest(contents.map(Byte.init(_:))).hex
+        static func digest(_ contents: [Byte]) -> Swift.String {
+            NIST.FIPS.`180`.SHA256.digest(contents).hex
         }
 
-        private static func digest(of state: [Git.Path: [Swift.UInt8]]) -> Swift.String {
+        private static func digest(of state: [Git.Path: [Byte]]) -> Swift.String {
             let lines = state.sorted { $0.key < $1.key }.map { "\($0.key)\u{0}\(digest($0.value))\n" }
-            return digest(Swift.Array(lines.joined().utf8))
+            return digest([Byte](utf8: lines.joined()))
         }
 
         static func altering(rule: Swift.String) -> Swift.String {
@@ -452,7 +451,7 @@
             path.description.split(separator: "/").dropLast().contains("Generated")
         }
 
-        static func parses(_ contents: [Swift.UInt8]) -> Swift.Bool {
+        static func parses(_ contents: [Byte]) -> Swift.Bool {
             !SwiftParser.Parser.parse(source: Swift.String(decoding: contents, as: Swift.UTF8.self)).hasError
         }
 
@@ -461,11 +460,11 @@
         }
 
         static func stage(
-            _ contents: [Swift.UInt8]?,
+            _ contents: [Byte]?,
             at path: Git.Path,
-            in staged: Fleet::Fleet.Source.Repair.Disk
+            in staged: Lint.Check.Repair.Disk
         ) throws(Fleet.Error) {
-            try Fleet.Error.naming("cannot stage \(path)") { () throws(Fleet::Fleet.Source.Reason) in
+            try Fleet.Error.naming("cannot stage \(path)") { () throws(Lint.Check.Reason) in
                 if let contents {
                     try staged.write(path.description, contents).get()
                 } else if staged.exists(path.description) {
@@ -475,12 +474,12 @@
         }
 
         static func changes(
-            of edits: [Fleet::Fleet.Source.Repair.Evidence.Edit],
+            of edits: [Lint.Check.Repair.Evidence.Edit],
             prefix: Swift.String,
-            in state: [Git.Path: [Swift.UInt8]]
-        ) -> Result<[Git.Path: [Swift.UInt8]?], Fleet.Source.Repaired.Refusal> {
-            var changes: [Git.Path: [Swift.UInt8]?] = [:]
-            func current(_ path: Git.Path) -> [Swift.UInt8]? {
+            in state: [Git.Path: [Byte]]
+        ) -> Result<[Git.Path: [Byte]?], Fleet.Source.Repaired.Refusal> {
+            var changes: [Git.Path: [Byte]?] = [:]
+            func current(_ path: Git.Path) -> [Byte]? {
                 if let change = changes[path] { return change }
                 return state[path]
             }
@@ -504,12 +503,12 @@
                 case .rewrite(let path, let contents):
                     guard let path = source(path) else { return .failure(.init("\(path) is no source file of the package")) }
                     guard current(path) != nil else { return .failure(.init("\(path) is not there to rewrite")) }
-                    changes[path] = .some(Swift.Array(contents.utf8))
+                    changes[path] = .some([Byte](utf8: contents))
 
                 case .create(let path, let contents):
                     guard let path = source(path) else { return .failure(.init("\(path) is no source file of the package")) }
                     guard free(path) else { return .failure(.init("\(path) is there already")) }
-                    changes[path] = .some(Swift.Array(contents.utf8))
+                    changes[path] = .some([Byte](utf8: contents))
 
                 case .move(let from, let to):
                     guard let from = source(from), let to = source(to) else {

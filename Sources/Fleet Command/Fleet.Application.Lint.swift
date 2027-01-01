@@ -17,8 +17,8 @@
     import Fleet_Source
     import Fleet_Source_Policy
     import Fleet_Source_Workspace
-    import Source_Measurement
-    import Source_Report
+    import Lint_Check
+    import Lint_Check_Report
     import Thread
 
     extension Fleet.Application {
@@ -134,7 +134,7 @@
                 Command::Command.Flag(
                     \.fix,
                     name: .long(.literal("fix")),
-                    help: .init(abstract: "Rewrite what Source Repair can before reporting.")
+                    help: .init(abstract: "Repair what can be repaired before reporting.")
                 )
                 Command::Command.Flag(
                     \.changed,
@@ -297,7 +297,7 @@
             }
             let parsed = try Self.parsed(bytes)
             if !report.isEmpty { try Fleet.Application.Compose.write(bytes + "\n", at: report) }
-            let status = Fleet::Fleet.Source.Report.Status(parsed, expected: parsed.commitment)
+            let status = Lint_Place::Lint.Check.Report.Status(parsed, expected: parsed.commitment)
             var ratchet: (failing: [Swift.String], notes: [Swift.String], unread: Swift.Bool) = ([], [], false)
             if !changed, status != .unmeasured {
                 let keeping = before.isEmpty && !fix
@@ -393,7 +393,7 @@
             return (prepared, only, lines)
         }
 
-        static func parsed(_ bytes: Swift.String) throws(Fleet::Fleet.Error) -> Fleet::Fleet.Source.Report {
+        static func parsed(_ bytes: Swift.String) throws(Fleet::Fleet.Error) -> Lint_Place::Lint.Check.Report {
             try Fleet::Fleet.Error.naming("source report serialization did not parse", as: Fleet::Fleet.Error.configuration) { () throws(JSON.Error) in
                 try .deserialize(JSON.parse(bytes))
             }
@@ -412,7 +412,7 @@
         }
 
         static func code(_ code: Swift.Int32, unread: Swift.Bool) -> Swift.Int32 {
-            unread ? Fleet::Fleet.Source.Report.Status.unmeasured.code : code
+            unread ? Lint_Place::Lint.Check.Report.Status.unmeasured.code : code
         }
 
         static func own(of root: Swift.String, subject: Swift.String) -> Swift.String {
@@ -450,14 +450,14 @@
 
         static func closed(_ folder: Swift.String) -> Swift.String { folder.hasSuffix("/") ? folder : folder + "/" }
 
-        static func file(of finding: Fleet::Fleet.Source.Finding, under root: Swift.String) -> Swift.String {
+        static func file(of finding: Lint_Place::Lint.Check.Finding, under root: Swift.String) -> Swift.String {
             let file = finding.diagnostic.location.file.path?.string ?? finding.diagnostic.location.file.id
             let prefix = closed(root)
             return file.hasPrefix(prefix) ? Swift.String(file.dropFirst(prefix.count)) : file
         }
 
         static func errors(
-            in report: Fleet::Fleet.Source.Report,
+            in report: Lint_Place::Lint.Check.Report,
             root: Swift.String,
             only: Swift.Set<Git.Path>?
         ) -> Swift.Bool {
@@ -538,7 +538,7 @@
         }
 
         static func lines(
-            _ report: Fleet::Fleet.Source.Report,
+            _ report: Lint_Place::Lint.Check.Report,
             root: Swift.String,
             only: Swift.Set<Git.Path>? = nil,
             overruns: [Swift.String],
@@ -547,7 +547,7 @@
             subject: Swift.String,
             exitCode: Swift.Int32
         ) -> [Swift.String] {
-            let status = Fleet::Fleet.Source.Report.Status(report, expected: report.commitment)
+            let status = Lint_Place::Lint.Check.Report.Status(report, expected: report.commitment)
             if case .unmeasured = status {
                 let printed = "rule codes ci source:"
                 return messages
@@ -596,7 +596,7 @@
             let outcome =
                 switch exitCode {
                 case 0: "Quality · source would pass"
-                case Fleet::Fleet.Source.Report.Status.unmeasured.code: "UNMEASURED: Quality · source could not be measured"
+                case Lint_Place::Lint.Check.Report.Status.unmeasured.code: "UNMEASURED: Quality · source could not be measured"
                 default: "Quality · source would fail"
                 }
             if severities.isEmpty && overruns.isEmpty {

@@ -1,12 +1,12 @@
 #if Command
+    import Byte
     import File_System
     import Git
     import Fleet
     import Fleet_Source_Policy
     import Fleet_Source_Workspace
-    import Source_Measurement
-    import Source_Profile
-    import Source_Repair
+    import Lint_Check
+    import Lint_Check_Repair
     import Synchronization
     import Standard_Library_Extensions_Test_Support
     import Testing
@@ -15,7 +15,7 @@
 
     private struct Package {
         let root: Swift.String
-        let subject: Fleet.Source.Subject
+        let subject: Lint.Check.Subject
         let preparation: Fleet.Source.Preparation
 
         init(files: [Swift.String: Swift.String]) throws(Fleet.Error) {
@@ -24,7 +24,7 @@
             #expect(Fixture.makeDirectory(Fixture.join(root, "Sources")))
             #expect(Fixture.makeDirectory(directory))
             func write(_ text: Swift.String, _ path: Swift.String) {
-                #expect(Fixture.createFile(path, contents: Swift.Array(text.utf8)))
+                #expect(Fixture.createFile(path, contents: [Byte](utf8: text)))
             }
             write("// swift-tools-version: 6.4\n", Fixture.join(root, "Package.swift"))
             for (path, text) in files { write(text, Fixture.join(root, path)) }
@@ -41,7 +41,7 @@
             write(policy.format.document.contents, Fixture.join(directory, ".swift-format"))
             write(policy.format.repair.contents, Fixture.join(directory, ".swift-format-repair"))
             write(policy.lint.document.contents, Fixture.join(directory, ".swiftlint.yml"))
-            func tool(_ name: Swift.String) throws(Fleet.Error) -> (path: Swift.String, digest: Fleet.Source.Profile.Digest) {
+            func tool(_ name: Swift.String) throws(Fleet.Error) -> (path: Swift.String, digest: Lint.Check.Profile.Digest) {
                 let path = Fixture.join(directory, name)
                 write("stand-in for \(name)", path)
                 return (path, try Fleet.Source.Application.digest(file: "\(path)"))
@@ -80,7 +80,7 @@
     private final class Format: Sendable {
         let commands = Mutex<[[Swift.String]]>([])
 
-        var process: Fleet.Source.Engine.Process {
+        var process: Lint.Check.Engine.Process {
             .init { [self] _, arguments, _, _ in
                 commands.withLock { $0.append(arguments) }
                 switch arguments.first {
@@ -206,7 +206,7 @@
     func `repair refuses a preparation whose tool changed since it was made`() async throws {
         let package = try Package(files: ["Sources/A.swift": "let a = BAD\n"])
         #expect(
-            Fixture.createFile(package.preparation.format.executable, contents: Swift.Array("another tool".utf8))
+            Fixture.createFile(package.preparation.format.executable, contents: [Byte](utf8: "another tool"))
         )
 
         await #expect(throws: Fleet.Error.self) {
@@ -223,10 +223,10 @@
     @Test(.tested)
     func `a measurement of the staged copy is reported at the subject's own paths`() throws {
         let package = try Package(files: ["Sources/A.swift": "let a = 1\n"])
-        let rule = Fleet.Source.Check.ID(engine: .init("swift-format"), token: "format")
+        let rule = Lint.Check.Rule.ID(engine: .init("swift-format"), token: "format")
         let scratch = "/scratch/repair"
         let staged = scratch + "/Sources/A.swift"
-        let measurement = Fleet.Source.Measurement(
+        let measurement = Lint.Check.Measurement(
             engine: rule.engine,
             subject: .init(identity: package.subject.identity, root: scratch, artifacts: package.subject.artifacts),
             rules: .init(active: [rule], applicable: [rule]),
@@ -269,7 +269,7 @@
     func `the rules are what the pinned swift-linter prints for the bundle, the kind and the repository`() async throws {
         let package = try Package(files: ["Sources/A.swift": "let a = 1\n"])
         let calls = Mutex<[(executable: Swift.String, arguments: [Swift.String], repository: Swift.String?)]>([])
-        let linter = Fleet.Source.Engine.Process { executable, arguments, _, environment in
+        let linter = Lint.Check.Engine.Process { executable, arguments, _, environment in
             calls.withLock { $0.append((executable, arguments, environment[Fleet.Repository.Coordinate.variable])) }
             return .init(status: 0, output: "bundle rule: 1 rules\n", diagnostics: "")
         }
@@ -303,7 +303,7 @@
     @Test(.tested, .hang)
     func `a pinned swift-linter that cannot print its rules is an error that says what is needed`() async throws {
         let package = try Package(files: ["Sources/A.swift": "let a = 1\n"])
-        let linter = Fleet.Source.Engine.Process { _, _, _, _ in
+        let linter = Lint.Check.Engine.Process { _, _, _, _ in
             .init(status: 1, output: "", diagnostics: "error: unknown option '--catalog'")
         }
 
@@ -316,7 +316,7 @@
         } throws: { error in
             "\(error)".contains("unknown option '--catalog'") && "\(error)".contains("published with --catalog")
         }
-        let silent = Fleet.Source.Engine.Process { _, _, _, _ in .init(status: 1, output: "said on\nstandard output\n", diagnostics: "") }
+        let silent = Lint.Check.Engine.Process { _, _, _, _ in .init(status: 1, output: "said on\nstandard output\n", diagnostics: "") }
         await #expect {
             _ = try await Fleet.Source.Application(process: silent).rules(subject: package.subject, bundle: .rule, preparation: package.preparation)
         } throws: { error in
@@ -329,7 +329,7 @@
     func `the rules are refused for a preparation made for another subject`() async throws {
         let package = try Package(files: ["Sources/A.swift": "let a = 1\n"])
         let other = try Package(files: ["Sources/A.swift": "let a = 1\n", "Sources/B.swift": "let b = 1\n"])
-        let linter = Fleet.Source.Engine.Process { _, _, _, _ in .init(status: 0, output: "rules\n", diagnostics: "") }
+        let linter = Lint.Check.Engine.Process { _, _, _, _ in .init(status: 0, output: "rules\n", diagnostics: "") }
 
         await #expect(throws: Fleet.Error.self) {
             _ = try await Fleet.Source.Application(process: linter).rules(

@@ -1,6 +1,6 @@
 #if Command
     import Fleet
-    import Source_Report
+    import Lint_Check_Report
 
     extension Fleet.CI.Command.Source {
         enum Ratchet {}
@@ -9,15 +9,15 @@
     extension Fleet.CI.Command.Source.Ratchet {
         static let engine = "swift-linter"
 
-        static func counts(_ report: Fleet::Fleet.Source.Report) -> [Swift.String: Swift.Int] {
-            var findings: [Fleet::Fleet.Source.Finding] = []
+        static func counts(_ report: Lint.Check.Report) -> [Swift.String: Swift.Int] {
+            var findings: [Lint.Check.Finding] = []
             for measurement in report.measurements where measurement.engine.token == engine {
                 if case .findings(let measured) = measurement.verdict { findings += measured }
             }
             return counts(findings)
         }
 
-        static func counts(_ findings: [Fleet::Fleet.Source.Finding]) -> [Swift.String: Swift.Int] {
+        static func counts(_ findings: [Lint.Check.Finding]) -> [Swift.String: Swift.Int] {
             Swift.Dictionary(grouping: findings.filter { $0.diagnostic.severity != .note }, by: \.rule.token).mapValues(\.count)
         }
 

@@ -5,7 +5,7 @@
     import File_System
     import Git
     import JSON
-    import Source_Measurement
+    import Lint_Check
     import Fleet
     import Fleet_Policy
     import Fleet_Fork
@@ -392,7 +392,7 @@
                     let files = ["Kit/Tests/Unchanged.swift", "Kit/Tests/Changed.swift", "Kit/Tests/Added.swift"]
                     let findings = ["real clock", "test run trait"].flatMap { rule in
                         files.map { file in
-                            Fleet::Fleet.Source.Finding(
+                            Lint.Check.Finding(
                                 rule: .init(engine: .init("swift-linter"), token: rule),
                                 diagnostic: .init(
                                     location: .init(fileID: file, filePath: "\(root)/fork/\(file)", line: 1, column: 1),
@@ -405,7 +405,7 @@
                         }
                     }
                     let revision = Swift.String(repeating: "a", count: 40)
-                    let measurement = Fleet::Fleet.Source.Measurement(
+                    let measurement = Lint.Check.Measurement(
                         engine: .init("swift-linter"),
                         subject: .init(identity: "rule-forks/a-m@\(revision)", root: "\(root)/fork", artifacts: []),
                         rules: .init(active: [], applicable: []),

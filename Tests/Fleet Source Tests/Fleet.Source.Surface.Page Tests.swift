@@ -2,7 +2,7 @@
     import Git
     import Fleet
     import Fleet_Source
-    import Source_Measurement
+    import Lint_Check
     import Testing
 
     @Suite(.tested) struct `Fleet.Source.Surface.Page Tests` {
@@ -669,10 +669,10 @@
             var upstream = Self.upstream
             upstream.kept = ["Kept.swift"]
             let revision = Swift.String(repeating: "a", count: 40)
-            let subject = Fleet.Source.Subject(identity: "rule-forks/fixture@\(revision)", root: "/fixture", artifacts: [])
+            let subject = Lint.Check.Subject(identity: "rule-forks/fixture@\(revision)", root: "/fixture", artifacts: [])
             for engine in ["swift-linter", "swiftlint", "swift-format"] {
                 let findings = ["Kept.swift", "Own.swift"].map { file in
-                    Fleet.Source.Finding(
+                    Lint.Check.Finding(
                         rule: .init(engine: .init(engine), token: "line_length"),
                         diagnostic: .init(
                             location: .init(fileID: file, filePath: "/fixture/\(file)", line: 1, column: 1),
@@ -683,7 +683,7 @@
                         repair: .unavailable(.init(code: "unavailable", detail: file))
                     )
                 }
-                let measurement = Fleet.Source.Measurement(
+                let measurement = Lint.Check.Measurement(
                     engine: .init(engine),
                     subject: subject,
                     rules: .init(active: [], applicable: []),
@@ -699,9 +699,9 @@
         @Test func `a repository that is no fork suppresses nothing`() {
             let standing = Fleet.Repository.Standing(kind: "atom").with(upstream: Self.upstream)
             let revision = Swift.String(repeating: "a", count: 40)
-            let subject = Fleet.Source.Subject(identity: "rule-codes/fixture@\(revision)", root: "/fixture", artifacts: [])
+            let subject = Lint.Check.Subject(identity: "rule-codes/fixture@\(revision)", root: "/fixture", artifacts: [])
             let findings = ["int public parameter", "task sleep"].map { token in
-                Fleet.Source.Finding(
+                Lint.Check.Finding(
                     rule: .init(engine: .init("swift-linter"), token: token),
                     diagnostic: .init(
                         location: .init(fileID: "Fixture.swift", filePath: "/fixture/Fixture.swift", line: 1, column: 1),
@@ -712,7 +712,7 @@
                     repair: .unavailable(.init(code: "unavailable", detail: "Fixture.swift"))
                 )
             }
-            let measurement = Fleet.Source.Measurement(
+            let measurement = Lint.Check.Measurement(
                 engine: .init("swift-linter"),
                 subject: subject,
                 rules: .init(active: [], applicable: []),
@@ -726,10 +726,10 @@
         @Test func `a word of a vendor in a generated file is no finding, and the same word elsewhere is one`() {
             let standing = Fleet.Repository.Standing(kind: "composition")
             let revision = Swift.String(repeating: "a", count: 40)
-            let subject = Fleet.Source.Subject(identity: "rule-codes/fixture@\(revision)", root: "/fixture", artifacts: [])
+            let subject = Lint.Check.Subject(identity: "rule-codes/fixture@\(revision)", root: "/fixture", artifacts: [])
             let files = ["Sources/Shop/Generated/Shop.Types.1.swift", "Sources/Shop/Shop.swift"]
             let findings = files.map { file in
-                Fleet.Source.Finding(
+                Lint.Check.Finding(
                     rule: .init(engine: .init("swiftlint"), token: "inclusive_language"),
                     diagnostic: .init(
                         location: .init(fileID: file, filePath: "/fixture/\(file)", line: 1, column: 1),
@@ -740,7 +740,7 @@
                     repair: .unavailable(.init(code: "unavailable", detail: file))
                 )
             }
-            let measurement = Fleet.Source.Measurement(
+            let measurement = Lint.Check.Measurement(
                 engine: .init("swiftlint"),
                 subject: subject,
                 rules: .init(active: [], applicable: []),

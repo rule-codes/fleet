@@ -1,10 +1,10 @@
 #if Command
     package import Lint
     package import Lint_Place
-    package import Fleet
+    import Fleet
     internal import Fleet_Policy
     package import Fleet_Source_Policy
-    package import Source_Measurement
+    package import Lint_Check
 
     extension Fleet::Fleet.Source.Bundle {
         package var configurations: [Lint.Rule.Configuration] {
@@ -21,7 +21,7 @@
             Fleet::Fleet.Policy.current.bundles { environment[$0] }
         }
 
-        package var rules: [Fleet::Fleet.Source.Check.ID] {
+        package var rules: [Lint.Check.Rule.ID] {
             configurations.map(\.rule.id.underlying).sorted().map {
                 .init(engine: .init("swift-linter"), token: $0)
             }

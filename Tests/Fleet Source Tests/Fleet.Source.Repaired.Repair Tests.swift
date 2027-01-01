@@ -1,4 +1,5 @@
 #if Command
+    import Byte
     import Git
     import Fleet
     import Fleet_Source
@@ -6,7 +7,7 @@
 
     @Suite struct `Fleet.Source.Repaired.Repair Tests` {
         static func lines(_ before: Swift.String?, _ after: Swift.String?) -> [Swift.Int] {
-            Fleet.Source.Repaired.Repair.lines(before: before.map { Swift.Array($0.utf8) }, after: after.map { Swift.Array($0.utf8) })
+            Fleet.Source.Repaired.Repair.lines(before: before.map { [Byte](utf8: $0) }, after: after.map { [Byte](utf8: $0) })
         }
 
         @Test(arguments: [

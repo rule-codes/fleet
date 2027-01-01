@@ -1,4 +1,5 @@
 #if Command
+    package import Byte
     import Fleet
     import SwiftParser
     import SwiftSyntax
@@ -29,7 +30,7 @@
             }
         }
 
-        package static func lost(from before: [Swift.UInt8], to after: [Swift.UInt8]) -> Swift.Bool {
+        package static func lost(from before: [Byte], to after: [Byte]) -> Swift.Bool {
             let kept = Self(Swift.String(decoding: after, as: Swift.UTF8.self)).found
             return Self(Swift.String(decoding: before, as: Swift.UTF8.self)).found.contains { original in
                 !kept.contains { $0.covers(original) && original.words.isSubset(of: $0.words) }

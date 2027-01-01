@@ -3,13 +3,13 @@
     package import JSON
     internal import Product_Macro
     package import Fleet
-    package import Source_Profile
+    package import Lint_Check
 
     extension Fleet.Source.Preparation {
         @Memberwise
         package struct Tool: Sendable {
             package let origin: Origin
-            package let digest: Fleet::Fleet.Source.Profile.Digest
+            package let digest: Lint.Check.Profile.Digest
         }
     }
 

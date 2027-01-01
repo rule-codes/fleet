@@ -8,7 +8,7 @@
     }
 
     extension Fleet.Sweep.Lint.Identity {
-        package static let prefixes = ["Sources/Fleet Linter", "Sources/Fleet Source", "Sources/Source ", "Sources/Fleet Manifest", "Package.swift"]
+        package static let prefixes = ["Sources/Fleet Linter", "Sources/Fleet Source", "Sources/Fleet Manifest", "Package.swift"]
 
         package static let packages = ["lint", "package", "package-graph", "package-manager", "source", "swift-syntax"]
 

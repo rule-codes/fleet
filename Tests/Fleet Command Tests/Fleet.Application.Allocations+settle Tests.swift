@@ -309,6 +309,67 @@
         }
 
         @Test
+        func `calls that stop the run are all found past those that ran, and one whole run without them counts the rest from one build`() async throws {
+            let scene = try await Scene([
+                "Sources/Kit/Kit.swift": "public enum Kit {\n    public static func a() -> Int { 0 }\n    public static func b() -> Int { 0 }\n    public static func c() -> Int { 0 }\n}\n"
+            ])
+            defer { scene.remove() }
+            let tests = try scene.tests()
+            let (a, b, c) = (try #require(tests["Kit.a()"]), try #require(tests["Kit.b()"]), try #require(tests["Kit.c()"]))
+            func begun(_ names: Swift.String...) -> Swift.String {
+                names.map { "echo '\($0)' >> \"$root/kit/.build/allocations/progress/tests\"\n" }.joined()
+            }
+            try scene.answer([
+                "test-1": begun(a, b) + Scene.started(b) + "\nexit 1",
+                "test-2": begun(c) + Scene.started(c) + "\nexit 1",
+                "test-4": begun(a) + Scene.counted(a, 2),
+            ])
+            await #expect(processExitsWith: .success) { [scene = scene as Scene, a = a as Swift.String, b = b as Swift.String, c = c as Swift.String] in
+                let (settled, counting) = try await Self.settled(in: scene)
+                #expect(Self.text(settled) == "ran")
+                #expect(counting.stopped == ["Kit.b()", "Kit.c()"])
+                #expect(counting.results.map(\.call) == ["Kit.a()"])
+                #expect(scene.calls.count { $0.hasPrefix("build ") } == 1)
+                typealias Halted = Fleet.Application.Allocations.Halted
+                let skipped = scene.calls.filter { $0.hasPrefix("test ") }.map { call in [a, b, c].map { call.contains(Halted.escaped($0)) } }
+                #expect(skipped == [[false, false, false], [true, true, false], [true, true, true], [false, true, true]])
+            }
+        }
+
+        @Test
+        func `a call that stopped one test program is not passed over when another program stopped after it`() async throws {
+            let scene = try await Scene([
+                "Sources/Kit/Kit.swift": "public enum Kit {\n    public static func a() -> Int { 0 }\n    public static func b() -> Int { 0 }\n}\n"
+            ])
+            defer { scene.remove() }
+            let tests = try scene.tests()
+            let (a, b) = (try #require(tests["Kit.a()"]), try #require(tests["Kit.b()"]))
+            let begun = "printf '%s\\n' '\(a)' '\(b)' >> \"$root/kit/.build/allocations/progress/tests\"\n"
+            try scene.answer([
+                "test-1": begun + Scene.started(a) + "\n" + Scene.started(b) + "\nexit 1",
+                "test-2": Scene.started(a) + "\nexit 1",
+            ])
+            await #expect(processExitsWith: .success) { [scene = scene as Scene, a = a as Swift.String] in
+                let (settled, counting) = try await Self.settled(in: scene)
+                #expect(Self.text(settled) == "ran")
+                #expect(counting.stopped == ["Kit.b()", "Kit.a()"])
+                let runs = scene.calls.filter { $0.hasPrefix("test ") }
+                #expect(runs.map { $0.contains(Fleet.Application.Allocations.Halted.escaped(a)) } == [false, false])
+            }
+        }
+
+        @Test
+        func `the counted calls run with a bounded address space, so that threads a call leaves behind end its own process`() async throws {
+            let scene = try await Scene()
+            defer { scene.remove() }
+            try scene.answer(["test": "ulimit -v > \"$root/room\""])
+            await #expect(processExitsWith: .success) { [scene = scene as Scene] in
+                _ = try await Self.settled(in: scene)
+                #expect(Fleet.CI.Command.text(atPath: "\(scene.root)/room") == "\(Fleet.Application.Allocations.room)\n")
+            }
+        }
+
+        @Test
         func `a hand-written call that hangs or stops the run is skipped by name in the next run`() async throws {
             for (line, why) in [
                 (Scene.started("size by hand") + "\n" + Scene.printed(["timedout", "Kit.size()", "30", "Kit"]), "timed out"),

@@ -14,6 +14,43 @@
         }
 
         @Test
+        func `a manifest whose products are computed is read as SwiftPM evaluates it`() throws {
+            let dump = #"""
+                {"name": "kit", "toolsVersion": {"_version": "6.4.0"},
+                "products": [
+                    {"name": "Kit", "targets": ["Kit"], "type": {"library": ["automatic"]}}, {"name": "Low", "targets": ["Low"], "type": {"library": ["dynamic"]}},
+                    {"name": "run", "targets": ["Run"], "type": {"executable": null}}],
+                "traits": [{"name": "default", "enabledTraits": []}, {"name": "Fast", "enabledTraits": []}],
+                "dependencies": [{"sourceControl": [{"identity": "log", "location": {"remote": [{"urlString": "https://example.com/log"}]}}]}, {"fileSystem": [{"path": "/log"}]}],
+                "targets": [
+                    {"name": "Kit", "type": "regular", "path": "Sources/Kit Files", "exclude": ["Notes"], "settings": [
+                        {"tool": "swift", "kind": {"define": {"_0": "QUICK"}}, "condition": {"config": "release", "platformNames": ["macos", "linux"], "traits": ["Fast"]}},
+                        {"tool": "swift", "kind": {"enableExperimentalFeature": {"_0": "AvailabilityMacro=Kit 1: macOS 15, iOS 18"}}},
+                        {"tool": "swift", "kind": {"defaultIsolation": {"_0": "MainActor"}}}, {"tool": "swift", "kind": {"defaultIsolation": {"_0": "nonisolated"}}},
+                        {"tool": "swift", "kind": {"interoperabilityMode": {"_0": "Cxx"}}}, {"tool": "swift", "kind": {"swiftLanguageMode": {"_0": "5"}}},
+                        {"tool": "swift", "kind": {"strictMemorySafety": {}}}, {"tool": "linker", "kind": {"linkedLibrary": {"_0": "z"}}}]},
+                    {"name": "Low", "type": "regular", "settings": []}, {"name": "Run", "type": "executable"}, {"name": "Kit Tests", "type": "test", "settings": []}]}
+                """#
+            let computed = "let package = Package(name: name, products: products) // -DSLOW"
+            let manifest = try #require(Manifest(evaluated: dump, written: computed))
+            #expect(manifest.name == "kit")
+            #expect(manifest.traits == ["Fast"])
+            #expect(manifest.tests == ["Kit Tests"])
+            #expect(manifest.locations == ["log": "https://example.com/log"])
+            #expect(manifest.canSet("SLOW") && !manifest.canSet("QUICK"))
+            #expect(manifest.libraries.map { "\($0.product) \($0.path) \($0.dynamic) \($0.excluded)" } == ["Kit Sources/Kit Files false [\"Notes\"]", "Low Sources/Low true []"])
+            #expect(
+                manifest.libraries.first?.settings == [
+                    #".define("QUICK", .when(platforms: [.macOS, .linux], configuration: .release))"#,
+                    #".enableExperimentalFeature("AvailabilityMacro=Kit 1: macOS 15, iOS 18")"#,
+                    ".defaultIsolation(MainActor.self)", ".interoperabilityMode(.Cxx)", #".swiftLanguageMode(.version("5"))"#,
+                ]
+            )
+            #expect(Manifest(evaluated: "error: no manifest", written: computed) == nil)
+            #expect(Manifest(evaluated: "{}", written: computed) == nil)
+        }
+
+        @Test
         func `a manifest that states no name, traits, tests or libraries has none`() {
             for text in ["", "let package = Package(name: name, traits: traits, targets: targets)", "let kit = Kit(name: \"kit\", traits: [\"Fast\"])"] {
                 let manifest = Manifest(text)

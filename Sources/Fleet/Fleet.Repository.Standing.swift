@@ -25,6 +25,8 @@ extension Fleet.Repository {
         public let upstream: Upstream?
         @Default(nil)
         public let original: Fleet.Repository.Slug?
+        @Default(nil)
+        public let embedded: Fleet.Repository.Embedded?
     }
 }
 
@@ -39,6 +41,7 @@ extension Fleet.Repository.Standing {
     internal static let titleVariable: Swift.String = "RULE_TITLE"
     internal static let publicationVariable: Swift.String = "RULE_PUBLICATION"
     internal static let originalVariable: Swift.String = "RULE_ORIGINAL"
+    internal static let embeddedVariable: Swift.String = "RULE_EMBEDDED"
     public static let kernelRole: Swift.String = "kernel"
 
     public var fork: Swift.Bool { kind == "fork" }
@@ -67,7 +70,8 @@ extension Fleet.Repository.Standing {
             neighbours: row.kind == Fleet.Kind.standard.name ? inventory?.neighbours(of: row.repository.name) ?? [] : [],
             title: row.repository.title,
             publication: row.repository.publication,
-            original: row.upstream.flatMap(Fleet.Repository.Slug.init(remote:))
+            original: row.upstream.flatMap(Fleet.Repository.Slug.init(remote:)),
+            embedded: Fleet.Repository.Embedded(row)
         )
     }
 
@@ -86,7 +90,8 @@ extension Fleet.Repository.Standing {
             neighbours: Swift.Set((read(Self.neighboursVariable) ?? "").split(separator: ",").map(Swift.String.init)),
             title: read(Self.titleVariable),
             publication: read(Self.publicationVariable).map { $0.split(separator: ",").map(Swift.String.init) },
-            original: read(Self.originalVariable).flatMap { Fleet.Repository.Slug($0) }
+            original: read(Self.originalVariable).flatMap { Fleet.Repository.Slug($0) },
+            embedded: read(Self.embeddedVariable).map { Fleet.Repository.Embedded(rawValue: $0) }
         )
     }
 
@@ -102,7 +107,8 @@ extension Fleet.Repository.Standing {
             title: title,
             publication: publication,
             upstream: upstream,
-            original: original
+            original: original,
+            embedded: embedded
         )
     }
 
@@ -118,7 +124,8 @@ extension Fleet.Repository.Standing {
             title: title,
             publication: publication,
             upstream: upstream,
-            original: original
+            original: original,
+            embedded: embedded
         )
     }
 
@@ -134,7 +141,8 @@ extension Fleet.Repository.Standing {
             title: title,
             publication: publication,
             upstream: upstream,
-            original: original
+            original: original,
+            embedded: embedded
         )
     }
 
@@ -148,6 +156,7 @@ extension Fleet.Repository.Standing {
         if let title { variables[Self.titleVariable] = title }
         if let publication { variables[Self.publicationVariable] = publication.joined(separator: ",") }
         if let original { variables[Self.originalVariable] = original.description }
+        if let embedded { variables[Self.embeddedVariable] = embedded.rawValue }
         return variables
     }
 }

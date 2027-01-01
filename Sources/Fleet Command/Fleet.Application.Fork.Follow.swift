@@ -159,9 +159,13 @@
             Follow the upstream's \(tag)
 
             Tests, new source files and files this fork had left unchanged are
-            the upstream's at \(commit).
+            \(marker(commit)).
             Every file this fork replaced, added or removed stays as it was.
             """
+        }
+
+        static func marker(_ commit: Swift.String) -> Swift.String {
+            "the upstream's at \(commit)"
         }
 
         static func next(tag: Swift.String, commit: Swift.String, applying manifest: Swift.Bool) -> [Swift.String] {

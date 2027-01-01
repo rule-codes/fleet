@@ -10,7 +10,7 @@
     @testable import Fleet_Command
 
     extension Fleet.Application.Fork.Pins {
-        @Suite(.serialized, .hang) struct Test {
+        @Suite(.hang) struct Test {
             typealias Fork = Fleet.Application.Fork
             typealias Repository = Fork.Oracle.Test
 

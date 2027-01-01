@@ -30,6 +30,13 @@
             #expect(!fixture.judge(check: "linux", results: [], logs: "the package that must fail").failed)
         }
 
+        @Test func `the stated reason is read as Xcode prints it, with a capital first letter`() throws {
+            let red = try results(#"[{"name":"must-fail","state":"red","detail":"Must Fail.swift:1:8: error: The package that must fail (in target 'Must Fail' from project 'must-fail')"}]"#)
+            for check in ["ios", "tvos", "watchos", "visionos"] {
+                #expect(Fleet.Sweep.Fixture(check: check).judge(check: check, results: red, logs: "").failed, "\(check)")
+            }
+        }
+
         @Test func `an allocation count fails as stated only with a call over its limit`() throws {
             let fixture = Fleet.Sweep.Fixture.allocations
             #expect(fixture.judge(check: "allocations", results: try results(#"[{"name":"must-fail","state":"red","over":1,"detail":""}]"#), logs: "").failed)

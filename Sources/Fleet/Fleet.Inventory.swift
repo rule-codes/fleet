@@ -55,7 +55,8 @@ extension Fleet.Inventory {
                     later: try Self.later(stated["later"].array ?? [], of: repository),
                     excludes: try Self.excludes(stated["excludes"].array ?? [], of: repository),
                     platform: Swift.Bool(stated["platform"]) ?? false,
-                    layer: Swift.String(stated["layer"] as JSON?).flatMap(Fleet.Repository.Layer.init(rawValue:))
+                    layer: Swift.String(stated["layer"] as JSON?).flatMap(Fleet.Repository.Layer.init(rawValue:)),
+                    takes: Swift.Set((row["takes"].array ?? []).compactMap { Swift.String($0 as JSON?)?.lowercased() })
                 )
             )
         }
@@ -115,6 +116,15 @@ extension Fleet.Inventory {
                 other.hasPrefix("\(authority)-") && other != own && !own.hasPrefix("\(other)-") && Fleet.Repository.Name.namespace(other) == nil
             }
         )
+    }
+
+    public func foundation(of repository: Swift.String) -> Swift.Set<Swift.String> {
+        var found: Swift.Set<Swift.String> = []
+        var pending = [repository.lowercased()]
+        while let next = pending.popLast() {
+            for taken in rows[next]?.takes ?? [] where found.insert(taken).inserted { pending.append(taken) }
+        }
+        return found
     }
 
     public var forks: [Row] {

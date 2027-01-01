@@ -43,6 +43,8 @@ extension Fleet.Inventory {
         public let platform: Swift.Bool
         @Default(nil)
         public let layer: Fleet.Repository.Layer?
+        @Default([])
+        public let takes: Swift.Set<Swift.String>
     }
 }
 

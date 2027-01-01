@@ -6,14 +6,17 @@
     @Suite
     struct `Fleet.Standard Tests` {
         @Test
-        func `the document is read at its place at rfc-editor`() {
-            #expect(Fleet.Standard(document: "RFC 4180").place == "https://www.rfc-editor.org/rfc/rfc4180.txt")
+        func `a document is read where it is published, and one that cannot be read has no place and no clause`() {
+            #expect(Fleet.Standard.Document.rfc("4180").place == "https://www.rfc-editor.org/rfc/rfc4180.txt")
+            #expect(Fleet.Standard.Document.html.place == "https://raw.githubusercontent.com/whatwg/html/main/source")
+            #expect(Fleet.Standard.Document.unread("iso-7").place == nil)
+            #expect(Fleet.Standard.Document.unread("iso-7").contents("1.  Rows\n\n   A row.\n") == .init(clauses: []))
         }
 
         @Test
         func `what is left out has its reason, and only what is not done yet an issue`() {
             let standard = Fleet.Standard(
-                document: "RFC 4180",
+                document: .rfc("4180"),
                 omissions: [
                     .init(clauses: [.section("1")], reason: "advice", detail: "it asks nothing"),
                     .init(clauses: [.rule("TEXTDATA")], reason: "not done yet", detail: "owner/Issues#7"),

@@ -15,14 +15,12 @@
     }
 
     extension Fleet.Standard.Omission {
-        package static let onPurpose: Swift.String = "on purpose"
-
         package var known: Fleet.Standard.Reason? { .init(rawValue: reason) }
 
         package var isExplained: Swift.Bool {
             switch known {
             case .later: issue != nil
-            case .obsolete, .elsewhere, .advice: detail.contains { !$0.isWhitespace }
+            case .obsolete, .elsewhere, .advice, .purpose: detail.contains { !$0.isWhitespace }
             case nil: false
             }
         }

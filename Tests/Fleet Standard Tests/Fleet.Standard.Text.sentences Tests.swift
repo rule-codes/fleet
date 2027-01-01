@@ -64,11 +64,11 @@
 
         @Test
         func `the sentences are clauses only once one of them is named`() throws {
-            let plain = Fleet.Standard(document: "RFC 1")
-            #expect(plain.clauses(in: Self.text).map(\.id.description) == ["section 1", "section 2"])
+            let plain = Fleet.Standard(document: .rfc("1"))
+            #expect(plain.contents(of: Self.text).clauses.map(\.id.description) == ["section 1", "section 2"])
             let id = try #require(Fleet.Standard.Text(Self.text).sentences.first?.id)
-            let asking = Fleet.Standard(document: "RFC 1", omissions: [.init(clauses: [id], reason: "advice", detail: "a")])
-            #expect(asking.clauses(in: Self.text).count == 6)
+            let asking = Fleet.Standard(document: .rfc("1"), omissions: [.init(clauses: [id], reason: "advice", detail: "a")])
+            #expect(asking.contents(of: Self.text).clauses.count == 6)
         }
 
         @Test

@@ -156,6 +156,15 @@
 
         package static func standard(name: Swift.String, owner: Swift.String, sha: Git.Object.ID, status: Swift.Int, output: Swift.String, error: Swift.String) -> Sweep::Sweep.Check {
             let said = Fleet.Sweep.Checks.objects(output)
+            if status == 0, let last = said.last, Swift.String(last["state"]) == "not judged" {
+                return line(
+                    name: name,
+                    owner: owner,
+                    sha: sha,
+                    state: .empty,
+                    detail: "the text of the document of \(Swift.String(last["document"])) cannot be read"
+                )
+            }
             guard status <= 1, let total = said.last, let state = Sweep::Sweep.State(rawValue: Swift.String(total["state"])), [.green, .red].contains(state) else {
                 return line(name: name, owner: owner, sha: sha, state: .notrun, detail: why(error, "rule codes standard --json", status))
             }

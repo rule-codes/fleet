@@ -44,7 +44,7 @@
             text: Swift.String = text,
             evidence: Standard.Evidence = evidence()
         ) -> Standard.Verdict {
-            .init(.init(document: "RFC 1", shown: shown, omissions: omissions), text: text, evidence: evidence)
+            .init(.init(document: .rfc("1"), shown: shown, omissions: omissions), text: text, evidence: evidence)
         }
 
         @Test
@@ -92,7 +92,7 @@
 
         @Test
         func `a text without a clause is a finding`() {
-            let empty = Standard.Verdict(clauses: 0, shown: 0, omitted: [:], findings: [.empty("RFC 1")])
+            let empty = Standard.Verdict(clauses: 0, shown: 0, omitted: [:], findings: [.empty(.rfc("1"))])
             #expect(Self.verdict(shown: [], omissions: [], text: "No section is numbered here.") == empty)
         }
 
@@ -127,7 +127,7 @@
 
         @Test(
             arguments: [
-                (.empty("RFC 1"), "no clause is read from the text of RFC 1, so nothing is shown"),
+                (.empty(.rfc("1")), "no clause is read from the text of RFC 1, so nothing is shown"),
                 (.open(.init(id: row, title: "Rows")), "section 1 (Rows): neither shown nor left out"),
                 (.unknown(.rule("row")), "rule row: the document has no such clause"),
                 (.repeated(row), "section 1: stated more than once"),

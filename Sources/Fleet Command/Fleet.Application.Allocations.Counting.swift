@@ -358,7 +358,7 @@
 
         private mutating func keep(measured test: Swift.String) -> Swift.Bool {
             guard let index = plan.growth.firstIndex(where: { $0.test == test }) else { return false }
-            return plan.growth[index].keep(first: Cardinal(Swift.UInt(grown[test]?.amounts.count ?? 0)))
+            return plan.growth[index].keep(first: Cardinal(Swift.UInt((grown[test]?.amounts ?? []).count)))
         }
 
         mutating func take(timedOut all: Swift.Set<Swift.String>) -> [Swift.String] {

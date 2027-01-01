@@ -24,8 +24,9 @@
                 let line = line.drop { $0 == " " }
                 if line.hasPrefix("<stack>") {
                     stacks.append([])
-                } else if line.hasPrefix("<frame>"), let last = stacks.indices.last {
-                    stacks[last].append(("", "0", "?"))
+                } else if line.hasPrefix("<frame>"), var top = stacks.popLast() {
+                    top.append(("", "0", "?"))
+                    stacks.append(top)
                     folder = ""
                 } else if let text = Self.text(of: "kind", in: line) {
                     kind = text
@@ -33,16 +34,20 @@
                     what = text
                 } else if Self.text(of: "auxwhat", in: line)?.hasSuffix("was created by a client request") == true {
                     isSecret = true
-                } else if let last = stacks.indices.last, let frame = stacks[last].indices.last {
-                    if let text = Self.text(of: "dir", in: line) {
-                        folder = text
-                    } else if let text = Self.text(of: "file", in: line) {
-                        stacks[last][frame].path = "\(folder)/\(text)"
-                    } else if let text = Self.text(of: "line", in: line) {
-                        stacks[last][frame].line = text
-                    } else if let text = Self.text(of: "fn", in: line) {
-                        stacks[last][frame].function = text
+                } else if var top = stacks.popLast() {
+                    if var frame = top.popLast() {
+                        if let text = Self.text(of: "dir", in: line) {
+                            folder = text
+                        } else if let text = Self.text(of: "file", in: line) {
+                            frame.path = "\(folder)/\(text)"
+                        } else if let text = Self.text(of: "line", in: line) {
+                            frame.line = text
+                        } else if let text = Self.text(of: "fn", in: line) {
+                            frame.function = text
+                        }
+                        top.append(frame)
                     }
+                    stacks.append(top)
                 }
             }
             stack = stacks.first ?? []

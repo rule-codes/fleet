@@ -62,11 +62,12 @@
         ) -> [Swift.String] {
             let steps = run.steps.sorted { ($0.kind.rawValue, $0.line, $0.function, $0.mark ?? "", $0.earlier ?? "") < ($1.kind.rawValue, $1.line, $1.function, $1.mark ?? "", $1.earlier ?? "") }
             func count(_ kind: Entry.Kind) -> Swift.Int { Swift.Set(steps.filter { $0.kind == kind }.map(\.line)).count }
+            let leaks = Swift.Set(steps.filter { $0.kind == .branch || $0.kind == .address }.map { [$0.kind.rawValue, $0.line] }).count
             let isCoarse = run.errors > Run.detailed
             if json {
                 let head = JSON.object([
                     ("package", .string(package)), ("build", .string(origin.folder)), ("compiler", .string(origin.name)), ("marks", .number(run.marks.count)),
-                    ("leaks", .number(count(.branch) + count(.address))),
+                    ("leaks", .number(leaks)),
                     ("unknown", .number(count(.unknown))), ("traps", .number(count(.trap))), ("releases", .number(run.releases.count)),
                     ("proven", .bool(run.isProven)), ("coarse", .bool(isCoarse)), ("clean", .bool(run.isClean)),
                 ])
@@ -81,7 +82,7 @@
                     + unrun.map { JSON.object([("kind", .string($0.kind.rawValue)), ("in", .string($0.function)), ("line", .string($0.line)), ("only", .string("reading"))]).serialize() }
             }
             var lines = [
-                "\(package) (\(origin.folder), \(origin.name)): \(run.marks.count) marks ran; \(count(.branch) + count(.address)) lines depended on a secret "
+                "\(package) (\(origin.folder), \(origin.name)): \(run.marks.count) marks ran; \(leaks) lines depended on a secret "
                     + "(branch \(count(.branch)), address \(count(.address))); \(count(.unknown)) unknown; \(count(.trap)) traps; "
                     + "\(run.releases.count) releases; \(run.elsewhere) reports in the tests' own code"
             ]

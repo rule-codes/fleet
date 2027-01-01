@@ -27,14 +27,14 @@
             return (own, rest)
         }
 
-        func seconds() throws(Fleet::Fleet.Error) -> (tests: Swift.Duration, files: [Swift.String]) {
+        func seconds() throws(Fleet::Fleet.Error) -> (seconds: Swift.Double, files: [Swift.String]) {
             let coverage = part == nil ? "\(build)/coverage" : "\(copy)/.build/coverage/coverage"
-            var total = Swift.Duration.zero
+            var total = 0.0
             var files: Swift.Set<Swift.String> = []
             for name in ["own", "tests"] {
                 let stream = Test::Test.Apple.Stream(try Fleet.Application.Test.Limits.records("\(coverage)/events-\(name).jsonl"), root: root)
                 for (test, wall) in stream.ended {
-                    total += wall
+                    total += wall / Swift.Duration.seconds(1)
                     if let file = test.place?.source.split(separator: "/").last { files.insert(Swift.String(file)) }
                 }
             }
@@ -105,10 +105,10 @@
             }
 
             func tried(_ round: [(number: Swift.Int, files: [Swift.String])]) async throws(Fleet::Fleet.Error) {
-                var start = round.startIndex
-                while start < round.endIndex {
-                    let chunk = Swift.Array(round[start..<Swift.min(start + 4, round.endIndex)])
-                    start += chunk.count
+                var rest = round[...]
+                while !rest.isEmpty {
+                    let chunk = Swift.Array(rest.prefix(4))
+                    rest = rest.dropFirst(4)
                     let own = groups
                     let runs: [Swift.Result<Run, Fleet::Fleet.Error>] = await Async.Fanout(jobs: 4).map(chunk) { entry in
                         do throws(Fleet::Fleet.Error) {

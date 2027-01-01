@@ -248,7 +248,7 @@
             }
             if !todo.isEmpty {
                 let spent = try seconds()
-                if spent.tests > .seconds(apart) {
+                if spent.seconds > Swift.Double(apart) {
                     try await grouped(todo, read, spent.files, into: &outcome, verdicts: &verdicts, keeping: keep)
                 } else {
                     try await whole(todo, read, into: &outcome, verdicts: &verdicts)

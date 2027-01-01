@@ -132,7 +132,7 @@
             let line = lines[index]
             if let path = path(inError: line) { return (path, Swift.String(line.dropFirst(path.count))) }
             guard line.hasPrefix("macro expansion "), let error = line.firstRange(of: ": error: ") else { return nil }
-            for following in lines[(index + 1)...] {
+            for following in lines.dropFirst(index).dropFirst() {
                 let text = following.drop { $0 == " " || $0 == "|" }
                 guard text.hasPrefix("`- ") else { return nil }
                 let note = text.dropFirst(3)

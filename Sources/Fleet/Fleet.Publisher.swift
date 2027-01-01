@@ -74,7 +74,7 @@ extension Fleet.Publisher {
 
     public static let kept: Swift.Set<Swift.String> = ["dwarf", "openapi", "wp-travel"]
 
-    public static let pending: [Swift.String: Swift.String] = ["3d-systems": "https://github.com/rule-codes/Issues/issues/414"]
+    public static let pending: [Swift.String: Swift.String] = [:]
 
     public static func isAlone(_ name: Swift.String) -> Swift.Bool {
         let name = name.lowercased()

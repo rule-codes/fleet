@@ -287,6 +287,41 @@
             }
 
             @Test
+            func `counters too large to merge are capped, and the record is read again`() async throws {
+                let stage = try Self.stage()
+                try stage.tool(
+                    "llvm-profdata",
+                    #"if [ ! -e "$COVERAGE/capped" ]; then : > "$COVERAGE/capped"; echo "warning: $3: excessively large counter value suggests corrupted profile data" >&2; fi"#
+                )
+                let ended = try await Self.run(stage, exit: 1)
+                #expect(ended.out.contains("1 of 2 functions never executed"), "\(ended.out)")
+                #expect(try stage.text("answers/capped").isEmpty)
+            }
+
+            @Test
+            func `a profile without counters is left as it is, and one that cannot be read is named`() throws {
+                let folder = "/tmp/rule-coverage-cap-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
+                defer { Fleet.Application.Sweep.remove(folder) }
+                try Fleet.Application.Allocations.create(folder)
+                try Fleet.Application.Compose.write("no profile", at: "\(folder)/a.profraw")
+                try Fleet.Application.Coverage.cap(["\(folder)/a.profraw"])
+                #expect(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(folder)/a.profraw")) == "no profile")
+                #expect(throws: Fleet.Error.self) { try Fleet.Application.Coverage.cap(["\(folder)/gone.profraw"]) }
+            }
+
+            @Test
+            func `a target in no product leaves out the files that its manifest excludes`() async throws {
+                let stage = try Self.stage()
+                try stage.write(
+                    #"{"name": "kit", "toolsVersion": {"_version": "6.4.0"}, "dependencies": [], "products": [], "targets": [{"name": "Kit", "type": "regular", "dependencies": [], "exclude": [], "settings": []}, {"name": "Held", "type": "regular", "dependencies": [], "exclude": ["Skipped.swift"], "settings": []}]}"#,
+                    to: "answers/dump"
+                )
+                try stage.write("public func skipped() {}\n", to: "kit/Sources/Held/Skipped.swift")
+                let ended = try await Self.run(stage, exit: 1)
+                #expect(ended.out.contains("1 of 2 functions never executed"), "\(ended.out)")
+            }
+
+            @Test
             func `the programs of a build are the test bundles and runners, in either layout`() throws {
                 let folder = "/tmp/rule-coverage-binaries-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
                 defer { Fleet.Application.Sweep.remove(folder) }

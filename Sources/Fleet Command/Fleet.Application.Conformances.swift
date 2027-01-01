@@ -257,7 +257,8 @@
                 try await Self.copy(root, to: copy, build: build)
                 try Self.pin(copy, by: versions)
                 let settling = try await Settling(copy: copy, probe: "\(scratch)/probe-added", scratch: shared, versions: versions, products: products)
-                let held = Swift.Dictionary(missing.map { ($0, whole.held(of: $0.subject, for: $0.conformance)) }) { first, _ in first }
+                var held: [Source::Source.Swift.Conformance.Question: [(holding: Source::Source.Swift.Conformance.Holding, name: Swift.String)]] = [:]
+                for question in missing { held[question] = whole.held(of: question.subject, for: question.conformance) }
                 let foreign = try await settling.declared(Swift.Set(held.values.flatMap { $0.map(\.name) }))
                 for question in missing {
                     guard let found = held[question]?.first(where: { foreign.contains($0.name) }) else { continue }

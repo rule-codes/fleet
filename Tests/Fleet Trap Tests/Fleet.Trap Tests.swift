@@ -26,6 +26,11 @@
             return (listing.places.map { "\($0.kind.rawValue) \($0.code)" }, listing.undecided.map { "\($0.kind.rawValue) \($0.code)" })
         }
 
+        @Test func `a fraction stands for a handed type that names none or a generic one`() {
+            let handed = Fleet.Trap.Handed(entry: .init(), types: ["generic": "x", "stated": "Si"]).standing(for: ["generic", "stated", "unnamed"])
+            #expect(handed.types == ["generic": Fleet.Trap.Handed.fraction, "stated": "Si", "unnamed": Fleet.Trap.Handed.fraction])
+        }
+
         @Test func `a force unwrap, try! and as! are places, and an unwrap after a nil check is not`() throws {
             let places = try Self.places(
                 """

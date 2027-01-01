@@ -17,5 +17,15 @@
             }
             #expect(baseline.unavailable == "no original")
         }
+
+        @Test
+        func `an original with no part counted names its commit`() {
+            let commit = Swift.String(repeating: "a", count: 40)
+            let source = Fleet.Application.Allocations.Source(package: "kit", traits: [], support: [], checkout: nil)
+            let upstream = Fleet.Application.Allocations.Upstream.fetched(.init(commit: commit, name: "kit", source: source, countings: []))
+            let baseline = upstream.joined([])
+            #expect(baseline.commit.map { "\($0)" } == commit)
+            #expect(baseline.unavailable == nil)
+        }
     }
 #endif

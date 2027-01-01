@@ -58,6 +58,7 @@
 
                 """,
                 "Sources/Kit Lower/Low.swift": "public struct Low { public init(_ value: Int) {} }\npublic protocol Making { func make() }\n",
+                "Sources/Kit/Never.swift": "#if Never\npublic func never() {}\n#endif\n",
                 "Sources/Kit Test Support/Made.swift": "public struct Made: Making { public init() {}\npublic func make() {} }\n",
                 "Tests/Allocations/Empty/README.md": "",
                 "Tests/Allocations/Values.swift": "enum Values { static let sealed: Sealed = Stated.sealed }\n",

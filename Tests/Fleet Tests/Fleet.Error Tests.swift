@@ -23,4 +23,9 @@ import Testing
             try Fleet.Error.naming("a step", as: Fleet.Error.process) { () throws(Cause) in throw Cause() }
         }
     }
+
+    @Test func `a step that measures names its failure as unmeasured`() throws {
+        #expect(try Fleet.Error.measuring("a step") { 1 } == 1)
+        #expect(throws: Fleet.Error.unmeasured("a step: the cause")) { try Fleet.Error.measuring("a step") { () throws(Cause) in throw Cause() } }
+    }
 }

@@ -353,6 +353,17 @@
             }
 
             @Test
+            func `the suite of a member that links too much is built by itself before the tests`() async throws {
+                let fleet = try Repositories.made()
+                for name in ["alpha", "beta"] { try fleet.package(name) }
+                for number in 0..<18001 { try fleet.stage.write("", to: "alpha/Sources/Alpha/F\(number).swift") }
+                try await fleet.swift("exit 0")
+                _ = try await fleet.stage.run("compose", "alpha", "beta", "--build", exit: 0)
+                let built = try fleet.builds
+                #expect(built.contains { $0.contains("--target Alpha Tests") }, "\(built)")
+            }
+
+            @Test
             func `a repository is asked for its own error at the versions the composition takes, not at those it pins`() async throws {
                 let fleet = try Repositories.made()
                 let product = #".target(name: "Alpha", dependencies: [.product(name: "Bench", package: "bench")])"#

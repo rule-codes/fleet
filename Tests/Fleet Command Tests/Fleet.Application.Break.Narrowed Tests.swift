@@ -81,6 +81,41 @@
             #expect(outer.cuts["."]?.contains("\"Lines\"") == true)
         }
 
+        static let generating = """
+            // swift-tools-version: 6.2
+            import PackageDescription
+            let package = Package(
+                name: "made",
+                products: [.library(name: "Made", targets: ["Made"])],
+                targets: [.target(name: "Made", plugins: ["Maker"]), .plugin(name: "Maker", capability: .buildTool()), .testTarget(name: "Made Tests", dependencies: ["Made"])]
+            )
+            """
+
+        static let beside = """
+            // swift-tools-version: 6.2
+            import PackageDescription
+            let package = Package(
+                name: "tests",
+                dependencies: [.package(name: "made", path: "..")],
+                targets: [
+                    .executableTarget(name: "Probe"),
+                    .testTarget(name: "Used Tests", dependencies: [.product(name: "Made", package: "made")]),
+                ]
+            )
+            """
+
+        @Test(.hang)
+        func `the copy keeps the plugins of the package and the programs of the package of tests`() throws {
+            let folder = "/tmp/rule-break-plugins-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
+            defer { Fleet.Application.Sweep.remove(folder) }
+            for name in ["Sources/Made", "Plugins/Maker", "Tests/Sources/Probe", "Tests/Tests/Used Tests"] { try Fleet.Application.Compose.make("\(folder)/\(name)") }
+            let root = try Self.graph(Self.generating, at: folder)
+            let nested = try Self.graph(Self.beside, at: "\(folder)/Tests")
+            let part = try Narrowed(to: ["Made"], root: root, nested: nested)
+            #expect(try Self.graph(Self.generating + (part.cuts["."] ?? ""), at: folder).targets.keys.sorted().contains("Maker"))
+            #expect(try Self.graph(Self.beside + (part.cuts["Tests"] ?? ""), at: "\(folder)/Tests").targets.keys.sorted().contains("Probe"))
+        }
+
         static let helped = """
             // swift-tools-version: 6.2
             import PackageDescription

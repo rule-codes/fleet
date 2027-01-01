@@ -22,11 +22,11 @@
             of declared: [Fleet.Application.Test.Declared],
             contained: Swift.Set<Test::Test.Apple.Stream.Place>,
             skipped comments: [Test::Test.Apple.Stream.Place: Swift.String],
-            holds: (Swift.String) -> Swift.Bool
+            holds: ((Swift.String) -> Swift.Bool)?
         ) {
             let missing = declared.filter { test in !contained.contains(test.place) }
-            absent = missing.filter { test in !Self.isCounting(test.place.source) || holds(test.place.source) }
-            counted = missing.filter { test in Self.isCounting(test.place.source) && !holds(test.place.source) }
+            absent = missing.filter { test in !Self.isCounting(test.place.source) || holds?(test.place.source) ?? true }
+            counted = missing.filter { test in Self.isCounting(test.place.source) && !(holds?(test.place.source) ?? true) }
             skipped = declared.compactMap { test in comments[test.place].map { comment in (test, comment) } }
         }
 

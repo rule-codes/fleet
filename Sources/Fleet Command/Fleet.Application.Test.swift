@@ -253,7 +253,7 @@
             do throws(Fleet::Fleet.Error) {
                 let declared = try Unrun.declared(at: ".")
                 let counting = declared.contains { test in Unrun.isCounting(test.place.source) && !contained.contains(test.place) }
-                let holds: (Swift.String) -> Swift.Bool = if counting { try Unrun.holding(at: ".") } else { { _ in true } }
+                let holds: ((Swift.String) -> Swift.Bool)? = if counting { try Unrun.holding(at: ".") } else { nil }
                 let unrun = Unrun(of: declared, contained: contained, skipped: skipped, holds: holds)
                 for line in unrun.lines(forked: forked) { Console.Output.error("rule codes test: \(line)\n") }
                 if unrun.fails(forked: forked) { Process.Exit.normal(1) }

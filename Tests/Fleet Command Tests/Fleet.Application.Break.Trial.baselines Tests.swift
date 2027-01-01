@@ -40,6 +40,47 @@
             @Test func isWide() { #expect(Side.isWide(21) && !Side.isWide(20)) }
             """
 
+        static let missed = """
+            public enum Side {
+                public static func isLong(_ length: Int) -> Bool { length > 10 }
+                public static func isHigh(_ height: Int) -> Bool { height > 40 }
+            }
+            """
+
+        static let failing = """
+            import Foundation
+            import Shapes
+            import Testing
+            @Test func isLong() { #expect(Side.isLong(11) && !Side.isLong(10)) }
+            @Test func high() { _ = Side.isHigh(1) }
+            @Test func broken() { #expect(ProcessInfo.processInfo.environment["TEST_MUTATION"] == nil) }
+            @Test func cracked() { #expect(ProcessInfo.processInfo.environment["TEST_MUTATION"] == nil) }
+            """
+
+        static let beside = """
+            import Testing
+            @Test func beside() { #expect(Bool(true)) }
+            """
+
+        @Test(.hang)
+        func `a change that no test file notices is tried in a debug build too, and tests that fail unbroken are named`() async throws {
+            let root = "\(try Fleet.Application.Test.Required.here(json: false).root)/.build/break tests/missed"
+            Fleet.Application.Sweep.remove(root)
+            for directory in ["Sources/Shapes", "Tests/Shapes Tests"] { try Fleet.Application.Compose.make("\(root)/\(directory)") }
+            try Fleet.Application.Compose.write(Self.manifest, at: "\(root)/Package.swift")
+            try Fleet.Application.Compose.write(Self.missed, at: "\(root)/Sources/Shapes/Side.swift")
+            try Fleet.Application.Compose.write(Self.failing, at: "\(root)/Tests/Shapes Tests/Side Tests.swift")
+            try Fleet.Application.Compose.write(Self.beside, at: "\(root)/Tests/Shapes Tests/Other Tests.swift")
+
+            var trial = try await Trial(root: root, build: "\(root)/.build", bodies: false)
+            trial.apart = 0
+            let regions = try await trial.regions()
+            let outcome = try await trial.tried(regions.all)
+            #expect(outcome.unnoticed.map(\.change).contains("`height > 40`: > became >="))
+            #expect(outcome.unsteady.map { "\($0.0.name) \($0.1)" } == ["broken() release", "cracked() release", "broken() debug", "cracked() debug"])
+            #expect(outcome.debug.noticed == 0)
+        }
+
         @Test func `the test files named for a source file come first, and the others by how much of the name they share`() {
             let files = ["A.B Tests.swift", "A.C Tests.swift", "A.C+late Tests.swift", "Z Tests.swift"]
             let ordered = Trial.ordered(files, for: "Sources/A/A.C.swift")

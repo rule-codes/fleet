@@ -27,7 +27,7 @@
         ])
 
         static func standing(_ text: Swift.String) async -> [Fleet.Fork.Fallback.Standing] {
-            let accepted = Fleet.Fork.Accepted(readme: "## What differs from it\n\n- fallback `Box.parse`: a text in UTF-16, \(text)\n")
+            let accepted = Fleet.Fork.Accepted(stated: ["fallback `Box.parse`: a text in UTF-16, \(text)"])
             let states: [Swift.String: Issue.State] = ["7": .open, "8": .closed]
             return await Fork.fallbacks(of: accepted, packages: Self.packages) { states[$0.number] ?? .unread }.map(\.standing)
         }
@@ -90,9 +90,7 @@
         }
 
         @Test func `an issue named twice is asked for once`() async {
-            let accepted = Fleet.Fork.Accepted(
-                readme: "## What differs from it\n\n- fallback `A.a`: rule-codes/box#7\n- fallback `B.b`: rule-codes/box#7\n"
-            )
+            let accepted = Fleet.Fork.Accepted(stated: ["fallback `A.a`: rule-codes/box#7", "fallback `B.b`: rule-codes/box#7"])
             await confirmation(expectedCount: 1) { asked in
                 let fallbacks = await Fork.fallbacks(of: accepted, packages: Self.packages) { _ in
                     asked()
@@ -209,28 +207,26 @@
             }
 
             @Test(.hang)
-            func `the inventory's differences come before the README's, and without the inventory there are none`() async throws {
+            func `the differences are the inventory's, never the README's, and without the inventory there are none`() async throws {
                 let stage = try Fleet.Application.Stage()
                 let stated = #"{"what": ["A.b"], "reason": "on purpose", "detail": "gone", "kind": "missing"}"#
                 try stage.write(
                     Self.inventory(#"{"repository": "rule-forks/a-m", "class": "fork", "excludes": [\#(stated)]}"#, #"{"repository": "rule-forks/a-n", "class": "fork"}"#),
                     to: "inventory.json"
                 )
-                try stage.write("## What differs from it\n\n- added `A.c`: new\n", to: "fork/README.md")
                 func accepted(_ name: Swift.String, _ inventory: Swift.String = "inventory.json") async throws(Fleet.Error) -> [Swift.String] {
-                    try await Fork.accepted(of: .init(owner: "rule-forks", name: name), at: "\(stage.root)/fork", inventory: "\(stage.root)/\(inventory)")
+                    try await Fork.accepted(of: .init(owner: "rule-forks", name: name), inventory: "\(stage.root)/\(inventory)")
                         .differences.map(\.text)
                 }
-                #expect(try await accepted("a-m") == ["- missing `A.b`: gone"])
-                #expect(try await accepted("a-n") == ["- added `A.c`: new"])
+                #expect(try await accepted("a-m") == ["missing `A.b`: gone"])
+                #expect(try await accepted("a-n") == [])
                 #expect(await !Self.refusal { () async throws(Fleet.Error) in _ = try await accepted("a-m", "gone.json") }.isEmpty)
             }
 
             @Test(.hang)
-            func `the differences a README lists are printed and written, and a fallback without an open issue fails`() async throws {
+            func `the accepted differences are printed and written, and a fallback without an open issue fails`() async throws {
                 let stage = try Fleet.Application.Stage()
                 try stage.write(Self.inventory(#"{"repository": "rule-codes/box", "class": "atom"}"#), to: "inventory.json")
-                try stage.write("## What differs from it\n\n- wrong `A`: x\n- by hand\n- fallback `B.b`: outside/box#7\n- fallback `C.c`: rule-codes/box#7\n", to: "fork/README.md")
                 try stage.tool("gh", "echo open")
                 let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = stage.root as Swift.String] in
                     try Fleet.Application.Stage.enter(root)
@@ -241,12 +237,10 @@
                         upstream: "a/m",
                         matches: "1.0.0"
                     )
-                    #expect(Fork.accepted(of: "\(root)/gone") == .init())
-                    let accepted = Fork.accepted(of: "\(root)/fork")
-                    #expect(accepted.differences.count == 4)
-                    let stale = Fleet::Fleet.Fork.Difference(kind: .fallback, subject: "S", line: 9, text: "stale")
+                    let accepted = Fleet::Fleet.Fork.Accepted(stated: ["wrong `A`: x", "fallback `B.b`: outside/box#7", "fallback `C.c`: rule-codes/box#7"])
+                    let stale = Fleet::Fleet.Fork.Difference(kind: .fallback, subject: "S", number: 9, text: "stale")
                     let lines = Fork.lines(accepted, stale: [stale], of: subject)
-                    #expect(lines == ([stale] + accepted.faulty + accepted.unchecked).map { $0.json(of: subject).serialize() + "\n" }.joined())
+                    #expect(lines == ([stale] + accepted.faulty).map { $0.json(of: subject).serialize() + "\n" }.joined())
                     let unfinished = try await Fork.unfinished(accepted, of: subject, inventory: "\(root)/inventory.json", tool: "own")
                     #expect(unfinished.failed)
                     #expect(unfinished.lines.hasSuffix("\n"))
@@ -256,7 +250,7 @@
                     Fork.tell("Working copy of https://a/b resolved at main (1)\nBuilding\n")
                 }
                 let said = Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self).split(separator: "\n")
-                #expect(said.count { $0.hasPrefix("README line ") } == 5)
+                #expect(said.count { $0.hasPrefix("difference ") } == 4)
                 #expect(said.contains { $0.contains("not finished until rule-codes/box#7 is closed: ") })
                 #expect(said.contains("rule codes fork own: rule-forks/a-m: not finished: it falls back to the upstream's engine in `B.b`, `C.c`"))
                 #expect(said.last == "Working copy of https://a/b resolved at main (1)")

@@ -268,8 +268,8 @@
                         "exit 1",
                     ].joined(separator: "; ")
                     for (name, place) in [("listed", ""), ("elsewhere", " on Windows")] {
-                        let readme = "## What differs from the upstream\n\n- test `P.A.b()`\(place): the upstream reads what no standard holds.\n"
-                        try await fleet.add(name, owner: "rule-forks", answers: ["test": failing], files: ["Sources/P/P.swift": "public let p = 1\n", "README.md": readme])
+                        let stated = #""differences": ["test `P.A.b()`\#(place): the upstream reads what no standard holds."]"#
+                        try await fleet.add(name, owner: "rule-forks", node: stated, answers: ["test": failing])
                     }
                     let unread = "\(Repositories.passed); echo 'error: Line 5: no such event'; exit 1"
                     try await fleet.add("unread", owner: "rule-forks", answers: ["test": "cat \"$TMPDIR/events\" > \"$events\"; \(unread)"])
@@ -293,7 +293,7 @@
                     #expect(results["unread"]?.state == .green)
                     #expect(results["reread"]?.state == .red)
                     #expect(results["listed"]?.state == .green)
-                    #expect(results["listed"]?.detail == "its tests pass but those its README lists as a difference: P.A/b()")
+                    #expect(results["listed"]?.detail == "its tests pass but those census lists as a difference: P.A/b()")
                     #expect(results["listed"]?.unpassed == [.init(test: "P.A/b()", outcome: .failed, reason: "no")])
                     #expect(results["listed"]?.tests == results["listed"]?.passed)
                     #expect(results["elsewhere"]?.state == .red)

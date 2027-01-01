@@ -160,7 +160,6 @@
                             found,
                             exit: code,
                             log: test.text,
-                            of: "\(work)/fleet/\(name)",
                             stating: graph[name]?.differences ?? [],
                             on: command.platform
                         )

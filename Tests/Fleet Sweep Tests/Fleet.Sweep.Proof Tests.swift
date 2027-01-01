@@ -98,7 +98,7 @@
             #expect(Proof.tests(ran: 55, passed: 54).excusing(1) == .tests(ran: 54, passed: 54))
             #expect(Proof.tests(ran: 55, passed: 55).excusing(1) == .tests(ran: 54, passed: 54))
             #expect(Proof.tests(ran: 55, passed: 53).excusing(1) == .tests(ran: 55, passed: 53))
-            #expect(Proof.tests(ran: 1, passed: 0).excusing(1) == .builds(because: "each test that ran is one its README lists as a difference"))
+            #expect(Proof.tests(ran: 1, passed: 0).excusing(1) == .builds(because: "each test that ran is one census lists as a difference"))
         }
 
         @Test func `tests that could not be measured prove nothing, and say so`() {

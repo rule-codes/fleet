@@ -120,21 +120,11 @@
     }
 
     extension Fleet.Application.Fork {
-        static func accepted(of checkout: Swift.String) -> Fleet::Fleet.Fork.Accepted {
-            guard let readme = Fleet.CI.Command.text(atPath: "\(checkout)/README.md") else { return .init() }
-            return Fleet::Fleet.Fork.Accepted(readme: readme)
-        }
-
         static func accepted(
             of repository: Fleet::Fleet.Repository.Slug,
-            at checkout: Swift.String,
             inventory: Swift.String
         ) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Fork.Accepted {
-            accepted(of: checkout, stating: try await Self.inventory(inventory)["\(repository)"]?.differences ?? [])
-        }
-
-        static func accepted(of checkout: Swift.String, stating differences: [Swift.String]) -> Fleet::Fleet.Fork.Accepted {
-            differences.isEmpty ? accepted(of: checkout) : .init(stated: differences)
+            .init(stated: try await Self.inventory(inventory)["\(repository)"]?.differences ?? [])
         }
 
         static func lines(
@@ -142,7 +132,7 @@
             stale: [Fleet::Fleet.Fork.Difference],
             of subject: Fleet::Fleet.Fork.Oracle.Subject
         ) -> Swift.String {
-            let lines = stale + accepted.faulty + accepted.unchecked
+            let lines = stale + accepted.faulty
             for difference in lines { print(difference.message) }
             return lines.map { $0.json(of: subject).serialize() + "\n" }.joined()
         }

@@ -8,24 +8,23 @@
         package struct Difference: Swift.Sendable, Swift.Hashable {
             package var kind: Kind?
             package var subject: Swift.String
-            package var line: Swift.Int
+            package var number: Swift.Int
             package var text: Swift.String
             package var platform: Platform?
             package var fault: Fault?
             package var held: Swift.Int?
-            package var source: Source = .readme
 
             package init(
                 kind: Kind?,
                 subject: Swift.String = "",
-                line: Swift.Int,
+                number: Swift.Int,
                 text: Swift.String,
                 platform: Platform? = nil,
                 fault: Fault? = nil
             ) {
                 self.kind = kind
                 self.subject = subject
-                self.line = line
+                self.number = number
                 self.text = text
                 self.platform = platform
                 self.fault = fault
@@ -34,24 +33,19 @@
     }
 
     extension Fleet.Fork.Difference {
-        package init(item text: Swift.String, line: Swift.Int) {
-            self.init(kind: nil, line: line, text: text)
-            guard let marker = ["- ", "* "].first(where: { text.hasPrefix($0) }) else { return }
-            let body = text.dropFirst(marker.count)
-            let word = body.prefix { $0 != " " }
-            let rest = body.dropFirst(word.count + 1)
+        package init(stated text: Swift.String, number: Swift.Int) {
+            let word = text.prefix { $0 != " " }
+            self.init(kind: nil, number: number, text: text, fault: .kind(Swift.String(word)))
+            let rest = text.dropFirst(word.count + 1)
             guard rest.hasPrefix("`") else { return }
             let inside = rest.dropFirst()
             guard let close = inside.firstIndex(of: "`"), close > inside.startIndex else { return }
             let subject = Swift.String(inside[..<close])
             let after = inside[inside.index(after: close)...]
-            guard let kind = Kind(rawValue: Swift.String(word)) else {
-                let isListed = after.isEmpty || after.hasPrefix(":") || after.hasPrefix(" on ")
-                if isListed, !word.isEmpty, word.allSatisfy(\.isLetter) { (self.subject, fault) = (subject, .kind(Swift.String(word))) }
-                return
-            }
-            self.kind = kind
             self.subject = subject
+            guard let kind = Kind(rawValue: Swift.String(word)) else { return }
+            self.kind = kind
+            fault = nil
             var stated = after
             if after.hasPrefix(" on ") {
                 let name = Swift.String(after.dropFirst(4).prefix { $0.isLetter || $0.isNumber })
@@ -110,18 +104,15 @@
         }
 
         package var place: Swift.String {
-            switch source {
-            case .readme: "README line \(line)"
-            case .inventory: "difference \(line) in rule.codes' inventory"
-            }
+            "difference \(number) in rule.codes' inventory"
         }
 
         package var message: Swift.String {
             if let fault { return "\(place): \(fault.message): \(text)" }
-            guard let kind else { return "\(place): not checked: \(text)" }
+            guard let kind else { return "\(place): \(text)" }
             var side = ""
             if let platform { side = " on \(platform.rawValue)" }
-            return "\(place): \(source.name) lists \(kind.rawValue) `\(subject)`\(side), and the tool finds no such gap"
+            return "\(place): it lists \(kind.rawValue) `\(subject)`\(side), and the tool finds no such gap"
         }
 
         package func json(of subject: Fleet.Fork.Oracle.Subject) -> JSON {
@@ -131,10 +122,10 @@
                 ("upstream", .string(subject.upstream)),
                 ("matches", .string(subject.matches)),
                 ("tag", .string(subject.tag)),
-                ("kind", .string(fault != nil ? "unread" : kind == nil ? "unchecked" : "listed")),
+                ("kind", .string(fault == nil ? "listed" : "unread")),
                 ("listed", .string(kind?.rawValue ?? "")),
                 ("symbol", .string(self.subject)),
-                ("line", .number(line)),
+                ("line", .number(number)),
                 ("message", .string(message)),
             ])
         }

@@ -15,4 +15,8 @@
             }
         }
     }
+
+    extension Fleet.Shell: Swift.Sendable {}
+    extension Fleet.Shell: Swift.Equatable {}
+    extension Fleet.Shell: Swift.Hashable {}
 #endif

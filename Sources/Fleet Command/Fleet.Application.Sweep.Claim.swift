@@ -19,6 +19,7 @@
             package var platform: Swift.String = ""
             package var repository: Swift.String = ""
             package var branch: Swift.String = "sweeps"
+            package var run: Swift.String = ""
             package var name: Swift.String = "Coen ten Thije Boonkkamp"
             package var email: Swift.String = "coen@coenttb.com"
         }
@@ -28,14 +29,15 @@
         package static var configuration: Command::Command.Configuration {
             .init(
                 name: "claim",
-                abstract: "Claim the start of a platform's whole sweep on one kind of runner, at least an hour after the last.",
+                abstract: "Claim the start of a platform's whole sweep on one kind of runner, once no other is going.",
                 discussion: """
-                    It writes the time to starts/<kind>/<platform> on the branch --branch of --repository (default: \
-                    GITHUB_REPOSITORY) and pushes it, through gh with GH_TOKEN. GitHub's clock gives the time. The exit \
-                    status is 1, and nothing is claimed, when another platform of the same kind claimed a whole sweep \
-                    less than an hour ago: that sweep waits for a later census run. A write that another claim beat reads \
-                    the branch again, so of two claims at once one goes and one waits. Any other failure exits 0: a claim \
-                    that cannot be read or written never stops a sweep.
+                    It writes the time and the workflow run --run (default: GITHUB_RUN_ID) to starts/<kind>/<platform> \
+                    on the branch --branch of --repository (default: GITHUB_REPOSITORY) and pushes it, through gh with \
+                    GH_TOKEN. GitHub's clock gives the time. The exit status is 1, and nothing is claimed, while the run \
+                    that claimed another platform's whole sweep of the same kind has not completed: that sweep waits \
+                    for a later census run. A claim that names no run holds nothing. A write that another claim beat \
+                    reads the branch again, so of two claims at once one goes and one waits. Any other failure exits 0: \
+                    a claim or a run that cannot be read or written never stops a sweep.
                     """
             )
         }
@@ -51,19 +53,32 @@
                     help: .init(abstract: "The repository that holds the branch (default: GITHUB_REPOSITORY).")
                 )
                 Command::Command.Option(\.branch, name: .long(.literal("branch")), placeholder: "branch", help: .init(abstract: "The branch that holds the claims (default: sweeps)."))
+                Command::Command.Option(\.run, name: .long(.literal("run")), placeholder: "id", help: .init(abstract: "The workflow run that sweeps (default: GITHUB_RUN_ID)."))
                 Command::Command.Option(\.name, name: .long(.literal("name")), placeholder: "name", help: .init(abstract: "The commit's author (default: Coen ten Thije Boonkkamp)."))
                 Command::Command.Option(\.email, name: .long(.literal("email")), placeholder: "address", help: .init(abstract: "The commit author's email address (default: coen@coenttb.com)."))
             }
         }
 
-        package static func waits(for platform: Swift.String, kind: Swift.String, starts: [(platform: Swift.String, at: Swift.String)], now: Swift.Int) -> Swift.String? {
-            for start in starts where start.platform != platform {
-                guard let since = seconds(start.at) else { continue }
-                if Swift.Duration.seconds(now) - .seconds(since) < .seconds(3_600) {
-                    return "The whole \(start.platform) sweep started at \(start.at), less than an hour ago, on the same \(kind) runners: this whole sweep waits for a later census run."
-                }
+        package static func waits(for platform: Swift.String, kind: Swift.String, going: [(platform: Swift.String, at: Swift.String)]) -> Swift.String? {
+            guard let other = going.first(where: { $0.platform != platform }) else { return nil }
+            return "The whole \(other.platform) sweep started at \(other.at) is still going on the same \(kind) runners: this whole sweep waits for a later census run."
+        }
+
+        package static func claimant(_ text: Swift.String) -> (at: Swift.String, run: Swift.Int)? {
+            let words = text.split(whereSeparator: \.isWhitespace).map(Swift.String.init)
+            guard words.count == 2, let run = Swift.Int(words[1]) else { return nil }
+            return (words[0], run)
+        }
+
+        static func completed(_ run: Swift.Int, in repository: Swift.String) async -> Swift.Bool {
+            let answer = await gh(["api", "repos/\(repository)/actions/runs/\(run)"])
+            guard answer.code == 0 else { return true }
+            do throws(JSON.Error) {
+                let status = Swift.String(try JSON.parse(answer.out)["status"])
+                return !Fleet.Application.Sweep.Start.states.contains(status)
+            } catch {
+                return true
             }
-            return nil
         }
 
         package static func seconds(_ text: Swift.String) -> Swift.Int? {
@@ -155,7 +170,7 @@
                     print("The branch \(branch) could not be read; the whole sweep goes on without a claim.")
                     return 0
                 }
-                var starts: [(platform: Swift.String, at: Swift.String)] = []
+                var going: [(platform: Swift.String, at: Swift.String)] = []
                 var own = ""
                 for entry in entries where Swift.String(entry["type"]) == "file" {
                     let name = Swift.String(entry["name"])
@@ -164,16 +179,19 @@
                         continue
                     }
                     let file = await Self.gh(["api", "-H", "Accept: application/vnd.github.raw", "\(directory)/\(name)?ref=\(branch)"])
-                    if file.code == 0 { starts.append((name, file.out)) }
+                    guard file.code == 0, let claimant = Self.claimant(file.out) else { continue }
+                    if await !Self.completed(claimant.run, in: repository) { going.append((name, claimant.at)) }
                 }
-                if let line = Self.waits(for: platform, kind: kind, starts: starts, now: now) {
+                if let line = Self.waits(for: platform, kind: kind, going: going) {
                     print(line)
                     return 1
                 }
+                let sweeping = run.isEmpty ? Environment.read("GITHUB_RUN_ID") ?? "" : run
+                let content = sweeping.isEmpty ? stamp : "\(stamp) \(sweeping)"
                 var arguments = [
                     "api", "-X", "PUT", "\(directory)/\(platform)",
                     "-f", "message=The whole \(platform) sweep starts on the \(kind) runners",
-                    "-f", "content=\([Byte](utf8: stamp + "\n").base64.encoded())",
+                    "-f", "content=\([Byte](utf8: content + "\n").base64.encoded())",
                     "-f", "branch=\(branch)",
                     "-f", "committer[name]=\(name)",
                     "-f", "committer[email]=\(email)",

@@ -21,16 +21,21 @@
             }
 
             @Test
-            func `a whole sweep waits only for another platform's start less than an hour ago`() {
-                let now = 1_797_755_640
-                let starts: [(platform: Swift.String, at: Swift.String)] = [
-                    ("linux", "2026-12-20T08:00:00Z\n"),
-                    ("android", "2026-12-20T07:00:00Z\n"),
-                    ("wasm", "unreadable"),
-                ]
-                #expect(Fleet.Application.Sweep.Claim.waits(for: "linux", kind: "linux", starts: starts, now: now) == nil)
-                #expect(Fleet.Application.Sweep.Claim.waits(for: "android", kind: "linux", starts: starts, now: now)?.contains("The whole linux sweep") == true)
-                #expect(Fleet.Application.Sweep.Claim.waits(for: "android", kind: "linux", starts: starts, now: now + 3_600) == nil)
+            func `a whole sweep waits only for another platform's sweep that still goes`() {
+                let going: [(platform: Swift.String, at: Swift.String)] = [("linux", "2026-12-20T08:00:00Z")]
+                #expect(Fleet.Application.Sweep.Claim.waits(for: "linux", kind: "linux", going: going) == nil)
+                #expect(Fleet.Application.Sweep.Claim.waits(for: "android", kind: "linux", going: going)?.contains("The whole linux sweep") == true)
+                #expect(Fleet.Application.Sweep.Claim.waits(for: "android", kind: "linux", going: []) == nil)
+            }
+
+            @Test
+            func `a claim names its time and its run, and one without a run is none`() {
+                let claimant = Fleet.Application.Sweep.Claim.claimant("2026-12-20T08:00:00Z 7\n")
+                #expect(claimant?.at == "2026-12-20T08:00:00Z")
+                #expect(claimant?.run == 7)
+                for text in ["", "2026-12-20T08:00:00Z\n", "2026-12-20T08:00:00Z x", "a 1 2"] {
+                    #expect(Fleet.Application.Sweep.Claim.claimant(text) == nil, "\(text)")
+                }
             }
 
             @Test
@@ -54,18 +59,6 @@
                 #expect(Fleet.Application.Sweep.Claim.text(0) == "1970-01-01T00:00:00Z")
                 _ = Fleet.Application.Sweep.Claim.text(.min)
                 _ = Fleet.Application.Sweep.Claim.text(.max)
-            }
-
-            @Test
-            func `a start is an hour old at the second, at any time`() {
-                let starts: [(platform: Swift.String, at: Swift.String)] = [("linux", "1970-01-01T00:00:00Z")]
-                func waits(at now: Swift.Int) -> Swift.Bool { Fleet.Application.Sweep.Claim.waits(for: "wasm", kind: "linux", starts: starts, now: now) != nil }
-                #expect(waits(at: 3_599))
-                #expect(!waits(at: 3_600))
-                #expect(!waits(at: .max))
-                #expect(waits(at: .min))
-                let before: [(platform: Swift.String, at: Swift.String)] = [("linux", "1960-01-01T00:00:00Z")]
-                #expect(Fleet.Application.Sweep.Claim.waits(for: "wasm", kind: "linux", starts: before, now: .max) == nil)
             }
 
             @Test
@@ -93,6 +86,7 @@
                       *"api -i "*) cat "$ANSWERS/listing"; exit "$(cat "$ANSWERS/code")";;
                       *starts/linux/broken*) exit 1;;
                       *starts/linux/*) cat "$ANSWERS/start";;
+                      *actions/runs/7) cat "$ANSWERS/run";;
                     esac
                     """
 
@@ -100,14 +94,16 @@
                     listing: Swift.String = "[]",
                     headers: Swift.String = "HTTP/2.0 200 OK\r\nDate: Sun, 20 Dec 2026 08:34:00 GMT",
                     code: Swift.Int = 0,
-                    put: Swift.Int = 0
+                    put: Swift.Int = 0,
+                    status: Swift.String = "in_progress"
                 ) throws -> Fleet.Application.Stage {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("gh", Self.github)
                     try stage.write("\(headers)\r\n\r\n\(listing)", to: "answers/listing")
                     try stage.write("\(code)", to: "answers/code")
                     try stage.write("\(put)", to: "answers/put")
-                    try stage.write("2026-12-20T08:00:00Z\n", to: "answers/start")
+                    try stage.write("2026-12-20T08:00:00Z 7\n", to: "answers/start")
+                    try stage.write(#"{"status": "\#(status)"}"#, to: "answers/run")
                     return stage
                 }
 
@@ -120,7 +116,7 @@
                         "--platform",
                         "wasm",
                         exit: code,
-                        environment: ["ANSWERS": "\(stage.root)/answers", "GITHUB_REPOSITORY": "rule-codes/.github"]
+                        environment: ["ANSWERS": "\(stage.root)/answers", "GITHUB_REPOSITORY": "rule-codes/.github", "GITHUB_RUN_ID": "9"]
                     )
                 }
 
@@ -134,18 +130,35 @@
                             "gh api -i repos/rule-codes/.github/contents/starts/linux?ref=sweeps",
                             "gh api -H Accept: application/vnd.github.raw repos/rule-codes/.github/contents/starts/linux/broken?ref=sweeps",
                             "gh api -X PUT repos/rule-codes/.github/contents/starts/linux/wasm -f message=The whole wasm sweep starts on the linux runners "
-                                + "-f content=MjAyNi0xMi0yMFQwODozNDowMFoK -f branch=sweeps -f committer[name]=Coen ten Thije Boonkkamp "
+                                + "-f content=MjAyNi0xMi0yMFQwODozNDowMFogOQo= -f branch=sweeps -f committer[name]=Coen ten Thije Boonkkamp "
                                 + "-f committer[email]=coen@coenttb.com -f sha=a1",
                         ]
                     )
                 }
 
                 @Test(.hang)
-                func `a sweep waits for another platform's start less than an hour ago, and claims nothing`() async throws {
+                func `a sweep waits for another platform's whole sweep that still goes, and claims nothing`() async throws {
                     let stage = try Self.stage(listing: #"[{"type": "file", "name": "android"}]"#)
                     let ended = try await Self.run(stage, exit: 1)
-                    #expect(ended.out.hasPrefix("The whole android sweep started at 2026-12-20T08:00:00Z\n, less than an hour ago, on the same linux runners"))
+                    #expect(ended.out.hasPrefix("The whole android sweep started at 2026-12-20T08:00:00Z is still going on the same linux runners"))
                     #expect(try !stage.calls.contains { $0.contains("PUT") })
+                }
+
+                @Test(.hang)
+                func `a second whole sweep may start once the first ended`() async throws {
+                    let listing = #"[{"type": "file", "name": "android"}]"#
+                    let going = try Self.stage(listing: listing)
+                    #expect(try await Self.run(going, exit: 1).out.contains("is still going"))
+                    try going.write(#"{"status": "completed"}"#, to: "answers/run")
+                    #expect(try await Self.run(going).out.hasPrefix("Claimed the whole wasm sweep's start"))
+                    #expect(try going.calls.contains("gh api repos/rule-codes/.github/actions/runs/7"))
+                }
+
+                @Test(.hang, arguments: ["", "{", #"{"message": "Not Found"}"#])
+                func `a run that cannot be read never stops a sweep`(answer: Swift.String) async throws {
+                    let stage = try Self.stage(listing: #"[{"type": "file", "name": "android"}]"#)
+                    try stage.write(answer, to: "answers/run")
+                    #expect(try await Self.run(stage).out.hasPrefix("Claimed the whole wasm sweep's start"))
                 }
 
                 @Test(.hang)

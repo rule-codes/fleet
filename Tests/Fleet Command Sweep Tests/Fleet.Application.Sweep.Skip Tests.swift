@@ -16,24 +16,24 @@
             @Test
             func `a sweep with no head moved and no lint owed is skipped, unless forced`() {
                 let idle = Fleet.Application.Sweep.Skip()
-                let decision = idle.decide(owed: 0, moved: false, record: "r", started: nil, lastWhole: nil, now: Self.now, claimed: true)
+                let decision = idle.decide(owed: 0, moved: false, record: "r", lastWhole: nil, now: Self.now, claimed: true)
                 #expect(decision.skip)
                 #expect(!decision.whole)
                 #expect(decision.lines == ["No head moved since the last sweep (r)."])
                 let forced = Fleet.Application.Sweep.Skip(force: true)
-                #expect(!forced.decide(owed: 0, moved: false, record: "r", started: nil, lastWhole: nil, now: Self.now, claimed: true).skip)
-                #expect(!idle.decide(owed: 1, moved: false, record: "r", started: nil, lastWhole: nil, now: Self.now, claimed: true).skip)
+                #expect(!forced.decide(owed: 0, moved: false, record: "r", lastWhole: nil, now: Self.now, claimed: true).skip)
+                #expect(!idle.decide(owed: 1, moved: false, record: "r", lastWhole: nil, now: Self.now, claimed: true).skip)
             }
 
             @Test
             func `the first census sweep after the night's hour is whole, and waits when its claim is refused`() throws {
-                let skip = Fleet.Application.Sweep.Skip(census: true, night: 2, window: 20, every: 6)
+                let skip = Fleet.Application.Sweep.Skip(census: true, night: 2)
                 #expect(Fleet.Application.Sweep.Claim.text(try #require(skip.night(now: Self.now))) == "2026-12-20T02:00:00Z")
                 let before = (text: "2026-12-19T23:00:00Z", seconds: Fleet.Application.Sweep.Claim.seconds("2026-12-19T23:00:00Z"))
-                let whole = skip.decide(owed: 0, moved: true, record: "r", started: Self.now - 60, lastWhole: before, now: Self.now, claimed: true)
+                let whole = skip.decide(owed: 0, moved: true, record: "r", lastWhole: before, now: Self.now, claimed: true)
                 #expect(whole.whole)
                 #expect(!whole.skip)
-                let waits = skip.decide(owed: 0, moved: true, record: "r", started: nil, lastWhole: nil, now: Self.now, claimed: false)
+                let waits = skip.decide(owed: 0, moved: true, record: "r", lastWhole: nil, now: Self.now, claimed: false)
                 #expect(!waits.whole)
                 #expect(waits.skip)
             }
@@ -43,18 +43,6 @@
                 #expect(Fleet.Application.Sweep.Skip.owesFull(last: nil, now: Self.now))
                 #expect(!Fleet.Application.Sweep.Skip.owesFull(last: Self.now - 6 * 86_400, now: Self.now))
                 #expect(Fleet.Application.Sweep.Skip.owesFull(last: Self.now - 7 * 86_400 + 3_600, now: Self.now))
-            }
-
-            @Test
-            func `a narrow census sweep keeps to its window and its interval`() {
-                let after = (text: "2026-12-20T03:00:00Z", seconds: Fleet.Application.Sweep.Claim.seconds("2026-12-20T03:00:00Z"))
-                let outside = Fleet.Application.Sweep.Skip(census: true, night: 2, window: 20)
-                let late = outside.decide(owed: 0, moved: true, record: "r", started: nil, lastWhole: after, now: Self.now, claimed: true)
-                #expect(late.skip)
-                #expect(late.lines == ["It is 8:00 UTC; this sweep starts from 20:00 to three hours later."])
-                let inside = Fleet.Application.Sweep.Skip(census: true, night: 2, window: 7, every: 6)
-                #expect(inside.decide(owed: 0, moved: true, record: "r", started: Self.now - 3_600, lastWhole: after, now: Self.now, claimed: true).skip)
-                #expect(!inside.decide(owed: 0, moved: true, record: "r", started: Self.now - 7 * 3_600, lastWhole: after, now: Self.now, claimed: true).skip)
             }
 
             #if !os(Windows)
@@ -82,7 +70,7 @@
                     try stage.tool("gh", Self.github)
                     try stage.tool("git", Self.git)
                     try stage.write(#"[{"name": "json", "sha": "a1"}, {"name": "text", "sha": "b2"}]"#, to: "here/work/heads.json")
-                    try stage.write(#"{"heads": {"json": "a1", "text": "b2"}, "record": "records/linux/7.json", "started": "2026-12-20T07:00:00Z"}"#, to: "answers/state")
+                    try stage.write(#"{"heads": {"json": "a1", "text": "b2"}, "record": "records/linux/7.json"}"#, to: "answers/state")
                     try stage.write("2026-12-19T03:00:00Z\n", to: "answers/whole")
                     try stage.write("2026-12-10T03:00:00Z\n", to: "answers/full")
                     try stage.write(#"{"results": [{"name": "text", "state": "notrun", "detail": "the time ran out"}]}"#, to: "answers/record")
@@ -129,13 +117,12 @@
                 }
 
                 @Test(.hang)
-                func `the hours between sweeps and the work directory are the options'`() async throws {
+                func `the work directory is the option's, and a narrow census sweep waits for no hour`() async throws {
                     let stage = try Self.stage()
                     try stage.write(#"[{"name": "json", "sha": "a2"}]"#, to: "here/other/heads.json")
-                    let ended = try await Self.run(stage, "--census", "--every", "2", "--work", "other")
+                    let ended = try await Self.run(stage, "--census", "--work", "other")
                     #expect(ended.out.contains("moved=true "))
-                    #expect(ended.out.contains("The last sweep started at 2026-12-20T07:00:00Z, less than 2 hours ago.\n"))
-                    #expect(ended.out.hasSuffix("skip=true\n"))
+                    #expect(ended.out.hasSuffix("skip=false\n"))
                     #expect(try stage.exists("here/other/last.json"))
                 }
 
@@ -187,8 +174,6 @@
                     #expect(nameless.err.contains("--platform names no platform"))
                     let hourless = try await Self.run(stage, "--night", "24", exit: 2)
                     #expect(hourless.err.contains("--night 24 is no hour from 0 to 23, and not -1 for none"))
-                    let windowless = try await Self.run(stage, "--window=-2", exit: 2)
-                    #expect(windowless.err.contains("--window -2 is no hour from 0 to 23, and not -1 for none"))
                     try stage.tool("gh", "exit 1")
                     let timeless = try await stage.run("sweep", "skip", "--platform", "linux", exit: 2, in: "here", environment: ["GITHUB_REPOSITORY": "rule-codes/sweeps"])
                     #expect(timeless.err.contains("GitHub's clock could not be read from repos/rule-codes/sweeps"))
@@ -242,32 +227,7 @@
             }
 
             @Test
-            func `the window is three hours long, from its first hour on, also across midnight`() {
-                func skipped(_ window: Swift.Int, at hour: Swift.Int, census: Swift.Bool = true) -> Swift.Bool {
-                    Fleet.Application.Sweep.Skip(census: census, window: window)
-                        .decide(owed: 0, moved: true, record: "r", started: nil, lastWhole: nil, now: hour * 3_600, claimed: true).skip
-                }
-                #expect((0..<24).filter { !skipped(20, at: $0) } == [20, 21, 22])
-                #expect((0..<24).filter { !skipped(23, at: $0) } == [0, 1, 23])
-                #expect((0..<24).filter { !skipped(0, at: $0) } == [0, 1, 2])
-                #expect((0..<24).allSatisfy { !skipped(-1, at: $0) && !skipped(5, at: $0, census: false) })
-            }
-
-            @Test
-            func `an interval counts from the last start, to the second`() {
-                func decision(every: Swift.Int, since started: Swift.Int?, census: Swift.Bool = true) -> Decision {
-                    Fleet.Application.Sweep.Skip(census: census, every: every)
-                        .decide(owed: 0, moved: true, record: "r", started: started, lastWhole: nil, now: Self.now, claimed: true)
-                }
-                let early = decision(every: 6, since: Self.now - 6 * 3_600 + 1)
-                #expect(early.skip)
-                #expect(early.lines == ["The last sweep started at 2026-12-20T02:34:01Z, less than 6 hours ago."])
-                #expect(!decision(every: 6, since: Self.now - 6 * 3_600).skip)
-                #expect(!decision(every: 6, since: nil).skip)
-                #expect(!decision(every: 0, since: Self.now + 1).skip)
-                #expect(!decision(every: 6, since: Self.now, census: false).skip)
-                #expect(decision(every: 6, since: Self.now + 1).skip)
-                #expect(decision(every: .max, since: 0).skip)
+            func `a time that ISO 8601 cannot write is said in seconds`() {
                 #expect(Fleet.Application.Sweep.Skip.text(.max) == "\(Swift.Int.max) seconds after 1970")
             }
 

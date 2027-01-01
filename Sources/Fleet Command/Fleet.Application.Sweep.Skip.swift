@@ -25,8 +25,6 @@
             package var relint: Swift.Bool = false
             package var census: Swift.Bool = false
             package var night: Swift.Int = -1
-            package var window: Swift.Int = -1
-            package var every: Swift.Int = 0
         }
     }
 
@@ -43,9 +41,8 @@
                     unless --force, --relint or --only is given. A sweep census started (--census) is the night's whole \
                     sweep when no whole sweep of the platform started since the hour --night last passed, as \
                     whole/<platform> on the branch sweeps says; it then claims its start as rule codes sweep claim, and \
-                    is skipped when another whole sweep on the same --kind of runner started less than an hour ago. A \
-                    narrow sweep census started is skipped outside the three hours from --window, and within --every \
-                    hours of the last sweep's start. GitHub's clock gives the time. A night's whole sweep is full, and reuses no stored result, when the last \
+                    is skipped while another platform's whole sweep on the same --kind of runner is still going. \
+                    GitHub's clock gives the time. A night's whole sweep is full, and reuses no stored result, when the last \
                     full one started 156 hours ago or more (full/<platform> of the branch sweeps). It writes skip=true|false, \
                     whole=true|false and full=true|false to GITHUB_OUTPUT, and prints them when that is not set. The exit status is 0, or 2 \
                     when the work directory could not be written or the heads could not be read.
@@ -75,18 +72,6 @@
                 Command::Command.Flag(\.relint, name: .long(.literal("relint")), help: .init(abstract: "Run to lint every repository."))
                 Command::Command.Flag(\.census, name: .long(.literal("census")), help: .init(abstract: "Census's run started the sweep."))
                 Command::Command.Option(\.night, name: .long(.literal("night")), placeholder: "hour", help: .init(abstract: "The UTC hour from which the night's whole sweep is owed; -1 for none."))
-                Command::Command.Option(
-                    \.window,
-                    name: .long(.literal("window")),
-                    placeholder: "hour",
-                    help: .init(abstract: "The UTC hour from which a narrow sweep census started runs, for three hours; -1 for any hour.")
-                )
-                Command::Command.Option(
-                    \.every,
-                    name: .long(.literal("every")),
-                    placeholder: "hours",
-                    help: .init(abstract: "The hours that pass between the starts of narrow sweeps census started; 0 for no wait.")
-                )
             }
         }
 
@@ -128,7 +113,6 @@
             owed: Swift.Int,
             moved: Swift.Bool,
             record: Swift.String,
-            started: Swift.Int?,
             lastWhole: (text: Swift.String, seconds: Swift.Int?)?,
             now: Swift.Int,
             claimed: Swift.Bool
@@ -147,15 +131,6 @@
                     decision.skip = true
                 }
             }
-            let hour = (now % 86_400 + 86_400) % 86_400 / 3_600
-            if !decision.skip, !decision.whole, census, window >= 0, window < 24, (hour - window + 24) % 24 >= 3 {
-                decision.skip = true
-                decision.lines.append("It is \(hour):00 UTC; this sweep starts from \(window):00 to three hours later.")
-            }
-            if !decision.skip, !decision.whole, census, let started, let passed = Self.hours(from: started, to: now), passed < every {
-                decision.skip = true
-                decision.lines.append("The last sweep started at \(Self.text(started)), less than \(every) hours ago.")
-            }
             return decision
         }
 
@@ -164,9 +139,7 @@
             let owner = named.isEmpty ? "\(Fleet.organization)/.github" : named
             do throws(Fleet::Fleet.Error) {
                 guard !platform.isEmpty else { throw .configuration("--platform names no platform") }
-                for (option, hour) in [("--night", night), ("--window", window)] where hour < -1 || hour > 23 {
-                    throw .configuration("\(option) \(hour) is no hour from 0 to 23, and not -1 for none")
-                }
+                if night < -1 || night > 23 { throw .configuration("--night \(night) is no hour from 0 to 23, and not -1 for none") }
                 var last = Fleet.Application.Sweep.Last(platform: platform, repository: owner, into: "\(work)/last.json")
                 try await last.run()
                 let identity = try await Self.identity(work: work)
@@ -195,7 +168,6 @@
                 let lastWhole: (text: Swift.String, seconds: Swift.Int?)? =
                     text.isEmpty ? nil : (text, Fleet.Application.Sweep.Claim.seconds(text))
                 let record = Swift.String(state["record"])
-                let started = Fleet.Application.Sweep.Claim.seconds(Swift.String(state["started"]))
                 let previous = await Self.record(record, repository: owner)
                 let unrun = previous.map { Fleet::Fleet.Sweep.Owed(record: $0).names } ?? []
                 try Fleet.Application.Compose.write(unrun.joined(separator: "\n") + "\n", at: "\(work)/owed.txt")
@@ -212,7 +184,6 @@
                     owed: choice.owed.count,
                     moved: choice.moved,
                     record: record,
-                    started: started,
                     lastWhole: lastWhole,
                     now: now,
                     claimed: claimed

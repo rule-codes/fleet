@@ -55,8 +55,9 @@
                     tests that had begun and not ended.
 
                     --part 2/3 builds everything and runs the second of three parts of the tests, so that three \
-                    machines share them. A test's part follows from the line it stands on; the first part also runs every \
-                    test whose name gives no line, so the parts together run each test once.
+                    machines share them. A test's part follows from the length of its file's name, so the tests of one file \
+                    run on one machine and can share what they build; the first part also runs every test whose name \
+                    gives no file, so the parts together run each test once.
 
                     On Windows it uses SwiftPM's native build system and the short build folders C:/b and C:/t, because \
                     paths and the linker's command are limited there, and it resolves first, again when SwiftPM crashes \

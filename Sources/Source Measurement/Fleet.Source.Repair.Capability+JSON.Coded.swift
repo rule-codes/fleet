@@ -17,6 +17,10 @@
     }
 
     extension Fleet.Source.Repair.Capability.Coder {
+        package typealias Input = JSON.Span.Stream
+        package typealias Output = Fleet::Fleet.Source.Repair.Capability
+        package typealias Failure = JSON.Error
+
         package var shape: JSON.Shape { object.shape }
 
         package func parse(_ input: inout JSON.Span.Stream) throws(JSON.Error) -> Fleet::Fleet.Source.Repair.Capability {
@@ -32,7 +36,7 @@
 
         package func serialize(
             _ output: borrowing Fleet::Fleet.Source.Repair.Capability,
-            into buffer: inout [Swift.UInt8]
+            into buffer: inout Buffer
         ) throws(JSON.Error) {
             switch copy output {
             case .automatic: try object.serialize(("automatic", nil), into: &buffer)

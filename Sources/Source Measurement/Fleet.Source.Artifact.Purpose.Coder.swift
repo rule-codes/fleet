@@ -15,6 +15,10 @@
     }
 
     extension Fleet.Source.Artifact.Purpose.Coder {
+        package typealias Input = JSON.Span.Stream
+        package typealias Output = Fleet::Fleet.Source.Artifact.Purpose
+        package typealias Failure = JSON.Error
+
         package var shape: JSON.Shape { object.shape }
 
         package func parse(_ input: inout JSON.Span.Stream) throws(JSON.Error) -> Fleet::Fleet.Source.Artifact.Purpose {
@@ -29,7 +33,7 @@
 
         package func serialize(
             _ output: borrowing Fleet::Fleet.Source.Artifact.Purpose,
-            into buffer: inout [Swift.UInt8]
+            into buffer: inout Buffer
         ) throws(JSON.Error) {
             switch copy output {
             case .governedSource: try object.serialize(("governed-source", nil), into: &buffer)

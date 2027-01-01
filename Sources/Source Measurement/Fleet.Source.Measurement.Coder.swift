@@ -21,6 +21,10 @@
     }
 
     extension Fleet.Source.Measurement.Coder {
+        package typealias Input = JSON.Span.Stream
+        package typealias Output = Fleet.Source.Measurement
+        package typealias Failure = JSON.Error
+
         package var shape: JSON.Shape { object.shape }
 
         package func parse(_ input: inout JSON.Span.Stream) throws(JSON.Error) -> Fleet.Source.Measurement {
@@ -40,7 +44,7 @@
 
         package func serialize(
             _ output: borrowing Fleet.Source.Measurement,
-            into buffer: inout [Swift.UInt8]
+            into buffer: inout Buffer
         ) throws(JSON.Error) {
             let measurement = copy output
             try object.serialize(

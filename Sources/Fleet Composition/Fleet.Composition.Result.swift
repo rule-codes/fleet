@@ -23,6 +23,10 @@
     }
 
     extension Fleet.Composition.Result.Coder {
+        package typealias Input = JSON.Span.Stream
+        package typealias Output = Fleet.Composition.Result
+        package typealias Failure = JSON.Error
+
         package var shape: JSON.Shape { object.shape }
 
         package func parse(_ input: inout JSON.Span.Stream) throws(JSON.Error) -> Fleet.Composition.Result {
@@ -42,7 +46,7 @@
 
         package func serialize(
             _ output: borrowing Fleet.Composition.Result,
-            into buffer: inout [Swift.UInt8]
+            into buffer: inout Buffer
         ) throws(JSON.Error) {
             let result = copy output
             try object.serialize(

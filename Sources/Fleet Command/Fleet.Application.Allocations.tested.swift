@@ -51,7 +51,7 @@
                 } catch {
                     throw .filesystem("cannot resolve \(file): \(error)")
                 }
-                try Self.put(Benchmark.Suite.Package.own(try Fleet.Application.Rename.text(at: path), from: "\(whole)"), at: place)
+                try Self.put(Benchmark.Suite.Package.own(try Fleet.Application.Rename.text(at: path), from: whole), at: place)
                 placed.append(place)
             }
             return placed

@@ -72,7 +72,7 @@
             let test = counting.tests[result.key] ?? result.key
             guard let name = try Self.function(of: result, in: counting) else { return nil }
             let filter = Halted(test: test, name: name, why: "").pattern
-            let file = Self.basename(counting.file)
+            let file = try Fleet.Application.Compose.path(Self.basename(counting.file))
             var counts: [Swift.Int] = []
             for _ in 0..<Self.processes {
                 let run = try await self.run(scratch, skipping: [], only: [filter])

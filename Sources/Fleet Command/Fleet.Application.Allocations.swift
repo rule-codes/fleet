@@ -658,7 +658,7 @@
                     for index in countings.indices where countings[index].take(unlinked: build.err + "\n" + build.out) { removed = true }
                     if removed { continue }
                     for index in countings.indices where countings[index].live {
-                        let name = Self.basename(countings[index].file)
+                        let name = try Fleet.Application.Compose.path(Self.basename(countings[index].file))
                         let outcome = Benchmark.Suite.Outcome.build(build.out + build.err, file: name, suite: countings[index].suite)
                         let isUnnamed = countings[index].take(unnamed: build.out + "\n" + build.err)
                         let isAmbiguous = countings[index].take(ambiguous: isUnnamed ? [] : outcome.ambiguous)
@@ -710,7 +710,7 @@
                 for index in countings.indices where countings[index].live {
                     let outcome = Benchmark.Suite.Outcome.run(
                         run.text,
-                        file: Self.basename(countings[index].file),
+                        file: try Fleet.Application.Compose.path(Self.basename(countings[index].file)),
                         suite: countings[index].suite
                     )
                     countings[index].take(counted: outcome.counted, expected: outcome.expected)
@@ -775,7 +775,7 @@
                 for index in countings.indices where countings[index].live {
                     let outcome = Benchmark.Suite.Outcome.run(
                         run.text,
-                        file: Self.basename(countings[index].file),
+                        file: try Fleet.Application.Compose.path(Self.basename(countings[index].file)),
                         suite: countings[index].suite
                     )
                     countings[index].lower(outcome)

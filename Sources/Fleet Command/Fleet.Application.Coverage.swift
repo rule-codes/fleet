@@ -314,7 +314,7 @@
 
         static func failures(_ output: Swift.String) -> [Swift.String] {
             let plain = ECMA.`48`.Control.stripping(output)
-            let found = Fleet.Application.Sweep.Failures.lines(plain)
+            let found = Fleet.Application.Sweep.Failures.lines(plain, width: .max)
             return found.isEmpty ? plain.split(separator: "\n").suffix(20).map(Swift.String.init) : found
         }
 

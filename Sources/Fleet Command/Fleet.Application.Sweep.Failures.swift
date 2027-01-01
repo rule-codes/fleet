@@ -55,14 +55,14 @@
             return line[range.upperBound...].prefix(1).contains { "123456789".contains($0) }
         }
 
-        package static func lines(_ log: Swift.String) -> [Swift.String] {
+        package static func lines(_ log: Swift.String, width: Swift.Int = 400) -> [Swift.String] {
             var kept: [Swift.String] = []
             var after = 0
             for line in log.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
-                if isFailure(line) { after = 4 }
+                if isFailure(line) || after > 0 && (line.hasPrefix("↳") || line.first == " ") { after = 4 }
                 guard after > 0 else { continue }
                 after -= 1
-                kept.append(Swift.String(line.prefix(400)))
+                kept.append(Swift.String(line.prefix(width)))
                 if kept.count == 200 { break }
             }
             return kept

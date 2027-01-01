@@ -32,6 +32,23 @@
             }
 
             @Test
+            func `the full failure of a failed test reaches the sweep's log`() {
+                let issue = "✘ Test \"A picture\" recorded an issue at A.swift:3:9: " + Swift.String(repeating: "x", count: 900)
+                let detail = ["↳ one", "↳ two", "↳ three", "↳ four", "↳ five", "↳ six"]
+                let output = (["Compiling A", issue] + detail + ["done", "1", "2", "3", "4"]).joined(separator: "\n")
+                let error = Fleet.Application.Coverage.failures(output).joined(separator: "\n")
+                let shown = Fleet.Application.Sweep.Reports.shown("kit", output: "", error: error, status: 1)
+                #expect(shown?.contains(issue) == true)
+                #expect(shown?.contains("↳ six") == true)
+            }
+
+            @Test
+            func `a coverage run whose tests passed shows nothing in the sweep's log`() {
+                let output = "{\"package\":\"kit\",\"state\":\"green\",\"tests passed\":true}"
+                #expect(Fleet.Application.Sweep.Reports.shown("kit", output: output, error: "note", status: 0) == nil)
+            }
+
+            @Test
             func `a CRLF log is split at each line end, so each failing line is its own line`() {
                 let lines = Fleet.Application.Sweep.Failures.lines("a\r\nFatal error: x\r\n1\r\n2\r\n3\r\n4\r\nCrash\r\n5")
                 #expect(lines == ["Fatal error: x", "1", "2", "3", "Crash", "5"])

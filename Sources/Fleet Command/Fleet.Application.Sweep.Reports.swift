@@ -349,6 +349,7 @@
             )
             try Fleet.Application.Compose.write(covered.out, at: "\(logs)/\(name).coverage.jsonl")
             try Fleet.Application.Compose.write(covered.err, at: "\(logs)/\(name).coverage.txt")
+            if let shown = Self.shown(name, output: covered.out, error: covered.err, status: covered.code) { print(shown) }
             let judged = try await Self.run(
                 [rule, "codes", "laws", "--json", "--built", "--build", build],
                 in: root,
@@ -598,6 +599,11 @@
 
         static func bounded(left: Swift.Duration) -> Swift.Duration {
             Swift.max(.seconds(1800), Swift.min(.seconds(7200), left))
+        }
+
+        static func shown(_ name: Swift.String, output: Swift.String, error: Swift.String, status: Swift.Int) -> Swift.String? {
+            guard !Fleet::Fleet.Sweep.Reports.passed(output, status: status), !error.isEmpty else { return nil }
+            return "::group::Coverage of \(name)\n\(error)\n::endgroup::"
         }
 
         static func run(

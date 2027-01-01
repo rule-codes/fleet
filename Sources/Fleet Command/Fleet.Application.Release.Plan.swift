@@ -7,6 +7,7 @@
     import Version
     package import Fleet
     import Fleet_Sweep
+    import Sweep
 
     extension Fleet.Application.Release {
         @Memberwise
@@ -100,7 +101,7 @@
             )
             var refusals = Self.differences(between: list, and: try Fleet.Application.Release.list(at: measured))
             for entry in list.repositories where entry.role == .row {
-                refusals += readiness.missing(entry.repository.name, at: entry.sha.description).map { "\(entry.name): \($0)" }
+                refusals += readiness.missing(entry.slug.name, at: entry.commit.description).map { "\(entry.name): \($0)" }
             }
             guard refusals.isEmpty else { return Self.refused(refusals) }
             let derived = try await Fleet.Application.Release.Derived(list, in: root, site: site)
@@ -120,8 +121,8 @@
             return false
         }
 
-        static func differences(between list: Fleet::Fleet.Sweep.List, and measured: Fleet::Fleet.Sweep.List) -> [Swift.String] {
-            func rows(_ list: Fleet::Fleet.Sweep.List) -> [Swift.String: Fleet::Fleet.Sweep.List.Entry] {
+        static func differences(between list: Sweep::Sweep.List, and measured: Sweep::Sweep.List) -> [Swift.String] {
+            func rows(_ list: Sweep::Sweep.List) -> [Swift.String: Sweep::Sweep.List.Entry] {
                 list.entries.reduce(into: [:]) { $0[$1.name.lowercased()] = $1 }
             }
             let (named, held) = (rows(list), rows(measured))
@@ -134,17 +135,17 @@
     }
 
     extension Fleet.Application.Release.Plan {
-        func versions(_ list: Fleet::Fleet.Sweep.List, in root: Swift.String) async throws(Fleet::Fleet.Error) -> [Swift.String] {
+        func versions(_ list: Sweep::Sweep.List, in root: Swift.String) async throws(Fleet::Fleet.Error) -> [Swift.String] {
             var tags: [Swift.String: Fleet::Fleet.Sweep.Tag] = [:]
             var versions: [Swift.String: Version.Semantic] = [:]
             var pins: [Fleet.Application.Tag.Pin] = []
             for entry in list.repositories where entry.role == .row {
-                let name = entry.repository.description.lowercased()
+                let name = entry.repository.lowercased()
                 let listed = try await Fleet.Application.Release.Derived.git(["ls-remote", "\(site)/\(entry.repository)", "refs/tags/*"])
                 let tag = Fleet::Fleet.Sweep.Tag.latest(in: listed)
                 tags[name] = tag
                 versions[name] = entry.version
-                pins.append(.init(name: entry.repository.name, sha: entry.sha.description, version: entry.version, earlier: tag?.version))
+                pins.append(.init(name: entry.slug.name, sha: entry.commit.description, version: entry.version, earlier: tag?.version))
             }
             guard !tags.isEmpty else { return [] }
 

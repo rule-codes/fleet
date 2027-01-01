@@ -7,6 +7,7 @@
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
     import Fleet_Policy
+    import Sweep
     import Testing
 
     @testable import Fleet_Command
@@ -211,7 +212,7 @@
                 @Test(.tested, .hang)
                 func `on a list, a lint of the same sources and rules is reused`() async throws {
                     let stage = try Self.stage(source: Self.lacking)
-                    let list = try Fleet::Fleet.Sweep.List(json: #"[{"name": "rule-codes/json", "sha": "\#(Self.sha)", "role": "row"}]"#)
+                    let list = try Sweep::Sweep.List(parsing: #"[{"name": "rule-codes/json", "sha": "\#(Self.sha)", "role": "row"}]"#)
                     try stage.write(list.text, to: "here/work/list.json")
                     try stage.write(#"[{"name": "json", "sha": "\#(Self.sha)"}]"#, to: "here/work/graph.json")
                     try stage.write("ref: refs/heads/main\n", to: "here/work/lintpinned/json/.git/HEAD")

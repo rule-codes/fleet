@@ -8,6 +8,7 @@
     import Fleet_Composition
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
+    import Sweep
     import Testing
     import Version
 
@@ -66,14 +67,14 @@
                     ("kept", try await Self.package("kept", taking: [".package(url: \(address), \"1.0.0\"..<\"1.2.0\")"], in: origin)),
                     ("leaf", try await Self.package("leaf", taking: [], in: origin)),
                 ]
-                func list(of names: Swift.Set<Swift.String>) async throws -> Fleet::Fleet.Sweep.List {
+                func list(of names: Swift.Set<Swift.String>) async throws -> Sweep::Sweep.List {
                     let shas = shas.filter { names.contains($0.0) }
                     let members = try await Fleet.Application.Tag.members(shas.map(\.0), at: shas.map { .init(sha: $0.1) }, tested: names, in: "\(work)/fleet", site: "\(work)/origin")
                     let rows = shas.map { #"{"name":"\#($0.0)","sha":"\#($0.1)","role":"row"}"# }
                     let packages = try await Fleet.Application.Tag.packages(of: members, in: "\(work)/first", cache: "\(work)/cache")
-                    return try .init(try Fleet::Fleet.Sweep.List(json: "[\(rows.joined(separator: ","))]").entries + packages)
+                    return try .init(try Sweep::Sweep.List(parsing: "[\(rows.joined(separator: ","))]").entries + packages)
                 }
-                func lines(_ list: Fleet::Fleet.Sweep.List) async throws -> [Swift.String] {
+                func lines(_ list: Sweep::Sweep.List) async throws -> [Swift.String] {
                     try await Fleet.Application.Sweep.Outside.lines(of: list, in: "\(work)/outside", site: "\(work)/origin")
                 }
 

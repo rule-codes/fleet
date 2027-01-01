@@ -6,6 +6,7 @@
     import Fleet
     import Fleet_Composition
     import Fleet_Sweep
+    import Sweep
     import Testing
 
     @testable import Fleet_Command
@@ -88,9 +89,9 @@
 
         func list(_ names: [Swift.String]) throws {
             let entries = try names.map { name in
-                Fleet.Sweep.List.Entry(name: name, sha: try #require(heads[name].flatMap { Git.Object.ID(rawValue: $0.sha) }))
+                Sweep::Sweep.List.Entry(name: name, commit: try #require(heads[name].flatMap { Git.Object.ID(rawValue: $0.sha) }))
             }
-            try write(try Fleet.Sweep.List(entries).text, at: "list.json")
+            try write(try Sweep::Sweep.List(entries).text, at: "list.json")
         }
 
         mutating func check(

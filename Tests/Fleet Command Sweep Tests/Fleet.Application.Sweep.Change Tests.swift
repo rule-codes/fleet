@@ -18,11 +18,11 @@
     @Suite struct `Fleet.Application.Sweep.Change Tests` {
         typealias Listings = `Fleet.Application.Sweep.Listing Tests`
 
-        static func lists(in work: Swift.String, also: Swift.String? = nil) async throws -> (before: Fleet::Fleet.Sweep.List, after: Fleet::Fleet.Sweep.List) {
+        static func lists(in work: Swift.String, also: Swift.String? = nil) async throws -> (before: Sweep::Sweep.List, after: Sweep::Sweep.List) {
             let entries = try await Listings.list(in: work).entries
             let after = try await Listings.move("leaf", in: work)
             let second = if let also { try await Listings.move(also, in: work).description } else { "" }
-            let heads = entries.map { Fleet.Application.Sweep.Heads.Entry(name: $0.repository.name, owner: $0.repository.owner, sha: $0.sha.description) }
+            let heads = entries.map { Fleet.Application.Sweep.Heads.Entry(name: $0.slug.name, owner: $0.slug.owner, sha: $0.commit.description) }
             try Fleet.Application.Compose.make("\(work)/work")
             try Fleet.Application.Compose.write(Fleet.Application.Sweep.Heads.text(heads), at: "\(work)/work/heads.json")
             let read = try Fleet.Application.Sweep.heads("\(work)/work/heads.json")
@@ -54,8 +54,8 @@
 
             let sweeps = "\(work)/sweeps"
             try Fleet.Application.Compose.make("\(sweeps)/lists")
-            for list in [before, after] { try Fleet.Application.Compose.write(list.text, at: "\(sweeps)/\(Fleet::Fleet.Sweep.List.file(list.digest))") }
-            func record(_ list: Fleet::Fleet.Sweep.List, at time: Swift.String, app: Swift.String, core: Swift.String) throws {
+            for list in [before, after] { try Fleet.Application.Compose.write(list.text, at: "\(sweeps)/\(Sweep::Sweep.List.file(list.digest))") }
+            func record(_ list: Sweep::Sweep.List, at time: Swift.String, app: Swift.String, core: Swift.String) throws {
                 try Fleet.Application.Compose.make("\(sweeps)/records/linux-probe")
                 let results = [("app", app), ("core", core)].map {
                     #"{"name":"\#($0.0)","owner":"rule-codes","state":"\#($0.1)","detail":"d","part":"linux-1","tests":2,"passed":2}"#
@@ -99,7 +99,7 @@
             #expect(try before.changes(to: after).map(\.after.name) == ["core", "leaf"])
             let sweeps = "\(work)/sweeps"
             try Fleet.Application.Compose.make("\(sweeps)/lists")
-            for list in [before, after] { try Fleet.Application.Compose.write(list.text, at: "\(sweeps)/\(Fleet::Fleet.Sweep.List.file(list.digest))") }
+            for list in [before, after] { try Fleet.Application.Compose.write(list.text, at: "\(sweeps)/\(Sweep::Sweep.List.file(list.digest))") }
             var command = Fleet.Application.Sweep.Compare()
             command.before = before.digest.hex
             command.after = after.digest.hex
@@ -114,10 +114,10 @@
 
         @Test func `two lists that differ in no repository, or name others, are no change`() throws {
             let commits = try ["1", "2"].map { try #require(Git.Object.ID(rawValue: Swift.String(repeating: $0, count: 40))) }
-            func list(_ leaf: Swift.Int, _ core: Swift.Int, name: Swift.String = "core") throws -> Fleet::Fleet.Sweep.List {
+            func list(_ leaf: Swift.Int, _ core: Swift.Int, name: Swift.String = "core") throws -> Sweep::Sweep.List {
                 try .init([
-                    .init(name: "app", sha: commits[0], role: .row), .init(name: name, sha: commits[core], role: .outside),
-                    .init(name: "leaf", sha: commits[leaf], role: .outside),
+                    .init(name: "app", commit: commits[0], role: .row), .init(name: name, commit: commits[core], role: .outside),
+                    .init(name: "leaf", commit: commits[leaf], role: .outside),
                 ])
             }
             #expect(try list(0, 0).changes(to: list(1, 0)).map(\.before.name) == ["leaf"])
@@ -176,14 +176,14 @@
             let digests = lines.dropFirst().prefix(2).compactMap { $0.split(separator: "=").last.map(Swift.String.init) }
             #expect(lines.dropFirst().prefix(2).map { $0.prefix { $0 != "=" } } == ["before", "after"])
             for (digest, sha) in zip(digests, [before, after]) {
-                let list = try Fleet::Fleet.Sweep.List(json: stage.text("work/sweeps/lists/\(digest).json"))
+                let list = try Sweep::Sweep.List(parsing: stage.text("work/sweeps/lists/\(digest).json"))
                 #expect(list.digest.hex == digest)
-                #expect(list.entries.first { $0.name == "leaf" }?.sha.description == sha)
+                #expect(list.entries.first { $0.name == "leaf" }?.commit.description == sha)
                 #expect(list.entries.first { $0.name == "rule-works/hidden" }?.role == .row)
                 #expect(list.entries.first { $0.name == "side" }?.role == .outside)
                 #expect(list.entries.first { $0.name == "acme/log" }?.version?.description == "1.0.0")
                 let codec = list.entries.first { $0.name == "acme/codec" }
-                #expect(codec?.sha.description == held)
+                #expect(codec?.commit.description == held)
                 #expect(codec?.version == nil)
             }
 
@@ -309,8 +309,8 @@
             func resolved(_ location: Swift.String, state: Swift.String = "") -> Swift.String {
                 #"{"pins":[{"location":"https://github.com/\#(location)","state":{"revision":"\#(commit)"\#(state)}}],"version":3}"#
             }
-            let list = try Fleet::Fleet.Sweep.List(try Fleet.Application.Tag.packages(in: resolved("acme/codec")))
-            #expect(try Fleet::Fleet.Sweep.List(json: list.text) == list)
+            let list = try Sweep::Sweep.List(try Fleet.Application.Tag.packages(in: resolved("acme/codec")))
+            #expect(try Sweep::Sweep.List(parsing: list.text) == list)
             #expect(list.entries.map(\.version) == [nil])
             #expect(list.resolved.contains(commit))
             #expect(!list.resolved.contains("\"version\":\"\""))

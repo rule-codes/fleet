@@ -3,6 +3,7 @@
     import Product_Macro
     import Fleet
     import Fleet_Sweep
+    import Sweep
     import Version
 
     extension Fleet.Application.Tag {
@@ -17,16 +18,16 @@
     }
 
     extension Fleet.Application.Tag.Pin {
-        var entry: Fleet::Fleet.Sweep.List.Entry {
+        var entry: Sweep::Sweep.List.Entry {
             get throws(Fleet::Fleet.Error) {
                 guard let commit = Git.Object.ID(rawValue: sha) else { throw .repository("\(sha) is not the commit of \(name)") }
-                let listed: Fleet::Fleet.Sweep.List.Role =
+                let listed: Sweep::Sweep.List.Role =
                     switch role {
                     case .row: .row
                     case .released: .released
                     case .outside: .outside
                     }
-                return .init(name: name, sha: commit, role: listed, version: version)
+                return .init(name: name, commit: commit, role: listed, version: version)
             }
         }
     }

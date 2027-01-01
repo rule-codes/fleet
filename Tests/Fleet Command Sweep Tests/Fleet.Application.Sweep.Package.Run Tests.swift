@@ -424,9 +424,9 @@
                     try await fleet.add("built", answers: ["list": #"echo '{"project": {"schemes": ["P"]}}'"#])
                     try await fleet.add("other", answers: ["list": "echo 'error: no'; exit 1"])
                     let heads = try fleet.heads.map { try JSON.parse($0) }
-                    let list = try Fleet::Fleet.Sweep.List(
+                    let list = try Sweep::Sweep.List(
                         heads.map { head in
-                            .init(name: "rule-codes/\(Swift.String(head["name"]))", sha: try #require(Git.Object.ID(rawValue: Swift.String(head["sha"]))), role: .row)
+                            .init(name: "rule-codes/\(Swift.String(head["name"]))", commit: try #require(Git.Object.ID(rawValue: Swift.String(head["sha"]))), role: .row)
                         }
                     )
                     try fleet.stage.write(list.text, to: "work/list.json")

@@ -9,6 +9,7 @@
     import Fleet_Composition
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
+    import Sweep
     import Synchronization
     import Testing
 
@@ -22,11 +23,11 @@
                 try await Outer.release { root, copies in try await body(try Fleet.Application.Stage(), root, copies) }
             }
 
-            static func list(_ entries: [Fleet::Fleet.Sweep.List.Entry], in root: Swift.String) throws {
-                try Fleet.Application.Compose.write(try Fleet::Fleet.Sweep.List(entries).text, at: "\(root)/list.json")
+            static func list(_ entries: [Sweep::Sweep.List.Entry], in root: Swift.String) throws {
+                try Fleet.Application.Compose.write(try Sweep::Sweep.List(entries).text, at: "\(root)/list.json")
             }
 
-            static func entries(in root: Swift.String) throws -> [Fleet::Fleet.Sweep.List.Entry] { try Release.list(at: "\(root)/list.json").entries }
+            static func entries(in root: Swift.String) throws -> [Sweep::Sweep.List.Entry] { try Release.list(at: "\(root)/list.json").entries }
 
             static func change(_ name: Swift.String, in root: Swift.String, _ files: [Swift.String: Swift.String]) async throws {
                 let folder = "\(root)/site/rule-codes/\(name)"
@@ -37,17 +38,17 @@
                 let sha = try await Script.commit(in: folder)
                 let entries = try Self.entries(in: root).map { entry in
                     entry.name == name
-                        ? try Fleet::Fleet.Sweep.List.Entry(json: .object([("name", .string(name)), ("sha", .string(sha)), ("role", .string("row")), ("version", .string("0.1.0"))])) : entry
+                        ? try Sweep::Sweep.List.Entry(json: .object([("name", .string(name)), ("sha", .string(sha)), ("role", .string("row")), ("version", .string("0.1.0"))])) : entry
                 }
                 try Self.list(entries, in: root)
             }
 
-            static func entry(_ entry: Fleet::Fleet.Sweep.List.Entry, role: Fleet::Fleet.Sweep.List.Role, isVersioned: Swift.Bool = true) -> Fleet::Fleet.Sweep.List.Entry {
-                .init(name: entry.name, sha: entry.sha, role: role, version: isVersioned ? entry.version : nil)
+            static func entry(_ entry: Sweep::Sweep.List.Entry, role: Sweep::Sweep.List.Role, isVersioned: Swift.Bool = true) -> Sweep::Sweep.List.Entry {
+                .init(name: entry.name, commit: entry.commit, role: role, version: isVersioned ? entry.version : nil)
             }
 
-            static func ready(_ list: Fleet::Fleet.Sweep.List, in root: Swift.String) throws {
-                let rows = list.repositories.map { "{\"repository\": \"rule-codes/\($0.name)\", \"head\": \"\($0.sha)\", \"ready\": true, \"missing\": []}" }
+            static func ready(_ list: Sweep::Sweep.List, in root: Swift.String) throws {
+                let rows = list.repositories.map { "{\"repository\": \"rule-codes/\($0.name)\", \"head\": \"\($0.commit)\", \"ready\": true, \"missing\": []}" }
                 try Fleet.Application.Compose.write("[\(rows.joined(separator: ","))]", at: "\(root)/ready.json")
             }
 
@@ -63,15 +64,15 @@
                     #expect(copied.out == "copied 3, refused 0, in \(root)/copied/copies\n")
                     for entry in list.entries {
                         let copy = "\(root)/copied/copies/rule-codes/\(entry.name)"
-                        #expect(try await Release.Derived.git(["-C", copy, "rev-parse", "main"]) == entry.sha.description)
-                        #expect(try await Release.Derived.git(["-C", copy, "rev-parse", "0.1.0^"]) == entry.sha.description)
+                        #expect(try await Release.Derived.git(["-C", copy, "rev-parse", "main"]) == entry.commit.description)
+                        #expect(try await Release.Derived.git(["-C", copy, "rev-parse", "0.1.0^"]) == entry.commit.description)
                         #expect(try await Release.Derived.git(["-C", copy, "show", "0.1.0:README.md"]).contains(".upToNextMinor(from: \"0.1.0\")"))
                     }
 
                     try Self.ready(list, in: root)
                     let sources = ["--list", "\(root)/list.json", "--measured", "\(root)/list.json", "--ready", "\(root)/ready.json", "--into", "\(root)/planned"]
                     let planned = try await stage.run(["release", "plan"] + sources + site)
-                    let lines = zip(1..., list.entries).map { "\($0)\t\($1.name)\t0.1.0\t\($1.sha)\n" }
+                    let lines = zip(1..., list.entries).map { "\($0)\t\($1.name)\t0.1.0\t\($1.commit)\n" }
                     #expect(planned.out == lines.joined() + "3 tags, of the list \(list.digest.hex), in \(root)/planned/plan.json\n")
 
                     let make = ["release", "make", "--into", "\(root)/planned", "--remote", copies]
@@ -91,7 +92,7 @@
                     try await Self.change("low", in: root, ["Sources/low_module/low_module.swift": "public let low = 2\n"])
                     #expect(try await copy.copied())
                     #expect(try Fleet.Application.Sweep.Graph.entries(of: "\(root)/copied/copies/rule-codes").sorted() == ["low", "middle", "top"])
-                    let sha = try #require(try Self.entries(in: root).first).sha.description
+                    let sha = try #require(try Self.entries(in: root).first).commit.description
                     #expect(try await Release.Derived.git(["-C", "\(root)/copied/copies/rule-codes/low", "rev-parse", "0.1.0^"]) == sha)
                 }
             }
@@ -138,7 +139,7 @@
             func `a row takes only what the list releases, and a released one counts`() async throws {
                 try await Self.fixture { _, root, _ in
                     let entries = try Self.entries(in: root)
-                    func derived(_ role: Fleet::Fleet.Sweep.List.Role?) async throws -> Release.Derived {
+                    func derived(_ role: Sweep::Sweep.List.Role?) async throws -> Release.Derived {
                         let changed = entries.compactMap { entry in entry.name == "low" ? role.map { Self.entry(entry, role: $0) } : entry }
                         return try await Release.Derived(try .init(changed), in: "\(root)/derived", site: "\(root)/site", deriving: false)
                     }
@@ -146,7 +147,7 @@
                     #expect(released.refusals.isEmpty)
                     #expect(released.steps.map(\.name) == ["middle", "top"])
                     #expect(released.steps.allSatisfy { $0.release == $0.sha })
-                    for role in [nil, Fleet::Fleet.Sweep.List.Role.outside] {
+                    for role in [nil, Sweep::Sweep.List.Role.outside] {
                         let refused = try await derived(role)
                         #expect(refused.refusals.keys.sorted() == ["middle"])
                         #expect(refused.refusals["middle"]?.last == "it takes low, and the list releases none of them")
@@ -158,11 +159,13 @@
             func `a list no release can be made of is refused`() async throws {
                 try await Self.fixture { _, root, _ in
                     let low = try #require(try Self.entries(in: root).first)
-                    func message(_ entry: Fleet::Fleet.Sweep.List.Entry) async -> Swift.String {
-                        do throws(Fleet::Fleet.Error) { return "\(try await Release.Derived(try .init([entry]), in: "\(root)/derived", site: "\(root)/site").steps)" } catch { return "\(error)" }
+                    func message(_ entry: Sweep::Sweep.List.Entry) async -> Swift.String {
+                        do throws(Fleet::Fleet.Error) { return "\(try await Release.Derived(try .init(listing: [entry]), in: "\(root)/derived", site: "\(root)/site").steps)" } catch {
+                            return "\(error)"
+                        }
                     }
                     #expect(await message(Self.entry(low, role: .row, isVersioned: false)) == "the list gives low no version")
-                    #expect(await message(.init(name: "other/low", sha: low.sha, role: .row, version: low.version)) == "other/low is not of rule-codes")
+                    #expect(await message(.init(name: "other/low", commit: low.commit, role: .row, version: low.version)) == "other/low is not of rule-codes")
                     try await Self.change("low", in: root, ["Package.swift": "no manifest\n"])
                     #expect(await message(try #require(try Self.entries(in: root).first)).contains("cannot read the manifest of "))
                     #expect(throws: Fleet::Fleet.Error.configuration("these take one another: a, b")) {
@@ -183,7 +186,7 @@
                     let entries = try Self.entries(in: root)
                     let derived = try await Release.Derived(try .init(entries), in: "\(root)/derived", site: "\(root)/site")
                     #expect(derived.refusals.isEmpty)
-                    #expect(derived.steps.first?.release == entries.first?.sha.description)
+                    #expect(derived.steps.first?.release == entries.first?.commit.description)
                     for (name, held) in [("middle", ".upToNextMinor(from: \"0.1.0\")"), ("top", "branch: \"main\"")] {
                         let release = try #require(derived.steps.first { $0.name == name }).release
                         let text = try await Release.Derived.git(["-C", "\(root)/derived/fleet/\(name)", "show", "\(release):Tests/Package.swift"])
@@ -260,7 +263,7 @@
 
             @Test
             func `two lists differ in what only one names and in a commit`() throws {
-                func list(_ rows: (name: Swift.String, sha: Swift.String)...) throws -> Fleet::Fleet.Sweep.List {
+                func list(_ rows: (name: Swift.String, sha: Swift.String)...) throws -> Sweep::Sweep.List {
                     try .init(rows.map { try .init(json: .object([("name", .string($0.name)), ("sha", .string(Swift.String(repeating: $0.sha, count: 40))), ("role", .string("row"))])) })
                 }
                 let differences = Release.Plan.differences(between: try list(("a", "1"), ("b", "1"), ("C", "1")), and: try list(("a", "1"), ("b", "2"), ("d", "1")))

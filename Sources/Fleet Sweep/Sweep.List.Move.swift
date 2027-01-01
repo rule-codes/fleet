@@ -1,9 +1,9 @@
 #if Command
     internal import Git
-    package import Fleet
+    package import Sweep
     internal import Version
 
-    extension Fleet.Sweep.List {
+    extension Sweep::Sweep.List {
         package struct Move: Swift.Sendable, Swift.Equatable {
             package let name: Swift.String
             package let listed: Entry?
@@ -17,22 +17,22 @@
         }
     }
 
-    extension Fleet.Sweep.List {
+    extension Sweep::Sweep.List {
         package func moves(to resolved: [Entry], whole: Swift.Bool = true) -> [Move] {
             var fresh: [Swift.String: Entry] = [:]
-            for entry in resolved where entry.role == .package { fresh[entry.key] = entry }
+            for entry in resolved where entry.role == .package { fresh[entry.name.lowercased()] = entry }
             var held: [Swift.String: Entry] = [:]
-            for entry in entries where entry.role == .package { held[entry.key] = entry }
+            for entry in entries where entry.role == .package { held[entry.name.lowercased()] = entry }
             let names = whole ? Swift.Set(fresh.keys).union(held.keys) : Swift.Set(fresh.keys)
             return names.sorted().compactMap { name in
                 let (listed, resolved) = (held[name], fresh[name])
-                guard listed?.sha != resolved?.sha || listed?.version != resolved?.version else { return nil }
+                guard listed?.commit != resolved?.commit || listed?.version != resolved?.version else { return nil }
                 return .init(name: name, listed: listed, resolved: resolved)
             }
         }
     }
 
-    extension Fleet.Sweep.List.Move {
+    extension Sweep::Sweep.List.Move {
         package func line(takers: Swift.Int) -> Swift.String {
             let packages = "taken by \(takers) of the list's packages, themselves or beneath them"
             return switch (listed, resolved) {
@@ -43,8 +43,8 @@
             }
         }
 
-        private static func text(_ entry: Fleet.Sweep.List.Entry) -> Swift.String {
-            "\(entry.version?.description ?? "no version") (\(entry.sha.description.prefix(7)))"
+        private static func text(_ entry: Sweep::Sweep.List.Entry) -> Swift.String {
+            "\(entry.version?.description ?? "no version") (\(entry.commit.description.prefix(7)))"
         }
     }
 #endif

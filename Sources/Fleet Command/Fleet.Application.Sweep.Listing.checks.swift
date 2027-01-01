@@ -22,10 +22,10 @@
         }
 
         func remember(in sweeps: Swift.String, run: Swift.String, started: Swift.String) throws(Fleet::Fleet.Error) {
-            var kept: [Swift.String: [Fleet::Fleet.Sweep.List.Kept.Line]] = [:]
+            var kept: [Swift.String: [Sweep::Sweep.List.Kept.Line]] = [:]
             for file in try Fleet.Application.Sweep.Graph.entries(of: work).sorted() {
                 guard let kind = Shard.kind(of: file) else { continue }
-                for var line in try Fleet::Fleet.Sweep.List.Kept(lines: try Fleet.Application.Sweep.lines("\(work)/\(file)")).lines {
+                for var line in try Sweep::Sweep.List.Kept(lines: try Fleet.Application.Sweep.lines("\(work)/\(file)")).lines {
                     if line.origin.run.isEmpty { line.origin = .init(run: run, at: started) }
                     kept[kind, default: []].append(line)
                 }
@@ -35,7 +35,7 @@
             try Fleet.Application.Compose.write("*.jsonl merge=union\n", at: "\(folder)/.gitattributes")
             for (kind, new) in kept.sorted(by: { $0.key < $1.key }) {
                 let file = "\(folder)/\(kind).jsonl"
-                var lines = try Fleet::Fleet.Sweep.List.Kept(lines: try Fleet.Application.Sweep.lines(file))
+                var lines = try Sweep::Sweep.List.Kept(lines: try Fleet.Application.Sweep.lines(file))
                 lines.keep(new)
                 let text = try Fleet::Fleet.Error.configuring("the kept results of \(kind) are not written as JSON") { () throws(JSON.Error) in
                     try lines.text

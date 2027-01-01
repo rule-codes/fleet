@@ -5,6 +5,7 @@
     import Fleet
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
+    import Sweep
     import Testing
 
     @testable import Fleet_Command
@@ -21,12 +22,12 @@
             func `a list is written under its digest, which is the last line, and is named only when asked`() async throws {
                 let stage = try Fleet.Application.Stage()
                 try stage.write(Self.rows("a"), to: "snapshot.json")
-                let list = try Fleet::Fleet.Sweep.List(json: Self.rows("a"))
+                let list = try Sweep::Sweep.List(parsing: Self.rows("a"))
                 let shown = try await stage.run("sweep", "list", "snapshot.json")
                 #expect(shown.out == "2 repositories, 1 of them rows, and 1 packages from outside, in work/sweeps/lists/\(list.digest.hex).json\n\(list.digest.hex)\n")
                 #expect(try stage.text("work/sweeps/lists/\(list.digest.hex).json") == list.text)
                 #expect(try !stage.exists("work/sweeps/lists/named"))
-                let other = try Fleet::Fleet.Sweep.List(json: Self.rows("c"))
+                let other = try Sweep::Sweep.List(parsing: Self.rows("c"))
                 let replaced = "core@" + Swift.String(repeating: "c", count: 40)
                 #expect(try await stage.run("sweep", "list", "--replace", replaced, "--named", "--sweeps", "s", "snapshot.json").out.hasSuffix("\n\(other.digest.hex)\n"))
                 #expect(try stage.text("s/lists/named") == other.digest.hex + "\n")

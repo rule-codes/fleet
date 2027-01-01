@@ -4,7 +4,7 @@
     package import Fleet
     package import Sweep
 
-    extension Fleet.Sweep.List.Kept {
+    extension Sweep::Sweep.List.Kept {
         package struct Line: Swift.Sendable {
             package let key: Swift.String
             package let repository: Fleet.Repository.Slug
@@ -20,7 +20,7 @@
         }
     }
 
-    extension Fleet.Sweep.List.Kept.Line {
+    extension Sweep::Sweep.List.Kept.Line {
         package init(json: JSON) throws(JSON.Error) {
             guard let repository = Fleet.Repository.Slug(Swift.String(json["repository"])) else { throw .missingKey("repository") }
             self.init(

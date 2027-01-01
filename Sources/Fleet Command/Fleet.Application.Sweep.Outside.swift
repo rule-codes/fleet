@@ -9,6 +9,7 @@
     package import Fleet
     import Fleet_Composition
     import Fleet_Sweep
+    import Sweep
     import Version
 
     extension Fleet.Application.Sweep {
@@ -47,7 +48,7 @@
         package mutating func run() async throws(Fleet::Fleet.Error) {
             let code: Swift.Int32
             do throws(Fleet::Fleet.Error) {
-                let held = try Fleet::Fleet.Sweep.List(json: try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(list)))
+                let held = try Sweep::Sweep.List(parsing: try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(list)))
                 let lines = try await Self.lines(of: held, in: into)
                 for line in lines { print(line) }
                 print(
@@ -64,15 +65,15 @@
         }
 
         static func lines(
-            of list: Fleet::Fleet.Sweep.List,
+            of list: Sweep::Sweep.List,
             in folder: Swift.String,
             site: Swift.String = "https://github.com"
         ) async throws(Fleet::Fleet.Error) -> [Swift.String] {
             Fleet.Application.Sweep.remove(folder)
             let fleet = "\(folder)/fleet"
             let members = try await Fleet.Application.Tag.members(
-                list.repositories.map(\.repository.name),
-                at: list.repositories.map { .init(sha: $0.sha.description, owner: $0.repository.owner) },
+                list.repositories.map(\.slug.name),
+                at: list.repositories.map { .init(sha: $0.commit.description, owner: $0.slug.owner) },
                 tested: Swift.Set(list.rows),
                 in: fleet,
                 site: site

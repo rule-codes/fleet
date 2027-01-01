@@ -49,9 +49,9 @@
             @Test
             func `the results of a list are kept for the next one, and each record of the run names the list`() async throws {
                 let stage = try Stage()
-                let list = try Fleet::Fleet.Sweep.List(json: #"[{"name":"alpha","sha":"\#(Swift.String(repeating: "a", count: 40))","role":"row"}]"#)
+                let list = try Sweep::Sweep.List(parsing: #"[{"name":"alpha","sha":"\#(Swift.String(repeating: "a", count: 40))","role":"row"}]"#)
                 try stage.write(list.text, to: "work/list.json")
-                let line = Fleet::Fleet.Sweep.List.Kept.Line(key: "k", repository: .init(owner: "rule-codes", name: "alpha"), line: .object([("name", "alpha")]))
+                let line = Sweep::Sweep.List.Kept.Line(key: "k", repository: .init(owner: "rule-codes", name: "alpha"), line: .object([("name", "alpha")]))
                 try stage.write(line.json.serialize() + "\n", to: "work/keyed-linux--1.jsonl")
                 try stage.write("{}", to: "work/sweeps/records/linux/now-7.json")
                 let ended = try await Self.run(stage, "--run", "runs/7")

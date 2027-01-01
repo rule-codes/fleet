@@ -1140,6 +1140,7 @@ let package = Package(
                 .target(name: "Fleet Command Test Support"),
                 .product(name: "Diagnostic", package: "diagnostic", condition: .when(traits: ["Command"])),
                 .product(name: "Standard Library Extensions", package: "standard-library-extensions", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Check", package: "lint", condition: .when(traits: ["Command"])),
             ]
         ),
         .testTarget(

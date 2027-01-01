@@ -350,7 +350,7 @@
                 let arguments = arguments(node)
                 let isStep =
                     node.kind == "binary_expr" && callee(node)?.reference?.name == "+=" && arguments.last.flatMap(literal) == .exactly(1)
-                    && arguments.first.map(bare)?.reference?.name == name && Fleet.Trap.Interval.of(type: arguments[0].type) != nil
+                    && arguments.first.map(bare)?.reference?.name == name && arguments.first.flatMap { Fleet.Trap.Interval.of(type: $0.type) } != nil
                 return node.children.reduce(isStep ? 1 : 0) { $0 &+ steps($1) }
             }
             return writes(node)[name] == 1 && node["body"].map(steps) == 1

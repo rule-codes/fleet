@@ -28,6 +28,9 @@
             var writes: Swift.Set<Swift.String> = []
             var outside: [Swift.String: Swift.String] = [:]
             var lent: Swift.Set<Swift.String> = []
+            var spelled = ""
+            var holder = ""
+            var isUnsafe = false
         }
     }
 

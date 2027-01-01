@@ -4,6 +4,10 @@
     extension Fleet.Trap.Reading {
         private typealias Width = Fleet.Trap.Fraction.Width
 
+        static func isFraction(_ type: Swift.String) -> Swift.Bool {
+            ["Sd", "Sf", "s7Float16V", "s7Float80V", "14CoreFoundation7CGFloatV", "10Foundation7CGFloatV"].contains(Fleet.Trap.Handed.unmarked(type))
+        }
+
         func fraction(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Fleet.Trap.Fraction? {
             let bare = Self.bare(node)
             guard let width = Width(bare.type) else { return nil }
@@ -15,7 +19,7 @@
         private func computed(_ bare: Fleet.Trap.Node, _ width: Width, _ facts: Fleet.Trap.Facts) -> Fleet.Trap.Fraction? {
             func all(_ node: Fleet.Trap.Node) -> Fleet.Trap.Fraction { fraction(node, facts) ?? .any }
             if bare.kind == "float_literal_expr" || bare.kind == "integer_literal_expr" {
-                return bare.texts["value"].flatMap { Self.stated($0, width) }.map { bare.flags.contains("negative") ? $0.negated : $0 }
+                return bare.texts["value"].flatMap { .init(literal: $0, width) }.map { bare.flags.contains("negative") ? $0.negated : $0 }
             }
             if bare.kind == "ternary_expr", let test = bare["cond_expr"], let then = bare["then_expr"], let other = bare["else_expr"] {
                 var taken = facts
@@ -30,12 +34,11 @@
             let arguments = Self.arguments(bare)
             let labels = Self.labels(bare)
             switch callee.name {
-            case "min" where Self.chooses(bare) != nil: return all(arguments[0]).lesser(all(arguments[1]))
-            case "max" where Self.chooses(bare) != nil: return all(arguments[0]).greater(all(arguments[1]))
+            case "min", "max": return Self.choice(bare).map { $0.name == "min" ? all($0.first).lesser(all($0.last)) : all($0.first).greater(all($0.last)) }
             case "minimum" where arguments.count == 2: return all(arguments[0]).least(all(arguments[1]))
             case "maximum" where arguments.count == 2: return all(arguments[0]).negated.least(all(arguments[1]).negated).negated
             case "abs" where arguments.count == 1: return all(arguments[0]).magnitude
-            case "rounded": return Self.receiver(bare).flatMap { base in Self.rule(arguments.first).map { all(base).rounded($0) } }
+            case "rounded": return Self.receiver(bare).flatMap { base in rounding(arguments.first).map { all(base).rounded($0) } }
 
             case "init" where labels == [""]:
                 guard let given = arguments.first else { return nil }
@@ -65,7 +68,7 @@
         func floored(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.String? {
             let bare = Self.bare(node)
             guard Width(bare.type) != nil, let callee = Self.callee(bare)?.reference, callee.name == "rounded", Fleet.Trap.Standard.declares(callee.usr),
-                Self.rule(Self.arguments(bare).first) == .down
+                rounding(Self.arguments(bare).first) == .down
             else { return nil }
             return Self.receiver(bare).flatMap { key($0, facts) }
         }
@@ -97,10 +100,11 @@
             guard let callee = Self.callee(node)?.reference, Fleet.Trap.Standard.declares(callee.usr) else { return }
             let arguments = Self.arguments(node)
             if truth, callee.name == "contains", Self.labels(node) == [""], let value = arguments.first, Width(value.type) != nil, let range = Self.receiver(node).map(Self.bare),
-                let sign = Self.callee(range)?.reference, Fleet.Trap.Standard.declares(sign.usr), ["...", "..<"].contains(sign.name), Self.arguments(range).count == 2
+                range.kind == "binary_expr", let sign = Self.callee(range)?.reference, Fleet.Trap.Standard.declares(sign.usr), ["...", "..<"].contains(sign.name),
+                let least = Self.arguments(range).first, let most = Self.arguments(range).last
             {
-                let low = fraction(Self.arguments(range)[0], facts) ?? .any
-                let high = fraction(Self.arguments(range)[1], facts) ?? .any
+                let low = fraction(least, facts) ?? .any
+                let high = fraction(most, facts) ?? .any
                 return state(value, (fraction(value, facts) ?? .any).present.from(low.low).upTo(sign.name == "..." ? high.high : high.high.nextDown))
             }
             guard arguments.count == 2, Fleet.Trap.Standard.comparisons.contains(callee.name), Width(arguments[0].type) != nil, Width(arguments[1].type) != nil,
@@ -166,17 +170,11 @@
             return left.count == held.count ? held : holding(left, in: node, facts, round)
         }
 
-        private static func stated(_ text: Swift.String, _ width: Width) -> Fleet.Trap.Fraction? {
-            guard let value = Swift.Double(text.filter { $0 != "_" }) else { return nil }
-            let isWhole = text.hasPrefix("0x") || value == value.rounded() && value.magnitude < 0x1p53
-            let isExact = isWhole && (width == .double || Swift.Double(Swift.Float(value)) == value)
-            let number = isExact ? Fleet.Trap.Fraction(value, value) : .init(value.nextDown, value.nextUp)
-            return isExact || width == .double ? number : number.widened
-        }
-
-        private static func rule(_ node: Fleet.Trap.Node?) -> Swift.FloatingPointRoundingRule? {
+        private func rounding(_ node: Fleet.Trap.Node?) -> Swift.FloatingPointRoundingRule? {
             guard let node else { return .toNearestOrAwayFromZero }
-            return switch callee(bare(node))?.reference?.name ?? bare(node).reference?.name {
+            let bare = Self.bare(node)
+            guard let rule = Self.callee(bare)?.reference ?? bare.reference, rule.usr.hasPrefix("s:s25FloatingPointRoundingRuleO") else { return nil }
+            return switch rule.name {
             case "down": .down
             case "up": .up
             case "towardZero": .towardZero

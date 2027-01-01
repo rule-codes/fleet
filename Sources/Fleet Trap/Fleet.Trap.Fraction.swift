@@ -16,6 +16,14 @@
     }
 
     extension Fleet.Trap.Fraction {
+        init?(literal text: Swift.String, _ width: Width) {
+            guard let value = Swift.Double(text.filter { $0 != "_" }) else { return nil }
+            let isWhole = text.hasPrefix("0x") || value == value.rounded() && value.magnitude < 0x1p53
+            let isExact = isWhole && (width == .double || Swift.Double(Swift.Float(value)) == value)
+            let number = isExact ? Self(value, value) : .init(value.nextDown, value.nextUp)
+            self = isExact || width == .double ? number : number.widened
+        }
+
         static var any: Self { .init(-.infinity, .infinity, isBlank: true) }
 
         var isKnown: Swift.Bool { self != .any }

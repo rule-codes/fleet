@@ -49,8 +49,8 @@
             {
                 return result
             }
-            if Self.isChoice(bare, sign), let left = interval(arguments[0], facts), let right = interval(arguments[1], facts) {
-                return sign == "min"
+            if let choice = Self.choice(bare), let left = interval(choice.first, facts), let right = interval(choice.last, facts) {
+                return choice.name == "min"
                     ? .init(Swift.min(left.low, right.low), Swift.min(left.high, right.high)) : .init(Swift.max(left.low, right.low), Swift.max(left.high, right.high))
             }
             if sign == "&", arguments.count == 2,
@@ -118,6 +118,7 @@
             let negated = ["<": ">=", ">=": "<", ">": "<=", "<=": ">", "==": "!=", "!=": "=="]
             guard var relation = negated[sign] else { return }
             if truth { relation = sign }
+            if !truth, isFraction(arguments[0].type), arguments.contains(where: { fraction($0, facts)?.isBlank ?? true }) { return }
             var left = arguments[0]
             var right = arguments[1]
             if Self.bare(right).kind == "nil_literal_expr" || Self.bare(left).kind == "nil_literal_expr" {

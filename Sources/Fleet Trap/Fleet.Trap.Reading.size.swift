@@ -345,7 +345,7 @@
             guard let callee = Self.callee(bare)?.reference, Fleet.Trap.Standard.declares(callee.usr), let first = arguments.first, let last = arguments.last
             else { return false }
             if callee.name == "max" { return arguments.contains { ordered(low, $0, facts) } }
-            if Self.isChoice(bare, "min") { return arguments.allSatisfy { ordered(low, $0, facts) } }
+            if Self.choice(bare)?.name == "min" { return arguments.allSatisfy { ordered(low, $0, facts) } }
             return callee.name == "+" && ordered(low, first, facts) && interval(last, facts).map { $0.low >= 0 } == true
         }
 

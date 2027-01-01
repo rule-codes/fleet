@@ -90,7 +90,8 @@
             needs: Swift.Set<Fleet.Trap.Relation>? = nil
         ) {
             guard let start = node.start, let end = node.end else { return }
-            var place = Fleet.Trap.Found(kind: kind, start: start, end: end, reason: reason, passed: stated || passes(node), stated: stated)
+            let isGiven = passes(node)
+            var place = Fleet.Trap.Found(kind: kind, start: start, end: end, reason: reason, passed: stated || isGiven, stated: stated, isGiven: isGiven)
             place.shown = caught ? nil : shown
             place.needs = needs
             place.expanded = node.expanded
@@ -234,8 +235,8 @@
         }
 
         private func lesser(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> (below: Swift.Set<Swift.String>, atMost: Swift.Set<Swift.String>)? {
-            guard Self.isChoice(node, "min") else { return nil }
-            return Self.arguments(node).reduce(into: ([], [])) { whole, part in
+            guard let choice = Self.choice(node), choice.name == "min", Fleet.Trap.Interval.of(type: node.type) != nil else { return nil }
+            return [choice.first, choice.last].reduce(into: ([], [])) { whole, part in
                 let one = bounds(of: part, facts)
                 whole.below.formUnion(one.below)
                 whole.atMost.formUnion(one.atMost)
@@ -245,17 +246,16 @@
 
         func greater(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> Swift.Set<Swift.String> {
             let bare = Self.bare(node)
-            guard Self.isChoice(bare, "max") else { return [] }
-            return .init(Self.arguments(bare).compactMap { key($0, facts) }.filter { Swift.Int128($0) == nil })
+            guard let choice = Self.choice(bare), choice.name == "max", Fleet.Trap.Interval.of(type: bare.type) != nil else { return [] }
+            return .init([choice.first, choice.last].compactMap { key($0, facts) }.filter { Swift.Int128($0) == nil })
         }
 
-        static func isChoice(_ node: Fleet.Trap.Node, _ name: Swift.String) -> Swift.Bool {
-            chooses(node) == name && Fleet.Trap.Interval.of(type: node.type) != nil
-        }
-
-        static func chooses(_ node: Fleet.Trap.Node) -> Swift.String? {
-            guard let callee = callee(node)?.reference, callee.usr.hasPrefix("s:s3miny") || callee.usr.hasPrefix("s:s3maxy"), arguments(node).count == 2 else { return nil }
-            return callee.name
+        static func choice(_ node: Fleet.Trap.Node) -> (name: Swift.String, first: Fleet.Trap.Node, last: Fleet.Trap.Node)? {
+            let arguments = arguments(node)
+            guard let callee = callee(node)?.reference, callee.usr.hasPrefix("s:s3miny") || callee.usr.hasPrefix("s:s3maxy"), arguments.count == 2,
+                let first = arguments.first, let last = arguments.last
+            else { return nil }
+            return (callee.name, first, last)
         }
 
         func preceding(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> (start: Swift.String, position: Swift.String)? {

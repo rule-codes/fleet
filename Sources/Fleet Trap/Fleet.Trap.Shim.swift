@@ -34,7 +34,7 @@
                 if isClosed { whole.append(joined[...]) }
                 open = isClosed ? nil : joined
             }
-            return whole + [open].compactMap { $0?[...] }
+            return whole + [open].compactMap { $0.map { Swift.Substring($0) } }
         }
 
         private static var numbers: Swift.Set<Swift.Substring> { ["float", "double"] }

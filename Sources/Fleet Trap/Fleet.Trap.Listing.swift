@@ -39,9 +39,11 @@
             let written = record.reasons.filter { gathering.bodies[$0.key.body].own }
             var needless: [Fleet.Trap.Site: Fleet.Reason] = [:]
             var lists: [List: [Fleet.Trap]] = [:]
+            let carried = Carried(gathering)
+            var carrying: Swift.Set<Swift.Int> = []
             var seen: Swift.Set<Swift.String> = []
             func list(_ cleared: [Swift.Int: Swift.Set<Fleet.Trap.Spot>], _ holds: (Fleet.Trap.Site) -> Swift.Bool) {
-                let recorded = Swift.Set(written.filter { $0.value.claim == .precondition && needless[$0.key] == nil }.map(\.key.body))
+                let recorded = Swift.Set(written.filter { $0.value.claim == .precondition && needless[$0.key] == nil }.map(\.key.body)).union(carrying)
                 var scan = Scan(gathering.without(cleared), recorded: recorded)
                 for (number, body) in gathering.bodies.enumerated() where body.own {
                     guard let text = texts[.init(package: body.package, path: body.file)] else { continue }
@@ -56,13 +58,15 @@
                         let site = Fleet.Trap.Site(body: number, spot: place.spot)
                         guard holds(site), !code.isEmpty, seen.insert("\(body.file):\(place.start):\(place.end):\(place.kind.rawValue)").inserted else { continue }
                         let position = text.position(place.start)
+                        let isCarried = record.reasons[site] == nil && carried.holds(place, in: number)
+                        if isCarried { carrying.insert(number) }
                         let trap = Fleet.Trap(
                             kind: place.kind,
                             file: body.file,
                             line: position.line,
                             column: position.column,
                             code: code,
-                            reason: place.reason,
+                            reason: isCarried ? "\(place.reason), and the declaration carries the condition" : place.reason,
                             place: record.place(place, in: number),
                             causes: one.causes.compactMap { gathering.cause($0, record) },
                             partial: record.partial(place, in: number)
@@ -71,7 +75,7 @@
                             switch record.reasons[site]?.claim {
                             case .safe: .harmless
                             case .precondition: .stated
-                            default: place.shown != nil ? .places : .undecided
+                            default: isCarried ? .stated : place.shown != nil ? .places : .undecided
                             }
                         lists[list, default: []].append(trap)
                     }
@@ -82,8 +86,10 @@
                 return written.filter { !used.contains($0.value.place) && needless[$0.key] == nil }
             }
             while true {
+                let known = carrying
                 (lists, seen) = ([:], [])
                 list(safe) { _ in true }
+                if carrying != known { continue }
                 let unused = left()
                 if !unused.isEmpty {
                     let apart = Swift.Set(unused.keys).union(needless.keys)

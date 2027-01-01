@@ -4,7 +4,7 @@
 
     @testable import Fleet_Trap
 
-    @Suite struct `Fleet.Trap.Reading.fraction Tests` {
+    @Suite struct `Fleet.Trap.Reading.isFraction Tests` {
         typealias Main = `Fleet.Trap Tests`
 
         @Test func `a number held between two bounds converts, and one that may be no number or lies past a bound is a place`() throws {
@@ -99,6 +99,19 @@
                 """
             )
             #expect(places == ["conversion Int32(min((x - whole) * 9, 9))", "conversion Int32(min((y - whole) * 9, 9))", "conversion Int32(min((x - whole) * 9, 9))"])
+        }
+
+        @Test func `a range up to a number is in order only where that number is known to be one`() throws {
+            let places = try Main.places(
+                """
+                public func above(_ x: Double) -> ClosedRange<Double> { guard x > 0 else { return 0...1 }; return 0...x }
+                public func lesser(_ x: Double) -> ClosedRange<Double> { guard x > 0 else { return 0...1 }; return 0...min(x, 1) }
+                public func blank(_ x: Double) -> ClosedRange<Double> { if x < 0 { return 0...1 }; return 0...x }
+                public func number(_ x: Double) -> ClosedRange<Double> { if x.isNaN || x < 0 { return 0...1 }; return 0...x }
+                """
+            )
+            #expect(places == ["range 0...x"])
+            #expect(try Main.own("public func blank(_ x: Double) -> ClosedRange<Double> { if x < 0 { return 0...1 }; return 0...x }").all.count == 1)
         }
     }
 #endif

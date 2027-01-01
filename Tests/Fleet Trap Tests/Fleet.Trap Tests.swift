@@ -1609,7 +1609,7 @@
 
         static func safe(_ source: Swift.String, _ code: Swift.String) throws -> [Fleet.Reason] {
             let listing = try Self.own(source)
-            return try Self.agreed(try #require((listing.places + listing.undecided).sorted { $0.line < $1.line }.first { $0.code == code }?.place), .safe)
+            return try Self.agreed(try #require((listing.places + listing.undecided + listing.stated).sorted { $0.line < $1.line }.first { $0.code == code }?.place), .safe)
         }
 
         static let table = """

@@ -292,10 +292,6 @@
             return name == "x" || name == "q_" || name.hasPrefix("qd_") || (name.hasPrefix("q") && name.hasSuffix("_"))
         }
 
-        static func isFraction(_ type: Swift.String) -> Swift.Bool {
-            ["Sd", "Sf", "s7Float16V", "s7Float80V", "14CoreFoundation7CGFloatV", "10Foundation7CGFloatV"].contains(Fleet.Trap.Handed.unmarked(type))
-        }
-
         static func pair(
             at place: Swift.Int,
             _ arguments: [Fleet.Trap.Node],

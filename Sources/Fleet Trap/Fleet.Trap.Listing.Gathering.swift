@@ -102,14 +102,17 @@
             given: [Swift.String] = [],
             settable: Swift.Bool = false,
             held: Swift.String = "",
-            open: Swift.Bool = true
+            open: Swift.Bool = true,
+            holder: Swift.String = "",
+            outer: Fleet.Trap.Node? = nil
         ) {
             for node in nodes where !node.unavailable {
                 switch node.kind {
                 case "struct_decl", "enum_decl", "extension_decl", "class_decl", "protocol":
                     let members = node.all("members")
                     fill(members)
-                    gather(members, file: file, module: module, open: open && !index.hides(node))
+                    let usr = node.texts["extended_type"].map { "s:\(Fleet.Trap.Index.nominal($0))" } ?? node.text("usr")
+                    gather(members, file: file, module: module, open: open && !index.hides(node), holder: usr)
 
                 case "var_decl", "subscript_decl":
                     if node.kind == "var_decl", let usr = node.texts["usr"], let start = node.start, !node.expanded {
@@ -129,12 +132,26 @@
                         given: Self.parameters(node),
                         settable: node.all("accessors").contains { $0.flags.contains("set") && Self.visible($0) },
                         held: node.name,
-                        open: open
+                        open: open,
+                        holder: holder,
+                        outer: node
                     )
 
                 case "func_decl", "constructor_decl", "destructor_decl", "accessor_decl":
                     guard !node.implicit, let body = node["body"] else { continue }
-                    read(body, of: node, file: file, module: module, symbols: [node.texts["usr"]].compactMap(\.self) + aliases, given: given, settable: settable, held: held, open: open)
+                    read(
+                        body,
+                        of: node,
+                        file: file,
+                        module: module,
+                        symbols: [node.texts["usr"]].compactMap(\.self) + aliases,
+                        given: given,
+                        settable: settable,
+                        held: held,
+                        open: open,
+                        holder: holder,
+                        outer: outer
+                    )
 
                 case "pattern_binding_decl":
                     guard !node.implicit else { continue }
@@ -168,6 +185,7 @@
                         start: node.expanded ? -1 : start,
                         extends: extended != nil,
                         conforms: node.conforms,
+                        refines: node.refines,
                         members: usrs
                     )
                 )
@@ -223,7 +241,9 @@
             given: [Swift.String] = [],
             settable: Swift.Bool = false,
             held: Swift.String = "",
-            open: Swift.Bool = true
+            open: Swift.Bool = true,
+            holder: Swift.String = "",
+            outer: Fleet.Trap.Node? = nil
         ) {
             var reading = Fleet.Trap.Reading(index: index, parameters: .init(Self.parameters(node) + given))
             reading.making = node.kind == "constructor_decl"
@@ -253,6 +273,9 @@
             made.parameters = Self.parameters(node) + given
             made.open = open && made.visible
             made.shared = Self.shared(node)
+            made.holder = holder
+            made.spelled = Fleet.Trap.Index.spelled(outer ?? node)
+            made.isUnsafe = ([node] + [outer].compactMap(\.self)).contains { $0.all("attrs").contains { $0.kind == "unsafe_attr" } }
             made.demands = node.demands
             let owner = reading.making ? nil : index.owner(of: made.usr)
             made.source = .init(

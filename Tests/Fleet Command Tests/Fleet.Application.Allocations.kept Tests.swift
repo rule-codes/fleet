@@ -203,12 +203,11 @@
         }
 
         @Test
-        func `a fork's line shows the count its README states in place of the original's`() async throws {
+        func `a fork's line shows the count the inventory states in place of the original's`() async throws {
             let scene = try await Self.scene()
             defer { scene.remove() }
-            try scene.write(["README.md": "## What differs from kit\n\n- allocates `Kit.Kit.size()`: 7 against 0: held ready.\n"])
-            try await scene.commit()
-            _ = try await Counted.original(of: scene) { #", "baseline": "\#($0)""# }
+            let stated = #"{"what": ["Kit.Kit.size()"], "reason": "on purpose", "detail": "7 against 0: held ready.", "kind": "allocates"}"#
+            _ = try await Counted.original(of: scene) { #", "baseline": "\#($0)", "excludes": [\#(stated)]"# }
             let (lines, said) = try await Counted.run(.init(inventory: "\(scene.root)/inventory.json"), in: scene, exits: 1)
             #expect(lines.contains("    held\tKit.size()\t1\t7\toriginal 1"), "\(lines) \(said)")
         }

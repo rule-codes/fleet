@@ -77,16 +77,16 @@
                     out of an input and leaves the rest. The command runs each input that differs again without a cause: only when \
                     both sides then agree in every operation did that cause make the difference. When several are needed, all of them \
                     are named. A second difference in the same input stays, and is a gap. So keep the function narrow, and check \
-                    that it does not break the input: an input that both sides then refuse agrees too. The README lists each cause \
-                    under `## What differs from …` as "- input `an empty value`: reason". Two causes need no function. Where both sides refuse: `another message`, when only \
+                    that it does not break the input: an input that both sides then refuse agrees too. The fork's accepted differences, which rule.codes' inventory \
+                    lists, name each cause as "input `an empty value`: reason". Two causes need no function. Where both sides refuse: `another message`, when only \
                     the words of the error differ, and `another result before a refusal`, when one side gave more results than the other before it \
                     and the results both gave are the same. A gap is an input no cause explains, \
-                    a cause that the README does not list, and a listed cause \
+                    a cause that the inventory does not list, and a listed cause \
                     that no input shows, judged from 10000 inputs on: so let `make` give each listed cause often enough.
 
                     How to work. Run it with --count 1000 and read the gaps: each shows its input and both answers. Judge each \
                     difference as F5 of the judgement text rule-codes-forks says: repair a fault of ours where it is, with a test \
-                    there; name a cause and list it where a standard decides or Coen accepted it. Then run --count 100000 once, and \
+                    there; name a cause and state it with census_state where a standard decides or Coen accepted it. Then run --count 100000 once, and \
                     put a fault in the fork on purpose to see that it is found. `rule codes fork eval` takes the same program as its \
                     load, each operation by itself, where neither side holds benchmarks. The fork's check runs this command with its defaults.
 
@@ -190,11 +190,11 @@
             let sides = (original: try Fleet.Application.given(await first), fork: try Fleet.Application.given(await second))
             let ready = Swift.ContinuousClock.now
             let (found, unsteady) = try await Self.gaps(sides, over: numbers)
-            let accepted = try await Fleet.Application.Fork.accepted(of: subject.repository, at: checkout, inventory: inventory)
+            let accepted = try await Fleet.Application.Fork.accepted(of: subject.repository, inventory: inventory)
             var review = accepted.review(found)
             if count < Fleet::Fleet.Fork.Input.checked { review.stale = [] }
             for gap in found {
-                print("input\(review.accepted.contains(gap) ? " (listed in the README)" : ""): \(gap.message)")
+                print("input\(review.accepted.contains(gap) ? " (listed)" : ""): \(gap.message)")
             }
             for difference in review.stale { print(difference.message) }
             if !unsteady.isEmpty {

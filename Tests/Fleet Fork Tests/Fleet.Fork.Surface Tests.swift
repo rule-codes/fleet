@@ -837,8 +837,8 @@
             #expect(exposed.map(\.message) == ["it is not SPI, upstream is"])
         }
 
-        @Test func `a README item of the SPI kind lists an SPI gap`() {
-            let accepted = Fleet.Fork.Accepted(readme: "## What differs from upstream\n\n- spi `Box.secret`: not needed\n")
+        @Test func `an item of the SPI kind lists an SPI gap`() {
+            let accepted = Fleet.Fork.Accepted(stated: ["spi `Box.secret`: not needed"])
             let gap = Surface.Gap(kind: .spi, module: "Box", symbol: "Box.secret", message: "", group: "Internals")
             let review = accepted.review([gap])
             #expect(review.accepted == [gap])

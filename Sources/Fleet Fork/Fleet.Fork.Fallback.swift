@@ -30,7 +30,7 @@
                 ("kind", .string(Fleet.Fork.Difference.Kind.fallback.rawValue)),
                 ("listed", .bool(!standing.fails)),
                 ("symbol", .string(difference.subject)),
-                ("line", .number(difference.line)),
+                ("line", .number(difference.number)),
                 ("message", .string(message)),
             ])
         }

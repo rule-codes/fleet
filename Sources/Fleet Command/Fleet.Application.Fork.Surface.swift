@@ -68,7 +68,7 @@
                     resolved at is printed as SwiftPM prints it. On macOS the original is compared as it is at the minimum \
                     version of macOS the fork declares: a declaration that it obsoletes at or below that version, which \
                     the compiler refuses there in the original too, is not missing when the fork's graph lacks it. One line \
-                    names each such declaration, with their count, to check the fork's README against. Where the original \
+                    names each such declaration, with their count, to check the fork's accepted differences against. Where the original \
                     does not build with the versions its Package.resolved pins, that file is removed from the clone, the \
                     build is tried once more, and the output says so with the first error. The gaps are \
                     written as JSON Lines to --output (default: surface.jsonl in the first fork's work directory), \
@@ -76,20 +76,18 @@
                     Each fork gets one line: its counts, or why it was not compared, with the first compiler error \
                     when a build failed; the other forks are still compared. rule.codes' inventory lists the fork's accepted \
                     differences; the file is public and needs no sign-in, and where rule.codes cannot be reached the command stops \
-                    with status 2 and takes a copy with --inventory. Where the inventory states none with a kind, the fork's README lists them \
-                    under a heading `## What differs from …`. Each is one item that starts with the gap's \
-                    kind and the symbol in code, with or without its module: "- missing `Box.value`: reason". For a \
-                    module the fork leaves out, "- missing `Box.*`: reason" lists every gap of that kind in it. An \
-                    item whose symbol is followed by "on Linux", "on macOS" or "on Windows", in any case of letters, as in "- different \
+                    with status 2 and takes a copy with --inventory. Each is one item with the gap's \
+                    kind and the symbol, with or without its module, which the command writes as "missing `Box.value`: reason". For a \
+                    module the fork leaves out, "missing `Box.*`: reason" lists every gap of that kind in it. An \
+                    item whose symbol is followed by "on Linux", "on macOS" or "on Windows", as in "different \
                     `Box.value` on Linux: reason", holds on that platform alone, for a symbol that exists only there. A \
                     gap that an item lists is written with `listed`; an item of these kinds without a gap is a \
-                    finding of kind `listed`. An item that starts with another word before its code span, or that names another platform, \
-                    accepts nothing and is a finding of kind `unread` that names its line and the word; other text under the heading is written as \
-                    `unchecked`. Two kinds state what this command does not judge, and are no gap and no finding: \
-                    "- slower `Module.name`: the factor, the cause and its share" for speed, and "- behaviour `Module.name`: what \
+                    finding of kind `listed`. An item of a kind or platform that this command does not know \
+                    accepts nothing and is a finding of kind `unread` that names its number and the word. Two kinds state what this command does not judge, and are no gap and no finding: \
+                    "slower `Module.name`: the factor, the cause and its share" for speed, and "behaviour `Module.name`: what \
                     differs" for what no declaration and no test shows. An input that the fork still sends to the \
                     upstream's engine, or to a framework the upstream used, because a rule.codes package cannot take it yet, \
-                    is an item "- fallback `Module.name`: the input, and the issue" under the same heading. It is no gap and no \
+                    is an item "fallback `Module.name`: the input, and the issue". It is no gap and no \
                     accepted difference: it is written with the kind `fallback`, and a line says that the fork is not finished and \
                     names each such item. The issue is an open one of a rule.codes package, as owner/name#number or its URL; \
                     an item without one is a finding. The exit status is 0 \
@@ -244,17 +242,17 @@
                     + "\(count(.different)) different, \(count(.relationship)) relationships missing, "
                     + "\(count(.added)) added, \(count(.spi)) SPI"
             )
-            let accepted = try await Fleet.Application.Fork.accepted(of: subject.repository, at: checkout, inventory: inventory)
+            let accepted = try await Fleet.Application.Fork.accepted(of: subject.repository, inventory: inventory)
             let review = accepted.review(gaps)
-            let readme = Fleet.Application.Fork.lines(accepted, stale: review.stale, of: subject)
+            let listed = Fleet.Application.Fork.lines(accepted, stale: review.stale, of: subject)
             let unfinished = try await Fleet.Application.Fork.unfinished(accepted, of: subject, inventory: inventory, tool: "surface")
             print(
-                "rule codes fork surface: \(subject.repository): \(review.unlisted.count) gaps not listed in the README, "
-                    + "\(review.stale.count) listed without a gap, \(accepted.faulty.count) not read, \(accepted.unchecked.count) README differences not checked"
+                "rule codes fork surface: \(subject.repository): \(review.unlisted.count) gaps not listed, "
+                    + "\(review.stale.count) listed without a gap, \(accepted.faulty.count) not read"
             )
             let failed = review.unlisted.contains { $0.kind != .added } || !review.stale.isEmpty || !accepted.faulty.isEmpty || unfinished.failed
             let written = gaps.map { $0.json(of: subject, in: review).serialize() + "\n" }.joined()
-            return (written + readme + unfinished.lines, work, failed)
+            return (written + listed + unfinished.lines, work, failed)
         }
 
         static func said(_ lines: [Swift.String?], of repository: Swift.String) -> Swift.String {
@@ -370,7 +368,7 @@
                 "rule codes fork surface: \(subject.repository)@\(subject.revision.description.prefix(12)) not compared on "
                     + "\(Fleet.Application.Compose.platformName): the original does not compile there (\(reason))"
             )
-            let accepted = try await Fleet.Application.Fork.accepted(of: subject.repository, at: checkout, inventory: inventory)
+            let accepted = try await Fleet.Application.Fork.accepted(of: subject.repository, inventory: inventory)
             let unfinished = try await Fleet.Application.Fork.unfinished(accepted, of: subject, inventory: inventory, tool: "surface")
             return (unfinished.lines, work, unfinished.failed)
         }

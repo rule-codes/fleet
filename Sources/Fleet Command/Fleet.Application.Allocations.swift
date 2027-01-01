@@ -145,8 +145,8 @@
                     runs nothing else, and judged by the middle of \(Self.processes) such counts, so what other calls left in the \
                     process does not count. A call the original lacks, or one that cannot be counted there on the same \
                     values, is held as above and named. A call's line then ends with what the original gave, and \
-                    its expected number is the original's count. A call the README lists under what differs as \
-                    "- allocates `Module.name`: <held> against <original>: <cause>" holds at <held> allocations and is over \
+                    its expected number is the original's count. A call the inventory lists as an accepted difference, \
+                    "allocates `Module.name`: <held> against <original>: <cause>" holds at <held> allocations and is over \
                     above it; the check is red when such an item names no counted call, or its call makes no more than the \
                     original.
 

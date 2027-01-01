@@ -45,7 +45,7 @@
                     fork's; a test target under Tests that the upstream has not stays beside them, and so does a folder of the fork's Tests \
                     that the upstream has not and that holds no source file, such as one of headers. Where the \
                     original's library does not compile on this platform, and census does not state that it does, the fork's own Tests stay \
-                    in place, a failed test is judged against the README alone, and the output says so and shows each line in which the \
+                    in place, a failed test is judged against the accepted differences alone, and the output says so and shows each line in which the \
                     fork's test files are not the original's. A test target with a dot in its name gets the name of its module on Linux, \
                     where SwiftPM cannot run it otherwise. Where the upstream's manifest \
                     declares no test target, as where its tests are in an Xcode project, the fork's test targets whose sources the \
@@ -89,21 +89,19 @@
                     --output (default: gaps.jsonl in the first fork's work directory), and the builds' and the run's output to \
                     logs in the work directory. An error in the fork's own files stops the command. The revision that each package was resolved at is printed as \
                     SwiftPM prints it. rule.codes' inventory lists the fork's accepted differences; the file is public and needs no sign-in, and where \
-                    rule.codes cannot be reached the command stops with status 2 and takes a copy with --inventory. Where the inventory \
-                    states none with a kind, the fork's README lists them under a heading `## What differs from …`. Each is one item that \
-                    starts with the gap's kind and its subject in code: "- test `Suite.name`: reason" (a target's \
+                    rule.codes cannot be reached the command stops with status 2 and takes a copy with --inventory. Each is one item with \
+                    the gap's kind and its subject, which the command writes as "test `Suite.name`: reason" (a target's \
                     name, a test file or its directory, a test or its suite; `run` with any subject). An item whose subject \
-                    is followed by "on Linux", "on macOS" or "on Windows", in any case of letters, as in "- test `Suite.name` on Linux: reason", \
+                    is followed by "on Linux", "on macOS" or "on Windows", as in "test `Suite.name` on Linux: reason", \
                     holds on that platform alone, for a test that fails only there: on another it accepts no gap and is \
                     no finding. A gap that an \
                     item lists is written with `listed`; an item of these kinds without a gap is a finding of kind \
-                    `listed`. An item that starts with another word before its code span, or that names another platform, \
-                    accepts nothing and is a finding of kind `unread` that names its line and the word; other text under the heading is written as \
-                    `unchecked`. Two kinds state what this command does not judge, and are no gap and no finding: \
-                    "- slower `Module.name`: the factor, the cause and its share" for speed, and "- behaviour `Module.name`: what \
+                    `listed`. An item of a kind or platform that this command does not know \
+                    accepts nothing and is a finding of kind `unread` that names its number and the word. Two kinds state what this command does not judge, and are no gap and no finding: \
+                    "slower `Module.name`: the factor, the cause and its share" for speed, and "behaviour `Module.name`: what \
                     differs" for what no declaration and no test shows. An input that the fork still sends to the \
                     upstream's engine, or to a framework the upstream used, because a rule.codes package cannot take it yet, \
-                    is an item "- fallback `Module.name`: the input, and the issue" under the same heading. It is no gap and no \
+                    is an item "fallback `Module.name`: the input, and the issue". It is no gap and no \
                     accepted difference: it is written with the kind `fallback`, and a line says that the fork is not finished and \
                     names each such item. The issue is an open one of a rule.codes package, as owner/name#number or its URL; \
                     an item without one is a finding. The exit status is 0 when every gap \
@@ -207,15 +205,15 @@
             }
             let fullest = judged.dropFirst().reduce(first) { $1.count.upstream > $0.count.upstream ? $1 : $0 }
             print("the original's tests ran \(judged.map(\.said).joined(separator: ", and ")); the counts are those \(fullest.said)")
-            let accepted = try await Fleet.Application.Fork.accepted(of: subject.repository, at: checkout, inventory: inventory)
+            let accepted = try await Fleet.Application.Fork.accepted(of: subject.repository, inventory: inventory)
             let review = accepted.review(gaps)
             for gap in gaps {
                 let test = gap.kind == .test ? " \(gap.symbol):" : ""
                 let place = gap.file.map { " \($0):\(gap.line):\(gap.column):" } ?? test
-                let listed = review.accepted.contains(gap) ? " (listed in the README)" : ""
+                let listed = review.accepted.contains(gap) ? " (listed)" : ""
                 print("\(gap.kind.rawValue)\(gap.round > 0 ? " (build \(gap.round))" : "")\(listed):\(place) \(gap.message)")
             }
-            let readme = Fleet.Application.Fork.lines(accepted, stale: review.stale, of: subject)
+            let listed = Fleet.Application.Fork.lines(accepted, stale: review.stale, of: subject)
             let unfinished = try await Fleet.Application.Fork.unfinished(accepted, of: subject, inventory: inventory, tool: "oracle")
             print("the original's tests: \(fullest.tally)")
             let builds = "\(Swift.Set(judged.flatMap(\.aside)).count) test files set aside in \(judged.flatMap(\.builds).count) builds"
@@ -224,12 +222,11 @@
                     + "\(builds), \(fullest.count.upstream) upstream tests and "
                     + "\(fullest.count.own) of the fork's own run, \(fullest.failed) failed, \(fullest.shared.count) of them at the upstream's tag too, "
                     + "\(gaps.count) gaps, "
-                    + "\(review.unlisted.count) not listed in the README, \(review.stale.count) listed without a gap, \(accepted.faulty.count) not read, "
-                    + "\(accepted.unchecked.count) README differences not checked"
+                    + "\(review.unlisted.count) not listed, \(review.stale.count) listed without a gap, \(accepted.faulty.count) not read"
             )
             let written = gaps.map { $0.json(of: subject, in: review).serialize() + "\n" }.joined()
             let failed = !review.unlisted.isEmpty || !review.stale.isEmpty || !accepted.faulty.isEmpty || unfinished.failed
-            return (written + readme + unfinished.lines, work, failed, judged.flatMap(\.shared))
+            return (written + listed + unfinished.lines, work, failed, judged.flatMap(\.shared))
         }
 
         func original(of repository: Swift.String, matching version: Swift.String) async -> Fleet::Fleet.Fork.Oracle.Original? {

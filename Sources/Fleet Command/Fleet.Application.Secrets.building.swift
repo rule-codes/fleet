@@ -15,13 +15,14 @@
             object.split(separator: "/").contains { $0.hasSuffix(".build") && $0.contains(" Tests") }
         }
 
-        func ran(_ package: Swift.String, from origin: Origin, read: [Entry]) async throws(Fleet::Fleet.Error) -> Swift.Bool {
-            let run = try await log(of: origin.folder).judged(read)
+        func ran(_ package: Swift.String, from origin: Origin, read: [Entry]?) async throws(Fleet::Fleet.Error) -> Swift.Bool {
+            let log = try await log(of: origin.folder)
+            let run = read.map(log.judged) ?? log
             guard !run.marks.isEmpty else {
                 throw .configuration("no mark ran: build the tests with \(Self.building), pass --build .build/valgrind, and run a test that calls a marked function")
             }
             let names = try await Fleet.Application.Coverage.demangle(Swift.Set(run.steps.map(\.function)).filter { $0.hasPrefix("$s") })
-            for line in Self.lines(package, run, from: origin, unrun: run.unrun(read), names: names, json: json) { print(line) }
+            for line in Self.lines(package, run, from: origin, unrun: read.map(run.unrun), names: names, json: json) { print(line) }
             return run.isClean
         }
 
@@ -64,7 +65,7 @@
             _ package: Swift.String,
             _ run: Run,
             from origin: Origin,
-            unrun: [Entry],
+            unrun: [Entry]?,
             names: [Swift.String: Swift.String],
             json: Swift.Bool
         ) -> [Swift.String] {
@@ -77,7 +78,7 @@
                     ("package", .string(package)), ("build", .string(origin.folder)), ("compiler", .string(origin.name)), ("marks", .number(run.marks.count)),
                     ("leaks", .number(leaks)),
                     ("unknown", .number(count(.unknown))), ("traps", .number(count(.trap))), ("releases", .number(run.releases.count)), ("runtime", .number(run.runtime.count)),
-                    ("proven", .bool(run.isProven)), ("coarse", .bool(isCoarse)), ("clean", .bool(run.isClean)),
+                    ("proven", .bool(run.isProven)), ("coarse", .bool(isCoarse)), ("compared", .bool(unrun != nil)), ("clean", .bool(run.isClean)),
                 ])
                 return [head.serialize()]
                     + steps.map { step in
@@ -87,7 +88,7 @@
                         ]).serialize()
                     }
                     + run.unseen.map { JSON.object([("kind", .string("unseen")), ("line", .string($0))]).serialize() }
-                    + unrun.map { JSON.object([("kind", .string($0.kind.rawValue)), ("in", .string($0.function)), ("line", .string($0.line)), ("only", .string("reading"))]).serialize() }
+                    + (unrun ?? []).map { JSON.object([("kind", .string($0.kind.rawValue)), ("in", .string($0.function)), ("line", .string($0.line)), ("only", .string("reading"))]).serialize() }
             }
             var lines = [
                 "\(package) (\(origin.folder), \(origin.name)): \(run.marks.count) marks ran; \(leaks) lines depended on a secret "
@@ -97,12 +98,12 @@
             lines += steps.map { step in
                 "    \(step.kind.rawValue) \(step.line) in \(names[step.function] ?? step.function)" + (step.what.isEmpty ? "" : ": \(step.what)")
                     + (step.mark.map { "; marked at \($0)" } ?? "") + (step.earlier.map { " by an earlier call, \($0)" } ?? "")
-                    + (step.isRead ? "; the reading names it too" : "; the reading does not name it")
+                    + (unrun == nil ? "" : step.isRead ? "; the reading names it too" : "; the reading does not name it")
             }
             lines += run.releases.sorted().map { "    release \($0)" }
             lines += run.runtime.sorted().map { "    noise \($0): the Swift runtime read its own type metadata before it was set; no mark reaches it and it does not fail the run" }
             lines += run.unseen.map { "    mark \($0): nothing was seen of its secret; another mark hides it, or it stands on a copy" }
-            lines += unrun.map { "    only the reading: \($0.kind.rawValue) \($0.line) in \($0.function)" }
+            lines += (unrun ?? []).map { "    only the reading: \($0.kind.rawValue) \($0.line) in \($0.function)" }
             if !run.isProven { lines.append("not proven: no marked secret was seen to arrive anywhere, so the marks may stand on copies") }
             if isCoarse {
                 lines.append("valgrind made \(run.errors) reports; after \(Run.detailed) it tells two apart by their two innermost calls only, so run the tests in parts with --filter")

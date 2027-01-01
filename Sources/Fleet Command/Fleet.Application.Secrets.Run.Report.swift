@@ -13,7 +13,7 @@
     }
 
     extension Fleet.Application.Secrets.Run.Report {
-        typealias Frame = (path: Swift.String, line: Swift.String, function: Swift.String, object: Swift.String)
+        typealias Frame = (path: Swift.String, line: Swift.String, function: Swift.String, object: Swift.String, address: Swift.String)
     }
 
     extension Fleet.Application.Secrets.Run.Report {
@@ -26,7 +26,7 @@
                 if line.hasPrefix("<stack>") {
                     stacks.append([])
                 } else if line.hasPrefix("<frame>"), var top = stacks.popLast() {
-                    top.append(("", "0", "?", ""))
+                    top.append(("", "0", "?", "", ""))
                     stacks.append(top)
                     folder = ""
                 } else if let text = Self.text(of: "kind", in: line) {
@@ -47,6 +47,8 @@
                             frame.function = text
                         } else if let text = Self.text(of: "obj", in: line) {
                             frame.object = text
+                        } else if let text = Self.text(of: "ip", in: line) {
+                            frame.address = text
                         }
                         top.append(frame)
                     }
@@ -65,8 +67,8 @@
         }
 
         var isMark: Swift.Bool {
-            guard kind == "ClientCheck", isSecret, let made = origin.first, let found = stack.first else { return false }
-            return Self.isShim(made) && made.path == found.path && made.line == found.line
+            guard kind == "ClientCheck", isSecret, !origin.isEmpty, origin.count == stack.count else { return false }
+            return zip(origin, stack).allSatisfy { ($0.path, $0.line, $0.function) == ($1.path, $1.line, $1.function) }
         }
 
         var isLeak: Swift.Bool { kind.hasPrefix("Leak_") }
@@ -79,6 +81,11 @@
         private static func isShim(_ frame: Frame) -> Swift.Bool { frame.path.hasSuffix("/CPU Shims/include/secret.h") }
 
         private static func isTest(_ frame: Frame) -> Swift.Bool { frame.path.contains("/Tests/") }
+
+        static func callers(_ request: [Frame]) -> [Frame] {
+            guard let first = request.first, request.dropFirst().first?.address == first.address else { return request }
+            return Swift.Array(request.dropFirst())
+        }
 
         static func place(_ stack: [Frame]) -> (line: Swift.String, function: Swift.String)? {
             let stack = stack.prefix { !isTest($0) }

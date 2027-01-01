@@ -118,7 +118,8 @@
             let construction = node.body.flatMap {
                 Self.construction($0.statements, returning: node.signature.returnClause?.type, taking: node.signature.parameterClause.parameters)
             }
-            let delegation = node.body.flatMap { Self.delegation($0.statements, taking: node.signature.parameterClause.parameters) }
+            var delegation = node.body.flatMap { Self.delegation($0.statements, taking: node.signature.parameterClause.parameters) }
+            if delegation == nil, Self.nests(node) { delegation = .forwarding }
             let value = node.body.flatMap { Self.only($0.statements) }
             let parameters = node.signature.parameterClause.parameters
             let isStatic = node.modifiers.contains { $0.name.text == "static" || $0.name.text == "class" }
@@ -140,7 +141,8 @@
             record(node, name: node.initKeyword, attributes: node.attributes)
             let body: Fleet.Required.Fact.Body =
                 node.body.map { Self.stores($0.statements, taking: node.signature.parameterClause.parameters) ? .assigning : .written } ?? .absent
-            let delegation = node.body.flatMap { Self.delegation($0.statements, taking: node.signature.parameterClause.parameters) }
+            var delegation = node.body.flatMap { Self.delegation($0.statements, taking: node.signature.parameterClause.parameters) }
+            if delegation == nil, Self.nests(node) { delegation = .forwarding }
             let keeping = node.body.flatMap { Self.keeping($0.statements, taking: node.signature.parameterClause.parameters) }
             let restatement = node.optionalMark == nil && node.signature.parameterClause.parameters.isEmpty ? node.body.flatMap { Self.restatement(storing: $0.statements) } : nil
             add(node.initKeyword, body, failable: node.optionalMark != nil, delegation: delegation, restatement: restatement, keeping: keeping)
@@ -323,6 +325,101 @@
             guard passes(expression, &passage), names.isSubset(of: passage.passed), passage.others <= 1, !names.isEmpty || passage.constants == 0
             else { return nil }
             return .forwarding
+        }
+
+        static func nests(_ node: FunctionDeclSyntax) -> Swift.Bool {
+            guard node.modifiers.contains(where: { $0.name.text == "static" || $0.name.text == "class" }), let body = node.body,
+                let value = only(body.statements), let result = node.signature.returnClause.flatMap({ components($0.type) })
+            else { return false }
+            let own = enclosing(Syntax(node))
+            guard isOwn(result, in: own), let call = unwrapped(value).as(FunctionCallExprSyntax.self),
+                let built = built(call.calledExpression), built.isEmpty || isOwn(built, in: own)
+            else { return false }
+            return nests(value, taking: node.signature.parameterClause.parameters, in: own)
+        }
+
+        static func nests(_ node: InitializerDeclSyntax) -> Swift.Bool {
+            guard let statements = node.body?.statements, statements.count == 1, let item = statements.first else { return false }
+            var value: ExprSyntax?
+            if case .expr(let expression) = item.item, let sequence = bare(expression).as(SequenceExprSyntax.self) {
+                guard sequence.elements.first?.trimmedDescription == "self" else { return false }
+                value = assigned(item)
+            } else if let call = only(statements),
+                unwrapped(call).as(FunctionCallExprSyntax.self)?.calledExpression.trimmedDescription == "self.init"
+            {
+                value = call
+            }
+            let parameters = node.signature.parameterClause.parameters
+            return value.map { nests($0, taking: parameters, in: enclosing(Syntax(node))) } ?? false
+        }
+
+        static func nests(_ expression: ExprSyntax, taking parameters: FunctionParameterListSyntax, in own: [Swift.String]) -> Swift.Bool {
+            let names = Swift.Set(parameters.map { ($0.secondName ?? $0.firstName).text })
+            let expression = unwrapped(expression)
+            guard let call = expression.as(FunctionCallExprSyntax.self), call.trailingClosure == nil, !call.arguments.isEmpty else { return false }
+            var passed: [Swift.String] = []
+            var isNested = false
+            if call.calledExpression.trimmedDescription == "self.init" || built(call.calledExpression) != nil {
+                var isRenamed = false
+                for argument in call.arguments {
+                    let value = bare(argument.expression)
+                    if value.is(FunctionCallExprSyntax.self) {
+                        guard constructs(value, names: names, in: own, passed: &passed) else { return false }
+                        isNested = true
+                    } else {
+                        guard let name = reference(value, among: names) else { return false }
+                        if argument.label?.text != name { isRenamed = true }
+                        passed.append(name)
+                    }
+                }
+                if isRenamed, !isDistinct(parameters) { return false }
+            } else {
+                guard constructs(expression, names: names, in: own, passed: &passed) else { return false }
+                isNested = true
+            }
+            return isNested && passed.count == names.count && Swift.Set(passed) == names
+        }
+
+        static func constructs(
+            _ expression: ExprSyntax,
+            names: Swift.Set<Swift.String>,
+            in own: [Swift.String],
+            passed: inout [Swift.String]
+        ) -> Swift.Bool {
+            guard let call = expression.as(FunctionCallExprSyntax.self), call.trailingClosure == nil, !call.arguments.isEmpty else { return false }
+            if let member = call.calledExpression.as(MemberAccessExprSyntax.self), member.base == nil, member.declName.baseName.text != "init" {
+                guard call.arguments.count == 1, let argument = call.arguments.first, argument.label == nil else { return false }
+                return constructs(bare(argument.expression), names: names, in: own, passed: &passed)
+            }
+            guard let built = built(call.calledExpression),
+                built.isEmpty || built.first == "Self" || isOwn(Swift.Array(built.dropLast()), in: own)
+            else { return false }
+            for argument in call.arguments {
+                let value = bare(argument.expression)
+                if value.is(FunctionCallExprSyntax.self) {
+                    guard constructs(value, names: names, in: own, passed: &passed) else { return false }
+                } else {
+                    guard let name = reference(value, among: names), argument.label?.text == name else { return false }
+                    passed.append(name)
+                }
+            }
+            return true
+        }
+
+        static func reference(_ expression: ExprSyntax, among names: Swift.Set<Swift.String>) -> Swift.String? {
+            guard let node = expression.as(DeclReferenceExprSyntax.self), node.argumentNames == nil else { return nil }
+            let name = node.baseName.text
+            return names.contains(name) ? name : nil
+        }
+
+        static func unwrapped(_ expression: ExprSyntax) -> ExprSyntax {
+            if let node = expression.as(TryExprSyntax.self) { return unwrapped(bare(node.expression)) }
+            if let node = expression.as(AwaitExprSyntax.self) { return unwrapped(bare(node.expression)) }
+            return expression
+        }
+
+        static func isOwn(_ path: [Swift.String], in own: [Swift.String]) -> Swift.Bool {
+            path == ["Self"] || !path.isEmpty && own.reversed().starts(with: path.reversed())
         }
 
         static func filters(_ expression: ExprSyntax, names: Swift.Set<Swift.String>) -> Swift.Bool {

@@ -14,56 +14,8 @@
     }
 
     extension Fleet.Fork.Accepted {
-        package static let heading = "## What differs from "
-
-        package init(readme: Swift.String) {
-            var differences: [Fleet.Fork.Difference] = []
-            var inside = false
-            var fenced = false
-            var item: (line: Swift.Int, text: Swift.String)?
-            func end() {
-                if let item { differences.append(Fleet.Fork.Difference(item: item.text, line: item.line)) }
-                item = nil
-            }
-            for (index, raw) in readme.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).enumerated() {
-                let line = Swift.String(raw)
-                let opens = line.hasPrefix("```")
-                let code = fenced || opens
-                if opens { fenced = !fenced }
-                if !code, line.hasPrefix("#") {
-                    end()
-                    let level = line.prefix { $0 == "#" }.count
-                    if level <= 2 { inside = line.hasPrefix(Self.heading) }
-                    continue
-                }
-                guard inside else { continue }
-                let trimmed = line.drop(while: \.isWhitespace)
-                if trimmed.isEmpty {
-                    if !code { end() }
-                } else if (!code && (line.hasPrefix("- ") || line.hasPrefix("* "))) || item == nil {
-                    end()
-                    item = (index + 1, line)
-                } else if var current = item {
-                    current.text += " \(trimmed)"
-                    item = current
-                }
-            }
-            end()
-            self.init(differences: differences)
-        }
-
         package init(stated: [Swift.String]) {
-            self.init(
-                differences: zip(1..., stated).map { number, text in
-                    var difference = Fleet.Fork.Difference(item: "- \(text)", line: number)
-                    difference.source = .inventory
-                    return difference
-                }
-            )
-        }
-
-        package var unchecked: [Fleet.Fork.Difference] {
-            differences.filter { $0.kind == nil && $0.fault == nil }
+            self.init(differences: zip(1..., stated).map { number, text in Fleet.Fork.Difference(stated: text, number: number) })
         }
 
         package var faulty: [Fleet.Fork.Difference] {

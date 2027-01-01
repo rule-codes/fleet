@@ -78,12 +78,11 @@
             #expect(Self.answers(["0\tgives\tab\t"]).refused(beside: ours, on: 0, isLast: true) == nil)
         }
 
-        @Test func `the README accepts a cause by its name, never an input without one`() {
-            let readme = "## What differs from Box\n\n- input `an empty value`: the standard allows it.\n- input `input 7`: no cause.\n- input `a tab`: gone.\n"
+        @Test func `the inventory accepts a cause by its name, never an input without one`() {
             let known = Input.Gap(cause: "an empty value", numbers: [1, 2], message: "")
             let unlisted = Input.Gap(cause: "a colon", numbers: [3], message: "")
             let unexplained = Input.Gap(cause: "", numbers: [7], message: "")
-            let review = Fleet.Fork.Accepted(readme: readme).review([known, unlisted, unexplained])
+            let review = Fleet.Fork.Accepted(stated: ["input `an empty value`: the standard allows it.", "input `input 7`: no cause.", "input `a tab`: gone."]).review([known, unlisted, unexplained])
             #expect(review.accepted == [known])
             #expect(review.unlisted == [unlisted, unexplained])
             #expect(review.stale.map(\.subject) == ["input 7", "a tab"])

@@ -17,7 +17,7 @@
                     + Fleet.Fork.Difference.Kind.allCases.map(\.rawValue).joined(separator: "`, `") + "`"
 
             case .counts:
-                "an allocates item is written ``- allocates `Module.name`: <held> against <original>: <cause>``"
+                "an allocates item is written ``allocates `Module.name`: <held> against <original>: <cause>``"
 
             case .platform(let word):
                 "`\(word)` is no platform that this command knows; the platforms are `"

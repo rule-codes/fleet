@@ -348,6 +348,8 @@
                 try await run.go()
                 #expect(run.results.map(\.state) == [.notrun])
                 #expect(run.results.map(\.detail) == ["the group's deadline came during resolve"])
+                let running = try await Fleet.Application.Sweep.Lint.run(["ps", "-A", "-o", "command="])
+                #expect(running.code == 0 && !running.out.contains(work), "a program of the stopped step still runs")
             }
 
             @Test

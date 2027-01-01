@@ -253,7 +253,7 @@
                     """
                     [ -e again ] || {
                       : > again
-                      for name in beta/Sources/Beta/Beta alpha/Sources/Alpha/Alpha; do echo "1. swift-frontend -frontend -c -primary-file $PWD/packages/$name.swift"; done
+                      for name in beta/Sources/Beta/Beta alpha/Sources/Alpha/Alpha; do echo "Stack dump:"; echo "1. swift-frontend -frontend -c -primary-file $PWD/packages/$name.swift"; done
                       exit 1
                     }
                     """
@@ -511,7 +511,7 @@
                 try await fleet.swift(
                     """
                     case "$*" in
-                      *"--product crash (tests)"*) [ -e again ] || { : > again; echo "1. swift-frontend -frontend -c $PWD/packages/crash/Sources/Crash/Crash.swift"; exit 1; };;
+                      *"--product crash (tests)"*) [ -e again ] || { : > again; echo "Stack dump:"; echo "1. swift-frontend -frontend -c $PWD/packages/crash/Sources/Crash/Crash.swift"; exit 1; };;
                       *"--product tests (tests)"*) exit 5;;
                       *"--product files (tests)"*) fails files "Tests/Files Tests/A.swift" torn;;
                       *"--product lone (sources)"*) echo "error: link failed"; exit 1;;

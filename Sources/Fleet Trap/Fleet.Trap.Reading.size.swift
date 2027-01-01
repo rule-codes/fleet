@@ -285,12 +285,17 @@
             if let sign = Self.callee(bare)?.reference?.name, ["..<", "...", "..."].contains(sign) {
                 let bounds = Self.arguments(bare)
                 if bounds.count == 2 {
-                    guard let upper = key(bounds[1], facts) else { return false }
+                    guard let upper = key(bounds[1], facts) else {
+                        return sign == "..<" && self.bounds(of: bounds[1], facts).atMost.contains { $0 == end || facts.isAtMost($0, count) } && ordered(bounds[0], bounds[1], facts)
+                    }
                     let fits = sign == "..<" ? upper == count || upper == end || facts.isAtMost(upper, count) : facts.isBelow(upper, count)
                     return fits && ordered(bounds[0], bounds[1], facts)
                 }
                 if partial(bare, end, facts) { return true }
-                guard let bound = bounds.first.flatMap({ key($0, facts) }) else { return false }
+                guard let bound = bounds.first.flatMap({ key($0, facts) }) else {
+                    guard bare.kind == "prefix_unary_expr", sign == "..<", let last = bounds.first, let least = interval(last, facts), least.low >= 0 else { return false }
+                    return self.bounds(of: last, facts).atMost.contains { facts.isAtMost($0, count) }
+                }
                 if bare.kind != "postfix_unary_expr", sign == "..." { return facts.isBelow(bound, count) }
                 return bound == end || facts.isAtMost(bound, count) || Swift.Int128(bound).map { 0 <= $0 && $0 <= least } == true
             }
@@ -314,7 +319,8 @@
             let from = bounds.count == 1 && node.kind == "postfix_unary_expr"
             let closed = sign == "..." && !from
             let spelled = key(last, facts)
-            let fits = spelled.map { closed ? facts.isBelow($0, end) : facts.isAtMost($0, end) } == true
+            let most = closed ? [] : self.bounds(of: last, facts).atMost
+            let fits = spelled.map { closed ? facts.isBelow($0, end) : facts.isAtMost($0, end) } == true || most.contains { facts.isAtMost($0, end) }
             guard fits || !closed && after(last, end, facts) else { return false }
             return bounds.count == 1 || ordered(bounds[0], last, facts)
         }
@@ -339,6 +345,7 @@
             guard let callee = Self.callee(bare)?.reference, Fleet.Trap.Standard.declares(callee.usr), let first = arguments.first, let last = arguments.last
             else { return false }
             if callee.name == "max" { return arguments.contains { ordered(low, $0, facts) } }
+            if Self.isChoice(bare, "min") { return arguments.allSatisfy { ordered(low, $0, facts) } }
             return callee.name == "+" && ordered(low, first, facts) && interval(last, facts).map { $0.low >= 0 } == true
         }
 

@@ -2094,7 +2094,7 @@
             #expect(total("#include <math.h>\n\(line)", "double exp(double x);").isEmpty)
             #expect(total("#include <math.h>\n#define exp(x) other(x)\n\(line)").isEmpty)
             #expect(total("#include <math.h>\n#define EXP 1\n\(line)") == ["c:0.h@F@a_exp"])
-            #expect(total("#include <math.h>\ndouble b(double x) {\n    return exp(x);\n}\n\(line)") == ["c:0.h@F@a_exp"])
+            #expect(total("#include <math.h>\ndouble b(double x) {\n    return exp(x);\n}\n\(line)") == ["c:0.h@F@a_exp", "c:0.h@F@b"])
             #expect(total("#include <math.h>\nvoid c(double x) {\n    x = exp(x);\n    exp(x);\n}\n\(line)") == ["c:0.h@F@a_exp"])
         }
 

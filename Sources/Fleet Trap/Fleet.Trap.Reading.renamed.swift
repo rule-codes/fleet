@@ -117,6 +117,7 @@
             }
             var outcome = Fleet.Trap.Outcome()
             outcome.range = interval(bare, inside)
+            outcome.number = fraction(bare, inside)
             if let key = key(bare, inside), steady(key, inside) {
                 outcome.key = key
                 outcome.domain = domain(bare)

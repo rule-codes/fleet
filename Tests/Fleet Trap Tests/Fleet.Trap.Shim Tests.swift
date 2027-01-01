@@ -30,5 +30,16 @@
             #expect(Self.total("\(good)\n\(good)") == ["c:M@F@low"])
             #expect(Self.total("\(good)\nstatic inline double low(double x) { return other(x); }").isEmpty)
         }
+
+        @Test func `a function over several lines takes every value only where its whole body hands them on`() {
+            let head = "#define LOW static inline\nextern \"C\" {\n"
+            #expect(Self.total("\(head)LOW double low(double x) {\n    return __builtin_sin(x);\n}\n}") == ["c:M@F@low"])
+            for body in [
+                "{\n    *(int *)0 = 1;\n    return __builtin_sin(x);\n}", "{\n    return __builtin_sin(x) + other(x);\n}", "{\n    if (x) { other(x); }\n    { return __builtin_sin(x); }\n}",
+                "{\n#if A\n    return other(x);\n#else\n    return __builtin_sin(x);\n#endif\n}", "{\n    return __builtin_sin(x);\n",
+            ] {
+                #expect(Self.total("\(head)LOW double low(double x) \(body)").isEmpty, "\(body)")
+            }
+        }
     }
 #endif

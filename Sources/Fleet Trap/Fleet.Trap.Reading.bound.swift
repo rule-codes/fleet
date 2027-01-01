@@ -8,7 +8,7 @@
                 let steps = assigned.count
                 value(element, &facts)
                 let walks = element.kind == "call_expr" && Self.callee(element)?.reference?.name == "formIndex" && assigned.count == steps + 1
-                let settled = ["assign_expr", "binary_expr", "pattern_binding_decl", "while_stmt", "repeat_while_stmt"]
+                let settled = ["assign_expr", "binary_expr", "pattern_binding_decl", "while_stmt", "repeat_while_stmt", "for_each_stmt"]
                 let assigns = walks || settled.contains(element.kind)
                 if !assigns { keep(&facts, across: element, changes) }
                 if element.kind == "pattern_binding_decl" { facts.forget(changes) }
@@ -81,6 +81,7 @@
                 facts.path = open(initial, facts).flatMap { roots in facts.path.map { $0.union(roots) } }
                 test(initial, &facts)
                 if let pattern = node["pattern"] { take(pattern, from: initial, carried(initial, before) == nil ? before : first, &facts) }
+                if node["pattern"]?.kind == "pattern_optional_some" { whole(initial, &facts) }
                 guard let pattern = node["pattern"], let name = Self.bound(pattern) else { return }
                 let known = bounds(of: initial, facts)
                 facts.forget([name], fresh: true)
@@ -269,7 +270,9 @@
             let lows = changed(node).filter { rises($0, in: node) }.flatMap { name in
                 facts.atMost.filter { $0.key.hasSuffix(".startIndex") && $0.value.contains(name) }.map { (low: $0.key, name: name) }
             }
+            let sums = sums(node, facts) { $0.round(node, &$1) }
             keep(&facts, across: node, changed(node))
+            facts.numbers.merge(sums) { $1 }
             Self.hold(kept, &facts)
             for fact in lows where facts.untouched(fact.low) { facts.set(fact.low, atMost: fact.name) }
             round(node, &facts)
@@ -302,12 +305,64 @@
         }
 
         mutating func iterate(_ node: Fleet.Trap.Node, _ facts: inout Fleet.Trap.Facts) {
-            guard let sequence = node["parsed_sequence"], let pattern = node["pattern"] else { return }
+            guard let sequence = node["parsed_sequence"], let pattern = node["pattern"] else { return keep(&facts, across: node, changed(node)) }
             value(sequence, &facts)
             traverse(node, sequence, facts)
             depth += 1
             defer { depth -= 1 }
+            let sums = sums(node, facts) { $0.pass(node, sequence, pattern, [], $1) }
+            let walk = walk(node, sequence, facts)
             keep(&facts, across: node, changed(node))
+            facts.numbers.merge(sums) { $1 }
+            let before = facts
+            if let end = walk?.end { for name in walk?.counters ?? [] { facts.set(name, atMost: end) } }
+            pass(node, sequence, pattern, walk?.counters ?? [], before)
+        }
+
+        private func walk(
+            _ node: Fleet.Trap.Node,
+            _ sequence: Fleet.Trap.Node,
+            _ facts: Fleet.Trap.Facts
+        ) -> (counters: Swift.Set<Swift.String>, end: Swift.String?)? {
+            let bare = Self.bare(sequence)
+            let bounds = Self.arguments(bare)
+            var low: Swift.Int128 = 0
+            var end: Swift.String?
+            if let callee = Self.callee(bare)?.reference, Fleet.Trap.Standard.declares(callee.usr), ["..<", "..."].contains(callee.name), bounds.count == 2 {
+                guard let first = interval(bounds[0], facts) else { return nil }
+                low = first.low
+                end = callee.name == "..<" ? key(bounds[1], facts) : nil
+            } else {
+                let indices = bare.kind == "member_ref_expr" && bare.reference?.name == "indices" ? bare["base"] : nil
+                let whole = Self.callee(bare)?.reference?.name == "enumerated" ? Self.receiver(bare) : indices
+                guard let whole, whole.type.hasPrefix("$sSa") else { return nil }
+                end = key(whole, facts).map { "\($0).count" }
+            }
+            let changes = changed(node)
+            if let known = end, Swift.Int128(known) != nil || changes.contains(where: { known == $0 || ["\($0).", "\($0)+", "\($0)-"].contains(where: known.hasPrefix) }) { end = nil }
+            let counters = changes.filter { name in !captured.contains(name) && facts.ranges[name].map { $0.high <= low } == true && Self.rises(name, once: node) }
+            return (counters, end)
+        }
+
+        private static func rises(_ name: Swift.String, once node: Fleet.Trap.Node) -> Swift.Bool {
+            func steps(_ node: Fleet.Trap.Node) -> Swift.Int {
+                guard !["while_stmt", "repeat_while_stmt", "for_each_stmt"].contains(node.kind) else { return 0 }
+                let arguments = arguments(node)
+                let isStep =
+                    node.kind == "binary_expr" && callee(node)?.reference?.name == "+=" && arguments.last.flatMap(literal) == .exactly(1)
+                    && arguments.first.map(bare)?.reference?.name == name && Fleet.Trap.Interval.of(type: arguments[0].type) != nil
+                return node.children.reduce(isStep ? 1 : 0) { $0 &+ steps($1) }
+            }
+            return writes(node)[name] == 1 && node["body"].map(steps) == 1
+        }
+
+        private mutating func pass(
+            _ node: Fleet.Trap.Node,
+            _ sequence: Fleet.Trap.Node,
+            _ pattern: Fleet.Trap.Node,
+            _ counters: Swift.Set<Swift.String>,
+            _ facts: Fleet.Trap.Facts
+        ) {
             var inside = facts
             let bare = Self.bare(sequence)
             inside.path = open(sequence, facts).flatMap { roots in facts.path.map { $0.union(roots) } }
@@ -329,6 +384,7 @@
                 } else if let element = Fleet.Trap.Interval.of(type: pattern.type) {
                     inside.ranges[name] = element
                 }
+                for counter in counters where !changing.contains(name) { inside.set(counter, atMost: name) }
             } else if pattern.kind == "pattern_tuple", sign == "enumerated", let first = pattern.all("elements").first,
                 let name = Self.bound(first["pattern"] ?? first)
             {
@@ -339,6 +395,7 @@
                 {
                     inside.set(name, below: "\(collection).count")
                 }
+                for counter in counters where !changing.contains(name) { inside.set(counter, atMost: name) }
             }
             if let filter = node["where"] {
                 value(filter, &inside)
@@ -453,6 +510,9 @@
                 }
                 let known = initial.map { bounds(of: $0, facts) }
                 let start = initial.flatMap { preceding($0, facts)?.start }
+                let number = initial.flatMap { fraction($0, facts) }
+                let whole = initial.flatMap { floored($0, facts) }
+                let lows = initial.map { greater($0, facts) } ?? []
                 let edge = initial.map(Self.bare).flatMap { $0.kind == "member_ref_expr" ? $0.reference?.name : nil }.map { $0 == "startIndex" || $0 == "endIndex" } == true
                 let soon = initial.map { self.soon($0, facts) } == true
                 let same = initial.flatMap { edge || index.numeric($0.type) || Self.abstract($0.type) ? key($0, facts) : nil }
@@ -460,7 +520,10 @@
                 facts.shadow([name])
                 if let initial, !changing.contains(name), Self.plain(initial), !Fleet.Trap.Facts.uses(initial, name) { facts.made[name] = initial }
                 if let values { facts.ranges[name] = values }
+                if let number { facts.numbers[name] = number }
+                if let whole, whole != name, !changing.contains(name) { facts.floors[name] = whole }
                 guard let initial else { continue }
+                for low in lows where low != name && !low.hasPrefix("\(name).") && !low.hasPrefix("\(name)+") && !low.hasPrefix("\(name)-") { facts.set(low, atMost: name) }
                 if soon, !changing.contains(name) { facts.near.insert(name) }
                 if let known { take(known, for: name, &facts) }
                 if let start, !start.hasPrefix("\(name).") { facts.set(start, atMost: name) }
@@ -523,9 +586,11 @@
             let known = bounds(of: source, facts)
             let plain = Self.bare(source).kind == "declref_expr" ? key(source, facts) : nil
             let start = preceding(source, facts)?.start
-            let lows = plain.map { facts.beneath($0).union([$0]) } ?? start.map { [$0] } ?? risen(name, source, facts)
+            let lows = (plain.map { facts.beneath($0).union([$0]) } ?? start.map { [$0] } ?? risen(name, source, facts)).union(greater(source, facts))
+            let number = fraction(source, facts)
             let gone = changed(node)
             facts.forget(gone)
+            sum(name, number, &facts)
             take(known, for: name, &facts)
             if Self.bare(target).kind == "declref_expr" {
                 let kept = lows.filter { low in Swift.Int128(low) == nil && !gone.contains { low == $0 || ["\($0).", "\($0)+", "\($0)-"].contains(where: low.hasPrefix) } }

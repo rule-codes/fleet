@@ -6,6 +6,7 @@
             var absent = false
             var truth: Swift.Bool?
             var range: Interval?
+            var number: Fraction?
             var key: Swift.String?
             var domain: Interval?
             var free: Swift.Set<Swift.String>?

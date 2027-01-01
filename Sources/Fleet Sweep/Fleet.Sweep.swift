@@ -7,5 +7,7 @@
 
     extension Fleet.Sweep {
         package static let defaults = "linux-default"
+
+        package static let fetch = "fetch"
     }
 #endif

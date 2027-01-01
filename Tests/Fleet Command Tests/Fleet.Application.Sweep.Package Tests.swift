@@ -5,6 +5,7 @@
     import JSON
     import Process
     import Fleet
+    import Fleet_Composition
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
     import Sweep
@@ -238,6 +239,123 @@
                 let detail = run.results.first { $0.name == "b" }?.detail ?? ""
                 #expect(detail.contains("extra"))
                 #expect(run.results.allSatisfy { $0.platform == "linux-default" })
+            }
+
+            static func packages(_ files: [Swift.String: [Swift.String: Swift.String]], tags: [Swift.String: Swift.String] = [:], in work: Swift.String) throws {
+                var heads: [Swift.String] = []
+                for (name, contents) in files.sorted(by: { $0.key < $1.key }) {
+                    let root = "\(work)/fleet/\(name)"
+                    for (file, text) in contents {
+                        try Fleet.Application.Compose.make("\(root)/\(file.split(separator: "/").dropLast().joined(separator: "/"))")
+                        try Fleet.Application.Compose.write(text, at: "\(root)/\(file)")
+                    }
+                    let path = try File.Path(root)
+                    try Self.git(["init", "-q", "-b", "main"], at: path)
+                    try Self.git(["add", "."], at: path)
+                    try Self.git(["-c", "user.name=fixture", "-c", "user.email=fixture@example.com", "commit", "-q", "-m", "fixture"], at: path)
+                    if let tag = tags[name] { try Self.git(["tag", tag], at: path) }
+                    heads.append(#"{"name": "\#(name)", "sha": "\#(try Git.Client().head(at: path))"}"#)
+                }
+                let names = files.keys.sorted().map { "\"\($0)\"" }.joined(separator: ", ")
+                try Fleet.Application.Compose.write("[\(heads.joined(separator: ", "))]\n", at: "\(work)/heads.json")
+                try Fleet.Application.Compose.write("[]\n", at: "\(work)/graph.json")
+                try Fleet.Application.Compose.write(#"{"parts": [{"id": "fetch-01", "tested": [\#(names)], "members": [\#(names)], "files": 4}]}"#, at: "\(work)/plan.json")
+            }
+
+            static func library(
+                _ name: Swift.String,
+                taking requirement: Swift.String,
+                from dependency: (name: Swift.String, requirement: Swift.String)? = nil,
+                source: Swift.String = ""
+            ) -> [Swift.String: Swift.String] {
+                let taken = dependency.map { ".package(url: \"https://github.com/rule-codes/\($0.name)\", \($0.requirement))" } ?? ""
+                let used = dependency.map { ".product(name: \"\($0.name.uppercased())\", package: \"\($0.name)\")" } ?? ""
+                return [
+                    "Package.swift": """
+                    // swift-tools-version: 6.2
+                    import PackageDescription
+
+                    let package = Package(
+                        name: "\(name)",
+                        products: [.library(name: "\(name.uppercased())", targets: ["\(name.uppercased())"])],
+                        traits: [.trait(name: "Extra")],
+                        dependencies: [\(taken)],
+                        targets: [.target(name: "\(name.uppercased())", dependencies: [\(used)])]
+                    )
+                    """,
+                    "Sources/\(name.uppercased())/\(name).swift": source + "public enum \(name.uppercased()) {}\n",
+                    "README.md": """
+                    # \(name)
+
+                    ## Install
+
+                    - `.package(url: "https://github.com/rule-codes/\(name)", \(requirement))`
+                    - `.product(name: "\(name.uppercased())", package: "\(name)")`\(source.isEmpty ? "" : ", which needs `traits: [\"Extra\"]` on the `.package` line")
+                    """,
+                ]
+            }
+
+            @Test(.hang)
+            func `fetch takes each package by the line of its README: a right line and a trait's product pass, main and an absent version do not`() async throws {
+                let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-package-tests", key: "", suffix: "")
+                let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-package-fetch-"))"
+                defer { Fleet.Application.Sweep.remove(work) }
+                let right = ".upToNextMinor(from: \"0.1.0\")"
+                var unread = Self.library("b", taking: right)
+                unread["README.md"] = "# b\n\n## Install\n\n- `.package(url: \"https://github.com/rule-codes/b.git\", branch: \"main\")`\n- `.product(name: \"B\", package: \"b\")`\n"
+                var bare = Self.library("e", taking: right)
+                bare["README.md"] = "# e\n"
+                try Self.packages(
+                    [
+                        "a": Self.library("a", taking: right), "b": unread, "c": Self.library("c", taking: "exact: \"0.5.0\""),
+                        "d": Self.library("d", taking: right, source: "#if !Extra\n#error(\"taken without its trait\")\n#endif\n"), "e": bare,
+                    ],
+                    in: work
+                )
+                var run = try Run(.init(platform: "fetch", part: "fetch-01", work: work, deadline: 1800))
+                try await run.go()
+                let results = Swift.Dictionary(uniqueKeysWithValues: run.results.map { ($0.name, $0) })
+                #expect(results.mapValues(\.state) == ["a": .green, "b": .red, "c": .red, "d": .green, "e": .red], "\(results.mapValues(\.detail))")
+                #expect(results["a"]?.untested?.contains("takes it by its version") == true)
+                #expect(results["b"]?.detail.contains("the README's line names no version: .package(url: \"https://github.com/rule-codes/b.git\", branch: \"main\")") == true)
+                #expect(results["c"]?.detail.contains("0.5.0") == true)
+                #expect(results["e"]?.detail.contains("the README has no line a user can copy to take the package") == true)
+                #expect(try Fleet.Composition.text(at: File.Path("\(work)/first/d.project/Sources/First/main.swift")) == "import D\n\nprint(\"built\")\n")
+            }
+
+            @Test(.hang)
+            func `packages that do not resolve in one project give no green, though each of them builds alone`() async throws {
+                let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-package-tests", key: "", suffix: "")
+                let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-package-apart-"))"
+                defer { Fleet.Application.Sweep.remove(work) }
+                let right = ".upToNextMinor(from: \"0.1.0\")"
+                try Self.packages(
+                    [
+                        "a": Self.library("a", taking: right, from: ("c", "exact: \"0.1.0\"")), "b": Self.library("b", taking: right, from: ("c", "exact: \"0.0.9\"")),
+                        "c": Self.library("c", taking: right),
+                    ],
+                    tags: ["c": "0.0.9"],
+                    in: work
+                )
+                var run = try Run(.init(platform: "fetch", part: "fetch-01", work: work, deadline: 1800))
+                try await run.go()
+                #expect(run.results.map(\.state) == [.notrun, .notrun, .notrun])
+                #expect(run.results.allSatisfy { $0.detail.hasPrefix("the packages of its group do not resolve in one project: ") }, "\(run.results.map(\.detail))")
+            }
+
+            @Test(.hang)
+            func `the sweep's package that must fail for fetch asks for a version that does not exist, and the whole one passes`() async throws {
+                let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-package-tests", key: "", suffix: "")
+                let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-package-must-"))"
+                defer { Fleet.Application.Sweep.remove(work) }
+                for (broken, state) in [(true, Sweep::Sweep.State.red), (false, .green)] {
+                    var fixture = Fleet.Application.Sweep.Fixture(check: "fetch", into: work, passing: !broken)
+                    try await fixture.run()
+                    var run = try Run(.init(platform: "fetch", part: "fixture", work: work, deadline: 1800))
+                    try await run.go()
+                    #expect(run.results.map(\.state) == [state], "\(run.results.map(\.detail))")
+                    #expect(try Fleet.Application.Sweep.Judge(check: "fetch", work: work).fixture().failed == broken)
+                }
             }
 
             @Test

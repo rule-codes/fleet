@@ -11,6 +11,7 @@
             case reports
             case lint
             case hidden
+            case fetch
 
             package init(check: Swift.String) {
                 switch check {
@@ -18,6 +19,7 @@
                 case "reports", "interface", "readme", "coverage", "conformances", "laws", "standard": self = .reports
                 case "lint": self = .lint
                 case "hidden", "hops": self = .hidden
+                case Fleet.Sweep.fetch: self = .fetch
                 case "embedded", "ios", "tvos", "watchos", "visionos": self = .build
                 default: self = .tests
                 }
@@ -33,6 +35,8 @@
         package static let reason = "the package that must fail"
 
         package static let readme = "README-161"
+
+        package static let absent = "999.0.0"
 
         package static let notice = "README-NOTICE"
 
@@ -66,6 +70,9 @@
             case .reports:
                 files.append((path: "README.md", text: broken ? "# \(Self.name)\n" : "# \(Self.name)\n\n## Notice\n\nA notice.\n"))
 
+            case .fetch:
+                files.append((path: "README.md", text: Self.taking(broken ? "exact: \"\(Self.absent)\"" : "from: \"0.1.0\"")))
+
             case .tests, .build, .lint, .hidden:
                 break
             }
@@ -76,8 +83,20 @@
             switch self {
             case .reports: [(path: "README.md", text: "# \(Self.name)\n\n## Notice\n\nA notice.\n")]
             case .lint: [(path: "README.md", text: "# \(Self.name)\n")]
-            case .tests, .build, .allocations, .hidden: []
+            case .tests, .build, .allocations, .hidden, .fetch: []
             }
+        }
+
+        static func taking(_ requirement: Swift.String) -> Swift.String {
+            """
+            # \(name)
+
+            ## Install
+
+            - `.package(url: "https://github.com/\(Fleet.organization)/\(name)", \(requirement))`
+            - `.product(name: "Must Fail", package: "\(name)")`
+
+            """
         }
 
         package func unbuildable(broken: Swift.Bool) -> [(path: Swift.String, text: Swift.String)] {
@@ -195,6 +214,9 @@
 
             case .build:
                 broken ? "#error(\"\(Self.reason)\")\n" : "public enum MustFail {}\n"
+
+            case .fetch:
+                "public enum MustFail {}\n"
 
             case .allocations:
                 broken
@@ -353,6 +375,9 @@
             default:
                 guard state == "red" else { return refused("it is not red") }
                 switch check {
+                case Fleet.Sweep.fetch:
+                    guard detail.contains(Self.absent) else { return refused("it is red, and not for the version \(Self.absent) that it asks for") }
+
                 case "allocations":
                     guard (Swift.Int(result["over"]) ?? 0) > 0 else { return refused("it is red with no call over its limit") }
 

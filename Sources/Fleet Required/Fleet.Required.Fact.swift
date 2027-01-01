@@ -28,6 +28,12 @@
             package let keeping: Fleet.Required.Keeping?
             @Default(nil)
             package let payload: Swift.String?
+            @Default(false)
+            package let isFixed: Swift.Bool
+            @Default(nil)
+            package let alias: Swift.String?
+            @Default(false)
+            package let isEveryValue: Swift.Bool
         }
     }
 #endif

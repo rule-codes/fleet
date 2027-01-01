@@ -525,7 +525,7 @@
             return File.Directory(try Fleet.Application.Rename.resolved(name))
         }
 
-        static func path(_ text: Swift.String) throws(Fleet::Fleet.Error) -> File.Path {
+        package static func path(_ text: Swift.String) throws(Fleet::Fleet.Error) -> File.Path {
             try Fleet::Fleet.Error.naming("\(text) is not a path") { () throws(File.Path.Error) in try File.Path(text) }
         }
 
@@ -1048,12 +1048,12 @@
             }
         }
 
-        static func make(_ text: Swift.String) throws(Fleet::Fleet.Error) {
+        package static func make(_ text: Swift.String) throws(Fleet::Fleet.Error) {
             let directory = File.Directory(try path(text))
             try Fleet::Fleet.Error.naming("cannot create \(text)") { () throws(File.System.Create.Directory.Error) in try directory.create.recursive() }
         }
 
-        static func write(_ text: Swift.String, at file: Swift.String) throws(Fleet::Fleet.Error) {
+        package static func write(_ text: Swift.String, at file: Swift.String) throws(Fleet::Fleet.Error) {
             let target = File(try path(file))
             try Fleet::Fleet.Error.naming("cannot write \(file)") { () throws(File.System.Write.Atomic.Error) in try target.write.atomic(text) }
         }

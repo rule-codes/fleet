@@ -72,7 +72,10 @@
             handed: [Swift.String]? = nil,
             restatement: Fleet.Required.Restatement? = nil,
             keeping: Fleet.Required.Keeping? = nil,
-            payload: Swift.String? = nil
+            payload: Swift.String? = nil,
+            isFixed: Swift.Bool = false,
+            alias: Swift.String? = nil,
+            isEveryValue: Swift.Bool = false
         ) {
             facts.append(
                 .init(
@@ -88,7 +91,10 @@
                     handed: handed,
                     restatement: restatement,
                     keeping: keeping,
-                    payload: payload
+                    payload: payload,
+                    isFixed: isFixed,
+                    alias: alias,
+                    isEveryValue: isEveryValue
                 )
             )
         }
@@ -192,7 +198,12 @@
                     handed: value.flatMap(Self.handed),
                     restatement: (isStatic || isGlobal) && !accessors.settable ? value.flatMap { Self.restatement($0, of: Self.plain(pattern.identifier)) } : nil,
                     keeping: isStatic && binding.accessorBlock == nil && value.map(Self.isList) == true ? .list : nil,
-                    payload: getter.flatMap(Self.payload)
+                    payload: getter.flatMap(Self.payload),
+                    isFixed: binding.accessorBlock == nil ? node.bindingSpecifier.text == "let" : !accessors.settable,
+                    alias: (isStatic || isGlobal) && !accessors.settable
+                        ? value.flatMap { Self.alias($0, typed: binding.typeAnnotation?.type, in: Self.enclosing(Syntax(node))) } : nil,
+                    isEveryValue: (isStatic || isGlobal) && !accessors.settable && Self.plain(pattern.identifier) == "allCases"
+                        && value.map(Self.isBothTruths) == true
                 )
             }
             return .skipChildren
@@ -680,6 +691,40 @@
                 isType(base), let path = path(base), path != ["Self"]
             else { return nil }
             return path
+        }
+
+        static func isBothTruths(_ expression: ExprSyntax) -> Swift.Bool {
+            guard let array = expression.as(ArrayExprSyntax.self), array.elements.count == 2 else { return false }
+            return Swift.Set(array.elements.compactMap { $0.expression.as(BooleanLiteralExprSyntax.self)?.literal.text }).count == 2
+        }
+
+        static func alias(_ expression: ExprSyntax, typed type: TypeSyntax?, in own: [Swift.String]) -> Swift.String? {
+            var named = expression
+            var declared = type
+            if let array = expression.as(ArrayExprSyntax.self) {
+                guard array.elements.count == 1, let only = array.elements.first else { return nil }
+                if let type {
+                    guard let held = element(type) else { return nil }
+                    declared = held
+                }
+                named = only.expression
+            }
+            if let node = named.as(DeclReferenceExprSyntax.self) { return node.argumentNames == nil ? plain(node.baseName) : nil }
+            guard let member = named.as(MemberAccessExprSyntax.self), member.declName.argumentNames == nil else { return nil }
+            if let base = member.base {
+                guard let path = path(base), isOwn(path, in: own) else { return nil }
+            } else {
+                guard let path = declared.flatMap(components), isOwn(path, in: own) else { return nil }
+            }
+            return plain(member.declName.baseName)
+        }
+
+        static func element(_ type: TypeSyntax) -> TypeSyntax? {
+            if let node = type.as(ArrayTypeSyntax.self) { return node.element }
+            guard let node = type.as(IdentifierTypeSyntax.self), ["Array", "Set"].contains(node.name.text),
+                let arguments = node.genericArgumentClause?.arguments, arguments.count == 1
+            else { return nil }
+            return arguments.first?.argument.as(TypeSyntax.self)
         }
 
         static func isList(_ expression: ExprSyntax) -> Swift.Bool {

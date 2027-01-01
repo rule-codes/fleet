@@ -59,8 +59,10 @@
                     that \(variable) holds, with the repository, the manifest's direct dependencies, the targets and the \
                     kinds, and what the manifest says: the kind of leaf, whether the package has a store, and for each \
                     target its own packages, its reach and the target it tests (printed under the work, and sent when \
-                    the address reads them). It prints each part under its id with the facts that made it fit, then the parts that were \
-                    not sent and why, and the parts that could not be judged because the public census states no class \
+                    the address reads them). It prints, each under its id with the facts that made it fit, the guides and the parts at home for the work, \
+                    and each part by word whose word the stated or changed files hold, each with the judgements of another text \
+                    that it names. Every other part in scope is named in one line with its words; --part <id> prints one. With \
+                    --target and --kind and no path, no file is read. Then come the parts that were not sent and why, and the parts that could not be judged because the public census states no class \
                     for the repository. It ends with the rules whose check is wanted and does not exist \
                     yet, each with its statement, its fix and the issue that asks for the check. The second group is the rules a tool checks, the lint rules for those kinds of file, one line \
                     each, as `rule codes lint` judges this package. When both are over \(bound) characters together, \
@@ -88,8 +90,8 @@
                 Command::Command.Option(
                     \.part,
                     name: .long(.literal("part")),
-                    placeholder: "texts|rules",
-                    help: .init(abstract: "Print only the rules no tool checks (texts), or only the rules a tool checks (rules), whatever the size.")
+                    placeholder: "texts|rules|id",
+                    help: .init(abstract: "Print only the rules no tool checks (texts), or only the rules a tool checks (rules), or one part of the texts by its id, whatever the size.")
                 )
                 Command::Command.Positional<Self, Swift.String>.Many(
                     \.paths,
@@ -117,22 +119,32 @@
             listing list: List = Fleet.Application.Lint.Setting.rules,
             stated definitions: [Lint.Definition] = Fleet::Fleet.Catalog.stated
         ) async throws(Fleet::Fleet.Error) -> (text: Swift.String, code: Swift.Int32) {
-            let part = try Part.stated(part)
+            let part = Part.stated(part)
             let place = try Place(at: directory, paths: paths)
             let graph = Self.graph(of: place)
             let work = try Work(targets: targets, kinds: kinds, place: place, among: graph?.targets.map(\.name) ?? [])
             let checkout = Self.checkout(of: place, work: work)
             var texts: Swift.Result<Swift.String, Fleet::Fleet.Error>?
+            var asked: Swift.String?
+            if case .one(let id) = part { asked = id }
             if part != .rules {
                 do throws(Fleet::Fleet.Error) {
                     let text = try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in try Self.asked(address, checkout: checkout) }
-                    texts = .success(try Self.markdown(text, repository: checkout.repository))
+                    texts = .success(
+                        try Self.markdown(
+                            text,
+                            repository: checkout.repository,
+                            reading: Self.written(work.paths, in: place),
+                            asked: asked,
+                            command: command(part: "<id>")
+                        )
+                    )
                 } catch {
                     texts = .failure(error)
                 }
             }
             var rules: Swift.Result<Listing, Fleet::Fleet.Error>?
-            if part != .texts {
+            if part == nil || part == .rules {
                 do throws(Fleet::Fleet.Error) {
                     rules = .success(try await Self.rules(for: work.kinds, in: place, listing: list))
                 } catch {
@@ -142,7 +154,7 @@
             return Self.composed(
                 head: ([Self.line(of: place), work.line] + Self.stated(by: checkout)).map { $0 + "\n" }.joined(),
                 texts: texts,
-                waiting: part == .rules ? [] : Fleet::Fleet.Catalog.waiting(definitions, for: work.kinds),
+                waiting: part == nil || part == .texts ? Fleet::Fleet.Catalog.waiting(definitions, for: work.kinds) : [],
                 rules: rules,
                 bound: part == nil ? Self.bound : .max,
                 again: again
@@ -182,10 +194,34 @@
             return lines
         }
 
-        var again: Swift.String {
+        var again: Swift.String { command(part: "rules") }
+
+        func command(part: Swift.String) -> Swift.String {
             let quoted = Fleet.Application.Conformances.quoted
             let words = targets.map { "--target \(quoted($0))" } + kinds.map { "--kind \(quoted($0))" } + paths.map(quoted)
-            return (["rule codes context --part rules"] + words).joined(separator: " ")
+            return (["rule codes context --part \(part)"] + words).joined(separator: " ")
+        }
+
+        static func written(_ paths: [Swift.String], in place: Place, git: Git.Client = .init()) -> [Swift.String] {
+            paths.flatMap { path -> [Swift.String] in
+                guard path == "-" || path.hasSuffix("/-") else { return [path] }
+                return files(under: Swift.String(path.dropLast()), in: place, git: git)
+            }
+            .compactMap { Lint.Rule.Scope.File.text(at: "\(place.root)/\($0)") }
+        }
+
+        private static func files(under folder: Swift.String, in place: Place, git: Git.Client) -> [Swift.String] {
+            do throws(Git.Client.Error) {
+                let untracked = try git.status(at: place.root).filter { $0.index == .untracked }
+                    .map { Swift.String(decoding: $0.path, as: Swift.UTF8.self) }
+                let prefix = place.folder.map { $0.isEmpty ? "" : $0 + "/" } ?? ""
+                let listed = (try git.paths(at: place.top) + untracked).compactMap { path in
+                    path.hasPrefix(prefix) ? Swift.String(path.dropFirst(prefix.count)) : nil
+                }
+                return listed.filter { $0.hasPrefix(folder) && $0.hasSuffix(".swift") }
+            } catch {
+                return []
+            }
         }
 
         static func line(of place: Place) -> Swift.String {
@@ -308,7 +344,13 @@
             return output
         }
 
-        package static func markdown(_ text: Swift.String, repository: Fleet::Fleet.Repository.Slug) throws(Fleet::Fleet.Error) -> Swift.String {
+        package static func markdown(
+            _ text: Swift.String,
+            repository: Fleet::Fleet.Repository.Slug,
+            reading texts: [Swift.String] = [],
+            asked: Swift.String? = nil,
+            command: Swift.String = "rule codes context --part <id>"
+        ) throws(Fleet::Fleet.Error) -> Swift.String {
             let answer = try Fleet::Fleet.Checkout.Answer(text)
             var facts: [Swift.String] = []
             for part in answer.parts {
@@ -318,7 +360,18 @@
                 "Guidance of release \(answer.release ?? "unnamed") for \(repository).",
                 facts.isEmpty ? "Facts that fit: none." : "Facts that fit: \(facts.joined(separator: ", ")).",
             ]
-            for part in answer.parts {
+            let shown: [Fleet::Fleet.Checkout.Answer.Part]
+            if let asked {
+                shown = answer.parts.filter { $0.id == asked }
+                guard !shown.isEmpty else {
+                    let ids = answer.parts.map(\.id).joined(separator: ", ")
+                    throw .configuration("--part \(asked) is no part of the context; it is texts, rules or one of \(ids)")
+                }
+            } else {
+                shown = Fleet::Fleet.Checkout.Answer.Part.brought(answer.parts, by: texts)
+            }
+            let named = Fleet::Fleet.Checkout.Answer.Part.additions(to: shown, from: answer.named)
+            for (part, additions) in zip(shown, named) {
                 lines += [
                     "",
                     "## \(part.id)",
@@ -327,8 +380,28 @@
                         ? "Fits: always."
                         : "Fits because: \(part.facts.joined(separator: ", ")).",
                     "",
-                    part.text.hasSuffix("\n") ? Swift.String(part.text.dropLast()) : part.text,
+                    Self.trimmed(part.text),
                 ]
+                if !additions.isEmpty {
+                    lines += ["", "Named above:", ""] + additions.map { "- " + Self.trimmed($0.text) }
+                }
+            }
+            guard asked == nil else { return lines.joined(separator: "\n") + "\n" }
+            let printed = Swift.Set(shown.map(\.id))
+            let rest = answer.parts.filter { !printed.contains($0.id) }
+            if !rest.isEmpty {
+                lines += [
+                    "",
+                    "## Not printed",
+                    "",
+                    "In scope and not at home; a write whose text holds one of a part's words brings it. This prints one:",
+                    "",
+                    "    \(command)",
+                    "",
+                ]
+                lines += rest.map { part in
+                    part.words.isEmpty ? "- \(part.id)" : "- \(part.id): \(part.words.map { "`\($0)`" }.joined(separator: ", "))"
+                }
             }
             lines += ["", "## Not sent", ""]
             lines.append(
@@ -347,6 +420,12 @@
                 ]
             }
             return lines.joined(separator: "\n") + "\n"
+        }
+
+        private static func trimmed(_ text: Swift.String) -> Swift.String {
+            var rest = text[...]
+            while rest.last?.isNewline == true { rest = rest.dropLast() }
+            return Swift.String(rest)
         }
 
         private static func unjudged(_ part: Fleet::Fleet.Checkout.Answer.Unjudged) -> Swift.String {

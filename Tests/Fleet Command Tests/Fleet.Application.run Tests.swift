@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import Fleet_Command_Test_Support
     import Fleet
     import Fleet_Policy
     import Fleet_Sweep

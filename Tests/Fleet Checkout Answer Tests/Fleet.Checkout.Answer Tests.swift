@@ -40,6 +40,25 @@
             #expect(answer.unjudged == [.init(id: "F1"), .init(id: "F2", classes: ["fork"]), .init(id: "F3")])
         }
 
+        @Test func `the parts at home are brought, a part by word with its word and its guide, and an owed one`() {
+            let parts: [Fleet.Checkout.Answer.Part] = [
+                .init(.init(id: "guide", text: "Guide.", facts: []), isHome: false),
+                .init(.init(id: "home", text: "[H1]: At home.\n", facts: []), names: ["H1", "N1", "N2"]),
+                .init(.init(id: "word", text: "By word.", facts: []), guide: "guide", isHome: false, words: [".filter"], names: ["N1"]),
+            ]
+            #expect(Fleet.Checkout.Answer.Part.brought(parts, by: ["let a = b"]).map(\.id) == ["home"])
+            #expect(Fleet.Checkout.Answer.Part.brought(parts, by: ["b.filter { $0 }"]).map(\.id) == ["guide", "home", "word"])
+            #expect(Fleet.Checkout.Answer.Part.brought(parts, by: []) { $0.id == "word" }.map(\.id) == ["guide", "home", "word"])
+            #expect(parts[1].judgements == ["H1"])
+            let named: [Guidance.Fitting] = [
+                .init(id: "H1", text: "at home", facts: []),
+                .init(id: "N1", text: "one", facts: []),
+            ]
+            #expect(Fleet.Checkout.Answer.Part.additions(to: parts, from: named).map { $0.map(\.id) } == [[], ["N1"], []])
+            let shown = Fleet.Checkout.Answer.Part.additions(to: parts, from: named) { $0 == "N1" }
+            #expect(shown == [[], [], []])
+        }
+
         @Test func `an answer without the later fields has none of them`() throws {
             let answer = try Fleet.Checkout.Answer(#"{"parts":[],"past":0}"#)
             #expect(answer.release == nil)

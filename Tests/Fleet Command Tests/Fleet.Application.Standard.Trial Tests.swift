@@ -1,4 +1,5 @@
 #if Command && os(Linux)
+    import Fleet_Command_Test_Support
     import JSON
     import Fleet
     import Standard_Library_Extensions_Test_Support

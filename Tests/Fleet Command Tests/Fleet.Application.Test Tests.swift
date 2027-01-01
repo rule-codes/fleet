@@ -1,4 +1,5 @@
 #if Command
+    import Fleet_Command_Test_Support
     import Command
     import Kernel
     import Process

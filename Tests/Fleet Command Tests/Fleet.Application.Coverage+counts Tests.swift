@@ -1,4 +1,5 @@
 #if Command && (os(Linux) || os(macOS))
+    import Fleet_Command_Test_Support
     import Test
     import Test_Coverage
     import Fleet

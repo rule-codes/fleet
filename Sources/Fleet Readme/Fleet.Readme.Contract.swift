@@ -1,6 +1,7 @@
 #if Command
     import Product_Macro
     package import Fleet
+    internal import Standard_Library_Extensions
     import SwiftParser
     import SwiftSyntax
 
@@ -13,21 +14,11 @@
     }
 
     extension Fleet.Readme {
-        private static func suffixes(of symbol: Swift.String) -> [Swift.String] {
-            var suffixes: [Swift.String] = []
-            var rest = symbol[...]
-            while let dot = rest.firstIndex(of: ".") {
-                rest = rest[dot...].dropFirst()
-                suffixes.append(Swift.String(rest))
-            }
-            return suffixes
-        }
-
         package static func contracts(in sources: [Swift.String]) -> [Contract] {
             let visitor = Contract.Visitor()
             for text in sources { visitor.walk(Parser.parse(source: text)) }
             let bySuffix = Swift.Dictionary(
-                grouping: visitor.routes.keys.flatMap { key in Self.suffixes(of: key).map { (suffix: $0, key: key) } },
+                grouping: visitor.routes.keys.flatMap { key in key.suffixes(after: ".").map { (suffix: Swift.String($0), key: key) } },
                 by: \.suffix
             ).mapValues { $0.map(\.key) }
             return visitor.declared.map { declared in
@@ -37,7 +28,7 @@
                         let symbol = declared.name + "." + requirement.symbol
                         let route =
                             visitor.routes[symbol]
-                            ?? ((bySuffix[symbol] ?? []) + Self.suffixes(of: symbol).filter { visitor.routes[$0] != nil })
+                            ?? ((bySuffix[symbol] ?? []) + symbol.suffixes(after: ".").map(Swift.String.init).filter { visitor.routes[$0] != nil })
                             .min().flatMap { visitor.routes[$0] }
                         return Contract.Operation(
                             name: requirement.name,

@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import Fleet_Command_Test_Support
     import Environment
     import Fleet
     import IETF_RFC_3986

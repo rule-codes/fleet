@@ -1,5 +1,6 @@
 #if Command
     #if os(Linux)
+        import Fleet_Command_Test_Support
         import Test
         import Test_Apple_Stream
         import DWARF

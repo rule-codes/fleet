@@ -40,11 +40,16 @@
             }
         }
 
-        func accepted(of source: Source) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Fork.Accepted {
-            guard let repository = try await Fleet.Application.origin(of: source.folder).flatMap(Fleet::Fleet.Repository.Slug.init(remote:)) else {
+        func accepted(of source: Source) async -> Fleet::Fleet.Fork.Accepted {
+            do throws(Fleet::Fleet.Error) {
+                guard let repository = try await Fleet.Application.origin(of: source.folder).flatMap(Fleet::Fleet.Repository.Slug.init(remote:)) else {
+                    return Fleet.Application.Fork.accepted(of: source.folder)
+                }
+                return try await Fleet.Application.Fork.accepted(of: repository, at: source.folder, inventory: inventory)
+            } catch {
+                Console.Output.error("rule codes allocations: the differences are read from the README: \(error)\n")
                 return Fleet.Application.Fork.accepted(of: source.folder)
             }
-            return try await Fleet.Application.Fork.accepted(of: repository, at: source.folder, inventory: inventory)
         }
 
         private static func unavailable(_ reason: Swift.String, commit: Swift.String?) -> Fleet::Fleet.Counted.Baseline {

@@ -5,6 +5,7 @@
     import Fleet_Sweep
     import Git
     import JSON
+    import Sweep
     import Testing
 
     @testable import Fleet_Command
@@ -146,7 +147,7 @@
                 try Fleet.Application.Compose.write(copied, at: "\(root)/against/pasted/p.swift")
                 let list = try Fleet.Application.Release.list(at: "\(root)/list.json")
                 let entries =
-                    list.entries + [try Fleet::Fleet.Sweep.List.Entry(json: .object([("name", .string("other/outer")), ("sha", .string(sha)), ("role", .string("package"))]))]
+                    list.entries + [try Sweep::Sweep.List.Entry(json: .object([("name", .string("other/outer")), ("sha", .string(sha)), ("role", .string("package"))]))]
                 let derived = try await Fleet.Application.Release.Derived(list, in: root, site: "\(root)/site")
                 try await Evidence.write(for: derived.steps, of: try .init(entries), in: root, site: "\(root)/site", against: "\(root)/against")
                 let written = try JSON.parse(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(root)/evidence/low/0.1.0/copies.json")))

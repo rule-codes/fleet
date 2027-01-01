@@ -8,6 +8,7 @@
     import Fleet_Composition
     import Fleet_Counted
     import Fleet_Sweep
+    import Sweep
     import Version
 
     extension Fleet.Application.Tag {
@@ -22,11 +23,11 @@
             _ snapshot: [Pin],
             of members: [Fleet::Fleet.Composition.Member],
             in root: Swift.String
-        ) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Sweep.List {
-            var entries: [Fleet::Fleet.Sweep.List.Entry] = []
+        ) async throws(Fleet::Fleet.Error) -> Sweep::Sweep.List {
+            var entries: [Sweep::Sweep.List.Entry] = []
             for pin in snapshot { entries.append(try pin.entry) }
             entries += try await packages(of: members, in: "\(root)/resolution")
-            let list = try Fleet::Fleet.Sweep.List(entries)
+            let list = try Sweep::Sweep.List(listing: entries)
             try Fleet.Application.Compose.write(list.text, at: "\(root)/snapshot.json")
             print("the snapshot's digest is \(list.digest.hex), with \(list.versions.count) packages from outside")
             return list
@@ -36,7 +37,7 @@
             of members: [Fleet::Fleet.Composition.Member],
             in folder: Swift.String,
             cache: Swift.String? = nil
-        ) async throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Sweep.List.Entry] {
+        ) async throws(Fleet::Fleet.Error) -> [Sweep::Sweep.List.Entry] {
             switch try await resolution(of: members, in: folder, cache: cache) {
             case .success(let packages): return packages
             case .failure(let refusal): throw .process("the packages do not resolve together: \(refusal.text)")
@@ -47,7 +48,7 @@
             of members: [Fleet::Fleet.Composition.Member],
             in folder: Swift.String,
             cache: Swift.String? = nil
-        ) async throws(Fleet::Fleet.Error) -> Swift.Result<[Fleet::Fleet.Sweep.List.Entry], Refusal> {
+        ) async throws(Fleet::Fleet.Error) -> Swift.Result<[Sweep::Sweep.List.Entry], Refusal> {
             Fleet.Application.Sweep.remove(folder)
             try Fleet.Application.Compose.make(folder)
             let directory = File.Directory(try Fleet.Application.Compose.path(folder))
@@ -61,7 +62,7 @@
             return File(file).stat.isFile ? .success(try packages(in: try Fleet::Fleet.Composition.text(at: file))) : .success([])
         }
 
-        static func packages(in resolved: Swift.String) throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Sweep.List.Entry] {
+        static func packages(in resolved: Swift.String) throws(Fleet::Fleet.Error) -> [Sweep::Sweep.List.Entry] {
             let pins = try Fleet::Fleet.Compare.Pins(json: resolved)
             let organizations = Swift.Set(Fleet.organizations.map { $0.lowercased() })
             return try pins.pins.sorted { "\($0.key)" < "\($1.key)" }.map { slug, pin throws(Fleet::Fleet.Error) in
@@ -73,7 +74,7 @@
                         throw .configuration("\(slug) resolved to no version, so no list can hold it: it is held by a branch, which moves")
                     }
                 }
-                return .init(name: "\(slug)", sha: pin.revision, role: .package, version: pin.version)
+                return .init(name: "\(slug)", commit: pin.revision, role: .package, version: pin.version)
             }
         }
     }

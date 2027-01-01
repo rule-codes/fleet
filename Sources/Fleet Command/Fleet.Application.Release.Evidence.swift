@@ -4,6 +4,7 @@
     import Fleet_Composition
     import Fleet_Sweep
     import Git
+    import Sweep
     import Version
 
     extension Fleet.Application.Release {
@@ -13,7 +14,7 @@
     extension Fleet.Application.Release.Evidence {
         static func write(
             for steps: [Fleet.Application.Release.Step],
-            of list: Fleet::Fleet.Sweep.List,
+            of list: Sweep::Sweep.List,
             in root: Swift.String,
             site: Swift.String,
             against: Swift.String
@@ -33,14 +34,14 @@
                 released.append(part)
             }
             for entry in list.entries where entry.role != .row {
-                let into = "\(root)/taken/\(entry.repository.owner)"
-                try await Fleet.Application.Sweep.fetch(entry.repository.name, at: .init(sha: entry.sha.description, owner: entry.repository.owner), into: into, site: site)
+                let into = "\(root)/taken/\(entry.slug.owner)"
+                try await Fleet.Application.Sweep.fetch(entry.slug.name, at: .init(sha: entry.commit.description, owner: entry.slug.owner), into: into, site: site)
                 let part = try Part(
-                    owner: entry.repository.owner,
-                    name: entry.repository.name,
+                    owner: entry.slug.owner,
+                    name: entry.slug.name,
                     version: entry.version?.description ?? "",
-                    sha: entry.sha.description,
-                    checkout: "\(into)/\(entry.repository.name)",
+                    sha: entry.commit.description,
+                    checkout: "\(into)/\(entry.slug.name)",
                     isReleased: entry.role != .package
                 )
                 parts[part.key] = part

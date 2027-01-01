@@ -11,7 +11,7 @@
             let listing: Fleet.Application.Sweep.Listing
             let id: Swift.String
             let measuring: Fleet.Application.Sweep.Measuring
-            let kept: [Swift.String: Fleet::Fleet.Sweep.List.Kept]
+            let kept: [Swift.String: Sweep::Sweep.List.Kept]
         }
     }
 
@@ -36,7 +36,7 @@
             measuring: Fleet.Application.Sweep.Measuring,
             kinds: [Swift.String]
         ) throws(Fleet::Fleet.Error) {
-            var kept: [Swift.String: Fleet::Fleet.Sweep.List.Kept] = [:]
+            var kept: [Swift.String: Sweep::Sweep.List.Kept] = [:]
             for kind in kinds { kept[kind] = try listing.kept(kind) }
             self.init(listing: listing, id: id, measuring: measuring, kept: kept)
         }
@@ -52,7 +52,7 @@
             }
         }
 
-        func line(_ kind: Swift.String, of name: Swift.String, owner: Swift.String, check: Swift.String) -> Fleet::Fleet.Sweep.List.Kept.Line? {
+        func line(_ kind: Swift.String, of name: Swift.String, owner: Swift.String, check: Swift.String) -> Sweep::Sweep.List.Kept.Line? {
             key(of: name, check: check).flatMap { kept[kind]?.line($0, of: .init(owner: owner, name: name)) }
         }
 
@@ -60,7 +60,7 @@
             of name: Swift.String,
             owner: Swift.String,
             checks: [(kind: Swift.String, check: Swift.String)]
-        ) throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Sweep.List.Kept.Line]? {
+        ) throws(Fleet::Fleet.Error) -> [Sweep::Sweep.List.Kept.Line]? {
             let lines = checks.compactMap { line($0.kind, of: name, owner: owner, check: $0.check) }
             guard lines.count == checks.count else { return nil }
             for (each, line) in zip(checks, lines) { try write(line, as: each.kind) }
@@ -81,7 +81,7 @@
             try write(.init(key: key, repository: .init(owner: owner, name: name), line: line), as: kind)
         }
 
-        func write(_ line: Fleet::Fleet.Sweep.List.Kept.Line, as kind: Swift.String) throws(Fleet::Fleet.Error) {
+        func write(_ line: Sweep::Sweep.List.Kept.Line, as kind: Swift.String) throws(Fleet::Fleet.Error) {
             let file = "\(listing.work)/\(Self.prefix)\(kind)\(Self.separator)\(id).jsonl"
             let path = try Fleet.Application.Compose.path(file)
             let earlier = File.System.Stat.exists(at: path) ? try Fleet::Fleet.Composition.text(at: path) : ""
@@ -108,7 +108,7 @@
             else { return }
             var line = result
             line.origin = nil
-            let kept = Fleet::Fleet.Sweep.List.Kept.Line(
+            let kept = Sweep::Sweep.List.Kept.Line(
                 key: key,
                 repository: .init(owner: result.owner, name: result.name),
                 origin: result.origin ?? .init(run: "", at: ""),

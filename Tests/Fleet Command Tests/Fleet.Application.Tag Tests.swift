@@ -412,9 +412,9 @@
 
             @Test
             func `a pin is an entry of the list in its role, and one that is no commit is refused`() throws {
-                for (role, listed) in [(Fleet.Application.Tag.Pin.Role.row, Fleet.Sweep.List.Role.row), (.released, .released), (.outside, .outside)] {
+                for (role, listed) in [(Fleet.Application.Tag.Pin.Role.row, Sweep::Sweep.List.Role.row), (.released, .released), (.outside, .outside)] {
                     let entry = try Fleet.Application.Tag.Pin(name: "pair", sha: Self.pair, role: role, version: Self.first).entry
-                    #expect(entry.role == listed && entry.name == "pair" && "\(entry.sha)" == Self.pair && entry.version == Self.first)
+                    #expect(entry.role == listed && entry.name == "pair" && "\(entry.commit)" == Self.pair && entry.version == Self.first)
                 }
                 #expect { try Fleet.Application.Tag.Pin(name: "pair", sha: "main").entry } throws: { "\($0)".contains("main is not the commit of pair") }
             }
@@ -425,7 +425,7 @@
 
             @Test
             func `the packages from outside are listed by name, and one that no version holds is refused`() throws {
-                func packages(_ pins: Swift.String...) throws -> [Fleet.Sweep.List.Entry] {
+                func packages(_ pins: Swift.String...) throws -> [Sweep::Sweep.List.Entry] {
                     try Fleet.Application.Tag.packages(in: #"{"pins": [\#(pins.joined(separator: ", "))], "version": 3}"#)
                 }
                 let entries = try packages(Self.resolved("https://github.com/b/b", #", "version": "0.1.0""#), Self.resolved("https://github.com/a/a", ""))

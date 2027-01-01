@@ -73,7 +73,7 @@
                 if let lists {
                     try Fleet.Application.Compose.make("\(sweeps)/lists")
                     for list in [lists.before, lists.after] {
-                        try Fleet.Application.Compose.write(list.text, at: "\(sweeps)/\(Fleet::Fleet.Sweep.List.file(list.digest))")
+                        try Fleet.Application.Compose.write(list.text, at: "\(sweeps)/\(Sweep::Sweep.List.file(list.digest))")
                     }
                     print("dependents: \(lists.before.rows.joined(separator: ", "))")
                     lines = ["before=\(lists.before.digest.hex)", "after=\(lists.after.digest.hex)", "dependents=\(lists.before.rows.count)"]
@@ -133,7 +133,7 @@
         func lists(
             site: Swift.String = "https://github.com",
             asking: @escaping @Sendable (Swift.String) async -> Fleet.Application.Sweep.Fetch.Answer = Fleet.Application.Sweep.Fetch.answer
-        ) async throws(Fleet::Fleet.Error) -> (before: Fleet::Fleet.Sweep.List, after: Fleet::Fleet.Sweep.List)? {
+        ) async throws(Fleet::Fleet.Error) -> (before: Sweep::Sweep.List, after: Sweep::Sweep.List)? {
             let heads = try Fleet.Application.Sweep.heads("\(work)/heads.json")
             let nodes = try Fleet.Application.Sweep.graph("\(work)/graph.json")
             let changes = try changes(among: heads)
@@ -154,8 +154,8 @@
             let others = needed.compactMap { name in heads[name].map { (name: name, head: $0) } }
             let readable = others.filter { !$0.head.isUnreadable }
             let members = try await Fleet.Application.Tag.members(readable.map(\.name), at: readable.map(\.head), tested: rows, in: fleet, site: site, renames: renames)
-            var packages: [Swift.String: Fleet::Fleet.Sweep.List.Entry] = [:]
-            var resolved: [(whole: Swift.Bool, packages: [Fleet::Fleet.Sweep.List.Entry])] = []
+            var packages: [Swift.String: Sweep::Sweep.List.Entry] = [:]
+            var resolved: [(whole: Swift.Bool, packages: [Sweep::Sweep.List.Entry])] = []
             for (index, side) in sides.enumerated() {
                 resolved.append(try await Self.packages(of: members + side, keeping: Swift.Set(names), in: "\(work)/change-\(index)"))
             }
@@ -167,11 +167,11 @@
             var earlier = entries
             var later = entries
             for change in changes {
-                let role: Fleet::Fleet.Sweep.List.Role = rows.contains(change.name) ? .row : .outside
+                let role: Sweep::Sweep.List.Role = rows.contains(change.name) ? .row : .outside
                 earlier.append(try Self.entry(change.name, at: change.before, owner: change.owner, role: role))
                 later.append(try Self.entry(change.name, at: change.after, owner: change.owner, role: role))
             }
-            return (try .init(earlier), try .init(later))
+            return (try .init(listing: earlier), try .init(listing: later))
         }
 
         private func sides(
@@ -200,10 +200,10 @@
             _ name: Swift.String,
             at commit: Swift.String,
             owner: Swift.String,
-            role: Fleet::Fleet.Sweep.List.Role
-        ) throws(Fleet::Fleet.Error) -> Fleet::Fleet.Sweep.List.Entry {
+            role: Sweep::Sweep.List.Role
+        ) throws(Fleet::Fleet.Error) -> Sweep::Sweep.List.Entry {
             guard let sha = Git.Object.ID(rawValue: commit) else { throw .configuration("\"\(commit)\" is no commit of \(name)") }
-            return .init(name: owner == Fleet.organization ? name : "\(owner)/\(name)", sha: sha, role: role)
+            return .init(name: owner == Fleet.organization ? name : "\(owner)/\(name)", commit: sha, role: role)
         }
     }
 
@@ -212,7 +212,7 @@
             of members: [Fleet::Fleet.Composition.Member],
             keeping names: Swift.Set<Swift.String>,
             in folder: Swift.String
-        ) async throws(Fleet::Fleet.Error) -> (whole: Swift.Bool, packages: [Fleet::Fleet.Sweep.List.Entry]) {
+        ) async throws(Fleet::Fleet.Error) -> (whole: Swift.Bool, packages: [Sweep::Sweep.List.Entry]) {
             var kept = members
             while true {
                 switch try await Fleet.Application.Tag.resolution(of: kept, in: folder) {

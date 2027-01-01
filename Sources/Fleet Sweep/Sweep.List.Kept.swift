@@ -1,8 +1,9 @@
 #if Command
     package import JSON
     package import Fleet
+    package import Sweep
 
-    extension Fleet.Sweep.List {
+    extension Sweep::Sweep.List {
         package struct Kept: Swift.Sendable {
             package private(set) var lines: [Line]
 
@@ -12,7 +13,7 @@
         }
     }
 
-    extension Fleet.Sweep.List.Kept {
+    extension Sweep::Sweep.List.Kept {
         static let most = 6
 
         package init(lines: [JSON]) throws(Fleet.Error) {

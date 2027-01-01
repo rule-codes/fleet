@@ -8,14 +8,14 @@
     import Sweep
     import Testing
 
-    @Suite struct `Fleet.Sweep.List Tests` {
+    @Suite struct `Sweep.List Tests` {
         typealias Node = Fleet.Composition.Plan.Node
 
         static func commit(_ digit: Swift.String) -> Swift.String { Swift.String(repeating: digit, count: 40) }
 
-        static func list(base: Swift.String = commit("b"), syntax: Swift.String = commit("5")) throws -> Fleet.Sweep.List {
+        static func list(base: Swift.String = commit("b"), syntax: Swift.String = commit("5")) throws -> Sweep::Sweep.List {
             try .init(
-                json: """
+                parsing: """
                     [{"name":"unrelated","sha":"\(commit("d"))","role":"row"},
                      {"name":"swiftlang/swift-syntax","sha":"\(syntax)","role":"package","version":"604.0.0"},
                      {"name":"app","sha":"\(commit("a"))","role":"row","version":"0.1.0"},
@@ -32,16 +32,16 @@
             ]
         }
 
-        static func key(of name: Swift.String, base: Swift.String = "b", on list: Fleet.Sweep.List) throws -> Swift.String {
+        static func key(of name: Swift.String, base: Swift.String = "b", on list: Sweep::Sweep.List) throws -> Swift.String {
             let subject = try #require(Fleet.Sweep.Subject(name, in: graph(base: base)))
             return list.key(of: subject, compiler: "swift 6.4.4", machine: "image", check: "validate:1")
         }
 
         @Test func `one list has one digest, whatever the order it was written in, and another commit gives another`() throws {
             let list = try Self.list()
-            #expect(try Fleet.Sweep.List(json: list.text) == list)
-            #expect(try Fleet.Sweep.List(list.entries.reversed()).digest == list.digest)
-            #expect(Fleet.Sweep.List.file(list.digest) == "lists/\(list.digest.hex).json")
+            #expect(try Sweep::Sweep.List(parsing: list.text) == list)
+            #expect(try Sweep::Sweep.List(list.entries.reversed()).digest == list.digest)
+            #expect(Sweep::Sweep.List.file(list.digest) == "lists/\(list.digest.hex).json")
             let sha = try #require(Git.Object.ID(rawValue: Self.commit("c")))
             #expect(try list.replacing("rule-forks/base", with: sha) == Self.list(base: Self.commit("c")))
             #expect(try list.replacing("rule-forks/base", with: sha).digest != list.digest)
@@ -51,7 +51,7 @@
         @Test func `a list says which repositories are tested, whose they are and which versions it holds`() throws {
             let list = try Self.list()
             #expect(list.rows == ["app", "unrelated"])
-            #expect(list.repositories.map(\.repository.description) == ["rule-codes/app", "rule-forks/base", "rule-codes/unrelated"])
+            #expect(list.repositories.map(\.slug.description) == ["rule-codes/app", "rule-forks/base", "rule-codes/unrelated"])
             #expect(list.versions == ["swiftlang/swift-syntax": Self.commit("5")])
             let pin = try JSON.parse(list.resolved)["pins"][0]
             #expect(Swift.String(pin["identity"]) == "swift-syntax")
@@ -65,12 +65,12 @@
             #"[{"name":"a/../b","sha":"\#(commit("a"))","role":"row"}]"#,
         ])
         func `a list that names no commit, no role, or one name twice is refused`(text: Swift.String) {
-            #expect(throws: Fleet.Error.self) { try Fleet.Sweep.List(json: text) }
+            #expect(throws: Fleet.Error.self) { try Sweep::Sweep.List(parsing: text) }
         }
 
         @Test func `a digest that is none is no file's name`() {
             for text in ["", "main", "../state/linux", Swift.String(repeating: "A", count: 64)] {
-                #expect(throws: Fleet.Error.self) { try Fleet.Sweep.List.digest(text) }
+                #expect(throws: Fleet.Error.self) { try Sweep::Sweep.List.digest(text) }
             }
         }
 
@@ -106,7 +106,7 @@
 
         @Test func `a kept line comes back at the asked commit with its run, and only the newest few of a repository stay`() throws {
             let line = try JSON.parse(#"{"name":"app","sha":"\#(Self.commit("a"))","state":"green","detail":"fine","key":"old"}"#)
-            var kept = Fleet.Sweep.List.Kept()
+            var kept = Sweep::Sweep.List.Kept()
             let app = Fleet.Repository.Slug(owner: "rule-codes", name: "app")
             for number in 0..<9 {
                 kept.keep([.init(key: "\(number)", repository: app, origin: .init(run: "run/\(number)", at: "then"), line: line)])
@@ -114,7 +114,7 @@
             #expect(kept.line("0", of: app) == nil)
             #expect(kept.line("8", of: .init(owner: "rule-codes", name: "other")) == nil)
             let lines = try kept.text.split(separator: "\n").map { try JSON.parse(Swift.String($0)) }
-            let found = try #require(try Fleet.Sweep.List.Kept(lines: lines).line("8", of: app))
+            let found = try #require(try Sweep::Sweep.List.Kept(lines: lines).line("8", of: app))
             let reused = found.reused(at: try #require(Git.Object.ID(rawValue: Self.commit("c"))), count: "new")
             #expect(Swift.String(reused["sha"]) == Self.commit("c"))
             #expect(Swift.String(reused["key"]) == "new")
@@ -123,8 +123,8 @@
 
         @Test func `the digest of a file's name is read back, a package without a version pins its commit alone`() throws {
             let list = try Self.list()
-            #expect(try Fleet.Sweep.List.digest(list.digest.hex) == list.digest)
-            let bare = try Fleet.Sweep.List(json: "[{\"name\":\"X/Y\",\"sha\":\"\(Self.commit("5"))\",\"role\":\"package\"}]")
+            #expect(try Sweep::Sweep.List.digest(list.digest.hex) == list.digest)
+            let bare = try Sweep::Sweep.List(parsing: "[{\"name\":\"X/Y\",\"sha\":\"\(Self.commit("5"))\",\"role\":\"package\"}]")
             #expect(bare.versions == ["x/y": Self.commit("5")])
             #expect(
                 bare.resolved
@@ -143,10 +143,10 @@
         }
 
         @Test func `a kept line without a repository is refused, and a key stands for one repository`() throws {
-            #expect(throws: Fleet.Error.self) { try Fleet.Sweep.List.Kept(lines: [.object([("key", .string("k"))])]) }
+            #expect(throws: Fleet.Error.self) { try Sweep::Sweep.List.Kept(lines: [.object([("key", .string("k"))])]) }
             let line = try JSON.parse(#"{"name":"app","key":"old","detail":"fine"}"#)
             let slugs = [Fleet.Repository.Slug(owner: "o", name: "a"), Fleet.Repository.Slug(owner: "o", name: "b")]
-            var kept = Fleet.Sweep.List.Kept(slugs.map { .init(key: "k", repository: $0, line: line) })
+            var kept = Sweep::Sweep.List.Kept(slugs.map { .init(key: "k", repository: $0, line: line) })
             kept.keep([.init(key: "k", repository: slugs[0], origin: .init(run: "r", at: "t"), line: .null)])
             #expect(kept.lines.map(\.repository) == [slugs[1], slugs[0]])
             #expect(kept.line("k", of: slugs[0])?.origin.run == "r")
@@ -175,9 +175,9 @@
             let list = try Self.list()
             #expect(throws: Fleet.Error.self) { try list.changes(to: list) }
             #expect(throws: Fleet.Error.self) { try list.changes(to: .init(list.entries.filter { $0.name != "rule-forks/base" })) }
-            #expect(throws: Fleet.Error.self) { try list.changes(to: .init(list.entries.map { .init(name: $0.name, sha: $0.sha, role: $0.role == .row ? .outside : $0.role) })) }
+            #expect(throws: Fleet.Error.self) { try list.changes(to: .init(list.entries.map { .init(name: $0.name, commit: $0.commit, role: $0.role == .row ? .outside : $0.role) })) }
             #expect(throws: Fleet.Error.self) {
-                try list.changes(to: .init(list.entries.map { .init(name: $0.name == "rule-forks/base" ? "rule-forks/bass" : $0.name, sha: $0.sha, role: $0.role, version: $0.version) }))
+                try list.changes(to: .init(list.entries.map { .init(name: $0.name == "rule-forks/base" ? "rule-forks/bass" : $0.name, commit: $0.commit, role: $0.role, version: $0.version) }))
             }
         }
     }

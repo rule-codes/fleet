@@ -3,6 +3,7 @@
     import Fleet_Sweep
     import Git
     import Standard_Library_Extensions_Test_Support
+    import Sweep
     import Testing
 
     @testable import Fleet_Command
@@ -53,14 +54,14 @@
                 let entries = try Outer.Commands.entries(in: root).map { entry in
                     let role = released.contains(entry.name) ? "released" : "row"
                     let version = unversioned.contains(entry.name) ? "" : ", \"version\": \"\(versions[entry.name] ?? "0.1.0")\""
-                    return "{\"name\": \"\(entry.name)\", \"sha\": \"\(entry.sha)\", \"role\": \"\(role)\"\(version)}"
+                    return "{\"name\": \"\(entry.name)\", \"sha\": \"\(entry.commit)\", \"role\": \"\(role)\"\(version)}"
                 }
                 try Fleet.Application.Compose.write("[\(entries.joined(separator: ","))]", at: "\(root)/next.json")
                 let list = try Release.list(at: "\(root)/next.json")
                 let rows = list.repositories.map { entry in
                     let changes = entry.name == "low" ? "[{\"kind\": \"func\", \"name\": \"init\", \"isBreaking\": true}]" : "[]"
                     let compared = uncompared.contains(entry.name) ? "" : ", \"changes\": \(changes)"
-                    return "{\"repository\": \"rule-codes/\(entry.name)\", \"head\": \"\(entry.sha)\", \"ready\": true, \"missing\": []\(compared)}"
+                    return "{\"repository\": \"rule-codes/\(entry.name)\", \"head\": \"\(entry.commit)\", \"ready\": true, \"missing\": []\(compared)}"
                 }
                 try Fleet.Application.Compose.write("{\"ready\": [\(rows.joined(separator: ","))]}", at: "\(root)/ready.json")
                 for entry in list.repositories {
@@ -71,7 +72,7 @@
                         default: ""
                         }
                     try Fleet.Application.Compose.make("\(root)/interfaces/rule-codes/\(entry.name)")
-                    try Fleet.Application.Compose.write("{\"head\": \"\(entry.sha)\", \"symbols\": [\(symbol)]}", at: "\(root)/interfaces/rule-codes/\(entry.name)/interface.json")
+                    try Fleet.Application.Compose.write("{\"head\": \"\(entry.commit)\", \"symbols\": [\(symbol)]}", at: "\(root)/interfaces/rule-codes/\(entry.name)/interface.json")
                 }
                 let entered = takers.map { "{\"repository\": \"rule-codes/\($0.0)\", \"taken\": [\($0.1.map { "\"\($0)\"" }.joined(separator: ","))]}" }
                 try Fleet.Application.Compose.write("{\"entries\": [\(entered.joined(separator: ","))]}", at: "\(root)/packages.json")

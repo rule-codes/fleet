@@ -6,6 +6,7 @@
     package import Fleet
     import Fleet_Composition
     import Fleet_Sweep
+    import Sweep
 
     extension Fleet.Application {
         package enum Release: Sendable, Command::Command.`Protocol` {
@@ -79,9 +80,9 @@
     }
 
     extension Fleet.Application.Release {
-        static func list(at file: Swift.String) throws(Fleet::Fleet.Error) -> Fleet::Fleet.Sweep.List {
+        static func list(at file: Swift.String) throws(Fleet::Fleet.Error) -> Sweep::Sweep.List {
             guard !file.isEmpty else { throw .configuration("give --list, the list of commits as rule codes tag writes it (snapshot.json)") }
-            return try Fleet::Fleet.Sweep.List(json: try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(file)))
+            return try Sweep::Sweep.List(parsing: try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(file)))
         }
 
         static func ended(_ name: Swift.String, _ work: () async throws(Fleet::Fleet.Error) -> Swift.Bool) async {

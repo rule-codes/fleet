@@ -104,8 +104,8 @@
 
         func comparisons() throws(Fleet::Fleet.Error) -> [Sweep::Sweep.Comparison] {
             guard !platforms.isEmpty else { throw .configuration("--platform names no platform") }
-            func list(_ digest: Swift.String) throws(Fleet::Fleet.Error) -> Fleet::Fleet.Sweep.List {
-                try .init(json: try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path("\(sweeps)/\(Fleet::Fleet.Sweep.List.file(try Fleet::Fleet.Sweep.List.digest(digest)))")))
+            func list(_ digest: Swift.String) throws(Fleet::Fleet.Error) -> Sweep::Sweep.List {
+                try .init(parsing: try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path("\(sweeps)/\(Sweep::Sweep.List.file(try Sweep::Sweep.List.digest(digest)))")))
             }
             return try list(before).compared(with: try list(after), on: platforms, before: try results(of: before), after: try results(of: after))
         }

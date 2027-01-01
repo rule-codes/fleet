@@ -7,36 +7,15 @@
     package import Sweep
     import Version
 
-    extension Fleet.Sweep {
-        package struct List: Swift.Sendable, Swift.Equatable {
-            package let entries: [Entry]
-
-            package init(_ entries: [Entry]) throws(Fleet.Error) {
-                var names: Swift.Set<Swift.String> = []
-                for entry in entries where !names.insert(entry.key).inserted {
-                    throw .configuration("the list names \(entry.name) twice")
-                }
-                self.entries = entries.sorted { $0.name.utf8.lexicographicallyPrecedes($1.name.utf8) }
-            }
-        }
-    }
-
-    extension Fleet.Sweep.List {
-        package init(json text: Swift.String) throws(Fleet.Error) {
+    extension Sweep::Sweep.List {
+        package init(parsing text: Swift.String) throws(Fleet.Error) {
             let document: JSON
             do throws(JSON.Error) { document = try JSON.parse(text) } catch { throw .configuration("the list is not JSON: \(error)") }
-            guard let rows = document.array, !rows.isEmpty else { throw .configuration("the list names no repository") }
-            var entries: [Entry] = []
-            for row in rows { entries.append(try Entry(json: row)) }
-            try self.init(entries)
+            do throws(Sweep::Sweep.List.Error) { try self.init(json: document) } catch { throw .configuration("\(error)") }
         }
 
-        package var text: Swift.String {
-            "[\n" + entries.map { $0.json.serialize() }.joined(separator: ",\n") + "\n]\n"
-        }
-
-        package var digest: NIST.FIPS.`180`.Digest {
-            NIST.FIPS.`180`.SHA256.digest(text.utf8.map(Byte.init(_:)))
+        package init(listing entries: [Entry]) throws(Fleet.Error) {
+            do throws(Sweep::Sweep.List.Error) { try self.init(entries) } catch { throw .configuration("\(error)") }
         }
 
         package static func digest(_ text: Swift.String) throws(Fleet.Error) -> NIST.FIPS.`180`.Digest {
@@ -48,28 +27,26 @@
 
         package static func file(_ digest: NIST.FIPS.`180`.Digest) -> Swift.String { "lists/\(digest.hex).json" }
 
-        package var repositories: [Entry] { entries.filter { $0.role != .package } }
-
-        package var rows: [Swift.String] { entries.filter { $0.role == .row }.map(\.repository.name) }
+        package var rows: [Swift.String] { entries.filter { $0.role == .row }.map(\.slug.name) }
 
         package var versions: [Swift.String: Swift.String] {
-            entries.filter { $0.role == .package }.reduce(into: [:]) { $0[$1.key] = $1.sha.description }
+            entries.filter { $0.role == .package }.reduce(into: [:]) { $0[$1.name.lowercased()] = $1.commit.description }
         }
 
         package func replacing(_ name: Swift.String, with sha: Git.Object.ID) throws(Fleet.Error) -> Self {
             guard repositories.contains(where: { $0.name == name }) else { throw .configuration("the list holds no repository \(name)") }
-            return try .init(entries.map { $0.name == name ? .init(name: name, sha: sha, role: $0.role, version: $0.version) : $0 })
+            return try .init(listing: entries.map { $0.name == name ? .init(name: name, commit: sha, role: $0.role, version: $0.version) : $0 })
         }
     }
 
-    extension Fleet.Sweep.List {
+    extension Sweep::Sweep.List {
         package var resolved: Swift.String {
             let pins = entries.filter { $0.role == .package }.map { entry in
                 JSON.object([
-                    ("identity", .string(entry.repository.name.lowercased())),
+                    ("identity", .string(entry.slug.name.lowercased())),
                     ("kind", .string("remoteSourceControl")),
                     ("location", .string("https://github.com/\(entry.name)")),
-                    ("state", .object([("revision", .string(entry.sha.description))] + (entry.version.map { [("version", .string($0.description))] } ?? []))),
+                    ("state", .object([("revision", .string(entry.commit.description))] + (entry.version.map { [("version", .string($0.description))] } ?? []))),
                 ])
             }
             return JSON.object([("pins", .array(pins)), ("version", .number(3))]).serialize() + "\n"
@@ -80,9 +57,9 @@
         }
 
         package func departure(name: Swift.String, sha: Git.Object.ID?, outside: Swift.String) -> Swift.String? {
-            guard let entry = repositories.first(where: { $0.repository.name == name }) else { return "the list does not hold \(name)" }
-            if let sha, sha != entry.sha {
-                return "\(name) was measured at \(sha.description.prefix(7)), not at the list's \(entry.sha.description.prefix(7))"
+            guard let entry = repositories.first(where: { $0.slug.name == name }) else { return "the list does not hold \(name)" }
+            if let sha, sha != entry.commit {
+                return "\(name) was measured at \(sha.description.prefix(7)), not at the list's \(entry.commit.description.prefix(7))"
             }
             let versions = versions
             for (package, revision) in Fleet.Sweep.Stored.outside(outside).sorted(by: { $0.key < $1.key }) where revision != "unresolved" {
@@ -112,7 +89,7 @@
         }
     }
 
-    extension Fleet.Sweep.List {
+    extension Sweep::Sweep.List {
         package func changes(to after: Self) throws(Fleet.Error) -> [(before: Entry, after: Entry)] {
             let changed = zip(repositories, after.repositories).filter { $0.0 != $0.1 }
             guard repositories.count == after.repositories.count, rows == after.rows, !changed.isEmpty, changed.allSatisfy({ $0.0.name == $0.1.name })
@@ -129,16 +106,16 @@
             let changes = try changes(to: after)
             let dependents = repositories.filter { $0.role == .row }.map { row in
                 func result(_ results: [Swift.String: [Sweep::Sweep.Result]], on platform: Swift.String) -> Sweep::Sweep.Result? {
-                    results[platform]?.last { $0.name == row.repository.name && $0.owner == row.repository.owner }
+                    results[platform]?.last { $0.name == row.slug.name && $0.owner == row.slug.owner }
                 }
                 return Sweep::Sweep.Comparison.Dependent(
-                    name: row.repository.name,
-                    owner: row.repository.owner,
+                    name: row.slug.name,
+                    owner: row.slug.owner,
                     measured: platforms.map { .init(platform: $0, before: result(results, on: $0), after: result(later, on: $0)) }
                 )
             }
             return changes.map {
-                .init(name: $0.before.repository.name, owner: $0.before.repository.owner, before: $0.before.sha, after: $0.after.sha, dependents: dependents)
+                .init(name: $0.before.slug.name, owner: $0.before.slug.owner, before: $0.before.commit, after: $0.after.commit, dependents: dependents)
             }
         }
     }

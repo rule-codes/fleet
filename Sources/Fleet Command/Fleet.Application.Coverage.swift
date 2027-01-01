@@ -1,4 +1,7 @@
 #if Command
+    internal import Test
+    internal import Test_Apple_Stream
+    internal import Test_Coverage
     internal import Source
     internal import Source_Swift
     import ECMA_48
@@ -7,6 +10,7 @@
     import File_System
     import Git
     import JSON
+    import Path
     import Package_Manager_Model
     import Process
     import Process_Current
@@ -112,9 +116,11 @@
             for target in outside { Console.Output.error("\(Fleet::Fleet.Sweep.Reports.outside(target))\n") }
             let traits = Swift.Set(manifest.traits)
             var declarations: [Swift.String: [Source::Source.Swift.Declaration]] = [:]
-            var unrecordable: [Swift.String: Fleet::Fleet.Coverage.Unrecordable] = [:]
-            var uncounted: [Swift.String: Fleet::Fleet.Coverage.Uncounted] = [:]
-            func vendored(_ file: Git::Git.Path) -> Swift.Bool { libraries.contains { $0.excludes(file) } }
+            var unrecordable: [Swift.String: Test::Test.Coverage.Unrecordable] = [:]
+            var uncounted: [Swift.String: Test::Test.Coverage.Uncounted] = [:]
+            func vendored(_ file: Path::Path) -> Swift.Bool {
+                Git::Git.Path(rawValue: file.string).map { path in libraries.contains { $0.excludes(path) } } ?? false
+            }
             for library in libraries {
                 for file in try Fleet.Application.Allocations.swiftFiles(under: library.path.description)
                 where !file.split(separator: "/").dropLast().contains("Generated") {
@@ -131,17 +137,17 @@
                 declared[target] = found.count { $0.kind != .enumCase && !$0.stored && !gone.contains($0.spelled) }
             }
             let (exports, failed, output, _) = try await Self.exports(manifest: text, root: root, build: build, holding: libraries.map(\.path.description))
-            var functions: [Fleet::Fleet.Coverage.Function]?
+            var functions: [Test::Test.Coverage.Function]?
             var lines: [Swift.String: (count: Swift.Int, covered: Swift.Int)] = [:]
             if !exports.isEmpty {
-                let export = Fleet::Fleet.Coverage.Export(exports)
+                let export = Test::Test.Coverage.Export(exports)
                 let directories = try libraries.map { library throws(Fleet::Fleet.Error) in
                     (target: library.target, directory: "\(root)/\(library.path)")
                 }
                 var read = export.functions(root: root, libraries: directories)
-                lines = export.lines(root: root, libraries: directories, uncounted: uncounted, judging: { !vendored($0) })
+                lines = export.lines(root: root, libraries: directories, uncounted: uncounted, judging: { !Fleet::Fleet.Coverage.isGenerated($0) && !vendored($0) })
                 let names = try await Self.demangle(read.map(\.mangled))
-                let signatures = Fleet::Fleet.Coverage.Demangling.exceptions(try await Self.demangled(read.map(\.mangled), ["--expand"]))
+                let signatures = Test::Test.Coverage.Demangling.exceptions(try await Self.demangled(read.map(\.mangled), ["--expand"]))
                 for index in read.indices {
                     let function = read[index]
                     read[index].name = names[function.mangled] ?? function.mangled
@@ -151,7 +157,7 @@
                 functions = read
             }
             let broken = functions == nil && failed != 0 ? Fleet::Fleet.Coverage.State.broken(output, root: root) : []
-            let written = functions?.filter { !$0.generated && !vendored($0.file) }
+            let written = functions?.filter { !Fleet::Fleet.Coverage.isGenerated($0.file) && !vendored($0.file) }
             let judged = written?.filter { $0.exception == nil }
             let exceptions = written?.count { $0.exception != nil } ?? 0
             var state = Fleet::Fleet.Coverage.State(
@@ -167,7 +173,7 @@
                 let gone = absent[library.target] ?? []
                 if json {
                     for function in own {
-                        if let exception = function.exception, !function.generated, !vendored(function.file) {
+                        if let exception = function.exception, !Fleet::Fleet.Coverage.isGenerated(function.file), !vendored(function.file) {
                             print(
                                 JSON.object([
                                     ("target", .string(function.target)), ("function", .string(function.name)), ("file", .string(function.file.description)),
@@ -192,10 +198,10 @@
                     }
                 } else {
                     let line = lines[library.target] ?? (0, 0)
-                    let skipped = own.count { $0.generated }
+                    let skipped = own.count { Fleet::Fleet.Coverage.isGenerated($0.file) }
                     let others = own.count { vendored($0.file) }
                     let foreign = others == 0 ? "" : ", \(others) vendored functions not judged"
-                    let carried = own.filter { !$0.generated && !vendored($0.file) }
+                    let carried = own.filter { !Fleet::Fleet.Coverage.isGenerated($0.file) && !vendored($0.file) }
                     let excepted = carried.compactMap { function in function.exception.map { (function, $0.spelled) } }
                     let own = carried.filter { $0.exception == nil }
                     print(
@@ -353,7 +359,7 @@
                             )
                             processor += ended.processor
                             guard ended.code != 0 else { break }
-                            let stream = Fleet::Fleet.Limits.Stream(try Fleet.Application.Test.Limits.records(events), root: root)
+                            let stream = Test::Test.Apple.Stream(try Fleet.Application.Test.Limits.records(events), root: root)
                             guard let again = Self.again(stream, after: width) else { break }
                             Console.Output.error(
                                 "rule codes coverage: only the time limit failed \(stream.late.count) tests; they run again, \(again.width) at a time\n"
@@ -388,7 +394,7 @@
             return (exports, failed, output, processor)
         }
 
-        static func again(_ stream: Fleet::Fleet.Limits.Stream, after width: Swift.Int) -> (width: Swift.Int, selected: [Swift.String])? {
+        static func again(_ stream: Test::Test.Apple.Stream, after width: Swift.Int) -> (width: Swift.Int, selected: [Swift.String])? {
             guard width > 1, !stream.isUnended, !stream.late.isEmpty, stream.late == stream.failed else { return nil }
             let selected = stream.late.sorted { $0.id < $1.id }.flatMap { ["--filter", $0.filter] }
             return (width > 2 ? 2 : 1, selected)
@@ -400,7 +406,7 @@
             for profile in profiles {
                 let file = File(try Fleet.Application.Compose.path(profile))
                 try Fleet::Fleet.Error.naming("cannot cap the counters of \(profile)") {
-                    guard let capped = Fleet::Fleet.Coverage.Profile(capping: try file.read.bytes()) else { return }
+                    guard let capped = Test::Test.Coverage.Profile(capping: try file.read.bytes()) else { return }
                     try file.write.atomic(contentsOf: capped.bytes)
                 }
             }
@@ -457,9 +463,9 @@
             try Fleet.Application.Compose.make("\(build)/coverage")
             #if os(Linux)
                 let (source, object) = ("\(build)/coverage/trap.c", "\(build)/coverage/trap.o")
-                try Fleet.Application.Compose.write(Fleet::Fleet.Coverage.Trap.source, at: source)
+                try Fleet.Application.Compose.write(Test::Test.Coverage.Trap.source, at: source)
                 let compiled = try await Fleet.Application.Sweep.Lint.run(["clang", "-c", "-fPIC", source, "-o", object])
-                if compiled.code == 0 { return ([object] + Fleet::Fleet.Coverage.Trap.wrapped.map { "--wrap=\($0)" }).flatMap { ["-Xlinker", $0] } }
+                if compiled.code == 0 { return ([object] + Test::Test.Coverage.Trap.wrapped.map { "--wrap=\($0)" }).flatMap { ["-Xlinker", $0] } }
                 Console.Output.error("no handler for traps, so what only an exit test runs reads as never executed: \(compiled.err.prefix(400))\n")
             #endif
             return []
@@ -495,7 +501,7 @@
         }
 
         static func demangle(_ mangled: [Swift.String]) async throws(Fleet::Fleet.Error) -> [Swift.String: Swift.String] {
-            Fleet::Fleet.Coverage.Export.demangled(try await demangled(mangled, []))
+            Test::Test.Coverage.Export.demangled(try await demangled(mangled, []))
         }
 
         static func demangled(_ mangled: [Swift.String], _ flags: [Swift.String]) async throws(Fleet::Fleet.Error) -> Swift.String {

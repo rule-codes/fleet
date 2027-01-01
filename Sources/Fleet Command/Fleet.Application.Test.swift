@@ -1,4 +1,6 @@
 #if Command
+    internal import Test
+    internal import Test_Apple_Stream
     package import Command
     import Console
     import File_System
@@ -198,8 +200,8 @@
             let started = Swift.ContinuousClock.now
             let forked = Fleet::Fleet.Repository.forked(at: ".")
             let part = Fleet::Fleet.Limits.Part(part)?.arguments ?? []
-            var contained: Swift.Set<Fleet::Fleet.Limits.Place> = []
-            var skipped: [Fleet::Fleet.Limits.Place: Swift.String] = [:]
+            var contained: Swift.Set<Test::Test.Apple.Stream.Place> = []
+            var skipped: [Test::Test.Apple.Stream.Place: Swift.String] = [:]
             for step in Self.steps(manifest: manifest, tests: tests, limits: limits, forked: forked, part: part) {
                 if step.arguments.starts(with: Limits.build) {
                     let found = try await Fleet.Application.Errors.Found(in: step.directory, bound: .init(started: started))
@@ -244,8 +246,8 @@
         }
 
         private func judge(
-            contained: Swift.Set<Fleet::Fleet.Limits.Place>,
-            skipped: [Fleet::Fleet.Limits.Place: Swift.String],
+            contained: Swift.Set<Test::Test.Apple.Stream.Place>,
+            skipped: [Test::Test.Apple.Stream.Place: Swift.String],
             forked: Swift.Bool
         ) {
             do throws(Fleet::Fleet.Error) {

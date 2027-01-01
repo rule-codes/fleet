@@ -155,7 +155,7 @@
             var versions = takes.mapValues { _ in version }
             if !list.isEmpty {
                 versions = [:]
-                for entry in try Fleet.Application.Release.list(at: list).repositories { versions["\(entry.owner)/\(entry.repository)".lowercased()] = entry.version }
+                for entry in try Fleet.Application.Release.list(at: list).repositories { versions[entry.repository.description.lowercased()] = entry.version }
             }
             let broken = Swift.Set(broken.map(Self.name))
             let changed = Swift.Set(changed.map(Self.name))

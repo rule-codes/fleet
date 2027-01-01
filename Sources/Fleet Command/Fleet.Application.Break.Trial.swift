@@ -1,13 +1,17 @@
 #if Command
+    import Test
+    import Test_Apple_Stream
+    import Test_Coverage
+    import Test_Mutation
     internal import Source_Identity
     import Async_Fanout
     import Console
     import File_System
     import Git
     import JSON
+    import Path
     import Package_Manager_Model
     import Fleet
-    import Fleet_Break
     import Fleet_Coverage
     import Fleet_Limits
     import Fleet_Reason
@@ -20,10 +24,10 @@
             let manifest: Swift.String
             let sources: [Swift.String: Swift.String]
             let tests: [Swift.String]
-            let libraries: [Fleet::Fleet.Coverage.Export.Library]
+            let libraries: [Test::Test.Coverage.Export.Library]
             var unread: [Unmeasured] = []
             var exported: Swift.Bool = false
-            var changes: Fleet::Fleet.Break.Changes? = nil
+            var changes: Test::Test.Mutation.Changes? = nil
             var reasons: [Fleet::Fleet.Reason] = []
             var part: Fleet.Application.Break.Narrowed? = nil
             var files: [Swift.String] = []
@@ -34,10 +38,10 @@
     }
 
     extension Fleet.Application.Break.Trial {
-        typealias Regions = (all: [Fleet::Fleet.Coverage.Region], unrun: [Fleet::Fleet.Coverage.Region], processor: Fleet.Application.Break.Spent)
+        typealias Regions = (all: [Test::Test.Coverage.Region], unrun: [Test::Test.Coverage.Region], processor: Fleet.Application.Break.Spent)
         typealias Unmeasured = (target: Swift.String, reason: Swift.String)
-        typealias Unrun = (found: [Fleet::Fleet.Break.Unrun], judged: Fleet::Fleet.Reason.Judged)
-        typealias Runner = (path: Swift.String, place: Swift.String, skipped: [Fleet::Fleet.Limits.Test], seconds: Swift.Int, capped: Swift.Bool)
+        typealias Unrun = (found: [Test::Test.Mutation.Unrun], judged: Fleet::Fleet.Reason.Judged)
+        typealias Runner = (path: Swift.String, place: Swift.String, skipped: [Test::Test.Apple.Stream.Function], seconds: Swift.Int, capped: Swift.Bool)
 
         init(root: Swift.String, build: Swift.String, bodies: Swift.Bool, exported: Swift.Bool = false) async throws(Fleet::Fleet.Error) {
             let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(root)/Package.swift"))
@@ -63,8 +67,8 @@
         private static func read(
             _ targets: [(target: Swift.String, path: Swift.String)],
             in root: Swift.String
-        ) throws(Fleet::Fleet.Error) -> (libraries: [Fleet::Fleet.Coverage.Export.Library], sources: [Swift.String: Swift.String], unread: [Unmeasured]) {
-            var libraries: [Fleet::Fleet.Coverage.Export.Library] = []
+        ) throws(Fleet::Fleet.Error) -> (libraries: [Test::Test.Coverage.Export.Library], sources: [Swift.String: Swift.String], unread: [Unmeasured]) {
+            var libraries: [Test::Test.Coverage.Export.Library] = []
             var sources: [Swift.String: Swift.String] = [:]
             var unread: [Unmeasured] = []
             for target in targets {
@@ -76,7 +80,7 @@
                 }
                 for file in files {
                     let relative = Swift.String(file.dropFirst(root.count + 1))
-                    guard let path = Git::Git.Path(rawValue: relative), !Fleet::Fleet.Coverage.Function.generated(path) else { continue }
+                    guard let path = Path::Path(checking: relative), !Fleet::Fleet.Coverage.isGenerated(path) else { continue }
                     sources[relative] = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
                 }
             }
@@ -115,7 +119,7 @@
 
         var copy: Swift.String { "\(build)/break/\(Fleet.Application.Allocations.basename(root))" }
 
-        func changes(since commit: Swift.String) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Break.Changes {
+        func changes(since commit: Swift.String) async throws(Fleet::Fleet.Error) -> Test::Test.Mutation.Changes {
             func git(_ arguments: [Swift.String]) async throws(Fleet::Fleet.Error) -> Swift.String {
                 let run = try await Fleet.Application.Sweep.Lint.run(["git", "-C", root, "-c", "core.quotepath=false"] + arguments + ["--", "."])
                 guard run.code == 0 else { throw .unmeasured("cannot compare the checkout with \(commit): \(run.err)") }
@@ -133,8 +137,8 @@
         }
 
         func unrun(_ regions: Regions) -> Unrun {
-            let found = Fleet::Fleet.Break.Unrun.outermost(regions.unrun, in: sources)
-            let judged = Fleet::Fleet.Reason.Judged(reasons.filter { $0.claim == .unreachable }, at: Swift.Set(found.map(\.place)))
+            let found = Test::Test.Mutation.Unrun.outermost(regions.unrun, in: sources)
+            let judged = Fleet::Fleet.Reason.Judged(reasons.filter { $0.claim == .unreachable }, at: Swift.Set(found.map(\.identity)))
             let shown = found.filter { changes?.holds($0.region.file, $0.region.start.line, through: $0.region.end.line) ?? true }
             return (shown, judged)
         }
@@ -155,12 +159,18 @@
                 throw .unmeasured("\(ending.said)\(ending.isKilled ? "," : "") before anything is broken:\n\(Self.tail(output))")
             }
             guard !exports.isEmpty else { throw .unmeasured("the tests gave no coverage record") }
-            let export = Fleet::Fleet.Coverage.Export(exports)
+            let export = Test::Test.Coverage.Export(exports)
             let libraries = libraries.map { (target: $0.target, directory: "\(place)\($0.directory.dropFirst(root.count))") }
             let mangled = export.functions(root: place, libraries: libraries).map(\.mangled)
-            let excepted = Fleet::Fleet.Coverage.Demangling.exceptions(try await Fleet.Application.Coverage.demangled(mangled, ["--expand"]))
-            let all = export.regions(root: place, libraries: libraries, excepting: Swift.Set(excepted.keys), uncounted: sources.mapValues { .init(source: $0) })
-            let unrecordable = sources.mapValues { Fleet::Fleet.Coverage.Unrecordable(source: $0) }
+            let excepted = Test::Test.Coverage.Demangling.exceptions(try await Fleet.Application.Coverage.demangled(mangled, ["--expand"]))
+            let all = export.regions(
+                root: place,
+                libraries: libraries,
+                excepting: Swift.Set(excepted.keys),
+                uncounted: sources.mapValues { .init(source: $0) },
+                judging: { !Fleet::Fleet.Coverage.isGenerated($0) }
+            )
+            let unrecordable = sources.mapValues { Test::Test.Coverage.Unrecordable(source: $0) }
             let judged = all.filter { region in
                 unrecordable[region.file.description].map { $0.exception(line: region.start.line, column: region.start.column) == nil } ?? false
             }
@@ -169,7 +179,7 @@
 
         func unmeasured(_ regions: Regions) throws(Fleet::Fleet.Error) -> [Unmeasured] {
             let measured = Swift.Set(regions.all.map { module(of: $0.file.description) })
-            let platform = Fleet::Fleet.Break.Platform(manifest: manifest)
+            let platform = Test::Test.Mutation.Platform(manifest: manifest, system: "Linux")
             let silent = Swift.Dictionary(grouping: sources) { module(of: $0.key) }.filter { target, files in
                 !measured.contains(target) && files.contains { platform.runs($0.value) }
             }
@@ -180,12 +190,17 @@
             return unmeasured
         }
 
-        func read() -> [(file: Git::Git.Path, source: Fleet::Fleet.Break.Source)] {
+        private static let marks: Swift.Set<Swift.String> = ["CPU.Secret.mark", "CPU.Secret.release"]
+
+        func read() -> [(file: Path::Path, source: Test::Test.Mutation.Source)] {
             let modules = Swift.Dictionary(grouping: sources) { module(of: $0.key) }
-            let uses = modules.mapValues { Fleet::Fleet.Break.Uses($0.map(\.value) + tests) }
-            let platform = Fleet::Fleet.Break.Platform(manifest: manifest)
+            let uses = modules.mapValues { Test::Test.Mutation.Uses($0.map(\.value) + tests) }
+            let platform = Test::Test.Mutation.Platform(manifest: manifest, system: "Linux")
             return sources.sorted { $0.key < $1.key }.compactMap { entry in
-                Git::Git.Path(rawValue: entry.key).map { (file: $0, source: Fleet::Fleet.Break.Source(entry.value, file: $0, uses: uses[module(of: entry.key)], platform: platform)) }
+                Path::Path(checking: entry.key).map { file in
+                    let own = uses[module(of: entry.key)]
+                    return (file: file, source: Test::Test.Mutation.Source(entry.value, file: file, uses: own, platform: platform, leaving: Self.marks))
+                }
             }
         }
 
@@ -193,18 +208,18 @@
             libraries.filter { "\(root)/\(file)".hasPrefix("\($0.directory)/") }.max { $0.directory.count < $1.directory.count }?.target ?? ""
         }
 
-        func tried(_ regions: [Fleet::Fleet.Coverage.Region]) async throws(Fleet::Fleet.Error) -> Fleet.Application.Break.Outcome {
+        func tried(_ regions: [Test::Test.Coverage.Region]) async throws(Fleet::Fleet.Error) -> Fleet.Application.Break.Outcome {
             let copy = copy
             let read = read()
-            let every = read.flatMap(\.source.breaks)
+            let every = read.flatMap(\.source.mutations)
             let found = every.filter { candidate in
                 (candidate.kind == .body) == bodies && (!exported || candidate.isPublic) && (changes.map(candidate.isOn) ?? true)
                     && (files.isEmpty || files.contains(candidate.file.description))
             }
-            var left = Fleet::Fleet.Break.chosen(found, in: regions).enumerated().reduce(into: [Swift.Int: Fleet::Fleet.Break]()) { $0[$1.offset] = $1.element }
+            var left = Test::Test.Mutation.chosen(found, in: regions).enumerated().reduce(into: [Swift.Int: Test::Test.Mutation]()) { $0[$1.offset] = $1.element }
             var outcome = Fleet.Application.Break.Outcome()
             outcome.breaks = left.count
-            outcome.judged = .init(reasons.filter { $0.claim == .unnoticeable }, at: Swift.Set(every.map(\.place)))
+            outcome.judged = .init(reasons.filter { $0.claim == .unnoticeable }, at: Swift.Set(every.map(\.identity)))
             var record: Fleet.Application.Break.Record?
             if let file = self.record { record = try .init(at: file) }
             let keys = Fleet.Application.Break.Record.keys(every)
@@ -250,7 +265,7 @@
                 case .stopped: outcome.stopped += 1
 
                 case .unnoticed, nil:
-                    if let reason = outcome.judged.reason(at: candidate.place) {
+                    if let reason = outcome.judged.reason(at: candidate.identity) {
                         outcome.reasoned.append((candidate, reason.text))
                     } else if outcome.failure != nil {
                         outcome.untried.append(candidate)
@@ -263,8 +278,8 @@
         }
 
         private func whole(
-            _ breaks: [Swift.Int: Fleet::Fleet.Break],
-            _ read: [(file: Git::Git.Path, source: Fleet::Fleet.Break.Source)],
+            _ breaks: [Swift.Int: Test::Test.Mutation],
+            _ read: [(file: Path::Path, source: Test::Test.Mutation.Source)],
             into outcome: inout Fleet.Application.Break.Outcome,
             verdicts: inout [Swift.Int: Verdict]
         ) async throws(Fleet::Fleet.Error) {
@@ -292,8 +307,8 @@
         }
 
         private func grouped(
-            _ breaks: [Swift.Int: Fleet::Fleet.Break],
-            _ read: [(file: Git::Git.Path, source: Fleet::Fleet.Break.Source)],
+            _ breaks: [Swift.Int: Test::Test.Mutation],
+            _ read: [(file: Path::Path, source: Test::Test.Mutation.Source)],
             _ files: [Swift.String],
             into outcome: inout Fleet.Application.Break.Outcome,
             verdicts: inout [Swift.Int: Verdict],
@@ -326,21 +341,21 @@
             }
         }
 
-        typealias Built = (refused: Fleet::Fleet.Break.Refused, builds: Swift.Int, processor: Fleet.Application.Break.Spent)
+        typealias Built = (refused: Test::Test.Mutation.Refused, builds: Swift.Int, processor: Fleet.Application.Break.Spent)
 
         private func built(
-            _ breaks: [Swift.Int: Fleet::Fleet.Break],
-            _ read: [(file: Git::Git.Path, source: Fleet::Fleet.Break.Source)],
+            _ breaks: [Swift.Int: Test::Test.Mutation],
+            _ read: [(file: Path::Path, source: Test::Test.Mutation.Source)],
             in copy: Swift.String,
             _ configuration: Fleet.Application.Test.Limits.Configuration
         ) async throws(Fleet::Fleet.Error) -> Built {
             var left = breaks
-            var refused: Fleet::Fleet.Break.Refused = ([], [])
+            var refused: Test::Test.Mutation.Refused = ([], [])
             var builds: [Fleet.Application.Break.Spent] = []
             while true {
                 let byFile = Dictionary(grouping: left, by: \.value.file)
                 for (file, source) in read {
-                    let own = (byFile[file] ?? []).reduce(into: [Swift.Int: Fleet::Fleet.Break]()) { $0[$1.key] = $1.value }
+                    let own = (byFile[file] ?? []).reduce(into: [Swift.Int: Test::Test.Mutation]()) { $0[$1.key] = $1.value }
                     try Fleet.Application.Compose.write(source.written(own), at: "\(copy)/\(file)")
                 }
                 let compiled = try await compile(copy, configuration)
@@ -348,7 +363,7 @@
                 if compiled.code == 0 { return (refused, builds.count, builds.reduce(.zero, +)) }
                 let ending = Fleet.Application.Break.Ending(code: compiled.code, output: compiled.output)
                 guard !ending.isKilled else { throw .unmeasured("\(ending.said), in the \(configuration.rawValue) copy:\n\(Self.tail(compiled.output))") }
-                let found = Fleet::Fleet.Break.refused(compiled.output, root: copy, breaks: left)
+                let found = Test::Test.Mutation.refused(compiled.output, root: copy, mutations: left)
                 guard !found.named.isEmpty || !found.beside.isEmpty else { throw .unmeasured("the broken copy does not build, and no break is the cause:\n\(Self.tail(compiled.output))") }
                 refused.named.formUnion(found.named)
                 refused.beside.formUnion(found.beside)
@@ -366,14 +381,14 @@
                 """
             let copied = try await Fleet.Application.Sweep.Lint.run(["bash", "-o", "pipefail", "-c", script, "bash", root, copy, build])
             guard copied.code == 0 else { throw .filesystem("cannot copy the package to \(copy): \(copied.err)") }
-            try Fleet.Application.Compose.write(Fleet::Fleet.Break.Switch.manifest(manifest) + (part?.cuts["."] ?? ""), at: "\(copy)/Package.swift")
+            try Fleet.Application.Compose.write(Test::Test.Mutation.Switch.manifest(manifest) + (part?.cuts["."] ?? ""), at: "\(copy)/Package.swift")
             if let cut = part?.cuts["Tests"] {
                 let tests = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(root)/Tests/Package.swift"))
                 try Fleet.Application.Compose.write(tests + cut, at: "\(copy)/Tests/Package.swift")
             }
             for library in libraries where isSwitched {
                 let directory = library.directory.dropFirst(root.count)
-                try Fleet.Application.Compose.write(Fleet::Fleet.Break.Switch.source, at: "\(copy)\(directory)/\(Fleet::Fleet.Break.Switch.file)")
+                try Fleet.Application.Compose.write(Test::Test.Mutation.Switch.source, at: "\(copy)\(directory)/\(Test::Test.Mutation.Switch.file)")
             }
         }
 
@@ -414,7 +429,7 @@
         }
 
         private func judged(
-            _ breaks: [Swift.Int: Fleet::Fleet.Break],
+            _ breaks: [Swift.Int: Test::Test.Mutation],
             _ limited: [Runner],
             in copy: Swift.String,
             _ configuration: Fleet.Application.Test.Limits.Configuration
@@ -466,7 +481,7 @@
         }
 
         typealias Judged = (
-            verdicts: [Swift.Int: Fleet.Application.Break.Verdict], processor: Fleet.Application.Break.Spent, unsteady: [Fleet::Fleet.Limits.Test], switched: [Fleet::Fleet.Limits.Test]
+            verdicts: [Swift.Int: Fleet.Application.Break.Verdict], processor: Fleet.Application.Break.Spent, unsteady: [Test::Test.Apple.Stream.Function], switched: [Test::Test.Apple.Stream.Function]
         )
 
         typealias Run = (verdict: Fleet.Application.Break.Verdict, processor: Fleet.Application.Break.Spent)
@@ -485,7 +500,7 @@
             for runner in runners {
                 var program: [Swift.String] =
                     [
-                        "bash", "-c", Self.share, "bash", "\(runner.capped ? Self.shares : 0)", "env", "-C", runner.place, "\(Fleet::Fleet.Break.Switch.variable)=\(number.map { "\($0)" } ?? "")",
+                        "bash", "-c", Self.share, "bash", "\(runner.capped ? Self.shares : 0)", "env", "-C", runner.place, "\(Test::Test.Mutation.Switch.variable)=\(number.map { "\($0)" } ?? "")",
                         "timeout", "-k", "1", "\(clock)",
                     ]
                     + [runner.path, "--testing-library", "swift-testing", "--no-parallel"]
@@ -514,7 +529,7 @@
     }
 
     extension Fleet.Application.Break.Trial {
-        static func pushed(_ unnoticed: [Fleet::Fleet.Break]) -> [Swift.String] {
+        static func pushed(_ unnoticed: [Test::Test.Mutation]) -> [Swift.String] {
             unnoticed.map { "\($0.file):\($0.position.line): \($0.change)" }
                 + ["\(unnoticed.count) \(unnoticed.count == 1 ? "change" : "changes") on changed lines that no test notices"]
         }
@@ -531,23 +546,23 @@
             for (target, reason) in unmeasured { Console.Output.error("rule codes break: \(target) is not measured: \(reason)\n") }
             for stretch in unrun.found {
                 let region = stretch.region
-                let reason = unrun.judged.reason(at: stretch.place)
+                let reason = unrun.judged.reason(at: stretch.identity)
                 let state = reason == nil ? "unrun" : "reasoned"
                 if json {
                     print(
                         JSON.object([
                             ("state", .string(state)), ("kind", .string("unrun")), ("file", .string(region.file.description)), ("line", .number(region.start.line)),
                             ("column", .number(region.start.column)), ("last line", .number(region.end.line)),
-                            ("last column", .number(region.end.column)), ("text", .string(stretch.text)), ("place", .string(stretch.place.name)),
-                            ("digest", .string(stretch.place.digest.description)), ("recorded", .string(unrun.judged.said(at: stretch.place))),
+                            ("last column", .number(region.end.column)), ("text", .string(stretch.text)), ("place", .string(stretch.identity.name)),
+                            ("digest", .string(stretch.identity.digest.description)), ("recorded", .string(unrun.judged.said(at: stretch.identity))),
                         ]).serialize()
                     )
                 } else {
                     let place = "\(region.file):\(region.start.line):\(region.start.column)-\(region.end.line):\(region.end.column)"
-                    tell("\(state)\t\(place)\t\(stretch.text.prefix(80))\t\(stretch.place.name)\t\(stretch.place.digest)\t\(unrun.judged.said(at: stretch.place))")
+                    tell("\(state)\t\(place)\t\(stretch.text.prefix(80))\t\(stretch.identity.name)\t\(stretch.identity.digest)\t\(unrun.judged.said(at: stretch.identity))")
                 }
             }
-            let reasoned = unrun.found.count { unrun.judged.reason(at: $0.place) != nil }
+            let reasoned = unrun.found.count { unrun.judged.reason(at: $0.identity) != nil }
             if json {
                 print(
                     JSON.object([
@@ -575,12 +590,12 @@
                         print(
                             JSON.object([
                                 ("state", .string(state)), ("kind", .string(found.kind.spelled)), ("file", .string(found.file.description)),
-                                ("line", .number(found.position.line)), ("change", .string(found.change)), ("place", .string(found.place.name)),
-                                ("digest", .string(found.place.digest.description)), ("recorded", .string(outcome.judged.said(at: found.place))),
+                                ("line", .number(found.position.line)), ("change", .string(found.change)), ("place", .string(found.identity.name)),
+                                ("digest", .string(found.identity.digest.description)), ("recorded", .string(outcome.judged.said(at: found.identity))),
                             ]).serialize()
                         )
                     } else {
-                        tell("\(state)\t\(found.file):\(found.position.line)\t\(found.change)\t\(found.place.name)\t\(found.place.digest)\t\(outcome.judged.said(at: found.place))")
+                        tell("\(state)\t\(found.file):\(found.position.line)\t\(found.change)\t\(found.identity.name)\t\(found.identity.digest)\t\(outcome.judged.said(at: found.identity))")
                     }
                 }
             }
@@ -589,7 +604,7 @@
                     print(
                         JSON.object([
                             ("state", .string("reasoned")), ("file", .string(found.file.description)), ("line", .number(found.position.line)),
-                            ("change", .string(found.change)), ("place", .string(found.place.name)), ("digest", .string(found.place.digest.description)), ("reason", .string(reason)),
+                            ("change", .string(found.change)), ("place", .string(found.identity.name)), ("digest", .string(found.identity.digest.description)), ("reason", .string(reason)),
                         ]).serialize()
                     )
                 } else {

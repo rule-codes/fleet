@@ -1,4 +1,6 @@
 #if Command
+    internal import Test
+    internal import Test_Apple_Stream
     import Product_Macro
     package import Fleet
 
@@ -43,7 +45,7 @@
             return "without a crash: by an exit of its own, or by signal 9 (SIGKILL), 15 (SIGTERM) or 2 (SIGINT), for which SwiftPM gives no message"
         }
 
-        private static func spelled(_ test: Fleet.Limits.Test) -> Swift.String {
+        private static func spelled(_ test: Test::Test.Apple.Stream.Function) -> Swift.String {
             test.place.map { "\(test.name) (\($0))" } ?? test.name
         }
 

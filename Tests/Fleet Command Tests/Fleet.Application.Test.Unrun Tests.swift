@@ -1,4 +1,6 @@
 #if Command && !os(Windows)
+    import Test
+    import Test_Apple_Stream
     import File_System
     import Git
     import Git_Client
@@ -77,8 +79,8 @@
             try #require(built.code == 0, "\(built.out)\(built.err)")
             let run = try await Fleet.Application.Test.Run.tests(["test", "-c", "release", "-Xswiftc", "-enable-testing", "--skip-build"], in: root)
             try #require(run.code == 0, "\(run.log)")
-            var contained: Swift.Set<Fleet.Limits.Place> = []
-            var skipped: [Fleet.Limits.Place: Swift.String] = [:]
+            var contained: Swift.Set<Test::Test.Apple.Stream.Place> = []
+            var skipped: [Test::Test.Apple.Stream.Place: Swift.String] = [:]
             for program in run.programs {
                 contained.formUnion(program.stream.contained)
                 skipped.merge(program.stream.skipped) { first, _ in first }
@@ -102,14 +104,14 @@
         }
 
         @Test func `a skipped test alone fails nothing`() {
-            let place = Fleet.Limits.Place(source: "Tests/A Tests/A.swift", line: 1)
+            let place = Test::Test.Apple.Stream.Place(source: "Tests/A Tests/A.swift", line: 1)
             let unrun = Fleet.Application.Test.Unrun(of: [.init(name: "a", place: place)], contained: [place], skipped: [place: ""]) { _ in true }
             #expect(!unrun.fails(forked: false))
             #expect(unrun.lines(forked: false) == ["skipped: a (Tests/A Tests/A.swift:1): its condition has no comment"])
         }
 
         @Test func `a counted file that no target holds is named and fails nothing`() {
-            let place = Fleet.Limits.Place(source: "Tests/Allocations/Kit/A.swift", line: 2)
+            let place = Test::Test.Apple.Stream.Place(source: "Tests/Allocations/Kit/A.swift", line: 2)
             let unrun = Fleet.Application.Test.Unrun(of: [.init(name: "a", place: place)], contained: [], skipped: [:]) { _ in false }
             #expect(!unrun.fails(forked: false))
             #expect(unrun.lines(forked: false).first?.hasSuffix("rule codes allocations --count judges it") == true)
@@ -144,7 +146,7 @@
         }
 
         @Test func `the second package of tests states its places from its own folder`() {
-            let place = Fleet.Limits.Place(source: "A Tests/A.swift", line: 4)
+            let place = Test::Test.Apple.Stream.Place(source: "A Tests/A.swift", line: 4)
             #expect(Fleet.Application.Test.Unrun.placed(place, from: "Tests") == .init(source: "Tests/A Tests/A.swift", line: 4))
             #expect(Fleet.Application.Test.Unrun.placed(place, from: ".") == place)
         }

@@ -1,4 +1,6 @@
 #if Command
+    internal import Test
+    internal import Test_Coverage
     internal import Source
     internal import Source_Swift
     package import Command
@@ -10,7 +12,6 @@
     import Process_Current
     package import Fleet
     import Fleet_Counted
-    import Fleet_Coverage
     import Fleet_Laws
     import Fleet_Readme
 
@@ -96,7 +97,7 @@
             let supports = Fleet::Fleet.Readme.Manifest(text).supports
             let sources = try Self.sources(under: supports)
             let laws = Fleet::Fleet.Laws(supports: sources, libraries: try Self.sources(under: manifest.libraries.map(\.path.description)))
-            var measured: [Fleet::Fleet.Coverage.Function] = []
+            var measured: [Test::Test.Coverage.Function] = []
             var absent: Swift.Set<Swift.String> = []
             if !laws.protocols.isEmpty, !laws.functions.isEmpty {
                 let read = try await Fleet.Application.Coverage.exports(manifest: text, root: root, build: build, running: !built)
@@ -104,7 +105,7 @@
                     throw .unmeasured("the tests failed (swift test ended with \(read.failed)): \(Fleet.Application.Conformances.tail(read.output))")
                 }
                 guard !read.exports.isEmpty else { throw .unmeasured("the tests gave no coverage record") }
-                measured = Fleet::Fleet.Coverage.Export(read.exports)
+                measured = Test::Test.Coverage.Export(read.exports)
                     .functions(root: root, libraries: supports.map { (target: $0, directory: "\(root)/\($0)") })
                 let traits = Swift.Set(manifest.traits)
                 let declared = sources.flatMap { Source::Source.Swift.declarations(in: $0.text, traits: traits) }

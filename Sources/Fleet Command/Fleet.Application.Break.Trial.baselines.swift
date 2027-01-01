@@ -1,10 +1,12 @@
 #if Command
+    import Test
+    import Test_Apple_Stream
+    import Test_Mutation
     import Async_Fanout
     import Console
     import File_System
     import Git
     import Fleet
-    import Fleet_Break
     import Fleet_Limits
 
     extension Fleet.Application.Break.Trial {
@@ -30,7 +32,7 @@
             var total = Swift.Duration.zero
             var files: Swift.Set<Swift.String> = []
             for name in ["own", "tests"] {
-                let stream = Fleet::Fleet.Limits.Stream(try Fleet.Application.Test.Limits.records("\(coverage)/events-\(name).jsonl"), root: root)
+                let stream = Test::Test.Apple.Stream(try Fleet.Application.Test.Limits.records("\(coverage)/events-\(name).jsonl"), root: root)
                 for (test, wall) in stream.ended {
                     total += wall
                     if let file = test.place?.source.split(separator: "/").last { files.insert(Swift.String(file)) }
@@ -43,10 +45,10 @@
             _ file: Swift.String,
             _ runners: [Runner],
             in copy: Swift.String
-        ) async throws(Fleet::Fleet.Error) -> (group: Group?, unsteady: [Fleet::Fleet.Limits.Test]) {
+        ) async throws(Fleet::Fleet.Error) -> (group: Group?, unsteady: [Test::Test.Apple.Stream.Function]) {
             let selected = Self.filter(file)
             let events = "\(copy)/events-\(file)"
-            var unsteady: Swift.Set<Fleet::Fleet.Limits.Test> = []
+            var unsteady: Swift.Set<Test::Test.Apple.Stream.Function> = []
             var steady = runners
             for round in 0..<Self.baselines {
                 for index in steady.indices {
@@ -67,22 +69,22 @@
         }
 
         func judged(
-            _ breaks: [(number: Swift.Int, found: Fleet::Fleet.Break)],
+            _ breaks: [(number: Swift.Int, found: Test::Test.Mutation)],
             _ files: [Swift.String],
             _ runners: [Runner],
             in copy: Swift.String,
             wholly: Swift.Bool,
             keeping keep: ([(number: Swift.Int, verdict: Verdict)]) throws(Fleet::Fleet.Error) -> Void
-        ) async throws(Fleet::Fleet.Error) -> (verdicts: [Swift.Int: Verdict], unsteady: [Fleet::Fleet.Limits.Test], processor: Fleet.Application.Break.Spent) {
+        ) async throws(Fleet::Fleet.Error) -> (verdicts: [Swift.Int: Verdict], unsteady: [Test::Test.Apple.Stream.Function], processor: Fleet.Application.Break.Spent) {
             let kept = try await Fleet.Application.Break.Kept(copy)
             var groups: [Swift.String: Group?] = [:]
-            var unsteady: Swift.Set<Fleet::Fleet.Limits.Test> = []
+            var unsteady: Swift.Set<Test::Test.Apple.Stream.Function> = []
             var verdicts: [Swift.Int: Verdict] = [:]
             var processor = Fleet.Application.Break.Spent.zero
 
             func prepared(_ wanted: [Swift.String]) async throws(Fleet::Fleet.Error) {
                 let missing = Swift.Set(wanted.filter { groups[$0] == nil }).sorted()
-                let made: [Swift.Result<(group: Group?, unsteady: [Fleet::Fleet.Limits.Test]), Fleet::Fleet.Error>] = await Async.Fanout(jobs: 4)
+                let made: [Swift.Result<(group: Group?, unsteady: [Test::Test.Apple.Stream.Function]), Fleet::Fleet.Error>] = await Async.Fanout(jobs: 4)
                     .map(missing) { file in
                         do throws(Fleet::Fleet.Error) {
                             return .success(try await group(file, runners, in: copy))

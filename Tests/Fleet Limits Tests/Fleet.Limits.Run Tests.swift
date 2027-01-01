@@ -2,18 +2,34 @@
     import JSON
     import Fleet
     import Fleet_Limits
+    import Test
+    import Test_Apple_Stream
     import Testing
 
     @Suite struct `Fleet.Limits.Run Tests` {
+        static func test(_ name: Swift.String, line: Swift.Int) throws -> JSON {
+            try JSON.parse(
+                #"{"kind":"test","payload":{"id":"A.\#(name)()/A Tests.swift:\#(line):6","kind":"function","name":"\#(name)()","#
+                    + #""sourceLocation":{"_filePath":"/kit/Tests/A Tests/A Tests.swift","line":\#(line)}},"version":0}"#
+            )
+        }
+
+        static func event(_ kind: Swift.String, _ name: Swift.String, line: Swift.Int, at instant: Swift.Double) throws -> JSON {
+            try JSON.parse(
+                #"{"kind":"event","payload":{"kind":"\#(kind)","testID":"A.\#(name)()/A Tests.swift:\#(line):6","#
+                    + #""instant":{"absolute":\#(instant)}},"version":0}"#
+            )
+        }
+
         static func program(_ name: Swift.String, ended isEnded: Swift.Bool) throws -> Fleet.Limits.Program {
             let records =
                 [
-                    try `Fleet.Limits.Stream Tests`.test("one", line: 3), try JSON.parse(#"{"kind":"event","payload":{"kind":"runStarted"},"version":0}"#),
-                    try `Fleet.Limits.Stream Tests`.event("testStarted", "one", line: 3, at: 1),
+                    try Self.test("one", line: 3), try JSON.parse(#"{"kind":"event","payload":{"kind":"runStarted"},"version":0}"#),
+                    try Self.event("testStarted", "one", line: 3, at: 1),
                 ]
                 + (isEnded
                     ? [
-                        try `Fleet.Limits.Stream Tests`.event("testEnded", "one", line: 3, at: 2),
+                        try Self.event("testEnded", "one", line: 3, at: 2),
                         try JSON.parse(#"{"kind":"event","payload":{"kind":"runEnded"},"version":0}"#),
                     ] : [])
             return .init(name: name, stream: .init(records, root: "/kit"))

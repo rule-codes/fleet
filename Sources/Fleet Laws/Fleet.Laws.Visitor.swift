@@ -1,7 +1,7 @@
 #if Command
+    import Test_Coverage
     internal import Git
     internal import Fleet
-    import Fleet_Coverage
     import SwiftSyntax
 
     extension Fleet.Laws {

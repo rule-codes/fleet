@@ -1,6 +1,8 @@
 #if Command
     import ECMA_48
-    package import Fleet
+    internal import Fleet
+    package import Test
+    package import Test_Coverage
 
     extension Fleet.Coverage {
         package enum State: Sendable, Hashable {
@@ -12,7 +14,7 @@
     }
 
     extension Fleet.Coverage.State {
-        package init(functions: [Fleet.Coverage.Function]?, declared: Swift.Int) {
+        package init(functions: [Test::Test.Coverage.Function]?, declared: Swift.Int) {
             guard let functions else {
                 self = declared == 0 ? .empty : .red
                 return
@@ -24,7 +26,7 @@
             }
         }
 
-        package init(functions: [Fleet.Coverage.Function]?, declared: [Swift.String: Swift.Int], broken: [Swift.String] = []) {
+        package init(functions: [Test::Test.Coverage.Function]?, declared: [Swift.String: Swift.Int], broken: [Swift.String] = []) {
             let isBare = declared.values.allSatisfy { $0 == 0 }
             guard let functions else {
                 self = !broken.isEmpty ? .notbuilt : isBare ? .empty : .red

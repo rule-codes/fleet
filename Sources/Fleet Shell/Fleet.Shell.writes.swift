@@ -24,9 +24,9 @@
             let command = ISO.`9945`.ShellCommandLanguage.Command.Simple(words: words, redirections: run.command.redirections)
             return table.writes(of: [.init(folder: run.folder.path, command: command)], home: home) { Disk.isFolder($0) }
                 .map { write in
-                    let path = write.path.description
+                    let path = Fleet.Word(write.path.description)
                     guard write.manner != .removed else { return Write(path: path, manner: .removed) }
-                    let isPlaced = ["cp", "mv", "ln", "install"].contains(run.tool) && run.words.last.map(Self.name) != Self.name(of: path)
+                    let isPlaced = ["cp", "mv", "ln", "install"].contains(run.tool) && run.words.last.map { Self.name(of: .init($0)) } != Self.name(of: path)
                     return Write(path: path, manner: isPlaced ? .placed : .changed)
                 }
         }
@@ -55,7 +55,7 @@
                 reading: { Disk.script($0) },
                 isFolder: { Disk.isFolder($0) }
             )
-            .map { Write(path: $0.path.description, manner: $0.manner == .removed ? .removed : .patched) }
+            .map { Write(path: .init($0.path.description), manner: $0.manner == .removed ? .removed : .patched) }
         }
 
         private func effects(of command: Git.Command, in folder: File.Directory) -> [Write] {
@@ -76,15 +76,15 @@
         private func scripted(_ run: Run) -> [Write] {
             guard let script = Script(run, home: home) else { return [] }
             let found = script.writes()
-            let certain = found.paths.map { Write(path: absolute($0, in: run.folder), manner: .changed) }
+            let certain = found.paths.map { Write(path: absolute(.init($0), in: run.folder), manner: .changed) }
             guard found.isOpen else { return certain }
             return certain
                 + found.guesses.compactMap { guess in
-                    let places = found.folders.compactMap { directory(absolute($0, in: run.folder), in: run.folder) }
-                        .map { absolute(guess, in: $0) }
+                    let places = found.folders.compactMap { directory(absolute(.init($0), in: run.folder).text, in: run.folder) }
+                        .map { absolute(.init(guess), in: $0) }
                     return
-                        (places.first { Disk.holds(File.Path(checking: $0)) }
-                        ?? places.first { Disk.isFolder(File.Path(checking: Self.folder(of: $0))) })
+                        (places.first { Disk.holds(File.Path(checking: $0.text)) }
+                        ?? places.first { Disk.isFolder(File.Path(checking: Self.folder(of: $0).text)) })
                         .map { Write(path: $0, manner: .guessed) }
                 }
         }

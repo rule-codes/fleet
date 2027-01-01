@@ -584,7 +584,7 @@
             #expect(said.last == "rule codes sweep reports: heads.json gives no commit of app")
         }
 
-        @Test func `the interface and the conformances get the time that is left, from half an hour to two hours`() {
+        @Test func `the time that is left bounds a check, from half an hour to two hours`() {
             #expect([-5, 1800, 1801, 7200, 7201].map { Reports.bounded(left: .seconds($0)) } == [1800, 1800, 1801, 7200, 7200].map { .seconds($0) })
         }
 

@@ -1,6 +1,8 @@
 #if Command && !os(Windows)
     import Environment
     import Fleet
+    import IETF_RFC_3986
+    import NIST_FIPS_180
     import Fleet_Shader
     import Testing
 
@@ -12,7 +14,7 @@
                 let stage = try Fleet.Application.Stage()
                 try stage.tool(
                     "swift",
-                    "case \"$1 $2\" in \"package compute-checksum\") echo \(Fleet::Fleet.Shader.checksum) ;; \"sdk install\") case \"$3\" in https:*) exit 134 ;; esac ;; *) mkdir -p .build/wasm32-unknown-wasip1/release ;; esac"
+                    "case \"$1 $2\" in \"package compute-checksum\") echo \(Fleet::Fleet.Shader.checksum.hex) ;; \"sdk install\") case \"$3\" in https:*) exit 134 ;; esac ;; *) mkdir -p .build/wasm32-unknown-wasip1/release ;; esac"
                 )
                 try stage.tool("curl", "exit 0")
                 try stage.tool(
@@ -47,7 +49,7 @@
                 try stage.tool("swift", "exit 1")
                 let tools = try await Fleet.Application.Sweep.Lint.run([
                     "sh", "-c",
-                    "cd \"$1\" && mkdir bin && printf '#!/bin/sh\\necho \(Fleet::Fleet.Shader.checksum)\\nmkdir -p .build/wasm32-unknown-wasip1/release\\n' > bin/swift && cp \"$2\" bin/wasm-ld && chmod +x bin/*",
+                    "cd \"$1\" && mkdir bin && printf '#!/bin/sh\\necho \(Fleet::Fleet.Shader.checksum.hex)\\nmkdir -p .build/wasm32-unknown-wasip1/release\\n' > bin/swift && cp \"$2\" bin/wasm-ld && chmod +x bin/*",
                     "sh", folder,
                     "\(stage.root)/bin/wasm-ld.sh",
                 ])
@@ -90,7 +92,7 @@
                 let sdk = Fleet::Fleet.Shader.sdk
                 try stage.tool("swift", "case \"$1 $2\" in \"package compute-checksum\") echo other ;; esac")
                 let other = try await stage.run("shader", exit: 2, in: "kit", environment: home).err
-                #expect(other.hasPrefix("rule codes shader: cannot install \(sdk): \(Fleet::Fleet.Shader.download) does not have the checksum \(Fleet::Fleet.Shader.checksum):\nother"))
+                #expect(other.hasPrefix("rule codes shader: cannot install \(sdk): \(Fleet::Fleet.Shader.download) does not have the checksum \(Fleet::Fleet.Shader.checksum.hex):\nother"))
                 #expect(try !stage.text("calls").contains("sdk install"))
                 try stage.tool("swift", "echo out; echo told >&2; exit 3")
                 #expect(try await stage.run("shader", exit: 2, in: "kit", environment: home).err == "rule codes shader: cannot list the Swift SDKs:\nout\ntold\n\n")

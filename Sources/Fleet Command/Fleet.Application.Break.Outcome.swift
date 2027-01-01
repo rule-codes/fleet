@@ -1,20 +1,22 @@
 #if Command
+    import Test
+    import Test_Apple_Stream
+    import Test_Mutation
     import Fleet
-    import Fleet_Break
     import Fleet_Limits
     import Fleet_Reason
 
     extension Fleet.Application.Break {
         struct Outcome {
-            var unnoticed: [Fleet::Fleet.Break] = []
-            var untried: [Fleet::Fleet.Break] = []
+            var unnoticed: [Test::Test.Mutation] = []
+            var untried: [Test::Test.Mutation] = []
             var failure: Fleet::Fleet.Error? = nil
-            var reasoned: [(Fleet::Fleet.Break, Swift.String)] = []
+            var reasoned: [(Test::Test.Mutation, Swift.String)] = []
             var judged = Fleet::Fleet.Reason.Judged([], at: [])
-            var unsteady: [(Fleet::Fleet.Limits.Test, Fleet.Application.Test.Limits.Configuration)] = []
-            var switched: [(Fleet::Fleet.Limits.Test, Fleet.Application.Test.Limits.Configuration)] = []
-            var refused: [Fleet::Fleet.Break] = []
-            var beside: [Fleet::Fleet.Break] = []
+            var unsteady: [(Test::Test.Apple.Stream.Function, Fleet.Application.Test.Limits.Configuration)] = []
+            var switched: [(Test::Test.Apple.Stream.Function, Fleet.Application.Test.Limits.Configuration)] = []
+            var refused: [Test::Test.Mutation] = []
+            var beside: [Test::Test.Mutation] = []
             var unmeasured: [Swift.String] = []
             var breaks = 0
             var tried = 0

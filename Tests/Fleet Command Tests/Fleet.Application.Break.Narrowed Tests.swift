@@ -1,10 +1,11 @@
 #if Command && os(Linux)
+    import Test_Coverage
+    import Test
+    import Test_Mutation
     import File_System
     import Package_Manager
     import Package_Manager_Model
     import Fleet
-    import Fleet_Break
-    import Fleet_Coverage
     import Fleet_Reason
     import Standard_Library_Extensions_Test_Support
     import Testing

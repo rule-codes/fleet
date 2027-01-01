@@ -1,4 +1,6 @@
 #if Command
+    import Test
+    import Test_Apple_Stream
     import Kernel
     import Console
     import DWARF
@@ -38,7 +40,7 @@
         func measured(package: Swift.String, directories: [Swift.String]) async throws(Fleet::Fleet.Error) -> (findings: [Fleet::Fleet.Limits.Finding], code: Swift.Int32) {
             var findings: [Fleet::Fleet.Limits.Finding] = []
             var total = Fleet.Application.Break.Spent.zero
-            var tests: [Fleet::Fleet.Limits.Test] = []
+            var tests: [Test::Test.Apple.Stream.Function] = []
             var code: Swift.Int32 = 0
             for directory in directories {
                 let runners = try runners(in: directory)
@@ -64,7 +66,7 @@
         }
 
         func alone(
-            _ test: Fleet::Fleet.Limits.Test,
+            _ test: Test::Test.Apple.Stream.Function,
             _ runner: Runner,
             in directory: Swift.String,
             empty: Fleet.Application.Break.Spent
@@ -85,7 +87,7 @@
             _ runner: Runner,
             in directory: Swift.String,
             filter: Swift.String?
-        ) async throws(Fleet::Fleet.Error) -> (stream: Fleet::Fleet.Limits.Stream, processor: Fleet.Application.Break.Spent, code: Swift.Int32, isRunaway: Swift.Bool) {
+        ) async throws(Fleet::Fleet.Error) -> (stream: Test::Test.Apple.Stream, processor: Fleet.Application.Break.Spent, code: Swift.Int32, isRunaway: Swift.Bool) {
             let scratch = "\(root)/.build/limits"
             try Fleet.Application.Compose.make(scratch)
             let (times, events) = ("\(scratch)/times", "\(scratch)/events.jsonl")
@@ -195,7 +197,7 @@
             object.split(separator: "/").last { $0.hasSuffix("-p.build") }.map { Swift.String($0.dropLast("-p.build".count)) }
         }
 
-        func place(_ line: `Object Code`.Line) -> Fleet::Fleet.Limits.Place? {
+        func place(_ line: `Object Code`.Line) -> Test::Test.Apple.Stream.Place? {
             guard line.line > 0, line.file.text.hasPrefix(root + "/") else { return nil }
             return .init(source: Swift.String(line.file.text.dropFirst(root.count + 1)), line: Swift.Int(clamping: line.line))
         }

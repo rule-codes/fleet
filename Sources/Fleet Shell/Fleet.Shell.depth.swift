@@ -40,7 +40,7 @@
             guard let script = words.first?.text else {
                 return run.input.map { runs($0, in: run.folder, input: nil, depth: depth + 1) } ?? []
             }
-            if table.rules[Self.name(of: script)] != nil {
+            if table.rules[Self.name(of: .init(script)).text] != nil {
                 return runs(.init(folder: run.folder.path, command: .init(words: Swift.Array(words))), input: run.input, depth: depth + 1)
             }
             guard following == .files, let text = self.script(script, in: run.folder) else { return [] }
@@ -48,13 +48,13 @@
         }
 
         func script(_ word: Swift.String, in folder: File.Directory) -> Swift.String? {
-            Disk.script(File.Path(checking: absolute(word, in: folder)))
+            Disk.script(File.Path(checking: absolute(.init(word), in: folder).text))
         }
 
         private static func named(
             _ command: ISO.`9945`.ShellCommandLanguage.Command.Simple
         ) -> ISO.`9945`.ShellCommandLanguage.Command.Simple {
-            guard command.words.count > 1, name(of: command.words[0].text) == "swift", command.words[1].text == "format" else { return command }
+            guard command.words.count > 1, name(of: .init(command.words[0].text)) == "swift", command.words[1].text == "format" else { return command }
             return .init(
                 assignments: command.assignments,
                 words: [.init(literal: "swift-format")] + command.words.dropFirst(2),

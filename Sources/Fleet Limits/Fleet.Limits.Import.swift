@@ -1,13 +1,15 @@
 #if Command
+    package import Test
+    package import Test_Apple_Stream
     package import Fleet
 
     extension Fleet.Limits {
         package struct Import: Hashable, Sendable {
             package let forbidden: Forbidden
             package let target: Swift.String
-            package let place: Place?
+            package let place: Test::Test.Apple.Stream.Place?
 
-            package init(_ forbidden: Forbidden, target: Swift.String, place: Place?) {
+            package init(_ forbidden: Forbidden, target: Swift.String, place: Test::Test.Apple.Stream.Place?) {
                 self.forbidden = forbidden
                 self.target = target
                 self.place = place

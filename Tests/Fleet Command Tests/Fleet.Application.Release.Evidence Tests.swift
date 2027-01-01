@@ -3,6 +3,7 @@
     import Fleet_Policy
     import Fleet_Policy_Test_Support
     import Fleet_Sweep
+    import Git
     import JSON
     import Testing
 
@@ -89,7 +90,7 @@
             #expect(history.statement(of: part).contains("Names Git records as authors, with their commits: b (2), a (1)."))
         }
 
-        @Test(Fleet.Policy.Bound(.acme(identity: .init(commit: "0123456789"))))
+        @Test(Fleet.Policy.Bound(.acme(identity: .init(commit: .init(rawValue: "0123456789012345678901234567890123456789")))))
         func `a part the release does not name is listed as unread, under an identifier without a slash`() throws {
             let part = Evidence.Part(
                 owner: "rule-codes",
@@ -102,7 +103,7 @@
             )
             let history = Evidence.History(log: "", released: "2026-03-03T00:00:00Z")
             let bill = try JSON.parse(try Evidence.Bill.text(of: part, among: [part.key: part], history: history))
-            #expect((bill["creationInfo"]["creators"].array ?? []).map { Swift.String($0) } == ["Tool: rule-0123456789"])
+            #expect((bill["creationInfo"]["creators"].array ?? []).map { Swift.String($0) } == ["Tool: rule-0123456789012345678901234567890123456789"])
             #expect((bill["packages"].array ?? []).map { Swift.String($0["name"]) } == ["other/gone", "rule-codes/top"])
             let gone = try #require((bill["packages"].array ?? []).first { Swift.String($0["name"]) == "other/gone" })
             #expect(Swift.String(gone["SPDXID"]) == "SPDXRef-Package-other-gone")
@@ -111,7 +112,7 @@
             #expect(Swift.String(gone["licenseComments"]) == "the list of this release does not name this package, so it was not read")
         }
 
-        @Test(Fleet.Policy.Bound(.acme(identity: .init(commit: "0123456789"))))
+        @Test(Fleet.Policy.Bound(.acme(identity: .init(commit: .init(rawValue: "0123456789012345678901234567890123456789")))))
         func `a copy is listed with the source it was compared with and the tool that looked`() throws {
             let lines = Evidence.Copies.lines(of: Self.code)
             let index = Evidence.Copies.Index([.init(name: "outside", version: "1.0.0", sha: "def", files: [("a.swift", lines)])])
@@ -119,7 +120,7 @@
             let written = try JSON.parse(try index.text(of: part))
             #expect((written["compared"].array ?? []).map { Swift.String($0["name"]) } == ["outside"])
             #expect((written["compared"].array ?? []).map { Swift.Int($0["lines"]) } == [9])
-            #expect(Swift.String(written["tool"]["commit"]) == "0123456789")
+            #expect(Swift.String(written["tool"]["commit"]) == "0123456789012345678901234567890123456789")
             let match = try #require(index.matches("own.swift", lines).first).json
             #expect([Swift.String(match["file"]), Swift.String(match["source"]), Swift.String(match["source file"])] == ["own.swift", "outside", "a.swift"])
             #expect([Swift.Int(match["line"]), Swift.Int(match["lines"]), Swift.Int(match["source line"])] == [1, 9, 1])

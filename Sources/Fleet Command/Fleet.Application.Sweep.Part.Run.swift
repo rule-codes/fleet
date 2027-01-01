@@ -1,4 +1,6 @@
 #if Command
+    internal import Test
+    internal import Test_Mutation
     import Cardinal
     import File_System
     import Git
@@ -6,7 +8,6 @@
     import Package_Manager_Model
     import Process
     package import Fleet
-    import Fleet_Break
     import Fleet_Composition
     import Fleet_Fork
     import Package_Manager_Syntax
@@ -718,12 +719,12 @@
             let manifest = try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path("\(root)/Package.swift"))
             let graph = Package.Manifest.Declaration(tree: Parser.parse(source: manifest))
             var flags = ["DEBUG": true]
-            let other = Fleet::Fleet.Break.Platform(system: system)
+            let other = Test::Test.Mutation.Platform(system: system)
             if traits {
                 let enabled = graph.defaultTraits
                 for trait in graph.traits where trait != "default" { flags[trait] = enabled.contains(trait) }
             }
-            let own = Fleet::Fleet.Break.Platform(system: system, flags: flags)
+            let own = Test::Test.Mutation.Platform(system: system, flags: flags)
             var isDeclared = false
             var elsewhere = true
             for target in graph.targets where target.kind == .test {

@@ -1,6 +1,7 @@
 #if Command
     package import Command
     package import Fleet
+    import Git
     import Fleet_Policy
 
     extension Fleet.Application {
@@ -10,7 +11,7 @@
     }
 
     extension Fleet.Application.Version {
-        static var built: Swift.String { Fleet::Fleet.Policy.current.identity.commit }
+        static var built: Swift.String { Fleet::Fleet.Policy.current.identity.commit?.description ?? "" }
 
         static var listing: Swift.String { Fleet::Fleet.Policy.current.identity.listing }
     }

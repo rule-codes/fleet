@@ -4,37 +4,29 @@
     public import Fleet
 
     extension Fleet.Shell {
-        // swift-linter:disable:next raw concept
-        // REASON: a word of a command, which may be empty or no valid path and is judged all the same
-        public func absolute(_ path: Swift.String, in folder: File.Directory) -> Swift.String {
-            let isHome = Self.isHome(path)
-            let joined = isHome ? home + path.dropFirst() : Self.isRooted(path) ? path : folder.description + "/" + path
-            return Path(checking: joined)?.normalized.description ?? joined
+        public func absolute(_ path: Fleet.Word, in folder: File.Directory) -> Fleet.Word {
+            let isHome = Self.isHome(path.text)
+            let joined = isHome ? home + path.text.dropFirst() : Self.isRooted(path.text) ? path.text : folder.description + "/" + path.text
+            return Fleet.Word(Path(checking: joined)?.normalized.description ?? joined)
         }
 
         public func directory(_ word: Swift.String, in folder: File.Directory) -> File.Directory? {
-            File.Path(checking: absolute(word, in: folder)).map(File.Directory.init)
+            File.Path(checking: absolute(.init(word), in: folder).text).map(File.Directory.init)
         }
 
-        // swift-linter:disable:next raw concept
-        // REASON: the word judged may be no valid path, and its last component is judged all the same
-        public static func name(of path: Swift.String) -> Swift.String {
-            path.split(separator: "/").last.map(Swift.String.init) ?? path
+        public static func name(of path: Fleet.Word) -> Fleet.Word {
+            path.text.split(separator: "/").last.map { Fleet.Word($0) } ?? path
         }
 
-        // swift-linter:disable:next raw concept
-        // REASON: the word judged may be empty or no valid path, and folders above it may still be there
-        public static func folder(of path: Swift.String) -> Swift.String {
-            guard let slash = path.lastIndex(of: "/") else { return "." }
-            return slash == path.startIndex ? "/" : Swift.String(path[..<slash])
+        public static func folder(of path: Fleet.Word) -> Fleet.Word {
+            guard let slash = path.text.lastIndex(of: "/") else { return "." }
+            return slash == path.text.startIndex ? "/" : Fleet.Word(path.text[..<slash])
         }
 
-        // swift-linter:disable:next raw concept
-        // REASON: the word judged may be no valid path while a folder above it holds the name
-        public static func ancestor(of path: Swift.String, holding name: Swift.String) -> Swift.String? {
+        public static func ancestor(of path: Fleet.Word, holding name: Fleet.Word) -> Fleet.Word? {
             var folder = Self.folder(of: path)
-            while folder.hasPrefix("/"), folder != "/" {
-                if Disk.holds(File.Path(checking: folder + "/" + name)) { return folder }
+            while folder.text.hasPrefix("/"), folder != "/" {
+                if Disk.holds(File.Path(checking: folder.text + "/" + name.text)) { return folder }
                 folder = Self.folder(of: folder)
             }
             return nil

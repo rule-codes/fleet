@@ -1,6 +1,8 @@
 #if Command
     import Fleet
     import Fleet_Limits
+    import Test
+    import Test_Apple_Stream
     import Testing
 
     @Suite struct `Fleet.Limits.Import Tests` {

@@ -1,4 +1,6 @@
 #if Command
+    package import Test
+    package import Test_Apple_Stream
     import Product_Macro
     package import Fleet
 
@@ -7,13 +9,13 @@
         package struct Finding: Hashable, Sendable {
             package let code: Code
             package let subject: Swift.String
-            package let place: Place?
+            package let place: Test::Test.Apple.Stream.Place?
             package let advice: Swift.String
         }
     }
 
     extension Fleet.Limits.Finding {
-        package init(_ test: Fleet.Limits.Test, _ verdict: Fleet.Limits.Verdict) {
+        package init(_ test: Test::Test.Apple.Stream.Function, _ verdict: Fleet.Limits.Verdict) {
             let limit = Fleet.Limits.spelled(Fleet.Limits.test)
             let advice =
                 switch verdict {
@@ -38,7 +40,7 @@
             )
         }
 
-        package static func runaway(_ target: Swift.String, running: Fleet.Limits.Test?, after seconds: Swift.Int) -> Self {
+        package static func runaway(_ target: Swift.String, running: Test::Test.Apple.Stream.Function?, after seconds: Swift.Int) -> Self {
             .init(
                 code: .runaway,
                 subject: running?.name ?? target,

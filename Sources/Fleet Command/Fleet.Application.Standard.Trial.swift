@@ -1,11 +1,13 @@
 #if Command
+    import Test
+    import Test_Apple_Stream
+    import Test_Coverage
     internal import Source
     internal import Source_Swift
     import File_System
     import JSON
     import Fleet
     import Fleet_Counted
-    import Fleet_Coverage
     import Fleet_Limits
     import Fleet_Standard
 
@@ -14,14 +16,14 @@
             let limits: Fleet.Application.Test.Limits
             let runners: [Runner]
             let tagged: [Fleet::Fleet.Standard.Tagged]
-            let libraries: [Fleet::Fleet.Coverage.Export.Library]
+            let libraries: [Test::Test.Coverage.Export.Library]
             let declared: Swift.Set<Swift.String>
         }
     }
 
     extension Fleet.Application.Standard.Trial {
         typealias Runner = (path: Swift.String, tests: [Swift.String])
-        typealias Run = (passed: [Swift.String], functions: [Fleet::Fleet.Coverage.Function])
+        typealias Run = (passed: [Swift.String], functions: [Test::Test.Coverage.Function])
 
         static let script = """
             set -e
@@ -98,7 +100,7 @@
         func evidence(for standard: Fleet::Fleet.Standard) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Standard.Evidence {
             let asked = Fleet::Fleet.Standard.Evidence(declared: declared, tests: runners.flatMap(\.tests))
             var passed: Swift.Set<Swift.String> = []
-            var runs: [Fleet::Fleet.Standard.Shown: [Fleet::Fleet.Coverage.Function]] = [:]
+            var runs: [Fleet::Fleet.Standard.Shown: [Test::Test.Coverage.Function]] = [:]
             for entry in standard.shown {
                 let run = try await run(Swift.Set(entry.tests.flatMap(asked.named)))
                 passed.formUnion(run.passed)
@@ -137,12 +139,12 @@
             for runner in runners {
                 let own = runner.tests.filter(tests.contains)
                 guard !own.isEmpty else { continue }
-                let filters = own.flatMap { ["--filter", Fleet::Fleet.Limits.Test(id: $0, name: $0, place: nil).filter.dropLast() + "/"] }
+                let filters = own.flatMap { ["--filter", Test::Test.Apple.Stream.Function(id: $0, name: $0, place: nil).filter.dropLast() + "/"] }
                 let ended = try await Fleet.Application.Sweep.Lint.run(
                     ["env", "-C", limits.root, "bash", "-c", Self.script, "bash", "\(scratch)/events", "\(limits.root)/Sources", runner.path] + filters
                 )
                 guard ended.code == 0 else { throw .unmeasured("the tests gave no coverage record: \(ended.err.suffix(2000))") }
-                let stream = Fleet::Fleet.Limits.Stream(try Fleet.Application.Test.Limits.records("\(scratch)/events"), root: limits.root)
+                let stream = Test::Test.Apple.Stream(try Fleet.Application.Test.Limits.records("\(scratch)/events"), root: limits.root)
                 let passed = Swift.Set(
                     stream.ended.map(\.test).filter { !stream.failed.contains($0) }.map { $0.id.prefix(upTo: $0.id.lastIndex(of: "/") ?? $0.id.endIndex) }
                 )
@@ -153,7 +155,7 @@
                 } catch {
                     throw .unmeasured("the coverage record of the tests is no JSON: \(error)")
                 }
-                run.functions += Fleet::Fleet.Coverage.Export(export).functions(root: limits.root, libraries: libraries)
+                run.functions += Test::Test.Coverage.Export(export).functions(root: limits.root, libraries: libraries)
             }
             return run
         }

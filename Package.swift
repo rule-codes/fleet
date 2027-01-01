@@ -112,6 +112,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/ietf-rfc-4648", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9923", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-9945", branch: "main", traits: ["ShellCommandLanguage"]),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-3986", branch: "main"),
         .package(url: "https://github.com/rule-codes/nist-fips-180", branch: "main"),
         .package(url: "https://github.com/rule-codes/dwarf", branch: "main"),
         .package(url: "https://github.com/rule-codes/ecma-48", branch: "main"),
@@ -131,6 +132,11 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/process", branch: "main"),
         .package(url: "https://github.com/rule-codes/product", branch: "main", traits: ["Macro"]),
         .package(url: "https://github.com/rule-codes/sweep", branch: "main"),
+        .package(
+            url: "https://github.com/rule-codes/test",
+            branch: "main",
+            traits: [.trait(name: "Mutation", condition: .when(traits: ["Command"])), .trait(name: "Stream", condition: .when(traits: ["Command"]))]
+        ),
         .package(url: "https://github.com/rule-codes/thread", branch: "main"),
         .package(url: "https://github.com/rule-codes/version", branch: "main", traits: ["Parser"]),
         .package(url: "https://github.com/rule-codes/guidance", branch: "main"),
@@ -250,9 +256,11 @@ let package = Package(
         .target(
             name: "Fleet",
             dependencies: [
+                .product(name: "Git", package: "git"),
                 .product(name: "Product Macro", package: "product"),
                 .product(name: "Cardinal", package: "cardinal"),
                 .product(name: "JSON", package: "json"),
+                .product(name: "Standard Library Extensions", package: "standard-library-extensions"),
             ]
         ),
         .target(
@@ -690,12 +698,17 @@ let package = Package(
         .target(
             name: "Fleet Shader",
             dependencies: [
-                .target(name: "Fleet")
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Command"])),
+                .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
+                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
+                .target(name: "Fleet"),
             ]
         ),
         .testTarget(
             name: "Fleet Shader Tests",
             dependencies: [
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Command"])),
+                .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Shader"),
             ]
@@ -830,24 +843,21 @@ let package = Package(
         .target(
             name: "Fleet Coverage",
             dependencies: [
-                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-                .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
+                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
+                .product(name: "Test", package: "test", condition: .when(traits: ["Command"])),
+                .product(name: "Test Coverage", package: "test", condition: .when(traits: ["Command"])),
             ]
         ),
         .testTarget(
             name: "Fleet Coverage Tests",
             dependencies: [
-                .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Coverage"),
                 .target(name: "Fleet"),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
+                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
+                .product(name: "Test", package: "test", condition: .when(traits: ["Command"])),
+                .product(name: "Test Coverage", package: "test", condition: .when(traits: ["Command"])),
             ]
         ),
         .target(
@@ -880,33 +890,6 @@ let package = Package(
             ]
         ),
         .target(
-            name: "Fleet Break",
-            dependencies: [
-                .product(name: "Source Identity", package: "source", condition: .when(traits: ["Command"])),
-                .product(name: "Source", package: "source", condition: .when(traits: ["Command"])),
-                .product(name: "ECMA 48", package: "ecma-48", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .target(name: "Fleet Coverage"),
-                .target(name: "Fleet Reason"),
-                .product(name: "SwiftOperators", package: "swift-syntax", condition: .when(traits: ["Command"])),
-                .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-                .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            ]
-        ),
-        .testTarget(
-            name: "Fleet Break Tests",
-            dependencies: [
-                .product(name: "Source Identity", package: "source", condition: .when(traits: ["Command"])),
-                .product(name: "Source", package: "source", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet Break"),
-                .target(name: "Fleet Coverage"),
-                .target(name: "Fleet Reason"),
-                .target(name: "Fleet"),
-            ]
-        ),
-        .target(
             name: "Fleet Laws",
             dependencies: [
                 .product(name: "Source Swift", package: "source", condition: .when(traits: ["Command"])),
@@ -914,7 +897,9 @@ let package = Package(
                 .target(name: "Fleet"),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Counted"),
-                .target(name: "Fleet Coverage"),
+                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
+                .product(name: "Test", package: "test", condition: .when(traits: ["Command"])),
+                .product(name: "Test Coverage", package: "test", condition: .when(traits: ["Command"])),
                 .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
                 .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
@@ -926,7 +911,9 @@ let package = Package(
                 .target(name: "Fleet Laws"),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
-                .target(name: "Fleet Coverage"),
+                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
+                .product(name: "Test", package: "test", condition: .when(traits: ["Command"])),
+                .product(name: "Test Coverage", package: "test", condition: .when(traits: ["Command"])),
             ]
         ),
         .target(
@@ -1001,7 +988,8 @@ let package = Package(
             name: "Fleet Limits",
             dependencies: [
                 .target(name: "Fleet"),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
+                .product(name: "Test", package: "test", condition: .when(traits: ["Command"])),
+                .product(name: "Test Apple Stream", package: "test", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
             ]
         ),
@@ -1011,6 +999,8 @@ let package = Package(
                 .target(name: "Fleet Limits"),
                 .target(name: "Fleet"),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
+                .product(name: "Test", package: "test", condition: .when(traits: ["Command"])),
+                .product(name: "Test Apple Stream", package: "test", condition: .when(traits: ["Command"])),
             ]
         ),
         .testTarget(
@@ -1094,6 +1084,7 @@ let package = Package(
         .target(
             name: "Fleet Command",
             dependencies: [
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift Safety", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift Conformance", package: "source", condition: .when(traits: ["Command"])),
@@ -1108,7 +1099,7 @@ let package = Package(
                 .product(name: "Either", package: "either", condition: .when(traits: ["Command"])),
                 .product(name: "Diagnostic", package: "diagnostic", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Readme"),
-                .target(name: "Fleet Break"),
+                .product(name: "Test Mutation", package: "test", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Trap"),
                 .target(name: "Fleet Reason"),
                 .target(name: "Fleet Checkout"),
@@ -1129,6 +1120,9 @@ let package = Package(
                 .target(name: "Fleet Composition"),
                 .target(name: "Fleet Counted"),
                 .target(name: "Fleet Coverage"),
+                .product(name: "Test", package: "test", condition: .when(traits: ["Command"])),
+                .product(name: "Test Coverage", package: "test", condition: .when(traits: ["Command"])),
+                .product(name: "Test Apple Stream", package: "test", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Fork"),
                 .target(name: "Fleet Laws"),
                 .product(name: "Compiler Symbol Index", package: "compiler-symbol-graph", condition: .when(traits: ["Command"])),
@@ -1238,6 +1232,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Command Tests",
             dependencies: [
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift Safety", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift Conformance", package: "source", condition: .when(traits: ["Command"])),
@@ -1263,11 +1258,14 @@ let package = Package(
                 .product(name: "Object Code", package: "object-code", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Shader"),
                 .target(name: "Fleet Sweep"),
-                .target(name: "Fleet Break"),
+                .product(name: "Test Mutation", package: "test", condition: .when(traits: ["Command"])),
                 .product(name: "Kernel", package: "kernel", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Checkout"),
                 .target(name: "Fleet Compare"),
                 .target(name: "Fleet Coverage"),
+                .product(name: "Test", package: "test", condition: .when(traits: ["Command"])),
+                .product(name: "Test Coverage", package: "test", condition: .when(traits: ["Command"])),
+                .product(name: "Test Apple Stream", package: "test", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Reason"),
                 .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),

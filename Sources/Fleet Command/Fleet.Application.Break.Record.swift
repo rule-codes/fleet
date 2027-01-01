@@ -1,9 +1,10 @@
 #if Command
+    import Test
+    import Test_Mutation
     internal import Source_Identity
     import File_System
     import JSON
     import Fleet
-    import Fleet_Break
     import Fleet_Reason
 
     extension Fleet.Application.Break {
@@ -31,11 +32,11 @@
             self.init(file: file, verdicts: verdicts)
         }
 
-        static func keys(_ breaks: [Fleet::Fleet.Break]) -> [Fleet::Fleet.Break: Swift.String] {
+        static func keys(_ breaks: [Test::Test.Mutation]) -> [Test::Test.Mutation: Swift.String] {
             var seen: [Swift.String: Swift.Int] = [:]
-            var keys: [Fleet::Fleet.Break: Swift.String] = [:]
-            for found in breaks.sorted(by: { ($0.file, $0.position) < ($1.file, $1.position) }) {
-                let code = "\(found.place.name) \(found.place.digest) \(found.change)"
+            var keys: [Test::Test.Mutation: Swift.String] = [:]
+            for found in breaks.sorted(by: { ($0.file.string, $0.position) < ($1.file.string, $1.position) }) {
+                let code = "\(found.identity.name) \(found.identity.digest) \(found.change)"
                 seen[code, default: 0] += 1
                 keys[found] = "\(code) #\(seen[code, default: 0])"
             }

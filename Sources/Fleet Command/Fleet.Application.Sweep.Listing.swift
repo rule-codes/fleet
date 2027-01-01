@@ -44,7 +44,7 @@
         }
 
         func strangers(among nodes: [Fleet::Fleet.Composition.Plan.Node]) -> [Swift.String] {
-            let organizations = Swift.Set(Fleet.organizations + list.repositories.map(\.owner))
+            let organizations = Swift.Set(Fleet.organizations + list.repositories.map(\.repository.owner))
             return nodes.flatMap { node in
                 node.outside.filter { organizations.contains(Swift.String($0.prefix { $0 != "/" })) }.map { "\(node.name) takes \($0)" }
             }

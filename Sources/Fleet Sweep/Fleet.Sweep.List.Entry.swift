@@ -43,16 +43,11 @@
             )
         }
 
-        package var owner: Swift.String {
-            name.contains("/") ? Swift.String(name.prefix { $0 != "/" }) : Fleet.organization
+        package var repository: Fleet.Repository.Slug {
+            guard name.contains("/") else { return .init(owner: Fleet.organization, name: name) }
+            return .init(owner: Swift.String(name.prefix { $0 != "/" }), name: Swift.String(name.drop { $0 != "/" }.dropFirst()))
         }
 
-        // swift-linter:disable:next raw concept
-        // REASON: the name of the repository alone, without the owner, so it is no slug
-        package var repository: Swift.String {
-            name.contains("/") ? Swift.String(name.drop { $0 != "/" }.dropFirst()) : name
-        }
-
-        var key: Swift.String { role == .package ? name.lowercased() : repository.lowercased() }
+        var key: Swift.String { role == .package ? name.lowercased() : repository.name.lowercased() }
     }
 #endif

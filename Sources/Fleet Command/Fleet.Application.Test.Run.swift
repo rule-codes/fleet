@@ -1,4 +1,5 @@
 #if Command
+    import Test_Apple_Stream
     import Environment
     import File_System
     import Package_Manager

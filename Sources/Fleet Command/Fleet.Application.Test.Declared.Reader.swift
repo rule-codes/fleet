@@ -1,4 +1,5 @@
 #if Command
+    import Test_Apple_Stream
     import SwiftSyntax
     import Fleet
     import Fleet_Limits

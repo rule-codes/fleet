@@ -1,4 +1,6 @@
 #if Command
+    import Test
+    import Test_Apple_Stream
     import Async_Fanout
     import Console
     import Fleet
@@ -65,7 +67,7 @@
             return limited
         }
 
-        typealias Steady = (runners: [Runner], switched: [Fleet::Fleet.Limits.Test])
+        typealias Steady = (runners: [Runner], switched: [Test::Test.Apple.Stream.Function])
 
         func steady(
             _ runners: [Runner],
@@ -77,7 +79,7 @@
                 var measured = runner
                 if let notice = Self.notice(measured, configuration) { Console.Output.error("\(notice)\n") }
                 let root = root
-                let runs: [Swift.Result<Swift.Set<Fleet::Fleet.Limits.Test>, Fleet::Fleet.Error>] = await Async.Fanout(jobs: 4)
+                let runs: [Swift.Result<Swift.Set<Test::Test.Apple.Stream.Function>, Fleet::Fleet.Error>] = await Async.Fanout(jobs: 4)
                     .map(Swift.Array(Self.rounds)) { round in
                         do throws(Fleet::Fleet.Error) {
                             return .success(try await Self.failed(runner, root: root, events: "\(copy)/events-\(round)"))
@@ -85,7 +87,7 @@
                             return .failure(error)
                         }
                     }
-                var failures: [Fleet::Fleet.Limits.Test] = []
+                var failures: [Test::Test.Apple.Stream.Function] = []
                 for run in runs {
                     switch run {
                     case .success(let failed): failures += failed
@@ -108,10 +110,10 @@
         }
 
         private func failing(
-            _ tests: Swift.Set<Fleet::Fleet.Limits.Test>,
+            _ tests: Swift.Set<Test::Test.Apple.Stream.Function>,
             of runner: Runner,
             _ configuration: Fleet.Application.Test.Limits.Configuration
-        ) async throws(Fleet::Fleet.Error) -> Swift.Set<Fleet::Fleet.Limits.Test> {
+        ) async throws(Fleet::Fleet.Error) -> Swift.Set<Test::Test.Apple.Stream.Function> {
             let plain = "\(copy).plain"
             try await prepare(plain, isSwitched: false)
             let compiled = try await compile(plain, configuration)
@@ -134,12 +136,12 @@
             events: Swift.String,
             selected: [Swift.String] = [],
             seconds: Swift.Int? = nil
-        ) async throws(Fleet::Fleet.Error) -> Swift.Set<Fleet::Fleet.Limits.Test> {
+        ) async throws(Fleet::Fleet.Error) -> Swift.Set<Test::Test.Apple.Stream.Function> {
             defer { Fleet.Application.Sweep.remove(events) }
             let limit = seconds ?? runner.seconds
             let run = try await run(nil, [runner], seconds: limit, clock: clock(beside: limit), times: "\(events)-times", events: events, selected: selected)
             guard run.verdict != .unnoticed else { return [] }
-            let failed = Fleet::Fleet.Limits.Stream(try Fleet.Application.Test.Limits.records(events), root: root).failed
+            let failed = Test::Test.Apple.Stream(try Fleet.Application.Test.Limits.records(events), root: root).failed
             guard !failed.isEmpty else { throw .unmeasured("\(runner.path) fails with every break switched off, and names no test") }
             return failed
         }

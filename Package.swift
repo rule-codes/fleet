@@ -144,6 +144,8 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/guidance", branch: "main"),
         .package(url: "https://github.com/rule-codes/rule", branch: "main"),
         .package(url: "https://github.com/rule-codes/markdown", branch: "main"),
+        .package(url: "https://github.com/rule-codes/whatwg-dom", branch: "main", traits: [.trait(name: "Forest", condition: .when(traits: ["Command"]))]),
+        .package(url: "https://github.com/rule-codes/whatwg-html", branch: "main", traits: [.trait(name: "Tree", condition: .when(traits: ["Command"]))]),
     ],
     targets: [
         .target(
@@ -937,6 +939,10 @@ let package = Package(
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
+                .product(name: "WHATWG DOM", package: "whatwg-dom", condition: .when(traits: ["Command"])),
+                .product(name: "WHATWG DOM Forest", package: "whatwg-dom", condition: .when(traits: ["Command"])),
+                .product(name: "WHATWG HTML", package: "whatwg-html", condition: .when(traits: ["Command"])),
+                .product(name: "WHATWG HTML Tree", package: "whatwg-html", condition: .when(traits: ["Command"])),
             ]
         ),
         .testTarget(

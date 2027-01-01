@@ -7,10 +7,10 @@
 
         package static func omitting(
             excludes: [Fleet.Inventory.Row.Exclusion],
-            of document: Swift.String
+            of repository: Fleet.Repository.Slug
         ) -> Fleet.Standard? {
             let omissions = Fleet.Standard.omissions(excludes)
-            return omissions.isEmpty ? nil : .init(document: document, omissions: omissions)
+            return omissions.isEmpty ? nil : .init(document: .init(of: repository), omissions: omissions)
         }
 
         package static func lacking(in existing: Swift.String?, standard: Fleet.Standard?, noticed: Swift.Bool) -> [Kept] {

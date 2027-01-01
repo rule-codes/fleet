@@ -6,19 +6,15 @@
     }
 
     extension Fleet.Standard {
-        package static func document(of repository: Fleet.Repository.Slug) -> Swift.String? {
-            Text.match(repository.name[...], /ietf-rfc-([1-9]\d*)/).map { "RFC \($0.1)" }
-        }
-
         package static func isTagged(_ source: Swift.String) -> Swift.Bool {
             source.contains("@Tag") && source.contains(/@Tag\s+static\s+var\s+`(?:section|rule|sentence) [^`\s]+`/)
         }
 
-        package init(document: Swift.String, tests: [Tagged], excludes: [Fleet.Inventory.Row.Exclusion]) {
+        package init(document: Document, tests: [Tagged], excludes: [Fleet.Inventory.Row.Exclusion]) {
             var clauses: [Clause.ID] = []
             var shown: [Clause.ID: Swift.Set<Swift.String>] = [:]
             for test in tests {
-                for clause in test.tags.compactMap(Clause.ID.init) {
+                for clause in test.tags.compactMap(Clause.ID.init) where !clause.isChapter {
                     if shown[clause] == nil { clauses.append(clause) }
                     shown[clause, default: []].insert(test.id)
                 }

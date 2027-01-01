@@ -148,7 +148,7 @@
             }
 
             @Test
-            func `a clause nobody names, a tag of no clause of the document and a repository without a row or an RFC are said`() async throws {
+            func `a clause nobody names, a tag of no clause of the document and a repository without a row are said`() async throws {
                 let stage = try Self.stage(excludes: #"{"what":["section 3"],"reason":"no time","detail":""}"#)
                 let said = try await stage.run(["standard"] + Self.given, exit: 1, in: "kit").out
                 #expect(said.contains("section 3: the document has no such clause\n"))
@@ -159,8 +159,6 @@
                 #expect(try await stage.run(["standard", "--repository", "gone"] + Self.given, exit: 2, in: "kit").err.contains("give --repository owner/name"))
                 try stage.write(#"{"placement":[]}"#, to: "inventory.json")
                 #expect(try await stage.run(["standard"] + Self.given, exit: 2, in: "kit").err.contains("the inventory holds 0 repositories named \"ietf-rfc-7\": give --repository"))
-                let other = try Self.stage(name: "iso-7")
-                #expect(try await other.run(["standard"] + Self.given, exit: 2, in: "kit").err.contains("rule-codes/iso-7 is named after no RFC"))
             }
 
             @Test
@@ -174,8 +172,28 @@
                 let json = try await named.run(["standard", "--list", "--json"] + Self.given, in: "kit").out
                 #expect(json.hasPrefix(#"{"clause":"section 1","says":"One"}"# + "\n"))
                 #expect(json.hasSuffix(#"{"document":"RFC 7","sections":2,"rules":0,"sentences":0}"# + "\n"))
-                let other = try Self.stage(name: "iso-7")
-                #expect(try await other.run(["standard", "--list"] + Self.given, exit: 2, in: "kit").err.contains("iso-7 is named after no RFC"))
+            }
+
+            @Test
+            func `a document whose text cannot be read is said to be, and nothing is built or judged`() async throws {
+                let stage = try Self.stage(name: "iso-7")
+                let said = "not judged: the text of the document of iso-7 cannot be read\n"
+                #expect(try await Self.run(stage, exit: 0).out == said)
+                #expect(try await Self.run(stage, ["--list"] + Self.given, exit: 0).out == said)
+                #expect(try await Self.run(stage, ["--json"] + Self.given, exit: 0).out == #"{"document":"iso-7","state":"not judged"}"# + "\n")
+                #expect(try !stage.calls.contains { $0.hasPrefix("swift build") || $0.hasPrefix("curl") })
+            }
+
+            @Test
+            func `the clauses of the HTML standard are read from its source, and a chapter leaves out what no test names`() async throws {
+                let stage = try Self.stage(excludes: #"{"what":["chapter two"],"reason":"on purpose","detail":"It waits."}"#, name: "whatwg-html")
+                try stage.write("extension Tag {\n    @Tag static var `section one`: Self\n}\n", to: "kit/Tests/Kit Tests/Tag.swift")
+                try stage.write(try stage.text("tags").replacing("section 1", with: "section one"), to: "tags")
+                try stage.write("<h2>One</h2><p>It parses.</p><h2>Two</h2><h3>Three</h3><p>It waits.</p>", to: "source")
+                try stage.tool("curl", "cat '\(stage.root)/source'")
+                let fetched = ["--inventory", "../inventory.json"]
+                #expect(try await Self.run(stage, fetched, exit: 0).out == "green: WHATWG HTML has 2 clauses: 1 shown, 1 left out, 0 not done yet; 0 findings\n")
+                #expect(try stage.calls.contains("curl --silent --show-error --fail --location --max-time 60 https://raw.githubusercontent.com/whatwg/html/main/source"))
             }
 
             @Test

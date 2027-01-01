@@ -21,7 +21,8 @@
             guard !run.marks.isEmpty else {
                 throw .configuration("no mark ran: build the tests with \(Self.building), pass --build .build/valgrind, and run a test that calls a marked function")
             }
-            let names = try await Fleet.Application.Coverage.demangle(Swift.Set(run.steps.map(\.function)).filter { $0.hasPrefix("$s") })
+            let placed = run.marks.union(run.releases).compactMap(Run.Report.symbol(of:))
+            let names = try await Fleet.Application.Coverage.demangle(Swift.Set(run.steps.map(\.function) + placed).filter { $0.hasPrefix("$s") })
             for line in Self.lines(package, run, from: origin, unrun: read.map(run.unrun), names: names, json: json) { print(line) }
             return run.isClean
         }
@@ -49,7 +50,7 @@
                 )
                 if ended.code == 69, !filter.isEmpty, runners.count > 1 { continue }
                 guard ended.code == 0 else {
-                    throw .process("the tests did not pass under valgrind (\(ended.code)), in \(runner): \(Fleet.Application.Fork.Eval.Counter.tail(ended.out + "\n" + ended.err))")
+                    throw .process("\(Run.failure(ended.err)) (\(ended.code)), in \(runner): \(Fleet.Application.Fork.Eval.Counter.tail(ended.out + "\n" + ended.err))")
                 }
                 guard let text = Fleet.CI.Command.text(atPath: log) else { throw .filesystem("valgrind left no \(log)") }
                 run.add(try Run(text))
@@ -73,6 +74,7 @@
             func count(_ kind: Entry.Kind) -> Swift.Int { Swift.Set(steps.filter { $0.kind == kind }.map(\.line)).count }
             let leaks = Swift.Set(steps.filter { $0.kind == .branch || $0.kind == .address }.map { [$0.kind.rawValue, $0.line] }).count
             let isCoarse = run.errors > Run.detailed
+            func named(_ line: Swift.String) -> Swift.String { Run.Report.named(line, names) }
             if json {
                 let head = JSON.object([
                     ("package", .string(package)), ("build", .string(origin.folder)), ("compiler", .string(origin.name)), ("marks", .number(run.marks.count)),
@@ -83,11 +85,11 @@
                 return [head.serialize()]
                     + steps.map { step in
                         JSON.object([
-                            ("kind", .string(step.kind.rawValue)), ("in", .string(names[step.function] ?? step.function)), ("line", .string(step.line)),
-                            ("what", .string(step.what)), ("mark", .string(step.mark ?? "")), ("earlier", .string(step.earlier ?? "")), ("read", .bool(step.isRead)),
+                            ("kind", .string(step.kind.rawValue)), ("in", .string(names[step.function] ?? step.function)), ("line", .string(named(step.line))),
+                            ("what", .string(step.what)), ("mark", .string(named(step.mark ?? ""))), ("earlier", .string(step.earlier ?? "")), ("read", .bool(step.isRead)),
                         ]).serialize()
                     }
-                    + run.unseen.map { JSON.object([("kind", .string("unseen")), ("line", .string($0))]).serialize() }
+                    + run.unseen.map { JSON.object([("kind", .string("unseen")), ("line", .string(named($0)))]).serialize() }
                     + (unrun ?? []).map { JSON.object([("kind", .string($0.kind.rawValue)), ("in", .string($0.function)), ("line", .string($0.line)), ("only", .string("reading"))]).serialize() }
             }
             var lines = [
@@ -96,13 +98,13 @@
                     + "\(run.releases.count) releases; \(run.elsewhere) reports in the tests' own code"
             ]
             lines += steps.map { step in
-                "    \(step.kind.rawValue) \(step.line) in \(names[step.function] ?? step.function)" + (step.what.isEmpty ? "" : ": \(step.what)")
-                    + (step.mark.map { "; marked at \($0)" } ?? "") + (step.earlier.map { " by an earlier call, \($0)" } ?? "")
+                "    \(step.kind.rawValue) \(named(step.line)) in \(names[step.function] ?? step.function)" + (step.what.isEmpty ? "" : ": \(step.what)")
+                    + (step.mark.map { "; marked at \(named($0))" } ?? "") + (step.earlier.map { " by an earlier call, \($0)" } ?? "")
                     + (unrun == nil ? "" : step.isRead ? "; the reading names it too" : "; the reading does not name it")
             }
-            lines += run.releases.sorted().map { "    release \($0)" }
-            lines += run.runtime.sorted().map { "    noise \($0): the Swift runtime read its own type metadata before it was set; no mark reaches it and it does not fail the run" }
-            lines += run.unseen.map { "    mark \($0): nothing was seen of its secret; another mark hides it, or it stands on a copy" }
+            lines += run.releases.sorted().map { "    release \(named($0))" }
+            lines += run.runtime.sorted().map { "    noise \(named($0)): the Swift runtime read its own type metadata before it was set; no mark reaches it and it does not fail the run" }
+            lines += run.unseen.map { "    mark \(named($0)): nothing was seen of its secret; another mark hides it, or it stands on a copy" }
             lines += (unrun ?? []).map { "    only the reading: \($0.kind.rawValue) \($0.line) in \($0.function)" }
             if !run.isProven { lines.append("not proven: no marked secret was seen to arrive anywhere, so the marks may stand on copies") }
             if isCoarse {

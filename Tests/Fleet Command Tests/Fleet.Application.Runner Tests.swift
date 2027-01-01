@@ -27,7 +27,7 @@
                 [root = stage.root as Swift.String, environment = environment as [Swift.String: Swift.String], arguments = arguments as [Swift.String]] in
                 try Fleet.Policy.$current.withValue(.tested) {
                     try Fleet.Application.Stage.capture(into: "\(root)/ended")
-                    try Fleet.Application.Stage.enter(root, environment, in: root)
+                    try Fleet.Application.Stage.enter(root, environment, in: "\(root)")
                     Runner.main(["swift-linter"] + arguments)
                 }
             }
@@ -63,7 +63,7 @@
                 policy.bundles = { read in [.init(read("RULE_BUNDLE") ?? "none"): []] }
                 try Fleet.Policy.$current.withValue(policy) {
                     try Fleet.Application.Stage.capture(into: "\(root)/ended")
-                    try Fleet.Application.Stage.enter(root, ["RULE_BUNDLE": "extra"], in: root)
+                    try Fleet.Application.Stage.enter(root, ["RULE_BUNDLE": "extra"], in: "\(root)")
                     Runner.main(["swift-linter", "--catalog", "extra"])
                 }
             }

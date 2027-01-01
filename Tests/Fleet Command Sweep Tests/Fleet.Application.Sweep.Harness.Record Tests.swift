@@ -33,12 +33,12 @@
                     let totals = #"{"repositories":2,"kept":1,"pushed":1,"left":0,"discarded":0,"unchanged":1,"before":4,"after":2}"#
                     #expect(try await stage.run(arguments, environment: ["GITHUB_STEP_SUMMARY": ""]).out == "\(stage.root)/\(file)\n\(totals)\n")
                     #expect(try stage.text("summary.md") == "earlier\n")
-                    let record = try stage.text(file)
+                    let record = try stage.text("\(file)")
                     #expect(record.hasPrefix(#"{"tool":"fix","started":"2026-12-21T01:02:03Z","rule":"r","run":"o/r/42","totals":{"# + totals.dropFirst()))
                     #expect(record.contains(#""repositories":[{"name":"a","#) && record.hasSuffix("\n"))
                     for (name, before) in [("summary.md", "earlier\n"), ("new.md", "")] {
                         _ = try await stage.run(arguments, environment: ["GITHUB_STEP_SUMMARY": "\(stage.root)/\(name)"])
-                        #expect(try stage.text(name).hasPrefix("\(before)## harness: fix\n2 repositories: 1 kept (1 pushed, 0 left)"))
+                        #expect(try stage.text("\(name)").hasPrefix("\(before)## harness: fix\n2 repositories: 1 kept (1 pushed, 0 left)"))
                     }
                     let ended = try await stage.run(["sweep", "harness-record", "--work", "\(stage.root)/gone"], exit: 2)
                     #expect(ended.err.hasPrefix("rule codes sweep harness-record: ") && ended.err.contains("gone"))

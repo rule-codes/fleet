@@ -15,7 +15,7 @@
         @Test
         func `the files of a folder are named from the checkout, in order, without the one the oracle adds`() throws {
             let stage = try Fleet.Application.Stage()
-            for file in ["Tests/b.swift", "Tests/A/a.txt", "Tests/A/\(Oracle.keeper)", "Other/c.swift"] { try stage.write("", to: file) }
+            for file in ["Tests/b.swift", "Tests/A/a.txt", "Tests/A/\(Oracle.keeper)", "Other/c.swift"] { try stage.write("", to: "\(file)") }
             #expect(try Oracle.files(of: "Tests", in: stage.root) == ["Tests/A/a.txt", "Tests/b.swift"])
             #expect(try Oracle.files(of: "Gone", in: stage.root).isEmpty)
             #expect(try Oracle.files(of: "Tests/b.swift", in: stage.root).isEmpty)

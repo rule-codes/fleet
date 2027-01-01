@@ -34,7 +34,7 @@
             try stage.write(Self.manifest(name, taking: others.map { $0.contains(":") ? $0 : "https://github.com/rule-codes/\($0)" }, more: more), to: "\(folder)/Package.swift")
             try stage.write("public enum A {}\n", to: "\(folder)/Sources/\(name)/A.swift")
             try stage.write("# \(name)\n", to: "\(folder)/README.md")
-            return try await stage.repository(folder, tags: tags)
+            return try await stage.repository("\(folder)", tags: tags)
         }
 
         static func stage() async throws -> (stage: Stage, heads: [Swift.String: Swift.String]) {

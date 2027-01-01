@@ -17,19 +17,19 @@
     extension Fleet.Application.Sweep.Outside {
         @Suite struct Test {
             static func run(_ command: [Swift.String], in directory: Swift.String) async throws -> Swift.String {
-                try await Script.run(command, in: directory)
+                try await Script.run(command, in: "\(directory)")
             }
 
             static func release(_ version: Swift.String, of name: Swift.String, in directory: Swift.String) async throws {
                 let root = "\(directory)/\(name)"
-                if version == "1.0.0" { _ = try await Script.package(name, taking: "", in: directory) }
+                if version == "1.0.0" { _ = try await Script.package(name, taking: "", in: "\(directory)") }
                 try Fleet.Application.Compose.write("public let version = \"\(version)\"\n", at: "\(root)/Sources/\(name)_module/version.swift")
-                _ = try await Script.commit(in: root)
+                _ = try await Script.commit(in: "\(root)")
                 _ = try await run(["git", "tag", version], in: root)
             }
 
             static func package(_ name: Swift.String, taking others: [Swift.String], in directory: Swift.String) async throws -> Swift.String {
-                _ = try await Script.package(name, taking: "", in: directory)
+                _ = try await Script.package(name, taking: "", in: "\(directory)")
                 let manifest = "\(directory)/\(name)/Package.swift"
                 let text = try Fleet::Fleet.Composition.text(at: File.Path(manifest))
                 let taken = others.compactMap { $0.split(separator: "\"").dropFirst().first?.split(separator: "/").last }

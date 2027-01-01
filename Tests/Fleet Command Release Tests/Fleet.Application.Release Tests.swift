@@ -239,7 +239,7 @@
             var entries: [Sweep::Sweep.List.Entry] = []
             for (name, dependency) in [("low", ""), ("middle", "low"), ("top", "middle")] {
                 let site = "\(root)/site/rule-codes"
-                _ = try await Script.package(name, taking: dependency, in: site)
+                _ = try await Script.package(name, taking: dependency, in: "\(site)")
                 try Fleet.Application.Compose.write(
                     """
                     # \(name)

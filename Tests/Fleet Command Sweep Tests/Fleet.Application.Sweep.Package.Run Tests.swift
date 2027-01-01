@@ -226,7 +226,7 @@
                     #expect(try fleet.stage.text("work/timing.json") == fleet.stage.text("work/timing-g.json"))
                 }
 
-                private func stage(_ fleet: Repositories, holds file: Swift.String) throws { try fleet.stage.write("", to: file) }
+                private func stage(_ fleet: Repositories, holds file: Swift.String) throws { try fleet.stage.write("", to: "\(file)") }
 
                 @Test(.hang)
                 func `a package of tests beside the package is measured too, and its tests are added`() async throws {
@@ -538,7 +538,7 @@
             var fleet = try Fleet.Application.Stage.Repositories()
             try await fleet.add("library", answers: ["dump": Self.dump((name: "P", type: "regular"))])
             try fleet.release()
-            try fleet.stage.write(answer + "\n", to: file)
+            try fleet.stage.write(answer + "\n", to: "\(file)")
             _ = try await fleet.sweep("embedded")
             let result = try fleet.results()["library"]
             #expect(result?.state == .notrun)

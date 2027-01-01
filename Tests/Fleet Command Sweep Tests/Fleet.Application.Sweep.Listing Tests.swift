@@ -34,7 +34,7 @@
         static func move(_ name: Swift.String, in work: Swift.String) async throws -> Git.Object.ID {
             let root = "\(work)/origin/rule-codes/\(name)"
             try Fleet.Application.Compose.write("public let \(name) = 2\n", at: "\(root)/Sources/\(name)_module/\(name)_module.swift")
-            return try #require(Git.Object.ID(rawValue: try await Script.commit(in: root)))
+            return try #require(Git.Object.ID(rawValue: try await Script.commit(in: "\(root)")))
         }
 
         static func start(_ list: Sweep::Sweep.List, in run: Swift.String) throws -> [Swift.String: Fleet.Application.Sweep.Head] {
@@ -83,7 +83,7 @@
             let pinned = Fleet.Application.Sweep.Pinned(heads: heads, graph: after, directory: "\(work)/pinned", versions: list.resolved)
             try await pinned.pin(root, to: ["app"], site: "\(work)/origin")
             try Fleet.Application.Sweep.Form.apply(to: root)
-            _ = try await Script.run(["swift", "package", "resolve"], in: root)
+            _ = try await Script.run(["swift", "package", "resolve"], in: "\(root)")
             #expect(try Fleet.Application.Sweep.Pinned.mismatch(in: "\(root)/.build/checkouts", at: heads, mirrors: pinned.directory) == nil)
             let taken = try Fleet::Fleet.Composition.text(at: File.Path("\(root)/.build/checkouts/leaf/Sources/leaf_module/leaf_module.swift"))
             #expect(taken == "public let leaf = 1\n")

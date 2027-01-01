@@ -27,7 +27,7 @@
             @Test
             func `a bare command is the first file of its name in PATH, and a folder of that name is none`() throws {
                 let stage = try Fleet.Application.Stage()
-                for file in ["folder/rule/file", "first/rule", "second/rule"] { try stage.write("", to: file) }
+                for file in ["folder/rule/file", "first/rule", "second/rule"] { try stage.write("", to: "\(file)") }
                 let search = ["none", "folder", "first", "second"].map { "\(stage.root)/\($0)" }.joined(separator: ":")
                 #expect("\(try Executable.path(of: "rule", in: search))" == "\(stage.root)/first/rule")
                 #expect(try Self.refusal("other", search).contains("cannot resolve the running rule executable named other through PATH"))
@@ -38,7 +38,7 @@
                 let stage = try Fleet.Application.Stage()
                 try stage.write("", to: "rule")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root, in: root)
+                    try Fleet.Application.Stage.enter(root, in: "\(root)")
                     #expect("\(try Executable.path(of: "rule", in: ":"))" == "\(root)/rule")
                 }
             }

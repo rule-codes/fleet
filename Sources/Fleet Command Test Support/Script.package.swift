@@ -1,11 +1,12 @@
 #if Command && !os(Windows)
+    package import File_System
     import Fleet
 
     import Fleet_Command
 
     extension Script {
-        package static func package(_ name: Swift.String, taking dependency: Swift.String, in directory: Swift.String) async throws -> Swift.String {
-            let root = "\(directory)/\(name)"
+        package static func package(_ name: Swift.String, taking dependency: Swift.String, in directory: File.Path) async throws -> Swift.String {
+            let root: File.Path = "\(directory)/\(name)"
             let module = "\(name)_module"
             let taken = dependency.isEmpty ? "" : ".package(url: \"https://github.com/rule-codes/\(dependency)\", branch: \"main\")"
             let product = dependency.isEmpty ? "" : ".product(name: \"\(dependency)_module\", package: \"\(dependency)\")"

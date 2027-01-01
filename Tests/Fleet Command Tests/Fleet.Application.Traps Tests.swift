@@ -243,9 +243,9 @@
                 #expect(first.out.contains("Sources/Kit/Whole.swift") && first.out.contains("Sources/Free/Free.swift"), "\(first)")
                 for module in modules {
                     let tree = "kit/.build/traps/trees/\(module).json"
-                    try stage.write("\(try stage.text(tree))\nkept", to: tree)
+                    try stage.write("\(try stage.text("\(tree)"))\nkept", to: "\(tree)")
                 }
-                if text.isEmpty { Fleet.Application.Sweep.remove("\(stage.root)/\(file)") } else { try stage.write(text, to: file) }
+                if text.isEmpty { Fleet.Application.Sweep.remove("\(stage.root)/\(file)") } else { try stage.write(text, to: "\(file)") }
                 let later = try await stage.run(["traps", "--json"], in: "kit")
                 #expect(try modules.filter { try !stage.text("kit/.build/traps/trees/\($0).json").hasSuffix("\nkept") } == again)
                 let nothing = try await stage.run(["traps", "--json", "--build", "\(stage.root)/new"], in: "kit")
@@ -257,7 +257,7 @@
             func `after another build compiled what changed in the kept folder the answer is that of a run from nothing`(file: Swift.String) async throws {
                 let stage = try Self.built()
                 let first = try await stage.run(["traps", "--json"], in: "kit")
-                try stage.write("// moved\n\(try stage.text(file))", to: file)
+                try stage.write("// moved\n\(try stage.text("\(file)"))", to: "\(file)")
                 let kit = "\(stage.root)/kit"
                 let built = try await Fleet.Application.Sweep.Lint.run([
                     "swift", "build", "--package-path", kit, "--scratch-path", "\(kit)/.build/traps", "--enable-all-traits",

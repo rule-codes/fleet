@@ -52,9 +52,9 @@
                 let commit = try Fleet.Application.Sweep.Form.apply(to: root)
                 #expect(try Fleet.Application.Sweep.Form.apply(to: root) == commit)
                 for reference in ["refs/heads/main", "refs/tags/0.1.0"] {
-                    #expect(try await Script.run(["git", "rev-parse", reference], in: root) == commit.description)
+                    #expect(try await Script.run(["git", "rev-parse", reference], in: "\(root)") == commit.description)
                 }
-                trees.append(try await Script.run(["git", "rev-parse", "HEAD^{tree}"], in: root))
+                trees.append(try await Script.run(["git", "rev-parse", "HEAD^{tree}"], in: "\(root)"))
                 let manifest = try Fleet::Fleet.Composition.text(at: File.Path("\(root)/Package.swift"))
                 #expect(manifest.contains(".upToNextMinor(from: \"0.1.0\")"))
                 #expect(!manifest.contains("branch:"))
@@ -83,7 +83,7 @@
 
             try await pinned.pin(root, to: ["core"], site: "\(work)/origin")
             try Fleet.Application.Sweep.Form.apply(to: root)
-            _ = try await Script.run(["swift", "package", "resolve"], in: root)
+            _ = try await Script.run(["swift", "package", "resolve"], in: "\(root)")
 
             let resolved = try Fleet::Fleet.Composition.text(at: File.Path("\(root)/Package.resolved"))
             #expect(resolved.contains("\"0.1.0\""))
@@ -103,7 +103,7 @@
             let manifest = try Fleet::Fleet.Composition.text(at: File.Path("\(origin)/Package.swift"))
             let former = manifest.replacing("rule-codes/core\"", with: "rule-codes/old-core\"").replacing("package: \"core\"", with: "package: \"old-core\"")
             try Fleet.Application.Compose.write(former, at: "\(origin)/Package.swift")
-            heads["app"] = .init(sha: try await Script.commit(in: origin))
+            heads["app"] = .init(sha: try await Script.commit(in: "\(origin)"))
             try await Fleet.Application.Sweep.fetch("app", at: .init(sha: heads["app"]?.sha ?? ""), into: "\(work)/root", site: "\(work)/origin")
 
             let unnamed = try await Fleet.Application.Sweep.Graph.nodes(fleet: "\(work)/origin/rule-codes", heads: heads, inventory: .init(rows: []))
@@ -125,7 +125,7 @@
             )
             try await pinned.pin(root, to: ["app"], site: "\(work)/origin")
             try Fleet.Application.Sweep.Form.apply(to: root, renames: pinned.renames)
-            _ = try await Script.run(["swift", "build"], in: root)
+            _ = try await Script.run(["swift", "build"], in: "\(root)")
 
             #expect(File.System.Stat.exists(at: File.Path("\(root)/.build/checkouts/core")))
             #expect(try Fleet.Application.Sweep.Pinned.mismatch(in: "\(root)/.build/checkouts", at: named, mirrors: pinned.directory) == nil)
@@ -169,7 +169,7 @@
 
         static func stage() async throws -> (stage: Fleet.Application.Stage, root: Swift.String, sha: Git.Object.ID) {
             let stage = try Fleet.Application.Stage()
-            let sha = try await Script.package("app", taking: "core", in: stage.root)
+            let sha = try await Script.package("app", taking: "core", in: "\(stage.root)")
             return (stage, "\(stage.root)/app", try #require(Git.Object.ID(rawValue: sha)))
         }
 
@@ -191,13 +191,13 @@
                 return "# app\n\n\(Fleet::Fleet.Readme.Section.install.rawValue)\n\n\(lines.map { "- \($0)" }.joined(separator: "\n"))\n"
             }
             try stage.write(readme(nil), to: "app/README.md")
-            _ = try await Script.commit(in: root)
-            for setting in [["commit.gpgsign", "true"], ["gpg.format", "openpgp"], ["gpg.openpgp.program", "false"]] { _ = try await Script.run(["git", "config"] + setting, in: root) }
+            _ = try await Script.commit(in: "\(root)")
+            for setting in [["commit.gpgsign", "true"], ["gpg.format", "openpgp"], ["gpg.openpgp.program", "false"]] { _ = try await Script.run(["git", "config"] + setting, in: "\(root)") }
             try Fleet.Application.Sweep.Form.apply(to: root)
-            #expect(try await Script.run(["git", "log", "-1", "--format=%an|%ae"], in: root) == "rule|rule@rule.codes")
+            #expect(try await Script.run(["git", "log", "-1", "--format=%an|%ae"], in: "\(root)") == "rule|rule@rule.codes")
             #expect(try stage.text("app/README.md") == readme(.init(major: 0, minor: 1, patch: 0)))
-            #expect(try await Script.run(["git", "status", "--porcelain"], in: root).isEmpty)
-            let released = try await Script.run(["git", "rev-parse", "HEAD"], in: root)
+            #expect(try await Script.run(["git", "status", "--porcelain"], in: "\(root)").isEmpty)
+            let released = try await Script.run(["git", "rev-parse", "HEAD"], in: "\(root)")
             #expect(try Fleet.Application.Sweep.Form.apply(to: root).description == released)
         }
 
@@ -205,19 +205,19 @@
         func `a README without install lines stays as it is, and a package goes back to a commit with its branch`() async throws {
             let (stage, root, sha) = try await Self.stage()
             try stage.write("# app\n", to: "app/README.md")
-            let head = try #require(Git.Object.ID(rawValue: try await Script.commit(in: root)))
+            let head = try #require(Git.Object.ID(rawValue: try await Script.commit(in: "\(root)")))
             #expect(try Fleet.Application.Sweep.Form.apply(to: root) != head)
             #expect(try stage.text("app/README.md") == "# app\n")
             try Fleet.Application.Sweep.Form.restore(root, to: sha)
             #expect(try !stage.exists("app/README.md"))
             #expect(try stage.text("app/Package.swift").contains("branch: \"main\""))
-            for reference in ["HEAD", "refs/heads/main"] { #expect(try await Script.run(["git", "rev-parse", reference], in: root) == sha.description) }
+            for reference in ["HEAD", "refs/heads/main"] { #expect(try await Script.run(["git", "rev-parse", reference], in: "\(root)") == sha.description) }
         }
 
         @Test(.hang)
         func `a package that names nothing of the fleet is its own release form`() async throws {
             let stage = try Fleet.Application.Stage()
-            _ = try await Script.package("leaf", taking: "", in: stage.root)
+            _ = try await Script.package("leaf", taking: "", in: "\(stage.root)")
             try stage.write("# leaf\n", to: "leaf/README.md")
             let head = try await Script.commit(in: "\(stage.root)/leaf")
             #expect(try Fleet.Application.Sweep.Form.apply(to: "\(stage.root)/leaf").description == head)
@@ -227,7 +227,7 @@
         func `a former name is written anew in each manifest, that of the tests included`() throws {
             let stage = try Fleet.Application.Stage()
             let taken = ".package(url: \"https://github.com/rule-codes/old\", branch: \"main\")"
-            for file in ["Package.swift", "Package@swift-6.0.swift", "Tests/Package.swift", "Other.swift"] { try stage.write(taken, to: file) }
+            for file in ["Package.swift", "Package@swift-6.0.swift", "Tests/Package.swift", "Other.swift"] { try stage.write(taken, to: "\(file)") }
             #expect(try Fleet.Application.Sweep.Form.manifests(in: stage.root) == ["Package.swift", "Package@swift-6.0.swift", "Tests/Package.swift"])
             let renames = Fleet.Application.Sweep.renames(in: ["core": .init(sha: "1", former: ["rule-codes/old"])])
             try Fleet.Application.Sweep.Form.rename(in: stage.root, by: renames)

@@ -285,7 +285,7 @@
             ) async throws -> (out: Swift.String, err: Swift.String) {
                 let result = await #expect(processExitsWith: code, observing: [\.standardOutputContent, \.standardErrorContent]) {
                     [scene = scene as Scene, folder = folder as Swift.String, repositories = repositories as [Swift.String], among = among as [Swift.String]] in
-                    try scene.enter(folder)
+                    try scene.enter("\(folder)")
                     var errors = Fleet.Application.Errors(repositories: repositories, among: among, into: "../composition")
                     try await errors.run()
                 }

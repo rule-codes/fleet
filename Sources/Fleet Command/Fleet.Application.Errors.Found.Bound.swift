@@ -15,8 +15,9 @@
             self.init { Swift.ContinuousClock.now - started }
         }
 
-        func deadline(failed: Swift.Duration) -> Swift.Duration {
-            Swift.min(failed + Self.naming, Self.whole)
+        func lastSecond(failed: Swift.Duration) -> Swift.Double {
+            let second = Swift.Duration.seconds(1)
+            return Swift.min(failed / second + Self.naming / second, Self.whole / second)
         }
     }
 #endif

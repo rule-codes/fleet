@@ -93,8 +93,8 @@
 
         @Test func `naming further errors ends ten minutes after the failed build, and not later than 25 after the start`() {
             let bound = Found.Bound { .zero }
-            #expect(bound.deadline(failed: .seconds(480)) == .seconds(1080))
-            #expect(bound.deadline(failed: .seconds(1200)) == .seconds(1500))
+            #expect(bound.lastSecond(failed: .seconds(480)) == 1080)
+            #expect(bound.lastSecond(failed: .seconds(1200)) == 1500)
         }
 
         static func member(

@@ -22,37 +22,37 @@
                 if !isCode, line.hasPrefix("- ") || line.hasPrefix("* ") {
                     pieces.append(([line], true))
                     isOpen = true
-                } else if isOpen, !isCode, !line.allSatisfy(\.isWhitespace), !line.hasPrefix("#") {
-                    pieces[pieces.count - 1].lines.append(line)
+                } else if isOpen, !isCode, !line.allSatisfy(\.isWhitespace), !line.hasPrefix("#"), var item = pieces.popLast() {
+                    item.lines.append(line)
+                    pieces.append(item)
                 } else {
                     pieces.append(([line], false))
                     isOpen = false
                 }
             }
-            var kept: [Swift.String] = []
-            var end: Swift.Int?
+            var head: [Swift.String] = []
+            var rest: [Swift.String] = []
+            var hasItem = false
             for (lines, isItem) in pieces {
                 if isItem {
+                    head += rest
+                    rest = []
+                    hasItem = true
                     if let index = missing.firstIndex(of: text(of: lines)) {
                         missing.remove(at: index)
-                        kept += lines.map(Swift.String.init)
+                        head += lines.map(Swift.String.init)
                     }
-                    end = kept.count
-                } else if let line = lines.first, !line.allSatisfy(\.isWhitespace) || kept.last?.allSatisfy(\.isWhitespace) != true {
-                    kept.append(Swift.String(line))
+                } else if let line = lines.first, !line.allSatisfy(\.isWhitespace) || (rest.last ?? head.last)?.allSatisfy(\.isWhitespace) != true {
+                    rest.append(Swift.String(line))
                 }
             }
             let added = missing.map { "- \($0)" }
-            if let end {
-                kept.insert(contentsOf: added, at: end)
-            } else {
-                kept += added.isEmpty ? [] : [""] + added
-            }
+            let kept = hasItem ? head + added + rest : added.isEmpty ? rest : rest + [""] + added
             return kept.trimmingSuffix { $0.allSatisfy(\.isWhitespace) }.joined(separator: "\n")
         }
 
         private static func text(of item: [Swift.Substring]) -> Swift.String {
-            ([item[0].dropFirst(2)] + item.dropFirst()).map { Swift.String($0.drop(while: \.isWhitespace)) }.joined(separator: " ")
+            item.enumerated().map { index, line in Swift.String((index == 0 ? line.dropFirst(2) : line).drop(while: \.isWhitespace)) }.joined(separator: " ")
         }
     }
 #endif

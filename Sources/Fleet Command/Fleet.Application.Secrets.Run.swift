@@ -17,7 +17,7 @@
             guard log.contains("<state>FINISHED</state>") else { throw .process("valgrind stopped before the program ended") }
             self.init()
             for error in log.split(separator: "<error>", omittingEmptySubsequences: false).dropFirst() {
-                add(Report(error.firstRange(of: "</error>").map { error[..<$0.lowerBound] } ?? error))
+                add(Report(error.split(separator: "</error>", maxSplits: 1, omittingEmptySubsequences: false).first ?? error))
             }
         }
 

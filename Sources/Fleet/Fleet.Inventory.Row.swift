@@ -49,5 +49,5 @@ extension Fleet.Inventory {
 extension Fleet.Inventory.Row {
     public var published: Swift.Bool { visibility == "public" }
 
-    public var differences: [Swift.String] { excludes.compactMap(\.difference) }
+    public var differences: [Swift.String] { excludes.compactMap { $0.difference } }
 }

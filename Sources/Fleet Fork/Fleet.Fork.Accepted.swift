@@ -54,8 +54,8 @@
 
         package init(stated: [Swift.String]) {
             self.init(
-                differences: stated.enumerated().map { index, text in
-                    var difference = Fleet.Fork.Difference(item: "- \(text)", line: index + 1)
+                differences: zip(1..., stated).map { number, text in
+                    var difference = Fleet.Fork.Difference(item: "- \(text)", line: number)
                     difference.source = .inventory
                     return difference
                 }

@@ -817,7 +817,7 @@
         static func manifest(of countings: [Counting], source: Source) -> Swift.String {
             let live = countings.filter(\.live)
             return Fleet::Fleet.Counted.Scratch.manifest(
-                package: source.package,
+                package: .init(_unchecked: source.package),
                 libraries: live.map(\.library),
                 traits: source.traits,
                 support: source.support,

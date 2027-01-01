@@ -17,6 +17,7 @@
                 """
             let reads = map.reads(in: log)
             #expect(reads.map(\.name) == ["id", "message"])
+            #expect(reads.map { "\($0.path)" } == ["/a/A.swift", "/a/A.swift"])
             let text = "let a = definition.id\nlet b = Lint.Definition.`x`.message()\n"
             #expect(Fleet.Rename.Map.applied(reads, to: text) == "let a = definition.rule.id\nlet b = Lint.Definition.`x`.rule.message()\n")
         }

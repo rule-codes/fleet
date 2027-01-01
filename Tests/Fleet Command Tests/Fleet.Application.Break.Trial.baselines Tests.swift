@@ -45,6 +45,7 @@
             public enum Side {
                 public static func isLong(_ length: Int) -> Bool { length > 10 }
                 public static func isHigh(_ height: Int) -> Bool { height > 40 }
+                public static func isFar(_ distance: Int) -> Bool { distance > 50 }
             }
             """
 
@@ -53,7 +54,7 @@
             import Shapes
             import Testing
             @Test func isLong() { #expect(Side.isLong(11) && !Side.isLong(10)) }
-            @Test func high() { _ = Side.isHigh(1) }
+            @Test func high() { _ = (Side.isHigh(1), Side.isFar(1)) }
             @Test func broken() { #expect(ProcessInfo.processInfo.environment["TEST_MUTATION"] == nil) }
             @Test func cracked() { #expect(ProcessInfo.processInfo.environment["TEST_MUTATION"] == nil) }
             """
@@ -77,7 +78,7 @@
             trial.apart = 0
             let regions = try await trial.regions()
             let outcome = try await trial.tried(regions.all)
-            #expect(outcome.unnoticed.map(\.change).contains("`height > 40`: > became >="), "\(outcome.unnoticed.map(\.change)) \(outcome.refused.map(\.change)) \(outcome.tried) \(outcome.noticed) \(outcome.failure.map { "\($0)" } ?? "")")
+            #expect(outcome.unnoticed.map(\.change) == ["`height > 40` returned false", "`distance > 50` returned false"])
             #expect(outcome.unsteady.map { "\($0.0.name) \($0.1)" } == ["broken() release", "cracked() release", "broken() debug", "cracked() debug"])
             #expect(outcome.debug.noticed == 0)
         }

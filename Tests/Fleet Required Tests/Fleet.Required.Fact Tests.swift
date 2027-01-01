@@ -190,6 +190,62 @@
             #expect(Self.bodies("struct A { init(x: Int) { \(body) } }") == ["init": .written])
         }
 
+        @Test(arguments: [
+            ("init(default: B, kind: C)", "self.default = `default`; self.kind = kind"),
+            ("init(_ `repeat`: B)", "self.repeat = `repeat`"),
+        ])
+        func `an initializer that stores a parameter named by a keyword assigns`(declaration: Swift.String, body: Swift.String) {
+            #expect(Self.bodies("struct A { \(declaration) { \(body) } }") == ["init": .assigning])
+        }
+
+        @Test func `an initializer that changes a parameter named by a keyword has a body`() {
+            #expect(Self.bodies("struct A { init(default: B) { self.default = `default`.c() } }") == ["init": .written])
+        }
+
+        @Test(arguments: [
+            "mutating func novalidate(_ value: B?) { self.novalidate = value }",
+            "mutating func set(title: B, count: Int) { self.title = title; self.count = count }",
+            "mutating func `default`(_ value: B) { self.`default` = value }",
+        ])
+        func `a mutating method that only assigns its parameters assigns`(text: Swift.String) {
+            #expect(Fleet.Required.facts(in: "extension A { \(text) }").map(\.body) == [.assigning])
+        }
+
+        @Test(arguments: [
+            "mutating func title(_ value: B) { self.subtitle = value }",
+            "mutating func set(width: Int, height: Int) { self.width = height; self.height = width }",
+            "mutating func set(width: Int, height: Int) { self.width = width }",
+            "mutating func set(width: Int, height: Int) { self.width = width; self.width = height }",
+            "mutating func count(_ value: Int) { self.count = value + 1 }",
+            "mutating func name(_ value: B) { self.name = value.name }",
+            "mutating func count(_ value: Int) { self.count += value }",
+            "mutating func count(_ value: Int) { self.count = value; f() }",
+            "mutating func count(_ value: Int) -> Int { self.count = value }",
+            "func count(_ value: Int) { self.count = value }",
+        ])
+        func `a method that changes, drops, chooses or could cross what it assigns has a body`(text: Swift.String) {
+            #expect(Fleet.Required.facts(in: "extension A { \(text) }").map(\.body) == [.written])
+        }
+
+        @Test(arguments: [
+            "self = .categories(Set(elements))", "self = .list(Array(elements))", "self = .a(.b(elements))", "self.items = Set(elements)",
+        ])
+        func `an array literal initializer that only wraps its elements assigns`(body: Swift.String) {
+            #expect(Self.bodies("struct A { init(arrayLiteral elements: B...) { \(body) } }") == ["init": .assigning])
+        }
+
+        @Test(arguments: [
+            "self = .categories(Set(elements.map(f)))", "self = .categories(Set(elements.dropFirst()))", "self.items = Array(Set(elements))",
+            "self = .a(Set(elements), c)", "self = .init(Set(elements))", "self = .a(Sorted(elements))", "self = .categories(Set(other))",
+        ])
+        func `an array literal initializer that changes or drops its elements has a body`(body: Swift.String) {
+            #expect(Self.bodies("struct A { init(arrayLiteral elements: B...) { \(body) } }") == ["init": .written])
+        }
+
+        @Test func `only an array literal initializer is read as wrapping into a set`() {
+            #expect(Self.bodies("struct A { init(_ elements: B...) { self.items = Set(elements) } }") == ["init": .written])
+        }
+
         @Test func `a setter and a failable initializer are noted`() {
             let facts = Fleet.Required.facts(in: "struct A { var a: Int { get { 1 } set { f(newValue) } }; init?(b: Int) { nil } }")
             #expect(facts.map(\.isSettable) == [true, false])

@@ -18,7 +18,7 @@
         private static let catalogue: Swift.String = """
             {"entries": [
               {"repository": "rule-codes/docker", "class": "atom", "computed": "composition"},
-              {"repository": "rule-codes/byte", "class": "composition", "computed": "atom"},
+              {"repository": "rule-codes/byte", "class": "composition", "computed": "atom", "takes": ["rule-codes/Bit"], "gated": ["rule-codes/collection"]},
               {"repository": "rule-codes/unstated", "computed": "atom"},
               {"repository": "rule-codes/letter", "class": "composition"},
               {"repository": "rule-codes/ietf-rfc-3986", "class": "standard", "computed": "composition"},
@@ -46,6 +46,12 @@
             let letter = try classed()["rule-codes/letter"]
             let row = try #require(letter)
             #expect(row.kind == nil)
+        }
+
+        @Test func `a library takes what census lists for it, behind a trait or not`() throws {
+            let inventory = try classed()
+            #expect(inventory["rule-codes/byte"]?.takes == ["rule-codes/bit", "rule-codes/collection"])
+            #expect(inventory["rule-codes/docker"]?.takes == [])
         }
 
         @Test func `a standard, an extensions package and a product keep their stated class`() throws {

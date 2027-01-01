@@ -79,6 +79,22 @@
                 #expect(Fleet.Repository.Standing(unstated).kind.isEmpty)
             }
 
+            @Test func `a repository stands beneath byte when byte takes it, directly or not, and the runner reads it`() {
+                let row = { (name: Swift.String, takes: Swift.Set<Swift.String>) in
+                    Fleet.Inventory.Row(repository: .init(owner: "rule-codes", name: name), kind: "atom", takes: takes)
+                }
+                let rows = [
+                    row("byte", ["rule-codes/bit"]), row("Bit", ["rule-codes/index"]), row("index", ["rule-codes/bit"]), row("ascii", ["rule-codes/byte"]),
+                ]
+                let inventory = Fleet.Inventory(rows: rows)
+                #expect(inventory.foundation(of: "rule-codes/Byte") == ["rule-codes/bit", "rule-codes/index"])
+                #expect(rows.map { Fleet.Repository.Standing($0, in: inventory).beneath } == [[], ["byte"], ["byte"], []])
+                #expect(Fleet.Repository.Standing(rows[1]).beneath.isEmpty)
+                let standing = Fleet.Repository.Standing(rows[1], in: inventory)
+                let environment = standing.environment
+                #expect(Fleet.Repository.Standing(environment: { environment[$0] }) == standing)
+            }
+
             @Test func `a runner told nothing lints as for a public repository`() {
                 #expect(Fleet.Repository.Standing(environment: { _ in nil }) == .init(kind: "", published: true))
             }

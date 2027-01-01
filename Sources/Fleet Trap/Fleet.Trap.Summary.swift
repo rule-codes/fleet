@@ -5,6 +5,7 @@
         struct Summary: Hashable {
             var parameters: [Swift.String] = []
             var range: Interval?
+            var number: Fraction?
             var key: Swift.String?
             var domain: Interval?
             var free: Swift.Set<Swift.String>?
@@ -35,6 +36,8 @@
             guard let first = present.first else { return summary }
             let ranges = present.compactMap(\.range)
             if ranges.count == present.count { summary.range = ranges.dropFirst().reduce(ranges[0]) { $0.joined($1) } }
+            let numbers = present.compactMap(\.number)
+            if numbers.count == present.count { summary.number = numbers.dropFirst().reduce(numbers[0]) { $0.joined($1) } }
             if present.allSatisfy({ $0.key == first.key && $0.domain == first.domain }) {
                 summary.key = first.key
                 summary.domain = first.domain

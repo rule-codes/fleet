@@ -270,6 +270,7 @@
             if name == "&", let type, let mask = bounds.map(\.high).filter({ $0 >= 0 }).min() {
                 return .init(0, Swift.min(mask, type.high))
             }
+            if name == "<<" { return interval(node, facts) }
             if name == ">>", let type, bounds.count == 2, bounds[0].low >= 0, bounds[1].low >= 0, bounds[1].low == bounds[1].high,
                 bounds[1].low < 64
             {
@@ -334,6 +335,7 @@
             }
             if source == "$ss7UnicodeO6ScalarVD" { return nil }
             if Self.isFraction(source) {
+                if let range = fraction(given, facts)?.truncated, range.within(type) { return range }
                 add(.conversion, node, "the number may not fit, or be no number", shown: number(given, facts))
                 return nil
             }
@@ -373,7 +375,14 @@
         ) -> Fleet.Trap.Interval? {
             guard let first = arguments.first else { return nil }
             let operand = first.type
-            if isFraction(operand) { return nil }
+            if isFraction(operand) {
+                if name.count == 2, arguments.count == 2, let target = key(first, facts) {
+                    let number = applied(Swift.String(name.prefix(1)), first, arguments[1], facts)
+                    facts.forget([target])
+                    sum(target, number, &facts)
+                }
+                return nil
+            }
             let whole = Fleet.Trap.Interval.of(type: operand)
             let duration = operand.hasPrefix("$ss8DurationV")
             let abstract = Self.generic(operand)

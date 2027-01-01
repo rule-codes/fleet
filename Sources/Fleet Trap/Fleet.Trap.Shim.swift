@@ -12,12 +12,29 @@
             for header in headers {
                 let isLent = header.text.split(whereSeparator: \.isNewline).contains { $0.filter { !$0.isWhitespace } == "#include<math.h>" }
                 let known = isLent ? library.subtracting(own) : []
-                for line in header.text.split(whereSeparator: \.isNewline) where line.contains("(") && !line.contains("#") {
+                for line in lines(header.text) where line.contains("(") && line.first != "#" {
                     guard let name = named(line) else { continue }
                     functions["c:\(header.name)@F@\(name)", default: true] = functions["c:\(header.name)@F@\(name)", default: true] && hands(line, known)
                 }
             }
             return .init(functions.filter(\.value).map(\.key))
+        }
+
+        private static func lines(_ text: Swift.String) -> [Swift.Substring] {
+            var whole: [Swift.Substring] = []
+            var open: Swift.String?
+            for line in text.split(whereSeparator: \.isNewline) {
+                let line = line.drop(while: \.isWhitespace)
+                guard open != nil || line.contains("(") && line.contains("{") && line.first != "#" else {
+                    whole.append(line)
+                    continue
+                }
+                let joined = open.map { "\($0)\n\(line)" } ?? Swift.String(line)
+                let isClosed = joined.count { $0 == "{" } <= joined.count { $0 == "}" }
+                if isClosed { whole.append(joined[...]) }
+                open = isClosed ? nil : joined
+            }
+            return whole + [open].compactMap { $0?[...] }
         }
 
         private static var numbers: Swift.Set<Swift.Substring> { ["float", "double"] }

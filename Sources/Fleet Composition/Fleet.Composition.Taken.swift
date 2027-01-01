@@ -33,7 +33,7 @@
                 self.init(address: "\(address)", says: Self.says(requirement), requirement: requirement)
 
             case .registry(let identity, let requirement):
-                self.init(address: "\(identity.scope).\(identity.name)", says: Self.says(requirement), requirement: requirement)
+                self.init(address: "\(identity)", says: Self.says(requirement), requirement: requirement)
             }
         }
 

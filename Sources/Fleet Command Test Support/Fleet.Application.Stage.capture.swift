@@ -1,5 +1,6 @@
 #if Command && !os(Windows)
     import Environment
+    package import File_System
     import Process
     import Process_Current
     import Fleet
@@ -14,7 +15,7 @@
     import Fleet_Command
 
     extension Fleet.Application.Stage {
-        package static func capture(into path: Swift.String) throws {
+        package static func capture(into path: File.Path) throws {
             for (descriptor, name) in [(Swift.Int32(1), "\(path).out"), (2, "\(path).err")] {
                 let file = unsafe open(name, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
                 try #require(file >= 0)
@@ -22,7 +23,7 @@
             }
         }
 
-        package static func enter(_ root: Swift.String, _ stated: [Swift.String: Swift.String] = [:], in directory: Swift.String? = nil) throws {
+        package static func enter(_ root: Swift.String, _ stated: [Swift.String: Swift.String] = [:], in directory: File.Path? = nil) throws {
             let bin = "\(root)/bin"
             _ = try Process.Spawn.run(.init(executable: "/bin/sh", arguments: ["-c", install], directory: Fleet.Application.Compose.path(bin)))
             for name in ["CI", "GITHUB_OUTPUT", "GITHUB_REPOSITORY", "GH_TOKEN"] { try Environment.write.unset(name) }
@@ -30,12 +31,12 @@
             try Environment.write("TMPDIR", to: root)
             for (name, value) in stated { try Environment.write(name, to: value) }
             if let directory {
-                let isThere = unsafe chdir(directory) == 0
+                let isThere = unsafe chdir("\(directory)") == 0
                 try #require(isThere)
             }
         }
 
-        package func repository(_ folder: Swift.String, tags: [Swift.String] = [], origin: Swift.String = "") async throws -> Swift.String {
+        package func repository(_ folder: File.Path, tags: [Swift.String] = [], origin: Swift.String = "") async throws -> Swift.String {
             let script = """
                 set -e; cd "$1"; shift
                 export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@example.com GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@example.com

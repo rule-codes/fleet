@@ -1,6 +1,6 @@
 #if Command && !os(Windows)
     import Environment
-    import File_System
+    package import File_System
     import Foundation
     import Fleet
     import Fleet_Composition
@@ -21,31 +21,33 @@
             root = try Fleet.Application.Conformances.absolute(made)
         }
 
+        private func place(_ folder: File.Path?) -> Swift.String { folder.map { "\(root)/\($0)" } ?? root }
+
         package func remove() { Fleet.Application.Sweep.remove(root) }
 
-        package func write(_ text: Swift.String, at path: Swift.String) throws {
-            let folder = path.split(separator: "/").dropLast().joined(separator: "/")
-            try Fleet.Application.Compose.make("\(root)/\(folder)")
-            try Fleet.Application.Compose.write(text, at: "\(root)/\(path)")
+        package func write(_ text: Swift.String, at path: File.Path) throws {
+            let whole: File.Path = "\(root)/\(path)"
+            if let folder = whole.parent { try Fleet.Application.Compose.make("\(folder)") }
+            try Fleet.Application.Compose.write(text, at: "\(whole)")
         }
 
-        package func text(_ path: Swift.String) throws -> Swift.String { try Fleet::Fleet.Composition.text(at: File.Path("\(root)/\(path)")) }
+        package func text(_ path: File.Path) throws -> Swift.String { try Fleet::Fleet.Composition.text(at: File.Path("\(root)/\(path)")) }
 
-        package func holds(_ path: Swift.String) -> Swift.Bool { File.System.Stat.exists(at: File.Path("\(root)/\(path)")) }
+        package func holds(_ path: File.Path) -> Swift.Bool { File.System.Stat.exists(at: File.Path("\(root)/\(path)")) }
 
         package func program(_ name: Swift.String, _ body: Swift.String) async throws {
             try Script.install("#!/bin/sh\n\(body)\n", at: "\(root)/bin/\(name)")
         }
 
         @discardableResult
-        package func run(_ command: [Swift.String], in folder: Swift.String = "") async throws -> Swift.String {
-            let ran = try await Fleet.Application.Sweep.Lint.run(["env", "-C", "\(root)/\(folder)"] + command)
+        package func run(_ command: [Swift.String], in folder: File.Path? = nil) async throws -> Swift.String {
+            let ran = try await Fleet.Application.Sweep.Lint.run(["env", "-C", place(folder)] + command)
             guard ran.code == 0 else { throw Fleet.Error.process("\(command.joined(separator: " ")): \(ran.err)") }
             return Swift.String(ran.out.prefix { !$0.isNewline })
         }
 
         @discardableResult
-        package func commit(_ folder: Swift.String) async throws -> Swift.String {
+        package func commit(_ folder: File.Path) async throws -> Swift.String {
             try await run(["git", "add", "--all"], in: folder)
             let identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
             try await run(["git"] + identity + ["commit", "--quiet", "--allow-empty", "--message", "c"], in: folder)
@@ -59,8 +61,9 @@
             for (name, value) in variables { try Environment.write("GIT_CONFIG_\(name)", to: value) }
         }
 
-        package func enter(_ folder: Swift.String = "") throws {
-            guard FileManager.default.changeCurrentDirectoryPath("\(root)/\(folder)") else { throw Fleet.Error.filesystem("no folder \(folder)") }
+        package func enter(_ folder: File.Path? = nil) throws {
+            let place = place(folder)
+            guard FileManager.default.changeCurrentDirectoryPath(place) else { throw Fleet.Error.filesystem("no folder \(place)") }
             try Environment.write("PATH", to: "\(root)/bin:\(Environment.read("PATH") ?? "")")
         }
     }

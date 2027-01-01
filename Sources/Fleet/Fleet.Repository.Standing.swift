@@ -27,6 +27,8 @@ extension Fleet.Repository {
         public let original: Fleet.Repository.Slug?
         @Default(nil)
         public let embedded: Fleet.Repository.Embedded?
+        @Default([])
+        public let beneath: Swift.Set<Swift.String>
     }
 }
 
@@ -42,6 +44,8 @@ extension Fleet.Repository.Standing {
     internal static let publicationVariable: Swift.String = "RULE_PUBLICATION"
     internal static let originalVariable: Swift.String = "RULE_ORIGINAL"
     internal static let embeddedVariable: Swift.String = "RULE_EMBEDDED"
+    internal static let beneathVariable: Swift.String = "RULE_BENEATH"
+    internal static let vocabulary: [Fleet.Repository.Slug] = [.init(owner: Fleet.organization, name: "byte")]
     public static let kernelRole: Swift.String = "kernel"
 
     public var fork: Swift.Bool { kind == "fork" }
@@ -71,7 +75,11 @@ extension Fleet.Repository.Standing {
             title: row.repository.title,
             publication: row.repository.publication,
             original: row.upstream.flatMap(Fleet.Repository.Slug.init(remote:)),
-            embedded: Fleet.Repository.Embedded(row)
+            embedded: Fleet.Repository.Embedded(row),
+            beneath: inventory.map { inventory in
+                let own = row.repository.description.lowercased()
+                return Swift.Set(Self.vocabulary.filter { inventory.foundation(of: $0).contains(own) }.map(\.name))
+            } ?? []
         )
     }
 
@@ -91,7 +99,8 @@ extension Fleet.Repository.Standing {
             title: read(Self.titleVariable),
             publication: read(Self.publicationVariable).map { $0.split(separator: ",").map(Swift.String.init) },
             original: read(Self.originalVariable).flatMap { Fleet.Repository.Slug($0) },
-            embedded: read(Self.embeddedVariable).map { Fleet.Repository.Embedded(rawValue: $0) }
+            embedded: read(Self.embeddedVariable).map { Fleet.Repository.Embedded(rawValue: $0) },
+            beneath: Swift.Set((read(Self.beneathVariable) ?? "").split(separator: ",").map(Swift.String.init))
         )
     }
 
@@ -108,7 +117,8 @@ extension Fleet.Repository.Standing {
             publication: publication,
             upstream: upstream,
             original: original,
-            embedded: embedded
+            embedded: embedded,
+            beneath: beneath
         )
     }
 
@@ -125,7 +135,8 @@ extension Fleet.Repository.Standing {
             publication: publication,
             upstream: upstream,
             original: original,
-            embedded: embedded
+            embedded: embedded,
+            beneath: beneath
         )
     }
 
@@ -142,7 +153,8 @@ extension Fleet.Repository.Standing {
             publication: publication,
             upstream: upstream,
             original: original,
-            embedded: embedded
+            embedded: embedded,
+            beneath: beneath
         )
     }
 
@@ -157,6 +169,7 @@ extension Fleet.Repository.Standing {
         if let publication { variables[Self.publicationVariable] = publication.joined(separator: ",") }
         if let original { variables[Self.originalVariable] = original.description }
         if let embedded { variables[Self.embeddedVariable] = embedded.rawValue }
+        if !beneath.isEmpty { variables[Self.beneathVariable] = beneath.sorted().joined(separator: ",") }
         return variables
     }
 }

@@ -8,22 +8,22 @@ extension Fleet.Inventory {
             throw .configuration("census's catalogue holds no entries array")
         }
         var classes: [Swift.String: Swift.String] = [:]
+        var takes: [Swift.String: [JSON]] = [:]
         for entry in entries {
-            guard let repository = Swift.String(entry["repository"] as JSON?), let found = Swift.String(entry["computed"] as JSON?)
-            else { continue }
-            classes[repository.lowercased()] = found
+            guard let repository = Swift.String(entry["repository"] as JSON?)?.lowercased() else { continue }
+            classes[repository] = Swift.String(entry["computed"] as JSON?)
+            takes[repository] = (entry["takes"].array ?? []) + (entry["gated"].array ?? [])
         }
         guard let rows = document["placement"].array, let members = document.object else {
             throw .configuration("rule.codes' inventory holds no placement array")
         }
         let classed = rows.map { row -> JSON in
+            guard let fields = row.object, let repository = Swift.String(row["repository"] as JSON?)?.lowercased() else { return row }
             let stated = Swift.String(row["class"] as JSON?)
-            guard stated == nil || Fleet.Kind.computes(stated),
-                let fields = row.object,
-                let repository = Swift.String(row["repository"] as JSON?)
-            else { return row }
-            var kept = fields.map { ($0.key, $0.value) }.filter { $0.0 != "class" }
-            if let found = classes[repository.lowercased()] { kept.append(("class", .string(found))) }
+            let isComputed = stated == nil || Fleet.Kind.computes(stated)
+            var kept = fields.map { ($0.key, $0.value) }.filter { !isComputed || $0.0 != "class" }
+            if isComputed, let found = classes[repository] { kept.append(("class", .string(found))) }
+            if let taken = takes[repository], !taken.isEmpty { kept.append(("takes", .array(taken))) }
             return .object(kept)
         }
         return JSON.object(

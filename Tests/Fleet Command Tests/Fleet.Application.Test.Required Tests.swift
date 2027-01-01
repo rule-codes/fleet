@@ -373,8 +373,8 @@
 
                     """,
                 ]
-                for (file, text) in files { try stage.write(text, to: file) }
-                _ = try await stage.repository("", origin: origin)
+                for (file, text) in files { try stage.write(text, to: "\(file)") }
+                _ = try await stage.repository(".", origin: origin)
                 let shared = ["swiftc", "-parse-as-library", "-index-store-path", "\(root)/b/out", "-I", "\(root)/b/debug"]
                 try Fleet.Application.Compose.make("\(root)/b/debug")
                 func module(_ name: Swift.String, _ file: Swift.String) -> [Swift.String] {
@@ -519,7 +519,7 @@
                 for (folder, origin, isProduct) in [
                     ("a", "https://github.com/rule-works/a", true), ("b", "git@github.com:rule-works/b.git", true), ("c", "https://github.com/rule-codes/c", false), ("d", "", false),
                 ] {
-                    _ = try await stage.repository(folder, origin: origin)
+                    _ = try await stage.repository("\(folder)", origin: origin)
                     #expect(try await Required(root: "\(stage.root)/\(folder)", json: false).isProduct() == isProduct, "\(folder)")
                 }
             }

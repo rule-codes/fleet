@@ -37,7 +37,7 @@
             try stage.write("// swift-tools-version: 6.4\n", to: "\(Self.lens)/Package.swift")
             try stage.write("public enum Lens {}\n", to: "\(Self.lens)/Sources/Lens/Lens.swift")
             try stage.write(".build/\n", to: "\(Self.lens)/.gitignore")
-            _ = try await stage.repository(Self.lens)
+            _ = try await stage.repository("\(Self.lens)")
             try stage.write(#"{"placement": [{"repository": "rule-codes/lens", "class": "atom", "visibility": "public"}]}"#, to: "inventory.json")
             try stage.write(#"{"roles": []}"#, to: "roles.json")
             return stage

@@ -35,7 +35,7 @@
                     if let end = file.lastIndex(of: "/") { try Fleet.Application.Compose.make("\(folder)/\(file[..<end])") }
                     try Fleet.Application.Compose.write(text, at: "\(folder)/\(file)")
                 }
-                let sha = try await Script.commit(in: folder)
+                let sha = try await Script.commit(in: "\(folder)")
                 let entries = try Self.entries(in: root).map { entry in
                     entry.name == name
                         ? try Sweep::Sweep.List.Entry(json: .object([("name", .string(name)), ("sha", .string(sha)), ("role", .string("row")), ("version", .string("0.1.0"))])) : entry

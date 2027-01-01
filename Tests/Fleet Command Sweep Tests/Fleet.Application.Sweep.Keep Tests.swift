@@ -31,7 +31,7 @@
                 static func said(_ stage: Fleet.Application.Stage, waiting: [Swift.Int], isCancelled: Swift.Bool = false, exit code: Swift.Int32) async throws -> Swift.String {
                     let result = await #expect(processExitsWith: .exitCode(code), observing: [\.standardOutputContent]) {
                         [root = stage.root as Swift.String, waiting = waiting as [Swift.Int], isCancelled = isCancelled as Swift.Bool] in
-                        try Fleet.Application.Stage.enter(root, in: root)
+                        try Fleet.Application.Stage.enter(root, in: "\(root)")
                         let clock = Fleet.Application.Stage.Still(isCancelled: isCancelled)
                         let code = try await Fleet.Application.Sweep.Keep(directory: "kept", message: "The sweep", name: "A", email: "a@b").keep(clock: clock)
                         #expect(clock.slept.withLock { $0 } == waiting.map { .seconds($0) })

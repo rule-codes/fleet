@@ -84,7 +84,7 @@
                 @Test(.hang) func `a checkout is a fork's where its origin is in rule-forks`() async throws {
                     let stage = try Fleet.Application.Stage()
                     for (folder, origin) in [("fork", "https://github.com/\(Fleet.forks)/swift-nio"), ("own", "https://github.com/rule-codes/rule"), ("alone", "")] {
-                        _ = try await stage.repository(folder, origin: origin)
+                        _ = try await stage.repository("\(folder)", origin: origin)
                     }
                     #expect(Fleet.Repository.forked(at: "\(stage.root)/fork"))
                     #expect(!Fleet.Repository.forked(at: "\(stage.root)/own"))

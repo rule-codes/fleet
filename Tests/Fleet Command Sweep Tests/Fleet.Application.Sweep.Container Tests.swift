@@ -102,7 +102,7 @@
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("docker", "case \"$*\" in *inspect*) echo 'swift@sha256:1';; run*) exit 3;; esac")
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, in: root)
+                        try Fleet.Application.Stage.enter(root, in: "\(root)")
                         let container = Fleet.Application.Sweep.Container(image: "swift:6.4", mounts: ["cache:/cache"])
                         #expect(try await container.pull() == "swift@sha256:1")
                         #expect(try await container.run("/t/rule", ["codes"]) == 3)
@@ -119,7 +119,7 @@
                         let stage = try Fleet.Application.Stage()
                         try stage.tool("docker", "case \"$*\" in *inspect*) echo 'swift@sha256:1'; exit \(isRead ? 0 : 1);; esac")
                         await #expect(processExitsWith: .success) { [root = stage.root as Swift.String, isNamed = isNamed as Swift.Bool] in
-                            try Fleet.Application.Stage.enter(root, in: root)
+                            try Fleet.Application.Stage.enter(root, in: "\(root)")
                             #expect(try await Fleet.Application.Sweep.Container(image: "swift:6.4", naming: isNamed).run(["rule", "codes"]) == 0)
                         }
                         #expect(try stage.text("calls").hasSuffix("-test-runner codes\(image)\n"))

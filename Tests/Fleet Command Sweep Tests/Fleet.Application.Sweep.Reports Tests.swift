@@ -230,7 +230,7 @@
             var heads: [Swift.String: Fleet.Application.Sweep.Head] = [:]
             var nodes: [Fleet::Fleet.Composition.Plan.Node] = []
             for (name, dependency) in Self.packages {
-                var sha = try await Script.package(name, taking: dependency, in: origin)
+                var sha = try await Script.package(name, taking: dependency, in: "\(origin)")
                 if name == changed {
                     try Fleet.Application.Compose.write("public let more = 2\n", at: "\(origin)/\(name)/Sources/\(name)_module/more.swift")
                     sha = try await Script.commit(in: "\(origin)/\(name)")

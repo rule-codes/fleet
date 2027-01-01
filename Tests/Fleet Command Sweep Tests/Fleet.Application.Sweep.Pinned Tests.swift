@@ -39,8 +39,8 @@
                 at: "\(root)/Package.swift"
             )
             try Fleet.Application.Compose.write("public let top = 1\n", at: "\(root)/Sources/Top/Top.swift")
-            _ = try await Script.run(["git", "init", "--quiet", "--initial-branch", "main"], in: dependency)
-            let listed = try await Script.commit(in: dependency)
+            _ = try await Script.run(["git", "init", "--quiet", "--initial-branch", "main"], in: "\(dependency)")
+            let listed = try await Script.commit(in: "\(dependency)")
             let pinned = Fleet.Application.Sweep.Pinned(
                 heads: ["leaf": .init(sha: listed)],
                 graph: [:],
@@ -49,8 +49,8 @@
 
             try await pinned.pin(root, to: ["leaf"], site: "\(work)/origin")
             try Fleet.Application.Compose.write("public let leaf = 2\n", at: "\(dependency)/Sources/Leaf/Leaf.swift")
-            let moved = try await Script.commit(in: dependency)
-            _ = try await Script.run(["swift", "package", "resolve"], in: root)
+            let moved = try await Script.commit(in: "\(dependency)")
+            _ = try await Script.run(["swift", "package", "resolve"], in: "\(root)")
 
             let resolved = try Fleet::Fleet.Composition.text(at: File.Path("\(root)/Package.resolved"))
             #expect(resolved.contains(listed))
@@ -73,8 +73,8 @@
             let checkout = "\(work)/checkouts/leaf"
             try Fleet.Application.Compose.make(checkout)
             try Fleet.Application.Compose.write("leaf\n", at: "\(checkout)/leaf.txt")
-            _ = try await Script.run(["git", "init", "--quiet", "--initial-branch", "main"], in: checkout)
-            let taken = try await Script.commit(in: checkout)
+            _ = try await Script.run(["git", "init", "--quiet", "--initial-branch", "main"], in: "\(checkout)")
+            let taken = try await Script.commit(in: "\(checkout)")
             let listed = Swift.String(repeating: "0", count: 40)
             let heads: [Swift.String: Fleet.Application.Sweep.Head] = ["leaf": .init(sha: listed)]
             func mismatch(taking location: Swift.String) throws -> Swift.String? {
@@ -123,7 +123,7 @@
 
             try await pinned.pin(root, to: ["leaf"], site: "\(work)/origin")
             try Fleet.Application.Sweep.Form.apply(to: root)
-            _ = try await Script.run(["swift", "package", "--package-path", "Tests", "--scratch-path", "\(work)/scratch", "resolve"], in: root)
+            _ = try await Script.run(["swift", "package", "--package-path", "Tests", "--scratch-path", "\(work)/scratch", "resolve"], in: "\(root)")
 
             #expect(File.System.Stat.exists(at: File.Path("\(work)/scratch/checkouts/leaf")))
             #expect(try Fleet.Application.Sweep.Pinned.mismatch(in: "\(work)/scratch/checkouts", at: heads, mirrors: pinned.directory) == nil)
@@ -137,7 +137,7 @@
             for file in ["Package.swift", "Tests/Package.swift", "Tests/Package.resolved"] { try stage.write("own \(file)\n", to: "top/\(file)") }
             _ = try await stage.repository("top")
             let leaf = "\(stage.root)/origin/acme"
-            let sha = try await Script.package("leaf", taking: "", in: leaf)
+            let sha = try await Script.package("leaf", taking: "", in: "\(leaf)")
             let pinned = Fleet.Application.Sweep.Pinned(
                 heads: ["leaf": .init(sha: sha, owner: "acme")],
                 graph: [:],

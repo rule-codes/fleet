@@ -70,7 +70,10 @@
                     which some processors shorten for small numbers; a compiler of another version or with other options, \
                     whose code can differ, so it holds only for this build; which code runs after a branch on a secret, \
                     beyond naming the branch; two arguments that point to the same memory; a function no mark reaches; \
-                    and the steps of async functions after they suspend.
+                    and what another task computes.
+
+                    An async function is followed past each place where it suspends, and into the async functions it awaits. A \
+                    secret that is handed to a new task or to an async closure is named as unknown.
 
                     --all shows the marked functions of every package of the build. --json prints one JSON object per \
                     package shown (package, build, compiler, marked, leaks, unknown, traps, releases, clean), then one per finding \

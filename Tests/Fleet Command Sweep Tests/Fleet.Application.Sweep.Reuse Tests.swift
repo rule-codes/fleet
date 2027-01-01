@@ -185,7 +185,7 @@
                 await #expect(processExitsWith: .success) {
                     [root = stage.root as Swift.String, commit = commit as Swift.String, variables = stage.redirected as [Swift.String: Swift.String]] in
                     try await Fleet.Policy.$current.withValue(.tested) {
-                        try Stage.enter(root, variables, in: root)
+                        try Stage.enter(root, variables, in: "\(root)")
                         var reuse = Fleet.Application.Sweep.Reuse()
                         reuse.platform = "linux"
                         reuse.commit = commit
@@ -213,7 +213,7 @@
             try stage.tool("git", Fleet.Application.Stage.engine)
             await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
                 try await Fleet.Policy.$current.withValue(.acme(identity: .init(engine: "leaf"))) {
-                    try Fleet.Application.Stage.enter(root, in: root)
+                    try Fleet.Application.Stage.enter(root, in: "\(root)")
                     var reuse = Fleet.Application.Sweep.Reuse()
                     reuse.platform = "linux"
                     reuse.commit = Swift.String(repeating: "c", count: 40)

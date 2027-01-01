@@ -268,6 +268,7 @@
                 try validated(said, of: name)
             }
             var isAgain = false
+            var stopped: [Swift.String: Swift.String] = [:]
             while !due.isEmpty {
                 var cut: [(name: Swift.String, validation: Swift.String)] = []
                 for (index, (name, validation)) in due.enumerated() {
@@ -285,8 +286,9 @@
                         continue
                     }
                     if now() >= end {
-                        try uncounted(name, head, isAgain ? Self.cut : Self.late)
-                        print("\(name): \(isAgain ? Self.cut : Self.late)")
+                        let detail = isAgain ? stopped[name] ?? Self.cut : Self.late
+                        try uncounted(name, head, detail)
+                        print("\(name): \(detail)")
                         Fleet.Application.Sweep.remove("\(fleet)/\(name)")
                         continue
                     }
@@ -323,6 +325,7 @@
                         )
                         count = (ran.code, ran.out, ran.err)
                         late = late || ran.late
+                        if let counting = Fleet.Application.Allocations.counting(in: ran.err), ran.late { stopped[name] = "\(Self.cut): \(counting)" }
                         try Fleet.Application.Compose.write(count.out, at: "\(logs)/\(name).allocations.jsonl")
                         try Fleet.Application.Compose.write(count.err, at: "\(logs)/\(name).allocations.txt")
                         try pinned.unpin(root)
@@ -365,8 +368,8 @@
                         }
                     }
                     if late {
-                        try uncounted(name, head, Self.cut)
-                        print("\(name): \(Self.cut)")
+                        try uncounted(name, head, stopped[name] ?? Self.cut)
+                        print("\(name): \(stopped[name] ?? Self.cut)")
                         Fleet.Application.Sweep.remove(root)
                         continue
                     }

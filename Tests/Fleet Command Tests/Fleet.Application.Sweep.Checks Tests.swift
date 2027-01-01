@@ -193,6 +193,16 @@
             }
 
             @Test(.hang)
+            func `a count that the shard's time stops names the targets it was at and those left`() async throws {
+                var fleet = try await Repositories()
+                defer { fleet.remove() }
+                let counting = "counting Kit; left after them: Low, Bare"
+                fleet.answers["allocations"] = (124, "", "rule codes allocations: counting Top\nrule codes allocations: \(counting)\nrule codes allocations: building\n", true)
+                let lines = try await fleet.check()
+                #expect(Repositories.said(lines["allocations"]) == "notrun: \(Checks.cut): \(counting)")
+            }
+
+            @Test(.hang)
             func `every repository of the shard is validated before any is counted`() async throws {
                 let fleet = try await Repositories()
                 defer { fleet.remove() }

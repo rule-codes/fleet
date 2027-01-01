@@ -37,7 +37,11 @@
                     The work directory holds plan.json, heads.json and graph.json. <platform> is windows (every trait \
                     on, build and tests, and a package's second package of tests under Tests), linux-default (the \
                     same on Linux with no trait flag: each package with its own default traits, so that each \
-                    dependency gets only the traits the manifests ask for), embedded (a build in \
+                    dependency gets only the traits the manifests ask for), fetch (on Linux, each package as a new user \
+                    takes it: a new project with the lines of the package's README in its release form, which takes it by \
+                    version, imports each product the README names and builds, without a pin file; a project that asks for a \
+                    version that does not exist must be refused first, and the packages that passed must resolve \
+                    in one project, or the group gives no green), embedded (a build in \
                     Embedded Swift of the target embedded-target: names, or else of every library target that can be \
                     freestanding: not an integration, test support, a macro, one that links swift-syntax or one whose \
                     sources import Testing or XCTest), built first in release for Embedded WebAssembly \
@@ -99,7 +103,7 @@
                 Command::Command.Positional<Self, Swift.String>(
                     \.platform,
                     name: "platform",
-                    placeholder: "windows|linux-default|embedded|ios,tvos,watchos,visionos",
+                    placeholder: "windows|linux-default|fetch|embedded|ios,tvos,watchos,visionos",
                     help: .init(abstract: "The platform of the sweep.")
                 )
                 Command::Command.Positional<Self, Swift.String>(\.part, name: "group", placeholder: "group", help: .init(abstract: "The id of the group, as plan.json names it."))
@@ -123,8 +127,10 @@
                 }
             }
             do throws(Fleet::Fleet.Error) {
-                guard ["windows", Fleet::Fleet.Sweep.defaults, "embedded"].contains(platform) || !Fleet::Fleet.Sweep.Device.named(platform).isEmpty else {
-                    throw .configuration("<platform> is windows, \(Fleet::Fleet.Sweep.defaults), embedded, or ios, tvos, watchos and visionos, one or some joined by commas, not \(platform)")
+                guard ["windows", Fleet::Fleet.Sweep.defaults, Fleet::Fleet.Sweep.fetch, "embedded"].contains(platform) || !Fleet::Fleet.Sweep.Device.named(platform).isEmpty else {
+                    throw .configuration(
+                        "<platform> is windows, \(Fleet::Fleet.Sweep.defaults), \(Fleet::Fleet.Sweep.fetch), embedded, or ios, tvos, watchos and visionos, one or some joined by commas, not \(platform)"
+                    )
                 }
                 var run = try Run(self)
                 try await run.go()

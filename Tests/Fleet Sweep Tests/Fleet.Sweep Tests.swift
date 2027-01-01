@@ -567,5 +567,21 @@
             #expect(groups.parts.first?.tested == ["a", "b"])
             #expect(groups.excepted == [.init(name: "c", detail: "its inventory row names platforms without linux-default: macos")])
         }
+
+        @Test func `the fetch sweep takes the packages of rule-codes and excepts those of another organization`() {
+            let nodes: [Node] = [
+                .init(name: "a", kind: .atom, files: 3, dependencies: []),
+                .init(name: "b", kind: .composition, files: 3, dependencies: ["a"]),
+                .init(name: "c", kind: .standard, files: 3, dependencies: [], platforms: ["macos"]),
+            ]
+            let groups = Fleet.Sweep.Groups(nodes: nodes, platform: Fleet.Sweep.fetch, budget: 100, most: 1, owners: ["b": "rule-forks"])
+            #expect(groups.parts.first?.tested == ["a"])
+            #expect(
+                groups.excepted == [
+                    .init(name: "b", detail: "the first release holds the packages of rule-codes; this one is of rule-forks"),
+                    .init(name: "c", detail: "its inventory row names platforms without fetch: macos"),
+                ]
+            )
+        }
     }
 #endif

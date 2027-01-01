@@ -126,9 +126,11 @@
             let handover = value.map { value in
                 Self.handsOver(value, taking: parameters) || isStatic && Self.makes(value, taking: parameters, in: node)
             }
+            let isMutating = node.modifiers.contains { $0.name.text == "mutating" } && node.signature.returnClause == nil
+            let isSetter = isMutating && node.body.map { Self.sets($0.statements, taking: parameters, called: Self.plain(node.name)) } ?? false
             add(
                 node.name,
-                node.body.map { $0.statements.isEmpty ? .stored : .written } ?? .absent,
+                node.body.map { $0.statements.isEmpty ? .stored : isSetter ? .assigning : .written } ?? .absent,
                 literal: value.map(Self.isLiteral) ?? false,
                 handover: handover ?? false,
                 construction: construction,
@@ -139,8 +141,9 @@
 
         override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
             record(node, name: node.initKeyword, attributes: node.attributes)
+            let parameters = node.signature.parameterClause.parameters
             let body: Fleet.Required.Fact.Body =
-                node.body.map { Self.stores($0.statements, taking: node.signature.parameterClause.parameters) ? .assigning : .written } ?? .absent
+                node.body.map { Self.stores($0.statements, taking: parameters) || Self.wraps($0.statements, taking: parameters) ? .assigning : .written } ?? .absent
             var delegation = node.body.flatMap { Self.delegation($0.statements, taking: node.signature.parameterClause.parameters) }
             if delegation == nil, Self.nests(node) { delegation = .forwarding }
             let keeping = node.body.flatMap { Self.keeping($0.statements, taking: node.signature.parameterClause.parameters) }
@@ -280,11 +283,11 @@
                 !call.arguments.isEmpty || call.trailingClosure != nil, let built = built(call.calledExpression),
                 parameters.allSatisfy({ isClosure($0.type) })
             else { return nil }
-            let closures = Swift.Set(parameters.map { ($0.secondName ?? $0.firstName).text })
+            let closures = Swift.Set(parameters.map(name))
             var taken: Swift.Set<Swift.String> = []
             for argument in call.arguments {
                 let value = bare(argument.expression)
-                if let name = value.as(DeclReferenceExprSyntax.self)?.baseName.text, name.first?.isUppercase != true {
+                if let name = value.as(DeclReferenceExprSyntax.self).map({ plain($0.baseName) }), name.first?.isUppercase != true {
                     taken.insert(name)
                     continue
                 }
@@ -296,7 +299,7 @@
                 guard closure.signature == nil, let made = only(closure.statements)?.as(FunctionCallExprSyntax.self), made.arguments.isEmpty,
                     made.trailingClosure == nil
                 else { return nil }
-                if let name = made.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text, closures.contains(name) {
+                if let name = made.calledExpression.as(DeclReferenceExprSyntax.self).map({ plain($0.baseName) }), closures.contains(name) {
                     taken.insert(name)
                 } else if !isType(made.calledExpression) {
                     return nil
@@ -318,7 +321,7 @@
                 expression = bare(inner)
             }
             if let member = expression.as(MemberAccessExprSyntax.self), member.base.map(isType) ?? true { return .fixed }
-            let names = Swift.Set(parameters.map { ($0.secondName ?? $0.firstName).text })
+            let names = Swift.Set(parameters.map(name))
             if filters(expression, names: names) { return .filtering }
             guard let call = expression.as(FunctionCallExprSyntax.self), isDistinct(parameters) else { return nil }
             var passage = Passage(names: names, isBinding: call.calledExpression.trimmedDescription == "self.init")
@@ -354,7 +357,7 @@
         }
 
         static func nests(_ expression: ExprSyntax, taking parameters: FunctionParameterListSyntax, in own: [Swift.String]) -> Swift.Bool {
-            let names = Swift.Set(parameters.map { ($0.secondName ?? $0.firstName).text })
+            let names = Swift.Set(parameters.map(name))
             let expression = unwrapped(expression)
             guard let call = expression.as(FunctionCallExprSyntax.self), call.trailingClosure == nil, !call.arguments.isEmpty else { return false }
             var passed: [Swift.String] = []
@@ -368,7 +371,7 @@
                         isNested = true
                     } else {
                         guard let name = reference(value, among: names) else { return false }
-                        if argument.label?.text != name { isRenamed = true }
+                        if argument.label.map(plain) != name { isRenamed = true }
                         passed.append(name)
                     }
                 }
@@ -399,7 +402,7 @@
                 if value.is(FunctionCallExprSyntax.self) {
                     guard constructs(value, names: names, in: own, passed: &passed) else { return false }
                 } else {
-                    guard let name = reference(value, among: names), argument.label?.text == name else { return false }
+                    guard let name = reference(value, among: names), argument.label.map(plain) == name else { return false }
                     passed.append(name)
                 }
             }
@@ -408,7 +411,7 @@
 
         static func reference(_ expression: ExprSyntax, among names: Swift.Set<Swift.String>) -> Swift.String? {
             guard let node = expression.as(DeclReferenceExprSyntax.self), node.argumentNames == nil else { return nil }
-            let name = node.baseName.text
+            let name = plain(node.baseName)
             return names.contains(name) ? name : nil
         }
 
@@ -445,7 +448,7 @@
         }
 
         static func root(_ expression: ExprSyntax) -> Swift.String? {
-            if let node = expression.as(DeclReferenceExprSyntax.self) { return node.baseName.text }
+            if let node = expression.as(DeclReferenceExprSyntax.self) { return plain(node.baseName) }
             return expression.as(MemberAccessExprSyntax.self)?.base.flatMap(root)
         }
 
@@ -464,7 +467,7 @@
         static func passes(_ expression: ExprSyntax, _ passage: inout Passage) -> Swift.Bool {
             let value = bare(expression)
             if let node = value.as(DeclReferenceExprSyntax.self) {
-                passage.passed.insert(node.baseName.text)
+                passage.passed.insert(plain(node.baseName))
                 return true
             }
             if let node = value.as(GenericSpecializationExprSyntax.self) { return passes(node.expression, &passage) }
@@ -479,7 +482,7 @@
             if let node = taken.as(InOutExprSyntax.self) { taken = bare(node.expression) }
             if passage.isBinding { taken = bound(taken, names: passage.names) ?? taken }
             guard taken.is(DeclReferenceExprSyntax.self) || taken.is(MemberAccessExprSyntax.self) else { return false }
-            if let name = taken.as(DeclReferenceExprSyntax.self)?.baseName.text, passage.names.contains(name) {
+            if let name = taken.as(DeclReferenceExprSyntax.self).map({ plain($0.baseName) }), passage.names.contains(name) {
                 passage.passed.insert(name)
                 return true
             }
@@ -494,14 +497,14 @@
         static func bound(_ expression: ExprSyntax, names: Swift.Set<Swift.String>) -> ExprSyntax? {
             if let closure = expression.as(ClosureExprSyntax.self) {
                 guard closure.signature == nil, let value = only(closure.statements),
-                    let name = value.as(DeclReferenceExprSyntax.self)?.baseName.text, names.contains(name)
+                    let name = value.as(DeclReferenceExprSyntax.self).map({ plain($0.baseName) }), names.contains(name)
                 else { return nil }
                 return value
             }
             guard let call = expression.as(FunctionCallExprSyntax.self), call.trailingClosure == nil, call.arguments.count == 1,
                 let argument = call.arguments.first, argument.label == nil, let built = built(call.calledExpression), let type = built.last,
                 !["Int", "UInt", "Float", "Double", "Bool", "Character"].contains(where: type.hasPrefix),
-                let name = argument.expression.as(DeclReferenceExprSyntax.self)?.baseName.text, names.contains(name)
+                let name = argument.expression.as(DeclReferenceExprSyntax.self).map({ plain($0.baseName) }), names.contains(name)
             else { return nil }
             return argument.expression
         }
@@ -546,7 +549,7 @@
         }
 
         static func stores(_ statements: CodeBlockItemListSyntax, taking parameters: FunctionParameterListSyntax) -> Swift.Bool {
-            let names = Swift.Set(parameters.map { ($0.secondName ?? $0.firstName).text })
+            let names = Swift.Set(parameters.map(name))
             var isRenamed = false
             var isPart = false
             var roots: [Swift.String] = []
@@ -565,6 +568,51 @@
             return isDistinct(parameters)
         }
 
+        static func sets(_ statements: CodeBlockItemListSyntax, taking parameters: FunctionParameterListSyntax, called method: Swift.String) -> Swift.Bool {
+            let names = Swift.Set(parameters.map(name))
+            var passed: [Swift.String] = []
+            var targets: Swift.Set<Swift.String> = []
+            for item in statements {
+                guard let assignment = assignment(item), let target = assignment.property, let value = reference(assignment.value, among: names),
+                    target == value || parameters.count == 1 && target == method, targets.insert(target).inserted
+                else { return false }
+                passed.append(value)
+            }
+            return passed.count == names.count && Swift.Set(passed) == names
+        }
+
+        static func wraps(_ statements: CodeBlockItemListSyntax, taking parameters: FunctionParameterListSyntax) -> Swift.Bool {
+            guard parameters.count == 1, let parameter = parameters.first, parameter.firstName.text == "arrayLiteral", parameter.ellipsis != nil,
+                statements.count == 1, let assignment = statements.first.flatMap(assignment)
+            else { return false }
+            return holds(assignment.value, name(parameter))
+        }
+
+        static func holds(_ expression: ExprSyntax, _ elements: Swift.String) -> Swift.Bool {
+            if reference(expression, among: [elements]) != nil { return true }
+            guard let call = expression.as(FunctionCallExprSyntax.self), call.trailingClosure == nil, call.arguments.count == 1,
+                let argument = call.arguments.first, argument.label == nil
+            else { return false }
+            let value = bare(argument.expression)
+            if ["Set", "Array", "Swift.Set", "Swift.Array"].contains(call.calledExpression.trimmedDescription) {
+                return reference(value, among: [elements]) != nil
+            }
+            guard let member = call.calledExpression.as(MemberAccessExprSyntax.self), member.base == nil, member.declName.baseName.text != "init"
+            else { return false }
+            return holds(value, elements)
+        }
+
+        static func assignment(_ item: CodeBlockItemSyntax) -> (property: Swift.String?, value: ExprSyntax)? {
+            guard case .expr(let expression) = item.item, let sequence = bare(expression).as(SequenceExprSyntax.self),
+                case let elements = Swift.Array(sequence.elements), elements.count == 3, elements[1].is(AssignmentExprSyntax.self)
+            else { return nil }
+            if elements[0].trimmedDescription == "self" { return (nil, bare(elements[2])) }
+            guard let target = bare(elements[0]).as(MemberAccessExprSyntax.self), target.base?.trimmedDescription == "self" else { return nil }
+            return (plain(target.declName.baseName), bare(elements[2]))
+        }
+
+        static func name(_ parameter: FunctionParameterSyntax) -> Swift.String { plain(parameter.secondName ?? parameter.firstName) }
+
         static func isDistinct(_ parameters: FunctionParameterListSyntax) -> Swift.Bool {
             Swift.Set(parameters.map(taken)).count == parameters.count
         }
@@ -573,7 +621,7 @@
             let value = bare(expression)
             if let node = value.as(DeclReferenceExprSyntax.self) {
                 guard node.argumentNames == nil, !isType(value) else { return nil }
-                return (node.baseName.text, plain(node.baseName))
+                return (plain(node.baseName), plain(node.baseName))
             }
             if let node = value.as(MemberAccessExprSyntax.self) {
                 guard node.declName.argumentNames == nil, !isType(value), let base = node.base, let found = given(base) else { return nil }
@@ -588,7 +636,7 @@
         static func handsOver(_ expression: ExprSyntax, taking parameters: FunctionParameterListSyntax) -> Swift.Bool {
             guard parameters.count <= 1, let value = given(expression) else { return false }
             guard let parameter = parameters.first else { return true }
-            return value.root == (parameter.secondName ?? parameter.firstName).text
+            return value.root == name(parameter)
         }
 
         static func makes(_ expression: ExprSyntax, taking parameters: FunctionParameterListSyntax, in node: FunctionDeclSyntax) -> Swift.Bool {
@@ -598,13 +646,13 @@
             else { return false }
             let own = enclosing(Syntax(node))
             guard [built, result].allSatisfy({ $0 == ["Self"] || own.reversed().starts(with: $0.reversed()) }), !result.isEmpty else { return false }
-            let names = Swift.Set(parameters.map { ($0.secondName ?? $0.firstName).text })
+            let names = Swift.Set(parameters.map(name))
             var passed: [Swift.String] = []
             var isRenamed = false
             for argument in call.arguments {
                 if let value = given(argument.expression), names.contains(value.root) {
                     passed.append(value.root)
-                    if argument.label?.text != value.name { isRenamed = true }
+                    if argument.label.map(plain) != value.name { isRenamed = true }
                 } else if !isConstant(bare(argument.expression)) {
                     return false
                 }
@@ -646,8 +694,8 @@
             guard parameters.count == 1, let parameter = parameters.first, statements.count == 1,
                 case .expr(let expression) = statements.first?.item
             else { return nil }
-            let name = (parameter.secondName ?? parameter.firstName).text
-            let isGiven = { (value: ExprSyntax) in bare(value).as(DeclReferenceExprSyntax.self)?.baseName.text == name }
+            let given = name(parameter)
+            let isGiven = { (value: ExprSyntax) in bare(value).as(DeclReferenceExprSyntax.self).map { plain($0.baseName) } == given }
             if let call = bare(expression).as(FunctionCallExprSyntax.self) {
                 guard call.calledExpression.trimmedDescription == "self.init", call.trailingClosure == nil, call.arguments.count == 1,
                     let argument = call.arguments.first, isGiven(argument.expression)

@@ -98,7 +98,7 @@
                     stores, as a generated package's chain of calls does, is expected to make no more than that call, counted just before it over an \
                     interface that answers every request with `{}`. It builds the scratch package in release, takes out each \
                     generated call the compiler refuses, in a macro's expansion too, or whose run stops the process, runs it one call at a time, \
-                    ends a run when a call takes longer than --limit seconds (default: 30), takes that call out as timed out and runs again, as it does when a test waits longer than twice that and half a minute outside its counted call; \
+                    gives the run 32 GiB of address space on Linux, so that a call that starts threads without end stops its own process and no other, ends a run when a call takes longer than --limit seconds (default: 30), takes that call out as timed out and runs again, as it does when a test waits longer than twice that and half a minute outside its counted call; \
                     a hand-written call that stops the run or times out is left out by name, and the rest is counted. It prints each \
                     call's count as `held|over<TAB>call<TAB>count<TAB>expected`, then the public declarations not \
                     counted, by reason; when the scratch package does not resolve or build it prints that fault and no call. \
@@ -127,7 +127,7 @@
                     A package too large for one build is counted in parts. --parts <number> builds and counts that many targets at a \
                     time, --targets <names> only the targets it names, and --jobs <number> bounds the compilers that run at once, so \
                     that a part fits in the memory there is. Each target that was counted is kept under <build>/\(Self.kept), by the \
-                    package's commit, its hand-written calls, the compiler and --limit, and a later run with --parts or --targets takes \
+                    content of the package's commit, its hand-written calls, the compiler and --limit, and a later run with --parts or --targets takes \
                     it from there, so a run that was stopped goes on where it stopped. The output is that of one whole count, over \
                     every target counted so far; while a target is left the state is part, which names those targets, and the exit \
                     status is 2. Only a package whose every target was counted at the same commit is green. Nothing is kept of a \
@@ -644,63 +644,20 @@
             scratch: Swift.String,
             keepsPins: Swift.Bool = false
         ) async throws(Fleet::Fleet.Error) -> Settled {
-            let package = source.package
+            var isBuilt = false
+            var passed: Swift.Set<Swift.String> = []
             while true {
                 let live = countings.filter(\.live)
                 guard !live.isEmpty else { return .ran }
-                try Self.place(countings, source: source, scratch: scratch, keepsPins: keepsPins)
-                Self.step("building the counted calls of \(live.count) targets")
-                let build = try await Fleet.Application.Sweep.Lint.run(
-                    ["swift", "build", "-c", "release", "--build-tests", "--package-path", scratch] + (jobs > 0 ? ["--jobs", "\(jobs)"] : [])
-                )
-                if build.code != 0 {
-                    var removed = false
-                    for index in countings.indices where countings[index].take(unlinked: build.err + "\n" + build.out) { removed = true }
-                    if removed { continue }
-                    for index in countings.indices where countings[index].live {
-                        let name = try Fleet.Application.Compose.path(Self.basename(countings[index].file))
-                        let outcome = Benchmark.Suite.Outcome.build(build.out + build.err, file: name, suite: countings[index].suite)
-                        let isUnnamed = countings[index].take(unnamed: build.out + "\n" + build.err)
-                        let isAmbiguous = countings[index].take(ambiguous: isUnnamed ? [] : outcome.ambiguous)
-                        let isSelected = countings[index].take(ambiguousMembers: outcome.messages)
-                        if isUnnamed || isAmbiguous || isSelected {
-                            removed = true
-                            continue
-                        }
-                        guard !outcome.failed.isEmpty else { continue }
-                        removed = true
-                        let values = Swift.Set(countings[index].plan.values.map(\.name)).intersection(outcome.failed)
-                        let before = countings[index].plan.calls
-                        let growing = countings[index].plan.growth
-                        countings[index].plan = countings[index].plan.removing(values: values, calls: outcome.failed)
-                        let grown = Swift.Set(countings[index].plan.growth.map(\.test))
-                        for call in growing where !grown.contains(call.test) {
-                            let message = outcome.messages[call.test] ?? call.uses.lazy.compactMap { outcome.messages[$0] }.first
-                            countings[index].unmeasured.append((call.declaration, Source::Source.Swift.Plan.Refusal.refused(growth: message)))
-                        }
-                        let kept = Swift.Set(countings[index].plan.calls.map(\.test))
-                        for call in before where !kept.contains(call.test) {
-                            let message = outcome.messages[call.test] ?? call.uses.lazy.compactMap { outcome.messages[$0] }.first
-                            countings[index].refused.append((call.declaration, message ?? "a value it is built from was refused"))
-                        }
-                    }
-                    if !removed {
-                        for index in countings.indices where !countings[index].written.isEmpty {
-                            let test = Benchmark.Suite.Package.test(countings[index].library.target)
-                            guard let message = Benchmark.Suite.Outcome.written(build.err + "\n" + build.out, test: test, from: "Tests/Allocations") else { continue }
-                            removed = true
-                            countings[index].written = []
-                            countings[index].broken = message
-                        }
-                    }
-                    guard removed else {
-                        let errors = Benchmark.Suite.Outcome.reasons(build.err + "\n" + build.out, signal: build.signal)
-                        let broken = Benchmark.Suite.Outcome.dependencies(build.err + "\n" + build.out, package: package)
-                        return broken.isEmpty ? .failed(errors) : .notbuilt(broken, errors)
-                    }
-                    continue
+                if !isBuilt || live.contains(where: \.isRevised) {
+                    let built = try await build(&countings, source: source, scratch: scratch, keepsPins: keepsPins)
+                    if let failure = built.failure { return failure }
+                    isBuilt = built.isWhole
+                    guard isBuilt else { continue }
                 }
-                let run = try await self.run(scratch, skipping: countings.flatMap(\.halted))
+                Self.step("running the counted calls" + (passed.isEmpty ? "" : ", past the \(passed.count) that ran before one stopped the run"))
+                let run = try await self.run(scratch, of: countings, besides: passed)
+                let isWhole = passed.isEmpty
                 var crashed: Swift.String?
                 var open: [Swift.String] = []
                 var timedOut: [Swift.String] = []
@@ -711,7 +668,7 @@
                     let outcome = Benchmark.Suite.Outcome.run(
                         run.text,
                         file: try Fleet.Application.Compose.path(Self.basename(countings[index].file)),
-                        suite: countings[index].suite
+                        suite: countings[index].run
                     )
                     countings[index].take(counted: outcome.counted, expected: outcome.expected)
                     let entries = countings[index].entries
@@ -730,6 +687,7 @@
                     if !outcome.stuck.isEmpty { timedOut += outcome.stuck }
                     if let value = outcome.trapped, countings[index].take(trapped: value) { trapped = true }
                 }
+                passed.formUnion(run.begun.dropLast().filter { !open.contains($0) })
                 if let call = byHand.first {
                     var isHalted = false
                     for test in open.reversed() where !isHalted { isHalted = try Self.halt(test, why: "timed out", in: &countings) }
@@ -742,7 +700,7 @@
                 }
                 if !timedOut.isEmpty || trapped { continue }
                 if run.isSilent {
-                    guard let crashed = run.last else { return .stopped("the run of the counted calls ended no test in \(limit.quiet) s") }
+                    guard let crashed = run.begun.last else { return .stopped("the run of the counted calls ended no test in \(limit.quiet) s") }
                     var isTaken = false
                     for index in countings.indices where countings[index].take(timedOut: [crashed]).isEmpty { isTaken = true }
                     if isTaken { continue }
@@ -750,6 +708,10 @@
                     return .stopped("the hand-written counted call \"\(crashed)\" timed out")
                 }
                 guard let crashed else {
+                    guard isWhole else {
+                        passed = []
+                        continue
+                    }
                     try await lower(&countings, scratch: scratch)
                     return .ran
                 }
@@ -759,7 +721,7 @@
                 for index in countings.indices where countings[index].plan.calls.contains(where: { $0.test == crashed }) {
                     found = true
                     countings[index].stopped += countings[index].plan.calls.filter { $0.test == crashed }.map(\.declaration)
-                    countings[index].plan = countings[index].plan.removing(values: [], calls: [crashed])
+                    countings[index].leave(out: [crashed])
                 }
                 for index in countings.indices where countings[index].take(stopped: crashed) { found = true }
                 if !found { found = try Self.halt(crashed, why: "stopped the run", in: &countings) }
@@ -767,11 +729,71 @@
             }
         }
 
+        private func build(
+            _ countings: inout [Counting],
+            source: Source,
+            scratch: Swift.String,
+            keepsPins: Swift.Bool
+        ) async throws(Fleet::Fleet.Error) -> (isWhole: Swift.Bool, failure: Settled?) {
+            try Self.place(countings, source: source, scratch: scratch, keepsPins: keepsPins)
+            for index in countings.indices { countings[index].lay() }
+            Self.step("building the counted calls of \(countings.count(where: \.live)) targets")
+            let build = try await Fleet.Application.Sweep.Lint.run(
+                ["swift", "build", "-c", "release", "--build-tests", "--package-path", scratch] + (jobs > 0 ? ["--jobs", "\(jobs)"] : [])
+            )
+            guard build.code != 0 else { return (true, nil) }
+            var removed = false
+            for index in countings.indices where countings[index].take(unlinked: build.err + "\n" + build.out) { removed = true }
+            if removed { return (false, nil) }
+            for index in countings.indices where countings[index].live {
+                let name = try Fleet.Application.Compose.path(Self.basename(countings[index].file))
+                let outcome = Benchmark.Suite.Outcome.build(build.out + build.err, file: name, suite: countings[index].suite)
+                let isUnnamed = countings[index].take(unnamed: build.out + "\n" + build.err)
+                let isAmbiguous = countings[index].take(ambiguous: isUnnamed ? [] : outcome.ambiguous)
+                let isSelected = countings[index].take(ambiguousMembers: outcome.messages)
+                if isUnnamed || isAmbiguous || isSelected {
+                    removed = true
+                    continue
+                }
+                guard !outcome.failed.isEmpty else { continue }
+                removed = true
+                let values = Swift.Set(countings[index].plan.values.map(\.name)).intersection(outcome.failed)
+                let before = countings[index].plan.calls
+                let growing = countings[index].plan.growth
+                countings[index].plan = countings[index].plan.removing(values: values, calls: outcome.failed)
+                let grown = Swift.Set(countings[index].plan.growth.map(\.test))
+                for call in growing where !grown.contains(call.test) {
+                    let message = outcome.messages[call.test] ?? call.uses.lazy.compactMap { outcome.messages[$0] }.first
+                    countings[index].unmeasured.append((call.declaration, Source::Source.Swift.Plan.Refusal.refused(growth: message)))
+                }
+                let kept = Swift.Set(countings[index].plan.calls.map(\.test))
+                for call in before where !kept.contains(call.test) {
+                    let message = outcome.messages[call.test] ?? call.uses.lazy.compactMap { outcome.messages[$0] }.first
+                    countings[index].refused.append((call.declaration, message ?? "a value it is built from was refused"))
+                }
+            }
+            if !removed {
+                for index in countings.indices where !countings[index].written.isEmpty {
+                    let test = Benchmark.Suite.Package.test(countings[index].library.target)
+                    guard let message = Benchmark.Suite.Outcome.written(build.err + "\n" + build.out, test: test, from: "Tests/Allocations") else { continue }
+                    removed = true
+                    countings[index].written = []
+                    countings[index].broken = message
+                }
+            }
+            guard removed else {
+                let errors = Benchmark.Suite.Outcome.reasons(build.err + "\n" + build.out, signal: build.signal)
+                let broken = Benchmark.Suite.Outcome.dependencies(build.err + "\n" + build.out, package: source.package)
+                return (false, broken.isEmpty ? .failed(errors) : .notbuilt(broken, errors))
+            }
+            return (false, nil)
+        }
+
         private func lower(_ countings: inout [Counting], scratch: Swift.String) async throws(Fleet::Fleet.Error) {
             for _ in 0..<repeats {
                 let filters = try Self.falling(countings)
                 if filters?.isEmpty == true { return }
-                let run = try await self.run(scratch, skipping: countings.flatMap(\.halted), only: filters ?? [])
+                let run = try await self.run(scratch, of: countings, only: filters ?? [])
                 for index in countings.indices where countings[index].live {
                     let outcome = Benchmark.Suite.Outcome.run(
                         run.text,
@@ -783,17 +805,24 @@
             }
         }
 
-        func run(_ scratch: Swift.String, skipping halted: [Halted], only filters: [Swift.String] = []) async throws(Fleet::Fleet.Error) -> Run {
+        func run(
+            _ scratch: Swift.String,
+            by program: [Swift.String] = ["swift", "test", "-c", "release", "--skip-build"],
+            of countings: [Counting] = [],
+            besides passed: Swift.Set<Swift.String> = [],
+            only filters: [Swift.String] = []
+        ) async throws(Fleet::Fleet.Error) -> Run {
+            let halted = countings.flatMap(\.halted).map(\.pattern)
+            let skipped = Halted.patterns(of: countings.reduce(into: passed) { $0.formUnion($1.skipped) }.sorted())
             let folder = try Fleet.Application.Rename.resolved(scratch)
             let progress = "\(folder)/progress"
             try Self.create(progress)
             try Fleet.Application.Rename.write("", to: Fleet.Application.Compose.path("\(progress)/tests"))
             let run = try await Fleet.Application.Compose().run(
                 [
-                    "\(Benchmark.Suite.progress)=\(progress)/tests", "SWIFT_BACKTRACE=enable=no", "SWT_SWIFT_ERROR_BACKTRACING_ENABLED=0", "swift", "test", "-c", "release", "--skip-build",
-                    "--no-parallel",
-                ]
-                    + halted.flatMap { ["--skip", $0.pattern] } + filters.flatMap { ["--filter", $0] },
+                    "\(Benchmark.Suite.progress)=\(progress)/tests", "SWIFT_BACKTRACE=enable=no", "SWT_SWIFT_ERROR_BACKTRACING_ENABLED=0",
+                ] + Self.bounded + program + ["--no-parallel"]
+                    + (halted + skipped).flatMap { ["--skip", $0] } + filters.flatMap { ["--filter", $0] },
                 shown: "swift test -c release --skip-build --no-parallel",
                 in: File.Directory(folder),
                 log: "\(folder)/run.log",
@@ -801,9 +830,17 @@
                 watching: progress
             )
             let begun = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(progress)/tests"))
-            let last = begun.split(separator: "\n").last.map { Benchmark.Suite.Outcome.named(Swift.String($0)) }
-            return .init(text: run.text, passed: run.status == .exited(code: 0), last: last)
+            let names = begun.split(separator: "\n").map { Benchmark.Suite.Outcome.named(Swift.String($0)) }
+            return .init(text: run.text, passed: run.status == .exited(code: 0), begun: names)
         }
+
+        #if os(Linux)
+            static let room = 33_554_432
+
+            static let bounded = ["sh", "-c", "ulimit -v \(room) && exec \"$@\"", "sh"]
+        #else
+            static let bounded: [Swift.String] = []
+        #endif
 
         private static func halt(_ test: Swift.String, why: Swift.String, in countings: inout [Counting]) throws(Fleet::Fleet.Error) -> Swift.Bool {
             for index in countings.indices {
@@ -1001,8 +1038,10 @@
         }
 
         static func step(_ doing: Swift.String) {
-            Console.Output.error("rule codes allocations: \(doing)\n")
+            Console.Output.error("\(Self.said)\(doing)\n")
         }
+
+        static let said = "rule codes allocations: "
 
         static func known(_ text: Swift.String, module: Swift.String, traits: Swift.Set<Swift.String>) -> Source::Source.Swift.Types {
             var types = Source::Source.Swift.Types.known(in: text, module: module, traits: traits)
@@ -1013,12 +1052,16 @@
         func gathered(
             at checkout: Swift.String?,
             written fork: Swift.String?,
+            evaluated: Fleet::Fleet.Counted.Manifest? = nil,
             reading: (Swift.String, Swift.String, Swift.Set<Swift.String>) -> Source::Source.Swift.Types = Self.known(_:module:traits:)
         ) throws(Fleet::Fleet.Error) -> (source: Source, countings: [Counting]) {
             let inside = { (relative: Swift.String) in checkout.map { "\($0)/\(relative)" } ?? relative }
-            let manifest = Fleet::Fleet.Counted.Manifest(
-                try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(inside("Package.swift")))
-            )
+            let manifest =
+                if let evaluated {
+                    evaluated
+                } else {
+                    Fleet::Fleet.Counted.Manifest(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(inside("Package.swift"))))
+                }
             guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
             let traits = manifest.traits
             var texts: [Swift.String: [Swift.String]] = [:]

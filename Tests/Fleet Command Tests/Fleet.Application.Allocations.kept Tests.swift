@@ -150,6 +150,20 @@
         }
 
         @Test
+        func `a part is taken at another commit of the same content, as each sweep commits the release form anew`() async throws {
+            let scene = try await Self.scene()
+            defer { scene.remove() }
+            let lines = try await Counted.run(.init(parts: 1), in: scene, exits: 1).lines
+            let builds = Self.builds(scene)
+            let again = try await Fleet.Application.Sweep.Lint.run([
+                "git", "-C", scene.checkout, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "--amend", "--message=again",
+            ])
+            #expect(again.code == 0, "\(again.err)")
+            #expect(try await Counted.run(.init(parts: 1), in: scene, exits: 1).lines.dropLast() == lines.dropLast())
+            #expect(Self.builds(scene) == builds)
+        }
+
+        @Test
         func `a count in parts whose packages do not resolve ends without a part, and says why`() async throws {
             let scene = try await Self.scene()
             defer { scene.remove() }

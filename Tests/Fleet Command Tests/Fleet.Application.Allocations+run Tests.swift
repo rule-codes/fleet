@@ -320,7 +320,7 @@
 
             """
 
-        @Test(.hang)
+        @Test(.timeLimit(.minutes(30)), .bug("https://github.com/rule-codes/Issues/issues/448"))
         func `two calls that differ only by their result are both counted`() async throws {
             let root = Self.root()
             defer { Fleet.Application.Sweep.remove(root) }
@@ -344,7 +344,7 @@
             )
         }
 
-        @Test(.hang)
+        @Test(.timeLimit(.minutes(30)), .bug("https://github.com/rule-codes/Issues/issues/448"))
         func `a type generated into a Types module since the pushed head is counted, without a checkout given`() async throws {
             let root = Self.root()
             defer { Fleet.Application.Sweep.remove(root) }

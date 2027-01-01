@@ -230,16 +230,19 @@
                 }
 
                 @Test(.hang)
-                func `the copies build in the probe's build folder and by its versions, so a dependency is compiled once`() async throws {
+                func `the copies build by the probe's versions, in one build folder for each set of traits, so a dependency is compiled once for each`() async throws {
                     let stage = try Self.stage(traits: ["Extra"])
                     try stage.write("versions", to: "kit/.swiftpm/configuration/versions.json")
                     _ = try await Self.run(stage, exit: 1)
                     let folder = "/kit/.build/conformances"
                     let builds = try stage.calls.filter { $0.hasPrefix("swift build ") }
-                    #expect(builds.allSatisfy { $0.contains("--scratch-path ") && $0.contains("\(folder)/probe/.build") })
-                    #expect(builds.contains { $0.contains("\(folder)/probe-added ") && !$0.contains("--enable-all-traits") })
+                    let plain = builds.filter { $0.contains("\(folder)/probe-added-default ") }
+                    #expect(!plain.isEmpty && plain.allSatisfy { $0.contains("\(folder)/probe-added-default/.build") && !$0.contains("--enable-all-traits") })
+                    let every = builds.filter { !plain.contains($0) }
+                    #expect(every.allSatisfy { $0.contains("--scratch-path ") && $0.contains("\(folder)/probe/.build") })
+                    #expect(every.filter { $0.contains("\(folder)/probe-added ") }.allSatisfy { $0.contains("--enable-all-traits") })
                     #expect(try stage.text("kit/.build/conformances/added-kit/Package.resolved") == "versions")
-                    for path in ["probe", "probe-added", "probe-removed"] {
+                    for path in ["probe", "probe-added", "probe-added-default", "probe-removed"] {
                         #expect(builds.contains { $0.contains("\(folder)/\(path) ") }, "\(path)")
                         #expect(try stage.text("kit/.build/conformances/\(path)/Package.resolved") == "versions", "\(path)")
                     }

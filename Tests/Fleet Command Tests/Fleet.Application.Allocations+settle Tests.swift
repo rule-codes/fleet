@@ -3,6 +3,8 @@
     import Source_Swift
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Testing
 
     @testable import Fleet_Command
@@ -196,7 +198,7 @@
             try scene.answer([
                 "build-1": Scene.refused(at: "Self.record(\"\(sum)\"", "'Token' is ambiguous for type lookup in this context") + "\nexit 1",
                 "build-2": "cat \"$tests/\"* > \"$root/shadowed\"\n"
-                    + Scene.printed(["/x/Tests/Kit Allocations/\(Fleet::Fleet.Counted.Suite.names):1:2: error: no type named 'Token'"]) + "\nexit 1",
+                    + Scene.printed(["/x/Tests/Kit Allocations/\(Benchmark.Suite.names):1:2: error: no type named 'Token'"]) + "\nexit 1",
             ])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
                 let (settled, counting) = try await Self.settled(in: scene)

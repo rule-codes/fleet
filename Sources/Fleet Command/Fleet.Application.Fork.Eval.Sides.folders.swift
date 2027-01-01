@@ -5,7 +5,8 @@
     import Fleet
     import Fleet_Fanout
     import Fleet_Composition
-    import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Fleet_Fork
     internal import Package
 
@@ -96,15 +97,15 @@
         }
 
         static func above(_ packages: [Swift.String], in manifests: [Swift.String: Swift.String]) -> [Swift.String] {
-            typealias Scratch = Fleet::Fleet.Counted.Scratch
-            let named = manifests.mapValues { Harness.packages(in: $0).map(Scratch.identity(of:)) }
-            var reached = Swift.Set(packages.map(Scratch.identity(of:)))
+            typealias Package = Benchmark.Suite.Package
+            let named = manifests.mapValues { Harness.packages(in: $0).map(Package.identity(of:)) }
+            var reached = Swift.Set(packages.map(Package.identity(of:)))
             var found: [Swift.String] = []
             while true {
-                let more = named.filter { !reached.contains(Scratch.identity(of: $0.key)) && !reached.isDisjoint(with: $0.value) }.map(\.key)
+                let more = named.filter { !reached.contains(Package.identity(of: $0.key)) && !reached.isDisjoint(with: $0.value) }.map(\.key)
                 guard !more.isEmpty else { return found.sorted() }
                 found += more
-                reached.formUnion(more.map(Scratch.identity(of:)))
+                reached.formUnion(more.map(Package.identity(of:)))
             }
         }
 

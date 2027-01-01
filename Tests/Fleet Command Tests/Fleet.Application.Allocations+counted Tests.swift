@@ -7,6 +7,8 @@
     import JSON
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Testing
 
     @testable import Fleet_Command
@@ -250,9 +252,9 @@
             for text in ["0", "-1", "65536", "9223372036854775807", "9223372036854775808", "ten"] {
                 #expect(throws: (any Swift.Error).self) { try Command.parse(Allocations.self, from: ["--limit", text], initial: .init()) }
             }
-            #expect(Allocations().limit.seconds == Fleet::Fleet.Counted.Suite.limit)
-            #expect(Allocations().limit.quiet == Fleet::Fleet.Counted.Suite.patience(Fleet::Fleet.Counted.Suite.limit) + 240)
-            #expect(Swift.Int(Allocations().repeats) + 1 == Fleet::Fleet.Counted.Suite.runs)
+            #expect(Allocations().limit.seconds == Benchmark.Suite.limit)
+            #expect(Allocations().limit.quiet == Benchmark.Suite.patience(Benchmark.Suite.limit) + 240)
+            #expect(Swift.Int(Allocations().repeats) + 1 == Benchmark.Suite.runs)
             #expect(Allocations.Limit(argument: "7")?.argument == "7")
         }
     }

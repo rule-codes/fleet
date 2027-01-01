@@ -4,6 +4,8 @@
     internal import Source_Swift
     package import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     internal import Package
 
     extension Fleet.Application.Allocations {
@@ -26,10 +28,10 @@
             var unlinked = false
             var timedOut: [Swift.String] = []
             var threw: [Swift.String] = []
-            var limit = Fleet::Fleet.Counted.Suite.limit
+            var limit = Benchmark.Suite.limit
             var counts: [Swift.String: Swift.Int] = [:]
             var expected: [Swift.String: Swift.Int] = [:]
-            var grown: [Swift.String: Fleet::Fleet.Counted.Outcome.Grown] = [:]
+            var grown: [Swift.String: Benchmark.Suite.Growth] = [:]
             var unmeasured: [(declaration: Swift.String, reason: Swift.String)] = []
             var declarations: [Source::Source.Swift.Declaration] = []
             var decided: [Swift.String: Swift.Bool] = [:]
@@ -47,9 +49,9 @@
     extension Fleet.Application.Allocations.Counting {
         typealias Growth = (
             call: Swift.String,
-            small: Fleet::Fleet.Counted.Outcome.Grown.Amounts,
-            large: Fleet::Fleet.Counted.Outcome.Grown.Amounts,
-            product: (small: Fleet::Fleet.Counted.Outcome.Grown.Amounts, large: Fleet::Fleet.Counted.Outcome.Grown.Amounts)?
+            small: Benchmark.Suite.Growth.Amounts,
+            large: Benchmark.Suite.Growth.Amounts,
+            product: (small: Benchmark.Suite.Growth.Amounts, large: Benchmark.Suite.Growth.Amounts)?
         )
 
         init(
@@ -116,7 +118,7 @@
             plan = planned(knowing: types, spent: spent).plan.removing(values: [], calls: dropped)
         }
 
-        mutating func lower(_ outcome: Fleet::Fleet.Counted.Outcome) {
+        mutating func lower(_ outcome: Benchmark.Suite.Outcome) {
             for (name, count) in outcome.counted {
                 let call = entries[name] ?? name
                 if let before = counts[call] { counts[call] = Swift.min(before, count) }
@@ -142,11 +144,11 @@
         var module: Swift.String { Package::Package.Module(of: library.target).name }
 
         var file: Swift.String {
-            let test = Fleet::Fleet.Counted.Scratch.test(library.target)
+            let test = Benchmark.Suite.Package.test(library.target)
             return "Tests/\(test)/\(test).swift"
         }
 
-        var suite: Fleet::Fleet.Counted.Suite {
+        var suite: Benchmark.Suite {
             .init(
                 module: module,
                 imports: imports,
@@ -160,7 +162,7 @@
         }
 
         var names: Swift.String {
-            Fleet::Fleet.Counted.Suite.names(shadowed, module: module, imports: imports, guarded: guarded + plan.imports)
+            Benchmark.Suite.names(shadowed, module: module, imports: imports, guarded: guarded + plan.imports)
         }
 
         var places: [Swift.String: Source::Source.Identity] {
@@ -174,7 +176,7 @@
         var conditions: [Swift.String] { Swift.Set(declarations.compactMap(\.condition)).sorted() }
 
         var absent: Swift.Set<Swift.String> {
-            Fleet::Fleet.Counted.Platform.absent(entries: declarations.filter { $0.kind != .enumCase && !$0.stored }, decided: decided)
+            Benchmark.Suite.Platform.absent(entries: declarations.filter { $0.kind != .enumCase && !$0.stored }, decided: decided)
         }
 
         var live: Swift.Bool { !unlinked && (!plan.calls.isEmpty || !written.isEmpty || !conditions.isEmpty) }
@@ -227,7 +229,7 @@
             let alone = Swift.Dictionary(grouping: plan.growth.filter { $0.input != nil }, by: \.declaration)
             return plan.growth.filter { $0.input == nil }.compactMap { call in
                 guard let together = grown[call.test],
-                    let judged = Fleet::Fleet.Counted.Outcome.Grown.judged(
+                    let judged = Benchmark.Suite.Growth.judged(
                         together: together,
                         alone: (alone[call.declaration] ?? []).compactMap { grown[$0.test] },
                         of: call.inputs
@@ -252,7 +254,7 @@
         }
 
         var failures: [Swift.String] {
-            let unread = unread.map(Fleet::Fleet.Counted.Records.advice(for:))
+            let unread = unread.map(Benchmark.Suite.Records.advice(for:))
             if let broken { return ["the hand-written file of \(library.target) does not compile: \(broken)"] + unread }
             return halted.map(\.text) + unread + unprinted.map { "the hand-written counted call for \($0) printed no count" }
                 + uncounted.filter { $0.reason == Source::Source.Swift.Plan.Refusal.silent }.map {
@@ -288,7 +290,7 @@
 
     extension Fleet.Application.Allocations.Counting {
         mutating func take(unlinked output: Swift.String) -> Swift.Bool {
-            guard library.dynamic, live, Fleet::Fleet.Counted.Outcome.unlinked(output) else { return false }
+            guard library.dynamic, live, Benchmark.Suite.Outcome.unlinked(output) else { return false }
             unlinked = true
             unmeasured += plan.growth.map { ($0.declaration, Source::Source.Swift.Plan.Refusal.unlinked) }
             return true
@@ -309,7 +311,7 @@
         }
 
         mutating func take(unnamed output: Swift.String) -> Swift.Bool {
-            guard !shadowed.isEmpty, Fleet::Fleet.Counted.Outcome.unnamed(output, test: Fleet::Fleet.Counted.Scratch.test(library.target)) else { return false }
+            guard !shadowed.isEmpty, Benchmark.Suite.Outcome.unnamed(output, test: Benchmark.Suite.Package.test(library.target)) else { return false }
             shadowed = []
             unnamed = true
             return true
@@ -347,7 +349,7 @@
         }
 
         mutating func take(halted test: Swift.String, why: Swift.String, among texts: [Swift.String]) -> Swift.Bool {
-            guard let name = texts.lazy.compactMap({ Fleet::Fleet.Counted.Records.function(testing: test, in: $0) }).first,
+            guard let name = texts.lazy.compactMap({ Benchmark.Suite.Records.function(testing: test, in: $0) }).first,
                 !halted.contains(where: { $0.name == name })
             else { return false }
             halted.append(.init(test: test, name: name, why: why))

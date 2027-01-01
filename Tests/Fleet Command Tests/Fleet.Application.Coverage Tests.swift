@@ -3,6 +3,8 @@
     import Source_Swift
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Standard_Library_Extensions_Test_Support
     import Testing
 
@@ -30,7 +32,7 @@
             let declarations = Source::Source.Swift.declarations(in: source, traits: traits)
             #expect(declarations.map(\.spelled) == ["linked()"])
             #expect(declarations.map(\.condition) == ["(true)"])
-            #expect(Fleet::Fleet.Counted.Platform.absent(declarations, decided: ["(true)": true]).isEmpty)
+            #expect(Benchmark.Suite.Platform.absent(declarations, decided: ["(true)": true]).isEmpty)
         }
 
         @Test

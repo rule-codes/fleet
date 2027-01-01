@@ -1,6 +1,8 @@
 #if Command
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
 
     extension Fleet.Application.Allocations {
         enum Settled {
@@ -17,7 +19,7 @@
             switch self {
             case .ran, .part: nil
             case .stopped(let reason): reason
-            case .failed(let reasons), .notbuilt(_, let reasons): Fleet::Fleet.Counted.Outcome.cause(reasons)
+            case .failed(let reasons), .notbuilt(_, let reasons): Benchmark.Suite.Outcome.cause(reasons)
             }
         }
 

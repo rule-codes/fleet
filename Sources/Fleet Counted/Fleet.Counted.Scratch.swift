@@ -1,5 +1,6 @@
 #if Command
-    package import File_System
+    internal import Benchmark
+    internal import Benchmark_Suite
     package import Fleet
     internal import Package
 
@@ -8,24 +9,9 @@
     }
 
     extension Fleet.Counted.Scratch {
-        package static let measuring = ["benchmark", "apple-darwin", "linux-kernel"]
+        package static let measuring = ["benchmark", "kernel"]
 
-        package static func test(_ target: Swift.String) -> Swift.String { "\(target) Allocations" }
-
-        package static func written(_ relative: Swift.String) -> Swift.String {
-            let parts = relative.split(separator: "/").map(Swift.String.init)
-            return (["Written"] + parts.dropLast() + [(["Written"] + parts).joined(separator: " ")]).joined(separator: "/")
-        }
-
-        package static func own(_ relative: Swift.String) -> Swift.String {
-            let parts = relative.split(separator: "/").map(Swift.String.init)
-            return (["Own"] + parts.dropLast() + [(["Own"] + parts).joined(separator: " ")]).joined(separator: "/")
-        }
-
-        package static func own(_ text: Swift.String, from file: File.Path) -> Swift.String {
-            let place = "\(file)".replacing("\\", with: "\\\\").replacing("\"", with: "\\\"")
-            return "#sourceLocation(file: \"\(place)\", line: 1)\n\(text)"
-        }
+        private static func address(of repository: Swift.String) -> Swift.String { "https://github.com/rule-codes/\(repository)" }
 
         package static func manifest(
             package: Swift.String,
@@ -37,69 +23,22 @@
             products: [Swift.String: [Swift.String]] = [:],
             foreign: [Swift.String: [(product: Swift.String, location: Swift.String)]] = [:]
         ) -> Swift.String {
-            let identity = Self.identity(of: location ?? checkout ?? package)
-            let supported = support.map { "\n                .product(name: \"\($0)\", package: \"\(identity)\")," }.joined()
-            let targets = libraries.map { library in
-                let taken = (products[library.target] ?? []).filter { $0 != "\(library.product)" && !support.contains($0) }
-                let others =
-                    taken.map { "\n                .product(name: \"\($0)\", package: \"\(identity)\")," }.joined()
-                    + (foreign[library.target] ?? []).map {
-                        "\n                .product(name: \"\($0.product)\", package: \"\(Self.identity(of: $0.location))\"),"
-                    }.joined()
-                let settings =
-                    library.settings.isEmpty
-                    ? ""
-                    : (["\n            swiftSettings: ["] + library.settings.map { "                \($0)," } + ["            ],"])
-                        .joined(separator: "\n")
-                return """
-                            .testTarget(
-                                name: "\(test(library.target))",
-                                dependencies: [
-                                    .product(name: "\(library.product)", package: "\(identity)"),\(others)\(supported)
-                                    .target(name: "\(Fleet.Counted.Callgrind.target)"),
-                                    .product(name: "Benchmark", package: "benchmark"),
-                                    .product(name: "Apple Darwin", package: "apple-darwin", condition: .when(platforms: [.macOS])),
-                                    .product(name: "Apple Darwin Memory", package: "apple-darwin", condition: .when(platforms: [.macOS])),
-                                    .product(name: "Linux Kernel", package: "linux-kernel", condition: .when(platforms: [.linux])),
-                                    .product(name: "Linux Kernel Memory Standard", package: "linux-kernel", condition: .when(platforms: [.linux])),
-                                ],\(settings)
-                            ),
-                    """
-            }
-            let enabled = traits.isEmpty ? "" : ", traits: [" + traits.map { "\"\($0)\"" }.joined(separator: ", ") + "]"
-            let named =
-                if let location {
-                    ".package(url: \"\(location)\", branch: \"main\"\(enabled))"
-                } else if let checkout {
-                    ".package(path: \"\(checkout)\"\(enabled))"
+            let counted: Benchmark.Suite.Package.Dependency =
+                if location == nil, let checkout {
+                    .init(checkout: checkout, traits: traits)
                 } else {
-                    ".package(url: \"https://github.com/rule-codes/\(package)\", branch: \"main\"\(enabled))"
+                    .init(location: location ?? address(of: package), traits: traits)
                 }
-            let counted = Self.measuring.filter { $0 != identity }.map { ($0, ".package(url: \"https://github.com/rule-codes/\($0)\", branch: \"main\")") } + [(identity, named)]
-            var declared: Swift.Set<Swift.String> = Swift.Set(counted.map(\.0))
-            let others = foreign.values.joined().map(\.location).sorted().compactMap { url in
-                declared.insert(Self.identity(of: url)).inserted ? (Self.identity(of: url), ".package(url: \"\(url)\", branch: \"main\")") : nil
-            }
-            let dependencies = (counted + others).sorted { $0.0 < $1.0 }.map { "        \($0.1)," }
-            return """
-                // swift-tools-version: 6.4
-
-                import PackageDescription
-
-                let package = Package(
-                    name: "\(package)-allocations",
-                    platforms: [.macOS(.v27)],
-                    dependencies: [
-                \(dependencies.joined(separator: "\n"))
-                    ],
-                    targets: [
-                        .target(name: "\(Fleet.Counted.Callgrind.target)"),
-                \(targets.joined(separator: "\n"))
-                    ],
-                    swiftLanguageModes: [.v6]
-                )
-
-                """
+            return Benchmark.Suite.Package.manifest(
+                name: "\(package)-allocations",
+                libraries: libraries.map { .init(product: "\($0.product)", target: $0.target, settings: $0.settings) },
+                counted: counted,
+                benchmark: .init(location: address(of: "benchmark")),
+                kernel: .init(location: address(of: "kernel")),
+                support: support,
+                products: products,
+                foreign: foreign
+            )
         }
 
         package static func products(
@@ -114,11 +53,6 @@
                 if !taken.isEmpty { products[library.target] = Swift.Array(Swift.Set(taken)).sorted() }
             }
             return products
-        }
-
-        package static func identity(of location: Swift.String) -> Swift.String {
-            let name = (location.split(separator: "/").last.map(Swift.String.init) ?? location).lowercased()
-            return name.hasSuffix(".git") ? Swift.String(name.dropLast(4)) : name
         }
 
         package static func folder(ofRemote remote: Swift.String, in checkout: Swift.String) -> Swift.String? {

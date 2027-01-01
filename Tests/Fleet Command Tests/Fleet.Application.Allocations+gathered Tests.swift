@@ -5,6 +5,8 @@
     import Git
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Tagged
     import Testing
 
@@ -198,14 +200,14 @@
             #expect(
                 try Allocations.files(under: "\(scratch)/Tests") { _ in true }.map { $0.dropFirst(scratch.count + 7) } == [
                     "Kit Allocations/Kit Allocations.swift", "Kit Lower Allocations/Kit Lower Allocations.swift",
-                    "Kit Lower Allocations/\(Fleet::Fleet.Counted.Suite.names)", "Kit Lower Allocations/Platform.swift",
+                    "Kit Lower Allocations/\(Benchmark.Suite.names)", "Kit Lower Allocations/Platform.swift",
                 ]
             )
-            #expect(text("Tests/Kit Lower Allocations/\(Fleet::Fleet.Counted.Suite.names)") == countings[lower].names)
+            #expect(text("Tests/Kit Lower Allocations/\(Benchmark.Suite.names)") == countings[lower].names)
             #expect(text("Tests/Kit Lower Allocations/Platform.swift")?.contains("#if (os(Windows))") == true)
-            let callgrind = "Sources/\(Fleet::Fleet.Counted.Callgrind.target)"
-            #expect(text("\(callgrind)/callgrind.c") == Fleet::Fleet.Counted.Callgrind.source)
-            #expect(text("\(callgrind)/include/callgrind.h") == Fleet::Fleet.Counted.Callgrind.header)
+            let callgrind = "Sources/\(Benchmark.Callgrind.target)"
+            #expect(text("\(callgrind)/callgrind.c") == Benchmark.Callgrind.source)
+            #expect(text("\(callgrind)/include/callgrind.h") == Benchmark.Callgrind.header)
         }
 
         @Test
@@ -227,13 +229,11 @@
         }
 
         @Test
-        func `a folder that cannot be made and a name that is no file's are refused by name`() throws {
+        func `a folder that cannot be made is refused by name`() throws {
             let root = try Self.placed(["file": ""])
             defer { Fleet.Application.Sweep.remove(root) }
             let folder = #expect(throws: Fleet::Fleet.Error.self) { try Allocations.create("\(root)/file/folder") }
             #expect(folder.map { "\($0)" }?.contains("cannot create \(root)/file/folder: ") == true)
-            let name = #expect(throws: Fleet::Fleet.Error.self) { try Allocations.component("a/b") }
-            #expect(name.map { "\($0)" }?.contains("not a file name: a/b: ") == true)
         }
 
         @Test

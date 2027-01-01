@@ -2,6 +2,9 @@
     internal import Source_Swift
     internal import Fleet
     internal import Fleet_Counted
+    internal import Lint
+    internal import Lint_Place
+    internal import Lint_Rule_Scope
     internal import SwiftSyntax
 
     extension Fleet.Source.Surface {
@@ -69,7 +72,7 @@
                 let elements = Swift.Array(sequence.elements)
                 if elements.count == 3, elements[1].is(AssignmentExprSyntax.self),
                     let call = elements[2].as(FunctionCallExprSyntax.self), Self.makes(call),
-                    let name = Self.property(elements[0]),
+                    let name = Lint.Syntax.property(of: elements[0]),
                     let owner = Fleet.Source.Surface.Conformances.owner(of: node),
                     names[owner]?.contains(name) == true
                 {
@@ -77,14 +80,6 @@
                 }
             }
             for child in node.children(viewMode: .sourceAccurate) { assignments(in: child, names: names) }
-        }
-
-        private static func property(_ target: ExprSyntax) -> Swift.String? {
-            if let reference = target.as(DeclReferenceExprSyntax.self) { return reference.baseName.text }
-            guard let member = target.as(MemberAccessExprSyntax.self),
-                member.base?.as(DeclReferenceExprSyntax.self)?.baseName.tokenKind == .keyword(.self)
-            else { return nil }
-            return member.declName.baseName.text
         }
 
         private static func makes(_ call: FunctionCallExprSyntax) -> Swift.Bool {

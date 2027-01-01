@@ -4,6 +4,8 @@
     import Git
     import Fleet
     import Fleet_Counted
+    import Benchmark
+    import Benchmark_Suite
     import Tagged
     import Testing
 
@@ -31,7 +33,7 @@
             #expect(["Map", "Token"].allSatisfy(counting.names.contains))
             let isKnown = counting.take(ambiguous: ["Map"])
             #expect(!isKnown)
-            let error = "/x/Tests/Kit Allocations/\(Fleet::Fleet.Counted.Suite.names):1:2: error: no type"
+            let error = "/x/Tests/Kit Allocations/\(Benchmark.Suite.names):1:2: error: no type"
             let isOther = counting.take(unnamed: "error: other")
             #expect(!isOther)
             let isUnnamed = counting.take(unnamed: error)
@@ -131,9 +133,9 @@
             var counting = Self.counting("public enum Kit {}")
             counting.halted = [.init(test: "a", name: "a", why: "timed out")]
             counting.unread = ["Self.record(name)"]
-            #expect(counting.failures == ["the hand-written counted call \"a\" timed out", Fleet::Fleet.Counted.Records.advice(for: "Self.record(name)")])
+            #expect(counting.failures == ["the hand-written counted call \"a\" timed out", Benchmark.Suite.Records.advice(for: "Self.record(name)")])
             counting.broken = "error: b"
-            #expect(counting.failures == ["the hand-written file of Kit does not compile: error: b", Fleet::Fleet.Counted.Records.advice(for: "Self.record(name)")])
+            #expect(counting.failures == ["the hand-written file of Kit does not compile: error: b", Benchmark.Suite.Records.advice(for: "Self.record(name)")])
         }
 
         @Test

@@ -142,7 +142,8 @@
                 node.body.map { Self.stores($0.statements, taking: node.signature.parameterClause.parameters) ? .assigning : .written } ?? .absent
             let delegation = node.body.flatMap { Self.delegation($0.statements, taking: node.signature.parameterClause.parameters) }
             let keeping = node.body.flatMap { Self.keeping($0.statements, taking: node.signature.parameterClause.parameters) }
-            add(node.initKeyword, body, failable: node.optionalMark != nil, delegation: delegation, keeping: keeping)
+            let restatement = node.optionalMark == nil && node.signature.parameterClause.parameters.isEmpty ? node.body.flatMap { Self.restatement(storing: $0.statements) } : nil
+            add(node.initKeyword, body, failable: node.optionalMark != nil, delegation: delegation, restatement: restatement, keeping: keeping)
             return .skipChildren
         }
 
@@ -160,6 +161,7 @@
 
         override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
             let isStatic = node.modifiers.contains { $0.name.text == "static" || $0.name.text == "class" }
+            let isGlobal = node.parent?.parent?.is(CodeBlockItemListSyntax.self) == true
             for binding in node.bindings {
                 guard let pattern = binding.pattern.as(IdentifierPatternSyntax.self) else { continue }
                 record(node, name: pattern.identifier, attributes: node.attributes)
@@ -167,7 +169,7 @@
                 let body: Fleet.Required.Fact.Body
                 if binding.accessorBlock != nil {
                     body = accessors.written ? .written : .absent
-                } else if isStatic || node.parent?.parent?.is(CodeBlockItemListSyntax.self) == true {
+                } else if isStatic || isGlobal {
                     body = binding.initializer.map { Self.isBare($0.value) ? .stored : Self.isConstant($0.value) ? .constant : .written } ?? .stored
                 } else {
                     body = .stored
@@ -183,7 +185,7 @@
                     handover: getter.flatMap(Self.only).map { Self.handsOver($0, taking: []) } ?? false,
                     construction: construction,
                     handed: value.flatMap(Self.handed),
-                    restatement: body == .constant ? value.flatMap { Self.restatement($0, of: Self.plain(pattern.identifier)) } : nil,
+                    restatement: (isStatic || isGlobal) && !accessors.settable ? value.flatMap { Self.restatement($0, of: Self.plain(pattern.identifier)) } : nil,
                     keeping: isStatic && binding.accessorBlock == nil && value.map(Self.isList) == true ? .list : nil,
                     payload: getter.flatMap(Self.payload)
                 )
@@ -568,6 +570,7 @@
         }
 
         static func restatement(_ expression: ExprSyntax, of name: Swift.String) -> Fleet.Required.Restatement? {
+            if member(expression) == name { return .declaration }
             let arguments = constructed(expression)
             if let arguments, arguments.allSatisfy({ $0.label != nil && $0.expression.is(BooleanLiteralExprSyntax.self) }) { return .declaration }
             let value = arguments.flatMap { $0.count == 1 ? $0.first?.expression : nil } ?? expression
@@ -578,7 +581,50 @@
             let number = value.as(PrefixOperatorExprSyntax.self)?.expression ?? value
             let digits = number.as(IntegerLiteralExprSyntax.self)?.literal.text ?? number.as(FloatLiteralExprSyntax.self)?.literal.text
             if let digits, ["zero", "none"].contains(name), ["0", "0.0"].contains(digits) { return .declaration }
-            return digits != nil || number.is(BooleanLiteralExprSyntax.self) ? .choice : nil
+            return digits != nil || number.is(BooleanLiteralExprSyntax.self) || member(value) != nil ? .choice : nil
+        }
+
+        static func restatement(storing statements: CodeBlockItemListSyntax) -> Fleet.Required.Restatement? {
+            guard statements.count == 1, case .expr(let expression) = statements.first?.item else { return nil }
+            var value = bare(expression)
+            if value.as(FunctionCallExprSyntax.self)?.calledExpression.trimmedDescription != "self.init" {
+                guard let sequence = value.as(SequenceExprSyntax.self), case let elements = Swift.Array(sequence.elements), elements.count == 3,
+                    elements[1].is(AssignmentExprSyntax.self),
+                    bare(elements[0]).as(MemberAccessExprSyntax.self)?.base?.trimmedDescription == "self" || elements[0].trimmedDescription == "self"
+                else { return nil }
+                value = bare(elements[2])
+            }
+            if isEmpty(value) { return .declaration }
+            if let call = value.as(FunctionCallExprSyntax.self) {
+                let isSelf = call.calledExpression.trimmedDescription == "self.init"
+                guard call.trailingClosure == nil, isSelf || member(call.calledExpression) != nil || isType(call.calledExpression),
+                    !call.arguments.isEmpty
+                else { return nil }
+                if call.arguments.allSatisfy({ $0.expression.is(BooleanLiteralExprSyntax.self) }) { return .declaration }
+                guard call.arguments.count == 1, let argument = call.arguments.first?.expression else { return nil }
+                value = argument
+            }
+            let number = value.as(PrefixOperatorExprSyntax.self)?.expression ?? value
+            let isChosen = number.is(IntegerLiteralExprSyntax.self) || number.is(FloatLiteralExprSyntax.self) || number.is(BooleanLiteralExprSyntax.self)
+            return isChosen || member(value) != nil ? .choice : nil
+        }
+
+        static func member(_ expression: ExprSyntax) -> Swift.String? {
+            var named = expression
+            if let call = expression.as(FunctionCallExprSyntax.self) {
+                guard call.arguments.isEmpty, call.trailingClosure == nil else { return nil }
+                named = call.calledExpression
+            }
+            guard let access = named.as(MemberAccessExprSyntax.self), access.base.map(isType) ?? true else { return nil }
+            return plain(access.declName.baseName)
+        }
+
+        static func isEmpty(_ expression: ExprSyntax) -> Swift.Bool {
+            if expression.is(NilLiteralExprSyntax.self) { return true }
+            if expression.as(StringLiteralExprSyntax.self)?.representedLiteralValue?.isEmpty == true { return true }
+            if expression.as(ArrayExprSyntax.self)?.elements.isEmpty == true { return true }
+            if case .colon = expression.as(DictionaryExprSyntax.self)?.content { return true }
+            return false
         }
 
         static func constructed(_ expression: ExprSyntax) -> LabeledExprListSyntax? {

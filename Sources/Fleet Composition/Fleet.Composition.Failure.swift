@@ -17,6 +17,7 @@
 
     extension Fleet.Composition.Failure {
         package static let crash = "the compiler crashed on "
+        package static let unread = "the compiler failed without an error that could be read, on "
 
         package var isCrash: Swift.Bool { message.hasPrefix(Self.crash) }
     }
@@ -24,24 +25,29 @@
     extension Fleet.Composition {
         package func failures(in output: Swift.String, root: Swift.String) -> [Failure] {
             var found: [Package.Name: Failure] = [:]
+            var unread: [Package.Name: Failure] = [:]
             let lines = Log.plain(output).split(separator: "\n").map(Self.located)
             for index in lines.indices {
-                let line = lines[index]
-                if let path = Self.path(inError: line) {
+                if let (path, rest) = Self.error(at: index, in: lines) {
                     guard let file = File.Path(checking: path), let (member, inside) = self.member(of: file, root: root), found[member.name] == nil else {
                         continue
                     }
-                    let message = "\(member.name)/\(inside)" + line.dropFirst(path.count)
+                    let message = "\(member.name)/\(inside)\(rest)"
                     found[member.name] = .init(member: member.name, inTests: member.isTest(inside), message: message)
-                } else if let path = Self.path(inCrash: line) {
+                } else if let path = Self.path(inCommand: lines[index]) {
                     guard let file = File.Path(checking: path), let (member, inside) = self.member(of: file, root: root), found[member.name] == nil else {
                         continue
                     }
-                    let reason = Self.reason(ofCrashAfter: lines[..<index], before: lines[index...])
-                    let message = "\(Failure.crash)\(member.name)/\(inside): \(reason)"
-                    found[member.name] = .init(member: member.name, inTests: member.isTest(inside), message: message)
+                    if let reason = Self.reason(ofCrashAfter: lines[..<index], before: lines[index...]) {
+                        let message = "\(Failure.crash)\(member.name)/\(inside): \(reason)"
+                        found[member.name] = .init(member: member.name, inTests: member.isTest(inside), message: message)
+                    } else if unread[member.name] == nil {
+                        let message = "\(Failure.unread)\(member.name)/\(inside)"
+                        unread[member.name] = .init(member: member.name, inTests: member.isTest(inside), message: message)
+                    }
                 }
             }
+            found.merge(unread) { named, _ in named }
             return found.values.sorted { "\($0.member)" < "\($1.member)" }
         }
 
@@ -54,7 +60,7 @@
             return nil
         }
 
-        static func path(inCrash line: Swift.Substring) -> Swift.String? {
+        static func path(inCommand line: Swift.Substring) -> Swift.String? {
             guard let command = line.firstRange(of: "swift-frontend -frontend -c ") else { return nil }
             for argument in arguments(line[command.upperBound...]) {
                 if argument == "-primary-file" { continue }
@@ -93,16 +99,19 @@
             return words
         }
 
-        static func reason(ofCrashAfter earlier: ArraySlice<Swift.Substring>, before later: ArraySlice<Swift.Substring>) -> Swift.String {
-            let before = earlier.suffix(8).reversed().prefix { path(inCrash: $0) == nil }
+        static func reason(ofCrashAfter earlier: ArraySlice<Swift.Substring>, before later: ArraySlice<Swift.Substring>) -> Swift.String? {
+            let before = earlier.suffix(8).reversed().prefix { path(inCommand: $0) == nil }
             if let assertion = before.first(where: { $0.contains("Assertion failed:") }) {
                 return Swift.String(assertion.drop { $0 != "A" })
             }
-            if let crash = later.prefix(80).first(where: { $0.contains("Program crashed:") }) {
+            let after = later.prefix(80)
+            if let crash = after.first(where: { $0.contains("Program crashed:") }) {
                 let mark = "*** "
                 return Swift.String((crash.hasPrefix(mark) ? crash.dropFirst(mark.count) : crash).drop { $0 == " " })
             }
-            return "swift-frontend crashed"
+            let signs = ["Stack dump:", "Please submit a bug report", "due to signal", "with signal", "Segmentation fault", "Illegal instruction", "Exception Code:"]
+            let shown = [Swift.Array(before), Swift.Array(after)].joined().contains { line in signs.contains { line.contains($0) } }
+            return shown ? "swift-frontend crashed" : nil
         }
 
         static func located(_ line: Swift.Substring) -> Swift.Substring {
@@ -119,9 +128,29 @@
             return line
         }
 
+        static func error(at index: Swift.Int, in lines: [Swift.Substring]) -> (path: Swift.String, rest: Swift.String)? {
+            let line = lines[index]
+            if let path = path(inError: line) { return (path, Swift.String(line.dropFirst(path.count))) }
+            guard line.hasPrefix("macro expansion "), let error = line.firstRange(of: ": error: ") else { return nil }
+            for following in lines[(index + 1)...] {
+                let text = following.drop { $0 == " " || $0 == "|" }
+                guard text.hasPrefix("`- ") else { return nil }
+                let note = text.dropFirst(3)
+                guard note.hasPrefix("/"), let mark = note.firstRange(of: ": note: expanded code originates here") else { continue }
+                let place = note[..<mark.lowerBound]
+                guard let path = path(placed: place) else { return nil }
+                return (path, Swift.String(place.dropFirst(path.count) + line[error.lowerBound...]))
+            }
+            return nil
+        }
+
         package static func path(inError line: Swift.Substring) -> Swift.String? {
             guard line.hasPrefix("/"), let error = line.firstRange(of: ": error: ") else { return nil }
-            var head = line[..<error.lowerBound]
+            return path(placed: line[..<error.lowerBound])
+        }
+
+        static func path(placed place: Swift.Substring) -> Swift.String? {
+            var head = place
             for _ in 0..<2 {
                 guard let colon = head.lastIndex(of: ":"),
                     !head[head.index(after: colon)...].isEmpty,

@@ -30,6 +30,7 @@
             var lent: Swift.Set<Swift.String> = []
             var spelled = ""
             var holder = ""
+            var taken: Swift.Set<Swift.String> = []
             var isUnsafe = false
         }
     }

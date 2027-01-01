@@ -38,7 +38,7 @@
             command.repository = "unrelated"
             command.also = []
             #expect(try await command.lists(site: "\(work)/origin") == nil)
-            return lists
+            return (lists.before, lists.after)
         }
 
         @Test(.hang)
@@ -70,10 +70,10 @@
             command.platforms = ["linux"]
             command.sweeps = sweeps
             try record(before, at: "1", app: "green", core: "green")
-            #expect(try command.comparisons()[0].dependents.map(\.outcome) == [.unchecked, .unchecked])
+            #expect(try command.verdict().comparisons[0].dependents.map(\.outcome) == [.unchecked, .unchecked])
 
             try record(after, at: "2", app: "green", core: "green")
-            let passed = try command.comparisons()[0]
+            let passed = try command.verdict().comparisons[0]
             #expect(passed.passed)
             #expect(passed.name == "leaf")
             let json = try Fleet.Application.Sweep.Compare.json(passed)
@@ -81,12 +81,12 @@
             #expect(json["dependents"].array?.count == 2)
 
             try record(after, at: "3", app: "red", core: "green")
-            #expect(try command.comparisons()[0].dependents.map(\.outcome) == [.broken, .passed])
-            #expect(try !command.comparisons()[0].passed)
+            #expect(try command.verdict().comparisons[0].dependents.map(\.outcome) == [.broken, .passed])
+            #expect(try !command.verdict().comparisons[0].passed)
             try record(before, at: "4", app: "red", core: "notrun")
-            #expect(try command.comparisons()[0].dependents.map(\.outcome) == [.red, .passed])
+            #expect(try command.verdict().comparisons[0].dependents.map(\.outcome) == [.red, .passed])
             command.platforms = ["linux", "macos"]
-            #expect(try !command.comparisons()[0].passed)
+            #expect(try !command.verdict().comparisons[0].passed)
         }
 
         @Test(.hang)
@@ -104,11 +104,57 @@
             command.after = after.digest.hex
             command.platforms = ["linux"]
             command.sweeps = sweeps
-            let comparisons = try command.comparisons()
+            let comparisons = try command.verdict().comparisons
             #expect(comparisons.map(\.name) == ["core", "leaf"])
             #expect(comparisons.map { $0.dependents.map(\.name).sorted() } == [["app", "core"], ["app", "core"]])
             let json = try Fleet.Application.Sweep.Compare.json(comparisons[0], together: comparisons)
             #expect(json["together"].array?.map { Swift.String($0["repository"]) } == ["rule-codes/core", "rule-codes/leaf"])
+        }
+
+        @Test(.hang)
+        func `changes measured together are one pair of lists, and each has the dependents of its own repositories`() async throws {
+            let work = try Listings.folder()
+            defer { Fleet.Application.Sweep.remove(work) }
+            typealias Outside = Fleet.Application.Sweep.Outside.Test
+            typealias Pinned = `Fleet.Application.Sweep.Pinned Tests`
+            let origin = "\(work)/origin/rule-codes"
+            func fleet(_ name: Swift.String) -> Swift.String { ".package(url: \"https://github.com/rule-codes/\(name)\", branch: \"main\")" }
+            func move(_ name: Swift.String, to value: Swift.Int, at seconds: Swift.Int) async throws -> Swift.String {
+                try Fleet.Application.Compose.write("public let \(name) = \(value)\n", at: "\(origin)/\(name)/Sources/\(name)_module/\(name)_module.swift")
+                _ = try await Pinned.commit(in: "\(origin)/\(name)")
+                _ = try await Pinned.run(
+                    ["env", "GIT_COMMITTER_DATE=\(seconds) +0000", "git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "--amend", "--no-edit"],
+                    in: "\(origin)/\(name)"
+                )
+                return try await Pinned.run(["git", "rev-parse", "HEAD"], in: "\(origin)/\(name)").filter { !$0.isWhitespace }
+            }
+            let side = try await Outside.package("side", taking: [], in: origin)
+            let leaf = try await Outside.package("leaf", taking: [], in: origin)
+            let core = try await Outside.package("core", taking: [fleet("leaf")], in: origin)
+            let web = try await Outside.package("web", taking: [fleet("side")], in: origin)
+            let first = try await move("leaf", to: 2, at: 4_000_000_000)
+            let sided = try await move("side", to: 2, at: 4_000_000_100)
+            let second = try await move("leaf", to: 3, at: 4_000_000_200)
+            let heads = [("core", core), ("leaf", second), ("side", sided), ("web", web)]
+            try Fleet.Application.Compose.write(Fleet.Application.Sweep.Heads.text(heads.map { .init(name: $0.0, owner: "rule-codes", sha: $0.1) }), at: "\(work)/heads.json")
+            try Fleet.Application.Compose.write(
+                #"[{"name": "core", "deps": ["leaf"]}, {"name": "leaf"}, {"name": "side"}, {"name": "web", "deps": ["side"]}]"#,
+                at: "\(work)/graph.json"
+            )
+            var command = Fleet.Application.Sweep.Change()
+            command.repository = "leaf"
+            (command.before, command.after) = (first, second)
+            command.others = ["rule-codes/side \(side) \(sided)", "leaf \(leaf) \(first)"]
+            (command.work, command.fleet) = (work, "\(work)/fleet")
+            let lists = try #require(try await command.lists(site: "\(work)/origin"))
+            #expect(lists.before.rows.sorted() == ["core", "web"])
+            let moved = try lists.before.changes(to: lists.after)
+            #expect(moved.map(\.before.sha.description) == [leaf, side])
+            #expect(moved.map(\.after.sha.description) == [second, sided])
+            #expect(lists.changes.changes.map { $0.moves.map(\.after.description) } == [[first], [sided], [second]])
+            #expect(lists.changes.changes.map(\.dependents) == [["core"], ["web"], ["core"]])
+            command.others = ["leaf \(leaf)"]
+            await #expect(throws: Fleet::Fleet.Error.self) { try await command.lists(site: "\(work)/origin") }
         }
 
         @Test func `two lists that differ in no repository, or name others, are no change`() throws {
@@ -127,10 +173,11 @@
 
         @Test
         func `each option names its folder or commit`() throws {
-            let options = ["leaf", "--before", "b", "--after", "a", "--work", "w", "--fleet", "f", "--sweeps", "s", "--also", "x 1 2", "--also", "y 3 4"]
+            let options = ["leaf", "--before", "b", "--after", "a", "--work", "w", "--fleet", "f", "--sweeps", "s", "--also", "x 1 2", "--also", "y 3 4", "--other", "z 5 6, v 7 8"]
             let command = try Command.parse(Fleet.Application.Sweep.Change.self, from: options, initial: .init())
             #expect([command.repository, command.before, command.after, command.work, command.fleet, command.sweeps] == ["leaf", "b", "a", "w", "f", "s"])
             #expect(command.also == ["x 1 2", "y 3 4"])
+            #expect(command.others == ["z 5 6, v 7 8"])
         }
 
         @Test(.hang)

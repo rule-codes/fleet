@@ -50,7 +50,7 @@
                 #expect(broken.out.hasPrefix("rule-codes/json: broken (linux: it ran)"))
                 #expect(broken.out.contains("\nnot passed, 1 dependents, in "))
                 let unchecked = try await stage.run("sweep", "compare", before, after, "--platform", "macos", "--sweeps", "sweeps", exit: 1)
-                #expect(unchecked.out.hasPrefix("rule-codes/json: unchecked (macos: no result before the change)"))
+                #expect(unchecked.out.hasPrefix("rule-codes/json: unchecked (macos: no result after the change)"))
             }
 
             @Test func `two repositories that changed together are judged as one, and each answer names both`() async throws {
@@ -65,12 +65,59 @@
                 }
                 let ended = try await stage.run("sweep", "compare", digests[0], digests[1], "--platform", "linux", "--sweeps", "sweeps", exit: 1)
                 let files = ["text", "web"].map { "comparisons/\($0)-\(file("2"))-\(file("3")).json" }
-                #expect(ended.out.hasPrefix("rule-codes/json: unchecked (linux: no result before the change)\nnot passed, 1 dependents, in "))
+                let left = ": 0 of 1 passed\n  rule-codes/json: unchecked (linux: no result after the change)\n"
+                #expect(ended.out.hasPrefix("rule-codes/text \(file("3"))\(left)rule-works/web \(file("3"))\(left)not passed, 1 dependents, in "))
                 for file in files {
                     #expect(ended.out.contains(file))
                     let together = try JSON.parse(stage.text("sweeps/\(file)"))["together"].array ?? []
                     #expect(together.map { Swift.String($0["repository"]) }.sorted() == ["rule-codes/text", "rule-works/web"])
                 }
+            }
+
+            @Test func `a dependent broken by one change of a group is looked for in a further list, and reopens that change alone`() async throws {
+                let stage = try Fleet.Application.Stage()
+                func commit(_ digit: Swift.String) -> Swift.String { Swift.String(repeating: digit, count: 40) }
+                func list(text: Swift.String, web: Swift.String) throws -> Fleet::Fleet.Sweep.List {
+                    try .init(
+                        json: #"""
+                            [{"name": "rule-codes/json", "sha": "\#(commit("1"))", "role": "row"}, {"name": "rule-codes/text", "sha": "\#(commit(text))", "role": "outside"},
+                             {"name": "rule-codes/web", "sha": "\#(commit(web))", "role": "outside"}]
+                            """#
+                    )
+                }
+                func record(_ digest: Swift.String, _ state: Swift.String) throws {
+                    let result = #"{"name": "json", "owner": "rule-codes", "state": "\#(state)", "detail": "it ran", "part": "probe-1", "tests": 2, "passed": 2}"#
+                    try stage.write(#"{"list": "\#(digest)", "results": [\#(result)]}"#, to: "sweeps/records/linux-probe/\(digest.prefix(8)).json")
+                }
+                let (before, after) = (try list(text: "2", web: "2"), try list(text: "3", web: "3"))
+                for list in [before, after] { try stage.write(list.text, to: "sweeps/lists/\(list.digest.hex).json") }
+                let moves = ["text", "web"].enumerated().map { index, name in
+                    #"{"moves":[{"repository":"rule-codes/\#(name)","before":"\#(commit("2"))","after":"\#(commit("3"))","at":\#(index)}],"dependents":["json"]}"#
+                }
+                try stage.write(#"{"changes":[\#(moves.joined(separator: ","))]}"#, to: "sweeps/groups/\(before.digest.hex)-\(after.digest.hex).json")
+                func compare(exit code: Swift.Int32) async throws -> [Swift.String] {
+                    try await stage.run("sweep", "compare", before.digest.hex, after.digest.hex, "--platform", "linux", "--sweeps", "sweeps", exit: code)
+                        .out.split(separator: "\n").map(Swift.String.init)
+                }
+                func outcomes() throws -> [Swift.String?] {
+                    try ["text", "web"].map {
+                        let answer = try JSON.parse(stage.text("sweeps/comparisons/\($0)-\(file("2"))-\(file("3")).json"))
+                        #expect(answer["together"].array?.count == 2)
+                        return answer["dependents"].array?.first.map { Swift.String($0["outcome"]) }
+                    }
+                }
+                try record(after.digest.hex, "red")
+                for state in ["green", "green"] {
+                    let said = try await compare(exit: 1)
+                    #expect(said.last == "lacking=linux")
+                    #expect(try outcomes() == ["unchecked", "unchecked"])
+                    let next = Swift.String(try #require(said.dropLast().last?.split(separator: "=").last))
+                    #expect(try Fleet::Fleet.Sweep.List(json: stage.text("sweeps/lists/\(next).json")).digest.hex == next)
+                    try record(next, state)
+                }
+                let said = try await compare(exit: 1)
+                #expect(said.last?.hasPrefix("not passed, 1 dependents, in comparisons/text-") == true)
+                #expect(try outcomes() == ["passed", "broken"])
             }
 
             @Test func `a record that is not JSON stops the comparison and is named`() async throws {

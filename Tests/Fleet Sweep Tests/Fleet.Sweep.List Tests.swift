@@ -162,13 +162,15 @@
             let green = Sweep.Result(name: "app", owner: "rule-codes", sha: sha, state: .green, detail: "its tests pass", part: "p")
             let other = Sweep.Result(name: "app", owner: "else", sha: sha, state: .red, detail: "no", part: "p")
             let red = Sweep.Result(name: "app", owner: "rule-codes", sha: sha, state: .red, detail: "it breaks", part: "p")
-            let compared = try before.compared(with: after, on: ["linux", "macos"], before: ["linux": [red, green, other]], after: ["linux": [red]])
+            let compared = try Fleet.Sweep.Batch(from: before, to: after).judged(from: before, on: ["linux", "macos"]) { digest throws(Fleet.Error) in
+                digest == before.digest ? ["linux": [red, green, other]] : ["linux": [red]]
+            }.comparisons
             #expect(compared.map(\.name) == ["base"])
             #expect(compared.first?.owner == "rule-forks")
             #expect(compared.first?.before.description == Self.commit("b"))
             #expect(compared.first?.after.description == Self.commit("c"))
             #expect(compared.first?.dependents.map(\.name) == ["app", "unrelated"])
-            #expect(compared.first?.dependents.map(\.reason) == ["linux: not proven before the change (green): its tests pass", "linux: no result before the change"])
+            #expect(compared.first?.dependents.map(\.reason) == ["linux: not proven before the change (green): its tests pass", "linux: no result after the change"])
         }
 
         @Test func `lists of no change, of other repositories or of other rows are not compared`() throws {

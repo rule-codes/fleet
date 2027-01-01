@@ -4,7 +4,7 @@
     package import JSON
     package import NIST_FIPS_180
     package import Fleet
-    package import Sweep
+    import Sweep
     import Version
 
     extension Fleet.Sweep {
@@ -118,28 +118,6 @@
             guard repositories.count == after.repositories.count, rows == after.rows, !changed.isEmpty, changed.allSatisfy({ $0.0.name == $0.1.name })
             else { throw .configuration("the two lists are not one list before and after a change of the same repositories") }
             return changed.map { (before: $0.0, after: $0.1) }
-        }
-
-        package func compared(
-            with after: Self,
-            on platforms: [Swift.String],
-            before results: [Swift.String: [Sweep::Sweep.Result]],
-            after later: [Swift.String: [Sweep::Sweep.Result]]
-        ) throws(Fleet.Error) -> [Sweep::Sweep.Comparison] {
-            let changes = try changes(to: after)
-            let dependents = repositories.filter { $0.role == .row }.map { row in
-                func result(_ results: [Swift.String: [Sweep::Sweep.Result]], on platform: Swift.String) -> Sweep::Sweep.Result? {
-                    results[platform]?.last { $0.name == row.repository.name && $0.owner == row.repository.owner }
-                }
-                return Sweep::Sweep.Comparison.Dependent(
-                    name: row.repository.name,
-                    owner: row.repository.owner,
-                    measured: platforms.map { .init(platform: $0, before: result(results, on: $0), after: result(later, on: $0)) }
-                )
-            }
-            return changes.map {
-                .init(name: $0.before.repository.name, owner: $0.before.repository.owner, before: $0.before.sha, after: $0.after.sha, dependents: dependents)
-            }
         }
     }
 #endif

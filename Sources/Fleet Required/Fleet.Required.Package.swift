@@ -26,6 +26,7 @@
             let constructible: Swift.Set<Swift.String>
             let lawful: Swift.Set<Swift.String>
             let forced: Swift.Set<Swift.String>
+            let admitted: Swift.Set<Swift.String>
         }
     }
 
@@ -117,7 +118,8 @@
                 live: live,
                 constructible: Self.suffixes(of: declared.filter { Self.types.contains($0.symbol.kind) }.map(\.symbol.components)),
                 lawful: laws.suites.values.reduce(into: []) { $0.formUnion($1) },
-                forced: Self.forced(declared, parents: parents, facts: facts)
+                forced: Self.forced(declared, parents: parents, facts: facts),
+                admitted: Self.admitted(declared, in: input.sources)
             )
         }
     }
@@ -146,6 +148,14 @@
                 }
             }
             return found
+        }
+
+        static func admitted(_ declared: [Declared], in sources: [Swift.String: Swift.String]) -> Swift.Set<Swift.String> {
+            let names = Fleet.Required.admitted(in: sources.values)
+            let found = declared.filter { entry in
+                entry.symbol.kind == "struct" && names.contains(entry.symbol.components.map { $0.filter { $0 != "`" } }.joined(separator: "."))
+            }
+            return Swift.Set(found.map(\.symbol.identifier))
         }
 
         func isOwed(_ symbol: Compiler.Symbol) -> Swift.Bool {
@@ -331,8 +341,14 @@
                             case .example: false
                             case .law: isLawful(entry.identifier)
                             case .snapshot: !isThin
-                            case .trip, .refusal: true
+                            case .trip: entry.identifier != "s:SY" || !admitted.contains(parent ?? "")
+                            case .refusal: true
                             }
+                        }
+                        if let parts = fact.parts, !parts.contains(where: constructible.contains), !shared.isEmpty,
+                            shared.allSatisfy({ Fleet.Required.Conformance.kind(of: $0.name) == .law })
+                        {
+                            continue
                         }
                         if let parent, !shared.isEmpty {
                             for conformance in shared {

@@ -75,7 +75,8 @@
             payload: Swift.String? = nil,
             isFixed: Swift.Bool = false,
             alias: Swift.String? = nil,
-            isEveryValue: Swift.Bool = false
+            isEveryValue: Swift.Bool = false,
+            parts: [Swift.String]? = nil
         ) {
             facts.append(
                 .init(
@@ -94,7 +95,8 @@
                     payload: payload,
                     isFixed: isFixed,
                     alias: alias,
-                    isEveryValue: isEveryValue
+                    isEveryValue: isEveryValue,
+                    parts: parts
                 )
             )
         }
@@ -203,7 +205,8 @@
                     alias: (isStatic || isGlobal) && !accessors.settable
                         ? value.flatMap { Self.alias($0, typed: binding.typeAnnotation?.type, in: Self.enclosing(Syntax(node))) } : nil,
                     isEveryValue: (isStatic || isGlobal) && !accessors.settable && Self.plain(pattern.identifier) == "allCases"
-                        && value.map(Self.isBothTruths) == true
+                        && value.map(Self.isBothTruths) == true,
+                    parts: Self.route(node, binding)
                 )
             }
             return .skipChildren

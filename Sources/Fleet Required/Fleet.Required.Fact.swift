@@ -34,6 +34,8 @@
             package let alias: Swift.String?
             @Default(false)
             package let isEveryValue: Swift.Bool
+            @Default(nil)
+            package let parts: [Swift.String]?
         }
     }
 #endif
